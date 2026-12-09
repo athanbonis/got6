@@ -12,3 +12,4 @@ server.json
 coverage/
 *.log
 *.tsbuildinfo
+promo/

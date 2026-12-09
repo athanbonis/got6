@@ -4,9 +4,9 @@ name: Test
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "promo/**", "extensions/**"]
+    paths-ignore: ["**.md", "docs/**", "extensions/**"]
   pull_request:
-    paths-ignore: ["**.md", "docs/**", "promo/**", "extensions/**"]
+    paths-ignore: ["**.md", "docs/**", "extensions/**"]
   workflow_dispatch:
     inputs:
       all_systems:
