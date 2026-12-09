@@ -1,11 +1,11 @@
 import { expect, test } from "vitest"
 import { createSelfUpdate, type ApplyResult, type CheckResult, type SelfUpdateDeps } from "../../src/server/selfUpdate.js"
-import type { UpdateChannel, UpdateMode } from "../../src/shared/update.js"
+import type { UpdateChannel, UpdateMode, UpdateSource } from "../../src/shared/update.js"
 import { sampleSnapshot } from "./fakes.js"
 
 const FOUND: CheckResult = { ok: true, found: { channel: "stable", available: true, current: "v1.0.0", next: "v1.1.0" } }
 
-function harness(opts: { note?: string; mode?: UpdateMode; auto?: boolean; check?: CheckResult; apply?: ApplyResult } = {}) {
+function harness(opts: { note?: string; source?: UpdateSource; mode?: UpdateMode; auto?: boolean; check?: CheckResult; apply?: ApplyResult } = {}) {
   let channel: UpdateChannel = "stable"
   let idle = false
   let held = 0
@@ -16,6 +16,7 @@ function harness(opts: { note?: string; mode?: UpdateMode; auto?: boolean; check
     mode: opts.mode ?? "app",
     buildId: "abc123-1",
     ...(opts.note === undefined ? {} : { note: opts.note }),
+    ...(opts.source === undefined ? {} : { source: opts.source }),
     channel: () => channel,
     autoUpdate: () => opts.auto ?? false,
     check: async (asked) => {
@@ -170,4 +171,9 @@ test("held prompts are delivered one tick at a time when nothing holds them", as
 test("the view carries the start note when there is one, and nothing when there is not", () => {
   expect(harness({ note: "Still using ~/.got6." }).updates.view().note).toBe("Still using ~/.got6.")
   expect("note" in harness().updates.view()).toBe(false)
+})
+
+test("the view says how Got6 was installed, and only when known", () => {
+  expect(harness({ source: "npm", mode: "manual" }).updates.view()).toMatchObject({ source: "npm", mode: "manual" })
+  expect(harness().updates.view()).not.toHaveProperty("source")
 })

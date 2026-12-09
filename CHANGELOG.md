@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- Install with npm: `npm i -g @got6/cli`. An npm install checks npm for updates and says to run `npm i -g @got6/cli@latest`.
+
+### Changed
+
+- The build keeps one copy of the voice runtime instead of two, which halves the download.
+
 ## 0.5.0
 
 First public release.

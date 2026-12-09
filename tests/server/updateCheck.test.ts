@@ -49,3 +49,45 @@ test("a failed fetch is a quiet failure, not an update", async () => {
   expect(await checkForUpdate("stable", deps)).toEqual({ ok: false, error: "git fetch failed: fatal: could not read from remote" })
   expect(calls).toEqual(["fetch --tags origin"])
 })
+
+function npmFake(result: UpdateResult, packageVersion = "0.5.0") {
+  const calls: string[] = []
+  const run = async (program: string, args: string[], cwd: string): Promise<UpdateResult> => {
+    expect(program).toBe("npm")
+    expect(cwd).toBe("/pkg")
+    calls.push(args.join(" "))
+    return result
+  }
+  return { deps: { run, root: "/pkg", packageVersion, source: "npm" as const }, calls }
+}
+
+test("npm install: a newer version on npm is an update, on either channel; git is never run", async () => {
+  const { deps, calls } = npmFake(ok("0.6.0\n"))
+  expect(await checkForUpdate("stable", deps)).toEqual({ ok: true, found: { channel: "stable", available: true, current: "v0.5.0", next: "v0.6.0" } })
+  expect(await checkForUpdate("latest", deps)).toEqual({ ok: true, found: { channel: "latest", available: true, current: "v0.5.0", next: "v0.6.0" } })
+  expect(calls).toEqual(["view @got6/cli version", "view @got6/cli version"])
+})
+
+test("npm install: the same or an older version is no update; npm warnings are skipped", async () => {
+  expect(await checkForUpdate("stable", npmFake(ok("npm warn config something\n0.5.0\n")).deps)).toMatchObject({ ok: true, found: { available: false, next: "v0.5.0" } })
+  expect(await checkForUpdate("stable", npmFake(ok("0.4.9")).deps)).toMatchObject({ ok: true, found: { available: false } })
+})
+
+test("npm install: a failed lookup is a quiet failure", async () => {
+  expect(await checkForUpdate("stable", npmFake({ code: 1, output: "npm error code E404\n" }).deps)).toEqual({ ok: false, error: "npm view failed: npm error code E404" })
+  // The first error line says what went wrong; npm's last line only points at its log.
+  const real = "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@got6%2fcli\nnpm error A complete log of this run can be found in: C:\\x.log\n"
+  expect(await checkForUpdate("stable", npmFake({ code: 1, output: real }).deps)).toEqual({ ok: false, error: "npm view failed: npm error code E404" })
+  expect(await checkForUpdate("stable", npmFake({ code: 1, output: "" }).deps)).toEqual({ ok: false, error: "npm view failed" })
+  expect(await checkForUpdate("stable", npmFake(ok("not a version")).deps)).toEqual({ ok: false, error: "npm view gave no version" })
+})
+
+test("an install that is neither a checkout nor npm checks nothing and never fails", async () => {
+  const calls: string[] = []
+  const run = async (program: string): Promise<UpdateResult> => {
+    calls.push(program)
+    return { code: 1, output: "" }
+  }
+  expect(await checkForUpdate("stable", { run, root: "/app", packageVersion: "0.5.1", source: "other" })).toEqual({ ok: true, found: { channel: "stable", available: false, current: "v0.5.1", next: null } })
+  expect(calls).toEqual([])
+})

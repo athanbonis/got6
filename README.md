@@ -19,12 +19,16 @@ Desktop app coming soon.
 ## What you need
 
 - Windows 11. It is the only tested setup; macOS and Linux are untested.
-- Node 22 or later, and pnpm
+- Node 22 or later (and pnpm, to run from source)
 - git, and the GitHub CLI (`gh`) for PRs
 - Claude Code installed (`claude` on `PATH`) and signed in with your own account. Run `claude` once in a terminal first.
 - Optional, beta: Antigravity (`agy`) or Codex (`codex`), signed in once in a terminal. See [docs/engines.md](docs/engines.md).
 
 ## Getting started
+
+    npm i -g @got6/cli
+
+Or from source:
 
     git clone https://github.com/athanbonis/got6
     cd got6
@@ -49,12 +53,14 @@ Data lives in `~/.got6` (`GOT6_HOME` picks another folder). Projects live in `~/
 
 ## Updates
 
-There are two channels. Pick one in Settings.
+Installed with npm: Got6 checks npm for a newer version and tells you. Close Got6 and run `npm i -g @got6/cli@latest`.
+
+From source, there are two channels. Pick one in Settings.
 
 - **stable** (the default): the newest `vX.Y.Z` release tag.
 - **latest**: the tip of `main`.
 
-Updates use plain git and your own git sign-in. Nothing goes through another server.
+Source updates use plain git and your own git sign-in. Nothing goes through another server.
 
 - **Check for updates** (in What's new and in Settings) fetches the tags and tells you if there is something newer.
 - When one is found, update from the app: Got6 waits until no agent is working, holds new messages, pulls, installs, builds and restarts. If it fails, you stay on the old version. Turn on auto update in Settings to do this without asking.
