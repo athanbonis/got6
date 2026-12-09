@@ -5,6 +5,23 @@ export type UpdateChannel = "stable" | "latest"
 // Where a run that cannot restart itself is told to update.
 export const MANUAL_UPDATE_MESSAGE = "Close Got6 and run `got6 update`."
 
+// How Got6 was installed: a git checkout (updated in place), the npm package (updated with npm), or anything else,
+// such as a desktop app that bundles it and updates itself; Got6 neither checks nor updates that one.
+export type UpdateSource = "checkout" | "npm" | "other"
+export const NPM_PACKAGE = "@got6/cli"
+export const NPM_UPDATE_COMMAND = `npm i -g ${NPM_PACKAGE}@latest`
+export const NPM_UPDATE_MESSAGE = `Close Got6 and run \`${NPM_UPDATE_COMMAND}\`.`
+export const OTHER_UPDATE_MESSAGE = "Update Got6 the way you installed it."
+
+export function manualUpdateMessage(source: UpdateSource | undefined): string {
+  if (source === "npm") return NPM_UPDATE_MESSAGE
+  return source === "other" ? OTHER_UPDATE_MESSAGE : MANUAL_UPDATE_MESSAGE
+}
+
+export function isUpdateSource(value: unknown): value is UpdateSource {
+  return value === "checkout" || value === "npm" || value === "other"
+}
+
 // How this Got6 updates: in the app (a terminal run under the supervisor), or by hand with Got6 closed.
 export type UpdateMode = "app" | "manual"
 
@@ -29,6 +46,8 @@ export interface UpdateView {
   error: string | null
   // A standing note from start for the owner (such as a data folder that could not move); absent when none.
   note?: string
+  // Absent from older servers, which were always checkouts.
+  source?: UpdateSource
 }
 
 export type Version = readonly [number, number, number]
@@ -72,5 +91,5 @@ const textOrNull = (value: unknown): boolean => value === null || typeof value =
 export function isUpdateView(value: unknown): value is UpdateView {
   if (typeof value !== "object" || value === null) return false
   const view = value as Record<string, unknown>
-  return typeof view.buildId === "string" && (view.version === undefined || typeof view.version === "string") && isUpdateChannel(view.channel) && typeof view.available === "boolean" && textOrNull(view.current) && textOrNull(view.next) && MODES.includes(view.mode) && PHASES.includes(view.phase) && Number.isInteger(view.held) && textOrNull(view.error) && (view.note === undefined || typeof view.note === "string")
+  return typeof view.buildId === "string" && (view.version === undefined || typeof view.version === "string") && isUpdateChannel(view.channel) && typeof view.available === "boolean" && textOrNull(view.current) && textOrNull(view.next) && MODES.includes(view.mode) && PHASES.includes(view.phase) && Number.isInteger(view.held) && textOrNull(view.error) && (view.note === undefined || typeof view.note === "string") && (view.source === undefined || isUpdateSource(view.source))
 }

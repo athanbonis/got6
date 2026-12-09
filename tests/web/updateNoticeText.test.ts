@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { MANUAL_UPDATE_MESSAGE, type UpdateView } from "../../src/shared/update.js"
+import { isUpdateView, MANUAL_UPDATE_MESSAGE, NPM_UPDATE_MESSAGE, type UpdateView } from "../../src/shared/update.js"
 import { NOTE_HIDDEN, updateNotice, WHATS_NEW_HREF, type Notice } from "../../web/src/updateNoticeText.js"
 
 const VIEW: UpdateView = { buildId: "b1", channel: "stable", available: true, current: "v1.0.0", next: "v1.1.0", mode: "app", phase: "idle", held: 0, error: null }
@@ -48,4 +48,17 @@ test("a standing note (a data folder that could not move) shows when nothing els
   expect(updateNotice(quiet, "b1", NOTE_HIDDEN)).toBeNull()
   expect(words(updateNotice({ ...VIEW, note }, "b1", null))).toEqual(["New version v1.1.0", "What's new", "Update", "Later"])
   expect(updateNotice({ ...VIEW, available: false }, "b1", null)).toBeNull()
+})
+
+test("an npm install is told to update with npm", () => {
+  const npm: UpdateView = { ...VIEW, mode: "manual", source: "npm" }
+  expect(words(updateNotice(npm, "b1", null))).toEqual(["New version v1.1.0", "What's new", NPM_UPDATE_MESSAGE, "Later"])
+  expect(words(updateNotice({ ...npm, phase: "failed", error: "x" }, "b1", null))[0]).toBe(`The update failed: x. Got6 is still on the old version. ${NPM_UPDATE_MESSAGE}`)
+})
+
+test("the view's source is optional and checked", () => {
+  expect(isUpdateView({ ...VIEW, source: "npm" })).toBe(true)
+  expect(isUpdateView({ ...VIEW, source: "checkout" })).toBe(true)
+  expect(isUpdateView({ ...VIEW, source: "other" })).toBe(true)
+  expect(isUpdateView({ ...VIEW, source: "zip" })).toBe(false)
 })

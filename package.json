@@ -14,11 +14,24 @@
   "publishConfig": {
     "access": "public"
   },
+  "engines": {
+    "node": ">=22"
+  },
   "type": "module",
   "bin": {
     "got6": "dist/server/main.js"
   },
+  "files": [
+    "dist/",
+    "!dist/built-from.txt",
+    "src/hook/",
+    "extensions/",
+    "!extensions/*/test/",
+    "third-party/",
+    "CHANGELOG.md"
+  ],
   "scripts": {
+    "prepack": "pnpm build",
     "build": "pnpm build:server && pnpm build:web",
     "build:server": "tsc -p tsconfig.build.json",
     "build:web": "vite build",

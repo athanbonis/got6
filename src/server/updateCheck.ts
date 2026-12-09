@@ -1,8 +1,8 @@
-import { compareVersions, newestReleaseTag, parseVersion, type UpdateChannel } from "../shared/update.js"
+import { compareVersions, newestReleaseTag, NPM_PACKAGE, parseVersion, type UpdateChannel, type UpdateSource } from "../shared/update.js"
 import type { UpdateRunner } from "./update.js"
 
-// Is there a newer Got6? Only git: fetch the tags, then compare. No AI, no GitHub API; works with a private repo
-// and the user's own git login.
+// Is there a newer Got6? A checkout asks git: fetch the tags, then compare. No AI, no GitHub API; works with a private
+// repo and the user's own git login. An npm install asks the npm registry for the package's newest version.
 
 export interface UpdateFound {
   channel: UpdateChannel
@@ -18,6 +18,8 @@ export interface CheckDeps {
   root: string
   // package.json's version, the running version when HEAD is on no release tag.
   packageVersion: string
+  // checkout when not given.
+  source?: UpdateSource
 }
 
 const lines = (output: string): string[] => output.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "")
@@ -58,8 +60,27 @@ async function checkLatest(deps: CheckDeps): Promise<CheckOutcome> {
   return { ok: true, found: { channel: "latest", available: Number.isInteger(count) && count > 0, current: head.output.trim(), next: remote.output.trim() } }
 }
 
+// npm only has releases, so both channels follow its newest version.
+async function checkNpm(channel: UpdateChannel, deps: CheckDeps): Promise<CheckOutcome> {
+  const viewed = await deps.run("npm", ["view", NPM_PACKAGE, "version"], deps.root)
+  if (viewed.code !== 0) {
+    const said = lines(viewed.output)
+    const reason = said.find((line) => line.startsWith("npm error")) ?? said.at(-1)
+    return { ok: false, error: reason === undefined ? "npm view failed" : `npm view failed: ${reason}` }
+  }
+  const newest = lines(viewed.output).findLast((line) => parseVersion(line) !== null)
+  const newestVersion = newest === undefined ? null : parseVersion(newest)
+  if (newest === undefined || newestVersion === null) return { ok: false, error: "npm view gave no version" }
+  const currentVersion = parseVersion(deps.packageVersion)
+  const current = currentVersion === null ? null : `v${deps.packageVersion.replace(/^v/, "")}`
+  const available = currentVersion === null || compareVersions(newestVersion, currentVersion) > 0
+  return { ok: true, found: { channel, available, current, next: `v${newest.replace(/^v/, "")}` } }
+}
+
 export async function checkForUpdate(channel: UpdateChannel, deps: CheckDeps): Promise<CheckOutcome> {
   try {
+    if (deps.source === "npm") return await checkNpm(channel, deps)
+    if (deps.source === "other") return { ok: true, found: { channel, available: false, current: parseVersion(deps.packageVersion) === null ? null : `v${deps.packageVersion.replace(/^v/, "")}`, next: null } }
     const fetched = await git(deps, ["fetch", "--tags", "origin"])
     if (fetched.code !== 0) return { ok: false, error: `git fetch failed: ${fetched.output.trim().split(/\r?\n/).at(-1) ?? ""}` }
     return channel === "stable" ? await checkStable(deps) : await checkLatest(deps)

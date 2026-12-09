@@ -1,4 +1,4 @@
-import type { UpdateChannel, UpdateMode, UpdatePhase, UpdateView } from "../shared/update.js"
+import type { UpdateChannel, UpdateMode, UpdatePhase, UpdateSource, UpdateView } from "../shared/update.js"
 import type { EngineSnapshot } from "./engine.js"
 import type { UpdateFound } from "./updateCheck.js"
 
@@ -15,6 +15,7 @@ export interface SelfUpdateDeps {
   version?: string
   // A standing note for the owner, shown with the update notice.
   note?: string
+  source?: UpdateSource
   channel(): UpdateChannel
   autoUpdate(): boolean
   check(channel: UpdateChannel): Promise<CheckResult>
@@ -128,7 +129,7 @@ export function createSelfUpdate(deps: SelfUpdateDeps): SelfUpdate {
   const self: SelfUpdate = {
     view: () => {
       const known = current()
-      return { buildId: deps.buildId, ...(deps.version === undefined ? {} : { version: deps.version }), ...(deps.note === undefined ? {} : { note: deps.note }), channel: deps.channel(), available: known?.available === true, current: known?.current ?? null, next: known?.next ?? null, mode: deps.mode, phase, held: deps.heldCount(), error }
+      return { buildId: deps.buildId, ...(deps.version === undefined ? {} : { version: deps.version }), ...(deps.note === undefined ? {} : { note: deps.note }), ...(deps.source === undefined ? {} : { source: deps.source }), channel: deps.channel(), available: known?.available === true, current: known?.current ?? null, next: known?.next ?? null, mode: deps.mode, phase, held: deps.heldCount(), error }
     },
     holding: () => HOLDING.includes(phase),
     schedule: () => {

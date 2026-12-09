@@ -1,6 +1,6 @@
 import path from "node:path"
 import { readEnv } from "./env.js"
-import { isReleaseTag, newestReleaseTag, type UpdateChannel } from "../shared/update.js"
+import { isReleaseTag, newestReleaseTag, NPM_UPDATE_COMMAND, type UpdateChannel, type UpdateSource } from "../shared/update.js"
 
 // `got6 update`: moves the checkout the running binary lives in to the newest release (stable) or main's tip
 // (latest), then installs and builds. The same steps run in the app for an update when idle.
@@ -27,6 +27,8 @@ export interface UpdateDeps {
   channel?: UpdateChannel
   // Keeps the current build while the new one is made, so a failed build leaves the old one in place.
   distBackup?: DistBackup
+  // checkout when not given.
+  source?: UpdateSource
 }
 
 export interface DistBackup {
@@ -44,6 +46,16 @@ export interface CheckoutFacts {
 }
 
 const TAIL_LINES = 20
+
+export const NPM_INSTALL_MESSAGE = `Got6 was installed with npm. Update it with \`${NPM_UPDATE_COMMAND}\`.`
+export const OTHER_INSTALL_MESSAGE = "Not updating: this Got6 is not a git checkout or an npm install. Update it the way you installed it."
+
+// A .git folder next to dist/ is a checkout; a package inside node_modules came from npm (any global install puts
+// it there). Anything else, such as a desktop app that bundles Got6, updates its own way.
+export function installSource(root: string, exists: (file: string) => boolean): UpdateSource {
+  if (exists(path.join(root, ".git"))) return "checkout"
+  return root.split(/[\\/]/).includes("node_modules") ? "npm" : "other"
+}
 
 export const NO_RELEASE_MESSAGE = "No release yet: there is no vX.Y.Z tag. Choose the latest channel in Settings to follow main."
 
@@ -169,6 +181,10 @@ export type CheckoutUpdate = { ok: false } | { ok: true; changed: boolean }
 
 // The update itself. changed is false when the build already matched.
 export async function updateCheckout(root: string, deps: UpdateDeps): Promise<CheckoutUpdate> {
+  if (deps.source === "npm" || deps.source === "other") {
+    deps.print(deps.source === "npm" ? NPM_INSTALL_MESSAGE : OTHER_INSTALL_MESSAGE)
+    return { ok: false }
+  }
   deps.print(`Updating Got6 in ${root}`)
   const facts = await checkoutFacts(root, deps)
   const reason = refuseReason(facts)

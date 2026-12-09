@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
-import { doneMessage, outputTail, refuseReason, runUpdate, shimEntry, updateCheckout, upToDate, type UpdateDeps, type UpdateResult } from "../../src/server/update.js"
+import path from "node:path"
+import { doneMessage, installSource, outputTail, refuseReason, runUpdate, shimEntry, updateCheckout, upToDate, type UpdateDeps, type UpdateResult } from "../../src/server/update.js"
 
 const clean = { isRepo: true, atTop: true, branch: "main", changes: "", runningPort: null }
 
@@ -219,4 +220,28 @@ test("a failed build puts the kept build back; a good one drops the copy", async
   expect(steps).toEqual(["save", "drop"])
   const same = fakeDeps({ "git rev-parse --abbrev-ref HEAD": ok("main"), "git rev-parse HEAD": ok("aaa") })
   expect(await updateCheckout("/repo", same.deps)).toEqual({ ok: true, changed: false })
+})
+
+test("an npm install is not updated in place: it says how and runs nothing", async () => {
+  const { deps, calls, printed } = fakeDeps({})
+  expect(await runUpdate("/repo", { ...deps, source: "npm" })).toBe(1)
+  expect(calls).toEqual([])
+  expect(printed.at(-1)).toBe("Got6 was installed with npm. Update it with `npm i -g @got6/cli@latest`.")
+})
+
+test("a .git folder is a checkout, a package under node_modules an npm install, anything else neither", () => {
+  expect(installSource("/repo", (file) => file === path.join("/repo", ".git"))).toBe("checkout")
+  expect(installSource("C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@got6\\cli", () => false)).toBe("npm")
+  expect(installSource("/usr/local/lib/node_modules/@got6/cli", () => false)).toBe("npm")
+  // Say a desktop app that bundles Got6: it updates its own way.
+  expect(installSource("C:\\Program Files\\Got6\\resources\\app", () => false)).toBe("other")
+  expect(installSource("/Applications/Got6.app/Contents/Resources/app", () => false)).toBe("other")
+  expect(installSource("/home/a/my_node_modules_backup/got6", () => false)).toBe("other")
+})
+
+test("an install that is neither a checkout nor npm is not updated here and runs nothing", async () => {
+  const { deps, calls, printed } = fakeDeps({})
+  expect(await runUpdate("/repo", { ...deps, source: "other" })).toBe(1)
+  expect(calls).toEqual([])
+  expect(printed.at(-1)).toBe("Not updating: this Got6 is not a git checkout or an npm install. Update it the way you installed it.")
 })

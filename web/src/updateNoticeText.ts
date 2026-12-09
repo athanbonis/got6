@@ -1,4 +1,4 @@
-import { isUpdateView, MANUAL_UPDATE_MESSAGE, type UpdateView } from "../../src/shared/update.js"
+import { isUpdateView, manualUpdateMessage, type UpdateView } from "../../src/shared/update.js"
 
 // The update notice's words and buttons, from the server's update view. Pure; UpdateNotice.tsx only draws it.
 
@@ -26,7 +26,7 @@ export function updateNotice(raw: unknown, firstBuildId: string | null, laterFor
   if (!isUpdateView(raw)) return null
   const view: UpdateView = raw
   if (firstBuildId !== null && view.buildId !== firstBuildId) return { tone: "info", parts: [text("Got6 was updated."), button("Reload", "reload")] }
-  if (view.phase === "failed") return { tone: "error", parts: [text(`The update failed: ${view.error ?? "unknown error"}. Got6 is still on the old version. ${MANUAL_UPDATE_MESSAGE}`), button("Dismiss", "cancel")] }
+  if (view.phase === "failed") return { tone: "error", parts: [text(`The update failed: ${view.error ?? "unknown error"}. Got6 is still on the old version. ${manualUpdateMessage(view.source)}`), button("Dismiss", "cancel")] }
   if (view.phase === "waiting") return { tone: "info", parts: [text(`Updating once no agent or helper is working. ${heldText(view.held)}`), button("Cancel", "cancel")] }
   if (view.phase === "updating") return { tone: "info", parts: [text(`Updating Got6… ${heldText(view.held)}`)] }
   if (view.phase === "restarting") return { tone: "info", parts: [text("Restarting Got6…")] }
@@ -34,6 +34,6 @@ export function updateNotice(raw: unknown, firstBuildId: string | null, laterFor
   if (!view.available || (view.next !== null && view.next === laterFor)) return noteNotice
   const what: NoticePart = { kind: "link", text: "What's new", href: WHATS_NEW_HREF }
   const label = view.next === null ? "New version" : `New version ${view.next}`
-  if (view.mode === "manual") return { tone: "info", parts: [text(label), what, text(MANUAL_UPDATE_MESSAGE), button("Later", "later")] }
+  if (view.mode === "manual") return { tone: "info", parts: [text(label), what, text(manualUpdateMessage(view.source)), button("Later", "later")] }
   return { tone: "info", parts: [text(label), what, button("Update", "update"), button("Later", "later")] }
 }

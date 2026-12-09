@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import react from "@vitejs/plugin-react"
@@ -33,6 +33,13 @@ function ortAssets(): Plugin {
       const folder = ortFolder()
       if (folder === null) this.error("Voice input: the onnxruntime-web files were not found. Run pnpm install.")
       for (const name of ORT_FILES) this.emitFile({ type: "asset", fileName: `ort/${name}`, source: readFileSync(join(folder, name)) })
+    },
+    // onnxruntime-web also bundles its own hashed copy of the runtime as a fallback. voiceWorker.ts always points it
+    // at /ort/, so that copy is never loaded; it only doubled the package size.
+    writeBundle(options) {
+      const assets = join(options.dir ?? `${repo}dist/web`, "assets")
+      if (!existsSync(assets)) return
+      for (const name of readdirSync(assets)) if (/^ort-wasm-simd-threaded\.asyncify-[\w-]+\.(wasm|mjs)$/.test(name)) rmSync(join(assets, name))
     },
   }
 }
