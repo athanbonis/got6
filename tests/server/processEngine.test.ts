@@ -1,0 +1,1049 @@
+import { createEngineCommandList, type EngineCommandList } from "../../src/server/engineCommandList.js"
+import { createConnectionsStore, type ConnectionsStore } from "../../src/server/connectionsStore.js"
+import { LEAD_TOOL_NAMES } from "../../src/server/leadTools.js"
+import { readFileSync } from "node:fs"
+import { mkdtemp, rm } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { expect, test, vi } from "vitest"
+import { CLAUDE_HEADLESS, claudeMergeArgs } from "../../src/server/claudeHeadless.js"
+import { createMemoryEngineEvents, type EngineEvent } from "../../src/server/engineEvents.js"
+import { createMemoryEngineSessions, createMemoryEngineSpaces, openEngineSessions, openEngineSpaces, parseEngineSessions, parseEngineSpaces, type EngineSession } from "../../src/server/engineSessions.js"
+import type { OwnedProcess } from "../../src/server/ownedProcess.js"
+import { createProcessEngine, MAX_RUNNING, tooManyRunning } from "../../src/server/processEngine.js"
+import type { PermissionHost } from "../../src/server/permissionHost.js"
+import type { EngineSpace } from "../../src/server/engine.js"
+import type { PermissionMode } from "../../src/shared/permissionMode.js"
+
+// Records what the engine asks of the permission host; tests drive the waiting count by hand.
+function fakePermissionHost() {
+  const opened: { paneId: string; configFile: string; closed: boolean; change: (waiting: number) => void }[] = []
+  const host: PermissionHost = {
+    open(paneId, _permissions, onChange) {
+      const channel = { paneId, configFile: `C:/data/engine-runs/${paneId}.json`, closed: false, change: onChange }
+      opened.push(channel)
+      return {
+        configFile: channel.configFile,
+        close: () => {
+          channel.closed = true
+        },
+      }
+    },
+  }
+  return { host, opened }
+}
+
+// Claude without its token-saving flags and environment, so the argument checks below stay about one thing each.
+const PLAIN_CLAUDE: typeof CLAUDE_HEADLESS = { ...CLAUDE_HEADLESS, tokenArgs: undefined, tokenEnv: undefined, compactHookArgs: undefined, compactionPoint: undefined } as never
+
+const SESSION: EngineSession = { paneId: "m1", tabId: "t1", workspaceId: "w1", spaceLabel: "Garden", name: "fixer", agentType: "claude", cwd: "C:/work/garden", sessionId: "s1" }
+const OTHER: EngineSession = { ...SESSION, paneId: "m2", tabId: "t2", name: "tester", sessionId: null }
+const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8")
+
+class FakeProcess implements OwnedProcess {
+  written: string[] = []
+  inputClosed = false
+  killed = false
+  private output: ((chunk: string) => void)[] = []
+  private exit: ((code: number | null, error: string | null) => void)[] = []
+  constructor(
+    readonly command: string,
+    readonly args: readonly string[],
+    readonly cwd: string,
+  ) {}
+  write(text: string): boolean {
+    if (this.inputClosed) return false
+    this.written.push(text)
+    return true
+  }
+  closeInput(): void {
+    this.inputClosed = true
+  }
+  async kill(): Promise<void> {
+    this.killed = true
+    this.end(null, null)
+  }
+  killedNow = false
+  killNow(): void {
+    this.killedNow = true
+    this.end(null, null)
+  }
+  onOutput(listener: (chunk: string) => void): void {
+    this.output.push(listener)
+  }
+  onExit(listener: (code: number | null, error: string | null) => void): void {
+    this.exit.push(listener)
+  }
+  emit(chunk: string): void {
+    for (const listener of this.output) listener(chunk)
+  }
+  end(code: number | null, error: string | null): void {
+    this.inputClosed = true
+    for (const listener of this.exit) listener(code, error)
+  }
+}
+
+let commandList: EngineCommandList | undefined
+let connections: ConnectionsStore | undefined
+
+function setup(initial: EngineSession[] = [], permissions?: PermissionHost, permissionModeOf?: (space: EngineSpace) => PermissionMode, extraDirsOf?: (agent: { paneId: string; name: string }) => string[], jobLimitsOf?: (paneId: string) => { mode: PermissionMode; readOnly: boolean } | null, modelArgsOf?: (agent: { paneId: string; name: string; kind: string }) => string[]) {
+  const events = createMemoryEngineEvents()
+  const pushed: EngineEvent[] = []
+  events.subscribe((event) => {
+    pushed.push(event)
+  })
+  const sessions = createMemoryEngineSessions(async () => undefined, initial)
+  const spaces = createMemoryEngineSpaces()
+  const spawned: FakeProcess[] = []
+  let id = 0
+  const engine = createProcessEngine({
+    sessions,
+    spaces,
+    events,
+    spawn: (command, args, cwd) => {
+      const proc = new FakeProcess(command, args, cwd)
+      spawned.push(proc)
+      return proc
+    },
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    newId: () => `n${++id}`,
+    permissions,
+    permissionModeOf,
+    extraDirsOf,
+    jobLimitsOf,
+    modelArgsOf,
+    commandList,
+    connections,
+  })
+  return { engine, events, pushed, sessions, spaces, spawned }
+}
+
+async function startOne(env: ReturnType<typeof setup>) {
+  const space = await env.engine.createWorkspace("Garden", "C:/work/garden")
+  if (!space.ok) throw new Error("no space")
+  const tab = await env.engine.createTab(space.workspaceId, "C:/work/garden", "fixer")
+  if (!tab.ok) throw new Error("no tab")
+  expect(await env.engine.startAgent("fixer", "claude", tab.paneId, ["--model", "sonnet"])).toEqual({ ok: true })
+  return { workspaceId: space.workspaceId, ...tab }
+}
+
+test("starting an agent spawns claude in print mode in the space's home, with no permission flags", async () => {
+  const env = setup()
+  const { workspaceId, paneId, tabId } = await startOne(env)
+  expect(env.spawned).toHaveLength(1)
+  const [proc] = env.spawned
+  expect(proc.command).toBe("claude")
+  expect(proc.args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", "sonnet"])
+  expect(proc.cwd).toBe("C:/work/garden")
+  const snapshot = await env.engine.snapshot()
+  expect(snapshot?.spaces).toEqual([{ id: workspaceId, label: "Garden" }])
+  expect(snapshot?.agents).toEqual([{ paneId, tabId, workspaceId, name: "fixer", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/work/garden" }])
+})
+
+test("a prompt is written once as a user line; the recorded stream becomes status, session, one reply and usage", async () => {
+  const env = setup()
+  const { paneId } = await startOne(env)
+  const [proc] = env.spawned
+  expect(await env.engine.prompt(paneId, "What grows?")).toEqual({ ok: true })
+  expect(proc.written).toEqual([CLAUDE_HEADLESS.userLine("What grows?")])
+  expect(env.events.status(paneId)).toBe("working")
+  // Split mid-line to check the stream is read line by line.
+  proc.emit(FIXTURE.slice(0, 50))
+  proc.emit(FIXTURE.slice(50))
+  expect(env.events.status(paneId)).toBe("idle")
+  await vi.waitFor(() => expect(env.sessions.list()[0].sessionId).toBe("sess-0001"))
+  expect(env.pushed.filter((event) => event.kind === "reply")).toEqual([{ kind: "reply", paneId, replyId: "u-0007", text: "Two beds: tomatoes and beans.", sessionId: "sess-0001" }])
+  const usage = env.pushed.find((event) => event.kind === "usage")
+  expect(usage).toEqual({ kind: "usage", paneId, sessionId: "sess-0001", modelId: "claude-sonnet-9-9", context: { size: 200000, usedPercentage: 4.51, inputTokens: 9020, outputTokens: 60, compactWindow: null }, costUsd: 0.0123, spentTokens: 132 })
+  // The same result again is not a second reply.
+  proc.emit(FIXTURE.split("\n").at(-2) + "\n")
+  expect(env.pushed.filter((event) => event.kind === "reply")).toHaveLength(1)
+})
+
+test("a run's start-up command list is kept for its kind and model, and a later run replaces it", async () => {
+  commandList = createEngineCommandList()
+  try {
+    const env = setup()
+    const { paneId } = await startOne(env)
+    const [proc] = env.spawned
+    await env.engine.prompt(paneId, "hi")
+    const init = (model: string, names: string[]) => `${JSON.stringify({ type: "system", subtype: "init", session_id: "sess-0001", model, slash_commands: names })}\n`
+    proc.emit(init("m1", ["compact", "cost"]))
+    expect(commandList.get("claude", "m1")).toEqual(["compact", "cost"])
+    proc.emit(init("m2", ["compact"]))
+    expect(commandList.get("claude", "m2")).toEqual(["compact"])
+    expect(commandList.get("claude", "m1")).toEqual(["compact", "cost"])
+  } finally {
+    commandList = undefined
+  }
+})
+
+test("a run's connector report goes to the connections store as sources", async () => {
+  const store = createConnectionsStore()
+  const report = `${JSON.stringify({ type: "system", subtype: "init", session_id: "sess-0001", model: "m", mcp_servers: [{ name: "claude.ai Slack", status: "connected" }] })}\n`
+  connections = store
+  try {
+    const env = setup()
+    const { paneId } = await startOne(env)
+    await env.engine.prompt(paneId, "hi")
+    env.spawned[0]?.emit(report)
+    expect(store.get("claude", false)).toEqual([{ source: "slack", state: "connected" }])
+    expect(store.get("claude", true)).toBeNull()
+  } finally {
+    connections = undefined
+  }
+})
+
+test("a denied call shows the agent blocked with a note", async () => {
+  const env = setup()
+  const { paneId, workspaceId } = await startOne(env)
+  env.spawned[0].emit('{"type":"result","subtype":"success","uuid":"r9","session_id":"sess-0001","is_error":false,"result":"","permission_denials":[{"tool_name":"Bash","tool_use_id":"x1","tool_input":{}}]}\n')
+  expect(env.events.status(paneId)).toBe("blocked")
+  const note = env.pushed.find((event) => event.kind === "note")
+  expect(note).toMatchObject({ kind: "note", paneId, workspaceId, agentName: "fixer" })
+  expect(note?.kind === "note" ? note.text : "").toMatch(/needs you.*Got6 could not ask you/)
+})
+
+test("a crash leaves a note and the agent listed as not running; a message resumes its session", async () => {
+  const env = setup()
+  const { paneId } = await startOne(env)
+  env.spawned[0].emit(FIXTURE.split("\n")[0] + "\n")
+  await vi.waitFor(() => expect(env.sessions.list()[0].sessionId).toBe("sess-0001"))
+  env.spawned[0].end(3, null)
+  expect(env.pushed.find((event) => event.kind === "note")).toMatchObject({ text: expect.stringMatching(/exit code 3/) })
+  expect((await env.engine.snapshot())?.agents).toMatchObject([{ paneId, status: "unknown", sessionId: "sess-0001" }])
+  expect(await env.engine.prompt(paneId, "hello?")).toEqual({ ok: true })
+  expect(env.spawned).toHaveLength(2)
+  expect(env.spawned[1].args).toContain("--resume")
+  expect(env.spawned[1].args).toContain("sess-0001")
+})
+
+test("a crash before the session started leaves nothing to resume", async () => {
+  const env = setup()
+  const { paneId } = await startOne(env)
+  env.spawned[0].end(1, null)
+  expect(await env.engine.prompt(paneId, "hello?")).toMatchObject({ ok: false, error: "not_found" })
+})
+
+test("ending an agent closes its input, kills the tree and forgets it, without a crash note", async () => {
+  const env = setup()
+  const { tabId } = await startOne(env)
+  expect(await env.engine.closeTab(tabId)).toEqual({ ok: true })
+  expect(env.spawned[0]).toMatchObject({ inputClosed: true, killed: true })
+  expect(env.pushed.filter((event) => event.kind === "note")).toEqual([])
+  expect((await env.engine.snapshot())?.agents).toEqual([])
+  expect(env.sessions.list()).toEqual([])
+  expect(await env.engine.closeTab(tabId)).toMatchObject({ ok: false, error: "not_found" })
+})
+
+test("when Got6 exits every running agent stops at once; waits are denied, sessions stay and a later message resumes", async () => {
+  const { host, opened } = fakePermissionHost()
+  const env = setup([SESSION], host)
+  const { paneId } = await startOne(env)
+  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  await env.engine.prompt(paneId, "working on it")
+  expect(env.events.status(paneId)).toBe("working")
+  env.engine.stopAll()
+  expect(env.spawned.map((proc) => ({ inputClosed: proc.inputClosed, killedNow: proc.killedNow, killed: proc.killed }))).toEqual([
+    { inputClosed: true, killedNow: true, killed: false },
+    { inputClosed: true, killedNow: true, killed: false },
+  ])
+  expect(opened.every((channel) => channel.closed)).toBe(true)
+  expect(env.pushed.filter((event) => event.kind === "note")).toEqual([])
+  expect(env.sessions.list().map((session) => session.paneId)).toEqual(["m1", paneId])
+  expect((await env.engine.snapshot())?.agents).toHaveLength(2)
+  // Nothing left to stop; a new message starts a fresh process that resumes the session.
+  env.engine.stopAll()
+  expect(env.spawned.filter((proc) => proc.killedNow)).toHaveLength(2)
+  expect(await env.engine.prompt("m1", "again")).toEqual({ ok: true })
+  expect(env.spawned[2].args).toContain("--resume")
+})
+
+test("stopping on exit goes on when one process throws", async () => {
+  const env = setup()
+  const first = await startOne(env)
+  const tab = await env.engine.createTab(first.workspaceId, "C:/work/other", "tester")
+  if (!tab.ok) throw new Error("no tab")
+  await env.engine.startAgent("tester", "claude", tab.paneId)
+  env.spawned[0].killNow = () => {
+    throw new Error("boom")
+  }
+  expect(() => env.engine.stopAll()).not.toThrow()
+  expect(env.spawned[1].killedNow).toBe(true)
+})
+
+test("several agents run at once, each its own process; past the limit a start or resume is refused with a clear note", async () => {
+  const env = setup([SESSION])
+  const { workspaceId } = await startOne(env)
+  for (let i = 2; i <= MAX_RUNNING; i++) {
+    const tab = await env.engine.createTab(workspaceId, `C:/work/garden-${i}`, `agent${i}`)
+    if (!tab.ok) throw new Error("no tab")
+    expect(await env.engine.startAgent(`agent${i}`, "claude", tab.paneId)).toEqual({ ok: true })
+  }
+  expect(env.spawned).toHaveLength(MAX_RUNNING)
+  expect(new Set(env.spawned.map((proc) => proc.cwd)).size).toBe(MAX_RUNNING)
+  const extra = await env.engine.createTab(workspaceId, "C:/work/extra", "extra")
+  if (!extra.ok) throw new Error("no tab")
+  expect(await env.engine.startAgent("extra", "claude", extra.paneId)).toEqual({ ok: false, detail: tooManyRunning(MAX_RUNNING) })
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: false, error: "agent_blocked", detail: tooManyRunning(MAX_RUNNING) })
+  expect(env.pushed).toContainEqual({ kind: "note", paneId: "m1", workspaceId: "w1", agentName: "fixer", text: tooManyRunning(MAX_RUNNING) })
+  expect(env.spawned).toHaveLength(MAX_RUNNING)
+  // One crash frees a place and touches no other agent.
+  env.spawned[2].end(1, null)
+  expect(env.spawned.filter((proc) => proc.killed || proc.inputClosed)).toEqual([env.spawned[2]])
+  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(env.spawned).toHaveLength(MAX_RUNNING + 1)
+})
+
+test("each agent's stream goes to its own pane", async () => {
+  const env = setup()
+  const first = await startOne(env)
+  const tab = await env.engine.createTab(first.workspaceId, "C:/work/other", "tester")
+  if (!tab.ok) throw new Error("no tab")
+  await env.engine.startAgent("tester", "claude", tab.paneId)
+  await env.engine.prompt(first.paneId, "a")
+  await env.engine.prompt(tab.paneId, "b")
+  env.spawned[1].emit(FIXTURE)
+  expect(env.events.status(tab.paneId)).toBe("idle")
+  expect(env.events.status(first.paneId)).toBe("working")
+  expect(env.pushed.filter((event) => event.kind === "reply").map((event) => event.paneId)).toEqual([tab.paneId])
+})
+
+test("after a restart a message resumes the stored session; one with no session id is not found", async () => {
+  const env = setup([SESSION, OTHER])
+  expect((await env.engine.snapshot())?.agents.map((agent) => agent.status)).toEqual(["unknown", "unknown"])
+  expect(await env.engine.prompt("m2", "hi")).toMatchObject({ ok: false, error: "not_found" })
+  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1"])
+  expect(env.spawned[0].cwd).toBe("C:/work/garden")
+  expect(env.spawned[0].written).toHaveLength(1)
+})
+
+test("a resume passes the agent's chosen model again; a first start keeps its own start arguments", async () => {
+  const asked: { paneId: string; name: string; kind: string }[] = []
+  const env = setup([SESSION], undefined, undefined, undefined, undefined, (agent) => {
+    asked.push(agent)
+    return ["--model", "haiku"]
+  })
+  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1", "--model", "haiku"])
+  expect(asked).toEqual([{ paneId: "m1", name: SESSION.name, kind: "claude" }])
+  await startOne(env)
+  expect(env.spawned[1].args.filter((arg) => arg === "--model")).toHaveLength(1)
+  expect(env.spawned[1].args.at(-1)).toBe("sonnet")
+})
+
+test("a fresh start ends the run and starts a new session with no resume, with its saved settings, in the given folder", async () => {
+  const env = setup([SESSION], undefined, undefined, () => ["C:/work/extra"], undefined, () => ["--model", "haiku"])
+  await env.engine.prompt("m1", "hi")
+  expect(await env.engine.startFresh?.("m1", "C:/work/garden/.claude/worktrees/fixer")).toEqual({ ok: true })
+  expect(env.spawned[0].killed).toBe(true)
+  expect(env.spawned).toHaveLength(2)
+  expect(env.spawned[1].args).not.toContain("--resume")
+  expect(env.spawned[1].args).toEqual(expect.arrayContaining(["--model", "haiku", "--add-dir", "C:/work/extra"]))
+  expect(env.spawned[1].cwd).toBe("C:/work/garden/.claude/worktrees/fixer")
+  expect(env.sessions.list()[0].sessionId).toBeNull()
+  expect(env.sessions.list()[0].shifts).toEqual([{ sessionId: "s1", endedAt: expect.any(Number) }])
+  expect(await env.engine.prompt("m1", "new task")).toEqual({ ok: true })
+  expect(env.spawned).toHaveLength(2)
+  expect(env.spawned[1].written).toHaveLength(1)
+  expect(env.pushed.filter((event) => event.kind === "note")).toEqual([])
+  expect(await env.engine.startFresh?.("nope", null)).toMatchObject({ ok: false, error: "not_found" })
+})
+
+test("stopRun ends an agent's process but keeps it listed; its next message resumes in a new process", async () => {
+  const env = setup([SESSION])
+  await env.engine.prompt("m1", "hi")
+  await env.engine.stopRun("m1")
+  expect(env.spawned[0].killed).toBe(true)
+  expect((await env.engine.snapshot())?.agents.map((agent) => agent.paneId)).toEqual(["m1"])
+  expect(env.pushed.filter((event) => event.kind === "note")).toEqual([])
+  await env.engine.stopRun("m1")
+  expect(await env.engine.prompt("m1", "again")).toEqual({ ok: true })
+  expect(env.spawned).toHaveLength(2)
+  expect(env.spawned[1].args).toContain("--resume")
+})
+
+test("a closed input refuses the prompt; unknown kinds, slots and spaces are refused", async () => {
+  const env = setup()
+  const { paneId, workspaceId } = await startOne(env)
+  env.spawned[0].inputClosed = true
+  expect(await env.engine.prompt(paneId, "hi")).toMatchObject({ ok: false, error: "not_found" })
+  expect(await env.engine.prompt("nope", "hi")).toMatchObject({ ok: false, error: "not_found" })
+  expect(await env.engine.createTab("nope", "C:/x", "a")).toMatchObject({ ok: false })
+  expect(await env.engine.startAgent("a", "claude", "nope")).toMatchObject({ ok: false })
+  const tab = await env.engine.createTab(workspaceId, "C:/x", "b")
+  if (!tab.ok) throw new Error("no tab")
+  expect(await env.engine.startAgent("b", "gemini", tab.paneId)).toMatchObject({ ok: false })
+})
+
+test("renames and closing a space change only Got6's own records", async () => {
+  const env = setup()
+  const { workspaceId, tabId } = await startOne(env)
+  expect(await env.engine.renameTab(tabId, "mender")).toEqual({ ok: true })
+  expect(await env.engine.renameWorkspace(workspaceId, "Orchard")).toEqual({ ok: true })
+  const snapshot = await env.engine.snapshot()
+  expect(snapshot?.spaces).toEqual([{ id: workspaceId, label: "Orchard" }])
+  expect(snapshot?.agents[0]).toMatchObject({ name: "mender" })
+  expect(await env.engine.closeWorkspace(workspaceId)).toEqual({ ok: true })
+  expect(env.spawned[0].killed).toBe(true)
+  expect(await env.engine.snapshot()).toEqual({ spaces: [], agents: [] })
+  expect(await env.engine.renameWorkspace("nope", "x")).toMatchObject({ ok: false, error: "not_found" })
+})
+
+test("sessions and spaces survive a restart; bad entries are skipped", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-engine-sessions-"))
+  try {
+    const sessions = await openEngineSessions(dir)
+    await sessions.add(SESSION)
+    await sessions.add(OTHER)
+    await sessions.add({ ...SESSION, name: "mender" })
+    await sessions.remove("m2")
+    expect((await openEngineSessions(dir)).list()).toEqual([{ ...SESSION, name: "mender" }])
+    const spaces = await openEngineSpaces(dir)
+    await spaces.add({ id: "w1", label: "Garden" })
+    expect((await openEngineSpaces(dir)).list()).toEqual([{ id: "w1", label: "Garden" }])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+  expect(parseEngineSessions(JSON.stringify([SESSION, { paneId: 1 }]))).toEqual([SESSION])
+  expect(parseEngineSessions("not json")).toEqual([])
+  expect(parseEngineSessions(null)).toEqual([])
+  expect(parseEngineSpaces(JSON.stringify([{ id: "w1", label: "G" }, { id: 2 }]))).toEqual([{ id: "w1", label: "G" }])
+})
+
+test("with a permission host each run loads its own config and prompt tool; a waiting request shows the agent blocked", async () => {
+  const { host, opened } = fakePermissionHost()
+  const env = setup([], host)
+  const { paneId, tabId } = await startOne(env)
+  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--mcp-config", `C:/data/engine-runs/${paneId}.json`, "--permission-prompt-tool", "mcp__got6__approve", "--allowedTools", "mcp__got6__ask_owner,mcp__got6__attach_repo,mcp__got6__record_decision,mcp__got6__report_steps", "--model", "sonnet"])
+  await env.engine.prompt(paneId, "go")
+  opened[0].change(1)
+  expect(env.events.status(paneId)).toBe("blocked")
+  opened[0].change(0)
+  expect(env.events.status(paneId)).toBe("working")
+  // A denial the owner gave is a plain note, not "blocked".
+  env.spawned[0].emit('{"type":"result","subtype":"success","uuid":"r9","session_id":"sess-0001","is_error":false,"result":"","permission_denials":[{"tool_name":"Bash","tool_use_id":"x1","tool_input":{}}]}\n')
+  expect(env.events.status(paneId)).toBe("idle")
+  expect(env.pushed).toContainEqual({ kind: "note", paneId, workspaceId: expect.any(String), agentName: "fixer", text: "Denied: a tool call (Bash)." })
+  expect(await env.engine.closeTab(tabId)).toEqual({ ok: true })
+  expect(opened[0].closed).toBe(true)
+  // A change after the run ended does nothing.
+  opened[0].change(1)
+  expect(env.events.status(paneId)).toBeNull()
+})
+
+test("a crash closes the run's permission channel; a resume opens a new one", async () => {
+  const { host, opened } = fakePermissionHost()
+  const env = setup([SESSION], host)
+  await env.engine.prompt("m1", "hi")
+  env.spawned[0].end(1, null)
+  expect(opened[0].closed).toBe(true)
+  await env.engine.prompt("m1", "again")
+  expect(opened).toHaveLength(2)
+  expect(opened[1].closed).toBe(false)
+})
+
+test("helpers from the stream are pushed with the agent's session, and end when the process does", async () => {
+  const env = setup([SESSION])
+  await env.engine.prompt("m1", "hi")
+  env.spawned[0].emit('{"type":"system","subtype":"task_started","task_id":"a1","tool_use_id":"c1","description":"Check beds","task_type":"local_agent","is_backgrounded":true}\n')
+  expect(env.pushed).toContainEqual({ kind: "helper", paneId: "m1", sessionId: "s1", helperId: "a1", name: "Check beds", running: true, task: "Check beds" })
+  env.spawned[0].end(1, null)
+  expect(env.pushed).toContainEqual({ kind: "helper", paneId: "m1", sessionId: "s1", helperId: "a1", name: "", running: false })
+})
+
+test("with a log, the stream's steps are recorded per turn, the reply carries the turn id and ending the agent tells the log", async () => {
+  const recorded: { paneId: string; cwd: string; kind: string }[] = []
+  const ended: string[] = []
+  let turns = 0
+  const activity = {
+    record: (paneId: string, cwd: string, step: { kind: string }) => {
+      recorded.push({ paneId, cwd, kind: step.kind })
+    },
+    endTurn: () => `turn${++turns}`,
+    ended: (paneId: string) => {
+      ended.push(paneId)
+    },
+  }
+  const events = createMemoryEngineEvents()
+  const pushed: EngineEvent[] = []
+  events.subscribe((event) => {
+    pushed.push(event)
+  })
+  const spawned: FakeProcess[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events,
+    spawn: (command, args, cwd) => {
+      const proc = new FakeProcess(command, args, cwd)
+      spawned.push(proc)
+      return proc
+    },
+    headlessFor: () => PLAIN_CLAUDE,
+    activity,
+  })
+  expect(await engine.prompt("m1", "What grows?")).toEqual({ ok: true })
+  spawned[0]?.emit(FIXTURE)
+  expect(recorded).toEqual([
+    { paneId: "m1", cwd: "C:/work/garden", kind: "tool" },
+    { paneId: "m1", cwd: "C:/work/garden", kind: "result" },
+    { paneId: "m1", cwd: "C:/work/garden", kind: "usage" },
+  ])
+  expect(pushed.find((event) => event.kind === "reply")).toMatchObject({ kind: "reply", activity: "turn1" })
+  expect(await engine.closeTab("t1")).toEqual({ ok: true })
+  expect(ended).toEqual(["m1"])
+})
+
+test("the space's permission mode is passed on start and on resume, read each time", async () => {
+  const modes = new Map<string, PermissionMode>()
+  const asked: EngineSpace[] = []
+  const env = setup([SESSION], undefined, (space) => {
+    asked.push(space)
+    return modes.get(space.id) ?? "auto"
+  })
+  await startOne(env)
+  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--model", "sonnet"])
+  modes.set("w1", "ask")
+  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(env.spawned[1].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1", "--permission-mode", "default"])
+  expect(asked[1]).toEqual({ id: "w1", label: "Garden" })
+})
+
+test("a person's job uses its own mode over the space's, and read-only takes the editing tools away on start and resume", async () => {
+  const env = setup([SESSION], undefined, () => "auto", undefined, (paneId) => (paneId === "m1" ? { mode: "ask", readOnly: true } : null))
+  await startOne(env)
+  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--model", "sonnet"])
+  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(env.spawned[1].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1", "--permission-mode", "default", "--disallowedTools", "Edit,Write,NotebookEdit"])
+})
+
+test("on resume the agent gets its extra folders again; a first start takes them from its start arguments only", async () => {
+  const asked: { paneId: string; name: string }[] = []
+  const env = setup([SESSION], undefined, undefined, (agent) => {
+    asked.push(agent)
+    return ["C:/api/.claude/worktrees/fixer"]
+  })
+  await startOne(env)
+  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", "sonnet"])
+  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(env.spawned[1].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1", "--add-dir", "C:/api/.claude/worktrees/fixer"])
+  expect(asked).toEqual([{ paneId: "m1", name: "fixer" }])
+})
+
+test("on resume the agent gets its space's integration limits again; refused limits stop the run", async () => {
+  const limits: string[] | null = null
+  const asked: [string, string][] = []
+  const spawned: (readonly string[])[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => (spawned.push(args), new FakeProcess(command, args, cwd)),
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    integrationArgsOf: (space, kind) => (asked.push([space.id, kind]), ["--setting-sources", "user"]),
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(asked).toEqual([[SESSION.workspaceId, "claude"]])
+  expect(spawned[0]?.slice(-4)).toEqual(["--resume", "s1", "--setting-sources", "user"])
+  const refused = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: () => {
+      throw new Error("must not spawn")
+    },
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    integrationArgsOf: () => limits,
+  })
+  expect(await refused.prompt("m1", "hi")).toMatchObject({ ok: false, error: "not_found", detail: "The space's start limits were refused." })
+})
+
+test("an agent that starts in the main checkout gets the worktree hooks on each run; every run gets its pane id", async () => {
+  const seen: { args: readonly string[]; env: Readonly<Record<string, string>> | undefined }[] = []
+  const deferred = new Set<string>()
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd, env) => {
+      seen.push({ args, env })
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    worktreeHooksFor: (agent) => deferred.has(agent.paneId),
+    env: { GOT6_HOME: "C:/data" },
+  })
+  const space = await engine.createWorkspace("Garden", "C:/work/garden")
+  if (!space.ok) throw new Error("no space")
+  const panes: string[] = []
+  for (const name of ["plain", "later"]) {
+    const tab = await engine.createTab(space.workspaceId, "C:/work/garden", name)
+    if (!tab.ok) throw new Error("no tab")
+    panes.push(tab.paneId)
+    if (name === "later") deferred.add(tab.paneId)
+    await engine.startAgent(name, "claude", tab.paneId)
+  }
+  expect(seen[0].args).not.toContain("--settings")
+  expect(seen[1].args).toContain("--settings")
+  const settings = JSON.parse(seen[1].args[seen[1].args.indexOf("--settings") + 1])
+  expect(Object.keys(settings.hooks)).toEqual(["PreToolUse", "PostToolUse"])
+  expect(seen.map((run) => run.env)).toEqual(panes.map((paneId) => ({ GOT6_HOME: "C:/data", GOT6_PANE_ID: paneId })))
+})
+
+test("the queue hook is added to a run only while the queue switch is on at its start", async () => {
+  const seen: (readonly string[])[] = []
+  let on = false
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? { ...PLAIN_CLAUDE, queueHookArgs: () => ["--settings", '{"hooks":{"PreToolUse":[]}}'] } : null),
+    queueHookOn: () => on,
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(seen[0]).not.toContain("--settings")
+  await engine.stopRun?.("m1")
+  on = true
+  expect(await engine.prompt("m1", "again")).toEqual({ ok: true })
+  expect(seen[1]).toContain("--settings")
+})
+
+test("a person's job that starts in the main checkout gets both its limits and the worktree hooks, on start and resume", async () => {
+  const seen: (readonly string[])[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    permissionModeOf: () => "auto",
+    jobLimitsOf: () => ({ mode: "ask", readOnly: true }),
+    worktreeHooksFor: () => true,
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  const args = seen[0]
+  expect(args.slice(0, 13)).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1", "--permission-mode", "default", "--disallowedTools", "Edit,Write,NotebookEdit", "--settings"])
+  expect(Object.keys(JSON.parse(args[13]).hooks)).toEqual(["PreToolUse", "PostToolUse"])
+})
+
+test("an agent in a plain space folder gets its repos, the guard hooks, the worktree tool and the CLAUDE.md switch on start and resume", async () => {
+  const seen: { args: readonly string[]; env: Readonly<Record<string, string>> | undefined }[] = []
+  const dirs = ["C:/work/api"]
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [{ ...SESSION, name: "folder" }]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd, env) => {
+      seen.push({ args, env })
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    folderSpaceOf: (agent) => (agent.name === "folder" ? { dirs: [...dirs] } : null),
+    env: { GOT6_HOME: "C:/data" },
+  })
+  const space = await engine.createWorkspace("Garden", "C:/spaces/garden")
+  if (!space.ok) throw new Error("no space")
+  const tab = await engine.createTab(space.workspaceId, "C:/spaces/garden", "plain")
+  if (!tab.ok) throw new Error("no tab")
+  await engine.startAgent("plain", "claude", tab.paneId)
+  // A repo attached since the start reaches the agent on its next turn.
+  dirs.push("C:/work/web")
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  const [plain, folder] = seen
+  expect(plain?.args).not.toContain("--settings")
+  expect(plain?.env?.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD).toBeUndefined()
+  const args = folder?.args ?? []
+  expect(args).toContain("--resume")
+  expect(args.filter((_, index) => args[index - 1] === "--add-dir")).toEqual(["C:/work/api", "C:/work/web"])
+  expect(args).toContain("--settings")
+  expect(args.slice(args.indexOf("--allowedTools"), args.indexOf("--allowedTools") + 2)).toEqual(["--allowedTools", "mcp__got6__worktree"])
+  expect(folder?.env).toEqual({ GOT6_HOME: "C:/data", CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1", GOT6_FOLDER_AGENT: "1", GOT6_GUARDED_DIRS: JSON.stringify(["C:/work/api", "C:/work/web"]), GOT6_PANE_ID: "m1" })
+  expect(plain?.env?.GOT6_FOLDER_AGENT).toBeUndefined()
+})
+
+test("a folder agent's tool and a space limit share one --allowedTools; a read-only job gets no worktree tool", async () => {
+  const seen: (readonly string[])[] = []
+  let readOnly = false
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    integrationArgsOf: () => ["--allowedTools", "Read"],
+    jobLimitsOf: () => (readOnly ? { mode: "ask", readOnly: true } : null),
+    folderSpaceOf: () => ({ dirs: [] }),
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  const merged = seen[0] ?? []
+  expect(merged.filter((arg) => arg === "--allowedTools")).toHaveLength(1)
+  expect(merged[merged.indexOf("--allowedTools") + 1]).toBe("mcp__got6__worktree,Read")
+  await engine.stopRun("m1")
+  readOnly = true
+  expect(await engine.prompt("m1", "again")).toEqual({ ok: true })
+  const limited = seen[1] ?? []
+  expect(limited[limited.indexOf("--allowedTools") + 1]).toBe("Read")
+})
+
+test("claudeMergeArgs keeps other flags in place and one --allowedTools", () => {
+  expect(claudeMergeArgs(["-p", "--allowedTools", "A", "--model", "x", "--allowedTools", "B C"])).toEqual(["-p", "--allowedTools", "A,B C", "--model", "x"])
+  expect(claudeMergeArgs(["-p"])).toEqual(["-p"])
+})
+
+test("only the lead's runs get its tools pre-allowed, beside a read-only job's limits", async () => {
+  const seen: (readonly string[])[] = []
+  let lead = "m1"
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION, { ...OTHER, sessionId: "s2" }]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    jobLimitsOf: (paneId) => (paneId === lead ? { mode: "ask", readOnly: true } : null),
+    leadOf: (paneId) => paneId === lead,
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  const args = seen[0] ?? []
+  expect(args[args.indexOf("--allowedTools") + 1]).toBe(LEAD_TOOL_NAMES.flatMap((name) => [`mcp__got6__${name}`]).join(","))
+  expect(args).toContain("--disallowedTools")
+  lead = "none"
+  await engine.stopRun("m1")
+  expect(await engine.prompt("m1", "again")).toEqual({ ok: true })
+  expect(seen[1]).not.toContain("--allowedTools")
+})
+
+test("the lead's tools are never pre-allowed unless its job is read-only", async () => {
+  const seen: (readonly string[])[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    jobLimitsOf: () => ({ mode: "auto", readOnly: false }),
+    leadOf: () => true,
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(seen[0]).not.toContain("--allowedTools")
+})
+
+test("every Claude run may read Got6's images folder, read only, merged into one --allowedTools", async () => {
+  const seen: (readonly string[])[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    jobLimitsOf: () => ({ mode: "ask", readOnly: true }),
+    leadOf: () => true,
+    readFolder: "C:\\Users\\Ann Lee\\.got6\\images",
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  const args = seen[0] ?? []
+  expect(args.filter((arg) => arg === "--allowedTools")).toHaveLength(1)
+  expect(args[args.indexOf("--allowedTools") + 1]?.split(",").at(-1)).toBe("Read(//c/Users/Ann Lee/.got6/images/**)")
+  expect(args).not.toContain("--add-dir")
+})
+
+test("any other Claude run may read only its own images folder, made before it starts", async () => {
+  const seen: (readonly string[])[] = []
+  const made: string[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+    leadOf: () => false,
+    readFolder: "C:\\Users\\Ann Lee\\.got6\\images",
+    ensureFolder: (folder) => made.push(folder),
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  const key = Buffer.from(SESSION.paneId).toString("hex")
+  const rules = (seen[0] ?? []).flatMap((arg, index, all) => (all[index - 1] === "--allowedTools" ? arg.split(",") : [])).filter((rule) => rule.startsWith("Read("))
+  expect(rules).toEqual([`Read(//c/Users/Ann Lee/.got6/images/agents/${key}/**)`])
+  expect(made).toHaveLength(1)
+  expect(made[0]?.endsWith(key)).toBe(true)
+})
+
+test("a run gets the token-saving flags and environment, the lead without the autocompact mark; the owner's own environment wins", async () => {
+  const seen: { args: readonly string[]; env: Record<string, string | undefined> | undefined }[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION, { ...OTHER, sessionId: "s2" }]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd, env) => {
+      seen.push({ args, env })
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: () => CLAUDE_HEADLESS,
+    leadOf: (paneId) => paneId === "m2",
+    env: { CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "5" },
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
+  expect(seen[0]?.args).toEqual(expect.arrayContaining(["--autocompact", "200000", "--append-system-prompt"]))
+  expect(seen[1]?.args).not.toContain("--autocompact")
+  expect(seen[1]?.args).toContain("--append-system-prompt")
+  expect(seen[0]?.env).toMatchObject({ CLAUDE_CODE_SUBAGENT_MODEL: "sonnet", CLAUDE_CODE_PROMPT_CACHE_TTL: "1h", CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "5" })
+})
+
+test("Settings are read at each run start: token env and autocompact, and the lead's own permission mode", async () => {
+  const seen: { args: readonly string[]; env: Record<string, string | undefined> | undefined }[] = []
+  let settings = { subagentModel: "haiku", helperCap: 4, cacheTtl: "5m", contextTokens: 150_000 }
+  let leadMode: "ask" | "auto" = "ask"
+  let spaceMode: "auto" | "edits" = "edits"
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION, { ...OTHER, sessionId: "s2" }]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd, env) => {
+      seen.push({ args, env })
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: () => CLAUDE_HEADLESS,
+    leadOf: (paneId) => paneId === "m2",
+    permissionModeOf: () => spaceMode,
+    tokenSettingsOf: () => settings,
+    leadModeOf: () => leadMode,
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
+  expect(seen[0]?.env).toMatchObject({ CLAUDE_CODE_SUBAGENT_MODEL: "haiku", CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "4", CLAUDE_CODE_PROMPT_CACHE_TTL: "5m", CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: "5m" })
+  expect(seen[0]?.args).toEqual(expect.arrayContaining(["--autocompact", "150000", "--permission-mode", "acceptEdits"]))
+  expect(seen[1]?.args).toEqual(expect.arrayContaining(["--permission-mode", "default"]))
+  // A change applies to the next run, not the one going.
+  settings = { ...settings, helperCap: 7 }
+  leadMode = "auto"
+  await engine.stopRun("m1")
+  await engine.stopRun("m2")
+  expect(await engine.prompt("m1", "again")).toEqual({ ok: true })
+  expect(await engine.prompt("m2", "again")).toEqual({ ok: true })
+  expect(seen[2]?.env).toMatchObject({ CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "7" })
+  // The lead's Auto never loosens a stricter space.
+  expect(seen[3]?.args).toEqual(expect.arrayContaining(["--permission-mode", "acceptEdits"]))
+  spaceMode = "auto"
+  await engine.stopRun("m2")
+  expect(await engine.prompt("m2", "third")).toEqual({ ok: true })
+  expect(seen[4]?.args).toEqual(expect.arrayContaining(["--permission-mode", "auto"]))
+})
+
+test("the lead's mode setting replaces its job's mode", async () => {
+  const seen: (readonly string[])[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION, { ...OTHER, sessionId: "s2" }]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: () => CLAUDE_HEADLESS,
+    leadOf: (paneId) => paneId === "m2",
+    jobLimitsOf: () => ({ mode: "ask", readOnly: false }),
+    leadModeOf: () => "auto",
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
+  // Another agent keeps its job's Ask; the lead follows its own Auto setting.
+  expect(seen[0]).toEqual(expect.arrayContaining(["--permission-mode", "default"]))
+  expect(seen[1]).toEqual(expect.arrayContaining(["--permission-mode", "auto"]))
+})
+
+test("an agent on an added account gets its login folder in its own run environment only; the default gets none", async () => {
+  const seen: { env: Record<string, string | undefined> | undefined }[] = []
+  const before = process.env.CLAUDE_CONFIG_DIR
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION, { ...OTHER, sessionId: "s2" }]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd, env) => {
+      seen.push({ env })
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: () => CLAUDE_HEADLESS,
+    accountOf: (run) => ({ folder: run.agent.paneId === "m1" ? "C:/data/accounts/claude/aaaaaa" : null }),
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
+  expect(seen[0]?.env?.CLAUDE_CONFIG_DIR).toBe("C:/data/accounts/claude/aaaaaa")
+  expect(seen[1]?.env?.CLAUDE_CONFIG_DIR).toBeUndefined()
+  expect(process.env.CLAUDE_CONFIG_DIR).toBe(before)
+})
+
+const PROVIDER_KEY = "sk-test-0123456789abcdef"
+
+function providerEngine(providerOf: NonNullable<Parameters<typeof createProcessEngine>[0]["providerOf"]>) {
+  const seen: { env: Readonly<Record<string, string>> | undefined; late: Readonly<Record<string, string>> | undefined; proc: FakeProcess }[] = []
+  const events = createMemoryEngineEvents()
+  const pushed: EngineEvent[] = []
+  events.subscribe((event) => {
+    pushed.push(event)
+  })
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION, { ...OTHER, sessionId: "s2" }]),
+    spaces: createMemoryEngineSpaces(),
+    events,
+    spawn: (command, args, cwd, env, late) => {
+      const proc = new FakeProcess(command, args, cwd)
+      seen.push({ env, late, proc })
+      return proc
+    },
+    headlessFor: () => CLAUDE_HEADLESS,
+    providerOf,
+  })
+  return { engine, seen, pushed }
+}
+
+test("a provider's env goes only in the late slot of that run's spawn, never the shared env; other agents get none", async () => {
+  const { engine, seen } = providerEngine((run) => (run.agent.paneId === "m1" ? { ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter" } : null))
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
+  expect(seen[0]?.late).toEqual({ ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY })
+  expect(JSON.stringify(seen[0]?.env)).not.toContain(PROVIDER_KEY)
+  expect(JSON.stringify(seen[0]?.proc.args)).not.toContain(PROVIDER_KEY)
+  expect(seen[1]?.late).toBeUndefined()
+})
+
+test("a provider that cannot start refuses with its plain note: nothing spawns", async () => {
+  const { engine, seen } = providerEngine(() => ({ ok: false, note: "OpenRouter needs its key in the environment variable OR_KEY." }))
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: false, error: "not_found", detail: "OpenRouter needs its key in the environment variable OR_KEY." })
+  expect(seen).toHaveLength(0)
+})
+
+test("a key an agent's output echoes never reaches a reply, a note or an event", async () => {
+  const { engine, seen, pushed } = providerEngine(() => ({ ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter" }))
+  await engine.prompt("m1", "hi")
+  const line = JSON.stringify({ type: "result", subtype: "success", uuid: "r1", session_id: "s1", is_error: true, result: `401 bad key ${PROVIDER_KEY}`, total_cost_usd: 0, usage: {}, modelUsage: {}, permission_denials: [] })
+  seen[0]?.proc.emit(`${line}\n`)
+  seen[0]?.proc.end(1, null)
+  expect(pushed.length).toBeGreaterThan(0)
+  expect(JSON.stringify(pushed)).not.toContain(PROVIDER_KEY)
+})
+
+// Hibernate: an idle agent's process stops, its session stays, and its next message resumes it once.
+async function idleAgent(memoryOf?: (paneId: string) => Promise<number | null>, kind: "claude" | "other" = "claude", extra: Partial<Parameters<typeof createProcessEngine>[0]> = {}) {
+  const events = createMemoryEngineEvents()
+  const sessions = createMemoryEngineSessions(async () => undefined, [{ ...SESSION, agentType: kind === "claude" ? "claude" : "plain" }])
+  const spaces = createMemoryEngineSpaces()
+  const spawned: FakeProcess[] = []
+  const engine = createProcessEngine({
+    sessions,
+    spaces,
+    events,
+    spawn: (command, args, cwd) => {
+      const proc = new FakeProcess(command, args, cwd)
+      spawned.push(proc)
+      return proc
+    },
+    headlessFor: (name) => (name === "claude" ? PLAIN_CLAUDE : name === "plain" ? ({ ...PLAIN_CLAUDE, resumes: undefined } as never) : null),
+    memoryOf,
+    ...extra,
+  })
+  await engine.prompt("m1", "hi")
+  spawned[0].emit(FIXTURE)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(events.status("m1")).toBe("idle")
+  return { engine, events, spawned }
+}
+
+test("hibernate: stops the process, keeps the session, marks it sleeping with the memory read just before", async () => {
+  const env = await idleAgent(async () => 300_000_000)
+  expect(await env.engine.hibernate?.("m1", "sess-0001")).toEqual({ ok: true, savedBytes: 300_000_000 })
+  expect(env.spawned[0].killed).toBe(true)
+  expect((await env.engine.snapshot())?.agents).toMatchObject([{ paneId: "m1", status: "idle", sessionId: "sess-0001", sleeping: { savedBytes: 300_000_000 } }])
+})
+
+test("hibernate: a memory reading that fails or throws is recorded as unknown, and the agent still sleeps", async () => {
+  for (const memoryOf of [async () => null, async () => Promise.reject(new Error("no ps")), undefined]) {
+    const env = await idleAgent(memoryOf)
+    expect(await env.engine.hibernate?.("m1", "sess-0001")).toEqual({ ok: true, savedBytes: null })
+    expect((await env.engine.snapshot())?.agents[0].sleeping).toEqual({ savedBytes: null })
+  }
+})
+
+test("hibernate: wake resumes the same session and types the message exactly once", async () => {
+  const env = await idleAgent(async () => 1)
+  await env.engine.hibernate?.("m1", "sess-0001")
+  expect(await env.engine.prompt("m1", "wake up")).toEqual({ ok: true })
+  expect(env.spawned).toHaveLength(2)
+  expect(env.spawned[1].args).toEqual(expect.arrayContaining(["--resume", "sess-0001"]))
+  expect(env.spawned[1].written).toHaveLength(1)
+  expect(env.spawned[1].written[0]).toContain("wake up")
+  expect(env.spawned[0].written).toHaveLength(1)
+  expect((await env.engine.snapshot())?.agents[0]).not.toHaveProperty("sleeping")
+})
+
+test("hibernate: the wake writes one sleep step to the log with slept, woke and memory freed; a plain start writes none", async () => {
+  const steps: { paneId: string; step: { kind: string } }[] = []
+  let clock = Date.UTC(2026, 11, 8, 10, 0, 0)
+  const activity = { record: (paneId: string, _cwd: string, step: { kind: string }) => void steps.push({ paneId, step }), endTurn: () => "t1", ended: () => undefined }
+  const env = await idleAgent(async () => 300_000_000, "claude", { activity: activity as never, now: () => clock })
+  const before = steps.length
+  await env.engine.hibernate?.("m1", "sess-0001")
+  expect(steps).toHaveLength(before)
+  clock += 65 * 60_000
+  await env.engine.prompt("m1", "wake up")
+  const sleeps = steps.filter((one) => one.step.kind === "sleep")
+  expect(sleeps).toEqual([{ paneId: "m1", step: { kind: "sleep", sleptAt: "2026-12-08T10:00:00.000Z", wokeAt: "2026-12-08T11:05:00.000Z", savedBytes: 300_000_000 } }])
+  await env.engine.prompt("m1", "again")
+  expect(steps.filter((one) => one.step.kind === "sleep")).toHaveLength(1)
+})
+
+test("hibernate: a second message while it is waking goes to the same process; neither is lost or typed twice", async () => {
+  const env = await idleAgent()
+  await env.engine.hibernate?.("m1", "sess-0001")
+  const both = await Promise.all([env.engine.prompt("m1", "first"), env.engine.prompt("m1", "second")])
+  expect(both).toEqual([{ ok: true }, { ok: true }])
+  expect(env.spawned).toHaveLength(2)
+  expect(env.spawned[1].written.map((line) => (line.includes("first") ? "first" : line.includes("second") ? "second" : "?"))).toEqual(["first", "second"])
+})
+
+test("hibernate: refused for another session, an unknown pane, a working agent and a kind that cannot resume", async () => {
+  const env = await idleAgent()
+  expect(await env.engine.hibernate?.("m1", "other-session")).toEqual({ ok: false })
+  expect(await env.engine.hibernate?.("nope", "sess-0001")).toEqual({ ok: false })
+  await env.engine.prompt("m1", "work")
+  expect(env.events.status("m1")).toBe("working")
+  expect(await env.engine.hibernate?.("m1", "sess-0001")).toEqual({ ok: false })
+  expect(env.spawned[0].killed).toBe(false)
+  const plain = await idleAgent(undefined, "other")
+  expect(await plain.engine.hibernate?.("m1", "sess-0001")).toEqual({ ok: false })
+  expect(plain.spawned[0].killed).toBe(false)
+})
+
+test("hibernate: a message that arrives during the memory read stops the hibernate", async () => {
+  let release: (bytes: number) => void = () => undefined
+  const env = await idleAgent(() => new Promise<number>((resolve) => (release = resolve)))
+  const pending = env.engine.hibernate?.("m1", "sess-0001")
+  await env.engine.prompt("m1", "busy now")
+  release(5)
+  expect(await pending).toEqual({ ok: false })
+  expect(env.spawned).toHaveLength(1)
+  expect(env.spawned[0].killed).toBe(false)
+})

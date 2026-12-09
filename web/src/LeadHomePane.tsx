@@ -1,0 +1,391 @@
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
+import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
+import type { BoardCard } from "./boardCards.js"
+import type { ExtraLine } from "./Channel.js"
+import { HeldJobs } from "./HeldJobs.js"
+import type { CardContext, ConversationTarget } from "./LeadCards.js"
+import { cardDomId, chatCards, FIRST_RUN_EXAMPLES, isFirstRun, landingDue, leadNewId, leadNotResponding, readLeadSeen, writeLeadSeen, otherPrefix, projectLines, readRailFolded, writeRailFolded, type ProjectLine } from "./leadChat.js"
+import { leadSentence, type HomeCounts, type HomeSections } from "./leadHome.js"
+import { DecisionDeck } from "./DecisionDeck.js"
+import { deckAsks, deckIdOfKey } from "./deckCards.js"
+import { LeadIcon } from "./LeadIcon.js"
+import { MicButton, VoiceNote } from "./MicButton.js"
+import { useInputVoice } from "./useInputVoice.js"
+import { ProgressStrip } from "./ProgressStrip.js"
+import { useLiveBackground } from "./liveGraphPref.js"
+import { useLingering } from "./useLingering.js"
+import { BackToChat } from "./BackToChat.js"
+import { ChatBackground, LandingGraph, type RenderGraph } from "./LiveGraphLayers.js"
+import { LeadLanding, type SendOutcome } from "./LeadLanding.js"
+import { LeadChatContext } from "./leadMention.js"
+import { createStandAsk } from "./standAsk.js"
+import { useAwayMs } from "./useAwayMs.js"
+import "./chatBubbles.css"
+import "./today.css"
+import "./leadHome.css"
+
+export type { ConversationTarget } from "./LeadCards.js"
+
+// What the app's send through the job route gave: ok once the server kept it, and a line to show.
+export interface AskResult {
+  ok: boolean
+  note: string | null
+}
+
+// The lead's own chat, built by the app with the desk channel's message box.
+export interface LeadChatSlot {
+  extraLines: readonly ExtraLine[]
+  prefill: { text: string; n: number } | null
+  // The Decisions deck, right over the box.
+  deck: ReactNode
+  // "Where we stand", on the working line's row at its right: asks the lead.
+  statusAside: ReactNode
+  // The first lead message since Lead was last on screen, fixed when Lead opens.
+  newId: string | null
+  // "/status" in the box: asks the lead where we stand.
+  // Resolves to the outcome, or null when an ask was already going.
+  onStatus: () => Promise<{ ok: boolean } | null>
+}
+
+interface LeadHomeProps {
+  view: LeadDeskView | undefined
+  lead: Agent | undefined
+  // The desk space's id, left out of Projects.
+  deskId: string | null
+  sections: HomeSections
+  counts: HomeCounts
+  cards: readonly BoardCard[]
+  agents: readonly Agent[]
+  spaces: readonly Space[]
+  asks: readonly PendingPermission[]
+  messages: readonly Message[]
+  // The lead's own messages in its chat, oldest first, without Got6's notes (never shown).
+  leadMessages: readonly Message[]
+  // The owner is writing a long message in the box: the deck folds to one line.
+  typingLong: boolean
+  loaded: boolean
+  engineUp: boolean
+  now: number
+  // The first-run box's draft, kept by the app (the box while no lead runs keeps it too).
+  text: string
+  onText: (text: string) => void
+  // Sends to the lead through the job route, which starts it if needed.
+  onAsk: (text: string) => Promise<AskResult>
+  starting: boolean
+  // Starts the lead as opening the desk does; stays on Lead.
+  onStartLead: () => void
+  onOpenSpace: (workspaceId: string) => void
+  // Opens a space on its Progress tab.
+  onOpenProgress: (workspaceId: string) => void
+  onOpenConversation: (target: ConversationTarget) => void
+  onChanged: () => void
+  // There is a lead to type to; else the box goes through the job route.
+  chatReady: boolean
+  // The calm view's box: to the lead by the normal send path, or the job route while no lead runs.
+  onSendLead: (text: string) => Promise<SendOutcome>
+  renderChat: (slot: LeadChatSlot) => ReactNode
+  // While no lead runs: the same message box, sending through the job route (which starts the lead).
+  renderAsk: (prefill: { text: string; n: number } | null) => ReactNode
+  // The Live graph for a place on Lead; left out where there is no state to draw.
+  renderGraph?: RenderGraph
+  // The top bar's graph button: the full graph in place of the chat.
+  graphOpen?: boolean
+  onCloseGraph?: () => void
+}
+
+// The "Where we stand" button and /status: ask the lead in its chat through the normal send; one ask at a time.
+function useStandAsk(send: (text: string) => Promise<SendOutcome>) {
+  const latest = useRef(send)
+  latest.current = send
+  const ask = useMemo(() => createStandAsk((text) => latest.current(text)), [])
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const press = async (): Promise<SendOutcome | null> => {
+    const pending = ask()
+    setBusy(true)
+    const outcome = await pending
+    // null: a press while one was going; the first press settles the state.
+    if (outcome === null) return null
+    setBusy(false)
+    setNote(outcome.ok ? null : (outcome.note ?? "Not sent."))
+    return outcome
+  }
+  return { busy, note, press }
+}
+
+function leadNameOf(lead: Agent | undefined): string {
+  return lead?.name ?? "Got6"
+}
+
+function storage(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+function ProjectsRail({ lines, onOpenSpace }: { lines: readonly ProjectLine[]; onOpenSpace: (workspaceId: string) => void }) {
+  const [folded, setFolded] = useState(() => readRailFolded(storage()))
+  const fold = (next: boolean): void => {
+    setFolded(next)
+    writeRailFolded(storage(), next)
+  }
+  if (lines.length === 0) return null
+  return (
+    <aside className={`lead-rail${folded ? " folded" : ""}`} aria-label="Projects">
+      <div className="lead-rail-h">
+        {!folded && <span>Projects</span>}
+        <button type="button" className="icon-btn lead-rail-fold" aria-expanded={!folded} aria-label={folded ? "Show projects" : "Fold projects"} title={folded ? "Show projects" : "Fold projects"} onClick={() => fold(!folded)}>
+          <LeadIcon name="collapse" />
+        </button>
+      </div>
+      <ul className="lead-rail-list">
+        {lines.map((line) => {
+          const label = `${line.name}: ${line.state}`
+          return (
+            <li key={line.id}>
+              <button type="button" className="lead-pj" aria-label={label} title={folded ? label : undefined} onClick={() => onOpenSpace(line.id)}>
+                <span className={`lead-st ${line.tone}`} aria-hidden="true" />
+                {!folded && (
+                  <>
+                    <b className="lead-pj-nm">{line.name}</b>
+                    <span className={`lead-pj-n${line.tone === "needs" ? " needs" : ""}`}>{line.state}</span>
+                  </>
+                )}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {!folded && <p className="lead-rail-foot">Click a project to open its space. To add one, tell Got6.</p>}
+    </aside>
+  )
+}
+
+// Sends through the job route: the first-run box, and the box while there is no lead to type to.
+function useAsk(props: LeadHomeProps, onSent: () => void) {
+  const sending = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
+  const submit = async (event?: FormEvent): Promise<void> => {
+    event?.preventDefault()
+    if (sending.current || props.text.trim() === "") return
+    sending.current = true
+    setBusy(true)
+    setNote(null)
+    // The app clears the box only once the server kept it.
+    const result = await props.onAsk(props.text.trim())
+    sending.current = false
+    setBusy(false)
+    setNote(result.note === null ? null : { text: result.note, error: !result.ok })
+    if (result.ok) onSent()
+  }
+  return { busy, note, submit }
+}
+
+function AskNote({ note, id }: { note: { text: string; error: boolean } | null; id: string }) {
+  if (note === null) return null
+  return (
+    <p className={note.error ? "inline-error" : "muted small"} id={id} role={note.error ? "alert" : "status"}>
+      {note.text}
+    </p>
+  )
+}
+
+function FirstRun({ props, onSent }: { props: LeadHomeProps; onSent: () => void }) {
+  const { busy, note, submit } = useAsk(props, onSent)
+  const input = useRef<HTMLInputElement>(null)
+  const voice = useInputVoice(input, props.onText)
+  const id = useId()
+  return (
+    <div className="lead-hello">
+      <span className="lead-av big" aria-hidden="true">
+        <LeadIcon name="spark" />
+      </span>
+      <h1>Hi, I'm Got6. What should we get done?</h1>
+      <p className="lead-hello-sub">I run the agents; you make the calls.</p>
+      <form className="lead-big" onSubmit={(event) => void submit(event)}>
+        <input
+          ref={input}
+          value={props.text}
+          placeholder="What do you want to do?"
+          aria-label="What should Got6 get done?"
+          aria-describedby={note !== null ? `${id}-note` : undefined}
+          autoComplete="off"
+          readOnly={busy}
+          onChange={(event) => props.onText(event.target.value)}
+        />
+        <MicButton voice={voice} />
+        {/* aria-disabled while sending: disabling the pressed button would drop focus. */}
+        <button type="submit" className="btn primary" disabled={!props.engineUp} aria-disabled={busy || undefined}>
+          <LeadIcon name="send" />
+          {busy ? "Sending…" : "Send"}
+        </button>
+      </form>
+      <VoiceNote voice={voice} />
+      <AskNote note={note} id={`${id}-note`} />
+      <div className="lead-examples">
+        {FIRST_RUN_EXAMPLES.map((example) => (
+          <button
+            key={example}
+            type="button"
+            className="lead-example"
+            onClick={() => {
+              props.onText(example)
+              input.current?.focus()
+            }}
+          >
+            {example}
+          </button>
+        ))}
+      </div>
+      <p className="lead-hello-fine">Got6 asks before anything risky. You answer every Allow / Deny.</p>
+    </div>
+  )
+}
+
+// Nothing sits in Lead's stream: Permissions and Decisions are cards in the deck; what the lead did is on the Activity page.
+const NO_LINES: readonly ExtraLine[] = []
+
+// The calm view after time away (the "away" setting, 30 minutes by default); the last view time is kept while Lead is on screen.
+function useLanding(awayMs: number) {
+  const [auto, setAuto] = useState(() => landingDue(readLeadSeen(storage()), Date.now()))
+  const current = useRef(awayMs)
+  current.current = awayMs
+  useEffect(() => {
+    const mark = (): void => {
+      if (document.visibilityState === "visible") writeLeadSeen(storage(), Date.now())
+    }
+    const onVisible = (): void => {
+      if (document.visibilityState !== "visible") return
+      if (landingDue(readLeadSeen(storage()), Date.now(), current.current)) setAuto(true)
+      mark()
+    }
+    mark()
+    const timer = window.setInterval(mark, 60_000)
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      mark()
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
+  }, [])
+  return { shown: auto, close: () => setAuto(false) }
+}
+
+export function LeadHome(props: LeadHomeProps) {
+  const { view, lead, loaded } = props
+  const leadName = leadNameOf(lead)
+  const [sent, setSent] = useState(false)
+  const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null)
+  // Read before useLanding marks Lead seen again.
+  const [seenAtOpen] = useState(() => readLeadSeen(storage()))
+  const landing = useLanding(useAwayMs())
+  const liveBackground = useLiveBackground()
+  const front = useLingering(props.graphOpen === true, liveBackground ? 400 : 0)
+  const closeLanding = landing.close
+  const stand = useStandAsk(props.onSendLead)
+  const decisions: readonly Decision[] = view?.decisions ?? []
+  // The deck card an "Open" on the calm view asked for.
+  const [startId, setStartId] = useState<string | null>(null)
+  const [newId, setNewId] = useState<{ id: string | null } | null>(null)
+  // Fixed once the lead's messages are in, so arriving messages do not move it.
+  if (newId === null && props.chatReady && props.leadMessages.length > 0) setNewId({ id: leadNewId(props.leadMessages, seenAtOpen) })
+  const onOther = (title: string): void => setPrefill((current) => ({ text: otherPrefix(title), n: (current?.n ?? 0) + 1 }))
+  const context: CardContext = { leadName, engineUp: props.engineUp, now: props.now, agents: props.agents, messages: props.messages, onChanged: props.onChanged, onOpenConversation: props.onOpenConversation, onOther }
+  const cards = chatCards(props.sections, decisions)
+  // Permissions (Allow / Deny) and Decisions show once, in the deck.
+  const asks = deckAsks(props.sections.blocking)
+  // Jobs held for the lead show over the box only while there are any (HeldJobs is empty otherwise).
+  const down = leadNotResponding({ deskOn: view !== undefined, lead, starting: props.starting })
+  const deck = (
+    <>
+      {down && (
+        <p className="lead-down muted small" role="status">
+          {leadName} isn't responding ·{" "}
+          <button type="button" className="link small" disabled={!props.engineUp} onClick={props.onStartLead}>
+            Restart
+          </button>
+        </p>
+      )}
+      {view &&<HeldJobs view={view} lead={lead} engineUp={props.engineUp} starting={props.starting} onStart={props.onStartLead} onChanged={props.onChanged} />}
+      <DecisionDeck decisions={decisions} asks={asks} context={context} folded={props.typingLong} startId={startId} />
+    </>
+  )
+  const statusAside = (
+    <>
+      {stand.note !== null && (
+        <span className="inline-error small" role="alert">
+          {stand.note}
+        </span>
+      )}
+      <button type="button" className="link small ws-btn" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
+        Where we stand
+      </button>
+    </>
+  )
+  const extraLines = NO_LINES
+  const projects = projectLines({ spaces: props.spaces, deskId: props.deskId, cards: props.cards, asks: props.asks, decisions })
+  const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
+  const reveal = (key: string | null, text: string): void => {
+    closeLanding()
+    if (key !== null) setStartId(deckIdOfKey(key))
+    if (text.trim() !== "") keepTyped(text)
+    if (key !== null) window.setTimeout(() => document.getElementById(cardDomId(key))?.scrollIntoView({ block: "center" }), 120)
+  }
+  // Text typed on the calm view goes into the chat's box, in front of what is there.
+  const keepTyped = (text: string): void => setPrefill((current) => ({ text, n: (current?.n ?? 0) + 1 }))
+  if (first)
+    return (
+      <main className="channel lead-home first" aria-label="Lead">
+        <FirstRun props={props} onSent={() => setSent(true)} />
+      </main>
+    )
+  const sentence = leadSentence(props.counts)
+  return (
+    <main className={`channel lead-home${projects.length > 0 ? " with-rail" : ""}`} aria-label="Lead">
+      <div className={`lead-main${props.graphOpen ? " graph-open" : ""}${liveBackground ? " graph-fade" : ""}`}>
+        {!props.engineUp && (
+          <p className="lead-down muted small" role="status">
+            The engine is down. Decisions and history show as last seen.
+          </p>
+        )}
+        {front && props.renderGraph && (
+          <div className={`lead-graph-front${props.graphOpen ? "" : " out"}`}>
+            {props.graphOpen && props.onCloseGraph && <BackToChat onBack={props.onCloseGraph} />}
+            {props.renderGraph("full", props.graphOpen === true)}
+          </div>
+        )}
+        {landing.shown && loaded ? (
+          <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={props.renderGraph && <LandingGraph render={props.renderGraph} />} onStand={stand.press} />
+        ) : (
+          <>
+        <div className="lead-chat">
+          <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />
+          {props.renderGraph && <ChatBackground render={props.renderGraph} />}
+          {props.chatReady ? (
+            <LeadChatContext.Provider value={leadName}>{props.renderChat({ extraLines, prefill, deck, statusAside, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadChatContext.Provider>
+          ) : (
+            <>
+              <ol className="feed lead-feed-plain">
+                {extraLines.length === 0 && <li className="muted empty">Nothing from {leadName} yet. Tell it what to get done.</li>}
+                {extraLines.map((line) => (
+                  <li key={line.key} className="feed-extra">
+                    {line.node}
+                  </li>
+                ))}
+              </ol>
+              {deck}
+              {props.renderAsk(prefill)}
+            </>
+          )}
+        </div>
+          </>
+        )}
+      </div>
+      <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} />
+    </main>
+  )
+}

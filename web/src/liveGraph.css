@@ -1,0 +1,161 @@
+/* The Live graph. A fixed 1200 x 760 stage, scaled to fit. Red is only ever "needs you". */
+.lg {
+  --lg-amber: light-dark(#c8921f, #e0b25e);
+  --lg-blue: light-dark(#5d82b8, #8eaad6);
+  --lg-teal: light-dark(#3f9482, #6cbfa8);
+  --lg-plum: light-dark(#8666ab, #b598d6);
+  --lg-olive: light-dark(#8a8540, #bdb873);
+  --lg-slate: light-dark(#6c7a8a, #a3b0bf);
+  --lg-coord: light-dark(#4a7fc1, #7aa6e0);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  container-type: size;
+}
+.lg .tone-amber { --c: var(--lg-amber) }
+.lg .tone-blue { --c: var(--lg-blue) }
+.lg .tone-teal { --c: var(--lg-teal) }
+.lg .tone-plum { --c: var(--lg-plum) }
+.lg .tone-olive { --c: var(--lg-olive) }
+.lg .tone-slate { --c: var(--lg-slate) }
+/* No frame: the graph blends into the page. Only the lines and glows fade at the edge; labels and cards stay fully readable. */
+.lg-full, .lg-mini { background: transparent; border: 0; border-radius: 0 }
+.lg-mini .lg-svg {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent), linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent), linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
+  mask-composite: intersect;
+}
+.lg-stage { position: absolute; left: 0; top: 0; width: 1200px; height: 760px; transform-origin: 0 0 }
+.lg-svg { position: absolute; inset: 0; width: 1200px; height: 760px; overflow: visible }
+.lg-tools { position: absolute; right: 12px; top: 12px; z-index: 5; display: flex; gap: 6px }
+.lg-fit { width: auto; padding: 0 10px; font: 12px var(--font-mono) }
+/* Zoom and pan (full only): drag empty space; the browser must not scroll or pinch the page. */
+.lg-full { touch-action: none; cursor: grab; user-select: none }
+.lg-full.panning { cursor: grabbing }
+.lg-full button { cursor: pointer }
+/* Space names keep a readable size at every zoom (--ls is set from the zoom); small details appear only when zoomed in. */
+.lg-full .lg-label { transform: translateX(-50%) scale(var(--ls, 1)); transform-origin: top center }
+.lg-full:not([data-topic]) .lg-topic, .lg-full:not([data-helpers]) .lg-sat-label { display: none }
+.lg-icon { box-shadow: var(--shadow-1); background: var(--panel); border: 1px solid var(--border) }
+
+.lg-glow-stop { stop-color: var(--c) }
+.lg-orbit { fill: none; stroke: var(--muted); stroke-opacity: 0.25; stroke-dasharray: 2 6; transform-origin: 600px 360px; animation: lg-spin 200s linear infinite }
+.lg-spoke { stroke: var(--c); stroke-linecap: round; transition: stroke-width 0.8s ease, stroke-opacity 0.8s ease }
+.lg-dot { fill: var(--c); stroke: var(--bg); stroke-width: 1.5 }
+
+.lg-label { position: absolute; transform: translateX(-50%); width: 260px; text-align: center; background: none; border: 0; padding: 0; color: var(--text); cursor: pointer; font: inherit }
+.lg-label b { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 700; color: var(--c) }
+.lg-label span { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 11px var(--font-mono); color: var(--muted) }
+.lg-label:hover b { text-decoration: underline }
+
+.lg-card {
+  position: absolute;
+  display: block;
+  text-align: left;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: var(--shadow-1);
+  padding: 7px 11px;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.6s ease;
+}
+.lg-card:hover { border-color: var(--line-strong) }
+.lg-name { display: flex; align-items: center; gap: 7px; font: 600 13px var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.lg-sw { width: 11px; height: 11px; border-radius: 50%; flex: none; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent) }
+.lg-status { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); margin-top: 3px; white-space: nowrap }
+.lg-prog { display: flex; align-items: center; gap: 7px; margin-top: 3px; min-width: 0; font-size: 11.5px; color: var(--muted) }
+.lg-bar { flex: none; width: 44px; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--working) calc(var(--p) * 1%), var(--hover) 0) }
+.lg-step { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.lg-st { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--idle); transition: background 0.6s ease }
+.lg-st.st-working { background: var(--working) }
+.lg-st.st-coordinating { background: var(--lg-coord) }
+.lg-st.st-waiting { background: var(--needs) }
+.lg-card.wait { border-color: var(--needs); border-width: 1.5px }
+.lg-card.wait .lg-st { animation: lg-breathe 2.4s ease-in-out infinite }
+@keyframes lg-breathe { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--needs) 25%, transparent) } }
+
+.lg-node { fill: var(--idle) }
+.lg-node.st-working { fill: var(--working) }
+.lg-node.st-coordinating { fill: var(--lg-coord) }
+.lg-node.st-waiting { fill: var(--needs) }
+.lg-node-hit { cursor: pointer }
+.lg-node-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+
+.lg-centre { position: absolute; left: 545px; top: 305px; width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--working); background: var(--bg) }
+.lg-centre::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; border: 1px solid var(--border) }
+.lg-core { width: 76px; height: 76px; border-radius: 50%; background: var(--bg); display: grid; place-items: center; z-index: 1 }
+.lg-pill-wrap { position: absolute; left: 600px; top: 428px; transform: translateX(-50%) }
+.lg-pill { background: var(--panel); border: 1px solid var(--border); border-radius: 99px; padding: 3px 12px; font: 11.5px var(--font-mono); color: var(--muted); white-space: nowrap; box-shadow: var(--shadow-1) }
+.lg-more { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--muted); color: var(--muted); border-radius: 999px; padding: 2px 10px; font: 11px var(--font-mono); cursor: pointer }
+.lg-more:hover { color: var(--text) }
+.lg-empty { position: absolute; inset: auto 0 18% 0; text-align: center; margin: 0 }
+
+/* Ambient motion: transform and opacity only, very slow. Paused in a hidden tab or while the graph is stepping aside. */
+.lg-cluster { position: absolute; left: 0; top: 0; width: 0; height: 0 }
+.lg-drift { animation: lg-drift var(--dur, 28s) ease-in-out var(--delay, 0s) infinite }
+.lg-glow.live { animation: lg-drift var(--dur, 28s) ease-in-out var(--delay, 0s) infinite, lg-glow 4s ease-in-out var(--delay, 0s) infinite }
+@keyframes lg-drift {
+  0%, 100% { transform: translate(0, 0) }
+  25% { transform: translate(var(--dx, 8px), calc(var(--dy, 8px) * -0.6)) }
+  50% { transform: translate(calc(var(--dx, 8px) * -0.5), var(--dy, 8px)) }
+  75% { transform: translate(calc(var(--dx, 8px) * -0.8), calc(var(--dy, 8px) * -0.4)) }
+}
+@keyframes lg-glow { 0%, 100% { opacity: 0.45 } 50% { opacity: 1 } }
+@keyframes lg-spin { to { transform: rotate(360deg) } }
+.lg-still *, .lg-still *::before { animation-play-state: paused !important }
+
+/* Mini: sits in the Lead landing, calm. Labels stay readable at a glance. */
+.lg-mini .lg-label { width: 320px }
+.lg-mini .lg-label b { font-size: 26px }
+.lg-mini .lg-centre { transform: scale(1.4); transform-origin: center }
+.lg-mini .lg-pill-wrap { top: 450px; transform: translateX(-50%) scale(1.6); transform-origin: top center }
+
+/* Background: very faint, behind the chat, never between the reader and the text. */
+.lg-background { position: absolute; inset: 0; background: none; opacity: 0.07; pointer-events: none; -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 85%); mask-image: radial-gradient(ellipse at center, #000 30%, transparent 85%) }
+.lg-background .lg-spoke { animation: none }
+.lg-background .lg-centre { border-color: var(--idle) }
+
+@media (prefers-reduced-motion: reduce) {
+  .lg *, .lg *::before { animation: none !important; transition: none !important }
+}
+
+/* Calm landing wrapper: fades out when the owner starts typing, scrolls, or a card needs them. */
+.lg-land { height: clamp(160px, 27vh, 260px); width: min(100%, 520px); margin: 0 auto 6px; transition: opacity 0.4s ease }
+.lg-land.gone { opacity: 0; pointer-events: none }
+.lead-chat { position: relative; isolation: isolate }
+.lg-bg-layer { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden }
+
+/* The Activity page's Live / List switch and its body. */
+.activity-mode { display: flex; align-items: center; gap: 10px }
+.activity-live { flex: 1; min-height: 0; padding: 0 16px 16px; display: flex }
+.activity-live > .lg { flex: 1; min-height: 360px }
+
+/* Helpers: small nodes round an agent's card. */
+.lg-sat-line { stroke: var(--muted); stroke-opacity: 0.5; stroke-width: 1 }
+.lg-sat-dot { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5 }
+.lg-sat-dot.more { fill: var(--panel); stroke-opacity: 0.7 }
+.lg-sat-more { font: 600 9px var(--font-mono); fill: var(--muted) }
+.lg-sat-badge { fill: var(--panel); stroke: var(--muted); stroke-opacity: 0.7; stroke-width: 1 }
+.lg-sat-label { font: 9px var(--font-mono); fill: var(--muted); fill-opacity: 0.85; pointer-events: none }
+.lg-sat { animation: lg-sat-in 0.5s ease both; transition: opacity 0.6s ease }
+.lg-sat.leaving { opacity: 0; animation: none }
+@keyframes lg-sat-in { from { opacity: 0 } to { opacity: 1 } }
+
+/* Lead's graph button: the graph in front, the chat behind it. */
+.lead-graph-front { position: absolute; inset: 0; z-index: 3; background: var(--bg) }
+.lead-main.graph-open > :not(.lead-graph-front) { opacity: 0; visibility: hidden; pointer-events: none }
+.lead-main.graph-fade > :not(.lead-graph-front) { transition: opacity 0.4s ease, visibility 0s }
+.lead-main.graph-fade.graph-open > :not(.lead-graph-front) { transition: opacity 0.4s ease, visibility 0s linear 0.4s }
+.lead-main.graph-fade > .lead-graph-front { animation: lg-sat-in 0.4s ease both; transition: opacity 0.4s ease }
+.lead-main.graph-fade > .lead-graph-front.out { opacity: 0; animation: none; pointer-events: none }
+@media (prefers-reduced-motion: reduce) {
+  .lead-main > *, .lead-graph-front { transition: none !important; animation: none !important }
+  .lg-sat { animation: none; transition: none }
+}

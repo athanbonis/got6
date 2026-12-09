@@ -1,0 +1,238 @@
+import { randomBytes } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { mkdir, rm } from "node:fs/promises"
+import path from "node:path"
+import { checkAccountLabel, fallbackNote, fullWindow, isAccountId, MAX_ACCOUNTS_PER_KIND, pickAccount, resolveAccountId, type Account, type AccountReading } from "../shared/accounts.js"
+import { isRecord } from "../shared/guards.js"
+import { writeAtomically } from "./folders.js"
+
+// Multiple accounts (beta). accounts.json in the data folder; a login folder per account under accounts/<kind>/<id>.
+// Got6 only makes and deletes these folders. The agent writes its own login there; Got6 never opens it.
+// While the setting is off nothing here reads or writes the file or the folders.
+
+export interface KindAccounts {
+  accounts: Account[]
+  // Removed accounts whose login folder is kept, so their agents can still resume.
+  kept: Account[]
+  // New starts move to the next account when one is full. On by default once a kind has 2+ accounts.
+  fallback: boolean
+}
+
+export interface AccountsStore {
+  enabled(): boolean
+  kind(kind: string): KindAccounts
+  add(kind: string, label: string): Promise<Account | null>
+  // Keeps the login folder.
+  remove(kind: string, id: string): Promise<boolean>
+  // Deletes the login folder of a removed account. False when it is not a removed account.
+  deleteLoginData(kind: string, id: string): Promise<boolean>
+  setFallback(kind: string, on: boolean): Promise<void>
+  // The login folder, or null for the default account and for an id the kind does not have.
+  folderOf(kind: string, id: string | null): string | null
+  // The agent's own choice; null follows the space.
+  setAgent(agent: AgentKey, kind: string, id: string | null): Promise<void>
+  agentChoice(agent: AgentKey, kind: string): string | null
+  // True once the agent has run: its account is fixed.
+  hasStarted(agent: AgentKey, kind: string): boolean
+  setSpace(space: SpaceKey, kind: string, id: string | null): Promise<void>
+  spaceChoice(space: SpaceKey, kind: string): string | null
+  // The login folder a run of this agent starts with: null for the default account or when the setting is off.
+  // A new session decides the account (agent, space, default, then fallback when the chosen one is full) and pins it;
+  // a resume uses the account the agent started on. note: the quiet line to write once, when fallback moved the start.
+  folderFor(run: { kind: string; agent: AgentKey; space: SpaceKey; lead: boolean; fresh: boolean }): { folder: string | null; note?: string }
+  // The account the agent started on, when it is not the default; removed accounts count.
+  startedAccount(agent: AgentKey, kind: string): Account | null
+  // Names of the agents that use or chose this account.
+  users(kind: string, id: string): string[]
+}
+
+export interface AgentKey {
+  paneId: string
+  name: string
+}
+export interface SpaceKey {
+  id: string
+  label: string
+}
+
+interface Data {
+  kinds: Record<string, KindAccounts>
+  // started: the account the agent first ran on (null id: the default), kept for resume. Without it, only a choice before the first run.
+  agents: { paneId: string; name: string; kind: string; id: string | null; started?: true }[]
+  spaces: { id: string; label: string; kind: string; accountId: string }[]
+}
+
+const FILE = "accounts.json"
+const MAX_BYTES = 256 * 1024
+const MAX_AGENTS = 500
+
+function parseAccounts(value: unknown): Account[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((a): a is Account => isRecord(a) && isAccountId(a.id) && typeof a.label === "string" && a.label.length > 0 && a.label.length <= 80).slice(0, 32)
+}
+
+export function parseAccountsFile(raw: string | null): Data {
+  const empty: Data = { kinds: {}, agents: [], spaces: [] }
+  try {
+    const parsed: unknown = JSON.parse(raw ?? "")
+    if (!isRecord(parsed)) return empty
+    const kinds: Data["kinds"] = {}
+    if (isRecord(parsed.kinds)) {
+      for (const [name, value] of Object.entries(parsed.kinds)) {
+        if (!isRecord(value)) continue
+        kinds[name] = { accounts: parseAccounts(value.accounts), kept: parseAccounts(value.kept), fallback: value.fallback !== false }
+      }
+    }
+    const agents = Array.isArray(parsed.agents)
+      ? parsed.agents.filter((a): a is Data["agents"][number] => isRecord(a) && typeof a.paneId === "string" && typeof a.name === "string" && typeof a.kind === "string" && (a.id === null || isAccountId(a.id)) && (a.started === undefined || a.started === true)).slice(-MAX_AGENTS)
+      : []
+    const spaces = Array.isArray(parsed.spaces)
+      ? parsed.spaces.filter((s): s is Data["spaces"][number] => isRecord(s) && typeof s.id === "string" && typeof s.label === "string" && typeof s.kind === "string" && isAccountId(s.accountId))
+      : []
+    return { kinds, agents, spaces }
+  } catch {
+    return empty
+  }
+}
+
+export interface AccountsDeps {
+  dir: string
+  enabled: () => boolean
+  newId?: () => string
+  // The plan windows of the kind's accounts (id null is the default), for fallback; unknown readings may be left out.
+  readings?: (kind: string, accounts: readonly { id: string | null; label: string }[]) => AccountReading[]
+  now?: () => number
+}
+
+// settled: resolves once every queued write is done (for a clean stop and for tests).
+export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled(): Promise<void> } {
+  let data: Data | null = null
+  let queue: Promise<unknown> = Promise.resolve()
+  const file = path.join(deps.dir, FILE)
+  const load = (): Data => {
+    if (data !== null) return data
+    let raw: string | null = null
+    try {
+      raw = readFileSync(file, "utf8")
+      if (raw.length > MAX_BYTES) raw = null
+    } catch {
+      raw = null
+    }
+    data = parseAccountsFile(raw)
+    return data
+  }
+  const save = (next: Data): Promise<void> => {
+    data = next
+    const done = queue.then(async () => {
+      await mkdir(deps.dir, { recursive: true })
+      await writeAtomically(file, JSON.stringify(next))
+    })
+    queue = done.catch(() => undefined)
+    return done
+  }
+  const emptyKind = (): KindAccounts => ({ accounts: [], kept: [], fallback: true })
+  const kindOf = (d: Data, kind: string): KindAccounts => d.kinds[kind] ?? emptyKind()
+  const withKind = (d: Data, kind: string, next: KindAccounts): Data => ({ ...d, kinds: { ...d.kinds, [kind]: next } })
+  const folder = (kind: string, id: string): string => path.join(deps.dir, "accounts", kind, id)
+  const known = (kind: string, id: string): boolean => {
+    const k = kindOf(load(), kind)
+    return k.accounts.some((a) => a.id === id) || k.kept.some((a) => a.id === id)
+  }
+  const newId = deps.newId ?? ((): string => randomBytes(6).toString("hex"))
+  const noKind = (kind: string): boolean => !/^[a-z][a-z0-9-]{0,30}$/.test(kind)
+
+  return {
+    settled: () => queue.then(() => undefined),
+    enabled: deps.enabled,
+    kind: (kind) => (deps.enabled() ? kindOf(load(), kind) : emptyKind()),
+    async add(kind, label) {
+      if (!deps.enabled() || noKind(kind)) return null
+      const d = load()
+      const k = kindOf(d, kind)
+      const clean = checkAccountLabel(label, k.accounts.map((a) => a.label))
+      if (clean === null || k.accounts.length >= MAX_ACCOUNTS_PER_KIND) return null
+      const account = { id: newId(), label: clean }
+      if (!isAccountId(account.id)) return null
+      await mkdir(folder(kind, account.id), { recursive: true })
+      await save(withKind(load(), kind, { ...kindOf(load(), kind), accounts: [...kindOf(load(), kind).accounts, account] }))
+      return account
+    },
+    async remove(kind, id) {
+      if (!deps.enabled()) return false
+      const k = kindOf(load(), kind)
+      const found = k.accounts.find((a) => a.id === id)
+      if (!found) return false
+      await save(withKind(load(), kind, { ...k, accounts: k.accounts.filter((a) => a.id !== id), kept: [...k.kept, found] }))
+      return true
+    },
+    async deleteLoginData(kind, id) {
+      if (!deps.enabled()) return false
+      const k = kindOf(load(), kind)
+      if (!isAccountId(id) || !k.kept.some((a) => a.id === id)) return false
+      await rm(folder(kind, id), { recursive: true, force: true })
+      const d = load()
+      await save({ ...withKind(d, kind, { ...k, kept: k.kept.filter((a) => a.id !== id) }), agents: d.agents.filter((a) => !(a.kind === kind && a.id === id)), spaces: d.spaces.filter((s) => !(s.kind === kind && s.accountId === id)) })
+      return true
+    },
+    async setFallback(kind, on) {
+      if (!deps.enabled() || noKind(kind)) return
+      await save(withKind(load(), kind, { ...kindOf(load(), kind), fallback: on }))
+    },
+    folderOf: (kind, id) => (deps.enabled() && id !== null && isAccountId(id) && known(kind, id) ? folder(kind, id) : null),
+    async setAgent(agent, kind, id) {
+      if (!deps.enabled() || (id !== null && !kindOf(load(), kind).accounts.some((a) => a.id === id))) return
+      const d = load()
+      if (d.agents.some((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind && a.started === true)) return
+      const rest = d.agents.filter((a) => !(a.paneId === agent.paneId && a.name === agent.name && a.kind === kind))
+      await save({ ...d, agents: id === null ? rest : [...rest, { ...agent, kind, id }].slice(-MAX_AGENTS) })
+    },
+    hasStarted: (agent, kind) => deps.enabled() && load().agents.some((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind && a.started === true),
+    agentChoice: (agent, kind) => (deps.enabled() ? (load().agents.find((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind)?.id ?? null) : null),
+    async setSpace(space, kind, id) {
+      if (!deps.enabled() || (id !== null && !kindOf(load(), kind).accounts.some((a) => a.id === id))) return
+      const d = load()
+      const rest = d.spaces.filter((s) => !(s.id === space.id && s.label === space.label && s.kind === kind))
+      await save({ ...d, spaces: id === null ? rest : [...rest, { ...space, kind, accountId: id }] })
+    },
+    spaceChoice: (space, kind) => (deps.enabled() ? (load().spaces.find((s) => s.id === space.id && s.label === space.label && s.kind === kind)?.accountId ?? null) : null),
+    startedAccount(agent, kind) {
+      if (!deps.enabled()) return null
+      const id = load().agents.find((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind && a.started === true)?.id ?? null
+      const k = kindOf(load(), kind)
+      return id === null ? null : (k.accounts.find((a) => a.id === id) ?? k.kept.find((a) => a.id === id) ?? null)
+    },
+    users: (kind, id) => (deps.enabled() ? load().agents.filter((a) => a.kind === kind && a.id === id).map((a) => a.name) : []),
+    folderFor(run) {
+      if (!deps.enabled()) return { folder: null }
+      const d = load()
+      const k = kindOf(d, run.kind)
+      const pinned = d.agents.find((a) => a.paneId === run.agent.paneId && a.name === run.agent.name && a.kind === run.kind)
+      // A removed account still counts for the agent that started on it (resume); a new choice needs a live one.
+      const live = (id: string): boolean => k.accounts.some((a) => a.id === id)
+      const space = d.spaces.find((s) => s.id === run.space.id && s.label === run.space.label && s.kind === run.kind)?.accountId ?? null
+      const fixed = pinned?.started === true && !run.fresh
+      const chosen = fixed ? (pinned.id !== null && known(run.kind, pinned.id) ? pinned.id : null) : resolveAccountId({ agent: pinned?.started === true ? null : (pinned?.id ?? null), space, lead: run.lead }, live)
+      let id = chosen
+      let note: string | undefined
+      // Fallback: only a new session, never the lead, never across kinds; a fresh snapshot of the readings is taken now.
+      if (!fixed && !run.lead && k.fallback && k.accounts.length > 0 && deps.readings) {
+        const list = [{ id: null, label: "Default" }, ...k.accounts]
+        const readings = deps.readings(run.kind, list)
+        const now = (deps.now ?? Date.now)()
+        const pick = pickAccount(chosen, list.map((a) => a.id), readings, now)
+        if (pick.moved) {
+          id = pick.id
+          const window = fullWindow(readings.find((r) => r.id === chosen), now)
+          const label = (x: string | null): string => list.find((a) => a.id === x)?.label ?? "Default"
+          if (window) note = fallbackNote(label(id), label(chosen), window)
+        }
+      }
+      if (!fixed) {
+        // Pin on the first run; the write is queued and a failure only means the next run decides again.
+        const rest = d.agents.filter((a) => a !== pinned)
+        void save({ ...d, agents: [...rest, { ...run.agent, kind: run.kind, id, started: true as const }].slice(-MAX_AGENTS) }).catch(() => undefined)
+      }
+      return { folder: id === null ? null : folder(run.kind, id), ...(note === undefined ? {} : { note }) }
+    },
+  }
+}

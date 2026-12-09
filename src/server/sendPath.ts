@@ -1,0 +1,201 @@
+import { canRestart, takesMessage } from "../shared/agentIdle.js"
+import { got6Fields, type Got6Tag } from "../shared/got6Notes.js"
+import type { PastedRange } from "../shared/pastedText.js"
+import type { Message } from "../shared/types.js"
+import { adapterFor } from "./adapters.js"
+import type { Engine, EngineSnapshot } from "./engine.js"
+import type { ImageStore } from "./images.js"
+import type { StartContext } from "./spaceContext.js"
+import { messageSource, type Store } from "./store.js"
+import type { SubagentTracker } from "./subagents.js"
+
+type SnapshotAgent = EngineSnapshot["agents"][number]
+
+export type AttachedImage = { id: string; path: string }
+
+export type SendOutcome = { ok: true; message: Message } | { ok: false; status: number; error: string }
+
+export type SendPrompt = (
+  agent: SnapshotAgent,
+  text: string,
+  replyTo: string | undefined,
+  onAccepted?: () => void,
+  standup?: boolean,
+  images?: readonly AttachedImage[],
+  bare?: boolean,
+  // Sent by the lead: its name, kept on the stored prompt so the chat marks it.
+  lead?: string,
+  // Where long pastes sit in the text; kept on the stored prompt.
+  pastes?: readonly PastedRange[],
+  // Got6's own note to the lead: stored marked, so the owner's views leave it out.
+  note?: Got6Tag,
+  // Text the app wrote itself (a nudge, a handover ask, a gate check): stored marked, so it never changes who the agent answers to.
+  system?: boolean,
+) => Promise<SendOutcome>
+
+export interface SendPathDeps {
+  engine: Engine
+  store: Store
+  // The pane's model is being switched; nothing goes to it until that ends.
+  switching?: (paneId: string) => boolean
+  subagents: SubagentTracker
+  startContext: StartContext
+  spaceContextOf: (agent: SnapshotAgent) => string | null
+  instructionOf: (agent: SnapshotAgent) => string | null
+  // The lead's mode reminder after a restart: given once with a message, handed back if the engine refused it.
+  reminder?: { take: (agent: SnapshotAgent) => string | null; giveBack: (agent: SnapshotAgent) => void }
+  images?: ImageStore
+  // The agent's new worktree is still being set up; nothing goes to it until that ends.
+  settingUp?: (paneId: string) => boolean
+  // The agent is handing over to a fresh session; only the handover's own sends go to it.
+  handingOver?: (paneId: string) => boolean
+  // An update waits or runs: prompts are kept on disk and typed after it, instead of now.
+  hold?: PromptHold
+}
+
+export interface PromptHold {
+  on(): boolean
+  put(prompt: { paneId: string; name: string; text: string }): Promise<void>
+}
+
+export interface SendPath {
+  // Prompts being sent and replies being stored per pane; a 👍 must not slip in before them.
+  pendingWrites: ReadonlyMap<string, number>
+  paneBusy: (paneId: string) => () => void
+  sendPrompt: SendPrompt
+  // For text the app wrote itself; see sendPrompt's system flag.
+  sendSystem: (agent: SnapshotAgent, text: string, options?: { bare?: boolean; replyTo?: string }) => Promise<SendOutcome>
+  attachedImages: (ids: readonly string[]) => Promise<AttachedImage[] | null>
+  isIdle: (agent: SnapshotAgent) => boolean
+  // Idle enough to type into; background helpers may still run.
+  takesMessage: (agent: SnapshotAgent) => boolean
+}
+
+// A leading "-" could be read as an option, so it gets a space in front.
+export function toPromptText(text: string, instruction: string | null): string {
+  const full = instruction !== null ? `${text}\n\n${instruction}` : text
+  return full.startsWith("-") ? ` ${full}` : full
+}
+
+export function createSendPath(deps: SendPathDeps): SendPath {
+  const { engine, store, subagents, startContext, spaceContextOf, instructionOf } = deps
+
+  // Prompts being sent and replies being stored per pane; a 👍 must not slip in before them.
+  const pendingWrites = new Map<string, number>()
+  const paneBusy = (paneId: string): (() => void) => {
+    pendingWrites.set(paneId, (pendingWrites.get(paneId) ?? 0) + 1)
+    return () => {
+      const left = (pendingWrites.get(paneId) ?? 1) - 1
+      if (left > 0) pendingWrites.set(paneId, left)
+      else pendingWrites.delete(paneId)
+    }
+  }
+
+  // The one path a prompt takes to an agent; nothing is stored unless the engine took it.
+  const sendPrompt = async (
+    agent: SnapshotAgent,
+    text: string,
+    replyTo: string | undefined,
+    onAccepted: () => void = () => undefined,
+    standup = false,
+    images: readonly AttachedImage[] = [],
+    // A command typed alone: no reply instruction is added.
+    bare = false,
+    lead?: string,
+    pastes: readonly PastedRange[] = [],
+    note?: Got6Tag,
+    system = false,
+  ): Promise<SendOutcome> => {
+    const adapter = adapterFor(agent.agentType)
+    if (!adapter) return { ok: false, status: 422, error: "unsupported_agent" }
+    if (images.length > 0 && !adapter.withImages) return { ok: false, status: 422, error: "images_unsupported" }
+    // Got6 does these itself (switch, rename, fresh start); sent, they would put its state out of step with the agent.
+    if (adapter.got6Command?.(text)) return { ok: false, status: 409, error: "got6_command" }
+    if (deps.switching?.(agent.paneId) === true) return { ok: false, status: 409, error: "switch_pending" }
+    if (deps.settingUp?.(agent.paneId) === true) return { ok: false, status: 409, error: "setting_up" }
+    if (deps.handingOver?.(agent.paneId) === true) return { ok: false, status: 409, error: "handover_pending" }
+    const done = paneBusy(agent.paneId)
+    try {
+      return await promptAndStore(agent, text, replyTo, onAccepted, standup, images, bare, lead, pastes, note, system)
+    } finally {
+      done()
+    }
+  }
+  const promptAndStore = async (agent: SnapshotAgent, text: string, replyTo: string | undefined, onAccepted: () => void, standup: boolean, images: readonly AttachedImage[], bare: boolean, lead: string | undefined, pastes: readonly PastedRange[], note: Got6Tag | undefined, system: boolean): Promise<SendOutcome> => {
+    // Every prompt but a bare command carries the reply instruction in the text itself.
+    const inline = !bare
+    const withImages = adapterFor(agent.agentType)?.withImages
+    // Each image goes by its copy in the agent's own folder, the one place its run may read without asking.
+    // A failed copy keeps the shared path: reading it then asks, as before.
+    const paths = images.length > 0 && withImages ? await Promise.all(images.map(async (image) => (await deps.images?.forAgent(image.id, agent.paneId, agent.cwd)) ?? image.path)) : []
+    const typed = images.length > 0 && withImages ? withImages(text, paths) : text
+    // The agent's own command goes exactly as typed; it may not start a turn, so no reply is expected or tracked.
+    const command = images.length === 0 && adapterFor(agent.agentType)?.isRawCommand?.(text) === true
+    // A new agent's first prompt carries the space's topic and links once, in the same typed text.
+    const firstPrompt = !command && startContext.take(agent)
+    const reminded = command ? null : (deps.reminder?.take(agent) ?? null)
+    const extra = command ? [] : [firstPrompt ? spaceContextOf(agent) : null, reminded, inline ? instructionOf(agent) : null].filter((part) => part !== null)
+    const promptText = command ? text : toPromptText(typed, extra.length > 0 ? extra.join("\n\n") : null)
+    const held = deps.hold?.on() === true
+    if (held) {
+      try {
+        await deps.hold?.put({ paneId: agent.paneId, name: agent.name, text: promptText })
+      } catch {
+        if (firstPrompt) startContext.giveBack(agent)
+        if (reminded !== null) deps.reminder?.giveBack(agent)
+        return { ok: false, status: 503, error: "hold_failed" }
+      }
+    }
+    const result = held ? ({ ok: true } as const) : await engine.prompt(agent.paneId, promptText)
+    if (!result.ok) {
+      // A plain failure may come after the engine took the text, so only a definite refusal forgets it.
+      if (result.error !== "failed") {
+        if (firstPrompt) startContext.giveBack(agent)
+        if (reminded !== null) deps.reminder?.giveBack(agent)
+      }
+      if (result.error === "agent_blocked") return { ok: false, status: 409, error: "agent_blocked" }
+      if (result.error === "not_found") return { ok: false, status: 404, error: "not_found" }
+      return { ok: false, status: 502, error: "engine_failed" }
+    }
+    onAccepted()
+    await store.setManaged(agent.paneId)
+    const message = await store.add({
+      kind: "prompt",
+      ...messageSource(agent),
+      text,
+      queued: held || agent.status === "working",
+      ...(replyTo === undefined ? {} : { replyTo }),
+      ...(standup ? { standup } : {}),
+      ...(images.length > 0 ? { images: images.map((image) => image.id) } : {}),
+      ...(command ? { command } : {}),
+      ...(lead === undefined ? {} : { lead }),
+      ...(pastes.length > 0 ? { pastes: [...pastes] } : {}),
+      ...(system ? { system } : {}),
+      ...got6Fields(note),
+    })
+    return { ok: true, message }
+  }
+  // Every id must name a saved image; null when one is missing.
+  const attachedImages = async (ids: readonly string[]): Promise<AttachedImage[] | null> => {
+    if (ids.length === 0) return []
+    const images = deps.images
+    if (!images) return null
+    const paths = await Promise.all(ids.map((id) => images.pathOf(id)))
+    const found = ids.flatMap((id, index) => {
+      const file = paths[index]
+      return file === null ? [] : [{ id, path: file }]
+    })
+    return found.length === ids.length ? found : null
+  }
+
+  // Idle in every sense the send path knows, so nothing typed can land in or between turns.
+  const isIdle = (agent: SnapshotAgent): boolean => canRestart(agent, subagents.running(agent.paneId, agent.sessionId, Date.now()).length) && !pendingWrites.has(agent.paneId)
+  // Idle enough to type a message into: helpers may still run.
+  const takesMessageNow = (agent: SnapshotAgent): boolean => takesMessage(agent) && !pendingWrites.has(agent.paneId)
+
+  // Every prompt the app writes itself goes this way, so none changes who the agent answers to.
+  const sendSystem = (agent: SnapshotAgent, text: string, options: { bare?: boolean; replyTo?: string } = {}): Promise<SendOutcome> =>
+    sendPrompt(agent, text, options.replyTo, undefined, false, [], options.bare ?? false, undefined, [], undefined, true)
+
+  return { pendingWrites, paneBusy, sendPrompt, sendSystem, attachedImages, isIdle, takesMessage: takesMessageNow }
+}

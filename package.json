@@ -1,0 +1,49 @@
+{
+  "name": "@got6/cli",
+  "version": "0.5.0",
+  "description": "A chat-style desk for managing coding agents.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/athanbonis/got6",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/athanbonis/got6.git"
+  },
+  "bugs": {
+    "url": "https://github.com/athanbonis/got6/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "got6": "dist/server/main.js"
+  },
+  "scripts": {
+    "build": "pnpm build:server && pnpm build:web",
+    "build:server": "tsc -p tsconfig.build.json",
+    "build:web": "vite build",
+    "dev:demo": "pnpm build:web && tsx src/server/demo.ts",
+    "test": "vitest run",
+    "release": "tsx scripts/release.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json"
+  },
+  "devDependencies": {
+    "@fontsource/lato": "^5.3.0",
+    "@huggingface/transformers": "^4.3.2",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "@fastify/static": "10.1.12",
+    "fastify": "5.12.8"
+  }
+}

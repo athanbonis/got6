@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "name": "sample",
+  "version": "1.0.0",
+  "description": "Test fixture: one panel and one action, both echoing what Got6 sent.",
+  "commands": { "items": ["node", "bin/items.mjs"], "prepare": ["node", "bin/prepare.mjs"] },
+  "contributes": {
+    "panels": [{ "id": "items", "title": "Items", "command": "items" }],
+    "actions": [{ "id": "open", "label": "Open", "command": "prepare" }],
+    "settings": [{ "id": "root", "label": "Where folders are", "type": "folder" }]
+  }
+}

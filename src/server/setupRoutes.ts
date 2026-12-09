@@ -1,0 +1,79 @@
+import type { FastifyInstance } from "fastify"
+import { CHECK_IDS, finished, isCheckId, SETUP_STEPS, shouldShowSetup, skippedAll, withOutcome, type CheckId, type HooksView, type SetupCheck, type SetupStep } from "../shared/firstRun.js"
+import { isRecord } from "../shared/guards.js"
+import type { EngineSnapshot } from "./engine.js"
+import type { FirstRunStore } from "./firstRunStore.js"
+import { stringParam } from "./requestParams.js"
+
+export interface SetupDeps {
+  firstRun: FirstRunStore
+  // One check; each answers on its own so a slow one does not hold up the rest.
+  check: (id: CheckId) => Promise<SetupCheck>
+  // The same code as `got6 setup`: old entries in the Claude Code settings, and their removal. Without it the page shows the command.
+  hooks?: { state(): Promise<HooksView>; apply(): Promise<string[]> }
+}
+
+export interface SetupRouteDeps {
+  setup: SetupDeps
+  poller: { current(): EngineSnapshot | null }
+}
+
+const SETUP_BODY_LIMIT = 4096
+const UNKNOWN: HooksView = { state: "unknown", items: [] }
+
+function isStep(value: unknown): value is SetupStep {
+  return SETUP_STEPS.some((step) => step === value)
+}
+
+export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps): void {
+  const { setup, poller } = deps
+  const { firstRun } = setup
+
+  app.get("/api/setup", async (_request, reply) => {
+    const progress = firstRun.progress()
+    const spaceCount = poller.current()?.spaces.length ?? 0
+    return reply.send({ show: shouldShowSetup({ progress, spaceCount }), progress })
+  })
+
+  app.put("/api/setup/progress", { bodyLimit: SETUP_BODY_LIMIT }, async (request, reply) => {
+    const body = isRecord(request.body) ? request.body : {}
+    const current = firstRun.progress()
+    if (body.skipAll === true) {
+      const shown = Array.isArray(body.shown) ? body.shown.filter(isStep) : []
+      await firstRun.save(skippedAll(current, shown))
+      return reply.send(firstRun.progress())
+    }
+    if (body.finished === true) {
+      await firstRun.save(finished(current))
+      return reply.send(firstRun.progress())
+    }
+    if (!isStep(body.step) || (body.outcome !== "done" && body.outcome !== "skipped")) return reply.code(400).send({ error: "bad_request" })
+    await firstRun.save(withOutcome(current, body.step, body.outcome))
+    return reply.send(firstRun.progress())
+  })
+
+  app.get("/api/setup/checks", async (_request, reply) => reply.send({ checks: await Promise.all(CHECK_IDS.map((id) => setup.check(id))) }))
+
+  app.get("/api/setup/checks/:id", async (request, reply) => {
+    const id = stringParam(request, "id")
+    if (!isCheckId(id)) return reply.code(404).send({ error: "not_found" })
+    return reply.send(await setup.check(id))
+  })
+
+  app.get("/api/setup/hooks", async (_request, reply) => {
+    if (!setup.hooks) return reply.send({ state: "unknown", items: [], manual: true })
+    return reply.send(await setup.hooks.state().catch((): HooksView => UNKNOWN))
+  })
+
+  // Removes old entries from the user's Claude Code settings through the same code as `got6 setup`; only on an explicit confirm.
+  app.post("/api/setup/hooks", { bodyLimit: SETUP_BODY_LIMIT }, async (request, reply) => {
+    if (!isRecord(request.body) || request.body.confirm !== true) return reply.code(400).send({ error: "confirm_needed" })
+    if (!setup.hooks) return reply.code(404).send({ error: "manual" })
+    try {
+      const lines = await setup.hooks.apply()
+      return reply.send({ ...(await setup.hooks.state().catch((): HooksView => UNKNOWN)), lines })
+    } catch (error) {
+      return reply.code(500).send({ error: "setup_failed", detail: error instanceof Error ? error.message : String(error) })
+    }
+  })
+}

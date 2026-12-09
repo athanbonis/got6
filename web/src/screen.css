@@ -1,0 +1,107 @@
+/* "See my screen": a dark terminal in a large dialog, in both themes. */
+.dialog.large:has(.screen) {
+  overflow: hidden;
+}
+
+.screen {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 6px;
+  background: #111316;
+  color: #d6d9de;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.screen-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 14px;
+}
+
+.screen-scroll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.screen-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 2px;
+}
+
+.screen-indent {
+  padding-left: 2.5ch;
+}
+
+.tone-prompt {
+  color: #8fc1ff;
+  margin-top: 10px;
+}
+
+.tone-text {
+  color: #f1f3f5;
+  margin: 4px 0;
+}
+
+.tone-tool {
+  color: #e6c07b;
+}
+
+.tone-helper {
+  color: #c49cde;
+}
+
+.tone-note {
+  color: #8b929b;
+}
+
+.tone-error,
+.screen-error {
+  color: #ff7b72;
+}
+
+.screen-output {
+  padding-left: 2ch;
+  color: #8b929b;
+}
+
+.screen-output.screen-error {
+  color: #e8908a;
+}
+
+.screen-fold {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #6cb6ff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.screen-fold:hover {
+  text-decoration: underline;
+}
+
+.screen-earlier {
+  margin-bottom: 8px;
+}
+
+.screen-jump {
+  position: absolute;
+  right: 16px;
+  bottom: 40px;
+}
+
+.screen-status {
+  flex-shrink: 0;
+  padding: 4px 14px;
+  border-top: 1px solid #2a2e34;
+  color: #a3aab3;
+}

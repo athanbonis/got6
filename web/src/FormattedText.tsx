@@ -1,0 +1,167 @@
+import { Fragment, type ReactNode } from "react"
+import { LinkChip } from "./LinkChip.js"
+import { parseRichText, type Block, type Inline } from "./richText.js"
+import { blocksFor } from "./textCache.js"
+import { PathLink } from "./PathLink.js"
+import { plainPaths } from "./plainPaths.js"
+import { CodeBlock, InlineCodeBox } from "./CodeBlock.js"
+import { isMultilineCode } from "./copyCode.js"
+
+function Nodes({ content }: { content: Inline[] }) {
+  return (
+    <>
+      {content.map((node, index) => {
+        switch (node.kind) {
+          case "text":
+            return <Fragment key={index}>{node.text}</Fragment>
+          case "code":
+            if (isMultilineCode(node.text)) return <InlineCodeBox key={index} text={node.text} />
+            return (
+              <code key={index} className="rt-code">
+                {node.text}
+              </code>
+            )
+          case "path":
+            return (
+              <PathLink key={index} path={node.path} posix={node.posix} code={node.code}>
+                {node.children && <Nodes content={node.children} />}
+              </PathLink>
+            )
+          case "url":
+            return <LinkChip key={index} url={node.url} />
+          case "link":
+            return (
+              <LinkChip key={index} url={node.url} host={node.host}>
+                <Nodes content={node.children} />
+              </LinkChip>
+            )
+          case "bold":
+            return (
+              <strong key={index}>
+                <Nodes content={node.children} />
+              </strong>
+            )
+          case "italic":
+            return (
+              <em key={index}>
+                <Nodes content={node.children} />
+              </em>
+            )
+          case "strike":
+            return (
+              <s key={index}>
+                <Nodes content={node.children} />
+              </s>
+            )
+          default:
+            node satisfies never
+            return null
+        }
+      })}
+    </>
+  )
+}
+
+type TableBlock = Extract<Block, { kind: "table" }>
+
+// Wide tables scroll sideways inside their own box.
+function TableView({ block }: { block: TableBlock }) {
+  const align = (index: number) => block.align[index] ?? undefined
+  return (
+    <div className="rt-table-wrap">
+      <table className="rt-table">
+        <thead>
+          <tr>
+            {block.header.map((cell, index) => (
+              <th key={index} style={{ textAlign: align(index) }}>
+                <Nodes content={cell} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {block.rows.length > 0 && (
+          <tbody>
+            {block.rows.map((row, rowIndex) => (
+              <tr key={rowIndex}>
+                {row.map((cell, index) => (
+                  <td key={index} style={{ textAlign: align(index) }}>
+                    <Nodes content={cell} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        )}
+      </table>
+    </div>
+  )
+}
+
+function BlockView({ block, lead }: { block: Block; lead: ReactNode }) {
+  switch (block.kind) {
+    case "paragraph":
+      return (
+        <div className="rt-line">
+          {lead}
+          <Nodes content={block.content} />
+        </div>
+      )
+    case "heading":
+      return (
+        <div className="rt-line">
+          {lead}
+          <strong>
+            <Nodes content={block.content} />
+          </strong>
+        </div>
+      )
+    case "bullet":
+    case "numbered":
+      return (
+        <div className="rt-item">
+          <span className="rt-marker" aria-hidden="true">
+            {block.kind === "numbered" ? `${block.number}.` : "•"}
+          </span>
+          <span>
+            <Nodes content={block.content} />
+          </span>
+        </div>
+      )
+    case "quote":
+      return (
+        <div className="rt-quote">
+          <Nodes content={block.content} />
+        </div>
+      )
+    case "code":
+      return (
+        <CodeBlock text={block.text} className="rt-pre">
+          <code>{block.text}</code>
+        </CodeBlock>
+      )
+    case "table":
+      return <TableView block={block} />
+    case "blank":
+      return <div className="rt-blank" />
+    default:
+      block satisfies never
+      return null
+  }
+}
+
+// lead goes in front of the first line, e.g. the @mention on my messages; before a list or code it gets its own line.
+// With a message id the parse is reused across polls. paths={false} shows local paths as plain text (the phone).
+export function FormattedText({ id, text, preview = false, lead = null, paths = true }: { id?: string; text: string; preview?: boolean; lead?: ReactNode; paths?: boolean }) {
+  const parsed = id === undefined ? parseRichText(text, { preview }) : blocksFor(id, text, preview)
+  const blocks = paths ? parsed : plainPaths(parsed)
+  const first = blocks.at(0)?.kind
+  const leadInline = first === "paragraph" || first === "heading"
+  return (
+    <>
+      {!leadInline && lead !== null && <div className="rt-line">{lead}</div>}
+      {blocks.map((block, index) => (
+        <BlockView key={index} block={block} lead={leadInline && index === 0 ? lead : null} />
+      ))}
+    </>
+  )
+}

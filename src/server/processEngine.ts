@@ -1,0 +1,527 @@
+import type { ConnectionsStore } from "./connectionsStore.js"
+import { randomBytes } from "node:crypto"
+import { stricterMode, type PermissionMode } from "../shared/permissionMode.js"
+import type { ActivityRecorder } from "./activityLog.js"
+import type { ChangeResult, Engine, EngineAgent, EngineSnapshot, EngineSpace, PromptResult } from "./engine.js"
+import type { EngineEvents } from "./engineEvents.js"
+import type { EngineSession, EngineSessions, EngineSpaces } from "./engineSessions.js"
+import { freshSession } from "./engineSessions.js"
+import { createLineSplitter, exitNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, stepRun, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
+import type { OwnedProcess, SpawnProcess } from "./ownedProcess.js"
+import type { PermissionChannel, PermissionHost } from "./permissionHost.js"
+import { runAll } from "./treeKill.js"
+import { redactSecrets } from "./redactText.js"
+import { readableImagesFolder } from "./images.js"
+import { repoTrustArgs } from "./repoTrust.js"
+import type { EngineCommandList } from "./engineCommandList.js"
+import { sleepStep } from "./hibernate.js"
+
+// Runs agents as processes Got6 owns, with no terminal. See docs/engines.md.
+
+// Ordinary, individual use: a few agents at once, each its own process.
+export const MAX_RUNNING = 6
+export function tooManyRunning(limit: number): string {
+  return `Got6 runs at most ${limit} agents at once. Wait for one to finish or end one, then try again.`
+}
+// A stream line longer than this is skipped.
+export const MAX_LINE_LENGTH = 8 * 1024 * 1024
+// A stderr line longer than this is skipped; only short notices are read there.
+export const MAX_ERROR_LINE_LENGTH = 4096
+
+export interface ProcessEngineDeps {
+  sessions: EngineSessions
+  spaces: EngineSpaces
+  events: Pick<EngineEvents, "status" | "push" | "forget">
+  spawn: SpawnProcess
+  headlessFor: (kind: string) => HeadlessAgent | null
+  // Where each run's start-up command list is kept, per agent kind and model; without it, none is kept.
+  commandList?: EngineCommandList
+  // Where each run's connector report (sources only) is kept; without it, none is kept.
+  connections?: ConnectionsStore
+  // Where agents ask for permission; without it, a call that needs approval is denied.
+  permissions?: PermissionHost
+  // The "What it did" log; without it, nothing is logged.
+  activity?: ActivityRecorder
+  // The clock, for the sleep log; Date.now when left out.
+  now?: () => number
+  // The space's permission mode, read at each start and resume; without it, no mode is passed.
+  permissionModeOf?: (space: EngineSpace) => PermissionMode
+  // The space's "Trust this repo's agent settings" switch, read at each start and resume; without it, trusted.
+  trustedOf?: (space: EngineSpace) => boolean
+  // The space's integration limits for this agent kind, passed again on each resume (a first start gets them with its
+  // start arguments); null refuses the resume.
+  integrationArgsOf?: (space: EngineSpace, kind: string) => string[] | null
+  // The agent's extra folders, passed again on each resume; a first start gets them with its start arguments.
+  extraDirsOf?: (agent: { paneId: string; name: string }) => string[]
+  // The agent's chosen model as start arguments, passed on each resume (a first start gets them with its start arguments).
+  modelArgsOf?: (agent: { paneId: string; name: string; kind: string }) => string[]
+  // A person's job: its own mode in place of the space's, and read-only when set; read at each start and resume.
+  jobLimitsOf?: (paneId: string) => { mode: PermissionMode; readOnly: boolean } | null
+  // True for an agent that starts in the main checkout: its runs get the hooks that guard and set up its worktree.
+  // The heavy-command queue switch, read at each run start: a run started while it is on gets the queue hook.
+  queueHookOn?: () => boolean
+  worktreeHooksFor?: (agent: { paneId: string; name: string }) => boolean
+  // An agent in a plain space folder (Spaces as folders beta): its repos' main checkouts, read at each start and resume, and it
+  // gets the guard hooks on each run. Null for any other agent.
+  folderSpaceOf?: (agent: { paneId: string; name: string }) => { dirs: string[] } | null
+  // The Lead desk's lead (beta): its runs get the lead tools pre-allowed; read at each start and resume.
+  leadOf?: (paneId: string) => boolean
+  // The owner's Settings for a run's token use, read at each run start.
+  tokenSettingsOf?: () => TokenSettings
+  // The lead's own permission mode (Settings); when given it replaces the space's for the lead's runs.
+  leadModeOf?: () => PermissionMode
+  // Got6's own attachments folder (the data folder's images). Where the kind can, the lead may read all of it without
+  // asking and every other agent only its own images/agents/<key> folder.
+  readFolder?: string
+  // Makes that folder before a run starts; failures are ignored (reading then asks).
+  ensureFolder?: (folder: string) => void
+  // Multiple accounts (beta): the login folder this run uses (null: the default account) and a quiet note to write when fallback moved it. Read at each start and resume.
+  accountOf?: (run: { kind: string; agent: { paneId: string; name: string }; space: { id: string; label: string }; lead: boolean; fresh: boolean }) => { folder: string | null; note?: string }
+  // API providers (beta): what this run starts with. null is the normal login; else the provider's environment (given to
+  // this one process only, after secrets are removed) and its key, or a plain note on why the run cannot start. The key is
+  // removed from everything the run writes. Read at each start and resume.
+  providerOf?: (run: { kind: string; agent: { paneId: string; name: string }; space: { id: string; label: string }; lead: boolean; fresh: boolean }) => { ok: true; env: Record<string, string>; secret: string | null; label: string } | { ok: false; note: string } | null
+  // Added to each run's environment, beside the pane id its hooks report (GOT6_PANE_ID).
+  env?: Readonly<Record<string, string>>
+  // The memory, in bytes, a running agent's process tree holds now; null when it cannot be read. Read just before a hibernate.
+  memoryOf?: (paneId: string) => Promise<number | null>
+  newId?: () => string
+  maxRunning?: number
+  maxLineLength?: number
+}
+
+type Slot = Omit<EngineSession, "agentType" | "sessionId">
+
+interface Run {
+  paneId: string
+  fallback: EngineSession
+  proc: OwnedProcess
+  headless: HeadlessAgent
+  channel: PermissionChannel | null
+  // How messages go in and output lines come out: the agent's protocol session, or its lines.
+  session: HeadlessSession
+  state: RunState
+  ending: boolean
+  // Its process ended or was stopped: nothing it reports later counts.
+  settled: boolean
+  // Where it compacts on its own, in tokens; null when not known.
+  compactPoint: number | null
+  // Started through an API provider.
+  viaProvider: boolean
+  // Keys to remove from what the run writes.
+  secrets: readonly string[]
+}
+
+// Said on a deny when Got6 has no way to ask the owner for this run.
+export const NO_ASK_REASON = "Got6 could not ask the user about this, so it was denied."
+export const READ_ONLY_REFUSED = "This agent kind can't run a read-only job."
+
+export function processSnapshot(sessions: readonly EngineSession[], spaceRecords: readonly EngineSpace[], status: (paneId: string) => EngineAgent["status"], sleeping: (session: EngineSession) => { savedBytes: number | null; afterMinutes?: number } | undefined = () => undefined): EngineSnapshot {
+  const spaces = new Map<string, EngineSpace>()
+  for (const space of spaceRecords) spaces.set(space.id, { id: space.id, label: space.label })
+  const agents: EngineAgent[] = []
+  for (const session of sessions) {
+    if (!spaces.has(session.workspaceId)) spaces.set(session.workspaceId, { id: session.workspaceId, label: session.spaceLabel })
+    agents.push({
+      paneId: session.paneId,
+      tabId: session.tabId,
+      workspaceId: session.workspaceId,
+      name: session.name,
+      agentType: session.agentType,
+      status: status(session.paneId),
+      sessionId: session.sessionId,
+      cwd: session.cwd,
+      ...sleepingField(sleeping(session)),
+    })
+  }
+  return { spaces: [...spaces.values()], agents }
+}
+
+function sleepingField(sleeping: { savedBytes: number | null; afterMinutes?: number } | undefined): Pick<EngineAgent, "sleeping"> {
+  return sleeping === undefined ? {} : { sleeping }
+}
+
+export interface ProcessEngine extends Engine {
+  // Got6 is exiting: every process this engine started is stopped now, synchronously. Saved sessions stay, so a later start resumes them.
+  stopAll(): void
+  // The agents with a running process now, and that process's id.
+  runPids(): { paneId: string; pid: number }[]
+}
+
+export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
+  const { sessions, spaces, events } = deps
+  const now = deps.now ?? Date.now
+  const newId = deps.newId ?? (() => randomBytes(6).toString("hex"))
+  const maxRunning = deps.maxRunning ?? MAX_RUNNING
+  const tooMany = tooManyRunning(maxRunning)
+  const slots = new Map<string, Slot>()
+  const runs = new Map<string, Run>()
+  // Agents whose process was stopped for idling: the session they will resume, and the memory the process held.
+  const sleeping = new Map<string, { sessionId: string; savedBytes: number | null; afterMinutes?: number; at: number }>()
+
+  const sessionOf = (paneId: string): EngineSession | undefined => sessions.list().find((session) => session.paneId === paneId)
+  const spaceKnown = (workspaceId: string): boolean => spaces.list().some((space) => space.id === workspaceId) || sessions.list().some((session) => session.workspaceId === workspaceId)
+
+  // turnId: the log of the turn a reply ends, when there is one.
+  const apply = (run: Run, out: RunOutput, turnId?: string): void => {
+    const session = sessionOf(run.paneId) ?? run.fallback
+    switch (out.kind) {
+      case "status":
+        events.push({ kind: "status", paneId: run.paneId, status: out.status })
+        return
+      case "session":
+        if (sessionOf(run.paneId)) void sessions.add({ ...session, sessionId: out.sessionId }).catch(() => undefined)
+        return
+      case "connectors":
+        deps.connections?.set(session.agentType, run.viaProvider, out)
+        return
+      case "commands":
+        deps.commandList?.set(session.agentType, out.model, out.names)
+        return
+      case "reply":
+        events.push({ kind: "reply", paneId: run.paneId, replyId: out.replyId, text: out.text, sessionId: out.sessionId, ...(turnId === undefined ? {} : { activity: turnId }) })
+        return
+      case "note":
+        events.push({ kind: "note", paneId: run.paneId, workspaceId: session.workspaceId, agentName: session.name, text: out.text })
+        return
+      case "usage": {
+        const { inputTokens, outputTokens, contextWindow: size } = out
+        const usedPercentage = inputTokens !== null && size !== null ? Math.min(100, (inputTokens / size) * 100) : null
+        const context = { size, usedPercentage, inputTokens, outputTokens, compactWindow: run.compactPoint }
+        events.push({ kind: "usage", paneId: run.paneId, sessionId: out.sessionId, modelId: out.modelId, context, costUsd: out.costUsd, ...(out.spentTokens === undefined ? {} : { spentTokens: out.spentTokens }), ...(out.limits === undefined ? {} : { limits: out.limits }) })
+        return
+      }
+      case "helper":
+        events.push({ kind: "helper", paneId: run.paneId, sessionId: run.state.sessionId, helperId: out.helperId, name: out.name, running: out.running, ...(out.task ? { task: out.task } : {}), ...(out.model ? { model: out.model } : {}), ...(out.type ? { type: out.type } : {}) })
+        return
+      case "toolCalls":
+        events.push({ kind: "toolCalls", paneId: run.paneId, sessionId: run.state.sessionId, count: out.count })
+        return
+      case "todos":
+        events.push({ kind: "todos", paneId: run.paneId, sessionId: run.state.sessionId, open: out.open, done: out.done, total: out.total, ...(out.now === undefined ? {} : { now: out.now }) })
+        return
+    }
+  }
+
+  const step = (run: Run, input: RunInput): void => {
+    const turnId = input.kind === "turnEnd" ? deps.activity?.endTurn(run.paneId, run.fallback.cwd) : undefined
+    const next = stepRun(run.state, input)
+    run.state = next.state
+    for (const out of next.out) apply(run, out, turnId)
+  }
+
+  // Steps first: a turn's last steps (its usage) come on the line that ends it.
+  const take = (run: Run, { events: parsed, steps }: HeadlessLine): void => {
+    for (const activityStep of steps) deps.activity?.record(run.paneId, run.fallback.cwd, activityStep)
+    for (const event of parsed) step(run, event)
+  }
+  const readLine = (run: Run, line: string): void => take(run, run.session.readLine(line))
+
+  // What a protocol session needs from its run. Answers it writes go to this run's process only.
+  const ioFor = (run: Run): HeadlessIo => ({
+    write: (text) => !run.settled && run.proc.write(text),
+    ask: (ask) => (run.channel?.ask && !run.settled ? run.channel.ask(ask) : Promise.resolve({ allow: false, reason: NO_ASK_REASON })),
+    emit: (line) => {
+      if (!run.settled) take(run, line)
+    },
+    stop: (note) => {
+      if (run.settled || run.ending) return
+      run.ending = true
+      if (runs.get(run.paneId) === run) runs.delete(run.paneId)
+      settleRun(run)
+      apply(run, { kind: "note", text: note })
+      runAll([() => run.proc.closeInput(), () => void run.proc.kill().catch(() => undefined)])
+    },
+  })
+
+  // While a permission request waits, the agent needs the owner; after the answer it works on.
+  const permissionChanged = (paneId: string, waiting: number): void => {
+    const run = runs.get(paneId)
+    if (!run || run.ending) return
+    events.push({ kind: "status", paneId, status: waiting > 0 ? "blocked" : "working" })
+  }
+
+  // A prompt tool, Got6's other MCP tools or a protocol that asks in its own way: each needs a channel.
+  const openChannel = (paneId: string, headless: HeadlessAgent): PermissionChannel | null => {
+    if (!deps.permissions || (!headless.permissions && !headless.mcp && !headless.session)) return null
+    return deps.permissions.open(paneId, headless.permissions ?? null, (waiting) => permissionChanged(paneId, waiting))
+  }
+
+  // Ends what the run left behind: its helpers and any permission request still waiting (denied).
+  const settleRun = (run: Run): void => {
+    if (run.settled) return
+    run.channel?.close()
+    step(run, { kind: "exited" })
+    run.settled = true
+  }
+
+  // Throws when the process cannot be started. saved: the settings a first start gets from its start arguments are read
+  // again, as on a resume (a fresh session starts without --resume but with them).
+  const startRun = (session: EngineSession, headless: HeadlessAgent, resumeId: string | null, extra: readonly string[], saved = resumeId !== null, cwd = session.cwd): Run => {
+    // Checked before anything opens: limits the adapter refuses stop the run.
+    const limitArgs = !saved || !deps.integrationArgsOf ? [] : deps.integrationArgsOf({ id: session.workspaceId, label: session.spaceLabel }, session.agentType)
+    if (limitArgs === null) throw new Error("The space's start limits were refused.")
+    const job = deps.jobLimitsOf?.(session.paneId) ?? null
+    // A read-only job never runs on a kind that cannot be held to it.
+    if (job?.readOnly === true && !headless.readOnlyArgs) throw new Error(READ_ONLY_REFUSED)
+    const channel = openChannel(session.paneId, headless)
+    const permissionArgs = channel !== null && headless.permissions ? headless.permissions.args(channel.configFile) : []
+    const isLead = deps.leadOf?.(session.paneId) === true
+    const spaceMode = deps.permissionModeOf?.({ id: session.workspaceId, label: session.spaceLabel })
+    const ownMode = job?.mode ?? spaceMode
+    // The lead has one setting: Settings' lead mode replaces its job's mode; a stricter space still wins.
+    const mode = isLead && deps.leadModeOf ? stricterMode(deps.leadModeOf(), spaceMode) : ownMode
+    const modeArgs = mode !== undefined && headless.modeArgs ? headless.modeArgs(mode) : []
+    const readOnlyArgs = job?.readOnly === true && headless.readOnlyArgs ? headless.readOnlyArgs() : []
+    const trustArgs = repoTrustArgs(deps.trustedOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? true, headless.untrustedArgs)
+    const modelArgs = saved ? (deps.modelArgsOf?.({ paneId: session.paneId, name: session.name, kind: session.agentType }) ?? []) : []
+    const agent = { paneId: session.paneId, name: session.name }
+    const folder = deps.folderSpaceOf?.(agent) ?? null
+    const extraDirs = saved && headless.dirArgs ? (deps.extraDirsOf?.(agent) ?? []) : []
+    const dirs = [...extraDirs, ...(folder?.dirs ?? [])]
+    const dirArgs = dirs.length > 0 && headless.dirArgs ? headless.dirArgs(dirs) : []
+    const hookArgs = headless.worktreeHookArgs && (folder !== null || deps.worktreeHooksFor?.(agent) === true) ? headless.worktreeHookArgs() : []
+    // Every run of a kind with a compaction hook: a compaction saves the notebook.
+    const compactArgs = headless.compactHookArgs ? headless.compactHookArgs() : []
+    const queueArgs = headless.queueHookArgs && deps.queueHookOn?.() === true ? headless.queueHookArgs() : []
+    // A read-only job gets no worktree tool: it may not edit anywhere.
+    const folderArgs = folder !== null && job?.readOnly !== true ? (headless.folderSpaceArgs?.() ?? []) : []
+    // Without a prompt tool, an agent reaches Got6's MCP endpoint only for the worktree tool; its token goes in the environment.
+    const wantsMcp = folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined
+    // A run with a prompt tool loads a config file that names the token variable; the token itself is only in the environment.
+    const mcpToken = (wantsMcp || (channel !== null && channel.configFile !== "")) && channel?.url && channel.token ? channel.token : null
+    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV) : []
+    // Only a read-only lead: its tools are pre-allowed, so it must not also be able to edit without asking.
+    const leadArgs = deps.leadOf?.(session.paneId) === true && job?.readOnly === true && headless.leadArgs ? headless.leadArgs() : []
+    // Read only: the lead the whole images folder, any other agent only its own folder, so reading an image sent to it
+    // never needs an Allow / Deny. The folder exists before the run starts (the rule is fixed then).
+    const readFolder = deps.readFolder === undefined ? null : readableImagesFolder(deps.readFolder, session.paneId, deps.leadOf?.(session.paneId) === true)
+    if (readFolder !== null && headless.readFolderArgs) deps.ensureFolder?.(readFolder)
+    const readArgs = readFolder !== null && headless.readFolderArgs ? headless.readFolderArgs(readFolder) : []
+    let proc: OwnedProcess
+    let providerSecrets: readonly string[] = []
+    let viaProvider = false
+    try {
+      const launch = headless.launch ? headless.launch() : { file: headless.command, prefix: [] }
+      if (launch === null) throw new Error(`${headless.command} was not found on PATH.`)
+      // A folder agent's guard hook denies calls into its repos' main checkouts even when Got6 cannot answer.
+      const folderEnv = folder !== null ? { ...headless.folderSpaceEnv, GOT6_FOLDER_AGENT: "1", GOT6_GUARDED_DIRS: JSON.stringify(folder.dirs) } : {}
+      const tokenEnv: Record<string, string> = mcpToken === null ? {} : { [GOT6_MCP_TOKEN_ENV]: mcpToken }
+      const tokenRun = { lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }
+      const account = headless.accountEnv ? deps.accountOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : undefined
+      const accountFolder = account?.folder ?? null
+      if (account?.note) events.push({ kind: "note", paneId: session.paneId, workspaceId: session.workspaceId, agentName: session.name, text: account.note })
+      const provider = headless.apiProviders ? deps.providerOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : null
+      // A provider that cannot start refuses: never a quiet fall back to the owner's login.
+      if (provider && !provider.ok) throw new Error(provider.note)
+      const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
+      const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgs, ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
+      const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
+      proc = deps.spawn(launch.file, [...launch.prefix, ...args], cwd, env, provider ? provider.env : undefined)
+      providerSecrets = provider?.secret ? [provider.secret] : []
+      viaProvider = provider !== null && provider !== undefined
+    } catch (error) {
+      channel?.close()
+      throw error
+    }
+    // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
+    const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
+    const run: Run = { paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, secrets: providerSecrets }
+    if (headless.session) {
+      try {
+        run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true }, ioFor(run))
+      } catch (error) {
+        run.settled = true
+        runAll([() => channel?.close(), () => proc.closeInput(), () => proc.killNow()])
+        throw error
+      }
+    }
+    runs.set(session.paneId, run)
+    // Any new run, for any reason, wakes it; the same session's sleep goes in its log.
+    const asleep = sleeping.get(session.paneId)
+    if (asleep !== undefined && asleep.sessionId === session.sessionId) deps.activity?.record(session.paneId, run.fallback.cwd, sleepStep(asleep.at, now(), asleep.savedBytes))
+    sleeping.delete(session.paneId)
+    const split = createLineSplitter(deps.maxLineLength ?? MAX_LINE_LENGTH)
+    // Once the run has ended, what it still writes is not read: the pane may have a new run by then.
+    proc.onOutput((chunk) => {
+      for (const line of split(chunk)) if (!run.settled) readLine(run, run.secrets.length === 0 ? line : redactSecrets(line, run.secrets))
+    })
+    const parseErrorLine = headless.parseErrorLine
+    if (parseErrorLine && proc.onErrorOutput) {
+      const splitErrors = createLineSplitter(MAX_ERROR_LINE_LENGTH)
+      proc.onErrorOutput((chunk) => {
+        for (const line of splitErrors(chunk)) if (!run.settled) for (const event of parseErrorLine(run.secrets.length === 0 ? line : redactSecrets(line, run.secrets))) step(run, event)
+      })
+    }
+    proc.onExit((code, error) => {
+      if (runs.get(run.paneId) === run) runs.delete(run.paneId)
+      settleRun(run)
+      if (run.ending) return
+      // Only this agent is affected; it stays listed and a message resumes its session.
+      apply(run, { kind: "note", text: exitNote(code, error) })
+      events.forget([run.paneId])
+    })
+    return run
+  }
+
+  // Same agent, idle, on this session, a kind that resumes: reads its memory, then ends the process. The caller holds the shared
+  // guard, so nothing is typed meanwhile; the checks after the read are for anything that slipped in.
+  const hibernate = async (paneId: string, sessionId: string, afterMinutes?: number): Promise<{ ok: true; savedBytes: number | null } | { ok: false }> => {
+    const run = runs.get(paneId)
+    const session = sessionOf(paneId)
+    if (!run || run.ending || run.settled || !session || session.sessionId !== sessionId || !run.headless.resumes) return { ok: false }
+    if (events.status(paneId) !== "idle") return { ok: false }
+    const savedBytes = await Promise.resolve(deps.memoryOf?.(paneId)).then((bytes) => bytes ?? null, () => null)
+    if (runs.get(paneId) !== run || run.ending || events.status(paneId) !== "idle" || sessionOf(paneId)?.sessionId !== sessionId) return { ok: false }
+    sleeping.set(paneId, { sessionId, savedBytes, at: now(), ...(afterMinutes === undefined ? {} : { afterMinutes }) })
+    await endRun(paneId)
+    return { ok: true, savedBytes }
+  }
+
+  const endRun = async (paneId: string): Promise<void> => {
+    const run = runs.get(paneId)
+    if (!run) return
+    run.ending = true
+    runs.delete(paneId)
+    settleRun(run)
+    run.proc.closeInput()
+    await run.proc.kill()
+  }
+
+  const stopAll = (): void => {
+    const all = [...runs.values()]
+    runs.clear()
+    for (const run of all) {
+      run.ending = true
+      runAll([() => settleRun(run), () => run.proc.closeInput(), () => run.proc.killNow()])
+    }
+  }
+
+  const closeTab = async (tabId: string): Promise<ChangeResult> => {
+    for (const [paneId, slot] of slots) {
+      if (slot.tabId !== tabId) continue
+      slots.delete(paneId)
+      return { ok: true }
+    }
+    const session = sessions.list().find((candidate) => candidate.tabId === tabId)
+    if (!session) return { ok: false, error: "not_found", detail: "No such agent." }
+    await endRun(session.paneId)
+    sleeping.delete(session.paneId)
+    deps.activity?.ended(session.paneId)
+    events.forget([session.paneId])
+    await sessions.remove(session.paneId)
+    return { ok: true }
+  }
+
+  const prompt = async (paneId: string, text: string): Promise<PromptResult> => {
+    let run = runs.get(paneId)
+    if (!run) {
+      const session = sessionOf(paneId)
+      if (!session) return { ok: false, error: "not_found", detail: "No such agent." }
+      const headless = deps.headlessFor(session.agentType)
+      if (!headless || session.sessionId === null) return { ok: false, error: "not_found", detail: "Nothing to resume." }
+      if (runs.size >= maxRunning) {
+        events.push({ kind: "note", paneId, workspaceId: session.workspaceId, agentName: session.name, text: tooMany })
+        return { ok: false, error: "agent_blocked", detail: tooMany }
+      }
+      try {
+        run = startRun(session, headless, session.sessionId, [])
+      } catch (error) {
+        return { ok: false, error: "not_found", detail: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    // Written once and never retried, so a message is never typed twice.
+    if (!run.session.send(text)) return { ok: false, error: "not_found", detail: "The agent's input is closed." }
+    step(run, { kind: "sent" })
+    return { ok: true }
+  }
+
+  return {
+    snapshot: async () =>
+      processSnapshot(
+        sessions.list(),
+        spaces.list(),
+        (paneId) => events.status(paneId) ?? (runs.has(paneId) ? "idle" : "unknown"),
+        (session) => {
+          const asleep = sleeping.get(session.paneId)
+          return asleep !== undefined && !runs.has(session.paneId) && asleep.sessionId === session.sessionId ? { savedBytes: asleep.savedBytes, ...(asleep.afterMinutes === undefined ? {} : { afterMinutes: asleep.afterMinutes }) } : undefined
+        },
+      ),
+    prompt,
+    stopRun: endRun,
+    hibernate,
+    // The old session stays on disk; Got6 only stops resuming it.
+    async startFresh(paneId, cwd) {
+      const session = sessionOf(paneId)
+      if (!session) return { ok: false, error: "not_found", detail: "No such agent." }
+      const headless = deps.headlessFor(session.agentType)
+      if (!headless) return { ok: false, error: "failed", detail: `${session.agentType} cannot run in this engine.` }
+      await endRun(paneId)
+      const fresh = freshSession(session, Date.now())
+      await sessions.add(fresh)
+      try {
+        startRun(fresh, headless, null, [], true, cwd ?? session.cwd)
+      } catch (error) {
+        return { ok: false, error: "failed", detail: error instanceof Error ? error.message : String(error) }
+      }
+      return { ok: true }
+    },
+    async createWorkspace(label) {
+      const workspaceId = `pw-${newId()}`
+      await spaces.add({ id: workspaceId, label })
+      return { ok: true, workspaceId }
+    },
+    async createTab(workspaceId, cwd, label) {
+      if (!spaceKnown(workspaceId)) return { ok: false, detail: "No such space." }
+      const spaceLabel = spaces.list().find((space) => space.id === workspaceId)?.label ?? sessions.list().find((session) => session.workspaceId === workspaceId)?.spaceLabel ?? ""
+      const id = newId()
+      const slot: Slot = { paneId: `pp-${id}`, tabId: `pt-${id}`, workspaceId, spaceLabel, name: label, cwd }
+      slots.set(slot.paneId, slot)
+      return { ok: true, tabId: slot.tabId, paneId: slot.paneId }
+    },
+    async startAgent(name, kind, paneId, agentArgs) {
+      const slot = slots.get(paneId)
+      if (!slot) return { ok: false, detail: "No such slot." }
+      const headless = deps.headlessFor(kind)
+      if (!headless) return { ok: false, detail: `${kind} cannot run in this engine.` }
+      if (runs.size >= maxRunning) return { ok: false, detail: tooMany }
+      const session: EngineSession = { ...slot, name, agentType: kind, sessionId: null }
+      try {
+        startRun(session, headless, null, agentArgs ?? [])
+      } catch (error) {
+        return { ok: false, detail: error instanceof Error ? error.message : String(error) }
+      }
+      slots.delete(paneId)
+      await sessions.add(session)
+      return { ok: true }
+    },
+    closeTab,
+    stopAll,
+    runPids: () => [...runs.values()].flatMap((run) => (run.proc.pid === undefined ? [] : [{ paneId: run.paneId, pid: run.proc.pid }])),
+    async renameWorkspace(workspaceId, label) {
+      if (!spaceKnown(workspaceId)) return { ok: false, error: "not_found", detail: "No such space." }
+      await spaces.add({ id: workspaceId, label })
+      for (const session of sessions.list()) if (session.workspaceId === workspaceId) await sessions.add({ ...session, spaceLabel: label })
+      for (const slot of slots.values()) if (slot.workspaceId === workspaceId) slot.spaceLabel = label
+      return { ok: true }
+    },
+    async renameTab(tabId, label) {
+      const session = sessions.list().find((candidate) => candidate.tabId === tabId)
+      if (session) {
+        await sessions.add({ ...session, name: label })
+        return { ok: true }
+      }
+      const slot = [...slots.values()].find((candidate) => candidate.tabId === tabId)
+      if (!slot) return { ok: false, error: "not_found", detail: "No such agent." }
+      slot.name = label
+      return { ok: true }
+    },
+    async closeWorkspace(workspaceId) {
+      if (!spaceKnown(workspaceId)) return { ok: false, error: "not_found", detail: "No such space." }
+      const tabs = [...sessions.list(), ...slots.values()].filter((tab) => tab.workspaceId === workspaceId).map((tab) => tab.tabId)
+      for (const tabId of tabs) await closeTab(tabId)
+      await spaces.remove(workspaceId)
+      return { ok: true }
+    },
+  }
+}

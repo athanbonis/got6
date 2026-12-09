@@ -1,0 +1,150 @@
+# Got6
+
+*I've got your six.*
+
+Got6 is a chat-style desk for managing coding agents. It runs them itself.
+
+![Lead: your chat with the lead agent, with a permission card above the message box](docs/screenshots/lead-dark.png)
+
+## The idea
+
+Running several coding agents means watching several terminals. Got6 lets you work like a team lead instead: hand out work, get a short reply, answer a question, move on.
+
+You talk to one lead agent. It sets up spaces (one per project), starts agents in them, and reports back in short messages. Anything that needs you shows as a card. Agents never approve anything themselves.
+
+Got6 is early and changing fast. Expect rough edges.
+
+Desktop app coming soon.
+
+## What you need
+
+- Windows 11. It is the only tested setup; macOS and Linux are untested.
+- Node 22 or later, and pnpm
+- git, and the GitHub CLI (`gh`) for PRs
+- Claude Code installed (`claude` on `PATH`) and signed in with your own account. Run `claude` once in a terminal first.
+- Optional, beta: Antigravity (`agy`) or Codex (`codex`), signed in once in a terminal. See [docs/engines.md](docs/engines.md).
+
+## Getting started
+
+    git clone https://github.com/athanbonis/got6
+    cd got6
+    git checkout $(git describe --tags --abbrev=0)
+    pnpm install
+    pnpm build
+    npm link --force
+
+Then, from anywhere:
+
+    got6
+
+Got6 starts on `127.0.0.1` and opens your browser with a sign-in link. The link works once, within a minute. `got6 --no-open` prints it instead. If you skip `npm link`, use `node dist/server/main.js`.
+
+The first time, a short setup opens on the Lead page. It checks `claude` (installed and signed in), git and `gh`, asks your name, and offers to make your first space and agent. You can skip any step; it is also under the profile menu, "Setup...".
+
+Other commands: `got6 open` (a fresh sign-in link for the running app), `got6 status`, `got6 setup`, `got6 uninstall`, `got6 update`.
+
+For a window of its own, use the browser's install icon in the address bar. After a restart it asks you to sign in again: run `got6 open` and reload.
+
+Data lives in `~/.got6` (`GOT6_HOME` picks another folder). Projects live in `~/Got6` (`GOT6_WORKSPACE` picks another).
+
+## Updates
+
+There are two channels. Pick one in Settings.
+
+- **stable** (the default): the newest `vX.Y.Z` release tag.
+- **latest**: the tip of `main`.
+
+Updates use plain git and your own git sign-in. Nothing goes through another server.
+
+- **Check for updates** (in What's new and in Settings) fetches the tags and tells you if there is something newer.
+- When one is found, update from the app: Got6 waits until no agent is working, holds new messages, pulls, installs, builds and restarts. If it fails, you stay on the old version. Turn on auto update in Settings to do this without asking.
+- By hand, with Got6 stopped: `got6 update`. Stable checks out the newest release tag (detached); latest pulls `main`. It refuses if the checkout has local changes or Got6 is running.
+- Started with plain `got6`, a small supervisor restarts the server after an update.
+
+## What you can do
+
+- **Lead**: chat with one agent that manages the rest. It creates and renames spaces, attaches repos, starts and ends agents (up to 6 at once), and wakes when they reply. Changes it makes are logged with an undo hint.
+- **Decisions**: questions and permission asks show as a deck of cards over the message box. Pick an option, or Allow / Deny. Your answer goes straight to the agent that asked.
+- **Spaces**: one per project, each with its agents. Every agent gets its own git worktree and branch. Use `@name` to send work (not needed with one agent).
+- **Activity**: a live graph of agents, messages and queues, with a list view.
+- **Panels**: a drawer with changes, decisions, search and extension panels. A red dot shows only when one needs you.
+- **Settings**: theme, autocomplete, live background, lead notes, update channel and tokens used today.
+- **Extras**: usage and context meters, notifications, search, `!command` to run one terminal command, and design previews that open safely offline.
+- **Extensions (beta)**: optional panels and actions, such as a morning brief and code health. See the [FAQ](docs/faq.md#what-are-extensions-beta).
+
+The full list is in [CHANGELOG.md](CHANGELOG.md).
+
+## Screenshots
+
+A space: its agents on the left, their messages, and a card when one needs you.
+
+![A space: agents on the left, messages and a permission card in the chat](docs/screenshots/space-dark.png)
+
+Lead character modes (Settings, Lead): they change only how the lead sounds.
+
+![Settings, Lead: the character mode picker with Wingman selected](docs/screenshots/character-light.png)
+
+Themes (Settings, Appearance): built-in, a gallery, and your own.
+
+![Settings, Appearance: the built-in and gallery themes](docs/screenshots/themes-dark.png)
+
+Voice input (Settings): off by default, runs on this computer.
+
+![Settings, Voice input](docs/screenshots/settings-light.png)
+
+The welcome flow, with a check of what Got6 needs.
+
+![Welcome flow, step 1: checks](docs/screenshots/welcome-light.png)
+
+More, in light and dark, in [docs/screenshots](docs/screenshots): the / menu, making your own theme, What's new.
+
+## How agents run
+
+Each agent is the official `claude` binary in print mode, started by Got6 in the space's folder with your own login. Its messages, replies, usage and permission asks go through Got6. When Got6 exits, its agents stop; their sessions stay, and the next message resumes each one. See [docs/engines.md](docs/engines.md).
+
+A new space takes a name and an optional GitHub repo. With a repo, Got6 clones it into `~/Got6/<org>/<repo>`; without one it makes a plain folder with a `SPACE.md` for notes. Each new agent gets its own worktree and branch (`worktree-<name>`), removed on end when nothing would be lost.
+
+One repo, one clone: a repo already in `~/Got6` is shared. A second space that adds it gets a worktree from the same clone in seconds, and one fetch updates every space that uses it. In a shared repo each space has its own branch prefix, so spaces never collide on branch names. Clones made before this (one per space) show a banner with a merge button; the old copies are kept on disk, never deleted, with a reminder after 7 days.
+
+Got6 never pushes, merges, copies `.env` files or installs dependencies in your projects.
+
+## What it changes on your machine
+
+Nothing in your Claude Code settings. An agent that starts in a main checkout gets two hooks for its own run only (passed with `--settings`): one holds writes until it enters its worktree, one sets that worktree up.
+
+Older versions added hooks to `~/.claude/settings.json`. `got6 setup` lists any that are left and removes them when you say yes; the Setup page does the same.
+
+To undo everything:
+
+1. `got6 uninstall` removes any old entries from your Claude Code settings.
+2. Delete the data folder (`~/.got6`; `got6 status` shows which).
+3. `npm unlink -g got6` removes the `got6` command.
+
+## Known limits
+
+- Antigravity (beta, untested with the real CLI): no Allow / Deny cards, no model choice or plan usage.
+- Codex (beta, untested with the real CLI): no cost and no repos in a plain-folder space.
+- No terminal view: you can't watch or take over an agent live. Interactive commands such as `/login` don't work.
+- One person, one machine: no accounts, nothing synced.
+- The browser shares the session cookie with every other port on 127.0.0.1.
+
+## Security model
+
+- The server listens on `127.0.0.1` only and refuses any other Host header.
+- The browser needs the session key from the start URL (then kept in an HttpOnly cookie); a new key is made on every start.
+- Browser requests must come from the app's own page (same origin plus a custom header).
+- Hooks and permission asks use separate random tokens, kept in private files.
+- Got6 never stores or passes on your Claude login. Only the plan usage check reads it.
+- Plan usage: every 5 minutes the server reads Claude Code's saved login (`~/.claude/.credentials.json`) read-only and asks `api.anthropic.com` for your 5-hour and weekly usage. The token is used for that one request: never stored, logged or sent to the browser. This endpoint is not documented by Anthropic and may change.
+
+More in [docs/security.md](docs/security.md).
+
+## More help
+
+Short answers to common questions are in [docs/faq.md](docs/faq.md). The app shows the same page under the profile menu, "How Got6 works".
+
+## Licence
+
+Apache License 2.0, see [LICENSE](LICENSE). Originally developed at Signal Ocean.
+
+To work on Got6, see `CONTRIBUTING.md`.

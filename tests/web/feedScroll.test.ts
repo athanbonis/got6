@@ -1,0 +1,66 @@
+import { describe, expect, test } from "vitest"
+import { arrivedAfter, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled } from "../../web/src/feedScroll.js"
+import { leadNewId } from "../../web/src/leadChat.js"
+
+const reply = (id: string) => ({ id, kind: "reply" as const, lead: undefined })
+const mine = (id: string) => ({ id, kind: "prompt" as const, lead: undefined })
+
+test("near the bottom means within about 80px", () => {
+  expect(nearBottom({ scrollTop: 600, scrollHeight: 1000, clientHeight: 400 })).toBe(true)
+  expect(nearBottom({ scrollTop: 530, scrollHeight: 1000, clientHeight: 400 })).toBe(true)
+  expect(nearBottom({ scrollTop: 500, scrollHeight: 1000, clientHeight: 400 })).toBe(false)
+})
+
+describe("landing on open", () => {
+  const messages = ["a", "b", "c", "d"].map((id) => ({ id }))
+  test("lands at the latest message when nothing or one thing is unread", () => {
+    expect(landingFor(messages, null)).toEqual({ kind: "bottom" })
+    expect(landingFor(messages, "d")).toEqual({ kind: "bottom" })
+  })
+  test("lands at the first unread when several are", () => {
+    expect(landingFor(messages, "b")).toEqual({ kind: "message", id: "b" })
+  })
+  test("an unread marker that is not loaded lands at the bottom", () => {
+    expect(landingFor(messages, "zz")).toEqual({ kind: "bottom" })
+  })
+})
+
+describe("a new message while scrolled up", () => {
+  test("near the bottom it follows", () => {
+    expect(onArrived(NO_NEW_BELOW, [reply("e")], true)).toEqual({ follow: true, state: NO_NEW_BELOW })
+  })
+  test("scrolled up it stays put and counts for the pill", () => {
+    const first = onArrived(NO_NEW_BELOW, [reply("e")], false)
+    expect(first).toEqual({ follow: false, state: { firstId: "e", count: 1 } })
+    const more = onArrived(first.state, [reply("f"), reply("g")], false)
+    expect(more).toEqual({ follow: false, state: { firstId: "e", count: 3 } })
+    expect(newBelowText(1)).toBe("↓ New message")
+    expect(newBelowText(3)).toBe("↓ 3 new messages")
+  })
+  test("the owner's own message always follows", () => {
+    expect(onArrived({ firstId: "e", count: 1 }, [mine("f")], false)).toEqual({ follow: true, state: NO_NEW_BELOW })
+  })
+  test("reaching the bottom clears the pill; scrolling elsewhere keeps it", () => {
+    const state = { firstId: "e", count: 2 }
+    expect(onScrolled(state, false)).toBe(state)
+    expect(onScrolled(state, true)).toEqual(NO_NEW_BELOW)
+  })
+  test("only messages after the last newest count as arrived", () => {
+    const list = ["a", "b", "c"].map((id) => ({ id }))
+    expect(arrivedAfter(list, "a").map((message) => message.id)).toEqual(["b", "c"])
+    expect(arrivedAfter(list, "c")).toEqual([])
+    expect(arrivedAfter(list, "gone")).toEqual([])
+  })
+})
+
+test("the Lead chat's unread starts at the lead's first message since Lead was last seen", () => {
+  const seen = Date.UTC(2026, 11, 1, 10, 0)
+  const messages = [
+    { id: "old", kind: "reply" as const, at: "2026-12-01T09:59:00.000Z" },
+    { id: "you", kind: "prompt" as const, at: "2026-12-01T10:01:00.000Z" },
+    { id: "new", kind: "reply" as const, at: "2026-12-01T10:02:00.000Z" },
+  ]
+  expect(leadNewId(messages, seen)).toBe("new")
+  expect(leadNewId(messages, null)).toBe(null)
+  expect(leadNewId(messages, Date.UTC(2026, 11, 1, 11, 0))).toBe(null)
+})

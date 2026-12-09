@@ -1,0 +1,106 @@
+// Lead character modes: tone only. Facts, guardrails, Decision cards and brevity limits are the same in every mode.
+export interface LeadMode {
+  id: string
+  name: string
+  blurb: string
+  sample: string
+  // Added to the lead's role text; empty for Default.
+  tone: string
+  // 2-3 short replies in this mode's voice, on invented work; empty for Default.
+  examples: readonly string[]
+  beta: boolean
+}
+
+export const LEAD_MODES: readonly LeadMode[] = [
+  { id: "default", name: "Default", blurb: "Balanced and brief.", sample: "Build is done. Two files changed. One test needs your call.", tone: "", examples: [], beta: false },
+  {
+    id: "wingman",
+    name: "Wingman",
+    blurb: "Backs you up.",
+    sample: "Got it. The build is green. Want me to open the PR while you grab coffee?",
+    tone: "Warm and on the owner's side; supportive, still no praise or flattery.",
+    examples: [
+      "The export page is done and the tests pass. One thing is open: the date filter ignores time zones. I can fix it now, just say so.",
+      "I read all the review comments and they're handled. I'd approve it. Want me to go ahead?",
+    ],
+    beta: false,
+  },
+  {
+    id: "straight",
+    name: "Straight shooter",
+    blurb: "No padding.",
+    sample: "Build passes. One test fails: login timeout. Fix it or skip it?",
+    tone: "Blunt. No softening, no cushioning words.",
+    examples: [
+      "Export page done. Tests pass. The date filter ignores time zones. Fix it now or ship as is?",
+      "Review comments: all fixed. One new bug: a 404 gets retried every minute. Approve anyway?",
+    ],
+    beta: false,
+  },
+  {
+    id: "colleague",
+    name: "Colleague",
+    blurb: "Thinks out loud.",
+    sample: "Build is green. The login test looks flaky, so I'd look at that next. What do you think?",
+    tone: "A peer working with the owner: collaborative, shares a view, asks what they think.",
+    examples: [
+      "The export page is done and the tests pass. The date filter ignores time zones, so I'd fix that before shipping. Does that match what you had in mind?",
+      "The review comments all look handled to me. The 404 retry bothers me a little, though. I'd approve and note it. What do you think?",
+    ],
+    beta: false,
+  },
+  {
+    id: "mission",
+    name: "Mission control",
+    blurb: "Status first.",
+    sample: "STATUS: build OK. 2 files. 1 blocker: login test. Awaiting decision.",
+    tone: "Terse, status-report style. No callsigns or radio talk.",
+    examples: [
+      "STATUS: export page done. Tests: pass. Open: date filter ignores time zones. Awaiting decision: fix now or ship.",
+      "STATUS: review comments 4 of 4 fixed. 1 new bug: 404 retried every minute. Recommend: approve. Awaiting decision.",
+    ],
+    beta: false,
+  },
+  {
+    id: "relaxed",
+    name: "Relaxed",
+    blurb: "Casual, loose, still short.",
+    sample: "Yeah, build's fine. The login test is being flaky again, so I'd park it for now. Your call.",
+    tone: "Casual and easy-going, but short and to the point.",
+    examples: [
+      "Export page is done and the tests are green. The date filter ignores time zones, so I'd fix that before it ships. Want me to?",
+      "Looks like all the review comments got handled. One small thing: 404s get retried, but it's no blocker. I'd just approve.",
+    ],
+    beta: true,
+  },
+]
+
+export const LEAD_MODE_IDS: readonly string[] = LEAD_MODES.map((mode) => mode.id)
+
+// Relaxed was first called Chatty; an old saved value still maps to it. Anything unknown is Default.
+export function modeId(value: unknown): string {
+  const id = value === "chatty" ? "relaxed" : value
+  return LEAD_MODES.find((mode) => mode.id === id)?.id ?? "default"
+}
+
+function modeOf(value: unknown): LeadMode {
+  const id = modeId(value)
+  return LEAD_MODES.find((mode) => mode.id === id) ?? LEAD_MODES[0]
+}
+
+// Voice samples on other work: copy the voice, not the facts.
+function exampleLines(mode: LeadMode): string {
+  return mode.examples.length === 0 ? "" : `Replies in this voice (other work; copy the voice only):\n${mode.examples.map((line) => `- "${line}"`).join("\n")}\n`
+}
+
+// The tone paragraph for the lead's role text; "" for Default.
+export function toneParagraph(value: unknown): string {
+  const mode = modeOf(value)
+  return mode.tone === "" ? "" : `Tone: ${mode.tone} ${exampleLines(mode)}Tone only; every fact, rule, limit and card above stays the same.`
+}
+
+// The one note a running lead gets when the owner changes the mode.
+export function toneChangeNote(value: unknown): string {
+  const mode = modeOf(value)
+  return mode.tone === "" ? `Tone changed to ${mode.name}. Back to your usual tone.` : `Tone changed to ${mode.name}. ${mode.tone} ${exampleLines(mode)}Tone only; the rules stay.`
+}

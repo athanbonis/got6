@@ -1,0 +1,767 @@
+import { randomBytes } from "node:crypto"
+import { boundedText, type ActivityStep, type ToolCategory } from "../shared/activity.js"
+import { isRecord } from "../shared/guards.js"
+import type { PermissionMode } from "../shared/permissionMode.js"
+import { codexLimitReached, codexLimits } from "./codexPlanUsage.js"
+import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, HeadlessLine, HeadlessSession, HeadlessSessionStart, PermissionAsk } from "./headless.js"
+import { helperName } from "./helperName.js"
+import { PERMISSION_MCP_SERVER } from "./permissionMcp.js"
+import { findProgram } from "./programPath.js"
+
+// OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
+// line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
+// Docs: https://learn.chatgpt.com/docs/app-server. Method names: codex-rs/app-server-protocol/src/protocol/common.rs; shapes:
+// codex-rs/app-server-protocol/src/protocol/v2/{thread,turn,item,account,permissions}.rs in github.com/openai/codex (read 2026-11-29).
+//
+// Flow: initialize → initialized → thread/start {cwd} or thread/resume {threadId} → turn/start {threadId, input} per message.
+// Settings go as root `-c key=value` config overrides before the subcommand (TOML values), which app-server loads
+// (codex-rs/cli/src/main.rs passes root_config_overrides to it). Never danger-full-access, never a bypass flag.
+
+const THREAD_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/
+const MAX_ID = 200
+const MAX_NAME = 200
+// The owner decides on what they see, so a request is shown whole; only a very long one is cut, and says so.
+const MAX_DESCRIPTION = 8000
+// Items remembered per run for approvals (file paths of a change); the oldest go first.
+const MAX_ITEMS = 200
+
+export function codexArgs(resumeId: string | null, extra: readonly string[]): string[] {
+  if (resumeId !== null && !THREAD_ID.test(resumeId)) throw new Error("Not a thread id.")
+  // The thread is resumed in the protocol, not by an argument.
+  return [...extra, "app-server"]
+}
+
+// One `-c key=value` override; a JSON string or array of strings is valid TOML.
+export function codexConfig(key: string, value: string | readonly string[]): string[] {
+  return ["-c", `${key}=${JSON.stringify(value)}`]
+}
+
+// The space's mode as Codex's sandbox and approval policy (config keys sandbox_mode and approval_policy;
+// values from SandboxMode and AskForApproval in v2/shared.rs). Every escalation asks Got6's card.
+// Auto and Edits: work inside the workspace sandbox and ask for anything beyond it. ("untrusted" exists on the wire as
+// AskForApproval::UnlessTrusted, but OpenAI's docs call it unsupported for app-server, so Edits uses on-request too.)
+// Ask: reads only, asks before any edit or command that needs more.
+// The same values go in thread/start and thread/resume, and the thread's reply is checked against them.
+// No read-only People jobs: Codex can't turn off the user's own MCP servers for one run, so the engine refuses them.
+export const CODEX_MODES: Record<PermissionMode, { sandbox: "read-only" | "workspace-write"; approval: "on-request" }> = {
+  auto: { sandbox: "workspace-write", approval: "on-request" },
+  edits: { sandbox: "workspace-write", approval: "on-request" },
+  ask: { sandbox: "read-only", approval: "on-request" },
+}
+
+// workspace-write is rooted at the agent's folder only: no extra writable roots, no temp folders (keys of
+// [sandbox_workspace_write] from Codex's config docs; unconfirmed against the real CLI).
+const WORKSPACE_ONLY_ARGS = [
+  ...codexConfig("sandbox_workspace_write.writable_roots", []),
+  "-c",
+  "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+  "-c",
+  "sandbox_workspace_write.exclude_slash_tmp=true",
+]
+
+export function codexModeArgs(mode: PermissionMode): string[] {
+  const { sandbox, approval } = CODEX_MODES[mode]
+  return [...codexConfig("sandbox_mode", sandbox), ...codexConfig("approval_policy", approval), ...(sandbox === "workspace-write" ? WORKSPACE_ONLY_ARGS : [])]
+}
+
+// The thread's own sandbox (SandboxPolicy, tagged by type) and approval policy, strictest first.
+const THREAD_SANDBOX_ORDER = ["readOnly", "workspaceWrite"]
+const APPROVAL_ORDER = ["untrusted", "on-request", "on-failure", "never"]
+
+// What the thread reply (ThreadStartResponse / ThreadResumeResponse: sandbox, approvalPolicy) says, when it is looser than
+// asked or missing; null when the thread is at least as strict.
+// Same folder: one slash style, no Windows long-path prefix, no trailing slash; lower case on Windows.
+export function samePlace(a: string, b: string, platform: NodeJS.Platform = process.platform): boolean {
+  const norm = (value: string): string => {
+    const flat = value.replace(/^\\\\\?\\/, "").replace(/\\/g, "/").replace(/\/+$/, "")
+    return platform === "win32" ? flat.toLowerCase() : flat
+  }
+  return norm(a) === norm(b)
+}
+
+// A workspace-write thread must be rooted at the agent's folder and write nowhere else (SandboxPolicy::WorkspaceWrite in
+// v2/permissions.rs: writableRoots, excludeTmpdirEnvVar, excludeSlashTmp). Whether writableRoots lists the folder itself
+// is unconfirmed, so the folder alone is accepted.
+function workspaceProblem(sandbox: Record<string, unknown>, reply: Record<string, unknown>, cwd: string): string | null {
+  if (typeof reply.cwd !== "string" || !samePlace(reply.cwd, cwd)) return `folder ${typeof reply.cwd === "string" ? reply.cwd : "not confirmed"} instead of ${cwd}`
+  const roots = sandbox.writableRoots
+  if (roots !== undefined && !(Array.isArray(roots) && roots.every((root) => typeof root === "string" && samePlace(root, cwd)))) return "writable folders beyond the agent's own"
+  if (sandbox.excludeTmpdirEnvVar !== true || sandbox.excludeSlashTmp !== true) return "temp folders writable"
+  return null
+}
+
+export function codexSettingsProblem(asked: { sandbox: string; approval: string }, reply: Record<string, unknown>, cwd: string | null = null): string | null {
+  const sandbox = isRecord(reply.sandbox) && typeof reply.sandbox.type === "string" ? reply.sandbox.type : null
+  const approval = typeof reply.approvalPolicy === "string" ? reply.approvalPolicy : null
+  const askedSandbox = asked.sandbox === "read-only" ? 0 : 1
+  const gotSandbox = sandbox === null ? -1 : THREAD_SANDBOX_ORDER.indexOf(sandbox)
+  if (gotSandbox === -1 || gotSandbox > askedSandbox) return `sandbox ${sandbox ?? "not confirmed"} instead of ${asked.sandbox}`
+  const gotApproval = approval === null ? -1 : APPROVAL_ORDER.indexOf(approval)
+  if (gotApproval === -1 || gotApproval > APPROVAL_ORDER.indexOf(asked.approval)) return `approval policy ${approval ?? "not confirmed"} instead of ${asked.approval}`
+  return sandbox === "workspaceWrite" && cwd !== null && isRecord(reply.sandbox) ? workspaceProblem(reply.sandbox, reply, cwd) : null
+}
+
+// Integration start limits for Codex: none is known safe yet, so every one is refused. Named here so a later allow-list
+// never lets these through in any spelling: config overrides, sandbox and approval flags, profiles and bypasses.
+const CODEX_BANNED_ARG = /^(-c|--config|-s|--sandbox|-a|--ask-for-approval|--full-auto|--yolo|--dangerously-bypass-approvals-and-sandbox|-p|--profile)(=|$)|sandbox|approval/i
+const CODEX_INTEGRATION_FLAGS: ReadonlySet<string> = new Set()
+
+export function codexIntegrationArgs(args: readonly string[]): string[] | null {
+  if (args.some((arg) => CODEX_BANNED_ARG.test(arg.trim()))) return null
+  return args.every((arg) => CODEX_INTEGRATION_FLAGS.has(arg)) ? [...args] : null
+}
+
+// Got6's MCP endpoint for this run, as a streamable HTTP server; the token is read from the named variable, which is
+// kept from the commands Codex runs (shell_environment_policy.exclude in codex-rs/config/src/shell_environment_policy.rs;
+// it replaces the owner's own exclude list for this run). Per-run MCP servers through -c are not documented: unverified.
+export function codexMcpArgs(url: string, tokenEnv: string): string[] {
+  const key = `mcp_servers.${PERMISSION_MCP_SERVER}`
+  return [...codexConfig(`${key}.url`, url), ...codexConfig(`${key}.bearer_token_env_var`, tokenEnv), ...codexConfig("shell_environment_policy.exclude", [tokenEnv])]
+}
+
+// Strictest first. Any other value (danger-full-access) is dropped.
+const SANDBOX_ORDER = ["read-only", "workspace-write"]
+
+function tomlString(value: string): string {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return typeof parsed === "string" ? parsed : value
+  } catch {
+    return value
+  }
+}
+
+// Each -c key once, the last value kept, except the sandbox: the strictest given wins, so a read-only job stays read-only.
+export function codexMergeArgs(args: readonly string[]): string[] {
+  const values = new Map<string, string>()
+  const rest: string[] = []
+  let sandbox: string | null = null
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? ""
+    const next = args[index + 1]
+    const at = next === undefined ? -1 : next.indexOf("=")
+    if (arg !== "-c" || next === undefined || at <= 0) {
+      rest.push(arg)
+      continue
+    }
+    index++
+    const key = next.slice(0, at)
+    if (key === "sandbox_mode") {
+      const value = tomlString(next.slice(at + 1))
+      const rank = SANDBOX_ORDER.indexOf(value)
+      if (rank !== -1 && (sandbox === null || rank < SANDBOX_ORDER.indexOf(sandbox))) sandbox = value
+      continue
+    }
+    values.delete(key)
+    values.set(key, next)
+  }
+  const config = [...(sandbox === null ? [] : codexConfig("sandbox_mode", sandbox)), ...[...values.values()].flatMap((value) => ["-c", value])]
+  return [...config, ...rest]
+}
+
+// The npm package installs a .cmd shim on Windows; it runs through its script with Got6's Node, never a shell.
+export function codexLaunch(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): HeadlessLaunch | null {
+  const found = findProgram("codex", env, platform)
+  return found.ok ? found.launch : null
+}
+
+function boundedId(value: unknown): string | null {
+  return typeof value === "string" && value !== "" && value.length <= MAX_ID ? value : null
+}
+
+function count(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+function wholeText(text: string): string {
+  const trimmed = text.trim()
+  return trimmed.length > MAX_DESCRIPTION ? `${trimmed.slice(0, MAX_DESCRIPTION)}\n[cut: ${trimmed.length} characters in all; Deny if unsure]` : trimmed
+}
+
+function json(value: unknown): string {
+  return value === undefined ? "" : (JSON.stringify(value, null, 2) ?? "")
+}
+
+// What one ThreadItem (v2/item.rs, tagged by "type") shows as a tool step; null for items that are not tool calls.
+function toolOf(item: Record<string, unknown>): { name: string; category: ToolCategory; input: string } | null {
+  switch (item.type) {
+    case "commandExecution":
+      return { name: "Command", category: "command", input: typeof item.command === "string" ? item.command : "" }
+    case "fileChange":
+      return { name: "Edit", category: "edit", input: changedFiles(item).join("\n") }
+    case "mcpToolCall": {
+      const name = `${typeof item.server === "string" ? item.server : "mcp"}.${typeof item.tool === "string" ? item.tool : "tool"}`
+      return { name: name.slice(0, MAX_NAME), category: "other", input: json(item.arguments) }
+    }
+    case "dynamicToolCall":
+      return { name: (typeof item.tool === "string" ? item.tool : "tool").slice(0, MAX_NAME), category: "other", input: json(item.arguments) }
+    case "webSearch":
+      return { name: "Web search", category: "web", input: typeof item.query === "string" ? item.query : "" }
+    case "imageView":
+      return { name: "View image", category: "read", input: typeof item.path === "string" ? item.path : "" }
+    case "collabAgentToolCall":
+      return { name: `Sub-agents: ${typeof item.tool === "string" ? item.tool : "call"}`, category: "helper", input: typeof item.prompt === "string" ? item.prompt : "" }
+    default:
+      return null
+  }
+}
+
+// FileUpdateChange: {path, kind: {type: "add"|"delete"|"update"}, diff}.
+function changedFiles(item: Record<string, unknown>): string[] {
+  if (!Array.isArray(item.changes)) return []
+  return item.changes.flatMap((change) => {
+    if (!isRecord(change) || typeof change.path !== "string") return []
+    const kind = isRecord(change.kind) && typeof change.kind.type === "string" ? change.kind.type : "change"
+    return [`${kind} ${change.path}`]
+  })
+}
+
+function resultOf(item: Record<string, unknown>): { output: string; error: boolean } | null {
+  const failed = item.status === "failed" || item.status === "declined"
+  switch (item.type) {
+    case "commandExecution":
+      return { output: typeof item.aggregatedOutput === "string" ? item.aggregatedOutput : "", error: failed || (typeof item.exitCode === "number" && item.exitCode !== 0) }
+    case "fileChange": {
+      const diffs = Array.isArray(item.changes) ? item.changes.flatMap((change) => (isRecord(change) && typeof change.diff === "string" ? [change.diff] : [])) : []
+      return { output: diffs.join("\n"), error: failed }
+    }
+    case "mcpToolCall":
+    case "dynamicToolCall": {
+      const error = isRecord(item.error) && typeof item.error.message === "string" ? item.error.message : null
+      return { output: error ?? json(item.result ?? item.contentItems), error: failed || error !== null }
+    }
+    default:
+      return null
+  }
+}
+
+const ENDED_AGENT = new Set(["completed", "errored", "shutdown", "notFound", "interrupted"])
+
+// A request Got6 sends and the reply it waits for.
+type Pending = "initialize" | "thread" | "turn" | "limits"
+
+// The run's state; changed only by the session below.
+interface CodexRun {
+  nextId: number
+  nextSideId: number
+  pending: Map<number, Pending>
+  threadId: string | null
+  model: string | null
+  ready: boolean
+  broken: boolean
+  turnActive: boolean
+  turnId: string | null
+  queue: string[]
+  lastText: string | null
+  contextWindow: number | null
+  usage: { inputTokens: number | null; outputTokens: number | null; cacheReadTokens: number | null }
+  // The thread's running total (input, output) when the last turn ended; a turn's use is the rise since.
+  totalSeen: number
+  totalNow: number
+  // A resumed thread's total already holds earlier turns: the first report sets the start point.
+  totalStarted: boolean
+  files: Map<string, string[]>
+  helpers: Set<string>
+  // This process's own mark, and its turns so far.
+  nonce: string
+  turns: number
+  // The saved thread was gone and a fresh one was asked for; once per run.
+  restarted: boolean
+}
+
+const EMPTY: HeadlessLine = { events: [], steps: [] }
+
+export const CODEX_LOST_CONTEXT_NOTE = "Codex lost its earlier context."
+
+// thread/resume for a thread with no saved session: an invalid-request error, "no rollout found for thread id ..." (the
+// message is confirmed for other thread methods in codex-rs/app-server; for resume it is unconfirmed).
+function threadGone(error: unknown): boolean {
+  return isRecord(error) && error.code === -32600 && typeof error.message === "string" && /no rollout found|not found/i.test(error.message)
+}
+
+export const CODEX_SIGN_IN_NOTE = "Codex is not signed in. Run codex login in a terminal, then send again."
+
+// CodexErrorInfo (v2/error.rs) is a plain string or a one-key object; its name, lower case, or null.
+export function codexErrorKind(error: Record<string, unknown>): string | null {
+  const info = error.codexErrorInfo
+  if (typeof info === "string") return info.toLowerCase()
+  const key = isRecord(info) ? Object.keys(info)[0] : undefined
+  return key === undefined ? null : key.toLowerCase()
+}
+
+// A request error may carry the info in its data.
+function rpcErrorKind(error: Record<string, unknown>): string | null {
+  return codexErrorKind(error) ?? (isRecord(error.data) ? codexErrorKind(error.data) : null)
+}
+
+// An error Codex reported, as what the owner reads: sign-in and the plan's limit get their own notes.
+function errorLine(text: string, kind: string | null): HeadlessLine {
+  if (kind === "unauthorized") return { events: [{ kind: "notice", text: CODEX_SIGN_IN_NOTE }], steps: [{ kind: "error", text: CODEX_SIGN_IN_NOTE }] }
+  const events: HeadlessEvent[] = kind === "usagelimitexceeded" ? [{ kind: "rateLimit", status: "rejected" }] : []
+  return { events, steps: [{ kind: "error", text: boundedText(text) }] }
+}
+
+// Side requests (not the conversation) count from here, so the turn requests keep their own numbers.
+const SIDE_ID_START = 1_000_000
+
+// "/name rest" runs a skill: Codex names a skill as "$name" in the text. Unverified with the real CLI.
+export function codexInputText(text: string): string {
+  const match = /^\/([A-Za-z0-9][A-Za-z0-9_.:-]*)(?=\s|$)/.exec(text.trim())
+  return match ? `$${text.trim().slice(1)}` : text
+}
+
+export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo): HeadlessSession {
+  const wanted = start.mode === null ? null : CODEX_MODES[start.mode]
+  const run: CodexRun = {
+    nextId: 1,
+    nextSideId: SIDE_ID_START,
+    pending: new Map(),
+    threadId: null,
+    model: null,
+    ready: false,
+    broken: false,
+    turnActive: false,
+    turnId: null,
+    queue: [],
+    lastText: null,
+    contextWindow: null,
+    usage: { inputTokens: null, outputTokens: null, cacheReadTokens: null },
+    totalSeen: 0,
+    totalNow: 0,
+    totalStarted: false,
+    files: new Map(),
+    helpers: new Set(),
+    nonce: randomBytes(6).toString("hex"),
+    turns: 0,
+    restarted: false,
+  }
+
+  const send = (message: Record<string, unknown>): boolean => io.write(`${JSON.stringify(message)}\n`)
+  const request = (method: string, params: Record<string, unknown>, kind: Pending): boolean => {
+    const id = run.nextId++
+    run.pending.set(id, kind)
+    return send({ method, id, params })
+  }
+
+  // The plan's windows, so the bars fill before the first turn. A refusal is ignored.
+  const readLimits = (): void => {
+    const id = run.nextSideId++
+    run.pending.set(id, "limits")
+    send({ method: "account/rateLimits/read", id })
+  }
+
+  const startTurn = (text: string): boolean => {
+    if (run.threadId === null) return false
+    run.turnActive = true
+    run.lastText = null
+    return request("turn/start", { threadId: run.threadId, input: [{ type: "text", text: codexInputText(text) }] }, "turn")
+  }
+
+  // One message at a time: the next waits until the turn before it ends.
+  const flush = (): void => {
+    if (!run.ready || run.turnActive || run.broken) return
+    const next = run.queue.shift()
+    if (next !== undefined) startTurn(next)
+  }
+
+  // Codex input counts cached input too, so cached input is taken off; Codex does not split out cache writes.
+  const takeSpent = (): number => {
+    const spent = Math.max(0, run.totalNow - run.totalSeen)
+    run.totalSeen = run.totalNow
+    return spent
+  }
+
+  const turnEnd = (ok: boolean, replyId: string | null): HeadlessEvent => ({
+    kind: "turnEnd",
+    replyId,
+    sessionId: run.threadId,
+    ok,
+    text: ok ? run.lastText : null,
+    denied: [],
+    costUsd: null,
+    spentTokens: takeSpent(),
+    contextWindows: run.contextWindow !== null && run.model !== null ? { [run.model]: run.contextWindow } : run.contextWindow !== null ? { codex: run.contextWindow } : {},
+  })
+
+  // A start that failed: the session cannot go on, so what waits is dropped and later messages are refused.
+  const fail = (text: string, kind: string | null = null): HeadlessLine => {
+    run.broken = true
+    run.queue = []
+    const reported = errorLine(text, kind)
+    return { events: [turnEnd(false, null), ...reported.events], steps: reported.steps }
+  }
+
+  const remember = (id: string, files: string[]): void => {
+    run.files.set(id, files)
+    for (const oldest of run.files.keys()) {
+      if (run.files.size <= MAX_ITEMS) break
+      run.files.delete(oldest)
+    }
+  }
+
+  const onResponse = (id: number, message: Record<string, unknown>): HeadlessLine => {
+    const kind = run.pending.get(id)
+    if (kind === undefined) return EMPTY
+    run.pending.delete(id)
+    const error = isRecord(message.error) && typeof message.error.message === "string" ? message.error.message : message.error !== undefined ? "Codex refused the request." : null
+    const result = isRecord(message.result) ? message.result : {}
+    const errorKind = isRecord(message.error) ? rpcErrorKind(message.error) : null
+    if (kind === "limits") {
+      const byId = isRecord(result.rateLimitsByLimitId) ? result.rateLimitsByLimitId : {}
+      const limits = error === null ? codexLimits(byId.codex ?? result.rateLimits) : null
+      return limits === null ? EMPTY : { events: [{ kind: "limits", limits }], steps: [] }
+    }
+    if (kind === "initialize") {
+      if (error !== null) return fail(`Codex did not start: ${error}`, errorKind)
+      send({ method: "initialized", params: {} })
+      const resumeId = start.resumeId
+      // ThreadStartParams / ThreadResumeParams: sandbox (SandboxMode) and approvalPolicy (AskForApproval), as in the -c overrides.
+      const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
+      // A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
+      request(resumeId === null ? "thread/start" : "thread/resume", resumeId === null ? { cwd: start.cwd, ...settings } : { threadId: resumeId, cwd: start.cwd, ...settings }, "thread")
+      return EMPTY
+    }
+    if (kind === "thread") {
+      // The saved thread is gone: a fresh one starts and the chat says so. Never silent, and once per run.
+      if (error !== null && start.resumeId !== null && !run.restarted && threadGone(message.error)) {
+        run.restarted = true
+        const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
+        request("thread/start", { cwd: start.cwd, ...settings }, "thread")
+        return { events: [{ kind: "notice", text: CODEX_LOST_CONTEXT_NOTE }], steps: [{ kind: "error", text: CODEX_LOST_CONTEXT_NOTE }] }
+      }
+      const thread = isRecord(result.thread) ? boundedId(result.thread.id) : null
+      if (error !== null || thread === null || !THREAD_ID.test(thread)) return fail(`Codex could not ${start.resumeId === null ? "start" : "resume"} the thread${error === null ? "." : `: ${error}`}`, errorKind)
+      // The thread must run at least as strictly as asked; otherwise nothing is sent and the run ends.
+      const problem = wanted === null ? null : codexSettingsProblem(wanted, result, start.cwd)
+      if (problem !== null) {
+        run.broken = true
+        run.queue = []
+        io.stop(`Codex did not take the space's permission mode (${problem}), so Got6 stopped it before sending anything. Check its config, then send again.`)
+        return EMPTY
+      }
+      run.threadId = thread
+      run.model = typeof result.model === "string" && result.model !== "" ? result.model.slice(0, MAX_NAME) : null
+      run.ready = true
+      readLimits()
+      flush()
+      return { events: [{ kind: "session", sessionId: thread, model: run.model }], steps: [] }
+    }
+    // turn/start: its reply carries the turn; a refused one ends that turn here.
+    if (error !== null) {
+      run.turnActive = false
+      const out = { events: [turnEnd(false, null)], steps: [{ kind: "error", text: boundedText(`Codex refused the message: ${error}`) } satisfies ActivityStep] }
+      flush()
+      return out
+    }
+    if (isRecord(result.turn)) run.turnId = boundedId(result.turn.id) ?? run.turnId
+    return EMPTY
+  }
+
+  // Sub-agent threads report through the same connection; only the agent's own thread ends a turn.
+  const mine = (params: Record<string, unknown>): boolean => params.threadId === undefined || run.threadId === null || params.threadId === run.threadId
+  const helperOf = (params: Record<string, unknown>): string | null => {
+    const thread = boundedId(params.threadId)
+    return thread !== null && thread !== run.threadId ? thread : null
+  }
+
+  const itemStarted = (params: Record<string, unknown>): HeadlessLine => {
+    const item = isRecord(params.item) ? params.item : null
+    const id = item === null ? null : boundedId(item.id)
+    if (item === null) return EMPTY
+    if (item.type === "fileChange" && id !== null) remember(id, changedFiles(item))
+    const tool = toolOf(item)
+    if (tool === null) return EMPTY
+    return { events: [], steps: [{ kind: "tool", toolUseId: id, name: tool.name, category: tool.category, input: boundedText(tool.input), helper: helperOf(params) }] }
+  }
+
+  const collabEvents = (item: Record<string, unknown>): { events: HeadlessEvent[]; steps: ActivityStep[] } => {
+    const events: HeadlessEvent[] = []
+    const steps: ActivityStep[] = []
+    const callId = boundedId(item.id)
+    if (item.tool === "spawnAgent" && item.status === "completed" && Array.isArray(item.receiverThreadIds)) {
+      for (const thread of item.receiverThreadIds) {
+        const helperId = boundedId(thread)
+        if (helperId === null || run.helpers.has(helperId)) continue
+        run.helpers.add(helperId)
+        const name = helperName(item.prompt, "sub-agent")
+        events.push({ kind: "helperStart", helperId, toolUseId: callId, name, background: true })
+        steps.push({ kind: "helper", helperId, name, running: true, summary: "" })
+      }
+    }
+    const states = isRecord(item.agentsStates) ? item.agentsStates : {}
+    for (const [thread, state] of Object.entries(states)) {
+      if (!run.helpers.has(thread) || !isRecord(state) || typeof state.status !== "string" || !ENDED_AGENT.has(state.status)) continue
+      run.helpers.delete(thread)
+      events.push({ kind: "helperUpdate", helperId: thread, background: null, ended: true })
+      steps.push({ kind: "helper", helperId: thread, name: "", running: false, summary: boundedText(typeof state.message === "string" ? state.message : state.status) })
+    }
+    return { events, steps }
+  }
+
+  const itemCompleted = (params: Record<string, unknown>): HeadlessLine => {
+    const item = isRecord(params.item) ? params.item : null
+    if (item === null) return EMPTY
+    const id = boundedId(item.id)
+    const helper = helperOf(params)
+    if (item.type === "agentMessage" && typeof item.text === "string") {
+      if (helper !== null || !item.text.trim()) return EMPTY
+      run.lastText = item.text
+      return { events: [{ kind: "text", text: item.text }], steps: [] }
+    }
+    if (item.type === "collabAgentToolCall" && helper === null) return collabEvents(item)
+    const result = resultOf(item)
+    if (result === null || id === null) return EMPTY
+    return { events: [], steps: [{ kind: "result", toolUseId: id, output: boundedText(result.output), error: result.error, helper }] }
+  }
+
+  const spentOf = (input: number, figures: Record<string, unknown>): number => Math.max(0, input - (count(figures.cachedInputTokens) ?? 0)) + (count(figures.outputTokens) ?? 0)
+
+  // ThreadTokenUsage (v2/thread.rs): last is the latest model call, so its input is how full the context is now.
+  const tokenUsage = (params: Record<string, unknown>): HeadlessLine => {
+    const usage = isRecord(params.tokenUsage) ? params.tokenUsage : null
+    if (usage === null) return EMPTY
+    const window = count(usage.modelContextWindow)
+    if (window !== null && window > 0) run.contextWindow = window
+    const total = isRecord(usage.total) ? usage.total : null
+    const totalIn = total === null ? null : count(total.inputTokens)
+    const last = isRecord(usage.last) ? usage.last : null
+    if (total !== null && totalIn !== null) {
+      run.totalNow = spentOf(totalIn, total)
+      if (!run.totalStarted) {
+        // Only this first call counts; what the thread used before this process is left out.
+        const lastIn = last === null ? null : count(last.inputTokens)
+        run.totalSeen = Math.max(0, run.totalNow - (last === null || lastIn === null ? 0 : spentOf(lastIn, last)))
+        run.totalStarted = true
+      }
+    }
+    const inputTokens = last === null ? null : count(last.inputTokens)
+    const outputTokens = last === null ? null : count(last.outputTokens)
+    if (inputTokens === null) return EMPTY
+    run.usage = { inputTokens, outputTokens, cacheReadTokens: last === null ? null : count(last.cachedInputTokens) }
+    return { events: [{ kind: "context", inputTokens, outputTokens: outputTokens ?? 0 }], steps: [] }
+  }
+
+  const rateLimits = (params: Record<string, unknown>): HeadlessLine => {
+    const limits = codexLimits(params.rateLimits)
+    if (limits === null) return EMPTY
+    return { events: [{ kind: "limits", limits }, { kind: "rateLimit", status: codexLimitReached(params.rateLimits) ? "rejected" : "allowed" }], steps: [] }
+  }
+
+  // Turn (v2/thread_data.rs): status completed, interrupted or failed; error {message} on a failure.
+  const turnCompleted = (params: Record<string, unknown>): HeadlessLine => {
+    const turn = isRecord(params.turn) ? params.turn : {}
+    const turnId = boundedId(turn.id) ?? run.turnId
+    const ok = turn.status === "completed"
+    run.turns++
+    const events: HeadlessEvent[] = []
+    // Sub-agents still listed when the turn ends are ended with it, so none shows as running for ever.
+    for (const helperId of run.helpers) events.push({ kind: "helperUpdate", helperId, background: null, ended: true })
+    run.helpers.clear()
+    // Turn ids are not documented as unique across processes, so each process adds its own nonce: a reply is still passed on once.
+    events.push(turnEnd(ok, `${run.threadId ?? "thread"}:${turnId ?? run.turns}:${run.nonce}`))
+    const error = isRecord(turn.error) && typeof turn.error.message === "string" ? turn.error.message : null
+    const duration = count(turn.durationMs)
+    const reported = error === null || !isRecord(turn.error) ? EMPTY : errorLine(error, codexErrorKind(turn.error))
+    events.push(...reported.events)
+    const steps: ActivityStep[] = [
+      ...reported.steps,
+      { kind: "usage", ok, costUsd: null,
+        // Codex input counts cached input too; the step keeps the uncached part, like the other engines.
+        inputTokens: run.usage.inputTokens === null ? null : Math.max(0, run.usage.inputTokens - (run.usage.cacheReadTokens ?? 0)), outputTokens: run.usage.outputTokens, durationMs: duration, ...(run.usage.cacheReadTokens === null ? {} : { cacheReadTokens: run.usage.cacheReadTokens }) },
+    ]
+    run.turnActive = false
+    run.turnId = null
+    run.lastText = null
+    flush()
+    return { events, steps }
+  }
+
+  const onNotification = (method: string, params: Record<string, unknown>): HeadlessLine => {
+    switch (method) {
+      case "turn/started":
+        if (mine(params) && isRecord(params.turn)) run.turnId = boundedId(params.turn.id) ?? run.turnId
+        return EMPTY
+      case "item/started":
+        return itemStarted(params)
+      case "item/completed":
+        return itemCompleted(params)
+      case "thread/tokenUsage/updated":
+        return mine(params) ? tokenUsage(params) : EMPTY
+      case "account/rateLimits/updated":
+        return rateLimits(params)
+      case "turn/completed":
+        return mine(params) && run.turnActive ? turnCompleted(params) : EMPTY
+      case "error": {
+        if (!mine(params)) return EMPTY
+        // An error Codex is retrying is not final: nothing is shown for it.
+        if (params.willRetry === true || !isRecord(params.error) || typeof params.error.message !== "string") return EMPTY
+        return errorLine(params.error.message, codexErrorKind(params.error))
+      }
+      default:
+        return EMPTY
+    }
+  }
+
+  const onRequest = (id: string | number, method: string, params: Record<string, unknown>): void => {
+    const ask = approvalAsk(method, params, run.files)
+    if (ask === null) {
+      send({ id, error: { code: -32601, message: "Got6 does not support this request." } })
+      return
+    }
+    const itemId = boundedId(params.itemId) ?? String(id)
+    if ("refused" in ask) {
+      send({ id, result: approvalAnswer(method, params, false) })
+      io.emit({ events: [{ kind: "notice", text: ask.refused }], steps: [{ kind: "error", text: ask.refused }] })
+      return
+    }
+    void io.ask(ask).then((outcome) => {
+      send({ id, result: approvalAnswer(method, params, outcome.allow) })
+      if (!outcome.allow) io.emit({ events: [{ kind: "denied", toolUseId: itemId, toolName: ask.toolName }], steps: [] })
+    })
+  }
+
+  // Opens the connection at once; messages wait until the thread is there.
+  request("initialize", { clientInfo: { name: "got6", title: "Got6", version: "1.0.0" } }, "initialize")
+
+  return {
+    send(text) {
+      if (run.broken) return false
+      if (!run.ready || run.turnActive) {
+        run.queue.push(text)
+        return true
+      }
+      return startTurn(text)
+    },
+    readLine(raw) {
+      let message: unknown
+      try {
+        message = JSON.parse(raw)
+      } catch {
+        return EMPTY
+      }
+      if (!isRecord(message)) return EMPTY
+      const { id, method } = message
+      const params = isRecord(message.params) ? message.params : {}
+      const hasId = typeof id === "number" || typeof id === "string"
+      if (hasId && typeof method === "string") {
+        onRequest(id, method, params)
+        return EMPTY
+      }
+      if (typeof id === "number" && method === undefined) return onResponse(id, message)
+      if (typeof method === "string") return onNotification(method, params)
+      return EMPTY
+    },
+  }
+}
+
+// Every field of each approval request (CommandExecutionRequestApprovalParams, FileChangeRequestApprovalParams in v2/item.rs;
+// PermissionsRequestApprovalParams in v2/permissions.rs). A request with any other field is declined unseen: it might
+// grant something the card can't show.
+const COMMAND_FIELDS = new Set(["kind", "threadId", "turnId", "itemId", "startedAtMs", "approvalId", "environmentId", "reason", "networkApprovalContext", "command", "cwd", "commandActions", "additionalPermissions", "proposedExecpolicyAmendment", "proposedNetworkPolicyAmendments", "availableDecisions"])
+const FILE_FIELDS = new Set(["threadId", "turnId", "itemId", "startedAtMs", "reason", "grantRoot"])
+const PERMISSION_FIELDS = new Set(["threadId", "turnId", "itemId", "environmentId", "startedAtMs", "cwd", "reason", "permissions"])
+// CommandExecutionApprovalKind.
+const COMMAND_KINDS = new Set(["command", "humanCommand", "writeStdin"])
+// RequestPermissionProfile / AdditionalPermissionProfile, AdditionalNetworkPermissions, AdditionalFileSystemPermissions.
+const PROFILE_FIELDS = new Set(["network", "fileSystem"])
+const NETWORK_FIELDS = new Set(["enabled"])
+const FILE_SYSTEM_FIELDS = new Set(["read", "write", "globScanMaxDepth", "entries"])
+
+export const UNKNOWN_REQUEST_NOTE = "Codex asked for something Got6 can't show in full, so it was declined without asking you."
+
+type Refused = { refused: string }
+
+function onlyKnown(value: Record<string, unknown>, known: ReadonlySet<string>): boolean {
+  return Object.keys(value).every((key) => known.has(key))
+}
+
+function paths(value: unknown): string[] | null {
+  if (value === undefined || value === null) return []
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string") ? value : null
+}
+
+// A permission profile in plain words, one line per thing it grants; null when it has anything unknown.
+export function profileLines(profile: unknown): string[] | null {
+  if (profile === undefined || profile === null) return []
+  if (!isRecord(profile) || !onlyKnown(profile, PROFILE_FIELDS)) return null
+  const lines: string[] = []
+  const { network, fileSystem } = profile
+  if (network !== undefined && network !== null) {
+    if (!isRecord(network) || !onlyKnown(network, NETWORK_FIELDS)) return null
+    if (network.enabled === true) lines.push("Network access: on")
+  }
+  if (fileSystem !== undefined && fileSystem !== null) {
+    if (!isRecord(fileSystem) || !onlyKnown(fileSystem, FILE_SYSTEM_FIELDS)) return null
+    const read = paths(fileSystem.read)
+    const write = paths(fileSystem.write)
+    if (read === null || write === null) return null
+    lines.push(...read.map((path) => `Read: ${path}`), ...write.map((path) => `Write: ${path}`))
+    if (fileSystem.entries !== undefined && fileSystem.entries !== null) {
+      if (!Array.isArray(fileSystem.entries)) return null
+      for (const entry of fileSystem.entries) {
+        if (!isRecord(entry) || !onlyKnown(entry, new Set(["path", "access"])) || typeof entry.access !== "string") return null
+        lines.push(`${entry.access}: ${JSON.stringify(entry.path)}`)
+      }
+    }
+  }
+  return lines
+}
+
+// The three approval requests Codex sends, as what the owner's card shows: everything Allow would grant comes first, in
+// plain words. Refused when a field is unknown or Allow can't be one approval for this call; null for other requests.
+export function approvalAsk(method: string, params: Record<string, unknown>, files: ReadonlyMap<string, string[]> = new Map()): PermissionAsk | Refused | null {
+  const refused = { refused: UNKNOWN_REQUEST_NOTE }
+  const reason = typeof params.reason === "string" && params.reason.trim() !== "" ? params.reason.trim() : null
+  const why = reason === null ? [] : [`Why: ${reason}`]
+  if (method === "item/commandExecution/requestApproval") {
+    if (!onlyKnown(params, COMMAND_FIELDS)) return refused
+    const kind = params.kind ?? "command"
+    if (typeof kind !== "string" || !COMMAND_KINDS.has(kind)) return refused
+    // Allow answers accept: when Codex doesn't offer it, there is no one-time Allow.
+    if (Array.isArray(params.availableDecisions) && !params.availableDecisions.includes("accept")) return refused
+    const extra = profileLines(params.additionalPermissions)
+    if (extra === null) return refused
+    const context = params.networkApprovalContext
+    if (context !== undefined && context !== null && !(isRecord(context) && onlyKnown(context, new Set(["host", "protocol"])) && typeof context.host === "string")) return refused
+    const network = isRecord(context) ? [`Network: lets it reach ${String(context.host)}${typeof context.protocol === "string" ? ` (${context.protocol})` : ""}`] : []
+    const grants = [...network, ...extra.map((line) => `Also grants: ${line}`)]
+    const command = typeof params.command === "string" ? params.command : ""
+    const what = kind === "writeStdin" ? [`Input to a running command: ${command}`] : [command]
+    const cwd = typeof params.cwd === "string" ? [`In: ${params.cwd}`] : []
+    return { toolName: "Command", description: wholeText([...grants, ...what, ...cwd, ...why].filter((part) => part !== "").join("\n\n")) }
+  }
+  if (method === "item/fileChange/requestApproval") {
+    if (!onlyKnown(params, FILE_FIELDS)) return refused
+    if (params.grantRoot !== undefined && params.grantRoot !== null && typeof params.grantRoot !== "string") return refused
+    const itemId = boundedId(params.itemId)
+    const changed = itemId === null ? [] : (files.get(itemId) ?? [])
+    const root = typeof params.grantRoot === "string" ? [`Allow also lets it write anything in ${params.grantRoot} for the rest of this session.`] : []
+    return { toolName: "File change", description: wholeText([...root, ...changed, ...why].join("\n\n")) }
+  }
+  if (method === "item/permissions/requestApproval") {
+    if (!onlyKnown(params, PERMISSION_FIELDS)) return refused
+    const lines = profileLines(params.permissions)
+    if (lines === null) return refused
+    const cwd = typeof params.cwd === "string" ? [`In: ${params.cwd}`] : []
+    return { toolName: "Permissions", description: wholeText([`For this turn:\n${lines.length === 0 ? "nothing" : lines.join("\n")}`, ...cwd, ...why].join("\n\n")) }
+  }
+  return null
+}
+
+// Allow is one approval for this call only (accept, never acceptForSession; or the asked permissions for this turn);
+// Deny declines and the turn goes on.
+export function approvalAnswer(method: string, params: Record<string, unknown>, allow: boolean): Record<string, unknown> {
+  if (method === "item/permissions/requestApproval") return { permissions: allow && isRecord(params.permissions) ? params.permissions : {}, scope: "turn" }
+  return { decision: allow ? "accept" : "decline" }
+}
+
+export const CODEX_HEADLESS = {
+  command: "codex",
+  resumes: true,
+  launch: () => codexLaunch(),
+  args: codexArgs,
+  modeArgs: codexModeArgs,
+  mergeArgs: codexMergeArgs,
+  session: createCodexSession,
+  mcp: { args: codexMcpArgs },
+} satisfies HeadlessAgent

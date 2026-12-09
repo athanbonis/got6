@@ -1,0 +1,81 @@
+import { expect, test } from "vitest"
+import { tokenReadout, usageRecordsOf, type UsageRecord } from "../../src/server/tokenReadout.js"
+
+const NOW = new Date(2026, 11, 7, 15, 0, 0).getTime()
+const at = (day: number, hour = 10): number => new Date(2026, 11, day, hour, 0, 0).getTime()
+const rec = (paneId: string, when: number, fresh: number, cacheRead = 0): UsageRecord => ({ paneId, at: when, fresh, cacheRead })
+const names = new Map([
+  ["lead", "Got6"],
+  ["a", "jacky"],
+])
+
+test("today counts local-day records: total, the lead's share and each agent, biggest first", () => {
+  const out = tokenReadout({ records: [rec("lead", at(7), 25), rec("a", at(7), 75), rec("a", at(6), 1000)], leadPaneId: "lead", names, now: NOW })
+  expect(out.today.total).toBe(100)
+  expect(out.today.lead).toEqual({ tokens: 25, percent: 25 })
+  expect(out.today.agents).toEqual([
+    { paneId: "a", label: "jacky", tokens: 75, percent: 75, lead: false },
+    { paneId: "lead", label: "Got6", tokens: 25, percent: 25, lead: true },
+  ])
+})
+
+test("the day starts at local midnight", () => {
+  const out = tokenReadout({ records: [rec("a", at(7, 0), 5), rec("a", new Date(2026, 11, 6, 23, 59, 59).getTime(), 9)], leadPaneId: null, names, now: NOW })
+  expect(out.today.total).toBe(5)
+  expect(out.week.total).toBe(14)
+})
+
+test("7 days is today and the six days before; older and future records are left out", () => {
+  const out = tokenReadout({ records: [rec("a", at(1, 0), 10), rec("a", at(1, 0) - 1, 99), rec("a", NOW + 60_000, 77)], leadPaneId: "lead", names, now: NOW })
+  expect(out.week.total).toBe(10)
+})
+
+test("cache reads are summed apart and never change the total or the percentages", () => {
+  const out = tokenReadout({ records: [rec("lead", at(7), 50, 9_000), rec("a", at(7), 50, 1_000)], leadPaneId: "lead", names, now: NOW })
+  expect(out.today.cacheReads).toBe(10_000)
+  expect(out.today.total).toBe(100)
+  expect(out.today.lead?.percent).toBe(50)
+})
+
+test("no usage gives zeros, no agents and a lead of 0%", () => {
+  const out = tokenReadout({ records: [], leadPaneId: "lead", names, now: NOW })
+  expect(out.today).toEqual({ total: 0, lead: { tokens: 0, percent: 0 }, agents: [], cacheReads: 0 })
+  expect(out.week.agents).toEqual([])
+})
+
+test("no lead gives lead null", () => {
+  expect(tokenReadout({ records: [rec("a", at(7), 5)], leadPaneId: null, names, now: NOW }).today.lead).toBeNull()
+})
+
+test("closed agents get a stable numbered label, never a raw pane id; a closed lead is labelled Lead", () => {
+  const records = [rec("pp-9", at(7), 5), rec("pp-2", at(7), 8), rec("old-lead", at(7), 1)]
+  const out = tokenReadout({ records, leadPaneId: "old-lead", names, now: NOW })
+  expect(out.today.agents.map((agent) => agent.label)).toEqual(["Closed agent 1", "Closed agent 2", "Lead"])
+  expect(out.week.agents.map((agent) => agent.label)).toEqual(["Closed agent 1", "Closed agent 2", "Lead"])
+  // The numbering follows pane ids over all records, so it does not change between today and the week.
+  const later = tokenReadout({ records: [...records, rec("pp-1", at(1), 3)], leadPaneId: "old-lead", names, now: NOW })
+  expect(later.today.agents.find((agent) => agent.paneId === "pp-2")?.label).toBe("Closed agent 2")
+  expect(later.week.agents.find((agent) => agent.paneId === "pp-9")?.label).toBe("Closed agent 3")
+})
+
+test("a name known now is used for the same pane id", () => {
+  const out = tokenReadout({ records: [rec("a", at(7), 5)], leadPaneId: null, names, now: NOW })
+  expect(out.today.agents[0]?.label).toBe("jacky")
+})
+
+test("usage records come from log lines: input plus output is fresh, old records read cache as 0, other lines are skipped", () => {
+  const when = new Date(2026, 11, 7, 9, 0, 0).toISOString()
+  const step = (usage: object) => JSON.stringify({ t: "step", turn: "t1", at: when, step: { kind: "usage", ok: true, costUsd: null, durationMs: null, ...usage } })
+  const lines = [
+    step({ inputTokens: 10, outputTokens: 5 }),
+    step({ inputTokens: 1, outputTokens: null, cacheReadTokens: 400, cacheWriteTokens: 50 }),
+    step({ inputTokens: null, outputTokens: null }),
+    JSON.stringify({ t: "turn", turn: "t1", at: when }),
+    "not json",
+  ]
+  expect(usageRecordsOf("a", lines)).toEqual([
+    { paneId: "a", at: Date.parse(when), fresh: 15, cacheRead: 0 },
+    { paneId: "a", at: Date.parse(when), fresh: 1, cacheRead: 400 },
+    { paneId: "a", at: Date.parse(when), fresh: 0, cacheRead: 0 },
+  ])
+})

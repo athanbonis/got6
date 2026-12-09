@@ -1,0 +1,147 @@
+// Got6's Settings page: the contract between the server (GET/PUT /api/settings) and the web page. Agent-neutral.
+// Decided by the owner (2 Dec 2026): switches start off and persist; helper cap, handover and cache TTL are global;
+// the owner's Claude settings are read, never written, to show where a value comes from.
+
+import { parseRepoSpec } from "./repoSpec.js"
+import { LEAD_MODE_IDS, modeId } from "./leadModes.js"
+import { isCustomThemeId } from "./customThemes.js"
+import { ALL_THEME_IDS } from "./themes.js"
+
+export type SettingSource = "got6" | "claude" | "policy"
+
+export type SettingId =
+  | "subagentModel"
+  | "helperCap"
+  | "handoverTokens"
+  | "handoverPercent"
+  | "cacheTtl"
+  | "autoHandover"
+  | "hibernate"
+  | "hibernateMinutes"
+  | "commandQueue"
+  | "commandQueueSlots"
+  | "leadPermissionMode"
+  | "leadNotesWithoutAsking"
+  | "leadMessagesAutoAgents"
+  | "repoTrustDefault"
+  | "autocomplete"
+  | "awayMinutes"
+  | "liveBackground"
+  | "liveOnBattery"
+  | "leadSound"
+  | "leadMode"
+  | "leadRelayModel"
+  | "claudeInChrome"
+  | "prSlopCheck"
+  | "theme"
+  | "updateChannel"
+  | "autoUpdate"
+  | "multiAccounts"
+  | "bugReportRepo"
+  | "spendingOn"
+  | "voiceOn"
+  | "spendingAgentTokens"
+  | "spendingSpaceTokens"
+
+export type SettingValue = string | number | boolean
+
+export interface SettingView {
+  id: SettingId
+  value: SettingValue
+  source: SettingSource
+  // Set by company policy: shown with a lock and not changeable here.
+  locked: boolean
+  // One line on why it is locked, when it is.
+  lockedWhy: string | null
+}
+
+export interface SettingsView {
+  settings: SettingView[]
+  // Tokens used today across all agents, or null when unknown.
+  tokensToday: number | null
+}
+
+export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
+  subagentModel: "sonnet",
+  helperCap: 3,
+  handoverTokens: 200_000,
+  handoverPercent: 60,
+  cacheTtl: "1h",
+  autoHandover: true,
+  hibernate: true,
+  hibernateMinutes: 60,
+  // Heavy commands (tests, builds, installs) wait for a free slot. Off by default. Slots: 0 is automatic (a quarter of the cores, at least 2).
+  commandQueue: false,
+  commandQueueSlots: 0,
+  leadPermissionMode: "ask",
+  leadNotesWithoutAsking: true,
+  leadMessagesAutoAgents: false,
+  // "Trust all repos by default": off, new clones are trusted only for your own login or a trusted org (owner, 8 Dec).
+  repoTrustDefault: false,
+  autocomplete: true,
+  awayMinutes: "30",
+  liveBackground: false,
+  liveOnBattery: false,
+  leadSound: true,
+  leadMode: "default",
+  // The lead's routine relays (a nudge Got6 types) can run on a cheaper model: "off" keeps the lead's own.
+  leadRelayModel: "off",
+  claudeInChrome: false,
+  prSlopCheck: false,
+  theme: "system",
+  updateChannel: "stable",
+  autoUpdate: false,
+  multiAccounts: false,
+  bugReportRepo: "athanbonis/got6",
+  spendingOn: false,
+  // Voice input; also loosens the page policy for the speech model (see pageCsp).
+  voiceOn: false,
+  spendingAgentTokens: 2_000_000,
+  spendingSpaceTokens: 5_000_000,
+}
+
+export const SETTING_CHOICES: Readonly<Partial<Record<SettingId, readonly string[]>>> = {
+  subagentModel: ["haiku", "sonnet", "opus", "inherit"],
+  cacheTtl: ["5m", "1h"],
+  awayMinutes: ["15", "30", "60", "120"],
+  leadPermissionMode: ["ask", "auto"],
+  theme: ["system", ...ALL_THEME_IDS],
+  leadMode: LEAD_MODE_IDS,
+  leadRelayModel: ["off", "haiku", "sonnet"],
+  updateChannel: ["stable", "latest"],
+}
+
+export const SETTING_RANGES: Readonly<Partial<Record<SettingId, { min: number; max: number }>>> = {
+  helperCap: { min: 1, max: 10 },
+  handoverTokens: { min: 50_000, max: 1_000_000 },
+  handoverPercent: { min: 20, max: 85 },
+  hibernateMinutes: { min: 1, max: 240 },
+  commandQueueSlots: { min: 0, max: 64 },
+  spendingAgentTokens: { min: 10_000, max: 1_000_000_000 },
+  spendingSpaceTokens: { min: 10_000, max: 1_000_000_000 },
+}
+
+// A value the owner may store for this setting, or null.
+export function checkSettingValue(id: SettingId, value: unknown): SettingValue | null {
+  const fallback = SETTING_DEFAULTS[id]
+  if (typeof fallback === "boolean") return typeof value === "boolean" ? value : null
+  if (typeof fallback === "number") {
+    const range = SETTING_RANGES[id]
+    if (typeof value !== "number" || !Number.isInteger(value)) return null
+    return range === undefined || (value >= range.min && value <= range.max) ? value : null
+  }
+  // Unknown reads as Default, and the old "chatty" as Relaxed.
+  if (id === "leadMode") return typeof value === "string" ? modeId(value) : null
+  if (id === "bugReportRepo") {
+    const spec = parseRepoSpec(value)
+    return spec === null ? null : `${spec.org}/${spec.repo}`
+  }
+  // A custom theme's id; the web falls back to "system" if that theme is gone.
+  if (id === "theme" && isCustomThemeId(value)) return value
+  const choices = SETTING_CHOICES[id]
+  return typeof value === "string" && (choices === undefined || choices.includes(value)) ? value : null
+}
+
+export function isSettingId(value: unknown): value is SettingId {
+  return typeof value === "string" && Object.hasOwn(SETTING_DEFAULTS, value)
+}

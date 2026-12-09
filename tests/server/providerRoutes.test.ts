@@ -1,0 +1,73 @@
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import Fastify, { type FastifyInstance } from "fastify"
+import { afterEach, beforeEach, expect, test } from "vitest"
+import type { EngineSnapshot } from "../../src/server/engine.js"
+import { LEAD_HEADER } from "../../src/server/leadHeader.js"
+import { registerProviderRoutes, startProvider } from "../../src/server/providerRoutes.js"
+import { openProvidersStore } from "../../src/server/providersStore.js"
+
+const KEY = "sk-test-0123456789abcdef"
+const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "Garden" }], agents: [{ paneId: "m1", tabId: "t1", workspaceId: "w1", name: "fixer", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x" }, { paneId: "m2", tabId: "t2", workspaceId: "w1", name: "other", agentType: "codex", status: "idle", sessionId: null, cwd: "C:/x" }] }
+
+let dir: string
+let app: FastifyInstance
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), "got6-provider-routes-"))
+  app = Fastify()
+  registerProviderRoutes(app, { store: openProvidersStore({ dir, env: () => ({ OR_KEY: KEY }) }), supports: (kind) => kind === "claude", kinds: ["claude"], withFreshSnapshot: (_reply, change) => change(SNAPSHOT) })
+  await app.ready()
+})
+afterEach(async () => {
+  await app.close()
+  await rm(dir, { recursive: true, force: true })
+})
+
+const call = (method: "GET" | "PUT", url: string, payload?: object, headers?: Record<string, string>) => app.inject({ method, url, payload, headers })
+
+test("all off by default, with the beta and cost notes", async () => {
+  const body = (await call("GET", "/api/providers")).json()
+  expect(body.providers.map((p: { id: string; config: { enabled: boolean } }) => [p.id, p.config.enabled])).toEqual([["openrouter", false], ["bedrock", false], ["custom", false]])
+  expect(body.providers[0]).toMatchObject({ label: "OpenRouter", keyPresent: false })
+})
+
+test("setting a provider up shows only the variable name and whether it has a value, never the key", async () => {
+  expect((await call("PUT", "/api/providers/openrouter", { enabled: true, keyEnv: "OR_KEY" })).statusCode).toBe(204)
+  const text = (await call("GET", "/api/providers")).body
+  expect(text).toContain("OR_KEY")
+  expect(text).toContain('"keyPresent":true')
+  expect(text).not.toContain(KEY)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  for (const file of await readdir(dir)) expect(await readFile(path.join(dir, file), "utf8")).not.toContain(KEY)
+})
+
+test("a key pasted where a name goes is refused and never echoed or saved", async () => {
+  const bad = await call("PUT", "/api/providers/openrouter", { keyEnv: KEY })
+  expect(bad.statusCode).toBe(400)
+  expect(bad.body).not.toContain(KEY)
+  expect((await call("PUT", "/api/providers/custom", { baseUrl: "http://gw.example.com" })).statusCode).toBe(400)
+  expect((await call("PUT", "/api/providers/nope", { enabled: true })).statusCode).toBe(404)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  for (const file of await readdir(dir)) expect(await readFile(path.join(dir, file), "utf8")).not.toContain(KEY)
+})
+
+test("space and agent choices need the provider on, a claude agent, and an agent that has not started", async () => {
+  expect((await call("PUT", "/api/spaces/w1/provider", { provider: "openrouter" })).statusCode).toBe(409)
+  await call("PUT", "/api/providers/openrouter", { enabled: true, keyEnv: "OR_KEY" })
+  expect((await call("PUT", "/api/spaces/w1/provider", { provider: "openrouter" })).statusCode).toBe(204)
+  expect((await call("GET", "/api/spaces/w1/provider")).json()).toEqual({ provider: "openrouter" })
+  expect((await call("PUT", "/api/spaces/w9/provider", { provider: "openrouter" })).statusCode).toBe(404)
+  expect((await call("PUT", "/api/agents/m1/provider", { provider: "openrouter" })).statusCode).toBe(204)
+  expect((await call("PUT", "/api/agents/m2/provider", { provider: "openrouter" })).statusCode).toBe(409)
+  expect((await call("PUT", "/api/spaces/w1/provider", { provider: "bogus" })).statusCode).toBe(400)
+  expect((await call("PUT", "/api/spaces/w1/provider", { provider: null })).statusCode).toBe(204)
+})
+
+test("the lead cannot change any of it", async () => {
+  const headers = { [LEAD_HEADER]: "1" }
+  expect((await call("PUT", "/api/providers/openrouter", { enabled: true }, headers)).statusCode).toBe(403)
+  expect((await call("PUT", "/api/spaces/w1/provider", { provider: null }, headers)).statusCode).toBe(403)
+  expect((await call("PUT", "/api/agents/m1/provider", { provider: null }, headers)).statusCode).toBe(403)
+})

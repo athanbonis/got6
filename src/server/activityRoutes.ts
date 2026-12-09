@@ -1,0 +1,81 @@
+import type { FastifyInstance } from "fastify"
+import { parseCursor } from "../shared/screen.js"
+import { isActivityId, type ActivityLog } from "./activityLog.js"
+import { screenPage, type ScreenQuery } from "./agentScreen.js"
+import { queryText, stringParam } from "./requestParams.js"
+import type { Store } from "./store.js"
+import { tokenReadout, usageRecordsOf, type UsageRecord } from "./tokenReadout.js"
+import { costReadout, countMergedPrs, detailRecordsOf, type DetailRecord, type MergedPlace } from "./costReadout.js"
+import type { CacheWrite } from "../shared/prices.js"
+
+// What the dollar figures need: the model of an agent now, the cache lifetime, and (when gh is there) whether a branch is merged.
+export interface CostWiring {
+  modelOf: (paneId: string) => string | null
+  cacheTtl: () => CacheWrite
+  merged?: (place: MergedPlace) => Promise<boolean | null>
+}
+
+const MAX_FROM_DIGITS = 9
+const MAX_CURSOR = 19
+const MAX_ID = 128
+
+// The screen query: at most one of after, before (cursors) and message (a reply's id); none is the latest page.
+function screenQuery(after: string | null | undefined, before: string | null | undefined, message: string | null | undefined): ScreenQuery | null {
+  if (after === null || before === null || message === null) return null
+  if ([after, before, message].filter((value) => value !== undefined).length > 1) return null
+  if (after !== undefined) {
+    const cursor = parseCursor(after)
+    return cursor === null ? null : { mode: "after", cursor }
+  }
+  if (before !== undefined) {
+    const cursor = parseCursor(before)
+    return cursor === null ? null : { mode: "before", cursor }
+  }
+  return message === undefined ? { mode: "latest" } : { mode: "message", id: message }
+}
+
+// A reply's "What it did" log, page by page, and an agent's whole screen. Behind the session gate like every page route.
+export function registerActivityRoutes(app: FastifyInstance, deps: { store: Pick<Store, "get" | "all">; log: Pick<ActivityLog, "read" | "lines" | "summaries">; readout?: { leadPaneId: () => string | null; names: () => ReadonlyMap<string, string>; now: () => number; cost?: CostWiring } }): void {
+  app.get("/api/messages/:id/activity", async (request, reply) => {
+    const message = deps.store.get(stringParam(request, "id"))
+    if (message === undefined || message.kind !== "reply" || message.activity === undefined) return reply.code(404).send({ error: "not_found" })
+    const raw = queryText(request, "from", MAX_FROM_DIGITS)
+    if (raw === null || (raw !== undefined && !/^\d+$/.test(raw))) return reply.code(400).send({ error: "bad_request" })
+    const page = await deps.log.read(message.paneId, message.activity, raw === undefined ? 0 : Number(raw))
+    if (page === null) return reply.code(404).send({ error: "not_found" })
+    return page
+  })
+
+  // Fresh tokens today and over 7 days, the lead's share, each agent, and cache reads apart.
+  const { readout } = deps
+  if (readout) {
+    app.get("/api/token-readout", async () => {
+      const records: UsageRecord[] = []
+      const details: DetailRecord[] = []
+      const summaries = await deps.log.summaries()
+      for (const { paneId } of summaries) {
+        const lines = await deps.log.lines(paneId)
+        records.push(...usageRecordsOf(paneId, lines))
+        if (readout.cost) details.push(...detailRecordsOf(paneId, lines))
+      }
+      const base = tokenReadout({ records, leadPaneId: readout.leadPaneId(), names: readout.names(), now: readout.now() })
+      const { cost } = readout
+      if (!cost) return base
+      const now = readout.now()
+      const weekFrom = now - 7 * 24 * 60 * 60_000
+      const mergedPrs = cost.merged === undefined ? null : await countMergedPrs(summaries, weekFrom, cost.merged).catch(() => null)
+      return { ...base, cost: costReadout({ records: details, leadPaneId: readout.leadPaneId(), modelOf: cost.modelOf, cacheTtl: cost.cacheTtl(), mergedPrs, now }) }
+    })
+  }
+
+  // Read-only: the agent's prompts, replies and log steps, oldest first; works for an ended agent too.
+  app.get("/api/agents/:paneId/screen", async (request, reply) => {
+    const paneId = stringParam(request, "paneId")
+    if (!isActivityId(paneId)) return reply.code(404).send({ error: "not_found" })
+    const query = screenQuery(queryText(request, "after", MAX_CURSOR), queryText(request, "before", MAX_CURSOR), queryText(request, "message", MAX_ID))
+    if (query === null) return reply.code(400).send({ error: "bad_request" })
+    const lines = await deps.log.lines(paneId)
+    const messages = deps.store.all().filter((message) => message.paneId === paneId)
+    return screenPage(lines, messages, query)
+  })
+}

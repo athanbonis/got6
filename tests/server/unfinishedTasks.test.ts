@@ -1,0 +1,85 @@
+import { expect, test } from "vitest"
+import type { Message } from "../../src/shared/types.js"
+import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { Guarded, RunFresh } from "../../src/server/freshGuard.js"
+import { createLeadWake, type WakeState } from "../../src/server/leadWake.js"
+import { clockTime, restartNoteText, unfinishedTasks } from "../../src/server/unfinishedTasks.js"
+
+const prompt = (id: string, paneId: string, at: string, extra: Partial<Message> = {}): Message => ({ kind: "prompt", id, workspaceId: "w1", paneId, agentName: "x", agentType: "claude", at, text: "Go.", queued: false, ...extra }) as Message
+const reply = (id: string, paneId: string, at: string, extra: Partial<Message> = {}): Message => ({ kind: "reply", id, workspaceId: "w1", paneId, agentName: "x", agentType: "claude", at, text: "ok", transcriptPath: "", ...extra }) as Message
+const panes = new Set(["p1", "p2", "p3"])
+
+test("an agent's last lead or owner task without a final reply is unfinished", () => {
+  const messages = [
+    prompt("a", "p1", "2026-12-01T10:00:00Z", { lead: "Boss" }),
+    prompt("b", "p2", "2026-12-01T10:00:00Z"),
+    reply("r2", "p2", "2026-12-01T10:05:00Z"),
+    prompt("c", "p3", "2026-12-01T10:00:00Z"),
+    reply("r3", "p3", "2026-12-01T10:01:00Z", { interim: true }),
+  ]
+  expect(unfinishedTasks(messages, panes).map((task) => [task.paneId, task.from])).toEqual([["p1", "lead"], ["p3", "owner"]])
+})
+
+test("commands, system, watchdog, Got6 and queued prompts are not tasks; a later task replaces an earlier one", () => {
+  const messages = [
+    prompt("a", "p1", "2026-12-01T10:00:00Z"),
+    reply("r", "p1", "2026-12-01T10:01:00Z"),
+    prompt("b", "p1", "2026-12-01T10:02:00Z", { command: true }),
+    prompt("c", "p1", "2026-12-01T10:03:00Z", { system: true }),
+    prompt("d", "p1", "2026-12-01T10:04:00Z", { watchdog: true }),
+    prompt("e", "p1", "2026-12-01T10:05:00Z", { queued: true }),
+    prompt("f", "p2", "2026-12-01T10:00:00Z"),
+    prompt("g", "p2", "2026-12-01T10:06:00Z", { lead: "Boss" }),
+  ]
+  expect(unfinishedTasks(messages, panes).map((task) => [task.id, task.from])).toEqual([["g", "lead"]])
+  expect(unfinishedTasks(messages, new Set(["p3"]))).toEqual([])
+})
+
+test("note text names the sender and local time", () => {
+  const at = new Date(2026, 11, 1, 12, 58).toISOString()
+  expect(clockTime(at)).toBe("12:58")
+  expect(restartNoteText("prism", { paneId: "p1", id: "a", at, from: "lead" })).toBe("@prism had an unfinished task from the lead (12:58) when the app restarted.")
+  expect(restartNoteText("prism", { paneId: "p1", id: "a", at, from: "owner" })).toContain("from the owner")
+})
+
+const SNAP: EngineSnapshot = {
+  spaces: [{ id: "w1", label: "api" }, { id: "desk", label: "Lead desk" }],
+  agents: [
+    { paneId: "p1", tabId: "t1", workspaceId: "w1", name: "prism", agentType: "claude", status: "idle", sessionId: "s1", cwd: "C:/api" },
+    { paneId: "lead", tabId: "t4", workspaceId: "desk", name: "Boss", agentType: "claude", status: "idle", sessionId: "s4", cwd: "C:/desk" },
+  ],
+}
+
+function wakeWith(messages: Message[], leadPane: string | null, initial: WakeState | null = null) {
+  const sends: string[] = []
+  const saved: WakeState[] = []
+  const run: RunFresh = async <T,>(work: (fresh: EngineSnapshot) => Promise<T>): Promise<Guarded<T>> => ({ ok: true, value: await work(structuredClone(SNAP)) })
+  const wake = createLeadWake({
+    state: { initial, save: (state) => saved.push(state) },
+    run,
+    lead: () => ({ paneId: leadPane, workspaceId: "desk", paused: false }),
+    isIdle: (agent) => agent.status === "idle",
+    messages: () => messages,
+    send: async (lead, text) => (sends.push(text), { ok: true, message: reply("x", lead.paneId, "x") }),
+    now: () => 0,
+  })
+  return { wake, sends, saved }
+}
+
+test("after a restart the lead gets one note per unfinished task, never repeated", async () => {
+  const messages = [prompt("a", "p1", new Date(2026, 11, 1, 12, 58).toISOString(), { lead: "Boss" })]
+  const first = wakeWith(messages, "lead")
+  await first.wake.check(SNAP)
+  await first.wake.check(SNAP)
+  expect(first.sends).toEqual(["@prism had an unfinished task from the lead (12:58) when the app restarted."])
+  // A second restart with the same task: the saved state remembers it.
+  const second = wakeWith(messages, "lead", first.saved.at(-1) ?? null)
+  await second.wake.check(SNAP)
+  expect(second.sends).toEqual([])
+})
+
+test("no lead, no note", async () => {
+  const { wake, sends } = wakeWith([prompt("a", "p1", "2026-12-01T10:00:00Z")], null)
+  await wake.check(SNAP)
+  expect(sends).toEqual([])
+})

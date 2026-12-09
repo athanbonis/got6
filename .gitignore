@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-prev
+.superpowers
+.env
+.env.*
+.vscode
+.idea
+*.swp
+.DS_Store
+server.json
+coverage/
+*.log
+*.tsbuildinfo

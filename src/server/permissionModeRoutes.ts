@@ -1,0 +1,41 @@
+import type { FastifyInstance } from "fastify"
+import { checkPermissionModeBody, type PermissionModeView } from "../shared/permissionMode.js"
+import type { EngineSnapshot } from "./engine.js"
+import type { WithFreshSnapshot } from "./freshGuard.js"
+import { stringParam } from "./requestParams.js"
+import type { SpaceHomes } from "./spaceHomes.js"
+
+export interface PermissionModeRouteDeps {
+  poller: { current(): EngineSnapshot | null }
+  withFreshSnapshot: WithFreshSnapshot
+  spaceHomes: SpaceHomes
+}
+
+const BODY_LIMIT = 1024
+
+// A space's permission mode, edited only from its About panel. Read when an agent next starts or resumes.
+export function registerPermissionModeRoutes(app: FastifyInstance, deps: PermissionModeRouteDeps): void {
+  const { poller, withFreshSnapshot, spaceHomes } = deps
+
+  app.get("/api/spaces/:workspaceId/permission-mode", async (request, reply) => {
+    const space = poller.current()?.spaces.find((candidate) => candidate.id === stringParam(request, "workspaceId"))
+    if (!space) return reply.code(404).send({ error: "not_found" })
+    const view: PermissionModeView = { mode: spaceHomes.permissionMode(space) }
+    return reply.send(view)
+  })
+
+  app.put("/api/spaces/:workspaceId/permission-mode", { bodyLimit: BODY_LIMIT }, async (request, reply) =>
+    withFreshSnapshot(reply, async (fresh) => {
+      const space = fresh.spaces.find((candidate) => candidate.id === stringParam(request, "workspaceId"))
+      if (!space) return reply.code(404).send({ error: "not_found" })
+      const mode = checkPermissionModeBody(request.body)
+      if (mode === null) return reply.code(400).send({ error: "bad_mode" })
+      try {
+        await spaceHomes.setPermissionMode(space, mode)
+      } catch {
+        return reply.code(500).send({ error: "save_failed" })
+      }
+      return reply.code(204).send()
+    }),
+  )
+}

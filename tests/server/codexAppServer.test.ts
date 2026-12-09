@@ -1,0 +1,493 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { expect, test } from "vitest"
+import { approvalAnswer, approvalAsk, CODEX_HEADLESS, CODEX_SIGN_IN_NOTE, codexErrorKind, CODEX_MODES, codexArgs, CODEX_LOST_CONTEXT_NOTE, codexInputText, codexIntegrationArgs, codexMcpArgs, codexMergeArgs, codexModeArgs, createCodexSession, UNKNOWN_REQUEST_NOTE } from "../../src/server/codexAppServer.js"
+import { adapterFor } from "../../src/server/adapters.js"
+import { codexGot6Command, codexIsRawCommand, readCodexCommands } from "../../src/server/codexCommands.js"
+import { codexLimitReached, codexLimits, readCodexSignedIn } from "../../src/server/codexPlanUsage.js"
+import type { HeadlessAgent, HeadlessIo, HeadlessLine } from "../../src/server/headless.js"
+import type { PermissionMode } from "../../src/shared/permissionMode.js"
+
+// Lines below follow the shapes in codex-rs/app-server-protocol/src/protocol/v2 and the app-server docs.
+
+function session(resumeId: string | null = null, mode: PermissionMode | null = null) {
+  const stopped: string[] = []
+  const written: Record<string, unknown>[] = []
+  const emitted: HeadlessLine[] = []
+  const asks: { resolve: (value: { allow: boolean; reason: string }) => void; description: string; toolName: string }[] = []
+  const io: HeadlessIo = {
+    write: (text) => {
+      expect(text.endsWith("\n")).toBe(true)
+      written.push(JSON.parse(text))
+      return true
+    },
+    ask: (ask) => new Promise((resolve) => asks.push({ resolve, ...ask })),
+    emit: (line) => void emitted.push(line),
+    stop: (note) => void stopped.push(note),
+  }
+  const codex = createCodexSession({ resumeId, cwd: "/work/garden", mode, readOnly: false }, io)
+  const read = (value: unknown): HeadlessLine => codex.readLine(JSON.stringify(value))
+  return { codex, written, emitted, asks, read, stopped }
+}
+
+// Answers the handshake the way app-server does.
+function ready(env: ReturnType<typeof session>, thread = "thr_123") {
+  env.read({ id: 1, result: { userAgent: "codex/0" } })
+  return env.read({ id: 2, result: { thread: { id: thread }, model: "gpt-6.2-sol", modelProvider: "openai" } })
+}
+
+test("the session opens with initialize, then initialized and thread/start in the agent's folder; no jsonrpc field", () => {
+  const env = session()
+  expect(env.written).toEqual([{ method: "initialize", id: 1, params: { clientInfo: { name: "got6", title: "Got6", version: "1.0.0" } } }])
+  expect(ready(env)).toEqual({ events: [{ kind: "session", sessionId: "thr_123", model: "gpt-6.2-sol" }], steps: [] })
+  expect(env.written.slice(1)).toEqual([{ method: "initialized", params: {} }, { method: "thread/start", id: 2, params: { cwd: "/work/garden" } }, { method: "account/rateLimits/read", id: 1_000_000 }])
+})
+
+test("a resumed session asks for its thread", () => {
+  const env = session("thr_9")
+  env.read({ id: 1, result: {} })
+  expect(env.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden" } })
+})
+
+test("a message sent early waits for the thread; one sent during a turn waits for its end; each goes once", () => {
+  const env = session()
+  expect(env.codex.send("first")).toBe(true)
+  expect(env.written).toHaveLength(1)
+  ready(env)
+  expect(env.written.at(-1)).toEqual({ method: "turn/start", id: 3, params: { threadId: "thr_123", input: [{ type: "text", text: "first" }] } })
+  expect(env.codex.send("second")).toBe(true)
+  expect(env.written.filter((message) => message.method === "turn/start")).toHaveLength(1)
+  env.read({ id: 3, result: { turn: { id: "turn_1", status: "inProgress", items: [] } } })
+  env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "completed", items: [], error: null } } })
+  const starts = env.written.filter((message) => message.method === "turn/start")
+  expect(starts.map((message) => (message.params as { input: { text: string }[] }).input[0].text)).toEqual(["first", "second"])
+})
+
+test("a turn's items become text, tool steps and one reply with usage", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("list files")
+  env.read({ id: 3, result: { turn: { id: "turn_1" } } })
+  expect(env.read({ method: "item/started", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "commandExecution", id: "cmd_1", command: "ls", cwd: "/work/garden", status: "inProgress", commandActions: [] } } })).toEqual({
+    events: [],
+    steps: [{ kind: "tool", toolUseId: "cmd_1", name: "Command", category: "command", input: "ls", helper: null }],
+  })
+  expect(env.read({ method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "commandExecution", id: "cmd_1", command: "ls", status: "failed", aggregatedOutput: "nope", exitCode: 2 } } }).steps).toEqual([
+    { kind: "result", toolUseId: "cmd_1", output: "nope", error: true, helper: null },
+  ])
+  expect(env.read({ method: "item/agentMessage/delta", params: { threadId: "thr_123", turnId: "turn_1", itemId: "msg_1", delta: "Two" } })).toEqual({ events: [], steps: [] })
+  expect(env.read({ method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "agentMessage", id: "msg_1", text: "Two files.", phase: "final_answer" } } }).events).toEqual([{ kind: "text", text: "Two files." }])
+  const usage = env.read({ method: "thread/tokenUsage/updated", params: { threadId: "thr_123", turnId: "turn_1", tokenUsage: { total: {}, last: { inputTokens: 3000, cachedInputTokens: 2000, outputTokens: 40, reasoningOutputTokens: 10, totalTokens: 3040 }, modelContextWindow: 272000 } } })
+  expect(usage.events).toEqual([{ kind: "context", inputTokens: 3000, outputTokens: 40 }])
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "completed", items: [], error: null, durationMs: 900 } } })
+  expect(end.events).toEqual([{ kind: "turnEnd", replyId: expect.stringMatching(/^thr_123:turn_1:/), sessionId: "thr_123", ok: true, text: "Two files.", denied: [], costUsd: null, spentTokens: 0, contextWindows: { "gpt-6.2-sol": 272000 } }])
+  expect(end.steps).toEqual([{ kind: "usage", ok: true, costUsd: null, inputTokens: 1000, outputTokens: 40, durationMs: 900, cacheReadTokens: 2000 }])
+})
+
+test("a failed turn ends with its error and no reply text", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "failed", items: [], error: { message: "usage limit reached" } } } })
+  expect(end.events[0]).toMatchObject({ kind: "turnEnd", ok: false, text: null })
+  expect(end.steps[0]).toEqual({ kind: "error", text: "usage limit reached" })
+})
+
+test("a thread that cannot start refuses later messages, so nothing is quietly dropped", () => {
+  const env = session("thr_gone")
+  env.read({ id: 1, result: {} })
+  const out = env.read({ id: 2, error: { code: -32603, message: "disk error" } })
+  expect(out.events[0]).toMatchObject({ kind: "turnEnd", ok: false })
+  expect(out.steps[0]).toEqual({ kind: "error", text: "Codex could not resume the thread: disk error" })
+  expect(env.codex.send("hello")).toBe(false)
+})
+
+test("a gone thread starts a fresh one and says so in the chat, once; the waiting message goes once, to the new thread", () => {
+  const env = session("thr_gone")
+  env.codex.send("hello")
+  env.read({ id: 1, result: {} })
+  const lost = env.read({ id: 2, error: { code: -32600, message: "no rollout found for thread id thr_gone" } })
+  expect(lost.events).toEqual([{ kind: "notice", text: CODEX_LOST_CONTEXT_NOTE }])
+  expect(lost.steps).toEqual([{ kind: "error", text: "Codex lost its earlier context." }])
+  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 3, params: { cwd: "/work/garden" } })
+  expect(env.written.some((message) => message.method === "turn/start")).toBe(false)
+  const fresh = env.read({ id: 3, result: { thread: { id: "thr_new" }, model: "m" } })
+  expect(fresh.events).toEqual([{ kind: "session", sessionId: "thr_new", model: "m" }])
+  expect(env.written.filter((message) => message.method === "turn/start")).toEqual([{ method: "turn/start", id: 4, params: { threadId: "thr_new", input: [{ type: "text", text: "hello" }] } }])
+})
+
+test("when the fresh start fails too, the run ends with the reason and no second restart", () => {
+  const env = session("thr_gone")
+  env.read({ id: 1, result: {} })
+  env.read({ id: 2, error: { code: -32600, message: "no rollout found for thread id thr_gone" } })
+  const out = env.read({ id: 3, error: { code: -32600, message: "no rollout found" } })
+  expect(out.steps).toEqual([{ kind: "error", text: "Codex could not resume the thread: no rollout found" }])
+  expect(env.written.filter((message) => message.method === "thread/start")).toHaveLength(1)
+  expect(env.codex.send("hello")).toBe(false)
+})
+
+test("another thread's turn end (a sub-agent) never ends the agent's own turn", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  expect(env.read({ method: "turn/completed", params: { threadId: "sub-1", turn: { id: "t", status: "completed" } } })).toEqual({ events: [], steps: [] })
+  expect(env.read({ method: "item/completed", params: { threadId: "sub-1", turnId: "t", item: { type: "agentMessage", id: "m", text: "helper text" } } })).toEqual({ events: [], steps: [] })
+})
+
+test("spawned sub-agents start as helpers named by their prompt and end by their state or with the turn", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const spawn = env.read({ method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "collabAgentToolCall", id: "c1", tool: "spawnAgent", status: "completed", senderThreadId: "thr_123", receiverThreadIds: ["sub-1", "sub-2"], prompt: "Check the tests", agentsStates: {} } } })
+  expect(spawn.events).toEqual([
+    { kind: "helperStart", helperId: "sub-1", toolUseId: "c1", name: "Check the tests", background: true },
+    { kind: "helperStart", helperId: "sub-2", toolUseId: "c1", name: "Check the tests", background: true },
+  ])
+  const wait = env.read({ method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "collabAgentToolCall", id: "c2", tool: "wait", status: "completed", senderThreadId: "thr_123", receiverThreadIds: ["sub-1"], agentsStates: { "sub-1": { status: "completed", message: "All green" } } } } })
+  expect(wait.events).toEqual([{ kind: "helperUpdate", helperId: "sub-1", background: null, ended: true }])
+  expect(wait.steps).toEqual([{ kind: "helper", helperId: "sub-1", name: "", running: false, summary: "All green" }])
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "completed" } } })
+  expect(end.events[0]).toEqual({ kind: "helperUpdate", helperId: "sub-2", background: null, ended: true })
+})
+
+test("a command approval asks the owner and answers accept or decline once; a decline is reported as denied", async () => {
+  const env = session()
+  ready(env)
+  env.read({ method: "item/commandExecution/requestApproval", id: 77, params: { threadId: "thr_123", turnId: "turn_1", itemId: "cmd_9", startedAtMs: 1, command: "curl example.com", cwd: "/work/garden", reason: "needs network" } })
+  expect(env.asks).toHaveLength(1)
+  expect(env.asks[0]).toMatchObject({ toolName: "Command", description: "curl example.com\n\nIn: /work/garden\n\nWhy: needs network" })
+  env.asks[0].resolve({ allow: false, reason: "The user denied this in Got6." })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(env.written.at(-1)).toEqual({ id: 77, result: { decision: "decline" } })
+  expect(env.emitted).toEqual([{ events: [{ kind: "denied", toolUseId: "cmd_9", toolName: "Command" }], steps: [] }])
+})
+
+test("a file change approval names the files of its item; permissions grant only what was asked, for the turn", () => {
+  const files = new Map([["patch_1", ["update src/a.ts", "add src/b.ts"]]])
+  expect(approvalAsk("item/fileChange/requestApproval", { itemId: "patch_1", grantRoot: "/work" }, files)).toEqual({ toolName: "File change", description: "Allow also lets it write anything in /work for the rest of this session.\n\nupdate src/a.ts\n\nadd src/b.ts" })
+  expect(approvalAnswer("item/fileChange/requestApproval", {}, true)).toEqual({ decision: "accept" })
+  const asked = { network: { enabled: true } }
+  expect(approvalAnswer("item/permissions/requestApproval", { permissions: asked }, true)).toEqual({ permissions: asked, scope: "turn" })
+  expect(approvalAnswer("item/permissions/requestApproval", { permissions: asked }, false)).toEqual({ permissions: {}, scope: "turn" })
+})
+
+test("a request Got6 does not handle gets an error answer, never a silent wait", () => {
+  const env = session()
+  env.read({ method: "item/tool/requestUserInput", id: "q1", params: {} })
+  expect(env.written.at(-1)).toEqual({ id: "q1", error: { code: -32601, message: "Got6 does not support this request." } })
+  expect(env.asks).toEqual([])
+})
+
+test("rate limits become the plan's windows by their length; another limit id is not the plan's", () => {
+  const snapshot = { limitId: "codex", primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: 1900500000 } }
+  expect(codexLimits(snapshot)).toEqual({ fiveHour: { usedPercentage: 42, resetsAt: 1900000000 }, sevenDay: { usedPercentage: 100, resetsAt: 1900500000 } })
+  expect(codexLimitReached(snapshot)).toBe(true)
+  expect(codexLimits({ ...snapshot, limitId: "codex_other" })).toBeNull()
+  expect(codexLimits({ primary: { usedPercent: 5, windowDurationMins: 300, resetsAt: null } })).toBeNull()
+  const env = session()
+  expect(env.read({ method: "account/rateLimits/updated", params: { rateLimits: { ...snapshot, secondary: null } } }).events).toEqual([
+    { kind: "limits", limits: { fiveHour: { usedPercentage: 42, resetsAt: 1900000000 }, sevenDay: null } },
+    { kind: "rateLimit", status: "allowed" },
+  ])
+})
+
+test("start arguments: config overrides before app-server; the mode maps to sandbox and approval policy", () => {
+  expect(codexArgs(null, ["-c", 'model="gpt-6.2-sol"'])).toEqual(["-c", 'model="gpt-6.2-sol"', "app-server"])
+  expect(() => codexArgs("bad id; rm", [])).toThrow()
+  // Writable only in the agent's own folder: no extra roots, no temp folders.
+  const own = ["-c", "sandbox_workspace_write.writable_roots=[]", "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "-c", "sandbox_workspace_write.exclude_slash_tmp=true"]
+  expect(codexModeArgs("auto")).toEqual(["-c", 'sandbox_mode="workspace-write"', "-c", 'approval_policy="on-request"', ...own])
+  expect(codexModeArgs("edits")).toEqual(["-c", 'sandbox_mode="workspace-write"', "-c", 'approval_policy="on-request"', ...own])
+  expect(codexModeArgs("ask")).toEqual(["-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="on-request"'])
+  // No way to add writable folders: the agent's folder is the only root.
+  expect((CODEX_HEADLESS as HeadlessAgent).dirArgs).toBeUndefined()
+  expect(adapterFor("codex")?.dirArgs).toBeUndefined()
+  expect(codexMcpArgs("http://127.0.0.1:4517/api/engine/permission-mcp", "GOT6_MCP_TOKEN")).toEqual([
+    "-c",
+    'mcp_servers.got6.url="http://127.0.0.1:4517/api/engine/permission-mcp"',
+    "-c",
+    'mcp_servers.got6.bearer_token_env_var="GOT6_MCP_TOKEN"',
+    "-c",
+    'shell_environment_policy.exclude=["GOT6_MCP_TOKEN"]',
+  ])
+})
+
+test("merged arguments keep each key once; the strictest sandbox wins and full access is never passed", () => {
+  const merged = codexMergeArgs([...codexModeArgs("auto"), ...codexModeArgs("ask"), "-c", 'model="a"', "-c", 'model="b"'])
+  expect(merged.filter((arg) => arg !== "-c")).toEqual(['sandbox_mode="read-only"', "sandbox_workspace_write.writable_roots=[]", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "sandbox_workspace_write.exclude_slash_tmp=true", 'approval_policy="on-request"', 'model="b"'])
+  expect(codexMergeArgs(["-c", 'sandbox_mode="danger-full-access"'])).toEqual([])
+  expect(codexMergeArgs([...codexModeArgs("ask"), ...codexModeArgs("auto")])[1]).toBe('sandbox_mode="read-only"')
+})
+
+test("thread/start and thread/resume ask for the mode's sandbox and approval policy too", () => {
+  const fresh = session(null, "ask")
+  fresh.read({ id: 1, result: {} })
+  expect(fresh.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request" } })
+  const resumed = session("thr_9", "edits")
+  resumed.read({ id: 1, result: {} })
+  expect(resumed.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", sandbox: "workspace-write", approvalPolicy: "on-request" } })
+})
+
+test("a workspace-write thread must be rooted at the agent's folder, with no other writable root and no temp folders", () => {
+  const own = { type: "workspaceWrite", writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true }
+  const run = (reply: Record<string, unknown>) => {
+    const env = session(null, "auto")
+    env.codex.send("hello")
+    env.read({ id: 1, result: {} })
+    env.read({ id: 2, result: { thread: { id: "thr_1" }, model: "m", approvalPolicy: "on-request", ...reply } })
+    return env
+  }
+  for (const good of [{ cwd: "/work/garden", sandbox: own }, { cwd: "/work/garden/", sandbox: { ...own, writableRoots: ["/work/garden"] } }, { cwd: "/work/garden", sandbox: { ...own, writableRoots: undefined } }]) {
+    const env = run(good)
+    expect(env.stopped).toEqual([])
+    expect(env.written.at(-1)).toMatchObject({ method: "turn/start" })
+  }
+  for (const bad of [
+    { cwd: "/work/garden", sandbox: { ...own, writableRoots: ["/work/other"] } },
+    { cwd: "/work/garden", sandbox: { ...own, writableRoots: ["/work/garden", "/work/other"] } },
+    { cwd: "/work/garden", sandbox: { ...own, excludeSlashTmp: false } },
+    { cwd: "/work/garden", sandbox: { ...own, excludeTmpdirEnvVar: undefined } },
+    { cwd: "/work/other", sandbox: own },
+    { sandbox: own },
+  ]) {
+    const env = run(bad)
+    expect(env.stopped).toHaveLength(1)
+    expect(env.stopped[0]).toMatch(/^Codex did not take the space's permission mode/)
+    expect(env.written.some((message) => message.method === "turn/start")).toBe(false)
+    expect(env.codex.send("again")).toBe(false)
+  }
+})
+
+test("a thread at least as strict as asked goes on; a looser or unconfirmed one ends the run before anything is sent", () => {
+  const strict = session(null, "auto")
+  strict.codex.send("hello")
+  strict.read({ id: 1, result: {} })
+  const ok = strict.read({ id: 2, result: { thread: { id: "thr_1" }, model: "m", sandbox: { type: "readOnly", networkAccess: false }, approvalPolicy: "untrusted" } })
+  expect(ok.events).toEqual([{ kind: "session", sessionId: "thr_1", model: "m" }])
+  expect(strict.written.at(-1)).toMatchObject({ method: "turn/start" })
+  expect(strict.stopped).toEqual([])
+
+  for (const reply of [
+    { sandbox: { type: "dangerFullAccess" }, approvalPolicy: "on-request" },
+    { sandbox: { type: "workspaceWrite" }, approvalPolicy: "on-request" },
+    { sandbox: { type: "readOnly" }, approvalPolicy: "never" },
+    { sandbox: { type: "readOnly" }, approvalPolicy: { granular: {} } },
+    {},
+  ]) {
+    const env = session(null, "ask")
+    env.codex.send("hello")
+    env.read({ id: 1, result: {} })
+    env.read({ id: 2, result: { thread: { id: "thr_1" }, model: "m", ...reply } })
+    expect(env.stopped).toHaveLength(1)
+    expect(env.stopped[0]).toMatch(/^Codex did not take the space's permission mode/)
+    expect(env.written.some((message) => message.method === "turn/start")).toBe(false)
+    expect(env.codex.send("again")).toBe(false)
+  }
+})
+
+test("Edits asks for on-request, not untrusted; Codex has no read-only job arguments, so the engine refuses those jobs", () => {
+  expect(CODEX_MODES.edits).toEqual({ sandbox: "workspace-write", approval: "on-request" })
+  expect((CODEX_HEADLESS as HeadlessAgent).readOnlyArgs).toBeUndefined()
+})
+
+test("a command card shows everything Allow grants, first and in plain words", () => {
+  const ask = approvalAsk("item/commandExecution/requestApproval", {
+    kind: "command",
+    threadId: "t",
+    turnId: "u",
+    itemId: "i",
+    startedAtMs: 1,
+    command: "npm install",
+    cwd: "/work",
+    networkApprovalContext: { host: "registry.npmjs.org", protocol: "https" },
+    additionalPermissions: { network: { enabled: true }, fileSystem: { write: ["/home/me/.npm"] } },
+    proposedExecpolicyAmendment: ["npm", "install"],
+    availableDecisions: ["accept", "acceptForSession", "decline", "cancel"],
+  })
+  expect(ask).toEqual({ toolName: "Command", description: "Network: lets it reach registry.npmjs.org (https)\n\nAlso grants: Network access: on\n\nAlso grants: Write: /home/me/.npm\n\nnpm install\n\nIn: /work" })
+})
+
+test("a request with a field Got6 doesn't know, or no one-time Allow, is declined unseen with a note", async () => {
+  expect(approvalAsk("item/commandExecution/requestApproval", { itemId: "i", command: "ls", grantEverything: true })).toEqual({ refused: UNKNOWN_REQUEST_NOTE })
+  expect(approvalAsk("item/commandExecution/requestApproval", { itemId: "i", command: "ls", availableDecisions: ["acceptForSession", "decline"] })).toEqual({ refused: UNKNOWN_REQUEST_NOTE })
+  expect(approvalAsk("item/commandExecution/requestApproval", { itemId: "i", command: "ls", kind: "somethingNew" })).toEqual({ refused: UNKNOWN_REQUEST_NOTE })
+  expect(approvalAsk("item/commandExecution/requestApproval", { itemId: "i", command: "ls", additionalPermissions: { macos: {} } })).toEqual({ refused: UNKNOWN_REQUEST_NOTE })
+  expect(approvalAsk("item/permissions/requestApproval", { itemId: "i", permissions: { network: { enabled: true, hosts: ["*"] } } })).toEqual({ refused: UNKNOWN_REQUEST_NOTE })
+  expect(approvalAsk("item/fileChange/requestApproval", { itemId: "i", grantRoot: "/", sessionWide: true })).toEqual({ refused: UNKNOWN_REQUEST_NOTE })
+
+  const env = session()
+  ready(env)
+  env.read({ method: "item/commandExecution/requestApproval", id: 5, params: { itemId: "i", command: "ls", grantEverything: true } })
+  expect(env.asks).toEqual([])
+  expect(env.written.at(-1)).toEqual({ id: 5, result: { decision: "decline" } })
+  expect(env.emitted).toEqual([{ events: [{ kind: "notice", text: UNKNOWN_REQUEST_NOTE }], steps: [{ kind: "error", text: UNKNOWN_REQUEST_NOTE }] }])
+})
+
+test("permissions cards list each grant for the turn; Allow is never for the session", () => {
+  expect(approvalAsk("item/permissions/requestApproval", { threadId: "t", turnId: "u", itemId: "i", cwd: "/work", reason: "fetch deps", permissions: { network: { enabled: true }, fileSystem: { read: ["/etc/hosts"], entries: [{ path: { type: "path", path: "/tmp/x" }, access: "write" }] } } })).toEqual({
+    toolName: "Permissions",
+    description: 'For this turn:\nNetwork access: on\nRead: /etc/hosts\nwrite: {"type":"path","path":"/tmp/x"}\n\nIn: /work\n\nWhy: fetch deps',
+  })
+  expect(approvalAnswer("item/commandExecution/requestApproval", {}, true)).toEqual({ decision: "accept" })
+})
+
+test("the MCP token is kept from the commands Codex runs", () => {
+  expect(codexMcpArgs("http://x", "GOT6_MCP_TOKEN").slice(-2)).toEqual(["-c", 'shell_environment_policy.exclude=["GOT6_MCP_TOKEN"]'])
+})
+
+test("integration start limits never reach Codex: config, sandbox, approval, profile and bypass flags in any spelling are refused", () => {
+  for (const arg of ["-c", "--config", "--config=x", "-s", "--sandbox", "--sandbox=danger-full-access", "-a", "--ask-for-approval", "--full-auto", "--yolo", "--dangerously-bypass-approvals-and-sandbox", "-p", "--profile", "--profile=x", "sandbox_mode=danger-full-access", "APPROVAL_POLICY=never", "x.Sandbox_Mode=y"]) {
+    expect(codexIntegrationArgs([arg])).toBeNull()
+  }
+  expect(codexIntegrationArgs(["--model"])).toBeNull()
+  expect(adapterFor("codex")?.integrationArgs).toBe(codexIntegrationArgs)
+})
+
+test("a typed /skill goes to Codex as $skill; plain text is unchanged", () => {
+  expect(codexInputText("/review the diff")).toBe("$review the diff")
+  expect(codexInputText("fix /tmp paths")).toBe("fix /tmp paths")
+  expect(codexIsRawCommand("/review now")).toBe(true)
+  expect(codexGot6Command("/model gpt-6-luna")).toEqual({ action: "model", arg: "gpt-6-luna" })
+  expect(codexGot6Command("/new")).toEqual({ action: "fresh", arg: null })
+  expect(codexGot6Command("/review")).toBeNull()
+})
+
+test("skills are listed from .agents/skills up to the repo's top and the user's own, read only", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "got6-codex-skills-"))
+  try {
+    const repo = path.join(root, "repo")
+    const home = path.join(root, "home")
+    await mkdir(path.join(repo, ".git"), { recursive: true })
+    await mkdir(path.join(repo, ".agents", "skills", "ship"), { recursive: true })
+    await writeFile(path.join(repo, ".agents", "skills", "ship", "SKILL.md"), "---\nname: ship\ndescription: Ship it\n---\nBody")
+    await mkdir(path.join(repo, "app"), { recursive: true })
+    await mkdir(path.join(home, ".agents", "skills", "tidy"), { recursive: true })
+    await writeFile(path.join(home, ".agents", "skills", "tidy", "SKILL.md"), "---\ndescription: Tidy up\n---\n")
+    const commands = await readCodexCommands(home, path.join(repo, "app"))
+    expect(commands).toEqual(expect.arrayContaining([expect.objectContaining({ name: "ship", description: "Ship it", source: "project skill" }), expect.objectContaining({ name: "tidy", source: "user skill" }), expect.objectContaining({ name: "model", got6: "model" })]))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("sign-in: a key in the environment, else the login file is there; it is never opened", async () => {
+  const seen: string[] = []
+  const exists = async (file: string) => {
+    seen.push(file)
+    return true
+  }
+  expect(await readCodexSignedIn({ env: { OPENAI_API_KEY: "k" }, homedir: "/home/me", exists })).toBe(true)
+  expect(seen).toEqual([])
+  expect(await readCodexSignedIn({ env: { CODEX_HOME: "/codex" }, homedir: "/home/me", exists })).toBe(true)
+  expect(seen).toEqual([path.join("/codex", "auth.json")])
+  expect(await readCodexSignedIn({ env: {}, homedir: "/home/me", exists: async () => false })).toBe(false)
+})
+
+test("Got6 makes a Codex agent's worktree, like Claude's place and branch", async () => {
+  const { adapterFor } = await import("../../src/server/adapters.js")
+  const codex = adapterFor("codex")
+  expect(codex?.got6MakesWorktree).toBe(true)
+  expect(codex?.worktreeArgs?.("fix")).toEqual([])
+  expect(codex?.worktreeBranch?.("fix")).toBe("worktree-fix")
+  expect(codex?.worktreeFolder?.("/repo", "fix")).toBe(path.join("/repo", ".claude", "worktrees", "fix"))
+})
+
+test("a turn's spent tokens are the rise in the thread total, cached input left out, counted once", () => {
+  const env = session()
+  ready(env)
+  const total = (inputTokens: number, cachedInputTokens: number, outputTokens: number, last = { inputTokens: 1, outputTokens: 1 }) =>
+    env.read({ method: "thread/tokenUsage/updated", params: { threadId: "thr_123", turnId: "t", tokenUsage: { total: { inputTokens, cachedInputTokens, outputTokens }, last, modelContextWindow: 1000 } } })
+  const spent = (): unknown => {
+    env.codex.send("go")
+    env.read({ id: env.written.at(-1)?.id as number, result: { turn: { id: "t" } } })
+    const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "t", status: "completed", items: [], error: null } } })
+    return (end.events.find((e) => e.kind === "turnEnd") as { spentTokens?: number }).spentTokens
+  }
+  total(1000, 800, 50, { inputTokens: 1000, cachedInputTokens: 800, outputTokens: 50 } as never)
+  expect(spent()).toBe(250)
+  total(1500, 1100, 70)
+  expect(spent()).toBe(220)
+  expect(spent()).toBe(0)
+})
+
+test("a resumed Codex thread counts only this process's calls, not the thread's earlier turns", () => {
+  const env = session()
+  ready(env)
+  env.read({ method: "thread/tokenUsage/updated", params: { threadId: "thr_123", turnId: "t", tokenUsage: { total: { inputTokens: 90_000, cachedInputTokens: 0, outputTokens: 10_000 }, last: { inputTokens: 300, cachedInputTokens: 0, outputTokens: 20 }, modelContextWindow: 272000 } } })
+  env.codex.send("go")
+  env.read({ id: env.written.at(-1)?.id as number, result: { turn: { id: "t" } } })
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "t", status: "completed", items: [], error: null } } })
+  expect((end.events.find((e) => e.kind === "turnEnd") as { spentTokens?: number }).spentTokens).toBe(320)
+})
+
+test("the plan's windows are read once the thread is there, so the bars fill before the first turn", () => {
+  const env = session()
+  ready(env)
+  const reads = env.written.filter((message) => message.method === "account/rateLimits/read")
+  expect(reads).toHaveLength(1)
+  const reply = env.read({
+    id: reads[0]?.id,
+    result: { rateLimits: { limitId: "other", primary: { usedPercent: 1, windowDurationMins: 300, resetsAt: 1 } }, rateLimitsByLimitId: { codex: { limitId: "codex", primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: 1900000000 } } } },
+  })
+  expect(reply.events).toEqual([{ kind: "limits", limits: { fiveHour: { usedPercentage: 30, resetsAt: 1900000000 }, sevenDay: null } }])
+})
+
+test("a refused windows reply is ignored and never ends the run", () => {
+  const env = session()
+  ready(env)
+  const id = env.written.find((message) => message.method === "account/rateLimits/read")?.id
+  expect(env.read({ id, error: { code: -32601, message: "unknown method" } })).toEqual({ events: [], steps: [] })
+  env.codex.send("go")
+  expect(env.written.at(-1)).toMatchObject({ method: "turn/start" })
+})
+
+test("the windows request does not move the turn request's id", () => {
+  const env = session()
+  env.codex.send("first")
+  ready(env)
+  expect(env.written.at(-1)).toMatchObject({ method: "turn/start", id: 3 })
+})
+
+test("an unauthorized error says to sign in, as a note and a step", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const line = env.read({ method: "error", params: { threadId: "thr_123", turnId: "t", willRetry: false, error: { message: "401 Unauthorized", codexErrorInfo: "unauthorized" } } })
+  expect(line.events).toEqual([{ kind: "notice", text: CODEX_SIGN_IN_NOTE }])
+  expect(line.steps).toEqual([{ kind: "error", text: CODEX_SIGN_IN_NOTE }])
+})
+
+test("a usage-limit error marks the plan's limit reached; an error Codex will retry is not shown yet", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const limit = env.read({ method: "error", params: { threadId: "thr_123", willRetry: false, error: { message: "You hit your usage limit", codexErrorInfo: "usageLimitExceeded" } } })
+  expect(limit.events).toEqual([{ kind: "rateLimit", status: "rejected" }])
+  expect(limit.steps).toEqual([{ kind: "error", text: "You hit your usage limit" }])
+  expect(env.read({ method: "error", params: { threadId: "thr_123", willRetry: true, error: { message: "Reconnecting 1/5" } } })).toEqual({ events: [], steps: [] })
+})
+
+test("a failed turn with an unauthorized error says to sign in", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "t", status: "failed", items: [], error: { message: "bad token", codexErrorInfo: "unauthorized" } } } })
+  expect(end.steps[0]).toEqual({ kind: "error", text: CODEX_SIGN_IN_NOTE })
+  expect(end.events).toContainEqual({ kind: "notice", text: CODEX_SIGN_IN_NOTE })
+})
+
+test("a thread that cannot start because of sign-in says to sign in", () => {
+  const env = session()
+  env.read({ id: 1, result: {} })
+  const out = env.read({ id: 2, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })
+  expect(out.steps).toEqual([{ kind: "error", text: CODEX_SIGN_IN_NOTE }])
+  expect(out.events).toContainEqual({ kind: "notice", text: CODEX_SIGN_IN_NOTE })
+})
+
+test("codexErrorKind reads the string and the one-key object forms", () => {
+  expect(codexErrorKind({ codexErrorInfo: "Unauthorized" })).toBe("unauthorized")
+  expect(codexErrorKind({ codexErrorInfo: { unauthorized: {} } })).toBe("unauthorized")
+  expect(codexErrorKind({ codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 500 } } })).toBe("httpconnectionfailed")
+  expect(codexErrorKind({ message: "x" })).toBeNull()
+})

@@ -1,0 +1,501 @@
+import { request as httpRequest } from "node:http"
+import type { NetworkInterfaceInfo } from "node:os"
+import path from "node:path"
+import type { FastifyInstance } from "fastify"
+import { afterEach, beforeEach, expect, test } from "vitest"
+import { buildApp } from "../../src/server/app.js"
+import { DEVICE_ROUTES, deviceRule, FAILS_PER_MINUTE, routesOf } from "../../src/server/deviceGate.js"
+import { createDeviceListener } from "../../src/server/deviceListener.js"
+import { createPhoneStore, DEVICE_IDLE_MS, DEVICE_MAX_AGE_MS, type PhoneStore } from "../../src/server/deviceStore.js"
+import { runGit } from "../../src/server/git.js"
+import { createMemoryLeadDesk, type LeadDesk, type NewDecision } from "../../src/server/leadDesk.js"
+import { createLeadDone } from "../../src/server/leadDone.js"
+import { createOpenLinks, type OpenLinks } from "../../src/server/openLinks.js"
+import { CODE_WRONG_MAX, createPairing, PAIRING_TRIES, PAIRING_TTL_MS, type Pairing } from "../../src/server/pairing.js"
+import { memoryPeopleFiles, openPeople } from "../../src/server/people.js"
+import { createPoller, type Poller } from "../../src/server/poller.js"
+import { openProfile } from "../../src/server/profile.js"
+import { openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { openStore, type Store } from "../../src/server/store.js"
+import { fakeEngine, sampleSnapshot, type FakeEngine } from "./fakes.js"
+import { sessionHeaders } from "./session.js"
+import { makeTempDir, removeTempDir } from "./tempDir.js"
+
+// Phone access through two real listeners: the desktop one and the phone one, both on 127.0.0.1 with their own ports.
+// A fake engine only; no real agent starts.
+
+const KEY = "session-key-123"
+const COOKIE_NAME = "hc_key"
+const DEVICE_COOKIE = `${COOKIE_NAME}_device`
+
+let dir: string
+let store: Store
+let engine: FakeEngine
+let poller: Poller
+let app: FastifyInstance
+let phoneStore: PhoneStore
+let pairing: Pairing
+let openLinks: OpenLinks
+let time: number
+let desktopPort: number
+let leadDesk: LeadDesk
+
+interface Sent {
+  status: number
+  headers: Record<string, string | string[] | undefined>
+  body: string
+  json(): any
+}
+
+// A raw HTTP request, so Host, Origin and Fetch Metadata can be anything a browser or an attacker might send.
+function send(port: number, method: string, url: string, headers: Record<string, string>, body?: unknown): Promise<Sent> {
+  return new Promise((resolve, reject) => {
+    const payload = body === undefined ? undefined : JSON.stringify(body)
+    const req = httpRequest({ host: "127.0.0.1", port, method, path: url, setHost: false, headers: { ...headers, ...(payload === undefined ? {} : { "content-type": "application/json", "content-length": String(Buffer.byteLength(payload)) }) } }, (res) => {
+      let text = ""
+      res.setEncoding("utf8")
+      res.on("data", (chunk: string) => (text += chunk))
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: text, json: () => JSON.parse(text) }))
+    })
+    req.on("error", reject)
+    req.end(payload)
+  })
+}
+
+const desktop = (method: "GET" | "PUT" | "POST" | "DELETE", url: string, payload?: unknown) =>
+  app.inject({ method, url, headers: sessionHeaders(KEY), ...(payload === undefined ? {} : { payload: payload as object }) })
+
+async function phoneOn(): Promise<number> {
+  const res = await desktop("PUT", "/api/phone", { on: true, address: "127.0.0.1" })
+  expect(res.statusCode).toBe(200)
+  const url: string = res.json().url
+  return Number(new URL(url).port)
+}
+
+let phonePort: number
+const phoneHost = () => `127.0.0.1:${phonePort}`
+// What the phone's own page sends.
+const phoneHeaders = (extra: Record<string, string> = {}): Record<string, string> => ({ host: phoneHost(), origin: `http://${phoneHost()}`, "sec-fetch-site": "same-origin", "x-standup": "1", ...extra })
+const withDevice = (token: string, extra: Record<string, string> = {}) => phoneHeaders({ cookie: `${DEVICE_COOKIE}=${token}`, ...extra })
+const phone = (method: string, url: string, headers: Record<string, string>, body?: unknown) => send(phonePort, method, url, headers, body)
+
+async function newCode(): Promise<string> {
+  const res = await desktop("POST", "/api/phone/pairing")
+  expect(res.statusCode).toBe(200)
+  return res.json().code
+}
+
+function tokenFrom(res: Sent): string {
+  const cookie = String(res.headers["set-cookie"])
+  const match = new RegExp(`${DEVICE_COOKIE}=([^;]+)`).exec(cookie)
+  if (!match?.[1]) throw new Error(`no device cookie in ${cookie}`)
+  return match[1]
+}
+
+async function pair(name = "Pixel 8"): Promise<string> {
+  const res = await phone("POST", "/api/phone/pair", phoneHeaders(), { code: await newCode(), name })
+  expect(res.status).toBe(200)
+  return tokenFrom(res)
+}
+
+async function build(options: { allowLoopback: boolean }): Promise<void> {
+  engine = fakeEngine(sampleSnapshot())
+  poller = createPoller(engine, store)
+  await poller.tick()
+  const people = await openPeople(memoryPeopleFiles())
+  const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
+  const homes = await openSpaceHomes(dir)
+  phoneStore = createPhoneStore({ file: null, now: () => time })
+  pairing = createPairing(() => time)
+  openLinks = createOpenLinks()
+  leadDesk = createMemoryLeadDesk()
+  app = buildApp({
+    engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "hook-token", webRoot: null, openLinks, people,
+    leadDesk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root: path.join(dir, "Got6"), git: runGit },
+    schedule: { initial: null, save: () => undefined },
+    phone: { store: phoneStore, pairing, interfaces: () => ({}), now: () => time, ...(options.allowLoopback ? { allowAddress: () => true, portFor: () => 0 } : {}) },
+  })
+  await app.listen({ host: "127.0.0.1", port: 0 })
+  const address = app.server.address()
+  desktopPort = typeof address === "object" && address !== null ? address.port : 0
+}
+
+beforeEach(async () => {
+  dir = await makeTempDir("got6-phone-")
+  store = await openStore(dir)
+  time = 1_000_000
+  await build({ allowLoopback: true })
+  phonePort = await phoneOn()
+})
+afterEach(async () => {
+  await app.close()
+  await removeTempDir(dir)
+})
+
+// --- Listener and addresses
+
+test("setting off: no second listener, and turning it off closes it", async () => {
+  await app.close()
+  await build({ allowLoopback: true })
+  expect((await desktop("GET", "/api/phone")).json()).toMatchObject({ on: false, url: null })
+  // On, then off again: the old port no longer answers.
+  phonePort = await phoneOn()
+  expect((await phone("GET", "/", phoneHeaders({ "sec-fetch-mode": "navigate" }))).status).toBe(200)
+  expect((await desktop("PUT", "/api/phone", { on: false })).json()).toMatchObject({ on: false, url: null })
+  await expect(phone("GET", "/", phoneHeaders())).rejects.toThrow()
+})
+
+test("public, wildcard, loopback and link-local addresses are refused; a missing one too", async () => {
+  await app.close()
+  await build({ allowLoopback: false })
+  for (const address of ["8.8.8.8", "0.0.0.0", "::", "127.0.0.1", "169.254.1.1", "fe80::1", "not-an-ip"]) {
+    const res = await desktop("PUT", "/api/phone", { on: true, address })
+    expect(res.statusCode, address).toBe(400)
+    expect(res.json()).toEqual({ error: "bad_address" })
+  }
+  // Private, but not on this machine.
+  expect((await desktop("PUT", "/api/phone", { on: true, address: "192.168.77.5" })).json()).toEqual({ error: "not_here" })
+  expect((await desktop("GET", "/api/phone")).json()).toMatchObject({ on: false, url: null })
+})
+
+test("the listener itself never binds every address", async () => {
+  const listener = createDeviceListener(() => () => undefined)
+  expect(await listener.start("0.0.0.0", 0)).toEqual({ ok: false, error: "bad_address" })
+  expect(await listener.start("::", 0)).toEqual({ ok: false, error: "bad_address" })
+  expect(listener.host()).toBeNull()
+})
+
+async function restart(saved: object, phone: { interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]>; allowAddress?: (address: string) => boolean; portFor?: (port: number) => number }): Promise<PhoneStore> {
+  const again = createPhoneStore({ file: null, now: () => time, initial: JSON.stringify(saved) })
+  await app.close()
+  const homes = await openSpaceHomes(dir)
+  const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
+  app = buildApp({ engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "t", webRoot: null, phone: { store: again, now: () => time, ...phone } })
+  await app.listen({ host: "127.0.0.1", port: 0 })
+  return again
+}
+
+const loopbackAdapter = (name: string) => () => ({ [name]: [{ address: "127.0.0.1", family: "IPv4" as const, internal: true, netmask: "255.0.0.0", mac: "", cidr: null }] })
+
+test("a saved phone setting comes back at start, or turns off with a note when the address is gone", async () => {
+  await restart({ on: true, address: "192.168.77.5", adapter: "Wi-Fi" }, { interfaces: () => ({}) })
+  const view = (await desktop("GET", "/api/phone")).json()
+  expect(view).toMatchObject({ on: false, url: null })
+  expect(view.note).toContain("192.168.77.5")
+})
+
+test("the saved setting comes back only on the same adapter", async () => {
+  await restart({ on: true, address: "127.0.0.1", adapter: "Home LAN" }, { interfaces: loopbackAdapter("Home LAN"), allowAddress: () => true, portFor: () => 0 })
+  // restore runs on listen, without holding up listen().
+  await expect.poll(async () => (await desktop("GET", "/api/phone")).json().url).toContain("127.0.0.1:")
+  // Same address, another network: off, and the log says why.
+  const again = await restart({ on: true, address: "127.0.0.1", adapter: "Home LAN" }, { interfaces: loopbackAdapter("Hotel Wi-Fi"), allowAddress: () => true, portFor: () => 0 })
+  await expect.poll(async () => (await desktop("GET", "/api/phone")).json().note).toContain("Hotel Wi-Fi")
+  expect((await desktop("GET", "/api/phone")).json()).toMatchObject({ on: false, url: null })
+  expect(again.logs().map((entry) => entry.text).join("\n")).toContain("Hotel Wi-Fi")
+  // A setting saved without an adapter doesn't come back either.
+  await restart({ on: true, address: "127.0.0.1" }, { interfaces: loopbackAdapter("Home LAN"), allowAddress: () => true, portFor: () => 0 })
+  await expect.poll(async () => (await desktop("GET", "/api/phone")).json().note).toContain("unknown adapter")
+  expect((await desktop("GET", "/api/phone")).json()).toMatchObject({ on: false, url: null })
+})
+
+test("turning phone access on saves the address's adapter", async () => {
+  const saved = await restart({}, { interfaces: loopbackAdapter("Home LAN"), allowAddress: () => true, portFor: () => 0 })
+  expect((await desktop("PUT", "/api/phone", { on: true, address: "127.0.0.1" })).statusCode).toBe(200)
+  expect(saved.config()).toEqual({ on: true, address: "127.0.0.1", adapter: "Home LAN" })
+})
+
+// --- Host and Origin
+
+test("the phone listener takes only its own Host: loopback names and rebinding names are refused", async () => {
+  for (const host of [`127.0.0.1:${desktopPort}`, "localhost", `localhost:${phonePort}`, `evil.example:${phonePort}`, "evil.example", "127.0.0.1", ""]) {
+    const res = await phone("GET", "/", { ...phoneHeaders(), host })
+    expect(res.status, host).toBe(403)
+  }
+  expect((await phone("GET", "/", phoneHeaders({ "sec-fetch-mode": "navigate" }))).status).toBe(200)
+})
+
+test("a rebinding page can't pair or read even with a right code or a device cookie", async () => {
+  const token = await pair()
+  const code = await newCode()
+  const evil = { host: `evil.example:${phonePort}`, origin: `http://evil.example:${phonePort}`, "sec-fetch-site": "same-origin", "x-standup": "1" }
+  expect((await phone("POST", "/api/phone/pair", evil, { code, name: "x" })).status).toBe(403)
+  expect((await phone("GET", "/api/phone/lead", { ...evil, cookie: `${DEVICE_COOKIE}=${token}` })).status).toBe(403)
+})
+
+test("Origin, Fetch Metadata and the app header are checked on the phone listener", async () => {
+  const code = await newCode()
+  const tries: [string, Record<string, string>][] = [
+    ["other origin", phoneHeaders({ origin: "http://evil.example" })],
+    ["https origin", phoneHeaders({ origin: `https://${phoneHost()}` })],
+    ["cross-site", phoneHeaders({ "sec-fetch-site": "cross-site" })],
+    ["no app header", { host: phoneHost(), origin: `http://${phoneHost()}`, "sec-fetch-site": "same-origin" }],
+    ["neither Origin nor Fetch Metadata", { host: phoneHost(), "x-standup": "1" }],
+  ]
+  for (const [why, headers] of tries) expect((await phone("POST", "/api/phone/pair", headers, { code, name: "x" })).status, why).toBe(403)
+  // None of them used up a try.
+  expect(pairing.status()?.triesLeft).toBe(CODE_WRONG_MAX)
+  expect((await phone("POST", "/api/phone/pair", phoneHeaders(), { code, name: "x" })).status).toBe(200)
+})
+
+// --- Pairing
+
+test("pairing gives a per-device cookie: HttpOnly, SameSite=Strict, Path=/, not Secure", async () => {
+  const res = await phone("POST", "/api/phone/pair", phoneHeaders(), { code: await newCode(), name: "Pixel 8" })
+  expect(res.status).toBe(200)
+  const cookie = String(res.headers["set-cookie"])
+  expect(cookie).toMatch(new RegExp(`^${DEVICE_COOKIE}=[A-Za-z0-9_-]{43}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${DEVICE_MAX_AGE_MS / 1000}$`))
+  expect(cookie).not.toContain("Secure")
+  expect(cookie).not.toContain(KEY)
+  const me = await phone("GET", "/api/phone/me", withDevice(tokenFrom(res)))
+  expect(me.json()).toMatchObject({ name: "Pixel 8" })
+  expect((await desktop("GET", "/api/phone")).json().devices).toMatchObject([{ name: "Pixel 8", lastIp: "127.0.0.1" }])
+})
+
+test("a pairing code works once", async () => {
+  const code = await newCode()
+  expect((await phone("POST", "/api/phone/pair", phoneHeaders(), { code, name: "A" })).status).toBe(200)
+  const again = await phone("POST", "/api/phone/pair", phoneHeaders(), { code, name: "B" })
+  expect(again.status).toBe(401)
+  expect(again.headers["set-cookie"]).toBeUndefined()
+  expect(phoneStore.devices()).toHaveLength(1)
+})
+
+test("a pairing code expires after two minutes", async () => {
+  const code = await newCode()
+  time += PAIRING_TTL_MS
+  const res = await phone("POST", "/api/phone/pair", phoneHeaders(), { code, name: "A" })
+  expect(res.status).toBe(401)
+  expect(phoneStore.devices()).toHaveLength(0)
+})
+
+test("wrong codes pause only that address; the desktop can still pair a phone", async () => {
+  const code = await newCode()
+  const wrong = code.endsWith("A") ? `${code.slice(0, -1)}B` : `${code.slice(0, -1)}A`
+  for (let i = 0; i < PAIRING_TRIES; i++) {
+    const res = await phone("POST", "/api/phone/pair", phoneHeaders(), { code: wrong, name: "x" })
+    expect(res.status).toBe(401)
+    expect(res.json()).toEqual({ error: "wrong_code" })
+  }
+  expect((await phone("POST", "/api/phone/pair", phoneHeaders(), { code, name: "x" })).status).toBe(429)
+  expect(phoneStore.devices()).toHaveLength(0)
+  // Pairing as a whole is not paused: the desktop starts a code as before.
+  expect((await desktop("GET", "/api/phone")).json().pausedUntil).toBeNull()
+  expect((await desktop("POST", "/api/phone/pairing")).statusCode).toBe(200)
+  const log = phoneStore.logs().map((entry) => entry.text).join("\n")
+  expect(log).toContain("pairing refused from 127.0.0.1")
+  expect(log).toContain("paused pairing for 127.0.0.1")
+  expect(log).not.toContain(code)
+})
+
+test("no code and a wrong code get the same reply", async () => {
+  const none = await phone("POST", "/api/phone/pair", phoneHeaders(), { code: "AAAAAAAA", name: "x" })
+  await newCode()
+  const wrong = await phone("POST", "/api/phone/pair", phoneHeaders(), { code: "AAAAAAAA", name: "x" })
+  expect([none.status, none.body]).toEqual([wrong.status, wrong.body])
+})
+
+test("only the desktop can start pairing or change phone access", async () => {
+  const token = await pair()
+  for (const [method, url] of [["POST", "/api/phone/pairing"], ["GET", "/api/phone"], ["PUT", "/api/phone"], ["DELETE", "/api/phone/devices"], ["DELETE", "/api/phone/pairing"]] as const) {
+    expect((await phone(method, url, withDevice(token), method === "PUT" ? { on: false } : undefined)).status, `${method} ${url}`).toBe(403)
+  }
+  // And the lead's own calls into the owner's routes can't either.
+  const lead = await app.inject({ method: "POST", url: "/api/phone/pairing", headers: { ...sessionHeaders(KEY), "x-got6-lead": "1" } })
+  expect(lead.statusCode).toBe(403)
+})
+
+test("too many failed sign-ins from one address get 429", async () => {
+  for (let i = 0; i < FAILS_PER_MINUTE; i++) expect((await phone("GET", "/api/phone/lead", withDevice("nope"))).status).toBe(401)
+  expect((await phone("GET", "/api/phone/lead", withDevice("nope"))).status).toBe(429)
+  expect((await phone("POST", "/api/phone/pair", phoneHeaders(), { code: "AAAAAAAA" })).status).toBe(429)
+  time += 60_000
+  expect((await phone("GET", "/api/phone/lead", withDevice("nope"))).status).toBe(401)
+})
+
+// --- Device sessions
+
+test("each device has its own token; revoke signs out only that one, at the next request", async () => {
+  const a = await pair("A")
+  const b = await pair("B")
+  expect(a).not.toBe(b)
+  expect((await phone("GET", "/api/phone/lead", withDevice(a))).status).toBe(200)
+  const id = phoneStore.devices().find((device) => device.name === "A")?.id
+  expect((await desktop("DELETE", `/api/phone/devices/${id}`)).statusCode).toBe(200)
+  expect((await phone("GET", "/api/phone/lead", withDevice(a))).status).toBe(401)
+  expect((await phone("GET", "/api/phone/lead", withDevice(b))).status).toBe(200)
+  await desktop("DELETE", "/api/phone/devices")
+  expect((await phone("GET", "/api/phone/lead", withDevice(b))).status).toBe(401)
+  expect(phoneStore.logs().map((entry) => entry.text)).toEqual(expect.arrayContaining(['paired "A" from 127.0.0.1 on ' + phoneHost(), 'removed "A"']))
+})
+
+test("a session ends after four hours without use", async () => {
+  const token = await pair()
+  time += DEVICE_IDLE_MS
+  expect((await phone("GET", "/api/phone/lead", withDevice(token))).status).toBe(401)
+})
+
+test("use refreshes the session, but a refused request does not", async () => {
+  const token = await pair()
+  time += DEVICE_IDLE_MS - 1000
+  expect((await phone("GET", "/api/phone/lead", withDevice(token))).status).toBe(200)
+  time += DEVICE_IDLE_MS - 1000
+  // Still in: the read above moved last-seen on.
+  expect((await phone("GET", "/api/phone/lead", withDevice(token))).status).toBe(200)
+  const seen = phoneStore.devices()[0]?.lastSeen
+  time += 60_000
+  // Out of scope, then a lead send to another agent: both refused, neither refreshes.
+  expect((await phone("GET", "/api/state", withDevice(token))).status).toBe(403)
+  expect((await phone("POST", "/api/messages", withDevice(token), { paneId: "w1:p1", text: "hi" })).status).toBe(403)
+  expect(phoneStore.devices()[0]?.lastSeen).toBe(seen)
+  time = (seen ?? 0) + DEVICE_IDLE_MS
+  expect((await phone("GET", "/api/phone/lead", withDevice(token))).status).toBe(401)
+})
+
+test("a session ends seven days after pairing, even with constant use", async () => {
+  const token = await pair()
+  const pairedAt = time
+  while (time + 3 * 60 * 60_000 < pairedAt + DEVICE_MAX_AGE_MS) {
+    time += 3 * 60 * 60_000
+    expect((await phone("GET", "/api/phone/me", withDevice(token))).status).toBe(200)
+  }
+  time = pairedAt + DEVICE_MAX_AGE_MS
+  expect((await phone("GET", "/api/phone/me", withDevice(token))).status).toBe(401)
+})
+
+// --- Desktop cookie and phone cookie never cross
+
+test("the desktop's session cookie and sign-in keys are refused on the phone listener", async () => {
+  const desktopCookie = { cookie: `${COOKIE_NAME}=${KEY}` }
+  for (const url of ["/api/phone/lead", "/api/phone/me"]) expect((await phone("GET", url, phoneHeaders(desktopCookie))).status).toBe(401)
+  expect((await phone("POST", "/api/messages", phoneHeaders(desktopCookie), { paneId: "w1:p1", text: "hi" })).status).toBe(401)
+  // ?key= with the session key or a one-time key: the page loads, but no cookie is set and the one-time key is not spent.
+  const oneTime = openLinks.issue()
+  for (const key of [KEY, oneTime]) {
+    const res = await phone("GET", `/?key=${key}`, phoneHeaders({ "sec-fetch-mode": "navigate" }))
+    expect(res.status).toBe(200)
+    expect(res.headers["set-cookie"]).toBeUndefined()
+    expect(res.body).toContain('data-got6-mode="phone"')
+  }
+  expect(openLinks.redeem(oneTime)).toBe(true)
+  expect(engine.prompts).toHaveLength(0)
+})
+
+test("a device cookie means nothing on the desktop listener", async () => {
+  const token = await pair()
+  const res = await send(desktopPort, "GET", "/api/state", { host: `127.0.0.1:${desktopPort}`, origin: `http://127.0.0.1:${desktopPort}`, "sec-fetch-site": "same-origin", "x-standup": "1", cookie: `${DEVICE_COOKIE}=${token}` })
+  expect(res.status).toBe(403)
+  // And the desktop page never comes out in phone mode.
+  const page = await send(desktopPort, "GET", `/?key=${KEY}`, { host: `127.0.0.1:${desktopPort}`, "sec-fetch-site": "none", "sec-fetch-mode": "navigate" })
+  expect(page.body).not.toContain("data-got6-mode")
+})
+
+// --- Lead-only scope
+
+test("every route not on the phone allowlist is 403 on the phone listener, even signed in", async () => {
+  const token = await pair()
+  const routes = routesOf(app)
+  expect(routes.length).toBeGreaterThan(100)
+  const blocked = routes.filter((route) => route.method !== "HEAD" && route.method !== "OPTIONS" && deviceRule(route.method, route.url) === null)
+  expect(blocked.length).toBeGreaterThan(100)
+  for (const route of blocked) {
+    const url = route.url.replace(/:[A-Za-z]+/g, "x").replace(/\*/g, "x")
+    const body = ["POST", "PUT", "PATCH", "DELETE"].includes(route.method) ? {} : undefined
+    const res = await phone(route.method, url, withDevice(token), body)
+    expect(res.status, `${route.method} ${route.url}`).toBe(403)
+  }
+  // Unknown paths too.
+  expect((await phone("GET", "/api/nothing-here", withDevice(token))).status).toBe(403)
+  // Every allowlisted route exists, so the list can't drift from the app.
+  for (const rule of DEVICE_ROUTES) {
+    // The static files and their wildcard exist only with a built web root, which these tests don't have.
+    if (rule.page === true && rule.route !== "/") continue
+    expect(routes.some((route) => route.method === rule.method && route.url === rule.route), `${rule.method} ${rule.route}`).toBe(true)
+  }
+  expect(engine.prompts).toHaveLength(0)
+})
+
+async function startLead(): Promise<string> {
+  const started = await desktop("POST", "/api/lead-desk/start")
+  expect(started.statusCode).toBe(201)
+  const { workspaceId, paneId } = started.json()
+  engine.snap?.agents.push({ paneId, tabId: "w1:t9", workspaceId, name: "Got6", agentType: "claude", status: "idle", sessionId: "s-lead", cwd: path.join(dir, "Got6", "spaces", "lead-desk") })
+  await poller.tick()
+  return paneId
+}
+
+test("a phone messages the lead and reads its chat, never another agent's", async () => {
+  const lead = await startLead()
+  const token = await pair()
+  const toOther = await phone("POST", "/api/messages", withDevice(token), { paneId: "w1:p1", text: "rm -rf" })
+  expect(toOther.status).toBe(403)
+  const toLead = await phone("POST", "/api/messages", withDevice(token), { paneId: lead, text: "Where do we stand?" })
+  expect(toLead.status).toBe(200)
+  expect(engine.prompts.map(([pane]) => pane)).toEqual([lead])
+  // Another agent's chat line stays off the phone.
+  await store.add({ kind: "reply", workspaceId: "w1", paneId: "w1:p1", agentName: "alpha", agentType: "claude", text: "secret elsewhere", transcriptPath: "" })
+  const view = (await phone("GET", "/api/phone/lead", withDevice(token))).json()
+  expect(view.lead).toMatchObject({ paneId: lead, running: true })
+  expect(view.messages.map((message: { text: string }) => message.text)).toContain("Where do we stand?")
+  expect(JSON.stringify(view)).not.toContain("secret elsewhere")
+})
+
+function card(title: string, options: string[], extra: Partial<NewDecision> = {}): NewDecision {
+  return { title, options, pick: null, why: "", assumed: [], priority: "today", about: { workspaceId: null, space: null, paneId: null, agent: null, sessionId: null, pr: null }, ...extra }
+}
+
+async function added(decision: NewDecision): Promise<string> {
+  const result = await leadDesk.addDecision(decision)
+  if (!result.ok) throw new Error(result.error)
+  return result.decision.id
+}
+
+test("a phone answers only the lead's cards, and runs only the lead's own card actions", async () => {
+  const lead = await startLead()
+  const token = await pair()
+  const alpha = { workspaceId: "w1", space: "alpha", paneId: "w1:p1", agent: "alpha", sessionId: "s-1", pr: null }
+  const agentCard = await added(card("Which db?", [], { about: alpha, raisedBy: { paneId: "w1:p1", name: "alpha" } }))
+  const aboutAgent = await added(card("Mark alpha?", ["Yes", "No"], { about: alpha }))
+  const clone = await added(card("Clone it?", ["Clone", "No"], { actions: [{ kind: "clone", repo: "acme/app" }, null] }))
+  const resume = await added(card("Resume?", ["Resume the lead", "Keep it paused"], { actions: [{ kind: "resume_lead" }, null] }))
+  const plain = await added(card("Ship today?", ["Yes", "No"], { about: { ...alpha, paneId: lead, agent: "Got6" } }))
+  // What the phone sees: the lead's cards with no action beyond the lead's own.
+  const view = (await phone("GET", "/api/phone/lead", withDevice(token))).json()
+  expect(view.decisions.map((decision: { id: string }) => decision.id).sort()).toEqual([resume, plain].sort())
+  // Typed text, a dismiss or a to-lead on an agent's card: refused, nothing typed anywhere.
+  expect((await phone("POST", `/api/lead-desk/decisions/${agentCard}/answer`, withDevice(token), { text: "rm -rf" })).status).toBe(403)
+  expect((await phone("POST", `/api/lead-desk/decisions/${agentCard}/dismiss`, withDevice(token))).status).toBe(403)
+  expect((await phone("POST", `/api/lead-desk/decisions/${agentCard}/to-lead`, withDevice(token))).status).toBe(403)
+  expect((await phone("POST", `/api/lead-desk/decisions/${aboutAgent}/answer`, withDevice(token), { option: 0, text: "Yes" })).status).toBe(403)
+  // A clone action is the desktop's to approve.
+  expect((await phone("POST", `/api/lead-desk/decisions/${clone}/answer`, withDevice(token), { option: 0, text: "Clone" })).status).toBe(403)
+  expect(engine.prompts).toHaveLength(0)
+  expect(leadDesk.data().decisions.filter((decision) => decision.answer !== null || decision.closed !== undefined)).toHaveLength(0)
+  // The lead's own: allowed, and the lead is told.
+  expect((await phone("POST", `/api/lead-desk/decisions/${plain}/answer`, withDevice(token), { option: 0, text: "Yes" })).status).toBe(200)
+  expect((await phone("POST", `/api/lead-desk/decisions/${resume}/answer`, withDevice(token), { option: 0, text: "Resume the lead" })).status).toBe(200)
+  expect(engine.prompts.map(([pane]) => pane)).toEqual([lead, lead])
+  // The desktop still can.
+  expect((await desktop("POST", `/api/lead-desk/decisions/${clone}/dismiss`)).statusCode).toBe(200)
+})
+
+test("a phone's job goes to the lead only, with no space of its choosing", async () => {
+  await startLead()
+  const token = await pair()
+  expect((await phone("POST", "/api/lead-desk/job", withDevice(token), { text: "Do x", workspaceId: "w1" })).status).toBe(403)
+  expect(leadDesk.data().held).toHaveLength(0)
+  expect((await phone("POST", "/api/lead-desk/job", withDevice(token), { text: "Do y", workspaceId: null })).status).toBe(200)
+})
+
+test("pairing codes and tokens never reach the log", async () => {
+  const code = await newCode()
+  const res = await phone("POST", "/api/phone/pair", phoneHeaders(), { code, name: "Pixel 8" })
+  const token = tokenFrom(res)
+  await phone("GET", "/api/state", withDevice(token))
+  await phone("GET", "/", { ...phoneHeaders(), host: "evil.example" })
+  const log = JSON.stringify((await desktop("GET", "/api/phone")).json().log)
+  expect(log).toContain("paired")
+  expect(log).toContain("refused Host")
+  expect(log).not.toContain(code)
+  expect(log).not.toContain(token)
+})

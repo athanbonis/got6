@@ -1,0 +1,34 @@
+.menu .menu-item[aria-disabled="true"] {
+  color: var(--muted);
+  cursor: default;
+}
+
+.menu-hint {
+  margin-left: 12px;
+}
+
+.avatar-button {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.agent-tag-button {
+  font: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.switch-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+}

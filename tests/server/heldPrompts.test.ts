@@ -1,0 +1,107 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { expect, test } from "vitest"
+import type { EngineSnapshot, PromptResult } from "../../src/server/engine.js"
+import type { RunFresh } from "../../src/server/freshGuard.js"
+import { createHeldPrompts, deliverOneHeld, openHeldPrompts, parseHeldPrompts, type HeldPrompts } from "../../src/server/heldPrompts.js"
+import { sampleSnapshot } from "./fakes.js"
+
+const AT = "2026-12-02T10:00:00.000Z"
+
+function harness(snap: EngineSnapshot = sampleSnapshot(), results: PromptResult[] = []) {
+  const saved: string[] = []
+  const held = createHeldPrompts(async (text) => void saved.push(text))
+  const typed: [string, string][] = []
+  const logs: string[] = []
+  let busy = false
+  const run: RunFresh = async (change) => (busy ? { ok: false, error: "busy" } : { ok: true, value: await change(structuredClone(snap)) })
+  const deliver = (): ReturnType<typeof deliverOneHeld> =>
+    deliverOneHeld({
+      held,
+      run,
+      takesMessage: (agent) => agent.status === "idle",
+      prompt: async (paneId, text) => {
+        typed.push([paneId, text])
+        return results.shift() ?? { ok: true }
+      },
+      log: (line) => void logs.push(line),
+    })
+  return { held, saved, typed, logs, deliver, setBusy: (value: boolean) => (busy = value) }
+}
+
+test("held prompts are saved before they count and typed once, in order", async () => {
+  const h = harness()
+  await h.held.add({ paneId: "w1:p1", name: "alpha", text: "first", at: AT })
+  await h.held.add({ paneId: "w1:p1", name: "alpha", text: "second", at: AT })
+  expect(h.held.count()).toBe(2)
+  expect(parseHeldPrompts(h.saved.at(-1) ?? null).map((p) => p.text)).toEqual(["first", "second"])
+  expect(await h.deliver()).toBe("sent")
+  expect(await h.deliver()).toBe("sent")
+  expect(await h.deliver()).toBe("none")
+  expect(h.typed).toEqual([
+    ["w1:p1", "first"],
+    ["w1:p1", "second"],
+  ])
+  expect(parseHeldPrompts(h.saved.at(-1) ?? null)).toEqual([])
+})
+
+test("a busy agent, a renamed pane or a gone agent keeps the prompt held", async () => {
+  const h = harness()
+  await h.held.add({ paneId: "w1:p2", name: "beta", text: "busy one", at: AT })
+  await h.held.add({ paneId: "w1:p1", name: "someone else", text: "renamed", at: AT })
+  await h.held.add({ paneId: "w9:p9", name: "gone", text: "gone", at: AT })
+  expect(await h.deliver()).toBe("none")
+  expect(h.typed).toEqual([])
+  expect(h.held.count()).toBe(3)
+})
+
+test("a guard held elsewhere waits for a later tick", async () => {
+  const h = harness()
+  await h.held.add({ paneId: "w1:p1", name: "alpha", text: "x", at: AT })
+  h.setBusy(true)
+  expect(await h.deliver()).toBe("busy")
+  expect(h.held.count()).toBe(1)
+})
+
+test("a refusal holds it again; any other failure never types it twice", async () => {
+  const h = harness(sampleSnapshot(), [
+    { ok: false, error: "agent_blocked", detail: "blocked" },
+    { ok: false, error: "failed", detail: "pipe closed" },
+  ])
+  await h.held.add({ paneId: "w1:p1", name: "alpha", text: "x", at: AT })
+  await h.deliver()
+  expect(h.held.count()).toBe(1)
+  await h.deliver()
+  expect(h.held.count()).toBe(0)
+  await h.deliver()
+  expect(h.typed).toHaveLength(2)
+  expect(h.logs[0]).toMatch(/alpha was not delivered: pipe closed/)
+})
+
+test("a failed save changes nothing", async () => {
+  let fail = true
+  const held: HeldPrompts = createHeldPrompts(async () => {
+    if (fail) throw new Error("disk full")
+  })
+  await expect(held.add({ paneId: "w1:p1", name: "alpha", text: "x", at: AT })).rejects.toThrow("disk full")
+  expect(held.count()).toBe(0)
+  fail = false
+  await held.add({ paneId: "w1:p1", name: "alpha", text: "y", at: AT })
+  expect(held.list().map((p) => p.text)).toEqual(["y"])
+})
+
+test("held prompts survive a restart on disk; a broken file holds nothing", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-held-"))
+  try {
+    const first = await openHeldPrompts(dir)
+    await first.add({ paneId: "w1:p1", name: "alpha", text: "after restart", at: AT })
+    const second = await openHeldPrompts(dir)
+    expect(second.list().map((p) => p.text)).toEqual(["after restart"])
+    expect(JSON.parse(await readFile(path.join(dir, "held-prompts.json"), "utf8"))).toHaveLength(1)
+    await writeFile(path.join(dir, "held-prompts.json"), "{not json")
+    expect((await openHeldPrompts(dir)).count()).toBe(0)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

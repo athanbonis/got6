@@ -1,0 +1,187 @@
+import { mkdtemp, readdir, rm } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { CODEX_HEADLESS, CODEX_SIGN_IN_NOTE } from "../../src/server/codexAppServer.js"
+import { createMemoryEngineEvents, type EngineEvent } from "../../src/server/engineEvents.js"
+import { trackEngineHelpers } from "../../src/server/engineReplies.js"
+import { createMemoryEngineSessions, createMemoryEngineSpaces, type EngineSessions } from "../../src/server/engineSessions.js"
+import type { HeadlessAgent } from "../../src/server/headless.js"
+import { spawnOwnedProcess, type OwnedProcess } from "../../src/server/ownedProcess.js"
+import { createPermissionHost } from "../../src/server/permissionHost.js"
+import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions.js"
+import { createProcessEngine, type ProcessEngine } from "../../src/server/processEngine.js"
+import { createSubagentTracker } from "../../src/server/subagents.js"
+import type { PermissionMode } from "../../src/shared/permissionMode.js"
+
+// The whole process engine against a fake `codex app-server` (a node script, never the real CLI).
+const FAKE_CODEX = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))
+const FAKE_HEADLESS: HeadlessAgent = { ...CODEX_HEADLESS, launch: () => ({ file: process.execPath, prefix: [FAKE_CODEX] }) }
+
+let dir: string
+let engine: ProcessEngine
+let sessions: EngineSessions
+let requests: PermissionRequests
+let pushed: EngineEvent[]
+let exits: Promise<void>[]
+let subagents: ReturnType<typeof createSubagentTracker>
+let mode: PermissionMode
+// Added to each run's environment; a test may set the fake's switches here.
+const runEnv: Record<string, string> = {}
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-codex-"))
+  const events = createMemoryEngineEvents()
+  pushed = []
+  events.subscribe((event) => {
+    pushed.push(event)
+  })
+  subagents = createSubagentTracker()
+  trackEngineHelpers(events, subagents)
+  requests = createPermissionRequests()
+  // Not listening: the host still asks the owner for a protocol agent; it only has no MCP endpoint to give.
+  const host = createPermissionHost({ requests, dir, url: () => "http://127.0.0.1:9/unused" })
+  exits = []
+  mode = "auto"
+  for (const key of Object.keys(runEnv)) delete runEnv[key]
+  const spawn = (command: string, args: readonly string[], cwd: string, env?: Readonly<Record<string, string>>): OwnedProcess => {
+    const proc = spawnOwnedProcess(command, args, cwd, env)
+    exits.push(new Promise((resolve) => proc.onExit(() => resolve())))
+    return proc
+  }
+  sessions = createMemoryEngineSessions()
+  engine = createProcessEngine({ sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, env: runEnv })
+})
+
+afterEach(async () => {
+  const snapshot = await engine.snapshot()
+  for (const space of snapshot?.spaces ?? []) await engine.closeWorkspace(space.id)
+  await Promise.all(exits)
+  requests.cancelAll()
+  await rm(dir, { recursive: true, force: true })
+})
+
+async function startAgent(name: string, args: string[] = []): Promise<string> {
+  const space = await engine.createWorkspace("Garden", dir)
+  if (!space.ok) throw new Error("no space")
+  const tab = await engine.createTab(space.workspaceId, dir, name)
+  if (!tab.ok) throw new Error("no tab")
+  expect(await engine.startAgent(name, "codex", tab.paneId, args)).toEqual({ ok: true })
+  return tab.paneId
+}
+
+const replies = (paneId: string): string[] => pushed.flatMap((event) => (event.kind === "reply" && event.paneId === paneId ? [event.text] : []))
+
+test("a message starts a thread and comes back as one reply with usage and the plan's windows", async () => {
+  const paneId = await startAgent("fixer", ["-c", 'model="gpt-6.2-sol"'])
+  // Sent before the thread exists: it waits and goes once.
+  expect(await engine.prompt(paneId, "hello")).toEqual({ ok: true })
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: hello"]), { timeout: 10_000 })
+  const usage = pushed.find((event) => event.kind === "usage")
+  expect(usage).toMatchObject({ modelId: "gpt-fake", costUsd: null, context: { size: 10000, inputTokens: 1000, outputTokens: 200 }, limits: { fiveHour: { usedPercentage: 42, resetsAt: 1900000000 }, sevenDay: { usedPercentage: 7, resetsAt: 1900500000 } } })
+  expect(sessions.list()[0].sessionId).toMatch(/^thr-/)
+  expect(pushed.at(-1)).toMatchObject({ kind: "status", status: "idle" })
+}, 30_000)
+
+test("the space's mode and the model reach codex as config overrides before app-server", async () => {
+  mode = "ask"
+  const paneId = await startAgent("fixer", ["-c", 'model="gpt-6.2-sol"'])
+  await engine.prompt(paneId, "config")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(['config: sandbox_mode="read-only" | approval_policy="on-request" | model="gpt-6.2-sol"']), { timeout: 10_000 })
+}, 30_000)
+
+test("Allow runs the command, Deny declines it and says so, both on Got6's card", async () => {
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "ask npm test")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ paneId, toolName: "Command" })
+  expect(requests.pending()[0].description).toContain("npm test")
+  expect(requests.pending()[0].description).toContain("Why: needs network")
+  await vi.waitFor(async () => expect((await engine.snapshot())?.agents[0].status).toBe("blocked"))
+  requests.answer(requests.pending()[0].id, "allow")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["ran npm test"]), { timeout: 10_000 })
+
+  await engine.prompt(paneId, "edit src/a.ts")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ toolName: "File change", description: "update src/a.ts" })
+  requests.answer(requests.pending()[0].id, "deny")
+  await vi.waitFor(() => expect(replies(paneId).at(-1)).toBe("left src/a.ts"), { timeout: 10_000 })
+  expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: "Denied: a tool call (File change)." }))
+  // No prompt tool: no config file was written for the run.
+  expect(await readdir(path.join(dir, "engine-runs")).catch(() => [])).toEqual([])
+}, 30_000)
+
+test("a sub-agent shows while it works; a crash leaves a note and the next message resumes the same thread", async () => {
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "helper")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["helper done"]), { timeout: 10_000 })
+  expect(pushed).toContainEqual(expect.objectContaining({ kind: "helper", paneId, name: "Check the tests", running: true }))
+  expect(subagents.running(paneId, null, Date.now())).toEqual([])
+  const thread = sessions.list()[0].sessionId
+
+  await engine.prompt(paneId, "crash")
+  await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: expect.stringMatching(/exit code 3/) })), { timeout: 10_000 })
+  await engine.prompt(paneId, "back")
+  await vi.waitFor(() => expect(replies(paneId)).toContain("echo: back"), { timeout: 10_000 })
+  expect(sessions.list()[0].sessionId).toBe(thread)
+}, 30_000)
+
+test("stopping an agent while a request waits denies it", async () => {
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "ask ls")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  await engine.stopRun(paneId)
+  expect(requests.pending()).toEqual([])
+}, 30_000)
+
+test("a failed sign-in says to sign in and starts no thread", async () => {
+  runEnv.FAKE_CODEX_NOAUTH = "1"
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "hello")
+  await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: CODEX_SIGN_IN_NOTE })), { timeout: 10_000 })
+  expect(replies(paneId)).toEqual([])
+}, 30_000)
+
+test("an unauthorized turn says to sign in", async () => {
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "unauth")
+  await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: CODEX_SIGN_IN_NOTE })), { timeout: 10_000 })
+}, 30_000)
+
+test("another writable root, or writable temp folders, stops the run before the message goes", async () => {
+  for (const flag of ["FAKE_CODEX_WIDE", "FAKE_CODEX_TMP"]) {
+    runEnv[flag] = "1"
+    const paneId = await startAgent(`fixer-${flag.slice(-4).toLowerCase()}`)
+    expect(await engine.prompt(paneId, "hello")).toEqual({ ok: true })
+    await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: expect.stringMatching(/^Codex did not take the space's permission mode \((writable folders beyond|temp folders writable)/) })), { timeout: 10_000 })
+    expect(replies(paneId)).toEqual([])
+    delete runEnv[flag]
+  }
+}, 30_000)
+
+test("a thread that is gone starts a fresh one and the chat says so once; the message goes to the new thread", async () => {
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "first")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: first"]), { timeout: 10_000 })
+  const before = sessions.list()[0].sessionId
+  await engine.prompt(paneId, "crash")
+  await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", text: expect.stringMatching(/exit code 3/) })), { timeout: 10_000 })
+  runEnv.FAKE_CODEX_GONE = "1"
+  await engine.prompt(paneId, "again")
+  await vi.waitFor(() => expect(replies(paneId)).toContain("echo: again"), { timeout: 10_000 })
+  expect(pushed.filter((event) => event.kind === "note" && event.text === "Codex lost its earlier context.")).toHaveLength(1)
+  expect(replies(paneId).filter((text) => text === "echo: again")).toHaveLength(1)
+  expect(sessions.list()[0].sessionId).not.toBe(before)
+}, 30_000)
+
+test("a thread that runs looser than the space's mode is stopped before the message goes", async () => {
+  runEnv.FAKE_CODEX_LOOSE = "1"
+  const paneId = await startAgent("fixer")
+  expect(await engine.prompt(paneId, "hello")).toEqual({ ok: true })
+  await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: expect.stringMatching(/^Codex did not take the space's permission mode \(sandbox dangerFullAccess/) })), { timeout: 10_000 })
+  expect(replies(paneId)).toEqual([])
+  // Stopped on purpose: no "process stopped" note follows.
+  await Promise.all(exits)
+  expect(pushed.filter((event) => event.kind === "note" && /exit code|stopped \(/.test(event.text))).toEqual([])
+}, 30_000)

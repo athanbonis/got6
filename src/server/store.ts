@@ -1,0 +1,171 @@
+import { randomUUID } from "node:crypto"
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises"
+import path from "node:path"
+import { isMessage, isRecord, isStoredNote, isStoredReaction } from "../shared/guards.js"
+import type { Message, Note, Reaction, ReactionEmoji, StoredReaction } from "../shared/types.js"
+
+// Who a message came from, copied from the live agent so it outlives the pane.
+export function messageSource(
+  agent: Pick<Message, "workspaceId" | "paneId" | "agentType"> & { name: string },
+): Pick<Message, "workspaceId" | "paneId" | "agentName" | "agentType"> {
+  return { workspaceId: agent.workspaceId, paneId: agent.paneId, agentName: agent.name, agentType: agent.agentType }
+}
+
+type WithoutIdAndAt<T> = T extends unknown ? Omit<T, "id" | "at"> : never
+export type NewMessage = WithoutIdAndAt<Message>
+
+export interface Store {
+  add(m: NewMessage): Promise<Message>
+  all(): Message[]
+  get(id: string): Message | undefined
+  // Null when that emoji is already on the message.
+  addReaction(messageId: string, emoji: ReactionEmoji): Promise<StoredReaction | null>
+  reactions(): Reaction[]
+  hasReaction(messageId: string, emoji: ReactionEmoji): boolean
+  isManaged(paneId: string): boolean
+  setManaged(paneId: string): Promise<void>
+  // at: epoch ms, now when not given.
+  addNote(note: Omit<Note, "kind" | "id" | "at">, at?: number): Promise<Note>
+  notes(): Note[]
+}
+
+const MESSAGES_FILE = "messages.jsonl"
+const MANAGED_FILE = "managed.json"
+
+const LEGACY_REPORT_FIELDS: readonly string[] = ["ready", "assumed", "question"]
+
+function legacyText(value: Record<string, unknown>): string | null {
+  if (value.kind === "plain") return typeof value.text === "string" ? value.text : null
+  if (value.kind !== "report" || !isRecord(value.report)) return null
+  const parts: string[] = []
+  for (const field of LEGACY_REPORT_FIELDS) {
+    const part = value.report[field]
+    if (typeof part !== "string") return null
+    if (part !== "") parts.push(part)
+  }
+  return parts.join("\n")
+}
+
+// History from before free-text replies ("report" and "plain") loads as replies; the file is not rewritten.
+function fromLegacy(value: unknown): Message | null {
+  if (!isRecord(value)) return null
+  const text = legacyText(value)
+  if (text === null) return null
+  const { id, workspaceId, paneId, agentName, agentType, at, transcriptPath } = value
+  const reply: unknown = { id, workspaceId, paneId, agentName, agentType, at, kind: "reply", text, transcriptPath }
+  return isMessage(reply) ? reply : null
+}
+
+function parseLine(line: string): Message | StoredReaction | Note | null {
+  try {
+    const parsed: unknown = JSON.parse(line)
+    if (isStoredReaction(parsed) || isStoredNote(parsed)) return parsed
+    return isMessage(parsed) ? parsed : fromLegacy(parsed)
+  } catch {
+    return null
+  }
+}
+
+function reactionKey(messageId: string, emoji: ReactionEmoji): string {
+  return `${emoji}:${messageId}`
+}
+
+async function readOptional(file: string): Promise<string> {
+  try {
+    return await readFile(file, "utf8")
+  } catch (error) {
+    if (isRecord(error) && error.code === "ENOENT") return ""
+    throw error
+  }
+}
+
+function parseManaged(raw: string): string[] {
+  if (!raw.trim()) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : []
+  } catch {
+    return []
+  }
+}
+
+export async function openStore(dir: string): Promise<Store> {
+  await mkdir(dir, { recursive: true })
+  const messagesFile = path.join(dir, MESSAGES_FILE)
+  const managedFile = path.join(dir, MANAGED_FILE)
+
+  const rawMessages = await readOptional(messagesFile)
+  const messages: Message[] = []
+  const reactions: Reaction[] = []
+  const notes: Note[] = []
+  const reacted = new Set<string>()
+  for (const line of rawMessages.split(/\r?\n/)) {
+    const parsed = line.trim() ? parseLine(line) : null
+    if (parsed === null) continue
+    if (parsed.kind === "note") notes.push(parsed)
+    else if (parsed.kind !== "reaction") messages.push(parsed)
+    else if (!reacted.has(reactionKey(parsed.messageId, parsed.emoji))) {
+      reacted.add(reactionKey(parsed.messageId, parsed.emoji))
+      reactions.push({ messageId: parsed.messageId, emoji: parsed.emoji, at: parsed.at })
+    }
+  }
+  const managed = new Set(parseManaged(await readOptional(managedFile)))
+  // A torn last line must not swallow the next appended message.
+  let needsNewline = rawMessages.length > 0 && !rawMessages.endsWith("\n")
+
+  let queue: Promise<unknown> = Promise.resolve()
+  function enqueue<T>(write: () => Promise<T>): Promise<T> {
+    const next = queue.then(write)
+    queue = next.catch(() => undefined)
+    return next
+  }
+
+  const appendLine = async (value: Message | StoredReaction | Note): Promise<void> => {
+    const prefix = needsNewline ? "\n" : ""
+    await appendFile(messagesFile, `${prefix}${JSON.stringify(value)}\n`, "utf8")
+    needsNewline = false
+  }
+
+  return {
+    add(m) {
+      const message: Message = { ...m, id: randomUUID(), at: new Date().toISOString() }
+      return enqueue(async () => {
+        await appendLine(message)
+        messages.push(message)
+        return message
+      })
+    },
+    all: () => [...messages],
+    get: (id) => messages.find((message) => message.id === id),
+    addReaction(messageId, emoji) {
+      return enqueue(async () => {
+        const key = reactionKey(messageId, emoji)
+        if (reacted.has(key)) return null
+        const reaction: StoredReaction = { kind: "reaction", id: randomUUID(), messageId, emoji, at: new Date().toISOString() }
+        await appendLine(reaction)
+        reacted.add(key)
+        reactions.push({ messageId, emoji, at: reaction.at })
+        return reaction
+      })
+    },
+    reactions: () => [...reactions],
+    hasReaction: (messageId, emoji) => reacted.has(reactionKey(messageId, emoji)),
+    isManaged: (paneId) => managed.has(paneId),
+    setManaged(paneId) {
+      return enqueue(async () => {
+        if (managed.has(paneId)) return
+        await writeFile(managedFile, JSON.stringify([...managed, paneId]), "utf8")
+        managed.add(paneId)
+      })
+    },
+    addNote(fields, at) {
+      const note: Note = { kind: "note", ...fields, id: randomUUID(), at: new Date(at ?? Date.now()).toISOString() }
+      return enqueue(async () => {
+        await appendLine(note)
+        notes.push(note)
+        return note
+      })
+    },
+    notes: () => [...notes],
+  }
+}

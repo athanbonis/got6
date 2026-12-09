@@ -1,0 +1,143 @@
+import type { ChangeResult, CloseTabResult, CreateTabResult, CreateWorkspaceResult, Engine, EngineSnapshot, PromptResult, StartAgentResult } from "../../src/server/engine.js"
+import type { EngineEvents } from "../../src/server/engineEvents.js"
+
+export type FakeEngine = Engine & {
+  snap: EngineSnapshot | null
+  prompts: [string, string][]
+  creates: [string, string, string][]
+  workspaceCreates: [string, string][]
+  // agentArgs appear as a fourth entry only when the caller passed them.
+  starts: ([string, string, string] | [string, string, string, string[]])[]
+  closes: string[]
+  promptResult: PromptResult
+  createResult: CreateTabResult
+  workspaceResult: CreateWorkspaceResult
+  startResult: StartAgentResult
+  closeResult: CloseTabResult
+  renames: [string, string][]
+  renameResult: ChangeResult
+  workspaceCloses: string[]
+  workspaceCloseResult: ChangeResult
+  tabRenames: [string, string][]
+  tabRenameResult: ChangeResult
+  // When set, createTab, createWorkspace and closeWorkspace wait for it, so a test can hold one open.
+  createGate: Promise<void> | null
+  // When set, prompt waits for it after recording the text.
+  promptGate: Promise<void> | null
+  stops: string[]
+  fresh: [string, string | null][]
+  freshResult: ChangeResult
+  // When set, stopRun waits for it after recording the pane.
+  stopGate: Promise<void> | null
+}
+
+export function sampleSnapshot(): EngineSnapshot {
+  return {
+    spaces: [{ id: "w1", label: "alpha" }],
+    agents: [
+      { paneId: "w1:p1", tabId: "w1:t1", workspaceId: "w1", name: "alpha", agentType: "claude", status: "idle", sessionId: "s-1", cwd: "C:/work/alpha" },
+      { paneId: "w1:p2", tabId: "w1:t2", workspaceId: "w1", name: "beta", agentType: "claude", status: "working", sessionId: "s-2", cwd: "C:/work/beta" },
+      { paneId: "w1:p3", tabId: "w1:t3", workspaceId: "w1", name: "gamma", agentType: "gemini", status: "idle", sessionId: null, cwd: "C:/work/alpha" },
+    ],
+  }
+}
+
+export function fakeEngine(snap: EngineSnapshot | null = sampleSnapshot()): FakeEngine {
+  const fake: FakeEngine = {
+    snap,
+    prompts: [],
+    creates: [],
+    workspaceCreates: [],
+    starts: [],
+    closes: [],
+    promptResult: { ok: true },
+    createResult: { ok: true, tabId: "w1:t9", paneId: "w1:p9" },
+    workspaceResult: { ok: true, workspaceId: "w7" },
+    startResult: { ok: true },
+    closeResult: { ok: true },
+    renames: [],
+    renameResult: { ok: true },
+    workspaceCloses: [],
+    workspaceCloseResult: { ok: true },
+    tabRenames: [],
+    tabRenameResult: { ok: true },
+    createGate: null,
+    promptGate: null,
+    stops: [],
+    fresh: [],
+    freshResult: { ok: true },
+    stopGate: null,
+    async snapshot() {
+      return structuredClone(fake.snap)
+    },
+    async prompt(paneId, text) {
+      fake.prompts.push([paneId, text])
+      if (fake.promptGate) await fake.promptGate
+      return fake.promptResult
+    },
+    async stopRun(paneId) {
+      fake.stops.push(paneId)
+      if (fake.stopGate) await fake.stopGate
+    },
+    async startFresh(paneId, cwd) {
+      fake.fresh.push([paneId, cwd])
+      return fake.freshResult
+    },
+    async createTab(workspaceId, cwd, label) {
+      fake.creates.push([workspaceId, cwd, label])
+      if (fake.createGate) await fake.createGate
+      return fake.createResult
+    },
+    async createWorkspace(label, cwd) {
+      fake.workspaceCreates.push([label, cwd])
+      if (fake.createGate) await fake.createGate
+      const result = fake.workspaceResult
+      if (result.ok) fake.snap?.spaces.push({ id: result.workspaceId, label })
+      return result
+    },
+    async startAgent(name, kind, paneId, agentArgs) {
+      fake.starts.push(agentArgs === undefined ? [name, kind, paneId] : [name, kind, paneId, agentArgs])
+      return fake.startResult
+    },
+    async closeTab(tabId) {
+      fake.closes.push(tabId)
+      return fake.closeResult
+    },
+    async renameWorkspace(workspaceId, label) {
+      fake.renames.push([workspaceId, label])
+      const result = fake.renameResult
+      if (result.ok && fake.snap) fake.snap.spaces = fake.snap.spaces.map((space) => (space.id === workspaceId ? { ...space, label } : space))
+      return result
+    },
+    async renameTab(tabId, label) {
+      fake.tabRenames.push([tabId, label])
+      const result = fake.tabRenameResult
+      if (result.ok && fake.snap) fake.snap.agents = fake.snap.agents.map((agent) => (agent.tabId === tabId ? { ...agent, name: label } : agent))
+      return result
+    },
+    async closeWorkspace(workspaceId) {
+      fake.workspaceCloses.push(workspaceId)
+      if (fake.createGate) await fake.createGate
+      const result = fake.workspaceCloseResult
+      if (result.ok && fake.snap) {
+        fake.snap.spaces = fake.snap.spaces.filter((space) => space.id !== workspaceId)
+        fake.snap.agents = fake.snap.agents.filter((agent) => agent.workspaceId !== workspaceId)
+      }
+      return result
+    },
+  }
+  return fake
+}
+
+export function withStatus(snap: EngineSnapshot, paneId: string, status: EngineSnapshot["agents"][number]["status"]): EngineSnapshot {
+  return { ...snap, agents: snap.agents.map((agent) => (agent.paneId === paneId ? { ...agent, status } : agent)) }
+}
+
+let replyCount = 0
+
+// Pushes a turn's reply as the engine would, then gives the app a moment to store it.
+export async function pushReply(events: Pick<EngineEvents, "push">, paneId: string, text: string, sessionId: string | null): Promise<void> {
+  replyCount++
+  events.push({ kind: "reply", paneId, replyId: `test-reply-${replyCount}`, text, sessionId })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+}

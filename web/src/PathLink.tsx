@@ -1,0 +1,55 @@
+import { useEffect, useState, type ReactNode } from "react"
+import { openLocalPath, vsCodeFound } from "./api.js"
+import { useContextMenu } from "./ContextMenu.js"
+import { openPathErrorText, pathMenuItems, posixPathsOpen, type OpenApp, type OpenPathError } from "./localPaths.js"
+
+const POSIX_OPEN = posixPathsOpen(navigator.userAgent)
+
+const HINT = "Show in file manager (right-click for more)"
+
+// A local path the server shows in the file manager or opens in VS Code; it never runs a file.
+// children is a Markdown link's label, shown instead of the path, which stays in the tooltip.
+export function PathLink({ path, posix, code = false, children }: { path: string; posix: boolean; code?: boolean; children?: ReactNode }) {
+  const [error, setError] = useState<OpenPathError | null>(null)
+  const [codeFound, setCodeFound] = useState(false)
+  const usable = !posix || POSIX_OPEN
+  useEffect(() => {
+    if (!usable) return
+    let live = true
+    void vsCodeFound().then((found) => {
+      if (live) setCodeFound(found)
+    })
+    return () => {
+      live = false
+    }
+  }, [usable])
+  const open = async (app: OpenApp): Promise<void> => {
+    setError(null)
+    const result = await openLocalPath(path, app)
+    if (!result.ok) setError(result.error)
+  }
+  const menu = useContextMenu(() => ({ label: "Path menu", items: pathMenuItems(codeFound, (app) => void open(app)) }))
+  const labelled = children !== undefined && children !== null && children !== false
+  const text = labelled ? children : code ? <code className="rt-code">{path}</code> : path
+  if (!usable) return labelled ? <span title={path}>{text}</span> : text
+  return (
+    <>
+      <button
+        type="button"
+        className="text-link path-link"
+        title={labelled ? `${path}\n${HINT}` : HINT}
+        onClick={() => void open("files")}
+        onContextMenu={menu.onContextMenu}
+        onKeyDown={menu.onKeyDown}
+      >
+        {text}
+      </button>
+      {error !== null && (
+        <span className="path-error" role="status">
+          {" "}
+          {openPathErrorText(error)}
+        </span>
+      )}
+    </>
+  )
+}

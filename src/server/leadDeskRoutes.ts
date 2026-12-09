@@ -1,0 +1,946 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
+import { checkAgentName } from "../shared/agentName.js"
+import type { AvatarChoice } from "../shared/avatars.js"
+import type { Got6Tag } from "../shared/got6Notes.js"
+import { withoutReplyTemplate } from "../shared/replyTemplate.js"
+import { isRecord } from "../shared/guards.js"
+import { answerNoteText, answerText, answerWords, chosenText, cleanAnswerText, dismissText, leadQuestionLine, MAX_ANSWER_TEXT, LEAD_DEFAULT_NAME, LEAD_ROLE, LEAD_SPACE_LABEL, MAX_JOB_TEXT, MAX_OPEN_PER_AGENT, sortDecisions, tellsRaiser, toLeadText, waitsForLead, type Decision, type DecisionClosed, type DecisionDelivery, type HeldJob, type LeadDeskView } from "../shared/leadDesk.js"
+import type { Person } from "../shared/people.js"
+import type { Message, Note, NoteHandover, NoteJob } from "../shared/types.js"
+import type { Engine, EngineSnapshot, EngineSpace } from "./engine.js"
+import { createSpaceFolder } from "./folderSpaces.js"
+import { busyBody, type OneAtATime, type RunFresh, type WithFreshSnapshot } from "./freshGuard.js"
+import type { CloseDecision, LeadDesk } from "./leadDesk.js"
+import type { LeadDone } from "./leadDone.js"
+import { agentTarget, cardTargets, type DoneEntry, type DoneTarget, type NewDoneEntry } from "../shared/leadDone.js"
+import { attachRepoTool } from "./attachRepoTool.js"
+import { askOwnerTool,createAskLimiter, questionCardChanges } from "./agentCards.js"
+import { fromLead } from "./leadHeader.js"
+import { isLeadCard, phoneMayPick } from "../shared/phone.js"
+import { applyCardAction, type CardActionSetters } from "./cardActionApply.js"
+import { cardActionLabel, type CardAction } from "../shared/cardActions.js"
+import { createAnswerDelivery, fateDelivery, type AnswerDelivery } from "./leadAnswers.js"
+import { createLeadQueue, type QueuedTask } from "./leadQueue.js"
+import { createLeadSender, type LeadSender } from "./leadSend.js"
+import { createLeadWake, type WakeState } from "./leadWake.js"
+import { createLeadReminder, toneReminder } from "./leadReminder.js"
+import { createToneWatch } from "./leadTone.js"
+import { createReplyTraffic, type ReplyTrafficCounts } from "./replyTraffic.js"
+import { agentAsks, createStallWatch, leadNoticeText } from "./stallWatch.js"
+import { createLeadAgents, type RouteCall } from "./leadAgents.js"
+import { deliverHeldJob, removeHeldJob, type JobDelivery, type RemoveHeld } from "./leadJobs.js"
+import { createSendLimiter, SENDS_PER_LEAD, type SendLimiter } from "./leadTasks.js"
+import { statusMemories } from "./statusDigest.js"
+import { findAgent, leadIntroText, leadMcpTools, LEAD_SCHEDULE_TOOL, PAUSED_TEXT, type AgentInfo, type SpaceInfo } from "./leadTools.js"
+import { describeSchedule, type Job } from "../shared/schedule.js"
+import type { CustomThemes } from "./customThemes.js"
+import { createNoteLimiter, noteStyle, type StyleNotes } from "./styleNotes.js"
+import { draftTheme } from "./themeDraft.js"
+import { createLeadSettings, type AgentSettingsNow } from "./leadSettings.js"
+import { createLeadSpaces, type AttachedRepo, type LeadSpacesDeps } from "./leadSpaces.js"
+import type { BugReports } from "./bugReport.js"
+import type { CloneApprovals } from "./repoTrust.js"
+import { createStructural, createStructuralLimiter } from "./leadStructural.js"
+import type { SpaceAbout } from "../shared/spaceAbout.js"
+import type { SpaceGroup } from "../shared/spaceGroups.js"
+import type { ManageApi } from "./manageRoutes.js"
+import type { McpTool } from "./permissionMcp.js"
+import type { People } from "./people.js"
+import { stringParam } from "./requestParams.js"
+import type { SendOutcome } from "./sendPath.js"
+import type { StartContext } from "./spaceContext.js"
+
+// Lead desk: the desk space, its lead, the lead's tools and the Decisions list. Always there; the desk and the lead
+// are made, and the lead started, only when the owner first opens the desk.
+
+type SnapshotAgent = EngineSnapshot["agents"][number]
+
+export const LEAD_AVATAR: AvatarChoice = "star"
+
+export interface LeadDeskRuntimeDeps {
+  // New spending heads-ups for the lead from this snapshot; each is given once.
+  spendingNotices?: (snapshot: EngineSnapshot) => string[]
+  // The owner's character mode now; a change is told once to a running lead.
+  leadMode?: () => unknown
+  desk: LeadDesk
+  current: () => EngineSnapshot | null
+  messages: () => readonly Message[]
+  // For read_conversation: chat notes, and Got6's own secrets to hide.
+  notes?: () => readonly Note[]
+  secrets?: () => readonly string[]
+  // Replies the owner gave a ✅.
+  acknowledged: () => ReadonlySet<string>
+  // Allow / Deny cards waiting, with their pane.
+  pending: () => readonly { paneId: string }[]
+  // A quiet line in a space's chat.
+  addNote: (source: { workspaceId: string; paneId: string; name: string }, text: string, shift?: boolean, leadAction?: boolean, handover?: NoteHandover, job?: NoteJob) => Promise<void>
+  // A line for one of the lead's own actions (sent, queued, started, ended, changed): kept and marked, so the Lead chat
+  // leaves it out. addNote when left out.
+  leadNote?: (source: { workspaceId: string; paneId: string; name: string }, text: string) => Promise<void>
+  // For send_task and ask_review; without them those tools refuse.
+  sends?: {
+    run: RunFresh
+    isMine: (agent: SnapshotAgent) => boolean
+    // Not in a turn and no helpers running: end_agent waits for this.
+    isIdle: (agent: SnapshotAgent) => boolean
+    // Not in a turn: sends, queued deliveries and nudges go then, helpers or not. isIdle when left out.
+    takesMessage?: (agent: SnapshotAgent) => boolean
+    // Takes a lead message now, also mid-turn when its kind queues typed input itself; never on an Allow / Deny.
+    // takesMessage when left out.
+    leadTakes?: (agent: SnapshotAgent) => boolean
+    permissionModeOf: (agent: SnapshotAgent, space: EngineSpace) => string
+    leadMessagesIn: (space: EngineSpace) => boolean
+    send: (agent: SnapshotAgent, text: string, leadName: string) => Promise<SendOutcome>
+    workFolder: (agent: SnapshotAgent) => Promise<string>
+    // The normal send path to the lead itself, for its nudges.
+    wake: (lead: SnapshotAgent, text: string, tag: Got6Tag) => Promise<SendOutcome>
+    // The normal send path, as the owner's own message to any agent: a card's answer.
+    owner?: (agent: SnapshotAgent, text: string) => Promise<SendOutcome>
+    // The stall watchdog's nudge: as owner, but not counted as a prompt from the owner.
+    watchdog?: (agent: SnapshotAgent, text: string) => Promise<SendOutcome>
+    now?: () => number
+  }
+  // For start_agent and end_agent: the page's own start and end routes, and the kinds that can start here.
+  // $end's own steps; read when called, as the manage routes are registered after this.
+  agents?: { route: RouteCall; startable: () => readonly string[]; endAgent: () => ManageApi["endAgent"] }
+  // For the space and group tools: the sidebar groups and a space's About. Without it (or agents) those tools refuse.
+  // clones: the owner's one-time card permissions to clone a GitHub repo; without it the lead clones nothing.
+  spaces?: { groups: (snapshot: EngineSnapshot) => readonly SpaceGroup[]; about: (space: EngineSpace) => SpaceAbout; attached: (workspaceId: string) => readonly AttachedRepo[]; clones?: Pick<CloneApprovals, "allowed" | "take">; deletes?: Pick<CloneApprovals, "allowed" | "take" | "allow">; repoSpace?: LeadSpacesDeps["repoSpace"]; background?: Omit<NonNullable<LeadSpacesDeps["background"]>, "notice"> }
+  // For agent_setting: an agent's model, effort and delegate now. Without it (or agents) agent_setting and acknowledge refuse.
+  settingsOf?: (agent: SnapshotAgent) => AgentSettingsNow
+  // Topic, PRs and context % in status.
+  status?: { spaceInfo: (space: EngineSpace) => SpaceInfo; agentInfo: (agent: SnapshotAgent) => AgentInfo }
+  // The bug-report drafts: the lead's draft_bug_report tool and its file_bug card; without it the tool refuses.
+  bugReports?: Pick<BugReports, "draft" | "draftOf">
+  // The lead's schedule_job tool: makes the job (by the lead); without it the tool is not offered.
+  schedule?: { create: (raw: unknown) => { ok: true; job: Job } | { ok: false; error: string } }
+  // The lead's make_theme tool: saves a draft theme; without it the tool is not offered.
+  themes?: CustomThemes
+  // The lead's note_style tool and the style notes in its role text; without it neither is used.
+  styleNotes?: StyleNotes
+  // Agents whose runs have Got6's tools ask with ask_owner; for the rest an open question in a reply becomes a card.
+  // Without it, no question cards are made.
+  hasTools?: (agent: SnapshotAgent) => boolean
+  // The Done feed (lead-done.jsonl); without it nothing is logged.
+  done?: LeadDone
+  // The wake's held state kept on disk; without it a restart forgets it.
+  wakeState?: { initial: WakeState | null; save: (state: WakeState) => void }
+  // Steps not done on an agent's own list, for the stall watchdog; without it (or sends) no agent is nudged.
+  openSteps?: (agent: SnapshotAgent) => number | null
+  // The agent waits on a background job it started itself; the stall watchdog leaves it alone then.
+  waitingOnJob?: (agent: SnapshotAgent) => boolean
+}
+
+export interface LeadDeskRuntime {
+  // The lead's role text for its first message; null for any other agent.
+  introOf(paneId: string): string | null
+  setIntro(paneId: string, text: string | null): void
+  // The mode for a lead that starts now (its role text carries it).
+  modeForStart(): string
+  // The owner's style notes for a lead that starts now; "" when there are none.
+  styleNotesForStart(): Promise<string>
+  // The mode reminder for a lead that resumed, once per Got6 run; null for any other agent or once given.
+  takeReminder(paneId: string): string | null
+  giveBackReminder(paneId: string): void
+  isLead(paneId: string): boolean
+  // read_reply's digest reads and re-fetches so far.
+  replyTraffic(): ReplyTrafficCounts
+  // Only the lead's run gets its tools.
+  toolsFor(paneId: string): McpTool[]
+  // Every other agent's run gets ask_owner.
+  agentToolsFor(paneId: string): McpTool[]
+  view(): LeadDeskView
+  // Each poll: sends queued messages to agents now idle, and nudges an idle lead when agents it tasked replied.
+  check(snapshot: EngineSnapshot): Promise<void>
+  // A line for the lead's next nudge; dropped while paused.
+  notice(text: string): void
+  // The lead's message waiting for this agent, shown in its chat until sent.
+  queuedFor(paneId: string): QueuedTask | null
+  // Sends the oldest held job to the lead now, if it is there, idle and not paused.
+  deliverJobs(): Promise<JobDelivery>
+  // The owner takes a held job back, unless it is being sent right now.
+  removeHeld(id: string): Promise<RemoveHeld>
+  // The owner's answers to the agents cards name; null without the send path.
+  answers: AnswerDelivery | null
+  // The owner resumed the lead: the send count starts again.
+  resumed(): void
+  // One line in the Done feed; never throws.
+  record(entry: NewDoneEntry): Promise<void>
+  // The Done feed, newest first.
+  done(): DoneEntry[]
+}
+
+export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntime {
+  const { desk } = deps
+  const leadNote = deps.leadNote ?? deps.addNote
+  const record = async (entry: NewDoneEntry): Promise<void> => {
+    await deps.done?.record(entry).catch(() => undefined)
+  }
+  // read_reply's digest reads and full-text re-fetches, since the app started.
+  const replyTraffic = createReplyTraffic()
+  const intros = new Map<string, string>()
+  const tone = createToneWatch(deps.leadMode?.())
+  // A resumed lead has no role text; its next message carries the mode. The style notes are kept here as the send path cannot wait.
+  let notesNow = ""
+  let notesAt = 0
+  // At most every 10 seconds.
+  const readNotes = async (): Promise<void> => {
+    const at = Date.now()
+    if (at - notesAt < 10_000) return
+    notesAt = at
+    notesNow =(await deps.styleNotes?.read().catch(() => "")) ?? ""
+  }
+  void readNotes()
+  const reminder = createLeadReminder(() => toneReminder(deps.leadMode?.(), notesNow))
+  const isLead = (paneId: string): boolean => desk.data().paneId === paneId
+  const sends = deps.sends
+  // One count for the lead across its runs, kept in memory. Its runaway guard pauses the lead and puts a Blocking card up, once.
+  const counts = createSendLimiter(deps.sends?.now)
+  const runaway = async (): Promise<void> => {
+    if (desk.data().paused) return
+    await desk.setPaused(true)
+    await desk
+      .addDecision({
+        title: `${LEAD_DEFAULT_NAME} paused: ${SENDS_PER_LEAD} sends in 10 minutes`,
+        options: ["Resume the lead", "Keep it paused"],
+        actions: [{ kind: "resume_lead" }, null],
+        pick: null,
+        why: "The runaway guard stopped it. Check Done by the lead first.",
+        assumed: [],
+        priority: "blocking",
+        about: { workspaceId: null, space: null, paneId: null, agent: null, sessionId: null, pr: null },
+      })
+      .catch(() => undefined)
+    await record({ tool: "runaway_guard", targets: [], summary: `Paused after ${SENDS_PER_LEAD} sends in 10 minutes`, result: "paused" })
+  }
+  const limiter: SendLimiter = {
+    check: (paneId) => {
+      const checked = counts.check(paneId)
+      if (!checked.ok && checked.runaway === true) void runaway().catch(() => undefined)
+      return checked
+    },
+    record: counts.record,
+    reset: counts.reset,
+  }
+  const takesMessage = sends?.takesMessage ?? sends?.isIdle ?? ((): boolean => false)
+  const wake = sends
+    ? createLeadWake({
+        ...(deps.wakeState ? { state: deps.wakeState } : {}),
+        run: sends.run,
+        lead: () => {
+          const data = desk.data()
+          return { paneId: data.paneId, workspaceId: data.workspaceId, paused: data.paused }
+        },
+        isIdle: takesMessage,
+        messages: deps.messages,
+        send: sends.wake,
+        now: sends.now ?? Date.now,
+        answered: () =>
+          desk
+            .data()
+            .decisions.filter((decision) => decision.answer !== null && decision.about.paneId !== null && (decision.delivery?.state === "sent" || decision.delivery?.state === "unsure"))
+            .map((decision) => ({ paneId: decision.about.paneId as string, at: decision.delivery?.at ?? "" })),
+        questions: {
+          waiting: () =>
+            desk
+              .data()
+              .decisions.filter(waitsForLead)
+              .sort((a, b) => a.at.localeCompare(b.at))
+              .map((decision) => ({ id: decision.id, line: leadQuestionLine(decision) })),
+          mark: (ids, at) => desk.markLeadTold(ids, at),
+        },
+      })
+    : null
+  const queue = createLeadQueue()
+  const owner = sends?.owner
+  const answers = sends && owner ? createAnswerDelivery({ desk, run: sends.run, takesMessage, send: owner, notice: wake?.notice, now: sends.now ?? Date.now, done: record }) : null
+  const openSteps = deps.openSteps
+  const stalls = sends && owner && openSteps
+    ? createStallWatch({
+        run: sends.run,
+        messages: deps.messages,
+        openSteps,
+        watched: (agent) => agent.workspaceId !== desk.data().workspaceId && !isLead(agent.paneId) && !sends.isMine(agent),
+        isIdle: sends.isIdle,
+        waiting: (agent) => queue.get(agent.paneId) !== null || answers?.waiting(agent.paneId) === true || deps.waitingOnJob?.(agent) === true,
+        asks: (agent) => agentAsks(agent, deps.messages(), deps.acknowledged(), desk.data().decisions, deps.pending(), queue.get(agent.paneId)?.at ?? null),
+        send: sends.watchdog ?? owner,
+        wakeLead: (agent, open) => {
+          const data = desk.data()
+          if (!wake || data.paneId === null || data.paused) return false
+          wake.notice(leadNoticeText(agent.name, open))
+          return true
+        },
+        record: (agent, summary, result) => record({ tool: "stall_watchdog", targets: [agentTarget(agent)], summary, result }),
+      })
+    : null
+
+  // Checked on each call: the lead may be paused or another lead started since.
+  const activeFor = (paneId: string) => (): "ok" | "paused" | "off" => (!isLead(paneId) ? "off" : desk.data().paused ? "paused" : "ok")
+  const senderFor = (paneId: string): LeadSender | null =>
+    sends
+      ? createLeadSender({ leadPaneId: paneId, active: activeFor(paneId), run: sends.run, deskWorkspaceId: () => desk.data().workspaceId, isMine: sends.isMine, isIdle: takesMessage, takesNow: sends.leadTakes ?? takesMessage, permissionModeOf: sends.permissionModeOf, leadMessagesIn: sends.leadMessagesIn, limiter, send: sends.send, deskNote: leadNote, workFolder: sends.workFolder, tasked: wake?.tasked, queue, notice: wake?.notice, answerWaiting: answers?.waiting, done: record })
+      : null
+  const agentRoutes = deps.agents
+  const leadAgents = agentRoutes && sends
+    ? createLeadAgents({
+        run: sends.run,
+        endAgent: (fresh, input) => agentRoutes.endAgent()(fresh, input),
+        active: () => (desk.data().paneId === null ? "You are not the lead any more." : desk.data().paused ? PAUSED_TEXT : null),
+        find: (snapshot, target) => findAgent(snapshot, desk.data().workspaceId, target.agent, target.space ?? undefined),
+        leadPaneId: () => desk.data().paneId,
+        deskWorkspaceId: () => desk.data().workspaceId,
+        started: () => desk.data().started,
+        addStarted: (entry) => desk.addStarted(entry),
+        forgetStarted: (paneIds) => desk.forgetStarted(paneIds),
+        isMine: (agent) => sends?.isMine(agent) ?? false,
+        isIdle: (agent) => sends?.isIdle(agent) ?? false,
+        limiter,
+        startable: agentRoutes.startable,
+        ...(deps.spaces?.background === undefined ? {} : { cloning: deps.spaces.background.jobs.forSpace }),
+        route: agentRoutes.route,
+        sendTask: async (input) => {
+          const paneId = desk.data().paneId
+          const sender = paneId === null ? null : senderFor(paneId)
+          return sender ? sender.sendTask(input) : { ok: false, error: "Sending is not available here." }
+        },
+        note: leadNote,
+        now: sends?.now ?? Date.now,
+        done: record,
+      })
+    : null
+
+  // Space, group, agent and repo changes: the owner's own routes, one structural count each, logged.
+  const structuralCounts = createStructuralLimiter(sends?.now)
+  const structuralFor = (paneId: string) =>
+    createStructural({
+      route: agentRoutes?.route ?? (async () => ({ status: 503, body: { error: "not_ready" } })),
+      active: () => (!isLead(paneId) ? "You are not the lead any more." : desk.data().paused ? PAUSED_TEXT : null),
+      leadPaneId: () => desk.data().paneId,
+      deskWorkspaceId: () => desk.data().workspaceId,
+      isMine: (agent) => sends?.isMine(agent) ?? false,
+      sends: limiter,
+      structural: structuralCounts,
+      note: leadNote,
+      done: record,
+    })
+  const spacesFor = (paneId: string) => {
+    const spaceDeps = deps.spaces
+    if (!agentRoutes || !spaceDeps) return undefined
+    return createLeadSpaces({
+      route: agentRoutes.route,
+      structural: structuralFor(paneId),
+      deskWorkspaceId: () => desk.data().workspaceId,
+      leadPaneId: () => desk.data().paneId,
+      isMine: (agent) => sends?.isMine(agent) ?? true,
+      findAgent: (snapshot, agent, space) => findAgent(snapshot, desk.data().workspaceId, agent, space),
+      groups: spaceDeps.groups,
+      about: spaceDeps.about,
+      attached: spaceDeps.attached,
+      ...(spaceDeps.clones === undefined ? {} : { clones: spaceDeps.clones }),
+      ...(spaceDeps.deletes === undefined ? {} : { deletes: spaceDeps.deletes }),
+      isIdle: (agent) => sends?.isIdle(agent) ?? false,
+      ...(spaceDeps.repoSpace === undefined ? {} : { repoSpace: spaceDeps.repoSpace }),
+      ...(spaceDeps.background === undefined || !wake ? {} : { background: { ...spaceDeps.background, notice: wake.notice } }),
+    })
+  }
+
+  const settingsFor = (paneId: string) => {
+    const settingsOf = deps.settingsOf
+    if (!agentRoutes || !settingsOf) return undefined
+    return createLeadSettings({
+      route: agentRoutes.route,
+      structural: structuralFor(paneId),
+      leadPaneId: () => desk.data().paneId,
+      isMine: (agent) => sends?.isMine(agent) ?? true,
+      findAgent: (snapshot, agent, space) => findAgent(snapshot, desk.data().workspaceId, agent, space),
+      settingsOf,
+      messages: deps.messages,
+      acknowledged: deps.acknowledged,
+    })
+  }
+
+  // The lead withdraws a card. One an agent raised tells that agent, once, decided on a fresh snapshot under the guard;
+  // when the guard is busy it waits on the card and goes on a later poll.
+  const withdrawCard = async (id: string, reason: string): Promise<CloseDecision> => {
+    const at = new Date(sends?.now?.() ?? Date.now()).toISOString()
+    const closed: DecisionClosed = { how: "withdrawn", at, reason }
+    const card = desk.data().decisions.find((candidate) => candidate.id === id)
+    const run = sends?.run
+    if (!answers || !run || !card || !tellsRaiser(card, "withdrawn")) return desk.close(id, closed)
+    const ran = await run(async (fresh): Promise<CloseDecision> => {
+      const agent = fresh.agents.find((candidate) => candidate.paneId === card.about.paneId)
+      const done = await desk.close(id, closed, fateDelivery(answers.fate(card.about, agent), at))
+      if (!done.ok || done.decision.delivery?.state !== "sending" || !agent) return done
+      return { ok: true, decision: { ...done.decision, delivery: await answers.send(done.decision, agent) } }
+    })
+    return ran.ok ? ran.value : desk.close(id, closed, { state: "queued", at })
+  }
+
+  const memoryFor = statusMemories()
+  // The lead's job, then a note in the desk's chat so the owner sees it and a Done line.
+  const scheduleFor = (paneId: string, create: NonNullable<LeadDeskRuntimeDeps["schedule"]>["create"]) => async (raw: unknown): Promise<{ ok: true; text: string } | { ok: false; error: string }> => {
+    const made = create(raw)
+    if (!made.ok) return made
+    const { job } = made
+    const when = describeSchedule(job.schedule)
+    const workspaceId = desk.data().workspaceId
+    const name = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.name ?? LEAD_DEFAULT_NAME
+    if (workspaceId !== null) await deps.addNote({ workspaceId, paneId, name }, `${name} scheduled a message to itself: "${job.name}", ${when.toLowerCase()}.`, false, false, undefined, { id: job.id }).catch(() => undefined)
+    await record({ tool: LEAD_SCHEDULE_TOOL, targets: [], summary: `Scheduled "${job.name}": ${when}`, result: "added" })
+    return { ok: true, text: `Scheduled "${job.name}" (${when}). Got6 will send you: ${job.message}` }
+  }
+
+  const themeStore = deps.themes
+  const styleNotes = deps.styleNotes
+  const noteLimiter = createNoteLimiter(sends?.now)
+  const toolsFor = (paneId: string): McpTool[] => {
+    if (!isLead(paneId)) return []
+    const sessionId = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.sessionId ?? null
+    const leadName = (): string => deps.current()?.agents.find((agent) => agent.paneId === paneId)?.name ?? LEAD_DEFAULT_NAME
+    const active = activeFor(paneId)
+    const sender = senderFor(paneId)
+    return leadMcpTools({
+      replyTraffic,
+      statusMemory: memoryFor(paneId, sessionId),
+      active,
+      snapshot: deps.current,
+      messages: deps.messages,
+      notes: deps.notes,
+      secrets: deps.secrets,
+      acknowledged: deps.acknowledged,
+      waiting: () => {
+        const counts = new Map<string, number>()
+        for (const ask of deps.pending()) counts.set(ask.paneId, (counts.get(ask.paneId) ?? 0) + 1)
+        return counts
+      },
+      deskWorkspaceId: () => desk.data().workspaceId,
+      decisions: () => desk.data().decisions,
+      addDecision: (decision) => desk.addDecision(decision),
+      added: async (decision) => {
+        const workspaceId = decision.about.workspaceId
+        if (workspaceId === null) return
+        await deps.addNote({ workspaceId, paneId, name: leadName() }, `${leadName()} put "${decision.title}" on Decisions.`)
+      },
+      withdraw: withdrawCard,
+      withdrawn: async (decision) => {
+        const workspaceId = decision.about.workspaceId
+        if (workspaceId === null) return
+        await deps.addNote({ workspaceId, paneId, name: leadName() }, `${leadName()} withdrew "${decision.title}"${decision.closed?.reason ? `: ${decision.closed.reason}` : "."}`)
+      },
+      mine: sends?.isMine,
+      leadMessages: sends?.leadMessagesIn,
+      sendTask: sender?.sendTask,
+      askReview: sender?.askReview,
+      cancelQueued: sender?.cancelQueued,
+      queued: sender ? () => queue.list() : undefined,
+      started: leadAgents ? () => desk.data().started : undefined,
+      startAgent: leadAgents?.start,
+      endAgent: leadAgents?.end,
+      annotate: (id, note) => desk.annotate(id, note),
+      done: record,
+      spaces: spacesFor(paneId),
+      settings: settingsFor(paneId),
+      spaceInfo: deps.status?.spaceInfo,
+      agentInfo: deps.status?.agentInfo,
+      bugReports: deps.bugReports,
+      scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
+      makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
+      noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
+    })
+  }
+
+  // Agents' own cards: the lead hears of each new one, and the agent's space gets a line.
+  const askLimiter = createAskLimiter(sends?.now)
+  const agentAdded = async (decision: Decision): Promise<void> => {
+    const raiser = decision.raisedBy
+    if (!raiser) return
+    wake?.notice(`${raiser.name} asked the owner: "${decision.title}" (card ${decision.id}). annotate it if you can help.`)
+    const workspaceId = decision.about.workspaceId
+    if (workspaceId !== null) await deps.addNote({ workspaceId, paneId: raiser.paneId, name: raiser.name }, `${raiser.name} put "${decision.title}" on Decisions.`)
+  }
+  // A question with no options goes to the lead (in its next nudge); the agent's space gets a line.
+  const agentHanded = async (decision: Decision): Promise<void> => {
+    const raiser = decision.raisedBy
+    const workspaceId = decision.about.workspaceId
+    if (raiser && workspaceId !== null) await deps.addNote({ workspaceId, paneId: raiser.paneId, name: raiser.name }, `${raiser.name} asked the lead: "${decision.title}"`)
+  }
+  const agentToolsFor = (paneId: string): McpTool[] =>
+    isLead(paneId)
+      ? []
+      : [
+          askOwnerTool({ paneId, snapshot: deps.current, deskWorkspaceId: () => desk.data().workspaceId, limiter: askLimiter, addDecision: (card, perAgent) => desk.addDecision(card, perAgent), handToLead: (card, perAgent) => desk.handToLead(card, perAgent), added: agentAdded, handed: agentHanded }),
+          attachRepoTool({ paneId, snapshot: deps.current, deskWorkspaceId: () => desk.data().workspaceId, limiter: askLimiter, addDecision: (card, perAgent) => desk.addDecision(card, perAgent), added: agentAdded }),
+        ]
+
+  // Questions in replies of agents without Got6's tools go to the lead, and settle once answered in the space.
+  const syncQuestions = async (snapshot: EngineSnapshot): Promise<void> => {
+    const hasTools = deps.hasTools
+    if (!hasTools) return
+    const data = desk.data()
+    const changes = questionCardChanges({ snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), decisions: data.decisions, deskWorkspaceId: data.workspaceId, hasTools, queuedAt: (paneId) => queue.get(paneId)?.at ?? null })
+    const at = new Date(sends?.now?.() ?? Date.now()).toISOString()
+    for (const settled of changes.settle) await desk.close(settled.id, { how: "settled", at, reason: settled.reason }).catch(() => undefined)
+    for (const card of changes.add) {
+      const handed = await desk.handToLead(card, MAX_OPEN_PER_AGENT).catch(() => null)
+      if (handed?.ok && !handed.bumped) await agentHanded(handed.decision).catch(() => undefined)
+    }
+  }
+
+  // Questions sent to the lead are never on the owner's list.
+  const view = (): LeadDeskView => {
+    const data = desk.data()
+    const decisions = data.decisions.filter((decision) => decision.closed?.how !== "to_lead")
+    return { workspaceId: data.workspaceId, paneId: data.paneId, paused: data.paused, decisions: sortDecisions(decisions), held: data.held }
+  }
+
+  // The held job being sent now; the owner can't remove that one.
+  let deliveringJob: string | null = null
+  const deliverJobs = async (seen?: EngineSnapshot): Promise<JobDelivery> => {
+    if (!sends) return "waiting"
+    const jobDeps = {
+      run: sends.run,
+      held: () => desk.data().held,
+      take: (id: string) => desk.takeJob(id),
+      putBack: (job: HeldJob) => desk.putBack(job),
+      lead: () => {
+        const data = desk.data()
+        return { paneId: data.paneId, workspaceId: data.workspaceId, paused: data.paused }
+      },
+      isIdle: takesMessage,
+      send: sends.wake,
+      delivering: (id: string | null) => {
+        deliveringJob = id
+      },
+    }
+    return deliverHeldJob(jobDeps, seen).catch((): JobDelivery => "waiting")
+  }
+
+  return {
+    modeForStart: () => tone.forStart(deps.leadMode?.()),
+    styleNotesForStart: async () => (await deps.styleNotes?.read().catch(() => "")) ?? "",
+    takeReminder: (paneId) => {
+      if (!isLead(paneId)) return null
+      const text = reminder.take(paneId)
+      // The reminder carries the current mode, so a change before this message needs no extra note.
+      if (text !== null) tone.forStart(deps.leadMode?.())
+      return text
+    },
+    giveBackReminder: (paneId) => reminder.giveBack(paneId),
+    introOf: (paneId) => (isLead(paneId) ? (intros.get(paneId) ?? null) : null),
+    setIntro: (paneId, text) => {
+      if (text === null) intros.delete(paneId)
+      else {
+        intros.set(paneId, text)
+        reminder.started(paneId)
+      }
+    },
+    isLead,
+    toolsFor,
+    agentToolsFor,
+    view,
+    check: async (snapshot) => {
+      await syncQuestions(snapshot)
+      await readNotes()
+      const paneId = desk.data().paneId
+      // The owner's answers go before the lead's messages.
+      await answers?.deliver(snapshot)
+      if (paneId !== null) await senderFor(paneId)?.deliver(snapshot)
+      // The owner's jobs go before the lead's nudges.
+      await deliverJobs(snapshot)
+      // Before the lead's nudge, so a second stall goes in it.
+      await stalls?.check(snapshot)
+      const lead = desk.data()
+      if (deps.spendingNotices && wake && lead.paneId !== null && !lead.paused) for (const line of deps.spendingNotices(snapshot)) wake.notice(line)
+      if (wake) {
+        const state = lead.paneId === null || !snapshot.agents.some((agent) => agent.paneId === lead.paneId) ? "off" : lead.paused ? "paused" : "running"
+        const note = tone.check(deps.leadMode?.(), state)
+        if (note !== null) wake.notice(note)
+      }
+      await wake?.check(snapshot)
+      await leadAgents?.prune(snapshot)
+    },
+    notice: (text) => wake?.notice(text),
+    queuedFor: (paneId) => queue.get(paneId),
+    answers,
+    resumed: () => limiter.reset(),
+    record,
+    done: () => deps.done?.recent() ?? [],
+    replyTraffic: () => replyTraffic.counts(),
+    deliverJobs: () => deliverJobs(),
+    removeHeld: (id) => removeHeldJob(id, deliveringJob, (jobId) => desk.takeJob(jobId)),
+  }
+}
+
+export interface LeadDeskRouteDeps {
+  desk: LeadDesk
+  runtime: LeadDeskRuntime
+  people: People
+  engine: Pick<Engine, "createWorkspace" | "createTab" | "startAgent" | "stopRun">
+  withFreshSnapshot: WithFreshSnapshot
+  // The same shared guard withFreshSnapshot holds.
+  guard: OneAtATime
+  // The same guard and fresh snapshot, without an HTTP reply.
+  run: RunFresh
+  // The latest poll, for a job's space name.
+  current: () => EngineSnapshot | null
+  // Got6's own folder; the desk's plain folder goes in its spaces folder. Without it, no desk can be made.
+  managedRoot?: string
+  // The desk's folder once it exists.
+  homeFolder: (space: EngineSpace, agents: readonly SnapshotAgent[]) => Promise<string | null>
+  rememberHome: (space: EngineSpace, cwd: string) => Promise<unknown>
+  rememberStart: (agent: { paneId: string; name: string }) => Promise<void>
+  rememberAvatar: (agent: { paneId: string; name: string }, avatar: AvatarChoice | null) => Promise<void>
+  startContext: StartContext
+  refreshSnapshot: () => Promise<void>
+  // The kind the lead runs as; null when none on this machine can.
+  leadKind: () => string | null
+  // The normal send path to the lead, for Got6's own notes to it.
+  send: (agent: SnapshotAgent, text: string, tag: Got6Tag) => Promise<SendOutcome>
+  addNote: (source: { workspaceId: string; paneId: string; name: string }, text: string, shift?: boolean, leadAction?: boolean, handover?: NoteHandover, job?: NoteJob) => Promise<void>
+  // A marked line the Lead chat leaves out (an answer's delivery trace); addNote when left out.
+  leadNote?: (source: { workspaceId: string; paneId: string; name: string }, text: string) => Promise<void>
+  now: () => number
+  // The setters a card's action uses, the same as the switch and "mine" routes; without them such an answer fails.
+  actions?: CardActionSetters
+  // Told once an answer stands, for the space's decisions file.
+  answered?: (decision: Decision) => Promise<void>
+  // A paired phone: Lead only. It may act on the lead's cards and give the lead jobs, nothing else.
+  fromDevice?: (request: FastifyRequest) => boolean
+}
+
+const SMALL_BODY = 1024
+// A typed answer: up to MAX_ANSWER_TEXT characters, JSON escapes and all.
+const ANSWER_BODY = 8 * MAX_ANSWER_TEXT + 1024
+
+// The lead is a People person (role lead), made once and scoped to the desk read-only, whether People is on or not.
+async function leadPerson(people: People, desk: LeadDesk, space: EngineSpace): Promise<Person | null> {
+  const known = desk.data().personId
+  const found = (known === null ? undefined : people.get(known)) ?? people.list().find((person) => person.role.toLowerCase() === LEAD_ROLE)
+  const entry = { workspaceId: space.id, label: space.label, access: "read" as const }
+  if (found) {
+    const spaces = [...found.spaces.filter((old) => old.workspaceId !== space.id), entry]
+    const updated = await people.update(found.id, { ...found, spaces })
+    return updated.ok ? updated.person : null
+  }
+  for (const name of [LEAD_DEFAULT_NAME, `${LEAD_DEFAULT_NAME}-lead`]) {
+    const added = await people.add({ name, role: LEAD_ROLE, avatar: LEAD_AVATAR, spaces: [entry], mode: "ask" })
+    if (added.ok) return added.person
+    if (added.error !== "name_taken") return null
+  }
+  return null
+}
+
+// What a card's action touched, for the Done feed.
+function actionTargets(action: CardAction, fresh: EngineSnapshot): DoneTarget[] {
+  if (action.kind === "lead_messages") return [{ kind: "space", id: action.workspaceId, name: action.space, workspaceId: action.workspaceId }]
+  if (action.kind === "resume_lead" || action.kind === "clone" || action.kind === "file_bug") return []
+  if (action.kind === "delete_space" || action.kind === "attach_repo") return [{ kind: "space", id: action.workspaceId, name: action.space, workspaceId: action.workspaceId }]
+  const agent = fresh.agents.find((candidate) => candidate.paneId === action.paneId)
+  return [agent ? agentTarget(agent) : { kind: "agent", id: action.paneId, name: action.agent, workspaceId: null }]
+}
+
+function readBoolean(body: unknown, key: string): boolean | null {
+  const value = isRecord(body) ? body[key] : undefined
+  return typeof value === "boolean" ? value : null
+}
+
+export interface LeadDeskRoutes {
+  // Hands the lead a scheduled job's message through the owner's job path.
+  scheduled: (text: string) => Promise<{ ok: true } | { ok: false; reason: string }>
+}
+
+export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRouteDeps): LeadDeskRoutes {
+  const { desk, runtime, people, engine, withFreshSnapshot } = deps
+  // A phone may not touch a card that isn't the lead's, nor pick an option that acts beyond the lead.
+  const deviceRefused = (request: FastifyRequest, option: number | null = null): boolean => {
+    if (deps.fromDevice?.(request) !== true) return false
+    const card = desk.data().decisions.find((candidate) => candidate.id === stringParam(request, "id"))
+    return card !== undefined && (!isLeadCard(card, desk.data().paneId) || !phoneMayPick(card, option))
+  }
+
+  app.get("/api/lead-desk", async () => ({ view: runtime.view() }))
+
+  // The Done feed: the newest 20 things the lead did.
+  app.get("/api/lead-desk/done", async () => ({ entries: runtime.done() }))
+
+  // How often the lead re-reads a digest reply in full: refetchRate = refetches / (digestReads + refetches).
+  app.get("/api/lead-desk/reply-traffic", async () => runtime.replyTraffic())
+
+  // Paused, every lead tool refuses and its current run stops; a message from the owner still reaches it.
+  // Under the shared guard, so a stop never lands in the middle of a start or a send. No fresh snapshot is needed: it works with the engine down too.
+  app.put("/api/lead-desk/paused", { bodyLimit: SMALL_BODY }, async (request, reply) => {
+    const paused = readBoolean(request.body, "paused")
+    if (paused === null) return reply.code(400).send({ error: "invalid_body" })
+    if (deps.guard.busy()) return reply.code(409).send(busyBody(deps.guard))
+    deps.guard.hold()
+    try {
+      await desk.setPaused(paused)
+      if (!paused) runtime.resumed()
+      const paneId = desk.data().paneId
+      if (paused && paneId !== null) await engine.stopRun(paneId).catch(() => undefined)
+    } finally {
+      deps.guard.release()
+    }
+    // Resumed: jobs held while it was paused go now, once.
+    if (!paused) await runtime.deliverJobs()
+    return reply.code(204).send()
+  })
+
+  const deskSpace = async (fresh: EngineSnapshot): Promise<{ space: EngineSpace; cwd: string } | { error: string; status: number }> => {
+    const known = desk.data().workspaceId
+    const found = known === null ? undefined : fresh.spaces.find((space) => space.id === known)
+    if (found) {
+      const cwd = await deps.homeFolder(found, fresh.agents)
+      return cwd === null ? { error: "no_folder", status: 409 } : { space: found, cwd }
+    }
+    if (deps.managedRoot === undefined) return { error: "no_folder", status: 409 }
+    const folder = await createSpaceFolder(deps.managedRoot, LEAD_SPACE_LABEL)
+    if (!folder.ok) return { error: "folder_failed", status: 500 }
+    const created = await engine.createWorkspace(LEAD_SPACE_LABEL, folder.path)
+    if (!created.ok) return { error: "create_failed", status: 502 }
+    const space = { id: created.workspaceId, label: LEAD_SPACE_LABEL }
+    await deps.rememberHome(space, folder.path)
+    await desk.setDesk({ workspaceId: space.id })
+    return { space, cwd: folder.path }
+  }
+
+  type LeadStart = { ok: true; workspaceId: string; paneId: string } | { ok: false; status: number; error: string }
+  const failed = (status: number, error: string): LeadStart => ({ ok: false, status, error })
+
+  // Makes the desk and its lead when needed and starts the lead; one lead at a time. Under the shared guard, on a fresh snapshot.
+  const startLead = async (fresh: EngineSnapshot): Promise<LeadStart> => {
+    const running = desk.data().paneId
+    if (running !== null && fresh.agents.some((agent) => agent.paneId === running)) return failed(409, "already_running")
+    const kind = deps.leadKind()
+    if (kind === null) return failed(422, "no_lead_kind")
+    const place = await deskSpace(fresh)
+    if ("error" in place) return failed(place.status, place.error)
+    const { space, cwd } = place
+    const person = await leadPerson(people, desk, space)
+    if (person === null) return failed(409, "person_failed")
+    await desk.setDesk({ personId: person.id })
+    const name = checkAgentName(person.name, fresh.agents.filter((agent) => agent.workspaceId === space.id).map((agent) => agent.name))
+    if (!name.ok) return failed(409, name.error)
+    const tab = await engine.createTab(space.id, cwd, name.name)
+    if (!tab.ok) return failed(502, "create_failed")
+    const agent = { paneId: tab.paneId, name: name.name }
+    // Saved before the start: each run reads the job's read-only limits and whether it is the lead.
+    // Always read-only and asking first, whatever the person's own mode: the lead may still ask to run commands.
+    await people.addJob({ paneId: tab.paneId, personId: person.id, workspaceId: space.id, access: "read", mode: "ask", at: deps.now() })
+    await desk.setDesk({ paneId: tab.paneId })
+    runtime.setIntro(tab.paneId, leadIntroText(name.name, await people.memory(person.id), runtime.modeForStart(), await runtime.styleNotesForStart()))
+    const started = await engine.startAgent(name.name, kind, tab.paneId)
+    if (!started.ok) {
+      runtime.setIntro(tab.paneId, null)
+      await desk.setDesk({ paneId: null })
+      await people.removeJobs([tab.paneId]).catch(() => undefined)
+      return failed(502, "start_failed")
+    }
+    deps.startContext.started({ paneId: tab.paneId, workspaceId: space.id })
+    await deps.rememberStart(agent)
+    await deps.rememberAvatar(agent, person.avatar ?? LEAD_AVATAR)
+    await deps.refreshSnapshot()
+    return { ok: true, workspaceId: space.id, paneId: tab.paneId }
+  }
+
+  app.post("/api/lead-desk/start", async (_request, reply) => {
+    const ran = await deps.run(startLead)
+    if (!ran.ok) return ran.error === "busy" ? reply.code(409).send(busyBody(deps.guard)) : reply.code(502).send({ error: ran.error })
+    const result = ran.value
+    if (!result.ok) return reply.code(result.status).send({ error: result.error })
+    // Jobs held for the lead go now, its role text first.
+    await runtime.deliverJobs()
+    return reply.code(201).send({ workspaceId: result.workspaceId, paneId: result.paneId })
+  })
+
+  // The owner takes back a job still held for the lead; one being sent right now is refused.
+  app.delete("/api/lead-desk/held/:id", async (request, reply) => {
+    const removed = await runtime.removeHeld(stringParam(request, "id")).catch(() => null)
+    if (removed === null) return reply.code(500).send({ error: "save_failed" })
+    if (!removed.ok) return reply.code(removed.error === "delivering" ? 409 : 404).send({ error: removed.error === "delivering" ? "held_delivering" : "held_gone" })
+    return reply.code(204).send()
+  })
+
+  type GiveJob = { ok: true; held: boolean; paused: boolean; startError: string | null } | { ok: false; error: "save_failed" | "too_many_held" }
+
+  // Saves the job as held first, so it is never lost; with no lead yet, the lead is made and started as opening the desk
+  // does (not while paused); then it goes to the lead once, when it is idle and not paused.
+  const giveJob = async (text: string, wanted: string | null): Promise<GiveJob> => {
+    const deskId = desk.data().workspaceId
+    const space = wanted === null || wanted === deskId ? undefined : deps.current()?.spaces.find((candidate) => candidate.id === wanted)
+    const held = await desk.holdJob({ text, workspaceId: space?.id ?? null, space: space?.label ?? null }).catch(() => null)
+    if (held === null) return { ok: false, error: "save_failed" }
+    if (!held.ok) return { ok: false, error: "too_many_held" }
+    let startError: string | null = null
+    if (!desk.data().paused) {
+      const ran = await deps.run(async (fresh): Promise<LeadStart | null> => {
+        const data = desk.data()
+        return fresh.agents.some((agent) => agent.paneId === data.paneId && agent.workspaceId === data.workspaceId) ? null : startLead(fresh)
+      })
+      if (!ran.ok) startError = ran.error
+      else if (ran.value !== null && !ran.value.ok) startError = ran.value.error
+    }
+    await runtime.deliverJobs()
+    const data = desk.data()
+    return { ok: true, held: data.held.some((job) => job.id === held.job.id), paused: data.paused, startError }
+  }
+
+  // The owner's job for the lead (Today's job box, New job).
+  app.post("/api/lead-desk/job", { bodyLimit: 2 * MAX_JOB_TEXT + 1024 }, async (request, reply) => {
+    const body = isRecord(request.body) ? request.body : {}
+    const text = typeof body.text === "string" ? withoutReplyTemplate(body.text.trim()) : ""
+    if (text === "" || text.length > MAX_JOB_TEXT) return reply.code(400).send({ error: "invalid_body" })
+    const wanted = typeof body.workspaceId === "string" ? body.workspaceId : null
+    // A phone's job goes to the lead with no space picked.
+    if (wanted !== null && deps.fromDevice?.(request) === true) return reply.code(403).send({ error: "forbidden" })
+    const given = await giveJob(text, wanted)
+    if (!given.ok) return given.error === "save_failed" ? reply.code(500).send({ error: "save_failed" }) : reply.code(409).send({ error: "too_many_held" })
+    return reply.code(200).send({ held: given.held, paused: given.paused, ...(given.startError === null ? {} : { startError: given.startError }) })
+  })
+
+  // A scheduled job's message: kept as held, so it is sent once; a failure to keep it is the only refusal.
+  const scheduled = async (text: string): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    const given = await giveJob(text, null)
+    return given.ok ? { ok: true } : { ok: false, reason: given.error }
+  }
+
+  // Tells the lead once about a card the owner just closed, on the fresh snapshot: in its chat, or a desk note when it isn't running.
+  // A definite refusal reopens the card unless its answer already went to an agent; a plain failure may still have reached
+  // the lead, so the close stands.
+  const tellLead = async (reply: FastifyReply, fresh: EngineSnapshot, decision: Decision, text: string, tag: Got6Tag, stands: () => Promise<void>, reopen = true): Promise<FastifyReply> => {
+    const data = desk.data()
+    const lead = fresh.agents.find((agent) => agent.paneId === data.paneId && agent.workspaceId === data.workspaceId)
+    if (!lead) {
+      if (data.workspaceId !== null) await deps.addNote({ workspaceId: data.workspaceId, paneId: data.paneId ?? "", name: LEAD_DEFAULT_NAME }, `${text}\nThe lead isn't running, so it wasn't told.`)
+      await stands()
+      return reply.code(200).send({ decision, told: false })
+    }
+    const sent = await deps.send(lead, text, tag)
+    if (!sent.ok && sent.status !== 502 && reopen) {
+      await desk.reopen(decision.id)
+      return reply.code(sent.status).send({ error: sent.error })
+    }
+    await stands()
+    if (!reopen) return reply.code(200).send({ decision, told: sent.ok })
+    return sent.ok ? reply.code(200).send({ decision, told: true }) : reply.code(sent.status).send({ error: sent.error })
+  }
+
+  const refusedStatus = (error: string): number => (error === "not_found" ? 404 : error === "bad_option" ? 400 : 409)
+
+  // Records the owner's choice. A card that names an agent sends it there as the owner's words, once (or waits while it is
+  // busy); then the lead is told how it went. A note in the target space says what the agent's chat doesn't.
+  // A card with no options takes typed text instead ({ text }), cleaned like the lead's send_task text and saved on the card first.
+  app.post("/api/lead-desk/decisions/:id/answer", { bodyLimit: ANSWER_BODY }, async (request, reply) =>
+    withFreshSnapshot(reply, async (fresh): Promise<FastifyReply> => {
+      // Owner only: the lead's own calls never answer a card (a clone or switch card is the owner's word).
+      if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+      const body = isRecord(request.body) ? request.body : {}
+      const typed = body.option === undefined || body.option === null
+      const option = typed ? null : body.option
+      const shown = typed ? cleanAnswerText(body.text) : body.text
+      if ((option !== null && (typeof option !== "number" || !Number.isInteger(option))) || typeof shown !== "string") return reply.code(400).send({ error: "invalid_body" })
+      if (deviceRefused(request, typeof option === "number" ? option : null)) return reply.code(403).send({ error: "forbidden" })
+      const id = stringParam(request, "id")
+      const at = new Date(deps.now()).toISOString()
+      const card = desk.data().decisions.find((candidate) => candidate.id === id)
+      const answers = runtime.answers
+      const agent = card?.about.paneId ? fresh.agents.find((candidate) => candidate.paneId === card.about.paneId) : undefined
+      const fate = card && card.about.paneId !== null && answers ? answers.fate(card.about, agent) : null
+      const answered = await desk.answer(id, option, at, shown, fate === null ? undefined : fateDelivery(fate, at))
+      if (!answered.ok) return reply.code(refusedStatus(answered.error)).send({ error: answered.error })
+      let { decision } = answered
+      // The option's action, on this same fresh snapshot; a save that fails reopens the card before anything is typed.
+      const action = option === null ? null : (decision.actions?.[option] ?? null)
+      if (action !== null) {
+        const lead = {
+          paused: () => desk.data().paused,
+          resume: async () => {
+            await desk.setPaused(false)
+            runtime.resumed()
+          },
+        }
+        const setters = deps.actions ? { ...deps.actions, lead } : undefined
+        const applied = setters ? await applyCardAction(setters, fresh, action).catch(() => null) : null
+        if (applied === null) {
+          await desk.reopen(id)
+          return reply.code(500).send({ error: "save_failed" })
+        }
+        await desk.setApplied(id, applied).catch(() => undefined)
+        decision = { ...decision, applied }
+        const url = action.kind === "file_bug" && applied === "done" ? deps.actions?.bugs?.filedUrl(action.draft) : null
+        await runtime.record({ tool: "card_action", targets: actionTargets(action, fresh), summary: url ? `${cardActionLabel(action)}: ${url}` : cardActionLabel(action), result: applied })
+      }
+      if (decision.delivery?.state === "sending" && agent && answers) decision = { ...decision, delivery: await answers.send(decision, agent) }
+      const chosen = chosenText(decision)
+      const target = decision.about.workspaceId
+      const leadPane = desk.data().paneId ?? ""
+      const leadName = fresh.agents.find((candidate) => candidate.paneId === leadPane)?.name ?? LEAD_DEFAULT_NAME
+      const note = answerNoteText(decision, chosen)
+      // No message as the owner: a marked line, on Activity only, is the trace; the Lead chat stays silent.
+      const stands = async (): Promise<void> => {
+        if (target !== null && note !== null) await (deps.leadNote ?? deps.addNote)({ workspaceId: target, paneId: leadPane, name: leadName }, note)
+        await deps.answered?.(decision).catch(() => undefined)
+        await runtime.record({ tool: "answer", targets: cardTargets(decision), summary: `Decided: ${chosen} · ${decision.title}`, result: "answered" })
+      }
+      return tellLead(reply, fresh, decision, answerText(decision, answerWords(decision), option), { kind: "answer" }, stands, decision.delivery === undefined)
+    }),
+  )
+
+  // An answer that didn't (or may not have) reached its agent goes to the lead instead, once, on the owner's word.
+  app.post("/api/lead-desk/decisions/:id/to-lead", { bodyLimit: SMALL_BODY }, async (request, reply) =>
+    withFreshSnapshot(reply, async (fresh): Promise<FastifyReply> => {
+      if (deviceRefused(request)) return reply.code(403).send({ error: "forbidden" })
+      const id = stringParam(request, "id")
+      const decision = desk.data().decisions.find((candidate) => candidate.id === id)
+      if (!decision) return reply.code(404).send({ error: "not_found" })
+      const dropped = decision.delivery
+      const failed = dropped?.state === "dropped" || (dropped?.state === "unsure" && dropped.viaLead !== true)
+      if (!dropped || !failed || decision.answer === null) return reply.code(409).send({ error: "not_dropped" })
+      const data = desk.data()
+      const lead = fresh.agents.find((candidate) => candidate.paneId === data.paneId && candidate.workspaceId === data.workspaceId)
+      if (!lead) return reply.code(409).send({ error: "lead_not_running" })
+      const at = new Date(deps.now()).toISOString()
+      const saved = await desk.setDelivery(id, { state: "sending", at, viaLead: true }, [dropped.state]).catch(() => null)
+      if (saved === null) return reply.code(500).send({ error: "save_failed" })
+      if (!saved) return reply.code(409).send({ error: "not_dropped" })
+      const sent = await deps.send(lead, toLeadText(decision, answerWords(decision), decision.answer.option), { kind: "answer" })
+      const after: DecisionDelivery = sent.ok ? { state: "sent", at, viaLead: true } : sent.status === 502 ? { state: "unsure", at, viaLead: true } : dropped
+      await desk.setDelivery(id, after, ["sending"]).catch(() => false)
+      return sent.ok ? reply.code(200).send({ told: true }) : reply.code(sent.status).send({ error: sent.error })
+    }),
+  )
+
+  // A dropped answer waits again and goes once the agent takes messages; checked again then, so an ended agent drops it again.
+  // Never an unsure one: it may have arrived.
+  app.post("/api/lead-desk/decisions/:id/retry", { bodyLimit: SMALL_BODY }, async (request, reply) => {
+    const id = stringParam(request, "id")
+    const decision = desk.data().decisions.find((candidate) => candidate.id === id)
+    if (!decision) return reply.code(404).send({ error: "not_found" })
+    if (decision.delivery?.state !== "dropped" || decision.delivery.viaLead === true || decision.answer === null) return reply.code(409).send({ error: "not_dropped" })
+    const saved = await desk.setDelivery(id, { state: "queued", at: new Date(deps.now()).toISOString() }, ["dropped"]).catch(() => null)
+    if (saved === null) return reply.code(500).send({ error: "save_failed" })
+    return saved ? reply.code(204).send() : reply.code(409).send({ error: "not_dropped" })
+  })
+
+  // Closes a card without an option and tells the lead, once. A card an agent raised tells that agent too, once, as an answer goes.
+  app.post("/api/lead-desk/decisions/:id/dismiss", { bodyLimit: SMALL_BODY }, async (request, reply) =>
+    withFreshSnapshot(reply, async (fresh): Promise<FastifyReply> => {
+      if (deviceRefused(request)) return reply.code(403).send({ error: "forbidden" })
+      const id = stringParam(request, "id")
+      const at = new Date(deps.now()).toISOString()
+      const card = desk.data().decisions.find((candidate) => candidate.id === id)
+      const answers = runtime.answers
+      const agent = card?.about.paneId ? fresh.agents.find((candidate) => candidate.paneId === card.about.paneId) : undefined
+      const fate = card && answers && tellsRaiser(card, "dismissed") ? answers.fate(card.about, agent) : null
+      const closed = await desk.close(id, { how: "dismissed", at }, fate === null ? undefined : fateDelivery(fate, at))
+      if (!closed.ok) return reply.code(refusedStatus(closed.error)).send({ error: closed.error })
+      let { decision } = closed
+      if (decision.delivery?.state === "sending" && agent && answers) decision = { ...decision, delivery: await answers.send(decision, agent) }
+      // Once the agent is told, the dismissal stands even when the lead can't be.
+      return tellLead(reply, fresh, decision, dismissText(decision), { kind: "dismiss" }, async () => undefined, decision.delivery === undefined)
+    }),
+  )
+
+  return { scheduled }
+}

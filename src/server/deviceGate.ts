@@ -1,0 +1,172 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
+import type { IncomingMessage } from "node:http"
+import type { DeviceListener } from "./deviceListener.js"
+import type { DeviceView, PhoneStore } from "./deviceStore.js"
+import { pageCsp } from "./pageCsp.js"
+import { PUBLIC_FILES } from "./publicFiles.js"
+import { isSameOrigin } from "./sameOrigin.js"
+
+// The rules for requests that arrived on the phone listener. Desktop (loopback) rules are not touched here.
+
+export const PAIR_ROUTE = "/api/phone/pair"
+export const PHONE_ME_ROUTE = "/api/phone/me"
+export const PHONE_LEAD_ROUTE = "/api/phone/lead"
+
+interface DeviceRule {
+  method: "GET" | "POST"
+  route: string
+  // Reachable before pairing: the page, its files and the pairing call.
+  open: boolean
+  // The page or a static file, which may be opened directly.
+  page?: boolean
+}
+
+// Everything a phone may reach. Any other route is 403 there, including routes added later.
+export const DEVICE_ROUTES: readonly DeviceRule[] = [
+  { method: "GET", route: "/", open: true, page: true },
+  { method: "GET", route: "/*", open: true, page: true },
+  ...[...PUBLIC_FILES].map((file): DeviceRule => ({ method: "GET", route: `/${file}`, open: true, page: true })),
+  { method: "POST", route: PAIR_ROUTE, open: true },
+  { method: "GET", route: PHONE_ME_ROUTE, open: false },
+  { method: "GET", route: PHONE_LEAD_ROUTE, open: false },
+  // To the lead only: the route refuses any other agent for a device.
+  { method: "POST", route: "/api/messages", open: false },
+  { method: "POST", route: "/api/lead-desk/job", open: false },
+  { method: "POST", route: "/api/lead-desk/decisions/:id/answer", open: false },
+  { method: "POST", route: "/api/lead-desk/decisions/:id/to-lead", open: false },
+  { method: "POST", route: "/api/lead-desk/decisions/:id/dismiss", open: false },
+]
+
+export function deviceRule(method: string, route: string | undefined): DeviceRule | null {
+  if (route === undefined) return null
+  const asked = method === "HEAD" ? "GET" : method
+  return DEVICE_ROUTES.find((rule) => rule.method === asked && rule.route === route) ?? null
+}
+
+// Pairing tries and failed sign-ins per IP in a minute; then 429 until the minute passes.
+export const FAILS_PER_MINUTE = 30
+const MINUTE = 60_000
+const APP_HEADER = "x-standup"
+
+export function createFailLimiter(now: () => number) {
+  const hits = new Map<string, number[]>()
+  const recent = (ip: string): number[] => (hits.get(ip) ?? []).filter((at) => now() - at < MINUTE)
+  return {
+    over: (ip: string): boolean => recent(ip).length >= FAILS_PER_MINUTE,
+    hit(ip: string): void {
+      hits.set(ip, [...recent(ip), now()])
+      if (hits.size > 1000) hits.clear()
+    },
+  }
+}
+
+export interface DeviceGateDeps {
+  listener: DeviceListener
+  store: PhoneStore
+  cookieName: string
+  now: () => number
+}
+
+export interface DeviceGate {
+  isDevice(req: IncomingMessage): boolean
+  // The paired device behind an allowed request on the phone listener.
+  deviceOf(request: FastifyRequest): DeviceView | null
+  ipOf(request: FastifyRequest): string
+  onRequest(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined>
+  limiter: ReturnType<typeof createFailLimiter>
+  // For the log: "192.168.1.5:4517".
+  listenerName(): string
+  cookieName: string
+}
+
+export function deviceCookieValue(header: string | undefined, name: string): string | null {
+  for (const part of (header ?? "").split(";")) {
+    const index = part.indexOf("=")
+    if (index === -1 || part.slice(0, index).trim() !== name) continue
+    return part.slice(index + 1).trim()
+  }
+  return null
+}
+
+function headerValue(request: FastifyRequest, name: string): string | undefined {
+  const value = request.headers[name]
+  return Array.isArray(value) ? value.join(", ") : value
+}
+
+export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
+  const { listener, store, cookieName, now } = deps
+  const devices = new WeakMap<FastifyRequest, DeviceView>()
+  const limiter = createFailLimiter(now)
+  // One log line per IP and kind a minute, so a busy client can't flood the log.
+  const lastLogged = new Map<string, number>()
+  const listenerName = (): string => listener.host() ?? "phone listener"
+  const logOnce = (key: string, text: string): void => {
+    const at = lastLogged.get(key)
+    if (at !== undefined && now() - at < MINUTE) return
+    if (lastLogged.size > 1000) lastLogged.clear()
+    lastLogged.set(key, now())
+    store.log(text)
+  }
+  const ipOf = (request: FastifyRequest): string => request.raw.socket.remoteAddress ?? "unknown"
+  const forbid = (reply: FastifyReply) => reply.code(403).send({ error: "forbidden" })
+  return {
+    isDevice: (req) => listener.isDevice(req),
+    deviceOf: (request) => devices.get(request) ?? null,
+    ipOf,
+    limiter,
+    listenerName,
+    cookieName,
+    async onRequest(request, reply) {
+      const ip = ipOf(request)
+      const expected = listener.host()
+      const host = request.headers.host ?? ""
+      // Exact Host only: a page on another name (DNS rebinding) never gets through.
+      if (expected === null || host !== expected) {
+        logOnce(`host:${ip}`, `refused Host "${host.slice(0, 80)}" from ${ip} on ${listenerName()}`)
+        return forbid(reply)
+      }
+      const route = request.routeOptions.url
+      const rule = deviceRule(request.method, route)
+      if (rule === null) {
+        logOnce(`scope:${ip}`, `refused ${request.method} outside the phone's scope from ${ip} on ${listenerName()}`)
+        return forbid(reply)
+      }
+      const page = rule.page === true
+      if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(false), "cache-control": "no-store" })
+      const origin = { method: request.method, host, origin: headerValue(request, "origin"), fetchSite: headerValue(request, "sec-fetch-site"), fetchMode: headerValue(request, "sec-fetch-mode") }
+      if (!isSameOrigin(origin, page)) return forbid(reply)
+      if (route?.startsWith("/api/") && headerValue(request, APP_HEADER) !== "1") return forbid(reply)
+      if (rule.open) {
+        if (request.method === "POST" && limiter.over(ip)) return reply.code(429).send({ error: "too_many" })
+        return undefined
+      }
+      if (limiter.over(ip)) return reply.code(429).send({ error: "too_many" })
+      // Only the device cookie counts here; the desktop's session cookie and ?key= are never read.
+      const token = deviceCookieValue(request.headers.cookie, cookieName)
+      const device = token === null ? null : store.check(token)
+      if (device === null) {
+        limiter.hit(ip)
+        logOnce(`auth:${ip}`, `refused a request without a valid device sign-in from ${ip} on ${listenerName()}`)
+        return reply.code(401).send({ error: "signed_out" })
+      }
+      devices.set(request, device)
+      return undefined
+    },
+  }
+}
+
+// Every route the app has, for the scope check and its test.
+const ROUTES = new WeakMap<FastifyInstance, { method: string; url: string }[]>()
+
+export function trackRoutes(app: FastifyInstance): void {
+  const list: { method: string; url: string }[] = []
+  ROUTES.set(app, list)
+  app.addHook("onRoute", (options) => {
+    const methods = Array.isArray(options.method) ? options.method : [options.method]
+    for (const method of methods) list.push({ method: String(method), url: options.url })
+  })
+}
+
+export function routesOf(app: FastifyInstance): { method: string; url: string }[] {
+  return [...(ROUTES.get(app) ?? [])]
+}

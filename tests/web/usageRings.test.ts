@@ -1,0 +1,77 @@
+import { expect, test } from "vitest"
+import type { AccountUsage } from "../../src/shared/types.js"
+import { resetClock, ringLabel, ringLevel, shortAccountName, topBarRings } from "../../web/src/usageRings.js"
+
+const MIN = 60_000
+const HOUR = 60 * MIN
+// Tue 1 Dec 2026, 16:50 local time.
+const now = new Date(2026, 11, 1, 16, 50).getTime()
+
+test("5-hour colour: amber from 70% with over 1 h left, red from 90% with over 30 min left", () => {
+  expect(ringLevel("fiveHour", 69, 3 * HOUR)).toBe("quiet")
+  expect(ringLevel("fiveHour", 70, 3 * HOUR)).toBe("amber")
+  expect(ringLevel("fiveHour", 76, HOUR)).toBe("quiet")
+  expect(ringLevel("fiveHour", 90, 31 * MIN)).toBe("red")
+  expect(ringLevel("fiveHour", 93, 30 * MIN)).toBe("quiet")
+})
+
+test("weekly colour: amber from 70% with over 24 h left, red from 90% with over 6 h left", () => {
+  expect(ringLevel("sevenDay", 75, 25 * HOUR)).toBe("amber")
+  expect(ringLevel("sevenDay", 75, 24 * HOUR)).toBe("quiet")
+  expect(ringLevel("sevenDay", 95, 7 * HOUR)).toBe("red")
+  expect(ringLevel("sevenDay", 95, 6 * HOUR)).toBe("quiet")
+})
+
+test("the reset clock is 24-hour, with the day name when not today", () => {
+  expect(resetClock(now + 2 * HOUR + 10 * MIN, now)).toBe("19:00")
+  expect(resetClock(new Date(2026, 11, 2, 9, 0).getTime(), now)).toBe("Wed 09:00")
+})
+
+test("the 5-hour label is the clock time, then a countdown in the last hour", () => {
+  expect(ringLabel("fiveHour", { percent: 20, resetsAt: now + 2 * HOUR + 10 * MIN }, now)).toEqual({ word: "resets", icon: true, time: "19:00" })
+  expect(ringLabel("fiveHour", { percent: 20, resetsAt: now + 45 * MIN }, now)).toEqual({ word: "resets in", icon: true, time: "45m" })
+  expect(ringLabel("fiveHour", { percent: 20, resetsAt: now + 10_000 }, now)?.time).toBe("1m")
+  expect(ringLabel("fiveHour", { percent: 20, resetsAt: now - 1 }, now)).toBeNull()
+})
+
+test("the weekly label shows only within 24 h of its reset or when amber or red", () => {
+  expect(ringLabel("sevenDay", { percent: 40, resetsAt: now + 3 * 24 * HOUR }, now)).toBeNull()
+  expect(ringLabel("sevenDay", { percent: 81, resetsAt: new Date(2026, 11, 2, 9, 0).getTime() }, now)).toEqual({ word: "week", icon: false, time: "Wed 09:00" })
+  expect(ringLabel("sevenDay", { percent: 75, resetsAt: new Date(2026, 11, 4, 9, 0).getTime() }, now)).toEqual({ word: "week", icon: false, time: "Fri 09:00" })
+})
+
+test("an account's short name: as given when short, else initials", () => {
+  expect(shortAccountName(null)).toBeNull()
+  expect(shortAccountName("work")).toBe("work")
+  expect(shortAccountName("Jane Doe Smith")).toBe("JDS")
+  expect(shortAccountName("j.doe@example.com")).toBe("JD")
+  expect(shortAccountName("ana@example.com")).toBe("AN")
+  expect(shortAccountName("Christopher")).toBe("CH")
+})
+
+function account(owner: string | null, fivePercent: number): AccountUsage {
+  return { fiveHour: { percent: fivePercent, resetsAt: now + 2 * HOUR + 10 * MIN }, sevenDay: { percent: 40, resetsAt: now + 3 * 24 * HOUR }, at: now, owner, problem: null }
+}
+
+test("one account: no name, wide labels, exact figures on hover", () => {
+  const { compact, groups } = topBarRings([account("Claude", 93)], now)
+  expect(compact).toBe(false)
+  expect(groups[0].name).toBeNull()
+  const [five, week] = groups[0].rings
+  expect(five).toMatchObject({ key: "fiveHour", percent: 93, level: "red", label: { time: "19:00" } })
+  expect(five.title).toBe("Claude · 5-hour 93% used · resets 19:00, in 2 h 10 min")
+  expect(five.valueText).toBe("93% used, resets 19:00, in 2 h 10 min")
+  expect(week.label).toBeNull()
+})
+
+test("three accounts: compact, each with a short name", () => {
+  const { compact, groups } = topBarRings([account("work", 10), account("Ana Maria Pop", 10), account(null, 10)], now)
+  expect(compact).toBe(true)
+  expect(groups.map((group) => group.name)).toEqual(["work", "AMP", null])
+  expect(topBarRings([account("work", 10), account("home", 10)], now).compact).toBe(false)
+})
+
+test("a window past its reset shows an empty bare ring", () => {
+  const { groups } = topBarRings([{ ...account(null, 80), fiveHour: { percent: 80, resetsAt: now - MIN } }], now)
+  expect(groups[0].rings[0]).toMatchObject({ percent: 0, level: "quiet", label: null, title: "5-hour 0% used · reset" })
+})

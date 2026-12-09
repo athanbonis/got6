@@ -1,0 +1,54 @@
+import { expect, test } from "vitest"
+import { gatherFacts, isReleaseVersion, packageVersion, releaseProblems, releaseSteps, type Command, type ReleaseFacts, type Run } from "../../scripts/releaseLogic.js"
+
+const GOOD: ReleaseFacts = { version: "v0.1.0", tagExistsLocal: false, tagExistsRemote: false, dirty: false, branch: "main", behind: 0, ahead: 0, changelog: "## v0.1.0 - 2026-12-05\n\n### New\n- One.\n", packageVersion: "0.1.0" }
+
+test("version format", () => {
+  expect(isReleaseVersion("v0.1.0")).toBe(true)
+  for (const bad of ["0.1.0", "v1", "v1.2", "v1.2.3-rc1", "v1.2.3 ", ""]) expect(isReleaseVersion(bad)).toBe(false)
+})
+
+test("a clean main with a changelog section and matching package.json passes", () => {
+  expect(releaseProblems(GOOD)).toEqual([])
+})
+
+test("each failed check is named", () => {
+  expect(releaseProblems({ ...GOOD, tagExistsLocal: true })).toHaveLength(1)
+  expect(releaseProblems({ ...GOOD, tagExistsRemote: true })).toHaveLength(1)
+  expect(releaseProblems({ ...GOOD, dirty: true })).toHaveLength(1)
+  expect(releaseProblems({ ...GOOD, branch: "dev" })).toHaveLength(1)
+  expect(releaseProblems({ ...GOOD, behind: 2 })).toHaveLength(1)
+  expect(releaseProblems({ ...GOOD, ahead: 1 })).toHaveLength(1)
+  expect(releaseProblems({ ...GOOD, changelog: null })).toHaveLength(1)
+  expect(releaseProblems({ ...GOOD, changelog: "## Unreleased\n- x" })).toHaveLength(1)
+  expect(releaseProblems({ ...GOOD, packageVersion: "0.0.0" })).toHaveLength(1)
+  expect(releaseProblems({ ...GOOD, packageVersion: null })).toHaveLength(1)
+  expect(releaseProblems({ ...GOOD, version: "1.0" }).length).toBeGreaterThan(0)
+})
+
+test("steps use argument arrays and push only the tag", () => {
+  const steps = releaseSteps("v0.1.0", "/tmp/n.md")
+  expect(steps.map((step) => [step.cmd, step.args[0]])).toEqual([["git", "tag"], ["git", "push"], ["gh", "release"]])
+  expect(steps[0]?.args).toEqual(["tag", "-a", "v0.1.0", "-m", "Got6 v0.1.0"])
+  expect(steps[1]?.args).toEqual(["push", "origin", "refs/tags/v0.1.0"])
+  expect(steps[2]?.args).toEqual(["release", "create", "v0.1.0", "--title", "Got6 v0.1.0", "--notes-file", "/tmp/n.md"])
+})
+
+test("package.json version is read", () => {
+  expect(packageVersion('{\n  "name": "x",\n  "version": "0.0.0"\n}\n')).toBe("0.0.0")
+})
+
+test("facts come from fake git answers; an unreachable origin or failed count blocks", async () => {
+  const seen: Command[] = []
+  const run = (answers: Record<string, { code: number; stdout: string }>): Run => async (command) => {
+    seen.push(command)
+    return answers[command.args[0] ?? ""] ?? { code: 0, stdout: "" }
+  }
+  const facts = await gatherFacts(run({ "rev-parse": { code: 0, stdout: "main\n" }, "rev-list": { code: 0, stdout: "0\t0\n" } }), "v0.1.0", null, '{"version": "0.1.0"}')
+  expect(facts).toMatchObject({ branch: "main", behind: 0, ahead: 0, dirty: false, tagExistsLocal: false, tagExistsRemote: false, packageVersion: "0.1.0" })
+  expect(seen.every((command) => command.cmd === "git" && !command.args.includes("tag") || command.args.includes("--list"))).toBe(true)
+  const offline = await gatherFacts(run({ "ls-remote": { code: 128, stdout: "" }, "rev-list": { code: 0, stdout: "1 2" } }), "v0.1.0", null, null)
+  expect(offline).toMatchObject({ tagExistsRemote: true, behind: 1, ahead: 2, packageVersion: null })
+  const failed = await gatherFacts(run({ "rev-list": { code: 128, stdout: "" } }), "v0.1.0", null, null)
+  expect(failed).toMatchObject({ behind: 1, ahead: 1 })
+})

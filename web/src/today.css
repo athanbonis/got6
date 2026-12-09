@@ -1,0 +1,154 @@
+/* Lead home: extension panels and the working rows; colours come from the theme variables. */
+.today-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.today-section h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.today-section > h2:focus {
+  outline: none;
+}
+
+.today-section > h2:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.today-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.today-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.today-row:hover {
+  background: var(--hover);
+}
+
+.today-row-name {
+  flex: none;
+}
+
+.today-row-summary {
+  flex: 1;
+  min-width: 0;
+}
+
+.today-row-time {
+  flex: none;
+  margin-left: auto;
+}
+
+/* Extension panel items: one row each, lines wrap under the title when narrow. */
+.panel-head {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.panel-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.panel-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.panel-notes {
+  flex-basis: 100%;
+}
+
+/* Extensions (beta): panels, drawn by Got6 in fixed tones. */
+.today-section.ext-panel {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.ext-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ext-chip {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ext-chip.ok {
+  color: var(--working-text);
+}
+
+.ext-chip.warn {
+  color: light-dark(#8a5a00, #f0c060);
+}
+
+.ext-chip.bad {
+  color: var(--error);
+}
+
+.ext-chip.info {
+  color: var(--link);
+}
+
+.ext-chip.muted {
+  color: var(--muted);
+}
+
+.ext-list {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ext-confirm h4 {
+  margin: 12px 0 4px;
+}
+
+.ext-commands code {
+  overflow-wrap: anywhere;
+}
+
+.ext-setup {
+  display: block;
+  margin: 6px 0;
+}

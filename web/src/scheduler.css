@@ -1,0 +1,44 @@
+.scheduler {
+  padding: 0 1rem 0.5rem;
+}
+.scheduler-missed {
+  border: 1px solid var(--border, #8884);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.scheduler-list {
+  list-style: none;
+  margin: 0.25rem 0;
+  padding: 0;
+}
+.scheduler-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+}
+.scheduler-badge {
+  border: 1px solid var(--border, #8884);
+  border-radius: 4px;
+  padding: 0 0.3rem;
+}
+.scheduler-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.scheduler-form {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 28rem;
+  margin-top: 0.5rem;
+}
+.scheduler-form label {
+  display: grid;
+  gap: 0.2rem;
+}
+.scheduler-error {
+  color: var(--danger, #c33);
+}

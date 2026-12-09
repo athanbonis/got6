@@ -1,0 +1,69 @@
+import { isRecord } from "../../src/shared/guards.js"
+import type { ReadoutAgent, ReadoutPeriod, TokenReadout } from "../../src/server/tokenReadout.js"
+import type { CostPeriod, CostReadout } from "../../src/server/costReadout.js"
+import { dollars } from "../../src/shared/prices.js"
+
+export type { ReadoutAgent, ReadoutPeriod, TokenReadout }
+
+function isAgent(value: unknown): value is ReadoutAgent {
+  return isRecord(value) && typeof value.paneId === "string" && typeof value.label === "string" && typeof value.tokens === "number" && typeof value.percent === "number" && typeof value.lead === "boolean"
+}
+
+function isPeriod(value: unknown): value is ReadoutPeriod {
+  if (!isRecord(value) || typeof value.total !== "number" || typeof value.cacheReads !== "number") return false
+  const lead = value.lead
+  const leadOk = lead === null || (isRecord(lead) && typeof lead.tokens === "number" && typeof lead.percent === "number")
+  return leadOk && Array.isArray(value.agents) && value.agents.every(isAgent)
+}
+
+export function readTokenReadout(value: unknown): TokenReadout | null {
+  return isRecord(value) && isPeriod(value.today) && isPeriod(value.week) ? { today: value.today, week: value.week } : null
+}
+
+export const tokens = (n: number): string => n.toLocaleString("en-US")
+
+// "Lead: 25% of today's tokens"; null when nothing was used or there is no lead.
+export function leadHeadline(period: ReadoutPeriod, range: "today" | "week"): string | null {
+  if (period.total === 0 || period.lead === null) return null
+  return `Lead: ${period.lead.percent}% of ${range === "today" ? "today's" : "the last 7 days'"} tokens`
+}
+
+function isCostPeriod(value: unknown): value is CostPeriod {
+  return isRecord(value) && (value.usd === null || typeof value.usd === "number") && typeof value.partial === "boolean"
+}
+
+// The dollar side of the readout; null when it is missing or broken.
+export function readCostReadout(value: unknown): CostReadout | null {
+  const cost = isRecord(value) ? value.cost : null
+  if (!isRecord(cost) || cost.label !== "estimate" || !isCostPeriod(cost.today) || !isCostPeriod(cost.week)) return null
+  const turn = cost.leadTurn
+  const turnOk = turn === null || (isRecord(turn) && typeof turn.at === "number" && typeof turn.fresh === "number" && typeof turn.cacheRead === "number" && typeof turn.cacheWrite === "number" && (turn.usd === null || typeof turn.usd === "number"))
+  const pr = cost.perMergedPr
+  const prOk = pr === null || (isRecord(pr) && typeof pr.tokensPerPr === "number" && typeof pr.prs === "number" && typeof pr.tokens === "number")
+  return turnOk && prOk ? (cost as unknown as CostReadout) : null
+}
+
+// "about $1.50 (estimate)"; null when no agent has a price.
+export function costOfPeriod(period: CostPeriod): string | null {
+  if (period.usd === null) return null
+  return `about ${dollars(period.usd)} (${period.partial ? "estimate, some agents not priced" : "estimate"})`
+}
+
+// "Lead, last turn: 3,000 tokens · about $0.22 (estimate)"; null when the lead has had no turn.
+export function leadTurnLine(cost: CostReadout): string | null {
+  const turn = cost.leadTurn
+  if (turn === null) return null
+  const money = turn.usd === null ? "no price for its model" : `about ${dollars(turn.usd)} (estimate)`
+  return `Lead, last turn: ${tokens(turn.fresh)} tokens · ${money}`
+}
+
+// "Per merged PR (7 days): 41,234 tokens, 3 merged"; null when none is known to be merged.
+export function mergedPrLine(cost: CostReadout): string | null {
+  const pr = cost.perMergedPr
+  return pr === null ? null : `Per merged PR (7 days): ${tokens(pr.tokensPerPr)} tokens, ${pr.prs} merged`
+}
+
+// The "lead" pill next to the lead's row, unless its name already says Lead.
+export function leadPill(agent: ReadoutAgent): boolean {
+  return agent.lead && agent.label.trim().toLowerCase() !== "lead"
+}

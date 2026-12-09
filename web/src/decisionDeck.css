@@ -1,0 +1,354 @@
+/* The Decisions deck: one card at a time right over the Lead box. */
+.deck {
+  position: relative;
+  /* Same 16px side gap as the Lead box below it in a narrow window. */
+  width: calc(100% - 32px);
+  max-width: var(--lead-col, 720px);
+  margin: 10px auto 0;
+  padding-top: 10px;
+}
+
+.deck-sheet {
+  position: absolute;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.deck-sheet.s1 {
+  left: 10px;
+  right: 10px;
+  top: 5px;
+}
+
+.deck-sheet.s2 {
+  left: 22px;
+  right: 22px;
+  top: 0;
+  opacity: 0.7;
+}
+
+.deck-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 16px 12px;
+  border: 1px solid var(--line-strong, var(--border));
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow-1, none);
+}
+
+.deck-card.block {
+  box-shadow: inset 3px 0 0 var(--needs), var(--shadow-1, none);
+}
+
+.deck-card p {
+  margin: 0;
+}
+
+/* A long command scrolls inside its card; the deck stays one card tall. */
+.deck-card .deck-cmd {
+  max-height: 120px;
+  overflow: auto;
+}
+
+.deck-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.deck-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.deck-pager b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.deck-nb {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.deck-nb:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.deck-nb:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.deck-nb .lead-i {
+  width: 14px;
+  height: 14px;
+}
+
+.deck-nb.prev .lead-i {
+  transform: rotate(180deg);
+}
+
+.deck-pips {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0 4px;
+}
+
+.deck-pip {
+  width: 5px;
+  height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--line-strong, var(--border));
+  cursor: pointer;
+}
+
+.deck-pip.on {
+  background: var(--text);
+}
+
+.deck-pip.r {
+  background: var(--needs);
+  opacity: 0.55;
+}
+
+.deck-pip.r.on {
+  opacity: 1;
+}
+
+.deck-about {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deck-menu {
+  position: relative;
+}
+
+.deck-menu-list {
+  position: absolute;
+  right: 0;
+  bottom: 26px;
+  z-index: 5;
+  min-width: 190px;
+}
+
+/* The full question always shows: it wraps, never cut. */
+.deck-q {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.deck-ctx {
+  margin-top: -4px !important;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.deck-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.deck-acts .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+}
+
+.deck-acts .btn .lead-i {
+  width: 13px;
+  height: 13px;
+}
+
+.deck-acts .btn.done {
+  border-color: var(--working-text);
+  background: var(--working-text);
+}
+
+.deck-acts .btn.chosen {
+  border-color: var(--line-strong, var(--border));
+  background: var(--surface-2, var(--hover));
+  font-weight: 600;
+}
+
+.deck-acts .btn.chosen .lead-i {
+  color: var(--working-text);
+}
+
+.deck-why {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.deck-why b {
+  color: var(--text);
+}
+
+.deck-why-text {
+  min-width: 0;
+}
+
+.deck-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.deck-fold .lead-i {
+  width: 12px;
+  height: 12px;
+  transition: transform 120ms ease;
+}
+
+.deck-fold.open .lead-i {
+  transform: rotate(90deg);
+}
+
+.deck-assumed {
+  margin: -2px 0 0;
+  padding: 6px 0 0 12px;
+  border-top: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.deck-quiet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface-2, var(--hover));
+  font-size: 13px;
+}
+
+.deck-quiet-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn-text, #b7791f);
+}
+
+.deck-quiet-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.deck-quiet-acts .link {
+  font-weight: 600;
+}
+
+.deck-sep {
+  color: var(--muted);
+}
+
+.deck-folded {
+  padding-top: 0;
+}
+
+.deck-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong, var(--border));
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.deck-line-q {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deck-line-show {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Answering: the check (0-60 ms), the card slides out (60-200 ms), the next one rises (120-240 ms). */
+.deck-leaving {
+  position: absolute;
+  top: 10px;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+  animation: deck-out 140ms ease-out 60ms forwards;
+}
+
+@keyframes deck-out {
+  to {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+
+.deck-card.rise {
+  animation: deck-rise 120ms ease-out 120ms backwards;
+}
+
+@keyframes deck-rise {
+  from {
+    transform: translateY(6px) scale(0.98);
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-leaving,
+  .deck-card.rise {
+    animation: none;
+  }
+}

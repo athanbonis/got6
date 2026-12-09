@@ -1,0 +1,324 @@
+# The engine
+
+Got6 runs every agent itself: the official `claude` binary in print mode, one process per agent, owned by Got6. Google Antigravity CLI (`agy`) and OpenAI Codex (`codex app-server`) and Kimi Code (`kimi acp`) run the same way, as betas (see [Antigravity (beta)](#antigravity-beta), [Codex (beta)](#codex-beta) and [Kimi Code (beta)](#kimi-code-beta)). There is no terminal and no other engine.
+
+## The interface
+
+`src/server/engine.ts` defines `Engine`, everything the core asks of the thing that runs agents. `src/server/processEngine.ts` implements it.
+
+| Method | What it does |
+| - | - |
+| `snapshot()` | Every space and agent now (ids, name, kind, status, session id, folder), or null |
+| `prompt(paneId, text)` | Writes one user message to the agent; starts or resumes its process when none runs |
+| `stopRun(paneId)` | Ends the agent's process, keeping its session; its next message resumes it |
+| `createWorkspace(label, cwd)` | New space (a record only) |
+| `createTab(workspaceId, cwd, label)` | New empty slot for an agent |
+| `startAgent(name, kind, paneId, args?)` | Starts an agent in that slot |
+| `renameWorkspace`, `renameTab` | Rename a space or an agent |
+| `closeTab`, `closeWorkspace` | End an agent or a space |
+
+The ids are still called `paneId`, `tabId` and `workspaceId`; they are Got6's own.
+
+The engine only carries out a step. The rules stay in the core: every change decides on a fresh `snapshot()` under the shared guard, checks it is still the same agent, and never types twice.
+
+Status, replies, usage, sub-agents and notes come back through `EngineEvents` (`src/server/engineEvents.ts`) and are stored by `src/server/engineReplies.ts`. No Claude Code hook reports them.
+
+## How it runs Claude
+
+```
+claude -p --input-format stream-json --output-format stream-json --verbose [--resume <session id>] --permission-mode <mode>
+  --mcp-config <data folder>/engine-runs/<random>.json --permission-prompt-tool mcp__got6__approve [--model <model id>] [--effort <level>]
+```
+
+- Flags, from the [CLI reference](https://code.claude.com/docs/en/cli-reference): `-p` (non-interactive), stream-json both ways (`--verbose` is needed with stream-json output), `--resume <id>`, `--mcp-config` and `--permission-prompt-tool` (see Allow and Deny). See also [Run Claude Code programmatically](https://code.claude.com/docs/en/headless).
+- `--permission-mode` from the space's setting (About panel, "Permissions"): Auto (`auto`, the default), Ask (`default`) or Edits (`acceptEdits`). Read at each start and resume. Never `--dangerously-skip-permissions`.
+- `--model`: the model picked at start, or switched to since (see Model switch). Passed at start and again on each resume. The flag mapping lives in the Claude adapter (`models.startArgs`).
+- `--effort`: the effort level picked at start, or switched to since (low, medium, high, xhigh, max; none means Claude's default). Passed like `--model` (`efforts.startArgs`).
+- Attached images (2026-12-01): an image sent to an agent is copied into that agent's own folder, `<data folder>/images/agents/<key>/` (`<key>` is its pane id in lower-case hex: no separators, no `..`, no two agents differing only in case), and the prompt names that copy. Each run gets one read-only rule in `--allowedTools`: the lead for the whole attachments folder (`<data folder>/images`, every agent's folder and the older flat images, since it reads all of the owner's chats), any other agent only for its own folder, e.g. `Read(//c/Users/<user>/.got6/images/agents/77313a7031/**)`. The folder is made before the run starts (the rule is fixed then). Older images stay in the flat folder: only the lead reads them without asking. `GOT6_HOME` is respected. Rule form, e.g. `Read(//c/Users/<user>/.got6/images/**)` on Windows or `Read(//home/<user>/.got6/images/**)` elsewhere ([permission rules](https://code.claude.com/docs/en/permissions): gitignore syntax, `//` for an absolute path, Windows paths in POSIX form with a lower-case drive). Read only and that folder only: no Edit or Write rule, no `--add-dir`. A path it can't write safely (relative, or with a comma) gets no rule, and reading an image then asks as before (`claudeReadFolderRule`).
+- Started with `spawn` and an argument array, no shell, in the space's home folder. The environment is inherited, minus any variable that holds Got6's own keys: Got6 never stores, logs or sends a login token anywhere but Anthropic (it reads each account's login read-only to fetch its usage from Anthropic's usage endpoint). An API provider key (beta, see "API providers") is a different thing: it goes only into the environment of that provider's agent process, and is never stored, logged or shown. Not `--bare`, so the owner's login, hooks, skills and `CLAUDE.md` load as in a terminal.
+- Each message is one stream-json user line on stdin, written once, never retried. Every message carries Got6's short reply instruction in its text; a bare `/command` goes exactly as typed. `/model`, `/effort`, `/rename` and `/clear` never go: Got6 does them itself (the switch, its rename, and `/clear` ends the session and starts a new run without `--resume`, in the agent's worktree when it has one).
+- Stdout is read line by line (a line over 8 MB is skipped; unknown types are ignored). `system/init` gives the session id (stored in `engine-sessions.json` for `--resume`) and model; main-conversation `assistant` text and its `usage` (context in use); `result` ends the turn: its text becomes the reply (stored once, by the result's `uuid`), `total_cost_usd` and `modelUsage[model].contextWindow` go to the usage tracker, and status goes back to idle.
+- Sub-agents come from the task events: `system/task_started` with `task_type: "local_agent"` starts one, named by the `description` of the Agent call; it ends on `task_notification`, a `task_updated` with status `completed`/`failed`/`killed`, or the `tool_result` of a foreground call. A reply written while sub-agents still run is marked interim.
+- `rate_limit_event` leaves one note when its `status` turns `allowed_warning` or `rejected`. The 5-hour and weekly windows come from the plan usage poller (`src/server/claudePlanUsage.ts`).
+- Ending an agent closes stdin and kills the process tree (`taskkill /T /F` on Windows, the process group elsewhere). A process that ends on its own leaves a note; the agent stays listed (status unknown) and its next message resumes its session in a new process.
+- When Got6 exits, every agent process it started is stopped with its tree. Sessions and chat stay; after the next start a message resumes each with `--resume`. A hard kill of Got6 itself can still leave them running.
+- Up to 6 agents run at once (`MAX_RUNNING`). A seventh start or resume is refused with a note.
+- Spaces are Got6's own records (`engine-spaces.json`).
+
+`claude` must be on `PATH` as an executable (`claude.exe` on Windows; an npm `claude.cmd` shim cannot start without a shell).
+
+## Antigravity (beta)
+
+Built from Google's docs (read 2026-11-29); not yet run against the real CLI. Code: `src/server/antigravityHeadless.ts`, `src/server/antigravityProgram.ts`, the `antigravity` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-agy.mjs`.
+
+```
+agy --input-format stream-json --output-format stream-json --disable-slash-commands [--conversation <id>]
+  --mode <mode> [--sandbox] [--add-dir <folder>]... [--effort <level>]
+```
+
+- Docs: [headless](https://antigravity.google/docs/cli/headless), [CLI reference](https://antigravity.google/docs/cli/reference), [modes](https://antigravity.google/docs/cli/modes), [install](https://antigravity.google/docs/install?tab=cli), [getting started](https://antigravity.google/docs/getting-started?tab=cli), [MCP](https://antigravity.google/docs/mcp).
+- One process per agent takes many user lines on stdin (`{"event":"user","message":{"content":"..."}}`), one `result` per turn. No `-p`: its prompt is dropped in this mode. No control requests: they end the session.
+- Read from stdout: `init` (conversation id), `step_update` (tool steps for "What it did", logged when `DONE`; sub-agents from `subagent_info`), `result` (the reply is `response`; `status` other than `SUCCESS` is an error; usage is cumulative per process, so each turn logs its own share). No cost and no context window are reported.
+- Permission mode: Ask → `--mode default`, Edits → `--mode accept-edits`, Auto → `--mode auto`. A read-only People job → `--mode plan --sandbox`. Never `--dangerously-skip-permissions`.
+- No Allow / Deny cards. Headless `agy` soft-denies anything that needs approval and goes on; its stderr notice becomes Got6's "Blocked, needs you" note. A stderr "authentication required" becomes a note on how to sign in.
+- Auto needs `agy`'s terminal sandbox and a personal account. On Windows that means Windows 11 24H2 with the August 2026 update or later; elsewhere `agy` warns and runs in default mode.
+- Worktree: `agy` has no worktree flag, so Got6 makes the agent's worktree itself before the start (branch `worktree-<name>` in `.claude/worktrees/<name>`, `.worktreeinclude` files copied, the space's setup command run) and starts `agy` in it. It is recorded and cleaned up like any other. If Got6 can't make it, the agent does not start; it never starts in a managed space's main checkout. "Start in main checkout" does not apply to it.
+- Spaces as folders: it starts in the space folder like Claude, but gets no repos there yet: asking for a worktree needs Got6's MCP tool.
+- If `agy` refuses `--mode default`, an Ask agent doesn't start and the note says "Antigravity refused the Ask mode; pick Edits or Auto for this space."
+- Found on `PATH`, else in its install folder (`%LOCALAPPDATA%\agy\bin` on Windows, `~/.local/bin` elsewhere); started without a shell. "Antigravity" shows in New agent only when `agy` is found.
+- Sign-in is `agy`'s own (OAuth in the OS keyring, or `AGY_ADC_AUTH=true`, or `GEMINI_API_KEY` with `modelProvider` `gemini`). Got6 never reads it; the setup check says "sign-in can't be checked" unless one of those variables is set.
+- Left out for now: models (`agy models` lists them; none is passed, so `agy`'s default applies), plan usage (headless reports only tokens), images, slash commands, Got6's MCP tools (the docs only read MCP servers from the user's or the workspace's `mcp_config.json`, which Got6 doesn't write).
+
+To check on a real install:
+
+- `--mode default` is accepted (the reference lists only `accept-edits`, `auto` and `plan`). If not, Ask agents fail to start with the note above, and Ask needs another way to pin default mode.
+- The wording of the soft-deny stderr notice, and that it comes before the turn's `result`.
+- `--conversation <id>` with stream-json input resumes the conversation, and `init` carries the same id.
+- `--disable-slash-commands` makes a typed `/command` plain text instead of ending the session.
+- `step_update` and `result` fields as read above (`tool_info`, `usage`, `error`), and whether sub-agents' own steps appear in the stream.
+- A worktree the workspace has not trusted yet does not stop a headless run.
+- `--mode plan` really keeps a read-only job from editing.
+
+## Codex (beta)
+
+Built from OpenAI's docs and the `codex` source (read 2026-11-29); not yet run against the real CLI. Code: `src/server/codexAppServer.ts` (arguments and the protocol session), `src/server/codexCommands.ts` (skills as `/` commands), `src/server/codexPlanUsage.ts` (sign-in and plan windows), `src/server/codexSessions.ts` (history from its own session file), the `codex` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-codex.mjs`.
+
+```
+codex -c sandbox_mode="<sandbox>" -c approval_policy="<policy>" [-c model="<id>"] [-c model_reasoning_effort="<level>"]
+  [-c sandbox_workspace_write.writable_roots=[] -c sandbox_workspace_write.exclude_tmpdir_env_var=true -c sandbox_workspace_write.exclude_slash_tmp=true] app-server
+```
+
+- Docs: [app-server](https://learn.chatgpt.com/docs/app-server), [models](https://learn.chatgpt.com/docs/models). Method names and shapes from `codex-rs/app-server-protocol/src/protocol/common.rs` and `v2/*.rs` in [openai/codex](https://github.com/openai/codex). app-server is marked experimental by OpenAI.
+- A protocol agent: JSON-RPC over stdio, one object per line, no `jsonrpc` field (as the docs show). `initialize` → `initialized` → `thread/start {cwd}` (or `thread/resume {threadId}` with the saved thread id) → `turn/start {threadId, input:[{type:"text"}]}` per message. A message sent before the thread is there, or while a turn runs, waits and goes once.
+- Settings go as root `-c` config overrides before `app-server` (app-server loads them). Never `danger-full-access`, never `--dangerously-bypass-approvals-and-sandbox` or `--yolo`; the merge drops any other sandbox value and keeps the strictest one given.
+
+| Space mode | sandbox_mode | approval_policy |
+| - | - | - |
+| Auto | workspace-write | on-request (Codex asks when it needs more than the sandbox) |
+| Edits | workspace-write | on-request (`untrusted` is on the wire, but the docs call it unsupported for app-server) |
+| Ask | read-only | on-request |
+
+- The same sandbox and approval policy also go in `thread/start` and `thread/resume` (`sandbox`, `approvalPolicy`). The reply's `sandbox.type` and `approvalPolicy` must be at least as strict as asked; if they are looser or missing, Got6 sends nothing and ends the run with a note saying what Codex reported.
+- Read-only People jobs don't start for Codex: it can't turn off the owner's own MCP servers for one run. (The engine now refuses a read-only job for any kind without read-only arguments.)
+- Integration start limits are all refused for Codex; config overrides, sandbox, approval, profile and bypass flags are named so a later allow-list can't let them through.
+
+- Approvals: `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` and `item/permissions/requestApproval` show Got6's usual Allow / Deny card. Everything Allow grants comes first, in plain words: a network host, extra permissions (network, read and write paths), and a file change's `grantRoot` ("Allow also lets it write anything in ... for the rest of this session"); then the command, its folder and reason, or the files. Allow answers `{"decision":"accept"}` for this call only, never `acceptForSession` (or the asked permissions, for this turn only); Deny, a timeout or a stop answers `decline` (or no permissions) and the turn goes on.
+- A request with a field Got6 doesn't know (every field of each request is listed from `v2/item.rs` and `v2/permissions.rs`), an unknown command kind, or no one-time `accept` among its decisions is declined without asking, with a note. Other server requests get an error answer.
+- Card text (every kind, not just Codex) shows bidi, zero-width and control characters as `[U+XXXX]`.
+- Read from notifications:
+
+| Codex | Got6 |
+| - | - |
+| `thread/start` / `thread/resume` reply: `thread.id`, `model` | session id (for resume) and model |
+| `item/completed` `agentMessage` | text; the last one is the reply |
+| `item/started` / `item/completed` `commandExecution`, `fileChange`, `mcpToolCall`, `dynamicToolCall`, `webSearch`, `imageView` | "What it did" tool steps and results |
+| `collabAgentToolCall` `spawnAgent` / `agentsStates` | sub-agents start and end (any still listed end with the turn) |
+| `thread/tokenUsage/updated` `last.inputTokens`, `modelContextWindow` | context in use |
+| `account/rateLimits/updated` `primary` / `secondary` | 5-hour and weekly usage bars (by window length), a note when reached |
+| `turn/completed` `status`, `error` | turn end, reply, usage step; no cost is reported |
+| `error` | an error step; `unauthorized` says to run `codex login`, `usageLimitExceeded` marks the limit reached; `willRetry` errors are not shown |
+| `account/rateLimits/read` reply (sent once the thread is there) | the usage bars before the first turn; a refusal is ignored |
+
+- Worktree: Codex has no worktree flag, so Got6 makes it (as for Antigravity) and starts Codex in it.
+- Models: the ones the docs list for `-m` (gpt-6.2-astra, gpt-6.2-sol, gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna); effort low to max (`model_reasoning_effort`).
+- `/` commands: skills in `.agents/skills` (working folder up to the repo's top) and `~/.agents/skills`; a typed `/name` goes to Codex as `$name`. `/model` and `/new` (or `/clear`) are Got6's own.
+- Got6's MCP tools: only for a plain-folder space agent (`-c mcp_servers.got6.url=...` and `bearer_token_env_var=GOT6_MCP_TOKEN`, the token only in the environment, kept from Codex's commands with `shell_environment_policy.exclude`, which replaces the owner's own exclude list for that run). Codex can't work there with repos yet (no guard hooks), so this is unused for now.
+- Found on `PATH` without a shell (an npm `codex.cmd` shim runs its script with Got6's Node). "Codex" shows in New agent only when found.
+- Sign-in: `OPENAI_API_KEY` or `CODEX_API_KEY`, else `$CODEX_HOME/auth.json` (`~/.codex`) exists. The file is never opened. Got6 reads under `~/.codex` (or `$CODEX_HOME`) only an agent's own session file, to show its history on the card, as it does for Claude: read-only, local, found by the agent's thread id, newest 4 MB at most, lines it does not know skipped. Nothing else there is read (never `auth.json`) and nothing is written. No plan usage endpoint is polled while idle: the bars fill from `account/rateLimits/read` at each start and from runs.
+- History: a reply keeps `codex:<thread id>` as its transcript reference; the card reads that thread's `sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl` (user and agent messages, tool names). A compressed (`.zst`) or missing file shows nothing. "What it did" stays Got6's own log.
+- Repo spaces: each Codex agent runs in its own worktree that Got6 makes, never the repo's main checkout, even if the dialog did not ask for one. Its sandbox is `workspace-write` rooted at that worktree, with no other writable root and the temp folders off, so it can write only there; there are no extra folders (Codex has no `dirArgs`). Both `thread/start` and `thread/resume` carry `cwd`, and the reply must show that `cwd`, no other `writableRoots` and `excludeTmpdirEnvVar` / `excludeSlashTmp` true; if not (looser or unconfirmed), Got6 sends nothing and ends the run with the settings note. A plain-folder space still gets no repos for Codex (no guard hooks).
+- A resume that fails because the thread is gone (invalid request, "no rollout found") starts a fresh thread and the chat shows "Codex lost its earlier context." once; the waiting message goes to the new thread, once. Any other resume error ends the run as before.
+
+To check on a real install:
+
+- Root `-c` overrides reach app-server threads (sandbox, approval policy, model, effort, writable roots).
+- The handshake and field names as above, without `experimentalApi`; whether a missing `jsonrpc` field is accepted both ways.
+- `thread/resume` after a restart; turn ids and whether they repeat across processes (Got6 adds its own nonce to reply ids).
+- Approval decisions take effect; `on-request` behaves as in the table; `item/permissions/requestApproval` is answered right; whether `accept` on a file change with `grantRoot` really grants the root for the session.
+- The thread replies carry `sandbox.type`, `approvalPolicy`, `cwd`, `writableRoots`, `excludeTmpdirEnvVar` and `excludeSlashTmp` as read here (if not, every Codex run stops with the settings note). Field names are from `v2/permissions.rs` (confirmed); the `sandbox_workspace_write.*` config keys, whether `writableRoots` lists the folder itself, and the `thread/resume` error for a missing thread (`no rollout found for thread id ...` is confirmed for other thread methods) are **unconfirmed**.
+- Session files: the `sessions/YYYY/MM/DD/rollout-...jsonl` layout is confirmed in `codex-rs/rollout`; the line shapes (`event_msg` `user_message` / `agent_message`, `response_item` tool calls) are **unconfirmed**.
+- `last.inputTokens` includes cached tokens (context percent); `resetsAt` is in seconds.
+- Sub-agent threads' notifications come on the same connection, and `agentsStates` ends them.
+- `$name` in text runs a skill; image paths in the text are read.
+- Per-run MCP servers through `-c` (undocumented for app-server), and in a Codex sandbox, git commits in a worktree (its git folder is in the main checkout).
+- `account/rateLimits/read` (reply with `rateLimitsByLimitId.codex`) and `codexErrorInfo` (`unauthorized`, `usageLimitExceeded`, string or one-key object) as read here.
+- Windows: the npm shim's script path, and the sandbox on Windows.
+
+## Kimi Code (beta)
+
+Built from the docs (read 2026-12-05); not tried on a real install, and `kimi` was never started while building it. Code: `src/server/kimiAcp.ts` (arguments and the protocol session), the `kimi` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-kimi.mjs`.
+
+```
+kimi acp
+```
+
+- Docs: ACP [overview](https://agentclientprotocol.com/protocol/overview), [initialization](https://agentclientprotocol.com/protocol/initialization), [session setup](https://agentclientprotocol.com/protocol/session-setup), [session modes](https://agentclientprotocol.com/protocol/session-modes), [prompt turn](https://agentclientprotocol.com/protocol/prompt-turn), [tool calls](https://agentclientprotocol.com/protocol/tool-calls); Kimi's [`kimi acp` page](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-acp.html).
+- JSON-RPC 2.0 over stdio, one object per line. Flow: `initialize` (no client capabilities: no fs, no terminal) then `session/new {cwd, mcpServers: []}`, then `session/prompt` per message.
+- Messages sent early or mid-turn wait; each goes once, after the turn before it ends.
+
+| Kimi (ACP) | Got6 |
+| --- | --- |
+| `session/update` `agent_message_chunk` | text; chunks with one `messageId` join; the last message is the reply |
+| `tool_call` / `tool_call_update` (`completed`, `failed`) | "What it did" tool step and one result |
+| `session/prompt` reply `stopReason` | `end_turn` is a good turn; any other value ends it as not ok |
+| `session/request_permission` | the usual Allow / Deny card |
+| `current_mode_update` | checked (see Safe defaults) |
+| `usage_update` `used`, `size` | context in use (unconfirmed for Kimi) |
+
+Permissions:
+
+- Allow answers `selected` with the `allow_once` option, never `allow_always`. Deny answers with `reject_once`, else `cancelled`. A request with no `allow_once` option is declined without a card, with a note. Each request is answered once; deny on timeout, stop or exit (the ask resolves as a deny).
+- The card shows the tool call's title, files, content and raw input, cut only past 8000 characters, and says so.
+- Kimi also uses `session/request_permission` for its own questions to the user; those have no `allow_once`, so they are declined with the note above (unconfirmed what Kimi then does).
+
+Safe defaults:
+
+- All three Got6 permission modes start Kimi in an asking mode (every tool call asks the card). Kimi's own mode ids are **unconfirmed**: only `default` and `ask` count as asking, `plan` as stricter. The `session/new` (or load/resume) reply's `modes.currentModeId` must be one of those. If it is another one and the reply offers `default` or `ask`, Got6 sends `session/set_mode` once and goes on only if that succeeds. Otherwise (a looser mode, or no `modes` in the reply) Got6 sends nothing and ends the run with a note. A later `current_mode_update` to any other mode also stops the run.
+- No read-only People jobs: Kimi has no known way to turn off its own tools for one run.
+- Integration start limits are all refused. No extra start arguments are passed.
+- Worktree: Kimi has no guard hooks and no worktree flag, so Got6 makes its worktree (as for Antigravity and Codex) and starts it there; it never works in a repo's main checkout. No extra folders and no Got6 MCP tools.
+
+Sign-in: Got6 never reads Kimi's credential files and never calls `authenticate`. Not signed in shows when Kimi answers `session/new`, `session/load` or `session/prompt` with `authRequired` (-32000, per Kimi's docs): the run stops with "Run kimi login in a terminal", and the next message tries again. There is no setup-page row yet.
+
+Resume: `session/resume` if the agent reports `agentCapabilities.sessionCapabilities.resume` (field name unconfirmed), else `session/load` if `loadSession` is true (the replayed history is not shown), else a new session with a note.
+
+Stop: Got6 ends the process, as for the other kinds; it does not send `session/cancel`.
+
+Found on `PATH` without a shell (an npm or pip shim on Windows runs through its script when it is an npm `.cmd`). "Kimi" shows in New agent only when found. No models, effort levels, `/` commands or plan usage bars.
+
+To check on a real install:
+
+- `kimi acp` starts without arguments and the handshake works with `clientCapabilities: {}` and `mcpServers: []`.
+- The mode ids and `modes` in the reply; whether `default` really asks before each tool call.
+- The permission options Kimi offers (`allow_once` and `reject_once` present?), and what a declined or cancelled request does.
+- `session/resume` and its capability name; `session/load` after a restart and its replay.
+- The `authRequired` error on a signed-out machine, and that `kimi login` fixes it without a restart.
+- `usage_update`; whether Kimi sends it at all.
+- What a stopped (killed) run leaves in Kimi's own session.
+
+## Grok (beta, read-only)
+
+Built from xAI's docs (read 2026-12-05); not yet run against the real CLI. Got6 only runs Grok read-only (owner decision): it shows replies and what Grok read, gives it no write or shell permission, and shows no Allow / Deny card. Code: `src/server/grokAcp.ts`, the `grok` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-grok.mjs`. Shown in New agent only when `grok` is found on PATH.
+
+```
+grok agent stdio
+```
+
+- Docs: [headless and ACP](https://docs.grok.com/build/cli/headless-scripting), [modes](https://docs.grok.com/build/modes-and-commands), [CLI reference](https://docs.grok.com/build/cli/reference), [authentication](https://docs.grok.com/build/enterprise).
+- Route: ACP (JSON-RPC over stdio, one process per agent), not `grok -p --output-format streaming-json`. Print mode is one process per message and its event shapes are not documented; a run here keeps one process and feeds it lines. ACP also lets Got6 set and check the mode.
+- Flow: `initialize` → `authenticate` → `session/new {cwd, mcpServers: []}` (or `session/load` to resume) → `session/set_mode` to ask → `session/prompt` per message. Text comes from `session/update` chunks.
+- The docs list no flag that starts Grok in a mode, so read-only comes from Ask mode, which the docs say refuses file edits, deletes and shell commands. Layers:
+  1. The session must offer an `ask` mode and take it, else Got6 refuses to run and says why.
+  2. No file writing or terminal is offered in `clientCapabilities`; `fs/` and `terminal/` requests get an error.
+  3. Every `session/request_permission` is rejected without a card (the note says "Denied"). `--always-approve` is never passed.
+  4. A tool call whose kind is not read, search or think stops the run with a note. An MCP tool counts as `other`, so it stops too. Web reads (`fetch`) are off: a URL could carry repo content out.
+- Resume: `session/load`, only when `initialize` reports `loadSession`; else Got6 stops with a note rather than start a new session. The replay a load sends is not shown.
+- Sign-in: whether signed in only, from the handshake. `XAI_API_KEY` is used only when it is in Got6's environment and offered (`xai.api_key`), else the cached login (`cached_token`); neither means a note to run `grok login`. Got6 never reads Grok's login files or the key's value, never logs or writes it, and the key reaches only the Grok process through its environment.
+- Worktrees: Got6 makes them (same place and branch pattern as Claude's) and starts Grok in it.
+- Not offered: models, effort, images, commands, plan usage, mid-turn messages, integration start options (all refused).
+
+Unconfirmed (the docs do not say; taken from the public ACP spec or guessed):
+- The Ask mode's id (`ask`), that `session/set_mode` works in `grok agent stdio`, and `session/load`.
+- The `session/update` shapes (`agent_message_chunk`, `tool_call` kinds) and `current_mode_update`.
+- That Ask also holds for tools Grok runs itself. MCP tools in the user's own Grok config are not restricted by Ask (the docs say so); a write through one that reports a read kind would not be caught.
+- That `--no-auto-update` is accepted by `agent stdio` (not passed). Exit codes, and what Grok does on a permission request in headless use.
+
+## Model switch
+
+An agent's model can be switched whenever it is not running a turn (no turn, no sub-agents, nothing being written). Got6 saves the chosen model and ends the idle agent's process; its next message resumes the session with `--model`. Nothing is typed into the agent. While a turn runs the switch is disabled: "Switch when it's idle". A message sent while the switch is being applied is refused, never written to the old process. The agent's tag shows the chosen model until the agent reports it.
+
+The effort level switches the same way, in the same dialog, with `--effort`. The stream does not report effort, so the tag shows the level Got6 set ("Opus · high"); none is shown for the default.
+
+## Worktree hooks
+
+An agent that starts in the main checkout gets two hooks for its run only, passed with `--settings`: a PreToolUse guard that denies writes until it has entered its worktree (`src/hook/guard-hook.mjs`) and a PostToolUse hook on `EnterWorktree` that sets the worktree up (`src/hook/worktree-hook.mjs`). Each run gets `GOT6_PANE_ID` and `GOT6_HOOK_HOME` in its environment, so the hooks find Got6. Nothing is written to the user's Claude Code settings.
+
+Older versions added hooks and a status line wrapper to `~/.claude/settings.json`. `got6 setup` and the Setup page list those old entries and remove them only after a yes; `got6 uninstall` removes them too. Start never changes the settings; it only says when old entries are there.
+
+## Allow and Deny
+
+The documented way for `claude -p` to ask another program for permission is an MCP tool named with `--permission-prompt-tool` ([CLI reference](https://code.claude.com/docs/en/cli-reference#cli-flags), [headless](https://code.claude.com/docs/en/headless#auto-approve-tools)).
+
+- Got6 serves a small MCP server (Streamable HTTP, JSON replies only) at `POST /api/engine/permission-mcp` on its own 127.0.0.1 port, with one tool, `approve`. The server is named `got6` in the config (`mcp__got6__*`). The session gate's host check applies; the route skips the cookie check and instead needs `Authorization: Bearer <run token>`. A request with an `Origin` header (a browser) is refused.
+- Each run gets a fresh random token, only in Got6's memory and in that run's environment (`GOT6_MCP_TOKEN`). The run's config file in `<data folder>/engine-runs/` (mode 0600, removed when the run ends, the folder cleared at start) holds `Bearer ${GOT6_MCP_TOKEN}`, which Claude Code expands from the environment, never the token. Runs do not outlive Got6, so nothing needs the token after a restart. The token is Got6's own; it is not the Claude login.
+- Got6 shows "needs you" with the tool and one line from the input (command, file or URL) and the agent's status goes to blocked.
+- The page answers with `POST /api/permissions/<id>` and `{"decision":"allow"|"deny"}`, behind the session gate. Only a request that is still waiting can be answered, once.
+- The tool returns `{"behavior":"allow"}` or `{"behavior":"deny","message":"..."}` ([format](https://code.claude.com/docs/en/errors#permission-prompt-tool-returned-an-invalid-result)).
+- Deny is the default: no answer within 10 minutes, the agent stopped, its process ended, or Got6 exits. The server entry sets `timeout` above Got6's own wait so Got6's deny always comes first.
+
+## What it did
+
+Each reply has a "What it did" action that opens its steps.
+
+- From the stream, per turn: tool calls (name and whole input), their results, sub-agent starts and ends, Allow / Deny asks with the answer, errors, and the turn's cost, tokens and time. Input and output are cut at 64 KB each.
+- Stored in `<data folder>/activity/<agent>.jsonl`, append-only, mode 0600. Got6's own secrets and any `Bearer` token are replaced with `[hidden]` before writing, and again when read.
+- `GET /api/messages/<id>/activity?from=N`, behind the session gate, 100 steps (or about 1 MB) a page.
+- Kept 30 days, or until the agent's branch is merged, whichever is later.
+- Code: `src/shared/activity.ts`, `src/server/activityLog.ts`, `src/server/activityRetention.ts`, `src/server/activityRoutes.ts`, `web/src/activityTimeline.ts`, `web/src/WhatItDid.tsx`.
+
+## Other agent kinds
+
+Each kind's `headless` entry in `src/server/adapters.ts` (a `HeadlessAgent`, `src/server/headless.ts`) says how Got6 runs it. The engine is the same for all; only the adapter knows the product.
+
+- **Line agents** (Claude) give `userLine` (one stdin line per message) and `readLine` (one stdout line to events and "What it did" steps).
+- **Protocol agents** (Codex and Kimi, beta) give `session(start, io)` instead: one object per process that owns a long-lived protocol, such as JSON-RPC over stdio. It writes its own handshake, keeps the owner's message until the agent is ready, sends it once, reads each stdout line, and answers the agent's own requests through `io.write`. Its permission requests go to `io.ask`, which shows the usual Allow / Deny card and resolves once (deny on timeout, stop or exit). Events it finds after a line (an answer came back) go to `io.emit`; nothing counts once the run has ended.
+
+- **Protocol agents** (Codex and Grok, beta) give `session(start, io)` instead: one object per process that owns a long-lived protocol, such as JSON-RPC over stdio. It writes its own handshake, keeps the owner's message until the agent is ready, sends it once, reads each stdout line, and answers the agent's own requests through `io.write`. Its permission requests go to `io.ask`, which shows the usual Allow / Deny card and resolves once (deny on timeout, stop or exit). Events it finds after a line (an answer came back) go to `io.emit`; nothing counts once the run has ended.
+- **Permission prompting and Got6's MCP tools are separate.** `permissions` is the MCP prompt-tool route (a private config file with the run's token). `mcp` gives an agent without a prompt tool Got6's other MCP tools (the worktree tool in a plain space folder): Got6 passes the endpoint URL in its arguments and the run's token only in the environment (`GOT6_MCP_TOKEN`). The endpoint then lists only those tools for that token.
+- `launch()` finds the program without a shell (an npm `.cmd` shim on Windows runs its script with Got6's Node); null refuses the start.
+- A `limits` event carries plan windows reported in the agent's own stream; they go out with the turn's usage to the usage bars.
+
+## Code and tests
+
+`src/server/processEngine.ts` (engine), `src/server/headless.ts` (agent-neutral run state, sessions and line splitter), `src/server/claudeHeadless.ts` (Claude's args, stream parser and permission tool format, the `headless` entry of the Claude adapter), `src/server/ownedProcess.ts` (the real spawner), `src/server/treeKill.ts`, `src/server/permissions.ts`, `src/server/permissionHost.ts`, `src/server/permissionMcp.ts`, `src/server/permissionRoutes.ts`, `src/server/engineEvents.ts` and `src/server/engineReplies.ts`.
+
+Tests never start the real `claude`. They use the fake engine in `tests/server/fakes.ts`, a fake process fed with hand-written lines (`tests/fixtures/claude-stream.jsonl`) and a fake `claude` script (`tests/fixtures/fake-claude.mjs`) that speaks stream-json and calls the permission tool.
+
+Not yet: a terminal view, images in the stream.
+
+## Login and terms
+
+Checked 2026-11-26 against Anthropic's public docs and terms. Not legal advice.
+
+What the docs say:
+
+- Agent SDK overview ([link](https://code.claude.com/docs/en/agent-sdk/overview)): "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK. Use the API key authentication methods described in the Quickstart instead." Also: "Use of the Claude Agent SDK is governed by Anthropic's Commercial Terms of Service".
+- Claude Code legal and compliance ([link](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)):
+  - "OAuth authentication is intended exclusively for purchasers of Claude Free, Pro, Max, Ultra, Team, and Enterprise subscription plans and is designed to support ordinary use of Claude Code and other native Anthropic applications."
+  - "Developers building products or services that interact with Claude's capabilities, including those using the Agent SDK, should use API key authentication [...]. Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users. Moreover, developers may not collect, store, or intermediate Claude.ai credentials or session tokens".
+  - "Nor does it prevent an end user from signing in to the unmodified Claude Code binary with their own Claude subscription".
+  - "Advertised usage limits for Pro, Max, and Ultra plans assume ordinary, individual usage of Claude Code and the Agent SDK."
+  - Free, Pro, Max and Ultra use falls under the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms).
+- Consumer Terms (effective Oct 8, 2025), you may not: "Except when you are accessing our Services via an Anthropic API Key or where we otherwise explicitly permit it, [...] access the Services through automated or non-human means, whether through a bot, script, or otherwise."
+- Authentication ([link](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token)) does permit scripted subscription use: `claude setup-token` is "For CI pipelines, scripts, or other environments where interactive browser login isn't available" and "authenticates with your Claude subscription".
+
+Conclusion:
+
+- **(a) Got6, run by the owner for their own use, spawning the official `claude` in `-p` mode with their own login: allowed, as far as the docs say.** The binary is unmodified, the owner signs in through Anthropic's own flow, and Anthropic documents scripted use of a subscription. Conditions: Got6 never stores, logs or sends the login or tokens anywhere but Anthropic (it reads them read-only only to fetch usage from Anthropic's usage endpoint). A provider key for OpenRouter, Bedrock or a custom address is not a Claude login: it goes only to that provider's agent process, and is never stored or logged; usage stays ordinary and individual (no 24/7 fleets); no `--bare` (it needs an API key anyway).
+- **(b) The same through the Agent SDK: unclear.** The SDK falls under the Commercial Terms, and its docs tell developers to use an API key. Use an API key there, or ask Anthropic first.
+- **Shared with colleagues** (each on their own login): (a) is likely still fine under the "unmodified Claude Code binary with their own Claude subscription" sentence, but Got6 then counts as a third-party product; (b) is not allowed without an API key or Anthropic's approval. Ask Anthropic sales before sharing.
+
+So Got6 uses the headless CLI, not the SDK, and keeps the login entirely inside `claude`.
+
+## API providers (beta)
+
+Not tried on a real install. Claude agents can run on OpenRouter, Amazon Bedrock or a custom Anthropic-compatible address. It is the same `claude -p` run with different environment variables, not a new agent kind. Code: `src/server/claudeProviders.ts` (pure env and checks), `providersStore.ts`, `providerRoutes.ts`.
+
+- **Off by default.** Each provider is turned on in Settings. A space, or a new agent, picks one; the default is the normal Claude login. The lead always uses the normal login.
+- **Pinned on the first run.** An agent keeps what it started on, also on resume. An agent that started on the normal login stays on it. A pinned provider that is later turned off refuses to start; it never falls back to the owner's login.
+- **Key.** Only from an environment variable the owner names (Got6 saves the name in `providers.json`, never a value). The OS keychain is not supported yet: the candidate is `@napi-rs/keyring`, a native module, so it needs an owner decision on desktop packaging.
+- **Key flow.** `providersStore.startFor` (called by the engine in `startRun`) reads the variable at spawn. `ownedSpawn` drops that variable from every agent's inherited environment, then adds the provider's variables last, for that run only. The engine redacts the key from every output line of the run before parsing. Errors name the variable, never the value. Keys of 16 characters or more are also dropped by `shellEnv`; shorter ones rely on the engine's redaction.
+- **Custom address:** https only, or http for `localhost` and `127.0.0.1`; no user info, query or fragment.
+- **No plan bars.** Cost comes only from the run's own total, a local list-price estimate.
+
+| Provider | Environment for the run |
+|---|---|
+| OpenRouter | `ANTHROPIC_BASE_URL=https://openrouter.ai/api`, `ANTHROPIC_AUTH_TOKEN=<key>`, `ANTHROPIC_API_KEY=""`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` |
+| Bedrock | `CLAUDE_CODE_USE_BEDROCK=1`, `AWS_REGION`, optional `AWS_PROFILE`, optional `AWS_BEARER_TOKEN_BEDROCK=<key>`; the AWS credential chain applies without a key |
+| Custom | `ANTHROPIC_BASE_URL=<address>`, `ANTHROPIC_AUTH_TOKEN=<key>`, `ANTHROPIC_API_KEY=""`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` |
+
+An optional model per provider sets `ANTHROPIC_DEFAULT_OPUS_MODEL`, `_SONNET_`, `_HAIKU_` and `CLAUDE_CODE_SUBAGENT_MODEL`. Got6 never reads or edits the owner's Claude Code settings file and does not use `/setup-bedrock`.
+
+Unconfirmed: stream-json and tool calls through each provider; that empty `ANTHROPIC_*` values act as intended; Bedrock SSO refresh in headless mode; the betas switch for Claude models behind OpenRouter.
+
+Sources: https://openrouter.ai/docs/guides/guides/claude-code-integration, https://code.claude.com/docs/en/amazon-bedrock, https://code.claude.com/docs/en/llm-gateway-connect.

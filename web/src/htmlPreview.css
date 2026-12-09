@@ -1,0 +1,266 @@
+/* HTML preview: the chip under a message and the sandboxed preview (direction A). */
+
+.preview-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Under the bubble, on its side. */
+.preview-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: min(100%, 600px);
+  margin-top: 6px;
+}
+
+.bubble-mine .preview-chips {
+  justify-content: flex-end;
+}
+
+.preview-chip {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  width: 300px;
+  max-width: 100%;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.preview-chip:hover {
+  border-color: var(--line-strong);
+  background: var(--hover);
+}
+
+.preview-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.preview-chip.off,
+.preview-chip.off:hover {
+  cursor: default;
+  border-color: var(--border);
+  background: var(--panel);
+}
+
+.preview-chip-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--hover);
+  color: var(--muted);
+}
+
+.preview-chip-text {
+  min-width: 0;
+}
+
+.preview-chip-text b,
+.preview-chip-text small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.preview-chip-text b {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.preview-chip.off .preview-chip-text b {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.preview-chip-text small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.preview-chip-query {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+/* The preview sits 28px from the window edges. */
+.overlay:has(> .dialog.preview) {
+  align-items: stretch;
+  padding: 28px 32px;
+}
+
+.dialog.preview {
+  width: 100%;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border-radius: 12px;
+}
+
+.preview-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.preview-title {
+  min-width: 0;
+}
+
+.preview-title b,
+.preview-title small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.preview-title b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.preview-title small {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.preview-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.preview-sandbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.preview-sandbox .preview-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: 500 13px var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.preview-close {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.preview-btn:hover,
+.preview-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.preview-btn:focus-visible,
+.preview-close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.preview-frame {
+  position: relative;
+  background: #fff;
+}
+
+.preview-frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #fff;
+}
+
+.preview-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.preview-hint kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font: 500 10.5px/1 var(--font-mono);
+}
+
+/* Markdown preview: the file text, scrolled inside the modal. */
+.md-scroll {
+  overflow: auto;
+  padding: 16px 20px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.md-body {
+  max-width: 780px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}

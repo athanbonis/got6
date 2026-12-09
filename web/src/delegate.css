@@ -1,0 +1,184 @@
+.team-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 10px;
+}
+
+.helpers {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.helpers-anchor {
+  position: relative;
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.helpers-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.helpers-chip:hover,
+.helpers-chip[aria-expanded="true"] {
+  color: var(--text);
+}
+
+.helpers-working {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--working);
+  animation: helpers-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes helpers-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .helpers-working {
+    animation: none;
+  }
+}
+
+/* Out of flow and only hidden, so showing it never moves the row. */
+.helpers-tip {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 2px);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 120px;
+  max-width: 220px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.helpers-chip[aria-expanded="false"]:hover + .helpers-tip,
+.helpers-chip[aria-expanded="false"]:focus-visible + .helpers-tip {
+  visibility: visible;
+}
+
+.agent-tag {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-weight: normal;
+}
+
+.interim-note {
+  margin: 2px 0 0;
+}
+
+.agent-notice {
+  padding: 0 16px 4px;
+}
+
+.agent-notice:empty {
+  padding: 0;
+}
+
+/* Each ask is a small card: who wants what, the call, then Allow and Deny. */
+.permission-asks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  /* Many asks scroll here; they must not push the feed and composer out of the pane. */
+  max-height: 40%;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.permission-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  /* A vermilion top edge: an agent waits on this. */
+  box-shadow: inset 0 3px 0 var(--needs), var(--shadow-1);
+}
+
+.permission-ask.answered {
+  border-color: var(--border);
+  box-shadow: inset 0 3px 0 var(--idle);
+}
+
+.permission-ask-text {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The whole call, scrollable, so nothing is hidden from the decision. */
+.permission-call-box {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.permission-call {
+  margin: 0;
+  max-height: 12em;
+  overflow: auto;
+  padding: 6px 30px 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--code-bg);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.permission-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.permission-ask-actions .btn {
+  min-width: 72px;
+}
+
+.permission-ask-status,
+.permission-asks-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.agent-controls {
+  border-top: 1px solid var(--border);
+}

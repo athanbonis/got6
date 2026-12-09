@@ -1,0 +1,611 @@
+import os from "node:os"
+import path from "node:path"
+import { SUPPORTED_AGENT_TYPES, type EffortOption, type KindFacts, type KindFeature, type ModelOption, type TranscriptItem } from "../shared/types.js"
+import { SOURCE_LABELS, type ConnectionsFacts } from "../shared/connections.js"
+import { CLAUDE_PLAN_USAGE } from "./claudePlanUsage.js"
+import type { PlanAccount, PlanUsageSource } from "./planUsage.js"
+import { accountOwnerLabel } from "../shared/accounts.js"
+import { COMMAND_NAME, type AgentCommand, type Got6Action } from "../shared/agentCommand.js"
+import type { ContextMeter, ContextReading } from "../shared/contextMeter.js"
+import { claudeGot6Command, listClaudeCommands } from "./claudeCommands.js"
+import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravityHeadless.js"
+import { agyLaunch } from "./antigravityProgram.js"
+import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs } from "./claudeHeadless.js"
+import { BRANCH_TYPES } from "../shared/branchName.js"
+import type { HeadlessAgent } from "./headless.js"
+import { findSkill, listSkillFiles, type InstalledSkill } from "./skillFinder.js"
+import { parseSkillMeta } from "./gateDetect.js"
+import { readHead } from "./agentCommands.js"
+import { copyClaudeSessions, readLastAssistantText, readTranscript } from "./transcript.js"
+import { CODEX_HEADLESS, codexConfig, codexIntegrationArgs, codexLaunch } from "./codexAppServer.js"
+import { codexSessionReader, codexTranscriptRef } from "./codexSessions.js"
+import { codexGot6Command, codexIsRawCommand, codexListSkills, codexSkillCommand, listCodexCommands } from "./codexCommands.js"
+import { CODEX_PLAN_USAGE } from "./codexPlanUsage.js"
+import { KIMI_HEADLESS, kimiIntegrationArgs, kimiLaunch } from "./kimiAcp.js"
+import { GROK_HEADLESS, grokLaunch } from "./grokAcp.js"
+
+export interface AgentModels {
+  options: readonly ModelOption[]
+  // Extra agent arguments at start and at each resume.
+  startArgs: (id: string) => string[]
+  // The label for a model id the agent reports, when the adapter recognises it.
+  labelFor: (reportedId: string) => string | null
+  // The full name to show (family, version and any variant); labelFor is what a chosen option's label is compared with.
+  displayFor?: (reportedId: string) => string | null
+  // Older ids saved agents may hold, each mapped to the id of the option that replaces it.
+  aliases?: Readonly<Record<string, string>>
+}
+
+export interface AgentEfforts {
+  options: readonly EffortOption[]
+  // Extra agent arguments at start and at each resume, like a model's.
+  startArgs: (id: string) => string[]
+}
+
+export interface AgentAdapter {
+  // What kind of agent this is, one short word as the owner reads it; also names whose usage limits it reports.
+  label: string
+  readLastText(path: string): Promise<string | null>
+  readTranscript(path: string): Promise<TranscriptItem[]>
+  // What a stored reply keeps as its transcript path for a session, when the agent's history is found by session id
+  // rather than a path; absent or empty means no history link.
+  transcriptRef?: (sessionId: string) => string
+  worktreeArgs?: (name: string) => string[]
+  // The new branch the agent creates for its worktree; required with worktreeArgs for Got6 to offer cleanup.
+  worktreeBranch?: (name: string) => string
+  // Where the agent puts that worktree in the repo's main checkout; Got6 makes it there itself when it must set it up first.
+  worktreeFolder?: (repoTop: string, name: string) => string
+  // True when the agent cannot make its own worktree: Got6 makes it (worktreeBranch in worktreeFolder) before the start and
+  // starts the agent in it; worktreeArgs then add nothing. If Got6 cannot make it, the agent does not start.
+  got6MakesWorktree?: boolean
+  // The file in the repo's top folder listing ignored files the agent copies into each worktree it makes (gitignore syntax).
+  worktreeIncludeFile?: string
+  // Start arguments giving the agent access to other folders: its worktrees in the space's extra repos.
+  dirArgs?: (folders: readonly string[]) => string[]
+  // For an agent that starts in the main checkout: how it makes its worktree (same branch and folder as worktreeArgs), and how it gets back in.
+  // Absent means it always starts in a worktree.
+  enterWorktreeText?: (name: string) => string
+  returnToWorktreeText?: (folder: string) => string
+  // For an agent in a plain space folder (Spaces as folders): how it asks Got6 for a worktree, in its first message and when
+  // the guard stops an edit in a repo's main checkout. Absent means it gets no repos there.
+  worktreeToolText?: () => string
+  askWorktreeText?: (repo: string) => string
+  // Its models; startArgs also apply a switched model on the next resume. Absent means no model choice or switch.
+  models?: AgentModels
+  // Its effort levels, set and switched like the model. Absent means no effort choice.
+  efforts?: AgentEfforts
+  // The message text plus attached images' absolute paths, as the agent reads them; absent means no images.
+  withImages?: (text: string, paths: readonly string[]) => string
+  // Reads plan usage with the agent's default saved login, read-only.
+  planUsage?: PlanUsageSource
+  // The agent's own slash commands and skills for an agent working in cwd; read only, never run.
+  // engineNames: what the agent itself reported at its last start, or null before it has; Claude lists only those.
+  commands?: (cwd: string, engineNames?: readonly string[] | null) => Promise<AgentCommand[]>
+  // Text the agent runs as its own command, typed exactly as written with nothing added.
+  isRawCommand?: (text: string) => boolean
+  // The agent's own command that would change what Got6 tracks (its model, effort, name or session): Got6 does it
+  // itself and never sends it. Null sends the text as usual.
+  got6Command?: (text: string) => { action: Got6Action; arg: string | null } | null
+  // The text that runs an installed skill by name, found read-only; null when it is not installed.
+  skillCommand?: (name: string) => Promise<string | null>
+  // The installed skills with what their SKILL.md declares and the text that runs each; read only. Absent means none listed.
+  listSkills?: () => Promise<InstalledSkill[]>
+  // How Got6 runs the agent as a process it owns; absent means it cannot.
+  headless?: HeadlessAgent
+  // Its run takes a message while in a turn and handles it once, after that turn's work (never while it waits on an
+  // Allow / Deny). Absent: messages wait until the turn ends.
+  takesMidTurn?: boolean
+  // Start arguments an integration asks for (such as an extension action's review limits), checked; null refuses them all.
+  // Absent means the agent starts without them.
+  integrationArgs?: (args: readonly string[]) => string[] | null
+  // The options integrationArgs takes, in one line for the owner; absent means none.
+  integrationArgsHelp?: string
+  // The context percent as the agent itself shows it; absent means the reported percent as is.
+  contextMeter?: (reading: ContextReading) => ContextMeter
+  // Whether a new agent of this kind can start on this machine (its program is found); absent means always.
+  available?: () => boolean
+  // Still in beta: the New agent dialog marks it so.
+  beta?: boolean
+  // What Got6 can tell about its connectors (Settings > Connections); absent means it is not listed there.
+  connections?: ConnectionsFacts
+  // The Got6 features beyond the common ones that reach this kind (Settings page); absent means none.
+  honours?: readonly KindFeature[]
+  // After Got6 moved a project folder on start: copies the agent's own saved sessions so a resume in the new place
+  // finds them. Absent when its sessions do not depend on the folder, or that is not known.
+  folderMoved?: (from: string, to: string) => Promise<void>
+}
+
+// https://code.claude.com/docs/en/model-config: native 1M windows compact at about 967K tokens by default.
+const CLAUDE_1M_WINDOW = 1_000_000
+const CLAUDE_1M_COMPACT_AT = 967_000
+
+// used_percentage is Claude's own number (input tokens of the last reply against the full window, per
+// https://code.claude.com/docs/en/statusline). The compaction point is CLAUDE_CODE_AUTO_COMPACT_WINDOW, capped at the window,
+// else the documented 1M default; settings and /autocompact are not visible here, so it stays approximate.
+export function claudeContextMeter(reading: ContextReading): ContextMeter {
+  const { size, usedPercentage, compactWindow } = reading
+  const compactAt = compactWindow ?? (size !== null && size >= CLAUDE_1M_WINDOW ? CLAUDE_1M_COMPACT_AT : null)
+  const compactAtPercent = size === null || compactAt === null || compactAt >= size ? null : (compactAt / size) * 100
+  return { percent: usedPercentage, compactAtPercent }
+}
+
+// One line starting with "/name", as Claude Code reads a slash command.
+export function claudeIsRawCommand(text: string): boolean {
+  return /^\/[A-Za-z0-9][A-Za-z0-9_.:-]*(?:[ \t][^\r\n]*)?$/.test(text.trim())
+}
+
+// User skills and installed plugins (their cache; a marketplace copy alone is not installed). The settings file is never read.
+// A plugin's skill runs as /plugin:skill; the cache holds <marketplace>/<plugin>/<version>/skills/<skill>.
+export function claudeSkillCommand(home: string): (name: string) => Promise<string | null> {
+  const root = path.join(home, ".claude")
+  return async (name) => {
+    const found = await findSkill(name, { direct: [path.join(root, "skills")], nested: [path.join(root, "plugins", "cache")] })
+    if (found === null) return null
+    const plugin = found.kind === "nested" ? found.between[1] : undefined
+    return plugin === undefined ? `/${name}` : `/${plugin}:${name}`
+  }
+}
+
+// Installed skills (user and plugin cache), by their SKILL.md name and description. A plugin's skill runs as /plugin:skill.
+export function claudeListSkills(home: string): () => Promise<InstalledSkill[]> {
+  const root = path.join(home, ".claude")
+  return async () => {
+    const files = await listSkillFiles({ direct: [path.join(root, "skills")], nested: [path.join(root, "plugins", "cache")] })
+    const skills = new Map<string, InstalledSkill>()
+    for (const entry of files) {
+      const meta = parseSkillMeta((await readHead(entry.file, 8 * 1024)) ?? "")
+      if (meta === null) continue
+      const plugin = entry.between === null ? undefined : entry.between[1]
+      // The plugin part is a folder name; only a plain command name goes into a prompt.
+      if (plugin !== undefined && !COMMAND_NAME.test(plugin)) continue
+      const command = plugin === undefined ? `/${meta.name}` : `/${plugin}:${meta.name}`
+      skills.set(command, { ...meta, command })
+    }
+    return [...skills.values()]
+  }
+}
+
+// https://code.claude.com/docs/en/cli-reference. Only flags that tighten what a session loads or may do, each once with
+// one plain value: never allowing more tools, editing without asking, or loading a checkout's own settings.
+const CLAUDE_INTEGRATION_FLAGS: Readonly<Record<string, (value: string) => boolean>> = {
+  "--setting-sources": (value) => value === "user",
+  "--disallowedTools": (value) => value.length <= 16_000,
+  "--permission-mode": (value) => ["default", "plan"].includes(value),
+}
+
+export const CLAUDE_INTEGRATION_HELP = "--disallowedTools <tools>, --permission-mode plan|default, --setting-sources user"
+
+export function claudeIntegrationArgs(args: readonly string[]): string[] | null {
+  if (args.length % 2 !== 0) return null
+  const seen = new Set<string>()
+  for (let index = 0; index < args.length; index += 2) {
+    const flag = args[index] ?? ""
+    const value = args[index + 1] ?? ""
+    const valid = Object.hasOwn(CLAUDE_INTEGRATION_FLAGS, flag) ? CLAUDE_INTEGRATION_FLAGS[flag] : undefined
+    if (valid === undefined || seen.has(flag)) return null
+    if (value === "" || value.startsWith("-") || /[\x00-\x1f\x7f]/.test(value) || !valid(value)) return null
+    seen.add(flag)
+  }
+  return [...args]
+}
+
+// Claude reads an image from a plain absolute path in the prompt.
+export function claudeWithImages(text: string, paths: readonly string[]): string {
+  return [text.trim(), ...paths].filter((part) => part !== "").join("\n")
+}
+
+// Reported ids look like "claude-<family>-<version>", optionally with a "[1m]" suffix.
+function familyOf(reportedId: string): string | null {
+  return /^claude-([a-z]+)(?:-|\[|$)/.exec(reportedId)?.[1] ?? null
+}
+
+const CLAUDE_FAMILIES: Readonly<Record<string, string>> = { fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" }
+
+// https://code.claude.com/docs/en/model-config (read 2026-11-29): "To pin to a specific version, use the full model name, for
+// example claude-opus-5-5". The aliases point at these on the Anthropic API; agents saved with an alias keep working.
+const CLAUDE_MODELS: AgentModels = {
+  options: [
+    { id: "claude-fable-5-2", label: "Fable 5.2" },
+    { id: "claude-opus-5-5", label: "Opus 5.5" },
+    { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+    { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+  ],
+  aliases: { fable: "claude-fable-5-2", opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" },
+  startArgs: (id) => ["--model", id],
+  labelFor: (reportedId) => claudeModelLabel(reportedId.replace(/\[1m\]$/i, "")),
+  displayFor: (reportedId) => claudeModelLabel(reportedId),
+}
+
+// https://code.claude.com/docs/en/model-config: --effort takes these levels; without it the model's own default applies.
+const CLAUDE_EFFORTS: AgentEfforts = {
+  options: ["low", "medium", "high", "xhigh", "max"].map((id) => ({ id, label: id })),
+  startArgs: (id) => ["--effort", id],
+}
+
+// "claude-opus-5-5" → "Opus 5.5", "claude-sonnet-4-5-20250929" → "Sonnet 4.5", a "[1m]" suffix adds "(1M)".
+export function claudeModelLabel(reportedId: string): string | null {
+  const id = familyOf(reportedId)
+  const family = id !== null && Object.hasOwn(CLAUDE_FAMILIES, id) ? CLAUDE_FAMILIES[id] : undefined
+  if (family === undefined) return null
+  const version = /^claude-[a-z]+-(\d{1,2})(?:-(\d{1,2}))?(?=-|\[|$)/.exec(reportedId)
+  const number = version ? (version[2] ? `${version[1]}.${version[2]}` : version[1]) : null
+  const wide = /\[1m\]$/i.test(reportedId) ? " (1M)" : ""
+  return `${family}${number ? ` ${number}` : ""}${wide}`
+}
+
+// OpenAI Codex (beta): the models its docs list for -m (https://learn.chatgpt.com/docs/models, read 2026-11-29), set with
+// the model config key. A reported id the list does not know is shown as reported.
+const CODEX_MODELS: AgentModels = {
+  options: [
+    { id: "gpt-6.2-astra", label: "GPT-6.2 Astra" },
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+    { id: "gpt-6.1-sol", label: "GPT-6.1 Sol" },
+    { id: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
+    { id: "gpt-6-luna", label: "GPT-6 Luna" },
+  ],
+  startArgs: (id) => codexConfig("model", id),
+  labelFor: (reportedId) => CODEX_MODELS.options.find((option) => option.id === reportedId)?.label ?? null,
+}
+
+// ReasoningEffort wire values (codex-rs/protocol/src/openai_models.rs); not every model takes every level.
+const CODEX_EFFORTS: AgentEfforts = {
+  options: ["low", "medium", "high", "xhigh", "max"].map((id) => ({ id, label: id })),
+  startArgs: (id) => codexConfig("model_reasoning_effort", id),
+}
+
+const CODEX_SESSIONS = codexSessionReader({ env: process.env, homedir: os.homedir() })
+
+// Codex reads an image from a plain absolute path in the prompt, like Claude (its view_image tool). Unverified.
+export function codexWithImages(text: string, paths: readonly string[]): string {
+  return [text.trim(), ...paths].filter((part) => part !== "").join("\n")
+}
+
+const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter>([
+  [
+    "claude",
+    {
+      label: "Claude",
+      connections: {
+        label: "Claude Code",
+        learns: "reported",
+        enable: (source) => `Sign in or add the ${SOURCE_LABELS[source]} connector in claude.ai connector settings, then check again.`,
+        startHint: "Not known yet. Start a Claude Code agent, then check again.",
+        viaProvider: { enable: (source) => `claude.ai connectors don't work through a provider (assumed). Add a ${SOURCE_LABELS[source]} MCP server to Claude Code.` },
+      },
+      readLastText: readLastAssistantText,
+      readTranscript,
+      worktreeArgs: (name) => ["--worktree", name],
+      folderMoved: async (from, to) => void (await copyClaudeSessions(os.homedir(), from, to)),
+      // Claude names the worktree's new branch worktree-<name>.
+      worktreeBranch: (name) => `worktree-${name}`,
+      // https://code.claude.com/docs/en/worktrees: .claude/worktrees/<name>; it copies .worktreeinclude matches itself.
+      worktreeFolder: (repoTop, name) => path.join(repoTop, ".claude", "worktrees", name),
+      worktreeIncludeFile: ".worktreeinclude",
+      // https://code.claude.com/docs/en/cli-reference: --add-dir, one per folder.
+      dirArgs: claudeAddDirArgs,
+      // The EnterWorktree tool: a name makes .claude/worktrees/<name> on a new branch, a path enters an existing one.
+      enterWorktreeText: (name) => `You start in the repo's main checkout. Reading is fine, but before your first edit or any command that changes files, call EnterWorktree with name "${name}". Work only in that worktree.`,
+      returnToWorktreeText: (folder) => `Your worktree already exists: call EnterWorktree with path "${folder}" to go back into it, then go on.`,
+      worktreeToolText: () =>
+        `Before your first edit in a repo, call the ${CLAUDE_WORKTREE_TOOL} tool with repo (its name), type (${BRANCH_TYPES.join(", ")}) and shortName (lowercase words with dashes; a ticket key like ABC-123 may go first). It answers with your worktree folder in that repo; make every change to that repo there.`,
+      askWorktreeText: (repo) => `That is the main checkout of ${repo}. First call ${CLAUDE_WORKTREE_TOOL} with repo "${repo}", a type and a shortName, then make the change in the folder it gives you.`,
+      models: CLAUDE_MODELS,
+      efforts: CLAUDE_EFFORTS,
+      withImages: claudeWithImages,
+      planUsage: CLAUDE_PLAN_USAGE,
+      commands: listClaudeCommands,
+      isRawCommand: claudeIsRawCommand,
+      got6Command: claudeGot6Command,
+      skillCommand: claudeSkillCommand(os.homedir()),
+      listSkills: claudeListSkills(os.homedir()),
+      headless: CLAUDE_HEADLESS,
+      // stream-json input takes a user line mid-turn; Claude reads it once, after the current step.
+      takesMidTurn: true,
+      integrationArgs: claudeIntegrationArgs,
+      integrationArgsHelp: CLAUDE_INTEGRATION_HELP,
+      contextMeter: claudeContextMeter,
+      honours: ["subagentModel", "helperCap", "cacheTtl", "keepGoing", "autocompact", "autoHandover", "stepList", "chrome"],
+    },
+  ],
+  [
+    "codex",
+    {
+      label: "Codex",
+      beta: true,
+      connections: { label: "Codex", learns: "unknown", unknownHint: "Unknown. Got6 can't see Codex's MCP servers. Check again." },
+      available: () => codexLaunch() !== null,
+      // History: only this agent's own session file under $CODEX_HOME/sessions (default ~/.codex), read-only, found by its thread id.
+      readLastText: CODEX_SESSIONS.readLastText,
+      readTranscript: CODEX_SESSIONS.readTranscript,
+      transcriptRef: codexTranscriptRef,
+      // codex has no worktree flag: Got6 makes the worktree (same place and branch pattern as Claude's) and starts it there.
+      got6MakesWorktree: true,
+      worktreeArgs: () => [],
+      worktreeBranch: (name) => `worktree-${name}`,
+      worktreeFolder: (repoTop, name) => path.join(repoTop, ".claude", "worktrees", name),
+      worktreeIncludeFile: ".worktreeinclude",
+      models: CODEX_MODELS,
+      efforts: CODEX_EFFORTS,
+      withImages: codexWithImages,
+      planUsage: CODEX_PLAN_USAGE,
+      commands: listCodexCommands,
+      isRawCommand: codexIsRawCommand,
+      got6Command: codexGot6Command,
+      skillCommand: codexSkillCommand(os.homedir()),
+      listSkills: codexListSkills(os.homedir()),
+      headless: CODEX_HEADLESS,
+      // Its app-server session holds a message sent mid-turn and starts it once the turn ends.
+      takesMidTurn: true,
+      // No integration start limit is known safe for Codex yet: all are refused.
+      integrationArgs: codexIntegrationArgs,
+      // Its app-server reports the context window, so handover has a size to act on.
+      honours: ["autoHandover"],
+    },
+  ],
+  [
+    // Kimi Code CLI (`kimi acp`), beta: built from the ACP and Kimi docs, not tried on a real install. See docs/engines.md.
+    "kimi",
+    {
+      label: "Kimi",
+      beta: true,
+      // Got6 starts it with mcpServers: [].
+      connections: { label: "Kimi Code", learns: "none", noneHint: "Got6 starts Kimi Code without connectors." },
+      available: () => kimiLaunch() !== null,
+      // Its sessions are kept by Kimi, which Got6 does not read.
+      readLastText: async () => null,
+      readTranscript: async () => [],
+      // Kimi has no guard hooks and no worktree flag: Got6 makes its worktree (like Antigravity's), so it never
+      // works in a repo's main checkout. No extra folders.
+      got6MakesWorktree: true,
+      worktreeArgs: () => [],
+      worktreeBranch: (name) => `worktree-${name}`,
+      worktreeFolder: (repoTop, name) => path.join(repoTop, ".claude", "worktrees", name),
+      worktreeIncludeFile: ".worktreeinclude",
+      headless: KIMI_HEADLESS,
+      // Its session holds a message sent mid-turn and starts it once the turn ends.
+      takesMidTurn: true,
+      // No integration start limit is known safe for Kimi: all are refused.
+      integrationArgs: kimiIntegrationArgs,
+    },
+  ],
+  [
+    // Google Antigravity CLI, beta: built from its docs, untested with the real CLI. See docs/engines.md.
+    "antigravity",
+    {
+      label: "Antigravity",
+      beta: true,
+      // Run headless only: there is no transcript file Got6 reads.
+      readLastText: async () => null,
+      readTranscript: async () => [],
+      // agy has no worktree flag: Got6 makes the worktree, in the same place and on the same branch pattern as Claude's,
+      // so cleanup and the page treat both alike, and starts agy in it.
+      got6MakesWorktree: true,
+      worktreeArgs: () => [],
+      worktreeBranch: (name) => `worktree-${name}`,
+      worktreeFolder: (repoTop, name) => path.join(repoTop, ".claude", "worktrees", name),
+      worktreeIncludeFile: ".worktreeinclude",
+      // https://antigravity.google/docs/cli/reference: --add-dir, repeatable.
+      dirArgs: agyAddDirArgs,
+      // https://antigravity.google/docs/cli/headless: --effort, low to max depending on the model.
+      efforts: { options: AGY_EFFORTS.map((id) => ({ id, label: id })), startArgs: (id) => ["--effort", id] },
+      headless: AGY_HEADLESS,
+      available: () => agyLaunch() !== null,
+    },
+  ],
+  [
+    // xAI Grok CLI, beta and read-only: built from its docs, untested with the real CLI. See docs/engines.md.
+    "grok",
+    {
+      label: "Grok",
+      beta: true,
+      // Got6 starts it with mcpServers: [].
+      connections: { label: "Grok", learns: "none", noneHint: "Got6 starts Grok without connectors.", blocked: { sources: ["slack", "gmail"], hint: "Grok may not read Slack or Gmail. Got6 starts it without connectors." } },
+      available: () => grokLaunch() !== null,
+      readLastText: async () => null,
+      readTranscript: async () => [],
+      // grok has no worktree flag: Got6 makes the worktree like Claude's and starts grok in it.
+      got6MakesWorktree: true,
+      worktreeArgs: () => [],
+      worktreeBranch: (name) => `worktree-${name}`,
+      worktreeFolder: (repoTop, name) => path.join(repoTop, ".claude", "worktrees", name),
+      worktreeIncludeFile: ".worktreeinclude",
+      headless: GROK_HEADLESS,
+      // No integration start option is known safe for a read-only run: all are refused.
+      integrationArgs: () => null,
+    },
+  ],
+])
+
+// The kinds whose runs can use an added account (multiple accounts, beta).
+export function accountKinds(): string[] {
+  return SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.accountEnv !== undefined)
+}
+
+// What the per-account usage reads need for each kind that has accounts.
+export function accountKindFacts(): { kind: string; label: string; source: PlanUsageSource; accountEnv: (folder: string) => Record<string, string> }[] {
+  return accountKinds().flatMap((kind) => {
+    const adapter = adapterFor(kind)
+    const accountEnv = adapter?.headless?.accountEnv
+    return adapter?.planUsage && accountEnv ? [{ kind, label: adapter.label, source: adapter.planUsage, accountEnv }] : []
+  })
+}
+
+// The label an agent on an added account reports its limits under; undefined on the default account.
+export function accountOwner(store: { startedAccount(agent: { paneId: string; name: string }, kind: string): { label: string } | null }, agent: { paneId: string; name: string; agentType: string }): string | undefined {
+  const account = store.startedAccount(agent, agent.agentType)
+  const label = adapterFor(agent.agentType)?.label
+  return account && label ? accountOwnerLabel(label, account.label) : undefined
+}
+
+// How the owner signs in into an account's own folder: the agent's own login command, run with the folder's env.
+// Got6 only shows it; the agent writes its login there. Claude: claude, then /login if it asks.
+export function accountSignIn(kind: string, folder: string): { command: string; env: Record<string, string> } | null {
+  const adapter = adapterFor(kind)
+  const env = adapter?.headless?.accountEnv?.(folder)
+  return adapter?.headless && env ? { command: adapter.headless.command, env } : null
+}
+
+// The agents that declare connections facts, in list order, for Settings > Connections.
+export function connectionAdapters(): { kind: string; facts: ConnectionsFacts; canProvider: boolean }[] {
+  return SUPPORTED_AGENT_TYPES.flatMap((kind) => {
+    const adapter = adapterFor(kind)
+    return adapter?.connections === undefined ? [] : [{ kind, facts: adapter.connections, canProvider: adapter.headless?.apiProviders === true }]
+  })
+}
+
+export function adapterFor(agentType: string): AgentAdapter | null {
+  return ADAPTERS.get(agentType) ?? null
+}
+
+// Each kind's copy of its saved sessions for a moved folder; a failure in one does not stop the next.
+export async function agentsFolderMoved(from: string, to: string, log: (line: string) => void): Promise<void> {
+  for (const kind of SUPPORTED_AGENT_TYPES) {
+    await adapterFor(kind)
+      ?.folderMoved?.(from, to)
+      .catch((error: unknown) => log(`Could not copy ${kind} sessions for ${to}: ${error instanceof Error ? error.message : String(error)}`))
+  }
+}
+
+// Spaces as folders: a kind that can work in a plain space folder with repos. Got6 makes its worktrees, guards it and
+// tells it how to ask; any other kind starts there with no repos.
+export function canWorkInFolder(kind: string): boolean {
+  const adapter = adapterFor(kind)
+  return adapter !== null && adapter.worktreeFolder !== undefined && adapter.dirArgs !== undefined && adapter.worktreeToolText !== undefined && adapter.headless?.worktreeHookArgs !== undefined
+}
+
+// Lead desk (beta): a kind that reaches Got6's MCP server on every run and can pre-allow the lead tools.
+export function canLead(kind: string): boolean {
+  const headless = adapterFor(kind)?.headless
+  return headless?.permissions !== undefined && headless.leadArgs !== undefined
+}
+
+// Every run of this kind reaches Got6's MCP tools (ask_owner among them); others ask the owner in their replies.
+export function hasGot6Tools(kind: string): boolean {
+  return adapterFor(kind)?.headless?.permissions !== undefined
+}
+
+// The first kind that can lead and can start on this machine; null when none.
+export function leadKind(): string | null {
+  return SUPPORTED_AGENT_TYPES.find((kind) => canLead(kind) && (adapterFor(kind)?.available?.() ?? true)) ?? null
+}
+
+// The include file of the first agent kind that has one; null when none does.
+export function worktreeIncludeFile(): string | null {
+  for (const kind of SUPPORTED_AGENT_TYPES) {
+    const file = adapterFor(kind)?.worktreeIncludeFile
+    if (file) return file
+  }
+  return null
+}
+
+export function usageOwner(agentType: string): string | null {
+  return adapterFor(agentType)?.label ?? null
+}
+
+// The default login of each agent kind that can read plan usage, labelled like its status line reports.
+export function planAccounts(): PlanAccount[] {
+  return SUPPORTED_AGENT_TYPES.flatMap((kind) => {
+    const adapter = adapterFor(kind)
+    return adapter?.planUsage ? [{ accountLabel: adapter.label, kind, source: adapter.planUsage }] : []
+  })
+}
+
+// Only a declared model counts, so a client value never reaches the agent as free text. An old alias gives the option that
+// replaced it.
+export function modelOption(agentType: string, id: unknown): ModelOption | null {
+  const models = adapterFor(agentType)?.models
+  if (!models || typeof id !== "string") return null
+  const current = models.aliases && Object.hasOwn(models.aliases, id) ? models.aliases[id] : id
+  return models.options.find((option) => option.id === current) ?? null
+}
+
+export function modelLists(): Record<string, ModelOption[]> {
+  return Object.fromEntries(SUPPORTED_AGENT_TYPES.map((agentType) => [agentType, (adapterFor(agentType)?.models?.options ?? []).map(({ id, label }) => ({ id, label }))]))
+}
+
+// Only a declared level counts, like a model.
+export function effortOption(agentType: string, id: unknown): EffortOption | null {
+  return adapterFor(agentType)?.efforts?.options.find((option) => option.id === id) ?? null
+}
+
+// Kinds without effort levels are left out.
+export function effortLists(): Record<string, EffortOption[]> {
+  return Object.fromEntries(SUPPORTED_AGENT_TYPES.flatMap((agentType) => {
+    const options = adapterFor(agentType)?.efforts?.options ?? []
+    return options.length > 0 ? [[agentType, options.map(({ id, label }) => ({ id, label }))]] : []
+  }))
+}
+
+// The saved model and effort as the kind's own arguments, for a start or a resume; anything not declared is dropped.
+export function savedRunArgs(agentType: string, model: string | null, effort: string | null): string[] {
+  const adapter = adapterFor(agentType)
+  const chosenModel = model === null ? null : modelOption(agentType, model)
+  const chosenEffort = effort === null ? null : effortOption(agentType, effort)
+  return [...(chosenModel && adapter?.models ? adapter.models.startArgs(chosenModel.id) : []), ...(chosenEffort && adapter?.efforts ? adapter.efforts.startArgs(chosenEffort.id) : [])]
+}
+
+// The lead's relay runs: the model choice as the kind's own arguments; none when off, unknown or the kind has no models.
+export function relayModelArgs(agentType: string, choice: string): string[] {
+  return choice === "off" ? [] : savedRunArgs(agentType, choice, null)
+}
+
+// Kinds a new agent can start as now: known, and its program found.
+export function startKinds(): string[] {
+  return SUPPORTED_AGENT_TYPES.filter((kind) => {
+    const adapter = adapterFor(kind)
+    return adapter !== null && (adapter.available?.() ?? true)
+  })
+}
+
+// What each kind can do, for the Settings page; every supported kind, installed or not.
+export function kindFacts(): Record<string, KindFacts> {
+  return Object.fromEntries(SUPPORTED_AGENT_TYPES.flatMap((kind) => {
+    const adapter = adapterFor(kind)
+    if (adapter === null) return []
+    const facts: KindFacts = {
+      label: adapter.label,
+      installed: adapter.available?.() ?? true,
+      beta: adapter.beta === true,
+      models: (adapter.models?.options ?? []).map((option) => option.label),
+      efforts: (adapter.efforts?.options ?? []).map((option) => option.label),
+      worktree: adapter.worktreeBranch === undefined ? null : adapter.got6MakesWorktree === true ? "got6" : "agent",
+      planUsage: adapter.planUsage !== undefined,
+      commands: adapter.commands !== undefined,
+      images: adapter.withImages !== undefined,
+      got6Tools: hasGot6Tools(kind),
+      honours: [...(adapter.honours ?? [])],
+    }
+    return [[kind, facts]]
+  }))
+}
+
+// Kinds still in beta.
+export function betaKinds(): string[] {
+  return SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.beta === true)
+}
+
+// The start options an extension action may pass to each agent kind, for the confirm screen.
+export function startOptionsHelp(): { kind: string; text: string }[] {
+  return SUPPORTED_AGENT_TYPES.map((kind) => ({ kind: adapterFor(kind)?.label ?? kind, text: adapterFor(kind)?.integrationArgsHelp ?? "none" }))
+}
+
+export function kindLabels(): Record<string, string> {
+  return Object.fromEntries(SUPPORTED_AGENT_TYPES.flatMap((agentType) => {
+    const label = adapterFor(agentType)?.label
+    return label ? [[agentType, label]] : []
+  }))
+}
+
+
+const MAX_REPORTED_LABEL = 24
+
+// For display only: the full model name when the adapter knows it.
+export function reportedModelDisplay(agentType: string, reportedId: string): string {
+  return adapterFor(agentType)?.models?.displayFor?.(reportedId) ?? reportedModelLabel(agentType, reportedId)
+}
+
+export function reportedModelLabel(agentType: string, reportedId: string): string {
+  const known = adapterFor(agentType)?.models?.labelFor(reportedId) ?? null
+  if (known !== null) return known
+  return reportedId.length > MAX_REPORTED_LABEL ? `${reportedId.slice(0, MAX_REPORTED_LABEL - 1)}…` : reportedId
+}

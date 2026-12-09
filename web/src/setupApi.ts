@@ -1,0 +1,72 @@
+import type { CheckId, HooksView, SetupCheck, SetupProgress, SetupStep, StepOutcome } from "../../src/shared/firstRun.js"
+import { parseProgress } from "../../src/shared/firstRun.js"
+import { isRecord } from "../../src/shared/guards.js"
+import { apiFetch } from "./apiFetch.js"
+import { hooksViewFrom, isCheck, setupViewFrom, type SetupView } from "./firstRun.js"
+
+async function getJson(url: string): Promise<{ ok: boolean; status: number; body: unknown } | null> {
+  try {
+    const response = await apiFetch(url, { cache: "no-store" })
+    const body: unknown = await response.json().catch(() => null)
+    return { ok: response.ok, status: response.status, body }
+  } catch {
+    return null
+  }
+}
+
+async function sendJson(method: "PUT" | "POST", url: string, payload: unknown): Promise<{ ok: boolean; status: number; body: unknown } | null> {
+  try {
+    const response = await apiFetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(payload) })
+    const body: unknown = await response.json().catch(() => null)
+    return { ok: response.ok, status: response.status, body }
+  } catch {
+    return null
+  }
+}
+
+// null when setup is not there (an older server) or could not be read; the app then just opens.
+export async function fetchSetup(): Promise<SetupView | null> {
+  const result = await getJson("/api/setup")
+  return result?.ok ? setupViewFrom(result.body) : null
+}
+
+export async function saveStep(step: SetupStep, outcome: StepOutcome): Promise<SetupProgress | null> {
+  const result = await sendJson("PUT", "/api/setup/progress", { step, outcome })
+  return result?.ok ? parseProgress(result.body) : null
+}
+
+export async function finishSetup(): Promise<SetupProgress | null> {
+  const result = await sendJson("PUT", "/api/setup/progress", { finished: true })
+  return result?.ok ? parseProgress(result.body) : null
+}
+
+export async function fetchCheck(id: CheckId): Promise<SetupCheck | null> {
+  const result = await getJson(`/api/setup/checks/${id}`)
+  return result?.ok && isCheck(result.body) && result.body.id === id ? result.body : null
+}
+
+export async function fetchHooks(): Promise<{ view: HooksView; manual: boolean } | null> {
+  const result = await getJson("/api/setup/hooks")
+  const view = result?.ok ? hooksViewFrom(result.body) : null
+  if (!result || view === null) return null
+  return { view, manual: isRecord(result.body) && result.body.manual === true }
+}
+
+// Removes the old entries; the page asked for a confirm first.
+export async function applyHooks(): Promise<{ ok: true; view: HooksView; lines: string[] } | { ok: false; detail: string }> {
+  const result = await sendJson("POST", "/api/setup/hooks", { confirm: true })
+  if (result === null) return { ok: false, detail: "Could not reach Got6." }
+  const body = result.body
+  const view = hooksViewFrom(body)
+  if (result.ok && isRecord(body) && view !== null && Array.isArray(body.lines)) {
+    return { ok: true, view, lines: body.lines.filter((line): line is string => typeof line === "string") }
+  }
+  return { ok: false, detail: isRecord(body) && typeof body.detail === "string" ? body.detail : "Clean-up did not finish." }
+}
+
+
+// "Skip setup": the steps still open count as skipped and setup is finished; every default stays.
+export async function skipAllSetup(shown: readonly SetupStep[]): Promise<SetupProgress | null> {
+  const result = await sendJson("PUT", "/api/setup/progress", { skipAll: true, shown })
+  return result?.ok ? parseProgress(result.body) : null
+}

@@ -1,0 +1,303 @@
+/* The PR checks panel: status header, one row per check, a readable diagram. Colours come from the theme variables. */
+.dialog.large:has(.gate-panel) {
+  width: min(96vw, 760px);
+  height: auto;
+  max-height: calc(88vh - 32px);
+}
+
+.gate-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gate-panel .dialog-head {
+  margin-bottom: 0;
+}
+
+.gate-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.gate-status.bad {
+  border-left-color: var(--needs);
+  background: var(--needs-soft);
+}
+
+.gate-status.warn {
+  border-left-color: var(--warn-text);
+}
+
+.gate-status.ok {
+  border-left-color: var(--working);
+}
+
+.gate-status-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 160px;
+  font-size: 15px;
+}
+
+.gate-status.bad strong {
+  color: var(--needs-text);
+}
+
+.gate-badge {
+  font: 600 10px var(--font-ui);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 0 5px;
+  color: var(--muted);
+}
+
+.gate-hb {
+  font: 600 11px var(--font-mono);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 1px 8px;
+  color: var(--muted);
+  background: var(--panel);
+}
+
+.gate-hb.warn {
+  color: var(--needs-text);
+  background: var(--needs-soft);
+  border-color: var(--needs-line);
+}
+
+.gate-ic {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 700 11px var(--font-ui);
+  border: 1.5px solid var(--line-strong);
+  color: var(--muted);
+}
+
+.gate-ic.ok {
+  background: var(--working);
+  border-color: var(--working);
+  color: var(--accent-ink);
+}
+
+.gate-ic.warn {
+  background: var(--banner-bg);
+  border-color: var(--warn-text);
+  color: var(--warn-text);
+}
+
+.gate-ic.bad {
+  background: var(--needs);
+  border-color: var(--needs);
+  color: var(--needs-ink);
+}
+
+.gate-ic.info {
+  border-style: dashed;
+  border-color: var(--link);
+  color: var(--link);
+}
+
+.gate-ic.muted {
+  border-style: dashed;
+}
+
+.gate-rows {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.gate-row {
+  display: grid;
+  grid-template-columns: 22px minmax(120px, 170px) 84px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.gate-row:first-child {
+  border-top: 0;
+}
+
+.gate-label {
+  font-weight: 600;
+}
+
+.gate-pill {
+  justify-self: start;
+  font: 600 11px var(--font-ui);
+  letter-spacing: 0.03em;
+  border-radius: 99px;
+  padding: 1px 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.gate-pill.ok {
+  background: var(--diff-add-bg);
+  color: var(--working-text);
+  border-color: transparent;
+}
+
+.gate-pill.warn {
+  background: var(--highlight);
+  color: var(--warn-text);
+  border-color: transparent;
+}
+
+.gate-pill.bad {
+  background: var(--needs-soft);
+  color: var(--needs-text);
+  border-color: var(--needs-line);
+}
+
+.gate-pill.info {
+  color: var(--link);
+}
+
+.gate-src {
+  font-size: 11.5px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.gate-note {
+  margin: -4px 0 0;
+}
+
+.gate-lbl {
+  margin: 2px 0 -4px;
+  font: 700 11px var(--font-ui);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.gate-diagram {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  padding: 8px 10px;
+}
+
+.gate-diagram svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.gate-legend {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.gate-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin: 0 3px 0 8px;
+  border-radius: 3px;
+  border: 1.5px solid var(--line-strong);
+  vertical-align: -1px;
+}
+
+.gate-key.added {
+  border-color: var(--working);
+}
+
+.gate-key.deleted {
+  border: 1.5px dashed var(--needs);
+}
+
+.gate-key.renamed {
+  border-color: var(--link);
+}
+
+.dg-box {
+  fill: var(--surface-2);
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+}
+
+.dg-box.added {
+  fill: var(--panel);
+  stroke: var(--working);
+  stroke-width: 1.8;
+}
+
+.dg-box.deleted {
+  stroke: var(--needs);
+  stroke-dasharray: 4 3;
+}
+
+.dg-box.renamed {
+  stroke: var(--link);
+}
+
+.dg-t {
+  fill: var(--text);
+  font: 600 11px var(--font-ui);
+}
+
+.dg-s {
+  fill: var(--muted);
+  font: 11px var(--font-ui);
+}
+
+.dg-h {
+  fill: var(--muted);
+  font: 700 10px var(--font-ui);
+  letter-spacing: 0.08em;
+}
+
+.dg-div {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.gate-assume {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+}
+
+.gate-assume ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
+/* Narrow: the reason and source wrap under the label. */
+@media (max-width: 700px) {
+  .gate-row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+
+  .gate-reason,
+  .gate-src {
+    grid-column: 2 / 4;
+    justify-self: start;
+  }
+}

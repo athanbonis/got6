@@ -1,0 +1,9 @@
+{"type":"mode","mode":"default","sessionId":"00000000-0000-0000-0000-000000000001"}
+{"type":"user","message":{"role":"user","content":"Please list the files in the demo folder."},"uuid":"u1","timestamp":"2026-01-01T10:00:00.000Z","sessionId":"00000000-0000-0000-0000-000000000001"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Plan the listing.","signature":"sig"}]},"uuid":"a0","timestamp":"2026-01-01T10:00:01.000Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"I will list the demo folder."}]},"uuid":"a1","timestamp":"2026-01-01T10:00:02.000Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_demo1","name":"Bash","input":{"command":"ls demo"}}]},"uuid":"a2","timestamp":"2026-01-01T10:00:03.000Z"}
+this line is not json {
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_demo1","content":"alpha.txt\nbeta.txt"}]},"uuid":"u2","timestamp":"2026-01-01T10:00:04.000Z"}
+{"type":"mystery-event","payload":{"note":"unknown type"}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Ready: fixture done"}]},"uuid":"a3","timestamp":"2026-01-01T10:00:05.000Z"}

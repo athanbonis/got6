@@ -1,0 +1,1082 @@
+/* Lead: a chat with the lead, Quiet paper. One column as wide as space chats, hairlines, the accent only where an agent waits. */
+.channel.lead-home {
+  --lead-col: max(min(1100px, 85%), min(100%, 820px));
+  --lead-pad: max(16px, calc((100% - var(--lead-col)) / 2));
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  background: var(--bg);
+}
+
+.channel.lead-home.with-rail {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.lead-main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lead-i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.lead-col {
+  width: 100%;
+  max-width: var(--lead-col);
+  margin: 0 auto;
+}
+
+/* The lead's face: a dark disc with a spark. */
+.lead-av {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.lead-av .lead-i {
+  width: 15px;
+  height: 15px;
+}
+
+/* Jobs held for the lead and "isn't responding", over the box, only when there is something to say. */
+.lead-home .lead-down,
+.lead-home .held-jobs {
+  width: calc(100% - 32px);
+  max-width: var(--lead-col);
+  margin: 0 auto 6px;
+}
+
+/* The chat: the desk channel's own feed and box, in the column. */
+.lead-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.lead-chat > .channel {
+  flex: 1;
+  min-height: 0;
+}
+
+.lead-chat .feed {
+  padding: 14px var(--lead-pad) 10px;
+}
+
+/* Bubbles come from chatBubbles.css, in the same column as space chats. */
+.lead-chat .bubble-chat {
+  --chat-col: var(--lead-col);
+}
+
+.lead-chat .channel.in-drawer .composer {
+  width: 100%;
+  max-width: calc(var(--lead-col) + 32px);
+  margin: 0 auto;
+  padding: 8px 16px 22px;
+  border-top: 0;
+}
+
+.lead-chat .channel.in-drawer .composer-box {
+  padding: 10px 10px 8px 16px;
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.lead-chat .composer-field {
+  flex-basis: 100%;
+}
+
+.composer-hint {
+  align-self: center;
+  margin-left: auto;
+  font-size: 11.5px;
+}
+
+/* A card or action line sits under the lead's bubbles, past the face. */
+.lead-chat .feed-extra {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 2px 0 2px 34px;
+}
+
+.lead-chat .feed-extra + .msg {
+  margin-top: 6px;
+}
+
+/* One muted line: icon, what, link, time. */
+.lead-ev {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 560px;
+  min-height: 26px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Rows that landed within 30 s: one tight group, one time. */
+.lead-ev-burst {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+}
+
+.lead-ev-burst .lead-ev {
+  min-height: 22px;
+}
+
+.lead-ev-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lead-ev-text .link.lead-ev-link {
+  display: inline;
+  padding: 0;
+  font-weight: 600;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.lead-ev-link .lead-i {
+  width: 12px;
+  height: 12px;
+}
+
+.lead-ev-time {
+  flex: none;
+  margin-left: auto;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lead-ok {
+  color: var(--working-text);
+}
+
+.link.lead-ev-more {
+  padding: 2px 4px 2px 26px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.link.lead-ev-more:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Cards in the chat. */
+.lead-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  margin: 2px 0;
+  padding: 13px 15px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  border-top-left-radius: 4px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+.lead-card.needs {
+  box-shadow: inset 3px 0 0 var(--needs);
+}
+
+.lead-card p {
+  margin: 0;
+}
+
+.lead-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.lead-kind {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.lead-kind.needs {
+  color: var(--needs-text);
+}
+
+.lead-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--needs-text);
+  font-weight: 600;
+}
+
+.lead-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--needs);
+  animation: lead-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes lead-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.lead-src {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.lead-q {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.lead-card .lead-cmd {
+  margin: 0;
+}
+
+.lead-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Long option labels wrap inside their button. */
+.lead-act .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.lead-spark.lead-i {
+  width: 12px;
+  height: 12px;
+  color: var(--needs);
+}
+
+.btn.ghost {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+.btn.ghost:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.lead-act-end {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.lead-clamp {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lead-clamp > p {
+  white-space: pre-line;
+}
+
+.lead-clamp > p.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.link.lead-clamp-btn {
+  color: var(--muted);
+}
+
+.link.lead-clamp-btn:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* What the agent said before its question. */
+.lead-said {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--line-strong);
+}
+
+.lead-said-text {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.lead-why {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lead-why b {
+  margin-right: 4px;
+  color: var(--text);
+}
+
+.lead-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.lead-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.link.lead-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.link.lead-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lead-open .lead-i {
+  width: 13px;
+  height: 13px;
+}
+
+.lead-typed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.lead-typed textarea {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  resize: vertical;
+}
+
+.lead-typed > p {
+  flex: 1 1 100%;
+}
+
+.lead-confirm {
+  margin: 0;
+}
+
+/* An answered card: one line. */
+.lead-answered {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 560px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  border-top-left-radius: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lead-answered-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lead-answered-text b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lead-answered-to {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+/* While no lead runs: the plain feed and a box through the job route. */
+.lead-feed-plain {
+  padding: 14px var(--lead-pad) 10px;
+}
+
+.lead-chat > .composer {
+  width: 100%;
+  max-width: calc(var(--lead-col) + 32px);
+  margin: 0 auto;
+  padding: 8px 16px 22px;
+  border-top: 0;
+}
+
+.lead-chat > .composer .composer-box {
+  padding: 10px 10px 8px 16px;
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+/* Projects rail. */
+.lead-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 264px;
+  min-height: 0;
+  padding: 16px 12px;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  background: var(--side-bg);
+}
+
+.lead-rail.folded {
+  align-items: center;
+  width: 44px;
+  padding: 12px 4px;
+}
+
+.lead-rail-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.lead-rail.folded .lead-rail-h {
+  padding: 0 0 8px;
+}
+
+.icon-btn.lead-rail-fold {
+  margin-left: auto;
+}
+
+.lead-rail.folded .icon-btn.lead-rail-fold {
+  margin: 0;
+}
+
+.lead-rail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead-pj {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lead-rail.folded .lead-pj {
+  grid-template-columns: 8px;
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+
+.lead-pj:hover {
+  background: var(--hover);
+}
+
+.lead-pj-nm {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lead-pj-n {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lead-pj-n.needs {
+  color: var(--needs-text);
+}
+
+/* The dock: open items over the box, so none is lost up the stream. */
+.lead-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: calc(100% - 32px);
+  max-width: var(--lead-col);
+  margin: 0 auto 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--side-bg);
+}
+
+.lead-dock ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead-dock-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lead-dock-line:hover {
+  background: var(--hover);
+}
+
+.lead-dock-line .lead-kind {
+  flex: none;
+  width: 78px;
+}
+
+.lead-dock-block {
+  flex: none;
+  color: var(--needs-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lead-dock-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link.lead-dock-more {
+  align-self: flex-start;
+  padding: 2px 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.lead-anchor {
+  width: 100%;
+  max-width: 560px;
+  border-radius: 12px;
+  outline: none;
+}
+
+.lead-anchor:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.lead-st {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.lead-st.needs {
+  background: var(--needs);
+}
+
+.lead-st.ok {
+  background: var(--working);
+}
+
+.lead-st.idle {
+  border: 1.5px solid var(--muted);
+}
+
+.lead-rail-foot {
+  margin: 14px 0 0;
+  padding: 12px 8px 0;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* First run. */
+.lead-home.first {
+  overflow-y: auto;
+}
+
+.lead-hello {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: min(620px, calc(100% - 32px));
+  margin: 150px auto 40px;
+  text-align: center;
+}
+
+.lead-av.big {
+  width: 40px;
+  height: 40px;
+}
+
+.lead-av.big .lead-i {
+  width: 20px;
+  height: 20px;
+}
+
+.lead-hello h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.lead-hello-sub {
+  margin: -8px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.lead-big {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 50px;
+  padding: 0 7px 0 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  transition: border-color var(--ease);
+}
+
+.lead-big:focus-within {
+  border-color: var(--muted);
+}
+
+.lead-big input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  outline: none;
+}
+
+.lead-big input::placeholder {
+  color: var(--muted);
+}
+
+.lead-big .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+}
+
+.lead-stand-btn {
+  align-self: center;
+  margin: 4px 0 12px;
+}
+
+.lead-examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.lead-example {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color var(--ease), background-color var(--ease);
+}
+
+.lead-example:hover {
+  border-color: var(--line-strong);
+  background: var(--hover);
+}
+
+.lead-hello-fine {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.app[data-layout="compact"] .lead-home.with-rail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app[data-layout="compact"] .lead-rail {
+  display: none;
+}
+
+.app[data-layout="compact"] .lead-hello {
+  margin-top: 64px;
+}
+
+/* The calm view after time away: the chat's last lines faded, then the state, open items and the box. */
+.lead-land {
+  flex: 1;
+  min-height: 0;
+  padding: 0 16px 32px;
+  overflow-y: auto;
+  animation: lead-land-in 240ms ease-out;
+}
+
+@keyframes lead-land-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.lead-peek {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: var(--lead-col);
+  margin: 0 auto;
+  padding: 24px 0 8px 38px;
+  list-style: none;
+  opacity: 0.45;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 85%);
+  mask-image: linear-gradient(to bottom, transparent, #000 85%);
+  pointer-events: none;
+}
+
+.lead-peek li {
+  display: flex;
+}
+
+.lead-peek li.mine {
+  justify-content: flex-end;
+}
+
+.lead-peek span {
+  max-width: 520px;
+  padding: 6px 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lead-peek li.mine span {
+  border-color: transparent;
+  background: var(--side-active);
+}
+
+.lead-earlier {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: var(--lead-col);
+  margin: 0 auto;
+}
+
+.lead-earlier::before,
+.lead-earlier::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.lead-earlier-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.lead-earlier-btn:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.lead-earlier-btn .needs {
+  color: var(--needs-text);
+}
+
+.lead-earlier-sep {
+  margin-right: 8px;
+  color: var(--line-strong);
+}
+
+.lead-land-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: min(620px, 100%);
+  margin: 72px auto 0;
+  text-align: center;
+}
+
+.lead-land-body h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.lead-land-state {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.lead-land-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  text-align: left;
+}
+
+.lead-land-dock ul {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead-land-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 38px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.lead-land-row:first-child {
+  border-top: 0;
+}
+
+.lead-land-row.needs {
+  box-shadow: inset 3px 0 0 var(--needs);
+}
+
+.lead-land-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lead-land-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.lead-land-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lead-land-cmd {
+  min-width: 0;
+  padding: 1px 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--code-bg);
+  font: 12px/1.5 var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lead-land-src {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lead-land-acts {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.link.lead-land-open {
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.lead-land-dock .lead-dock-more {
+  margin: 0 0 6px 8px;
+}
+
+.lead-land .lead-big {
+  width: 100%;
+}
+
+.lead-land kbd {
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font: 500 10.5px/16px var(--font-mono);
+}
+
+/* Narrow: the row wraps; kind and Open share the top line, the command and title get the full width. */
+@media (max-width: 640px) {
+  .lead-land-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .lead-land-row .lead-kind {
+    justify-self: start;
+  }
+
+  .lead-land-row .link.lead-land-open {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .lead-land-main {
+    grid-column: 1 / -1;
+  }
+
+  .lead-land-line {
+    flex-wrap: wrap;
+  }
+
+  .lead-land-title,
+  .lead-land-cmd {
+    flex: 1 1 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .lead-land-src {
+    flex: 1 1 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lead-pulse,
+  .lead-land {
+    animation: none;
+  }
+
+  .lead-big,
+  .lead-example {
+    transition: none;
+  }
+}

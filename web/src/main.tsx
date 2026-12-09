@@ -1,0 +1,49 @@
+import { StrictMode } from "react"
+import { createRoot } from "react-dom/client"
+import { App } from "./App.js"
+import { PhoneApp } from "./PhoneApp.js"
+// Lato is bundled, not loaded from a CDN, so the app works offline.
+import "@fontsource/lato/400.css"
+import "@fontsource/lato/700.css"
+import "@fontsource/lato/900.css"
+import "./styles.css"
+import "./delegate.css"
+import "./switchModel.css"
+import "./groups.css"
+import "./images.css"
+import "./voice.css"
+import "./avatars.css"
+import "./setup.css"
+import "./leadDesk.css"
+import "./decisionLog.css"
+import "./phone.css"
+import "./gatePanel.css"
+import { loadCustomThemes, subscribeCustom } from "./customThemesStore.js"
+import { applyTheme, readTheme, saveTheme, themeFromUrl } from "./theme.js"
+import { withoutKey } from "./url.js"
+
+// The server marks the page it serves on the phone listener; the desktop app never loads there.
+const phoneMode = document.documentElement.dataset.got6Mode === "phone"
+
+const cleanUrl = withoutKey(window.location.href)
+if (cleanUrl !== null) window.history.replaceState(window.history.state, "", cleanUrl)
+
+const themeParam = themeFromUrl(window.location.href)
+if (themeParam !== null) {
+  if (themeParam.theme !== null) saveTheme(themeParam.theme)
+  window.history.replaceState(window.history.state, "", themeParam.cleanUrl)
+}
+applyTheme(themeParam?.theme ?? readTheme())
+// Custom themes arrive after the first paint; the saved one is applied again once they are known.
+subscribeCustom(() => applyTheme(readTheme()))
+// Phones reach only the Lead's routes; custom themes stay on the computer.
+if (!phoneMode) void loadCustomThemes()
+
+const root = document.getElementById("root")
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      {phoneMode ? <PhoneApp /> : <App />}
+    </StrictMode>,
+  )
+}

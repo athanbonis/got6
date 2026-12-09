@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Got6</title>
+  <rect width="64" height="64" rx="16" fill="#1F1E1B"/>
+  <g transform="translate(11 11) scale(0.875)" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10l14 14-14 14" stroke="#FAF9F5"/><path d="M25 10l14 14-14 14" stroke="#f08a5d"/></g>
+</svg>

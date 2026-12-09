@@ -1,0 +1,578 @@
+/* Extensions (beta), richer panels: cards (high), rows with a tone rail (normal), folded (low). Old panels keep the plain list in today.css. */
+.ext-panel {
+  /* Rows and cards fit the panel's own width (the drawer), not the window's. */
+  container: ext-panel / inline-size;
+  --ext-warn: light-dark(#8a5a00, #f0c060);
+  --ext-bad-bg: light-dark(#fbeee6, #2d1d15);
+  --ext-warn-bg: light-dark(#f6ecd6, #2e2617);
+  --ext-ok-bg: light-dark(#e5f1e8, #17291f);
+  --ext-info-bg: light-dark(#f1eee8, #2a2926);
+}
+
+.ext-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ext-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ext-tools:empty {
+  display: none;
+}
+
+.btn.ext-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.btn.ext-primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--accent);
+  opacity: 0.9;
+}
+
+.ext-subline {
+  margin: -4px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ext-counts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.ext-counts span,
+.ext-counts button {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+}
+
+.ext-counts button {
+  cursor: pointer;
+}
+
+.ext-counts button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ext-counts .high span,
+.ext-counts .high button {
+  background: var(--needs);
+  color: var(--needs-ink);
+  font-weight: 700;
+}
+
+.ext-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--side-bg);
+  font-size: 13px;
+}
+
+.ext-strip b {
+  font-variant-numeric: tabular-nums;
+}
+
+.ext-flag {
+  color: var(--ext-warn);
+}
+
+.panel-head.high {
+  color: var(--needs-text);
+  font-weight: 700;
+}
+
+.panel-head:focus {
+  outline: none;
+}
+
+.panel-head:focus-visible,
+.ext-fold summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Filled chips in the richer layouts; a labelled chip ("CI failing") gets a dot. */
+:is(.ext-card, .ext-row, .ext-fold, .ext-subline) .ext-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-color: transparent;
+}
+
+:is(.ext-card, .ext-row, .ext-fold) .ext-chip.ok {
+  background: var(--ext-ok-bg);
+}
+
+:is(.ext-card, .ext-row, .ext-fold) .ext-chip.warn {
+  background: var(--ext-warn-bg);
+}
+
+:is(.ext-card, .ext-row, .ext-fold) .ext-chip.bad {
+  background: var(--ext-bad-bg);
+}
+
+:is(.ext-card, .ext-row, .ext-fold) .ext-chip.info {
+  background: var(--ext-info-bg);
+}
+
+:is(.ext-card, .ext-row, .ext-fold, .ext-subline) .ext-chip.muted {
+  border-color: var(--border);
+}
+
+.ext-chip[data-dot]::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.ext-chip b {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ext-ref {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  color: var(--link);
+  font: 12px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  white-space: nowrap;
+}
+
+.ext-kind {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ext-age {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ext-start,
+.ext-urgent {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ext-start {
+  background: var(--needs);
+  color: var(--needs-ink);
+}
+
+.ext-urgent {
+  background: var(--error);
+  color: var(--bg);
+}
+
+.ext-cards,
+.ext-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.ext-cards {
+  gap: 10px;
+}
+
+.ext-card {
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--needs);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.ext-card.first {
+  box-shadow: 0 2px 10px var(--bar-shadow);
+}
+
+.ext-card.urgent {
+  border-left-color: var(--error);
+}
+
+.ext-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.ext-card-title {
+  margin: 6px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ext-card-title a,
+.ext-row-title {
+  color: var(--text);
+}
+
+:is(.ext-card-title a, a.ext-row-title, a.ext-ref) {
+  text-decoration: none;
+}
+
+:is(.ext-card-title a, a.ext-row-title, a.ext-ref):hover {
+  text-decoration: underline;
+}
+
+.ext-card-chips {
+  margin-top: 8px;
+}
+
+.ext-quotes {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-basis: 100%;
+}
+
+.ext-quote {
+  margin: 0;
+  padding: 2px 10px;
+  border-left: 2px solid var(--border);
+  font-size: 13px;
+}
+
+.ext-card-actions {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ext-row {
+  display: grid;
+  grid-template-columns: 3px minmax(0, 132px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 9px 4px 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ext-row:last-child {
+  border-bottom: 0;
+}
+
+.ext-rail {
+  align-self: stretch;
+  border-radius: 2px;
+  background: var(--idle);
+}
+
+.ext-rail.bad {
+  background: var(--error);
+}
+
+.ext-rail.warn {
+  background: var(--ext-warn);
+}
+
+.ext-rail.ok {
+  background: var(--working);
+}
+
+.ext-rail.info {
+  background: var(--link);
+}
+
+.ext-row-ref {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ext-row-main {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.ext-row-title {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.ext-row-side {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.ext-fold summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ext-fold .ext-rows {
+  margin-top: 6px;
+}
+
+/* At drawer widths: the ref goes above the title and the buttons get their own column, so they never cover chips. */
+@container ext-panel (max-width: 640px) {
+  .ext-row {
+    grid-template-columns: 3px minmax(0, 1fr) auto;
+  }
+
+  .ext-rail {
+    grid-row: span 2;
+  }
+
+  .ext-row-ref {
+    grid-column: 2;
+  }
+
+  .ext-row-main {
+    grid-column: 2;
+  }
+
+  .ext-row-side {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+
+  .ext-card {
+    padding: 10px 14px;
+    border-radius: 12px;
+  }
+
+  .ext-card-title {
+    margin-top: 4px;
+    font-size: 15px;
+  }
+
+  .ext-card-actions {
+    margin-top: 8px;
+  }
+}
+
+/* Narrow: everything stacks; buttons go under the text. */
+@container ext-panel (max-width: 420px) {
+  .ext-row {
+    grid-template-columns: 3px minmax(0, 1fr);
+  }
+
+  .ext-rail {
+    grid-row: span 3;
+  }
+
+  .ext-row-side {
+    grid-column: 2;
+    grid-row: auto;
+    justify-content: flex-start;
+  }
+}
+
+/* A chip never runs past its row: long text wraps inside it. */
+:is(.ext-card, .ext-row) .ext-chip {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Panels button in the top bar: a dot per panel with something; red only when it needs you. */
+.btn.panels-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 10px;
+}
+
+.btn.panels-btn.on {
+  background: var(--hover);
+  border-color: var(--line-strong);
+}
+
+.panels-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.panels-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.panels-dot.needs {
+  background: var(--needs);
+}
+
+.panels-dot.look {
+  background: var(--warm);
+}
+
+/* The drawer: beside the view, which stays live; over it where the window is too narrow. */
+.panels-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 7;
+  width: min(620px, 100%);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--line-strong);
+  background: var(--bg);
+  box-shadow: -6px 0 20px var(--bar-shadow);
+}
+
+@media (min-width: 1180px) {
+  .app[data-layout="wide"] .shell.with-drawer {
+    padding-right: 620px;
+  }
+
+  .app[data-layout="wide"] .panels-drawer {
+    box-shadow: none;
+  }
+}
+
+/* The rail gives way to the drawer, so the chat keeps its width. */
+.shell.with-drawer .lead-rail {
+  display: none;
+}
+
+.panels-tabs-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panels-tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.panels-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 8px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.panels-tab:hover {
+  color: var(--text);
+}
+
+.panels-tab.on {
+  border-bottom-color: var(--text);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.panels-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.panels-n {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.panels-n.needs {
+  background: var(--needs);
+  color: var(--needs-ink);
+}
+
+.panels-n.look {
+  background: var(--ext-warn-bg, light-dark(#f6ecd6, #2e2617));
+  color: var(--warn-text);
+}
+
+.panels-close {
+  flex: none;
+  font-size: 18px;
+  padding: 2px 8px;
+}
+
+.panels-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 32px;
+}
+
+.panels-body > .today-section.ext-panel {
+  padding-top: 0;
+  border-top: 0;
+}

@@ -1,0 +1,15 @@
+# Security note: owner sign-in
+
+## Threat model
+
+1. Agents run as the owner's OS user, so they can read `server.json`, the data folder and most of the owner's files; anything stored there is theirs.
+2. Owner auth is the session cookie (HttpOnly, SameSite=Strict, this server's page only). The session key lives only in Got6's memory: never printed, stored, logged or put in a URL.
+3. Sign-in is a one-time key (works once, 60 s, at most 8 pending), handed only to the process that started Got6 (its stdout) or, for `got6 open`, opened in the browser (one tab per 3 s). A `got6 open` key is never printed: agents can read Got6's console. Newer keys never push out the startup key. Every request and use is logged on Got6's console.
+4. The hook token (in `server.json`) and each run's MCP token only reach their own routes. Neither returns a key or a cookie, and Allow / Deny takes only the owner's page session (never those tokens, never the lead's in-process calls). Run tokens are never on disk: the engine-runs config file holds only a `${GOT6_MCP_TOKEN}` reference, and the token is in memory and the run's own environment. Residual: that agent's own commands inherit the variable (Codex excludes it), so it can read its own run's token, which cannot approve anything and dies with the run. Other Got6 secrets are never inherited.
+5. Not covered: a same-user process that works around the OS rather than Got6. It can read Got6's memory (Windows; Linux only with ptrace allowed), the browser's cookie store or a launched URL in the process list, read Got6's console (the terminal it runs in, `/proc/<pid>/fd` on Linux), drive the desktop UI, or edit Got6's own files. Only running agents as another OS user or in a sandbox closes that.
+
+## Per platform
+
+- Windows: same-user processes can open each other's memory and read command lines, and named-pipe ACLs can't tell two processes of one user apart. Nothing stronger than the above is practical without a separate user.
+- macOS: reading another process's memory needs root or a debug entitlement; command lines are visible with `ps`. Same limits otherwise.
+- Linux: with Yama `ptrace_scope` 1 (the usual default), agents (Got6's descendants) can't attach to Got6; `/proc/<pid>/cmdline` and `/proc/<pid>/fd` of other processes are still readable.

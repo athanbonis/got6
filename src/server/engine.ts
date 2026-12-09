@@ -1,0 +1,41 @@
+import type { Agent, Space } from "../shared/types.js"
+
+// What Got6 asks of the thing that runs agents: processEngine.ts.
+// Engines only carry out a step; callers decide on a fresh snapshot under the shared guard,
+// check it is still the same agent, and never type twice. See docs/engines.md.
+
+export type EngineSpace = Pick<Space, "id" | "label">
+export type EngineAgent = Omit<Agent, "managed" | "gone" | "subagents" | "usage" | "delegate" | "model" | "avatar">
+export interface EngineSnapshot { spaces: EngineSpace[]; agents: EngineAgent[] }
+
+export type PromptResult = { ok: true } | { ok: false; error: "agent_blocked" | "not_found" | "failed"; detail: string }
+export type CreateTabResult = { ok: true; tabId: string; paneId: string } | { ok: false; detail: string }
+export type CreateWorkspaceResult = { ok: true; workspaceId: string } | { ok: false; detail: string }
+export type StartAgentResult = { ok: true } | { ok: false; detail: string }
+export type ChangeResult = { ok: true } | { ok: false; error: "not_found" | "failed"; detail: string }
+export type CloseTabResult = ChangeResult
+
+// A workspace is a space; a tab holds one agent's pane. The ids are the engine's own.
+export interface Engine {
+  // True when startAgent returns only once the agent is up, so what it makes as it starts (its worktree) exists by then.
+  readyOnStart?: boolean
+  // Every space and agent the engine knows now, or null when it cannot be read.
+  snapshot(): Promise<EngineSnapshot | null>
+  // Types text into the agent as if the user typed it and pressed Enter.
+  prompt(paneId: string, text: string): Promise<PromptResult>
+  // Ends the agent's process, if one runs, keeping its session: its next message resumes it with the start settings read again.
+  stopRun(paneId: string): Promise<void>
+  // Hibernate: ends the agent's process like stopRun and marks it sleeping; its next prompt resumes the same session first, then types
+  // the text once. Refuses unless it runs, is idle, is on this session and its kind resumes. Absent when the engine cannot.
+  hibernate?(paneId: string, sessionId: string, afterMinutes?: number): Promise<{ ok: true; savedBytes: number | null } | { ok: false }>
+  // Ends the agent's session and starts a new one for it, with no resume, in cwd when given; absent when the engine cannot.
+  startFresh?(paneId: string, cwd: string | null): Promise<ChangeResult>
+  createTab(workspaceId: string, cwd: string, label: string): Promise<CreateTabResult>
+  createWorkspace(label: string, cwd: string): Promise<CreateWorkspaceResult>
+  // Starts an agent of this kind in an empty pane; agentArgs go to the agent's own command line.
+  startAgent(name: string, kind: string, paneId: string, agentArgs?: string[]): Promise<StartAgentResult>
+  closeTab(tabId: string): Promise<CloseTabResult>
+  renameWorkspace(workspaceId: string, label: string): Promise<ChangeResult>
+  renameTab(tabId: string, label: string): Promise<ChangeResult>
+  closeWorkspace(workspaceId: string): Promise<ChangeResult>
+}

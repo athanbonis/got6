@@ -1,0 +1,52 @@
+import { expect, test } from "vitest"
+import { createLeadReminder, toneReminder } from "../../src/server/leadReminder.js"
+import { LEAD_MODES } from "../../src/shared/leadModes.js"
+
+const NOTES = "Short sentences.\nNo emojis."
+
+test("the reminder carries the mode tone, its examples and the style notes", () => {
+  const text = toneReminder("relaxed", NOTES)
+  expect(text).toContain("Tone: Casual")
+  expect(text).toContain("- Short sentences.")
+  for (const example of LEAD_MODES.find((mode) => mode.id === "relaxed")?.examples ?? []) expect(text).toContain(example)
+})
+
+test("Default still says so, so a lead resumed from another mode returns to its usual tone", () => {
+  expect(toneReminder("default", "")).toMatch(/usual tone/)
+  expect(toneReminder("default", NOTES)).toContain("- No emojis.")
+})
+
+test("an old saved value and nonsense read as their mode", () => {
+  expect(toneReminder("chatty", "")).toBe(toneReminder("relaxed", ""))
+  expect(toneReminder("zzz", "")).toBe(toneReminder("default", ""))
+})
+
+test("a resumed lead gets the reminder once, with the mode current at that moment", () => {
+  let mode = "default"
+  const reminder = createLeadReminder(() => toneReminder(mode, ""))
+  mode = "relaxed"
+  expect(reminder.take("lead")).toContain("Casual")
+  expect(reminder.take("lead")).toBeNull()
+  mode = "straight"
+  expect(reminder.take("lead")).toBeNull()
+})
+
+test("a lead started now already has the mode in its role text: no reminder", () => {
+  const reminder = createLeadReminder(() => "x")
+  reminder.started("lead")
+  expect(reminder.take("lead")).toBeNull()
+})
+
+test("a send the engine refused gives the reminder back", () => {
+  const reminder = createLeadReminder(() => "x")
+  expect(reminder.take("lead")).toBe("x")
+  reminder.giveBack("lead")
+  expect(reminder.take("lead")).toBe("x")
+  expect(reminder.take("lead")).toBeNull()
+})
+
+test("each pane has its own", () => {
+  const reminder = createLeadReminder(() => "x")
+  expect(reminder.take("a")).toBe("x")
+  expect(reminder.take("b")).toBe("x")
+})

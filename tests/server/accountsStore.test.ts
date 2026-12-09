@@ -1,0 +1,152 @@
+import { readFileSync } from "node:fs"
+import { existsSync } from "node:fs"
+import { mkdtemp, readdir, writeFile } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { afterEach, beforeEach, expect, test } from "vitest"
+import { openAccountsStore, parseAccountsFile } from "../../src/server/accountsStore.js"
+import { removeTempDir } from "./tempDir.js"
+
+let dir: string
+let on = true
+let n = 0
+// Every store a test opens; afterEach waits for its queued writes, so the folder is not removed while a write is in it.
+let opened: ReturnType<typeof openAccountsStore>[] = []
+const track = <T extends ReturnType<typeof openAccountsStore>>(store: T): T => {
+  opened.push(store)
+  return store
+}
+const open = () => track(openAccountsStore({ dir, enabled: () => on, newId: () => `acc${String(++n).padStart(4, "0")}` }))
+const SPACE = { id: "w1", label: "Garden" }
+const agent = (paneId = "m1") => ({ paneId, name: "fixer" })
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), "got6-accounts-"))
+  on = true
+  n = 0
+})
+afterEach(async () => {
+  const waiting = opened.map((store) => store.settled())
+  opened = []
+  await removeTempDir(dir, waiting)
+})
+
+test("off: nothing is read or written, and every change is refused", async () => {
+  on = false
+  await writeFile(path.join(dir, "accounts.json"), "{broken")
+  const store = open()
+  expect(await store.add("claude", "Work")).toBeNull()
+  expect(store.kind("claude")).toEqual({ accounts: [], kept: [], fallback: true })
+  expect(store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: false }).folder).toBeNull()
+  await store.setFallback("claude", false)
+  expect(await readdir(dir)).toEqual(["accounts.json"])
+})
+
+test("add makes a folder under the data folder, never twice the same label, and persists", async () => {
+  const store = open()
+  const work = await store.add("claude", " Work ")
+  expect(work).toEqual({ id: "acc0001", label: "Work" })
+  expect(existsSync(path.join(dir, "accounts", "claude", "acc0001"))).toBe(true)
+  expect(await store.add("claude", "work")).toBeNull()
+  expect(await store.add("claude", "default")).toBeNull()
+  expect(open().kind("claude").accounts).toEqual([work])
+})
+
+test("the account is the agent's choice, else the space's, else the default; the lead ignores the space", async () => {
+  const store = open()
+  const work = (await store.add("claude", "Work"))!
+  const home = (await store.add("claude", "Home"))!
+  expect(store.folderFor({ kind: "claude", agent: agent("a"), space: SPACE, lead: false, fresh: false }).folder).toBeNull()
+  await store.setSpace(SPACE, "claude", work.id)
+  expect(store.folderFor({ kind: "claude", agent: agent("b"), space: SPACE, lead: false, fresh: false }).folder).toBe(path.join(dir, "accounts", "claude", work.id))
+  expect(store.folderFor({ kind: "claude", agent: agent("l"), space: SPACE, lead: true, fresh: false }).folder).toBeNull()
+  await store.setAgent(agent("c"), "claude", home.id)
+  expect(store.folderFor({ kind: "claude", agent: agent("c"), space: SPACE, lead: false, fresh: false }).folder).toBe(path.join(dir, "accounts", "claude", home.id))
+})
+
+test("an agent keeps the account it started on, even when the space changes", async () => {
+  const store = open()
+  const work = (await store.add("claude", "Work"))!
+  await store.setSpace(SPACE, "claude", work.id)
+  const first = store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: false }).folder
+  await store.setSpace(SPACE, "claude", null)
+  expect(store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: false }).folder).toBe(first)
+  expect(store.hasStarted(agent(), "claude")).toBe(true)
+  await store.setAgent(agent(), "claude", null)
+  expect(store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: false }).folder).toBe(first)
+})
+
+test("remove keeps the login folder and the agent can still resume; delete login data needs a removed account", async () => {
+  const store = open()
+  const work = (await store.add("claude", "Work"))!
+  const folder = path.join(dir, "accounts", "claude", work.id)
+  await store.setSpace(SPACE, "claude", work.id)
+  expect(store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: false }).folder).toBe(folder)
+  expect(await store.deleteLoginData("claude", work.id)).toBe(false)
+  expect(existsSync(folder)).toBe(true)
+  expect(await store.remove("claude", work.id)).toBe(true)
+  expect(existsSync(folder)).toBe(true)
+  expect(store.kind("claude").accounts).toEqual([])
+  // A resume still uses it; a new agent in the space no longer does.
+  expect(store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: false }).folder).toBe(folder)
+  expect(store.folderFor({ kind: "claude", agent: agent("new"), space: SPACE, lead: false, fresh: false }).folder).toBeNull()
+  expect(await store.deleteLoginData("claude", work.id)).toBe(true)
+  expect(existsSync(folder)).toBe(false)
+  expect(store.kind("claude").kept).toEqual([])
+  expect(store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: false }).folder).toBeNull()
+})
+
+test("a broken or hostile file gives an empty store; ids that are paths are dropped", () => {
+  expect(parseAccountsFile("nope").kinds).toEqual({})
+  const parsed = parseAccountsFile(JSON.stringify({ kinds: { claude: { accounts: [{ id: "../..", label: "x" }, { id: "abcdef", label: "ok" }], kept: [], fallback: false } } }))
+  expect(parsed.kinds.claude).toEqual({ accounts: [{ id: "abcdef", label: "ok" }], kept: [], fallback: false })
+})
+
+const readingsFull = (full: (string | null)[]) => (_kind: string, list: readonly { id: string | null }[]) =>
+  list.map((a) => ({ id: a.id, windows: [full.includes(a.id) ? { percent: 100, resetsAt: 5_000_000 } : { percent: 10, resetsAt: 5_000_000 }, null] }))
+
+test("fallback: a new session moves to the next account when the chosen one is full, with one note; a resume and the lead stay", async () => {
+  let full: (string | null)[] = []
+  const store = track(openAccountsStore({ dir, enabled: () => on, newId: () => `acc${String(++n).padStart(4, "0")}`, readings: (k, l) => readingsFull(full)(k, l), now: () => 1_000_000 }))
+  const work = (await store.add("claude", "Work"))!
+  await store.setSpace(SPACE, "claude", work.id)
+  full = [work.id]
+  const moved = store.folderFor({ kind: "claude", agent: agent("a"), space: SPACE, lead: false, fresh: true })
+  expect(moved.folder).toBeNull()
+  expect(moved.note).toMatch(/^Started on Default\. Work hit its 5h limit \(resets \d\d:\d\d\)\.$/)
+  // Resume: same account, no second note.
+  expect(store.folderFor({ kind: "claude", agent: agent("a"), space: SPACE, lead: false, fresh: false })).toEqual({ folder: null })
+  // The lead is not moved.
+  expect(store.folderFor({ kind: "claude", agent: agent("l"), space: SPACE, lead: true, fresh: true })).toEqual({ folder: null })
+  // After the reset (not full) the chosen account is back for new sessions.
+  full = []
+  expect(store.folderFor({ kind: "claude", agent: agent("b"), space: SPACE, lead: false, fresh: true }).folder).toBe(path.join(dir, "accounts", "claude", work.id))
+  // Fallback off: stays on the chosen one even when full.
+  full = [work.id]
+  await store.setFallback("claude", false)
+  expect(store.folderFor({ kind: "claude", agent: agent("c"), space: SPACE, lead: false, fresh: true })).toEqual({ folder: path.join(dir, "accounts", "claude", work.id) })
+  // All full: the chosen one.
+  await store.setFallback("claude", true)
+  full = [work.id, null]
+  expect(store.folderFor({ kind: "claude", agent: agent("d"), space: SPACE, lead: false, fresh: true }).folder).toBe(path.join(dir, "accounts", "claude", work.id))
+})
+
+test("settled waits for the pin a run writes in the background", async () => {
+  const store = open()
+  await store.add("claude", "Work")
+  store.folderFor({ kind: "claude", agent: agent("p"), space: SPACE, lead: false, fresh: true })
+  await store.settled()
+  expect(JSON.parse(readFileSync(path.join(dir, "accounts.json"), "utf8")).agents).toContainEqual(expect.objectContaining({ paneId: "p", started: true }))
+})
+
+test("a fresh session decides the account again; started account and users are reported", async () => {
+  const store = open()
+  const work = (await store.add("claude", "Work"))!
+  await store.setSpace(SPACE, "claude", work.id)
+  store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: true })
+  expect(store.startedAccount(agent(), "claude")).toEqual(work)
+  expect(store.users("claude", work.id)).toEqual(["fixer"])
+  await store.setSpace(SPACE, "claude", null)
+  expect(store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: true }).folder).toBeNull()
+  expect(store.startedAccount(agent(), "claude")).toBeNull()
+})

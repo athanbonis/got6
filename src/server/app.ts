@@ -1,0 +1,995 @@
+import Fastify, { type FastifyInstance } from "fastify"
+import { SUPPORTED_AGENT_TYPES, type NoteHandover, type NoteJob, type Reaction } from "../shared/types.js"
+import { readingTokens } from "../shared/handoverLine.js"
+import { registerAgentRoutes } from "./agentRoutes.js"
+import { registerCommandRoute } from "./commandRoutes.js"
+import type { EngineCommandList } from "./engineCommandList.js"
+import { createChangesReader, type ChangesReader } from "./changesReader.js"
+import { registerChangesRoutes } from "./changesRoutes.js"
+import { readOwnChangelog, registerChangelogRoutes, type ChangelogReader } from "./changelogRoutes.js"
+import { connectionAdapters } from "./adapters.js"
+import { registerConnectionsRoutes } from "./connectionsRoutes.js"
+import { createConnectionsStore, type ConnectionsStore } from "./connectionsStore.js"
+import { createMemoryAgentSettings, type AgentSettings } from "./agentSettings.js"
+import { instructionFor } from "./instructions.js"
+import { createAgentFolders, type AgentFolders } from "./agentFolders.js"
+import { noAgentPrs, type AgentPrs } from "./agentPrs.js"
+import type { Engine, EngineSnapshot } from "./engine.js"
+import type { Profile } from "./profile.js"
+import { createFormerNames, type FormerNames } from "./formerNames.js"
+import { createStandupLimiter, registerStandupRoute, type StandupLimiter } from "./standup.js"
+import { registerManageRoutes, type ManageApi } from "./manageRoutes.js"
+import { registerGroupRoutes } from "./groupRoutes.js"
+import { createMemorySpaceGroups, type SpaceGroups } from "./spaceGroups.js"
+import { registerImageRoutes } from "./imageRoutes.js"
+import type { ImageStore } from "./images.js"
+import { createHomeResolver, type SpaceHomes } from "./spaceHomes.js"
+import { createStartContext, decisionsContextText, folderSpaceText, NO_NESTED_CLONES, spaceContextText } from "./spaceContext.js"
+import type { Store } from "./store.js"
+import { createMemoryReadState, type ReadStateStore } from "./readState.js"
+import { createSubagentTracker, type SubagentTracker } from "./subagents.js"
+import { createUsageTracker, type UsageTracker } from "./usage.js"
+import { runGit, runGitClone } from "./git.js"
+import { createWorktreeCleaner, type WorktreeCleaner } from "./worktreeCleanup.js"
+import { createMemoryWorktreeRecords, type WorktreeRecords } from "./worktreeRecords.js"
+import { createOpenLinks, type OpenLinks } from "./openLinks.js"
+import { registerOpenPathRoute, type Launcher } from "./openPath.js"
+import type { EditorFinder } from "./vsCode.js"
+import { COOKIE_NAME, registerSessionGate, type SignIn } from "./sessionGate.js"
+import { registerStateRoutes } from "./stateRoutes.js"
+import { registerProfileRoutes } from "./profileRoutes.js"
+import { registerBugReportRoutes } from "./bugReportRoutes.js"
+import type { BugReports } from "./bugReport.js"
+import { createSharedGuard } from "./sharedGuard.js"
+import { runFreshUnderGuard } from "./freshGuard.js"
+import { registerLeadMessagesRoutes } from "./leadMessagesRoutes.js"
+import { registerRepoTrustRoutes } from "./repoTrustRoutes.js"
+import { createCloneApprovals } from "./repoTrust.js"
+import { createCloneSources, createGhLogin, gitRemoteOf, createNewRepoTrust } from "./repoTrustPolicy.js"
+import type { TrustedOrgs } from "./trustedOrgs.js"
+import { createCloneJobs } from "./cloneJobs.js"
+import { repoPresent } from "./managedRepo.js"
+import { isPlainSpaceFolder } from "./folderSpaces.js"
+import { createSendPath } from "./sendPath.js"
+import { MAX_TEXT_LENGTH, registerMessageRoutes } from "./messageRoutes.js"
+import { createStartSteps, registerStartRoutes } from "./startRoutes.js"
+import { createCloner, registerRepoRoutes, type ManagedWorkspace } from "./repoRoutes.js"
+import { registerPermissionRoutes, type PermissionRouteDeps } from "./permissionRoutes.js"
+import { registerSetupRoutes, type SetupDeps } from "./setupRoutes.js"
+import type { ActivityLog } from "./activityLog.js"
+import { registerActivityRoutes } from "./activityRoutes.js"
+import { cachedMergeCheck } from "./costReadout.js"
+import { ghMergeCheck } from "./activityRetention.js"
+import type { EngineEvents } from "./engineEvents.js"
+import { storeEngineReplies, trackEngineTodos } from "./engineReplies.js"
+import { createOpenSteps } from "./stallWatch.js"
+import { createStepNudger, STEPS_NUDGE_TEXT } from "./stepNudge.js"
+import type { StepStore } from "./stepStore.js"
+import { createSpaceAutoLinks } from "./spaceAutoLinks.js"
+import { createReposOf } from "./spaceRepos.js"
+import { createSpaceStatus, noSpaceStatus } from "./spaceStatus.js"
+import type { GhRunner } from "./gh.js"
+import { redactSecrets } from "./activityLog.js"
+import { adapterFor, canWorkInFolder, worktreeIncludeFile } from "./adapters.js"
+import { freshFolder } from "./freshStart.js"
+import { isDirectory } from "./folders.js"
+import { copyIntoWorktree, includedFiles, mainCheckout } from "./worktreeFiles.js"
+import { registerSharedCloneRoutes } from "./sharedCloneRoutes.js"
+import { createDeferredWorktrees } from "./deferredWorktree.js"
+import { registerStartInMainRoutes } from "./startInMainRoutes.js"
+import { registerWorktreeHookRoutes } from "./worktreeHookRoutes.js"
+import type { GitRunner } from "./git.js"
+import { createSetupRunner, type RunSetup } from "./setupCommand.js"
+import { createSetupGate } from "./worktreeSetupRun.js"
+import { registerWorktreeSetupRoutes } from "./worktreeSetupRoutes.js"
+import { registerPermissionModeRoutes } from "./permissionModeRoutes.js"
+import { registerSettingsRoutes } from "./settingsRoutes.js"
+import { registerAccountRoutes } from "./accountRoutes.js"
+import type { AccountsStore } from "./accountsStore.js"
+import { registerProviderRoutes, startProvider } from "./providerRoutes.js"
+import type { ProvidersStore } from "./providersStore.js"
+import { deliverOneHeld, type HeldPrompts } from "./heldPrompts.js"
+import { createSelfUpdate, type SelfUpdate, type SelfUpdateDeps } from "./selfUpdate.js"
+import { registerUpdateRoutes } from "./updateRoutes.js"
+import type { SettingsService } from "./settingsService.js"
+import { registerSpaceLimitsRoutes } from "./spaceLimitsRoutes.js"
+import { registerSpendLimitRoutes } from "./spendLimitRoutes.js"
+import { SETTING_DEFAULTS } from "../shared/got6Settings.js"
+import { registerExtraReposRoutes } from "./extraReposRoutes.js"
+import { attachExtraRepo, createExtraAttacher, type AttachDeps } from "./attachExtraRepo.js"
+import { extraWorktreesText } from "./extraWorktrees.js"
+import type { People } from "./people.js"
+import { createPeopleJobs, registerPeopleRoutes } from "./peopleRoutes.js"
+import { createIntegrationGrants } from "./integrationGrants.js"
+import type { Extensions } from "./extensions.js"
+import { registerExtensionRoutes } from "./extensionRoutes.js"
+import { createMemoryFolderAgents, type FolderAgents } from "./folderAgents.js"
+import { agentRepos, createFolderGuard } from "./folderGuard.js"
+import { createFolderWorktrees, worktreeMcpTool } from "./folderWorktrees.js"
+import type { McpTool } from "./permissionMcp.js"
+import { createCloneFetcher } from "./cloneFetch.js"
+import { createMemoryRepoRecords, repoLabel, type RepoRecords } from "./repoRecords.js"
+import { registerSpaceRepoRoutes } from "./spaceRepoRoutes.js"
+import { registerRepoNamesRoutes } from "./repoNamesRoutes.js"
+import { registerDesignPageRoute } from "./designPageRoutes.js"
+import type { GuardAction } from "./writeGuard.js"
+import { createShellFolders, onlyWorktree } from "./shellFolders.js"
+import { registerShellRoutes } from "./shellRoutes.js"
+import { registerLeftoverRoutes } from "./leftoverRoutes.js"
+import type { Leftovers } from "./leftovers.js"
+import type { Resources } from "./resources.js"
+import type { ShellRuns } from "./shellRuns.js"
+import type { LeadDesk, NewDecision } from "./leadDesk.js"
+import type { LeadDone } from "./leadDone.js"
+import { agentTarget } from "../shared/leadDone.js"
+import { leadRelay } from "./leadRelay.js"
+import type { WakeStore } from "./leadWakeStore.js"
+import type { PrSnapshotStore } from "./prSnapshotStore.js"
+import { createScheduler, type Scheduler } from "./scheduler.js"
+import { registerScheduleRoutes } from "./scheduleRoutes.js"
+import type { ScheduleStore } from "./scheduleStore.js"
+import type { CustomThemes } from "./customThemes.js"
+import { registerVoiceRoutes } from "./voiceRoutes.js"
+import type { VoiceModels } from "./voiceModels.js"
+import { registerThemeRoutes } from "./themeRoutes.js"
+import { registerStyleNotesRoutes } from "./styleNotesRoutes.js"
+import type { StyleNotes } from "./styleNotes.js"
+import { takesLeadMessage } from "../shared/agentIdle.js"
+import { createLeadDeskRuntime, registerLeadDeskRoutes } from "./leadDeskRoutes.js"
+import { registerDecisionLogRoutes } from "./decisionLogRoutes.js"
+import type { RouteCall } from "./leadAgents.js"
+import { accountKinds, accountSignIn, hasGot6Tools, leadKind } from "./adapters.js"
+import { acknowledgedIds } from "../shared/needsYou.js"
+import { createHandovers } from "./handover.js"
+import { createHibernator, hibernateDelay, HIBERNATE_DEFAULT_MINUTES } from "./hibernate.js"
+import { hibernatedTotal } from "./appState.js"
+import { autoHandoverPercent, HANDOVER_MARK_PERCENT, shouldAutoHandover } from "./autoHandover.js"
+import { createCompactHook } from "./compactHook.js"
+import { registerCompactHookRoutes } from "./compactHookRoutes.js"
+import { createCommandQueue, defaultSlots, type CommandQueue } from "./commandQueue.js"
+import { registerQueueCancelRoute, registerQueueHookRoutes } from "./queueHookRoutes.js"
+import { availableParallelism } from "node:os"
+import { registerHandoverRoutes } from "./handoverRoutes.js"
+import { registerGateRoutes } from "./gateRoutes.js"
+import { reportGateTool } from "./gateTools.js"
+import type { GateStore } from "./gateStore.js"
+import { createQualityGate, raiseCardWhenDone } from "./qualityGate.js"
+import { healthOfBranch } from "../shared/prCard.js"
+import { readOriginUrl } from "./agentPrs.js"
+import { memoryNotebooks, type Notebooks } from "./notebooks.js"
+import { cardEntry, handoverDecisionsText, parseEntries, recentDecisionsText } from "./decisionLog.js"
+import { createRecordLimiter, recordDecisionTool, type RecordedEntry } from "./decisionTools.js"
+import { createStepBook, reportStepsTool } from "./stepTools.js"
+import { sessionStartedAt } from "./handoverText.js"
+import { PAUSED_TEXT } from "./leadTools.js"
+import { LEAD_HEADER } from "./leadHeader.js"
+import { memorySpaceDecisions, type SpaceDecisions } from "./spaceDecisions.js"
+import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "./htmlPreviewRoutes.js"
+import { registerMdPreviewRoute } from "./mdPreviewRoutes.js"
+import { createPreviewServer, createPreviewTokens } from "./previewServer.js"
+import type { NetworkInterfaceInfo } from "node:os"
+import { createDeviceGate, trackRoutes } from "./deviceGate.js"
+import { createDeviceListener } from "./deviceListener.js"
+import type { PhoneStore } from "./deviceStore.js"
+import { createPairing, type Pairing } from "./pairing.js"
+import { registerPhoneRoutes } from "./phoneRoutes.js"
+import { phoneDecisions, phoneMessages, type PhoneLeadView } from "../shared/phone.js"
+
+export interface AppDeps {
+  engine: Engine
+  store: Store
+  poller: { current(): EngineSnapshot | null; shown?(): EngineSnapshot | null; tick(): Promise<EngineSnapshot | null>; onTick?(listener: (snapshot: EngineSnapshot) => Promise<void>): void }
+  spaceHomes: SpaceHomes
+  profile: Profile
+  sessionKey: string
+  // The session cookie's name; per data folder in real use, so instances don't sign each other out.
+  cookieName?: string
+  hookToken: string
+  // What each engine reported at its runs' start, for the / list.
+  engineCommands?: EngineCommandList
+  // What running Claude Code agents reported about their connectors (sources only), for Settings > Connections.
+  connections?: ConnectionsStore
+  webRoot: string | null
+  // Reads CHANGELOG.md for What's new; defaults to the install folder's own file.
+  changelog?: ChangelogReader
+  subagents?: SubagentTracker
+  usage?: UsageTracker
+  formerNames?: FormerNames
+  agentSettings?: AgentSettings
+  standups?: StandupLimiter
+  openLinks?: OpenLinks
+  // Where `got6 open` links go; without it, that route does not exist.
+  signIn?: SignIn
+  // Attached images; without it, uploads and messages with images are refused.
+  images?: ImageStore
+  // Shows a local folder or file in the file manager; without it, /api/open-path does not exist.
+  launch?: Launcher
+  // Finds VS Code for "Open in VS Code"; without it, that action answers editor_not_found.
+  findEditor?: EditorFinder
+  worktrees?: WorktreeRecords
+  worktreeCleaner?: WorktreeCleaner
+  // Sidebar sections; kept in memory only when not given.
+  spaceGroups?: SpaceGroups
+  // When each space was last seen; kept in memory only when not given.
+  readState?: ReadStateStore
+  // Each live agent's checkout, cached per folder.
+  agentFolders?: AgentFolders
+  // Open PRs for the agents' branches; none are looked up when not given.
+  agentPrs?: AgentPrs
+  // gh for the PR states that keep space topics current; no lookups when not given.
+  prStatusGh?: GhRunner
+  // The last look at each PR, kept across a restart; in memory only when not given.
+  prSnapshots?: PrSnapshotStore
+  // Epoch ms; for note times.
+  now?: () => number
+  // Finds a skill an extension action names, for an agent kind; that kind's adapter when not given.
+  skillCommand?: (kind: string, name: string) => Promise<string | null>
+  // The folder Got6 owns: clones and new projects. Without it, /api/repos/clone does not exist and a new space needs a folder.
+  managed?: ManagedWorkspace
+  // Permission prompts from agents Got6 runs itself; without it, those routes do not exist.
+  permissions?: PermissionRouteDeps
+  // First-run setup; without it, those routes do not exist.
+  setup?: SetupDeps
+  // The "What it did" logs of agents Got6 runs itself; without it, those routes ("What it did", the agent's screen) do not exist.
+  activity?: Pick<ActivityLog, "read" | "lines" | "summaries">
+  // Replies the engine pushes are stored. Without it, none are stored here.
+  replies?: { events: Pick<EngineEvents, "subscribe">; linked?: (paneId: string, turnId: string, messageId: string) => void }
+  // Reads each agent's changes with git; real git when not given.
+  changes?: ChangesReader
+  // Quality gate results and settings; without it, those routes and the report_gate tool do not exist.
+  gateStore?: GateStore
+  // Runs a space's setup command in a new worktree; a real shell when not given.
+  runSetup?: RunSetup
+  // Git for worktree setup; real git when not given.
+  git?: GitRunner
+  // Waits between checks for a new worktree; a timer when not given.
+  setupWait?: (ms: number) => Promise<void>
+  // People; without it, those routes do not exist.
+  people?: People
+  // Whether an agent kind's guard and enter hooks are in place, so it may start in the main checkout; never when not given.
+  worktreeHooksReady?: (kind: string) => Promise<boolean>
+  // Extensions (beta); without it, those routes do not exist.
+  extensions?: Extensions
+  // Repos attached to plain-folder spaces, and those spaces' agents with their worktrees; kept in memory only when not given.
+  repoRecords?: RepoRecords
+  folderAgents?: FolderAgents
+  // `git fetch origin` in a shared clone, network-pinned; true when it worked. Without it, clones are never fetched.
+  fetchClone?: (folder: string) => Promise<boolean>
+  // "!command" runs from the message box; without it, those routes do not exist.
+  shellRuns?: ShellRuns
+  // Processes agents left running; without it, those routes do not exist.
+  leftovers?: Leftovers
+  resources?: Resources
+  // Lead desk; needs People for its lead. Without either, those routes do not exist.
+  leadDesk?: LeadDesk
+  // The lead's Done feed; nothing is logged without it.
+  leadDone?: LeadDone
+  // The lead wake's held state across a restart; kept in memory only when not given.
+  leadWakeState?: WakeStore
+  // Agents' step lists across a restart and new sessions; kept in memory only when not given.
+  stepStore?: StepStore
+  // Scheduler: the jobs file; with the Lead desk, jobs wake the lead. Without either, no scheduler.
+  schedule?: ScheduleStore
+  // The owner's own colour themes; the lead's make_theme saves drafts here. Without it, no theme routes and no tool.
+  customThemes?: CustomThemes
+  voiceModels?: VoiceModels
+  styleNotes?: StyleNotes
+  // Each agent's notebook for a handover to a fresh session; kept in memory only when not given.
+  notebooks?: Notebooks
+  // How long a handover waits for the notebook reply; about 5 minutes when not given.
+  handoverWaitMs?: number
+  // Each space's decisions file; kept in memory only when not given.
+  decisions?: SpaceDecisions
+  // The Settings page and the values runs read; without it, those routes do not exist and the defaults apply.
+  got6Settings?: SettingsService
+  // GitHub orgs whose repos start trusted in a new space; without it, only the owner's own login counts.
+  trustedOrgs?: TrustedOrgs
+  // The heavy-command queue; one is made when not given.
+  commandQueue?: CommandQueue
+  // Spending warning: new heads-ups for the lead from each poll.
+  spendingNotices?: (snapshot: EngineSnapshot) => string[]
+  // Multiple accounts (beta); without it, those routes do not exist.
+  accounts?: AccountsStore
+  accountsChanged?: () => void
+  // API providers (beta); without it, those routes do not exist.
+  providers?: ProvidersStore
+  // Report a bug (and the lead's bug-report draft); without it those routes and tools do not exist.
+  bugReports?: BugReports
+  // Loopback host for the HTML preview listener; one host, no fallback: 127.0.0.2 (127.0.0.1 on macOS) when not given.
+  previewHosts?: string[]
+  // Update when idle and the update notice; without it, those routes do not exist and nothing is held.
+  // checkEveryMs: check now and then this often; no checks by themselves when not given.
+  updates?: Omit<SelfUpdateDeps, "heldCount" | "allIdle" | "deliver"> & { held: HeldPrompts; checkEveryMs?: number }
+  // Phone access (opt-in): a second listener on one private address, Lead only. Without it there is no such listener.
+  // allowAddress and portFor are for tests: two listeners on loopback.
+  phone?: { store: PhoneStore; interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]>; pairing?: Pairing; allowAddress?: (address: string) => boolean; portFor?: (port: number) => number; now?: () => number }
+}
+
+type SnapshotAgent = EngineSnapshot["agents"][number]
+
+// The composition root: builds the shared pieces and registers every route module.
+// How often the scheduler looks for due jobs.
+const SCHEDULE_CHECK_MS = 60_000
+
+export function buildApp(deps: AppDeps): FastifyInstance {
+  const { engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot } = deps
+  const subagents = deps.subagents ?? createSubagentTracker()
+  const usage = deps.usage ?? createUsageTracker()
+  const settings = deps.agentSettings ?? createMemoryAgentSettings()
+  const groups = deps.spaceGroups ?? createMemorySpaceGroups()
+  const readState = deps.readState ?? createMemoryReadState()
+  const agentFolders = deps.agentFolders ?? createAgentFolders()
+  const agentPrs = deps.agentPrs ?? noAgentPrs
+  const now = deps.now ?? Date.now
+  const openLinks = deps.openLinks ?? createOpenLinks()
+  // Panes whose model is being switched right now.
+  const switching = new Set<string>()
+  const worktrees = deps.worktrees ?? createMemoryWorktreeRecords()
+  const worktreeCleaner = deps.worktreeCleaner ?? createWorktreeCleaner(runGit)
+  // The desk's lead, as it stands now.
+  const isDeskLead = (agent: SnapshotAgent): boolean => {
+    const data = deps.leadDesk?.data()
+    return data !== undefined && data.paneId === agent.paneId && data.workspaceId === agent.workspaceId
+  }
+  const instructionOf = (agent: SnapshotAgent): string | null => instructionFor(settings.delegate(agent), !isDeskLead(agent))
+  const homes = createHomeResolver(spaceHomes, { managedRoot: deps.managed?.root })
+  const repoRecords = deps.repoRecords ?? createMemoryRepoRecords()
+  const folderAgents = deps.folderAgents ?? createMemoryFolderAgents()
+  const app = Fastify({ logger: false })
+  trackRoutes(app)
+  const phoneStore = deps.phone?.store
+  const deviceListener = phoneStore ? createDeviceListener(() => app.routing) : null
+  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now }) : undefined
+
+  const startContext = createStartContext(now)
+  const notebooks = deps.notebooks ?? memoryNotebooks()
+  const jobs = deps.people ? createPeopleJobs({ people: deps.people, store, now, notebookOf: (paneId) => notebooks.read(paneId) }) : null
+  // Each space's decisions file: cards the owner answered and record_decision calls.
+  const decisions = deps.decisions ?? memorySpaceDecisions(deps.managed?.root)
+  const recordLimiter = createRecordLimiter(now)
+  const stepBook = createStepBook(now, deps.stepStore && { initial: deps.stepStore.initial.lists, save: deps.stepStore.saveList })
+  const deskWorkspaceId = (): string | null => deps.leadDesk?.data().workspaceId ?? null
+  const decisionsFileOf = (workspaceId: string): string | null => {
+    const space = poller.current()?.spaces.find((candidate) => candidate.id === workspaceId)
+    return space ? decisions.fileFor(space.id, spaceHomes.get(space)) : null
+  }
+  const recordDecision = async ({ workspaceId, ...entry }: RecordedEntry): Promise<string> => {
+    const file = decisionsFileOf(workspaceId)
+    if (file === null) throw new Error("no_space")
+    await decisions.append(file, { ...entry, at: new Date(now()) })
+    return file
+  }
+  // The last decisions for a new agent's first prompt; never for the desk.
+  const decisionsOf = (agent: SnapshotAgent): string | null => {
+    if (agent.workspaceId === deskWorkspaceId()) return null
+    const file = decisionsFileOf(agent.workspaceId)
+    return decisionsContextText(file === null ? null : recentDecisionsText(decisions.readNow(file), file), hasGot6Tools(agent.agentType))
+  }
+  const spaceContextOf = (agent: SnapshotAgent): string | null => {
+    const space = poller.current()?.spaces.find((candidate) => candidate.id === agent.workspaceId)
+    const record = worktrees.find(agent)
+    const enter = record?.deferred && record.enteredAt === undefined ? (adapterFor(agent.agentType)?.enterWorktreeText?.(record.name) ?? null) : null
+    const folder = folderAgents.find(agent)
+    const folderText = folder === null ? null : folderSpaceText(agentRepos(folder, repoRecords).map(({ repo }) => ({ name: repoLabel(repo), path: repo.path })), adapterFor(agent.agentType)?.worktreeToolText?.() ?? null)
+    const parts = [leadRuntime?.introOf(agent.paneId) ?? null, jobs?.introOf(agent.paneId) ?? null, space ? spaceContextText(space.label, spaceHomes.promptAbout(space)) : null, decisionsOf(agent), enter, extraWorktreesText(record), folderText, record === null && folder === null ? null : NO_NESTED_CLONES]
+    const text = parts.filter((part) => part !== null).join("\n\n")
+    return text === "" ? null : text
+  }
+
+  const findAgent = (paneId: string): SnapshotAgent | undefined =>
+    poller.current()?.agents.find((agent) => agent.paneId === paneId)
+  const formerNames = deps.formerNames ?? createFormerNames()
+  const { guard, withFreshSnapshot, withStandupGuard } = createSharedGuard(poller)
+
+  // Called without awaiting first, a note is queued in call order. A lost note only loses the channel line.
+  const addNote = async (source: { workspaceId: string; paneId: string; name: string }, text: string, shift = false, leadAction = false, handover?: NoteHandover, job?: NoteJob): Promise<void> => {
+    await store.addNote({ workspaceId: source.workspaceId, paneId: source.paneId, agentName: source.name, text, ...(shift ? { shift: true } : {}), ...(leadAction ? { leadAction: true } : {}), ...(handover === undefined ? {} : { handover }), ...(job === undefined ? {} : { job }) }, now()).catch(() => undefined)
+  }
+
+  // end_agent runs $end's own steps; set once the manage routes are registered below.
+  let manage: ManageApi | null = null
+  const notReady: ManageApi["endAgent"] = async () => ({ ok: false, status: 503, error: "not_ready" })
+  // The lead's start_agent goes through the page's own start route, with its guard and checks, as the owner's request would.
+  const ownRoute: RouteCall = async (method, url, body) => {
+    const host = "127.0.0.1"
+    const headers = { host, origin: `http://${host}`, "sec-fetch-site": "same-origin", "x-standup": "1", [LEAD_HEADER]: "1", cookie: `${deps.cookieName ?? COOKIE_NAME}=${encodeURIComponent(sessionKey)}`, "content-type": "application/json" }
+    const response = await app.inject({ method, url, headers, payload: JSON.stringify(body) })
+    let parsed: unknown = null
+    try {
+      parsed = response.body === "" ? null : JSON.parse(response.body)
+    } catch {
+      parsed = null
+    }
+    return { status: response.statusCode, body: parsed }
+  }
+
+  // The owner's one-time card permissions for the lead to clone a repo.
+  const cloneApprovals = createCloneApprovals(now)
+  // The same one-time, 24-hour kind of permission, by space id: the lead deleting a space.
+  const deleteApprovals = createCloneApprovals(now)
+  // The lead's background clones, one per repo; shown in the space header.
+  const cloneJobs = createCloneJobs()
+
+  const openSteps = createOpenSteps(now, deps.stepStore && { initial: deps.stepStore.initial.progress, save: deps.stepStore.saveProgress })
+  if (deps.replies) trackEngineTodos(deps.replies.events, openSteps)
+  // Scheduler: a due job hands its message to the lead through the owner's job path (set once the Lead desk routes exist).
+  let scheduled: ((text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
+  const scheduler: Scheduler | null =
+    deps.schedule && deps.leadDesk && deps.people ? createScheduler({ initial: deps.schedule.initial, save: deps.schedule.save, now, fire: async (text) => (scheduled ? scheduled(text) : { ok: false, reason: "not_ready" }) }) : null
+  // Lead desk: its lead is a People person, so it needs People.
+  const leadRuntime =
+    deps.leadDesk && deps.people
+      ? createLeadDeskRuntime({
+          desk: deps.leadDesk,
+          ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),
+          ...(deps.got6Settings ? { leadMode: () => deps.got6Settings?.value("leadMode") } : {}),
+          current: () => poller.current(),
+          messages: () => store.all(),
+          notes: () => store.notes(),
+          secrets: () => [sessionKey, hookToken],
+          acknowledged: () => acknowledgedIds(store.reactions()),
+          pending: () => deps.permissions?.requests.pending() ?? [],
+          ...(deps.bugReports ? { bugReports: deps.bugReports } : {}),
+          addNote,
+          leadNote: (source, text) => addNote(source, text, false, true),
+          // Called only from the lead's tools, after everything below is built.
+          sends: {
+            run: runFreshUnderGuard(guard, poller),
+            isMine: (agent) => settings.mine(agent),
+            isIdle: (agent) => !switching.has(agent.paneId) && idleForOthers(agent),
+            takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
+            leadTakes: (agent) => !switching.has(agent.paneId) && !handovers.active(agent.paneId) && !send.pendingWrites.has(agent.paneId) && takesLeadMessage(agent, adapterFor(agent.agentType)?.takesMidTurn === true),
+            permissionModeOf: (agent, space) => deps.people?.job(agent.paneId)?.mode ?? spaceHomes.permissionMode(space),
+            leadMessagesIn: (space) => spaceHomes.leadMessages(space),
+            send: (agent, text, leadName) => send.sendPrompt(agent, text, undefined, undefined, false, [], false, leadName),
+            workFolder: async (agent) => (await freshFolderOf(agent)) ?? onlyWorktree(folderAgents.find(agent)) ?? agent.cwd,
+            wake: (lead, text, tag) => (leadRelay.mark(lead.paneId), send.sendPrompt(lead, text, undefined, undefined, false, [], false, undefined, [], tag)),
+            owner: (agent, text) => send.sendPrompt(agent, text, undefined),
+            watchdog: (agent, text) => send.sendSystem(agent, text),
+            now,
+          },
+          spaces: {
+            groups: (snapshot) => groups.view(snapshot.spaces),
+            about: (space) => spaceHomes.about(space),
+            attached: (workspaceId) => repoRecords.attached(workspaceId).map((repo) => ({ id: repo.id, name: repoLabel(repo), path: repo.path, ...(repo.github === undefined ? {} : { github: repo.github }) })),
+            clones: cloneApprovals,
+            deletes: deleteApprovals,
+            // A repo space (not a plain folder) takes Extra repos, on a card. `homes` is built further down; used at call time.
+            repoSpace: async (space) => {
+              const home = await homes.currentHomeFolder(space, poller.current()?.agents ?? [])
+              return !(await isPlainSpaceFolder(deps.managed?.root, home))
+            },
+            // `clone` is built further down; it is only used when the lead calls attach_repo.
+            ...(deps.managed
+              ? { background: { jobs: cloneJobs, present: (spec) => repoPresent(deps.managed!.root, spec, deps.managed!.git), clone: async (spec) => (clone ? clone(spec) : ({ ok: false, error: "clone_failed" } as const)) } }
+              : {}),
+          },
+          settingsOf: (agent) => ({ model: settings.model(agent), effort: settings.effort(agent), delegate: settings.delegate(agent) }),
+          // Read when status is called, after everything below is built.
+          status: {
+            spaceInfo: (space) => ({ topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space) }),
+            agentInfo: (agent) => {
+              const pr = agentPrs.get(agent.cwd) ?? null
+              return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null }
+            },
+          },
+          agents: { route: ownRoute, startable: () => SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false), endAgent: () => manage?.endAgent ?? notReady },
+          hasTools: (agent) => hasGot6Tools(agent.agentType),
+          done: deps.leadDone,
+          ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
+          ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead") } } : {}),
+          ...(deps.customThemes ? { themes: deps.customThemes } : {}),
+          ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
+          ...(deps.replies ? { openSteps: (agent: SnapshotAgent) => openSteps.get(agent) } : {}),
+          waitingOnJob: (agent: SnapshotAgent) => subagents.shells(agent.paneId, agent.sessionId, Date.now()) > 0,
+        })
+      : null
+
+  const refreshSnapshot = async (): Promise<void> => {
+    try {
+      await poller.tick()
+    } catch {
+      // The regular poll catches up; the engine change itself already succeeded.
+    }
+  }
+
+  const steps = createStartSteps({ settings, worktrees, spaceHomes })
+  const setupGate = createSetupGate()
+  const git = deps.git ?? runGit
+  const held = deps.updates?.held
+  let updates: SelfUpdate | null = null
+  const hold = held ? { on: () => updates?.holding() === true, put: async (prompt: { paneId: string; name: string; text: string }) => void (await held.add({ ...prompt, at: new Date(now()).toISOString() })) } : undefined
+  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold })
+  const { sendPrompt, sendSystem, paneBusy } = send
+  const handovers = createHandovers({
+    run: runFreshUnderGuard(guard, poller),
+    isIdle: (agent) => !switching.has(agent.paneId) && send.isIdle(agent),
+    switching,
+    canStartFresh: (agent) => engine.startFresh !== undefined && adapterFor(agent.agentType) !== null,
+    startFresh: (paneId, cwd) => engine.startFresh?.(paneId, cwd) ?? Promise.resolve({ ok: false, error: "failed", detail: "The engine cannot start fresh." }),
+    freshFolderOf: (agent) => freshFolderOf(agent),
+    freshStarted: (agent) => startContext.started({ paneId: agent.paneId, workspaceId: agent.workspaceId }),
+    send: (agent, text, options) => (options.system === true ? sendSystem(agent, text, options) : sendPrompt(agent, text, options.replyTo, undefined, false, options.images ?? [], options.bare ?? false, undefined, options.pastes)),
+    messages: () => store.all(),
+    notebooks,
+    addNote,
+    tokens: (agent) => readingTokens(usage.usage(agent.paneId, agent.sessionId)),
+    now,
+    waitMs: deps.handoverWaitMs,
+    // Named only once the file has entries.
+    decisionsFileOf: (agent) => {
+      const file = agent.workspaceId === deskWorkspaceId() ? null : decisionsFileOf(agent.workspaceId)
+      return file !== null && parseEntries(decisions.readNow(file)).length > 0 ? file : null
+    },
+    decisionsSince: (agent, oldSessionId) => {
+      const file = agent.workspaceId === deskWorkspaceId() ? null : decisionsFileOf(agent.workspaceId)
+      const since = sessionStartedAt(store.all(), agent.paneId, oldSessionId)
+      return file === null || since === null ? null : handoverDecisionsText(decisions.readNow(file), file, since)
+    },
+    autoPercent: (agent, snapshot) => {
+      const reading = usage.usage(agent.paneId, agent.sessionId)
+      const lead = deps.leadDesk?.data().paneId === agent.paneId
+      // A kind that compacts at a known point (Claude): hand over at the mark's share of it. Others: the token mark.
+      const point = adapterFor(agent.agentType)?.headless?.compactionPoint?.({ lead, ...(deps.got6Settings === undefined ? {} : { settings: deps.got6Settings.tokenSettings() }) }) ?? null
+      const markPercent = deps.got6Settings === undefined ? HANDOVER_MARK_PERCENT : Number(deps.got6Settings.value("handoverPercent"))
+      const threshold = reading === null ? null : autoHandoverPercent(reading.contextSize, lead, deps.got6Settings === undefined ? undefined : Number(deps.got6Settings.value("handoverTokens")), { point, markPercent })
+      if (reading === null || threshold === null || reading.contextPercent === null || reading.contextPercent < threshold) return null
+      const space = snapshot.spaces.find((candidate) => candidate.id === agent.workspaceId)
+      const lastPrompt = store.all().findLast((message) => message.kind === "prompt" && message.paneId === agent.paneId)
+      const go = shouldAutoHandover({
+        switchOn: space !== undefined && spaceHomes.autoHandover(space) && deps.got6Settings?.value("autoHandover") !== false,
+        canStartFresh: engine.startFresh !== undefined && adapterFor(agent.agentType) !== null,
+        sessionId: agent.sessionId,
+        percent: reading.contextPercent,
+        readingAt: reading.at,
+        idle: !switching.has(agent.paneId) && send.isIdle(agent),
+        lastPromptAt: lastPrompt ? Date.parse(lastPrompt.at) : null,
+        tried: agent.sessionId !== null && handovers.autoTried(agent.paneId, agent.sessionId),
+        handingOver: handovers.active(agent.paneId),
+        openSteps: openSteps.get(agent),
+        threshold,
+      })
+      return go ? reading.contextPercent : null
+    },
+  })
+  poller.onTick?.((snapshot) => handovers.check(snapshot))
+  // Hibernate: an idle agent's process stops after a while and its next message resumes it. Not the lead, whose wake path is its own.
+  const hibernator = createHibernator({
+    run: runFreshUnderGuard(guard, poller),
+    hibernate: async (paneId, sessionId, minutes) => (await engine.hibernate?.(paneId, sessionId, minutes)) ?? { ok: false },
+    settings: () => ({ on: deps.got6Settings?.value("hibernate") !== false, minutes: hibernateDelay(deps.got6Settings === undefined ? HIBERNATE_DEFAULT_MINUTES : Number(deps.got6Settings.value("hibernateMinutes")), deps.got6Settings === undefined ? undefined : String(deps.got6Settings.value("cacheTtl"))) }),
+    facts: (agent) => ({
+      canStop: engine.hibernate !== undefined,
+      resumes: adapterFor(agent.agentType)?.headless?.resumes === true,
+      helpers: subagents.running(agent.paneId, agent.sessionId, Date.now()).length,
+      asking: deps.permissions?.requests.pending().some((ask) => ask.paneId === agent.paneId) === true,
+      handingOver: handovers.active(agent.paneId),
+      switching: switching.has(agent.paneId),
+      pendingWrite: send.pendingWrites.has(agent.paneId),
+      queued: leadRuntime?.queuedFor(agent.paneId) != null,
+      mine: settings.mine(agent),
+      lead: deps.leadDesk?.data().paneId === agent.paneId,
+    }),
+    lastActivityAt: (agent) => {
+      const last = store.all().findLast((message) => message.paneId === agent.paneId && (message.kind === "prompt" || message.kind === "reply"))
+      return last ? Date.parse(last.at) : null
+    },
+    now,
+  })
+  poller.onTick?.((snapshot) => hibernator.check(snapshot))
+  const isLeadDesk = (workspaceId: string): boolean => deps.leadDesk?.data().workspaceId === workspaceId
+  const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
+  poller.onTick?.(async (snapshot) => spaceStatus.check(snapshot.spaces))
+  if (leadRuntime) poller.onTick?.((snapshot) => leadRuntime.check(snapshot))
+  // Idle for anything but the handover itself: a handover under way holds the agent.
+  const idleForOthers = (agent: SnapshotAgent): boolean => send.isIdle(agent) && !handovers.active(agent.paneId)
+  const isIdle = idleForOthers
+  if (deps.updates && held) {
+    const runHeld = runFreshUnderGuard(guard, poller)
+    const log = deps.updates.log
+    const selfUpdate = createSelfUpdate({
+      ...deps.updates,
+      heldCount: () => held.count(),
+      // No agent and no helper runs, and nothing is being typed or switched.
+      allIdle: (snapshot) => snapshot.agents.every((agent) => !switching.has(agent.paneId) && idleForOthers(agent)),
+      deliver: () =>
+        deliverOneHeld({
+          held,
+          run: runHeld,
+          takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
+          prompt: async (paneId, text) => {
+            const done = paneBusy(paneId)
+            try {
+              return await engine.prompt(paneId, text)
+            } finally {
+              done()
+            }
+          },
+          log,
+        }),
+    })
+    updates = selfUpdate
+    poller.onTick?.(async (snapshot) => selfUpdate.tick(snapshot))
+    const every = deps.updates.checkEveryMs
+    if (every !== undefined) {
+      void selfUpdate.checkNow()
+      setInterval(() => void selfUpdate.checkNow(), every).unref()
+    }
+  }
+  // 👍 reactions the engine took but the store could not save; shown for this process.
+  const unsavedReactions: Reaction[] = []
+  if (deps.replies) {
+    // One nudge a session to an agent that has made about 8 tool calls without a step list.
+    const stepNudger = createStepNudger()
+    const runNudge = runFreshUnderGuard(guard, poller)
+    deps.replies.events.subscribe(async (event) => {
+      if (event.kind !== "toolCalls") return
+      await runNudge(async (fresh) => {
+        const agent = fresh.agents.find((candidate) => candidate.paneId === event.paneId && candidate.sessionId === event.sessionId)
+        if (!agent || agent.status !== "working" || deps.leadDesk?.data().paneId === agent.paneId || settings.mine(agent)) return
+        if (!hasGot6Tools(agent.agentType) || adapterFor(agent.agentType)?.takesMidTurn !== true) return
+        if (!stepNudger.due(`${agent.paneId}:${agent.sessionId}`, event.count, stepBook.has(agent.paneId, agent.sessionId))) return
+        await send.sendSystem(agent, STEPS_NUDGE_TEXT)
+      })
+    })
+    const interim =(agent: SnapshotAgent, sessionId: string | null): boolean => subagents.running(agent.paneId, sessionId, Date.now()).length > 0
+    const autoLinks = createSpaceAutoLinks({
+      spaceHomes,
+      spaceOf: (workspaceId) => poller.current()?.spaces.find((space) => space.id === workspaceId),
+      isLeadDesk,
+      reposOf: createReposOf(spaceHomes, gitRemoteOf(git)),
+      shownPrs: (paneId) => {
+        const agent = findAgent(paneId)
+        const pr = agent === undefined ? null : agentPrs.get(agent.cwd)
+        return pr ? [pr.url] : []
+      },
+      addNote,
+      prAdded: (space) => spaceStatus.soon(space),
+    })
+    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", stored: (message) => void autoLinks.replyStored(message) })
+  }
+
+  registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => deps.got6Settings?.value("voiceOn") === true, device: deviceGate })
+  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, people: jobs ? { personOf: jobs.view } : undefined, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
+      const wait = commandQueue.waitingFor(paneId)
+      if (wait === null) return null
+      const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
+      return { command: wait.label, at: new Date(wait.since).toISOString(), waitingFor: wait.holders.map((holder) => names.get(holder) ?? holder), busy: wait.busy, slots: wait.slots }
+    }, update: updates ? updates.view : undefined, stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor } : undefined })
+  if (deps.activity) registerActivityRoutes(app, { store, log: deps.activity, readout: { leadPaneId: () => deps.leadDesk?.data().paneId ?? null, names: () => new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name])), now, cost: { modelOf: (paneId) => { const agent = (poller.current()?.agents ?? []).find((one) => one.paneId === paneId); return agent === undefined ? null : (usage.reportedModel(agent.paneId, agent.sessionId) ?? settings.model(agent)) }, cacheTtl: () => (deps.got6Settings?.value("cacheTtl") === "5m" ? "5m" : "1h"), ...(deps.prStatusGh ? { merged: cachedMergeCheck(ghMergeCheck(deps.prStatusGh), now) } : {}) } } })
+  registerProfileRoutes(app, { profile })
+  if (deps.bugReports) registerBugReportRoutes(app, deps.bugReports)
+  registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })
+  registerConnectionsRoutes(app, { store: deps.connections ?? createConnectionsStore(), gh: deps.prStatusGh ?? null, adapters: connectionAdapters })
+  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, leadOnly: deviceGate ? (request) => deviceGate.isDevice(request.raw) : undefined })
+  const setup = {
+    gate: setupGate,
+    run: deps.runSetup ?? createSetupRunner(),
+    git,
+    redact: (text: string) => redactSecrets(text, [sessionKey, hookToken]),
+    addNote,
+    commandOf: (space: { id: string; label: string }) => spaceHomes.setupCommand(space),
+    extraReposOf: (space: { id: string; label: string }) => spaceHomes.extraRepos(space),
+    wait: deps.setupWait,
+  }
+  const grants = createIntegrationGrants()
+  // Where each folder Got6 cloned came from; org trust reads only this, never a folder's remote.
+  const cloneSources = createCloneSources()
+  const clone = deps.managed ? createCloner(deps.managed, cloneSources) : undefined
+  // One fetch updates every space that uses a shared clone.
+  const cloneFetcher = deps.fetchClone ? createCloneFetcher({ run: deps.fetchClone, now: Date.now, setFetched: (id, at) => repoRecords.setFetched(id, at) }) : undefined
+  const worktreeHooksReady = deps.worktreeHooksReady ?? (async () => false)
+  const startInMain = { on: (space: { id: string; label: string }) => spaceHomes.startInMain(space), ready: worktreeHooksReady }
+  const repoTrust = createNewRepoTrust({ trustAll: () => deps.got6Settings?.value("repoTrustDefault") === true, trustedOrgs: () => deps.trustedOrgs?.list() ?? [], ownLogin: createGhLogin(deps.prStatusGh ?? null) })
+  registerStartRoutes(app, { engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf: cloneSources.of, setup, jobs: jobs ?? undefined, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
+      if (grant.action !== undefined) await deps.extensions?.started(grant.action.extension, grant.action.id, agent)
+    }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
+  const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
+  registerStartInMainRoutes(app, { poller, withFreshSnapshot, spaceHomes, ready: anyKindReady })
+  registerLeadMessagesRoutes(app, { poller, withFreshSnapshot, spaceHomes })
+  registerRepoTrustRoutes(app, { poller, withFreshSnapshot, spaceHomes, orgs: deps.trustedOrgs })
+  const deferred = createDeferredWorktrees({
+    ...setup,
+    findAgent,
+    spaceOf: (agent) => poller.current()?.spaces.find((space) => space.id === agent.workspaceId),
+    worktrees,
+    worktreeCleaner,
+    now,
+  })
+  // Spaces as folders: an agent in a plain space folder is guarded by its repos; any other by the start-in-main rules.
+  const folderGuard = createFolderGuard({ findAgent, agents: folderAgents, repos: repoRecords, askText: (kind, repo) => adapterFor(kind)?.askWorktreeText?.(repo) ?? null })
+  const hookGuard = {
+    guard: async (paneId: string, cwd: string, action: GuardAction) => {
+      const folder = await folderGuard.guard(paneId, cwd, action)
+      return folder === null ? deferred.guard(paneId, cwd, action) : folder.deny
+    },
+    enter: deferred.enter,
+  }
+  registerWorktreeHookRoutes(app, { hookToken, deferred: hookGuard })
+  // A compaction saves the agent's notebook: the summary is steered to be one, saved, and handed back.
+  const compactHook = createCompactHook({
+    findAgent,
+    notebooks,
+    decisionsFileOf: (agent) => {
+      const file = agent.workspaceId === deskWorkspaceId() ? null : decisionsFileOf(agent.workspaceId)
+      return file !== null && parseEntries(decisions.readNow(file)).length > 0 ? file : null
+    },
+    decisionsText: (agent) => {
+      const file = agent.workspaceId === deskWorkspaceId() ? null : decisionsFileOf(agent.workspaceId)
+      return file === null ? null : handoverDecisionsText(decisions.readNow(file), file, null)
+    },
+    addNote,
+    tokens: (agent) => readingTokens(usage.usage(agent.paneId, findAgent(agent.paneId)?.sessionId ?? null)),
+  })
+  registerCompactHookRoutes(app, { hookToken, compact: compactHook })
+  // Heavy commands (tests, builds, installs) wait for a free slot when the Settings switch is on.
+  const commandQueue =
+    deps.commandQueue ??
+    createCommandQueue({
+      slots: () => {
+        const chosen = Number(deps.got6Settings?.value("commandQueueSlots"))
+        return chosen > 0 ? chosen : defaultSlots(availableParallelism())
+      },
+      now,
+    })
+  registerQueueHookRoutes(app, { hookToken, queue: commandQueue, enabled: () => deps.got6Settings?.value("commandQueue") === true })
+  registerQueueCancelRoute(app, { queue: commandQueue })
+  // An agent that is not working holds no slot (it stopped, was interrupted or died); a changed slot count takes effect.
+  poller.onTick?.(async (snapshot) => {
+    for (const agent of snapshot.agents) if (agent.status === "idle") commandQueue.releaseAll(agent.paneId)
+    commandQueue.wake()
+  })
+  const readOnlyJob = (paneId: string): boolean => deps.people?.job(paneId)?.access === "read"
+  const folderWorktrees = createFolderWorktrees({
+    ...setup,
+    slowGit: deps.git ?? runGitClone,
+    guard,
+    tick: () => poller.tick(),
+    agents: folderAgents,
+    repos: repoRecords,
+    worktreeFolderOf: (kind) => adapterFor(kind)?.worktreeFolder ?? null,
+    includeFileOf: (kind) => adapterFor(kind)?.worktreeIncludeFile ?? null,
+    readOnly: readOnlyJob,
+    ...(cloneFetcher ? { refresh: (repo) => cloneFetcher.refreshIfStale(repo) } : {}),
+  })
+  const changesReader = deps.changes ?? createChangesReader()
+  const gateStore = deps.gateStore
+  const gateCards = gateStore
+    ? { store: gateStore, raise: deps.leadDesk ? (card: NewDecision) => deps.leadDesk?.addDecision(card) ?? Promise.resolve(null) : undefined, spaceOf: (agent: SnapshotAgent) => poller.current()?.spaces.find((space) => space.id === agent.workspaceId)?.label ?? "", say: async (agent: SnapshotAgent, line: string) => void (await deps.leadDone?.record({ tool: "quality_gate", targets: [agentTarget(agent)], summary: line, result: "done" })) }
+    : null
+  const gate =
+    gateCards === null
+      ? null
+      : createQualityGate({
+          ...gateCards,
+          changes: changesReader,
+          worktrees,
+          readOrigin: (cwd) => readOriginUrl(cwd),
+          prOf: (cwd) => agentPrs.get(cwd),
+          gh: deps.prStatusGh ?? null,
+          skillFinder: (kind) => async (name) => (deps.skillCommand ? deps.skillCommand(kind, name) : (await adapterFor(kind)?.skillCommand?.(name)) ?? null),
+          skillLister: (kind) => async () => (await adapterFor(kind)?.listSkills?.()) ?? [],
+          health: async (branch) => (deps.extensions ? healthOfBranch({ enabled: deps.extensions.enabled(), panels: await deps.extensions.panels() }, branch) : null),
+          send: (agent, text) => sendSystem(agent, text),
+          sendRetry: async (paneId, sessionId, text) => {
+            // Fresh snapshot under the shared guard; only the same agent session that reported.
+            const ran = await runFreshUnderGuard(guard, poller)(async (fresh) => {
+              const me = fresh.agents.find((candidate) => candidate.paneId === paneId)
+              if (me === undefined || me.sessionId !== sessionId) return false
+              return (await sendSystem(me, text)).ok
+            })
+            return ran.ok && ran.value
+          },
+        })
+  const toolsFor = (paneId: string): McpTool[] => {
+    const agent = findAgent(paneId)
+    // Listed from the pane's record, so a run that connects before the poll lists its agent still gets it; the call checks on fresh data.
+    const record = agent ? folderAgents.find(agent) : folderAgents.ofPane(paneId)
+    const worktree = record !== null && !readOnlyJob(paneId) ? [worktreeMcpTool((args) => folderWorktrees.make(paneId, args))] : []
+    const lead = leadRuntime?.isLead(paneId) ?? false
+    const recordTool = recordDecisionTool({
+      paneId,
+      role: lead ? "lead" : "agent",
+      snapshot: () => poller.current(),
+      deskWorkspaceId,
+      blocked: lead ? () => (!leadRuntime?.isLead(paneId) ? "You are not the lead any more." : deps.leadDesk?.data().paused ? PAUSED_TEXT : null) : undefined,
+      limiter: recordLimiter,
+      record: recordDecision,
+    })
+    // ask_owner for every run but the lead's; the lead's own tools for it; record_decision for both.
+    // report_steps feeds Progress; the lead has no step bar.
+    const stepsTool = lead ? [] : [reportStepsTool({ paneId, snapshot: () => poller.current(), book: stepBook, publish: (pane, session, counts) => openSteps.set(pane, session, counts.open, { done: counts.done, total: counts.total, ...(counts.now === undefined ? {} : { now: counts.now }) }) })]
+    const gateTool =
+      lead || gate === null || gateCards === null
+        ? []
+        : [
+            reportGateTool({
+              paneId,
+              snapshot: () => poller.current(),
+              record: async (pane, session, report) => {
+                const refused = await gate.record(pane, session, report)
+                const me = findAgent(pane)
+                if (refused === null && me) void raiseCardWhenDone(gateCards, gate, me).catch(() => false)
+                return refused
+              },
+            }),
+          ]
+    return [...worktree, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, ...stepsTool, ...gateTool]
+  }
+  if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor)
+  registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })
+  registerDesignPageRoute(app, { poller, foldersOf: (space) => [...(spaceHomes.get(space) === null ? [] : [spaceHomes.get(space) ?? ""]), ...repoRecords.attached(space.id).map((repo) => repo.path)] })
+  registerSpaceRepoRoutes(app, { poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, managedRoot: deps.managed?.root, clone, fetcher: cloneFetcher, untrust: (space) => spaceHomes.setTrusted(space, false), includeFile: worktreeIncludeFile() })
+  registerSharedCloneRoutes(app, { poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, slowGit: deps.git ?? runGitClone, fetch: deps.fetchClone ?? (async () => false), copyIncluded: async (from, to) => void (worktreeIncludeFile() === null ? undefined : await copyIntoWorktree(from, to, await includedFiles(from, worktreeIncludeFile() ?? "", git))), managedRoot: deps.managed?.root, now })
+  registerWorktreeSetupRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, includeFile: worktreeIncludeFile() })
+  registerPermissionModeRoutes(app, { poller, withFreshSnapshot, spaceHomes })
+  if (deps.got6Settings) registerSettingsRoutes(app, deps.got6Settings)
+  if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, signIn: accountSignIn })
+  if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
+  if (updates) registerUpdateRoutes(app, updates)
+  registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })
+
+  if (deps.images) registerImageRoutes(app, deps.images)
+  // The same cloner as the clone route, so one repo is never cloned twice at once.
+  registerExtraReposRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, clone, repoTrust, cloneSourceOf: cloneSources.of })
+  const attachDeps: AttachDeps = { current: () => poller.current(), runFresh: runFreshUnderGuard(guard, poller), spaceHomes, homes, git, clone, ownerTrusted: (folder) => repoTrust.trusted(cloneSources.of(folder)) }
+  const extraAttacher = createExtraAttacher({
+    extraCount: (id) => {
+      const space = poller.current()?.spaces.find((candidate) => candidate.id === id)
+      return space ? spaceHomes.extraRepos(space).length : 0
+    },
+    attach: (id, repo) => attachExtraRepo(attachDeps, id, repo),
+    notice: (id, text) => void addNote({ workspaceId: id, paneId: "", name: "Got6" }, text),
+  })
+  if (deps.managed && clone) registerRepoRoutes(app, clone)
+  if (deps.setup) registerSetupRoutes(app, { setup: deps.setup, poller })
+  if (deps.launch) registerOpenPathRoute(app, { launch: deps.launch, findEditor: deps.findEditor })
+  // Started on the first preview; ends with the app, and its tokens with it.
+  const previewTokens = createPreviewTokens(now)
+  const previewServer = createPreviewServer({ tokens: previewTokens, hosts: deps.previewHosts, frameAncestors: () => got6Origins(app.server.address()) })
+  app.addHook("onClose", async () => previewServer.close())
+  const previewRoots = (): string[] => previewRootsOf(poller.current(), { managedRoot: deps.managed?.root, homeOf: (space) => spaceHomes.get(space), extraFoldersOf: (agent) => (worktrees.find(agent)?.extras ?? []).map((extra) => extra.folder) })
+  registerHtmlPreviewRoute(app, { server: previewServer, tokens: previewTokens, roots: previewRoots })
+  registerMdPreviewRoute(app, { roots: previewRoots })
+  manage = registerManageRoutes(app, { engine, poller, previewRoots, spaceHomes, groups, formerNames, withFreshSnapshot, refreshSnapshot, settings, worktrees, worktreeCleaner, addNote, folderAgents, repoRecords, isIdle })
+  registerGroupRoutes(app, { groups, poller, withFreshSnapshot })
+  registerCommandRoute(app, { poller, engineCommands: deps.engineCommands, modelOf: (agent) => settings.model(agent) })
+  registerChangesRoutes(app, { findAgent, worktrees, reader: changesReader })
+  if (gate && gateCards) registerGateRoutes(app, { gate, cards: gateCards, poller, withFreshSnapshot, isIdle, hasPr: (agent) => agentPrs.get(agent.cwd) != null })
+  const freshFolderOf = (agent: SnapshotAgent): Promise<string | null> =>
+    freshFolder(worktrees.find(agent), {
+      folderFor: adapterFor(agent.agentType)?.worktreeFolder,
+      mainCheckout: (folder) => mainCheckout(folder, git),
+      isDirectory,
+    })
+  registerAgentRoutes(app, {
+    settings,
+    poller,
+    withFreshSnapshot,
+    isIdle,
+    switching,
+    stopRun: (paneId) => engine.stopRun(paneId),
+    addNote,
+    startFresh: engine.startFresh?.bind(engine),
+    freshFolderOf,
+    freshStarted: (agent) => startContext.started({ paneId: agent.paneId, workspaceId: agent.workspaceId }),
+  })
+  registerHandoverRoutes(app, { poller, withFreshSnapshot, handovers, notebooks, spaceHomes, isMine: (agent) => settings.mine(agent) })
+  registerSpendLimitRoutes(app, { poller, withFreshSnapshot, spaceHomes, globalTokens: () => Number(deps.got6Settings?.value("spendingSpaceTokens") ?? SETTING_DEFAULTS.spendingSpaceTokens) })
+  if (deps.shellRuns) {
+    const shellRuns = deps.shellRuns
+    const folderOf = createShellFolders({
+      homeFolder: (space, agents) => homes.currentHomeFolder(space, agents),
+      ownWorktree: async (agent) => (await freshFolderOf(agent)) ?? onlyWorktree(folderAgents.find(agent)),
+    })
+    registerShellRoutes(app, { poller, withFreshSnapshot, runs: shellRuns, folderOf, sendPrompt })
+    app.addHook("onClose", async () => shellRuns.killAll())
+  }
+  if (deps.leftovers) registerLeftoverRoutes(app, { leftovers: deps.leftovers, withFreshSnapshot })
+  // Sampled only when the page asks; the page asks only while it is visible.
+  if (deps.resources) {
+    const { resources } = deps
+    // hibernated: the memory the sleeping agents' stopped processes held, as measured just before each stopped.
+    app.get("/api/resources", async () => ({ report: await resources.read(), ...hibernatedTotal(poller.current()?.agents ?? []) }))
+  }
+  registerStandupRoute(app, {
+    withFreshSnapshot: withStandupGuard,
+    poller,
+    limiter: deps.standups ?? createStandupLimiter(),
+    isIdle: (agent) => !switching.has(agent.paneId) && isIdle(agent),
+    promptedSince: (paneId, since) => store.all().some((message) => message.kind === "prompt" && message.paneId === paneId && message.at >= since),
+    send: (agent, text) => sendPrompt(agent, text, undefined, undefined, true),
+    maxTextLength: MAX_TEXT_LENGTH,
+  })
+
+  if (deps.extensions) {
+    const skillCommand = deps.skillCommand ?? (async (kind: string, name: string) => (await adapterFor(kind)?.skillCommand?.(name)) ?? null)
+    const actions = { grants, git, managedRoot: deps.managed?.root, acceptArgs: (kind: string) => adapterFor(kind)?.integrationArgs, skillCommand, isKind: (kind: string) => adapterFor(kind) !== null }
+    registerExtensionRoutes(app, deps.extensions, actions)
+    // An extension turned off, removed or changed keeps no folder it prepared ready to open.
+    deps.extensions.onStop((name) => grants.revokeWhere((grant) => name === null || grant.source.startsWith(`${name} `)))
+  }
+  if (deps.people && jobs) {
+    poller.onTick?.(jobs.settle)
+    registerPeopleRoutes(app, { people: deps.people, withFreshSnapshot, isIdle, send: (agent, text) => sendSystem(agent, text), now, notebookOf: (paneId) => notebooks.read(paneId), leadOf: () => ({ paneId: deps.leadDesk?.data().paneId ?? null, mode: deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask" }) })
+  }
+  if (deps.leadDesk) {
+    const desk = deps.leadDesk
+    // The Decisions tab's log: read-only, every space's decisions file.
+    registerDecisionLogRoutes(app, {
+      decisions,
+      spaces: () => (poller.current()?.spaces ?? []).filter((space) => space.id !== deskWorkspaceId()).map((space) => ({ id: space.id, label: space.label, home: spaceHomes.get(space) })),
+      cardOf: (id) => desk.data().decisions.find((card) => card.id === id),
+    })
+  }
+  if (deps.leadDesk && deps.people && leadRuntime) {
+    const registered = registerLeadDeskRoutes(app, {
+      desk: deps.leadDesk,
+      runtime: leadRuntime,
+      people: deps.people,
+      engine,
+      withFreshSnapshot,
+      guard,
+      run: runFreshUnderGuard(guard, poller),
+      current: () => poller.current(),
+      managedRoot: deps.managed?.root,
+      homeFolder: (space, agents) => homes.currentHomeFolder(space, agents),
+      rememberHome: steps.rememberHome,
+      rememberStart: (agent) => steps.rememberStart(agent, null, false),
+      rememberAvatar: steps.rememberAvatar,
+      startContext,
+      refreshSnapshot,
+      leadKind,
+      send: (agent, text, tag) => sendPrompt(agent, text, undefined, undefined, false, [], false, undefined, [], tag),
+      addNote,
+      leadNote: (source, text) => addNote(source, text, false, true),
+      now,
+      actions: { homes: spaceHomes, settings, clones: cloneApprovals, deletes: deleteApprovals, extras: extraAttacher, ...(deps.bugReports ? { bugs: deps.bugReports } : {}) },
+      fromDevice: deviceGate ? (request) => deviceGate.isDevice(request.raw) : undefined,
+      answered: async (decision) => {
+        const card = cardEntry(decision)
+        if (card !== null) await recordDecision({ workspaceId: card.workspaceId, ...card.entry })
+      },
+    })
+    scheduled = registered.scheduled
+  }
+  if (deps.phone && phoneStore && deviceListener && deviceGate) {
+    // The lead's chat and open cards, nothing else: what a phone reads.
+    const phoneLead = (): PhoneLeadView => {
+      const data = deps.leadDesk?.data()
+      const workspaceId = data?.workspaceId ?? null
+      const paneId = data?.paneId ?? null
+      const agent = paneId === null ? undefined : poller.current()?.agents.find((candidate) => candidate.paneId === paneId && candidate.workspaceId === workspaceId)
+      const lead = paneId === null ? null : { name: agent?.name ?? "Got6", paneId, status: agent?.status ?? "gone", running: agent !== undefined }
+      const lines = workspaceId === null ? [] : [...store.all(), ...store.notes()].filter((line) => line.workspaceId === workspaceId).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+      return { lead, paused: data?.paused ?? false, messages: workspaceId === null ? [] : phoneMessages(lines, workspaceId), decisions: phoneDecisions(leadRuntime?.view().decisions ?? [], paneId) }
+    }
+    const port = (): number | null => {
+      const address = app.server.address()
+      return typeof address === "object" && address !== null ? address.port : null
+    }
+    const phone = registerPhoneRoutes(app, { store: phoneStore, pairing: deps.phone.pairing ?? createPairing(deps.phone.now ?? now), listener: deviceListener, gate: deviceGate, interfaces: deps.phone.interfaces, port, allowAddress: deps.phone.allowAddress, portFor: deps.phone.portFor, lead: phoneLead, now: deps.phone.now ?? now })
+    // Once the desktop listener has its port: the saved phone listener comes back, or turns off with a note.
+    app.addHook("onListen", async () => {
+      await phone.restore().catch(() => undefined)
+    })
+  }
+  if (deps.customThemes) registerThemeRoutes(app, deps.customThemes)
+  if (deps.voiceModels) registerVoiceRoutes(app, deps.voiceModels)
+  if (deps.styleNotes) registerStyleNotesRoutes(app, deps.styleNotes)
+  if (scheduler) {
+    registerScheduleRoutes(app, { scheduler })
+    // Checked at start (what is due, what was missed) and then every minute.
+    let timer: NodeJS.Timeout | null = null
+    app.addHook("onReady", () => {
+      void scheduler.tick().catch(() => undefined)
+      timer = setInterval(() => void scheduler.tick().catch(() => undefined), SCHEDULE_CHECK_MS)
+      timer.unref()
+    })
+    app.addHook("onClose", async () => {
+      if (timer) clearInterval(timer)
+    })
+  }
+
+  return app
+}

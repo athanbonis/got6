@@ -1,0 +1,704 @@
+import type { SwitchPreset } from "./agentControls.js"
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { LeadChatContext } from "./leadMention.js"
+import type { AgentSwitches } from "./menuTypes.js"
+import type { Agent, Message, Note, PendingPermission, ReactionEmoji, Space, UsageAlert } from "../../src/shared/types.js"
+import type { PastedRange } from "../../src/shared/pastedText.js"
+import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
+import { AgentNotice } from "./AgentNotice.js"
+import { PermissionAsks } from "./PermissionAsks.js"
+import { asksInChat } from "./permissionText.js"
+import { foldedReplyIds, handoverLineText, visibleNotes } from "../../src/shared/handoverLine.js"
+import { HandoverAsks } from "./HandoverAsks.js"
+import { LeadQueuedLines } from "./LeadQueuedLines.js"
+import { sameSession, shownAgentName } from "./agentRename.js"
+import { replyPlaceholder } from "./boardCards.js"
+import { isNearTop, needsMoreToScroll } from "./chatLayout.js"
+import { arrivedAfter, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
+import { chatRows, dayLabel, localDay, type ChatRow } from "./chatRows.js"
+import { Composer } from "./Composer.js"
+import { receipt, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
+import type { SendPhase } from "./drafts.js"
+import { formatTime, formatWorked } from "./format.js"
+import { standupGroups, type StandupEntry, type StandupResult } from "./standup.js"
+import { MessageItem, messageDomId } from "./MessageItem.js"
+import { namesAgents } from "./bubbles.js"
+import "./chatBubbles.css"
+import { latestPerPane, quoteFor } from "./replies.js"
+import { SpaceAboutPanel } from "./SpaceAboutPanel.js"
+import { SpaceHeader } from "./SpaceHeader.js"
+import { ProgressPanel } from "./ProgressPanel.js"
+import { SpaceLinksPanel } from "./SpaceLinksPanel.js"
+import { panelDomId, tabDomId } from "./SpaceTabList.js"
+import { readChosenTab, saveChosenTab, tabFor, tabOnSpace, type ChosenTab, type SpaceTab } from "./spaceTabs.js"
+import { interleaveLines } from "./usage.js"
+import { UsageAlertLine } from "./UsageMeters.js"
+import type { ShellRun } from "../../src/shared/shellRun.js"
+import { ShellRunBlock } from "./ShellRunBlock.js"
+import { useShellRuns } from "./useShellRuns.js"
+import { startShellRun } from "./shellApi.js"
+import { shellErrorText } from "./shellCommand.js"
+import { ScheduleNoteActions } from "./ScheduleNoteActions.js"
+
+const HIGHLIGHT_MS = 1600
+const OLDER_NOTE_MS = 6000
+const NO_REACTIONS: readonly ReactionEmoji[] = []
+
+// Older messages of the space, loaded when the feed is scrolled to its top.
+export interface OlderMessages {
+  more: boolean
+  loading: boolean
+  load: () => Promise<boolean>
+  // Loads until that message is in; resolves whether it is.
+  until: (messageId: string) => Promise<boolean>
+}
+
+interface ChannelProps {
+  space: Space
+  members: Agent[]
+  // Oldest first, with none missing between them.
+  messages: Message[]
+  older: OlderMessages
+  myName: string
+  engineUp: boolean
+  selectedId: string | null
+  newId: string | null
+  mention: string | null
+  draft: string
+  onDraft: (spaceId: string, text: string) => void
+  onDraftSend: (spaceId: string, sent: string, phase: SendPhase, stillOpen: boolean) => void
+  takeFocus: (spaceId: string) => boolean
+  focusRequest: number
+  // Bumped to reopen the box with its stored draft.
+  composerEpoch: number
+  onMentioned: () => void
+  onDetails: (message: ReplyMessage) => void
+  // Opens a reply's "What it did" log; only replies that have one offer it.
+  onWhatItDid: (message: ReplyMessage) => void
+  reactions: ReadonlyMap<string, readonly ReactionEmoji[]>
+  acknowledged: ReadonlySet<string>
+  // The message the next send replies to, with its strip text.
+  replying: { messageId: string; text: string } | null
+  reactError: { messageId: string; text: string } | null
+  onReact: (message: ReplyMessage, emoji: ReactionEmoji) => void
+  onReply: (message: ReplyMessage) => void
+  onCancelReply: (spaceId: string) => void
+  onSend: (paneId: string, text: string, replyTo: string | null, images: readonly string[], pastes: readonly PastedRange[]) => Promise<SendResult>
+  onNewAgent: (name: string | null) => void
+  onEndAgent: (agent: Agent) => void
+  renameDraft: string | null
+  onRenameDraft: (spaceId: string, draft: string | null) => void
+  onRenameSpace: (spaceId: string, typed: string) => Promise<RenameResult>
+  onCloseSpace: () => void
+  renameAsk: number
+  onRenameAsked: () => void
+  // After the topic or links were saved; resolves once fresh state is in.
+  onAboutSaved: () => Promise<void>
+  onRenameAgent: (agent: Agent, typed: string) => Promise<AgentRenameResult>
+  onStandup: (spaceId: string, question: string | null) => Promise<StandupResult>
+  onInvite?: (spaceId: string, name: string, task: string) => Promise<string | null>
+  onSwitchSettings?: (agent: Agent, preset: SwitchPreset) => void
+  onStartFresh?: (agent: Agent) => Promise<string | null>
+  // Each agent type's kind word, which heads its commands in the / list.
+  kinds: Readonly<Record<string, string>>
+  agentSwitches: AgentSwitches
+  onMention: (agent: Agent) => void
+  // A message to scroll to and mark once; reported back when handled.
+  jump: { messageId: string; n: number } | null
+  onJumped: () => void
+  // Context alerts for this space's agents.
+  alerts: UsageAlert[]
+  // System lines for this space, such as a model switch.
+  notes: readonly Note[]
+  // A quiet line about an agent switch, shown above the working line.
+  notice?: string | null
+  // The lead's chat on Lead: messages only, without the space header.
+  inDrawer?: boolean
+  // Tool calls of this channel's agents waiting for Allow or Deny.
+  permissions?: readonly PendingPermission[]
+  // More rows in the feed, each placed before the first message after at.
+  extraLines?: readonly ExtraLine[]
+  // The message box's own prompt, hint and prefill.
+  placeholder?: string
+  composerHint?: string
+  prefill?: { text: string; n: number } | null
+  // Lead's chat: "/status" in the box asks the lead where we stand.
+  onStatus?: () => Promise<{ ok: boolean } | null>
+  emptyText?: string
+  // Pinned between the feed and the message box.
+  aboveComposer?: ReactNode
+  // Shares one fixed row with the working line, at its right (the Lead's "Where we stand" button).
+  statusAside?: ReactNode
+  // The decisions deck is above the box and shows the asks: none are listed here.
+  asksInDeck?: boolean
+}
+
+export interface ExtraLine {
+  key: string
+  at: number
+  node: ReactNode
+}
+
+function WorkingLine({ text }: { text: string | null }) {
+  return (
+    <div className="muted small working-line" aria-live="polite">
+      {text !== null && (
+        <>
+          <span className="typing" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+          {text}
+        </>
+      )}
+    </div>
+  )
+}
+
+type ChannelLine = { kind: "alert"; alert: UsageAlert; at: number } | { kind: "note"; note: Note; at: number } | { kind: "shell"; run: ShellRun; at: number } | { kind: "extra"; line: ExtraLine; at: number }
+
+function NoteLine({ note, onShowNotebook }: { note: Note; onShowNotebook?: AgentSwitches["onShowNotebook"] }) {
+  if (note.handover !== undefined) {
+    const open = onShowNotebook && (
+      <>
+        {" · "}
+        <button type="button" className="link-button" aria-haspopup="dialog" onClick={() => onShowNotebook({ paneId: note.paneId, name: note.agentName })}>
+          Open notebook
+        </button>
+      </>
+    )
+    const line = (
+      <span>
+        {handoverLineText(note.handover)} · <time dateTime={note.at}>{formatTime(note.at)}</time>
+        {open}
+      </span>
+    )
+    return note.shift === true ? <li className="divider shift-divider">{line}</li> : <li className="muted small usage-alert">{line}</li>
+  }
+  if (note.shift === true)
+    return (
+      <li className="divider shift-divider">
+        <span>
+          New shift · {note.agentName} · <time dateTime={note.at}>{formatTime(note.at)}</time>
+          {onShowNotebook && (
+            <>
+              {" · "}
+              <button type="button" className="link-button" aria-haspopup="dialog" onClick={() => onShowNotebook({ paneId: note.paneId, name: note.agentName })}>
+                Notebook
+              </button>
+            </>
+          )}
+        </span>
+      </li>
+    )
+  return (
+    <li className="muted small usage-alert">
+      <span className="note-text">{note.text}</span>
+      <span className="note-sep" aria-hidden="true">
+        {" · "}
+      </span>
+      <time className="note-time" dateTime={note.at}>
+        {formatTime(note.at)}
+      </time>
+      {note.job && <ScheduleNoteActions jobId={note.job.id} />}
+    </li>
+  )
+}
+
+function rowAt(row: ChatRow): number | null {
+  return row.kind === "message" ? Date.parse(row.message.at) : null
+}
+
+function channelLines(alerts: readonly UsageAlert[], notes: readonly Note[], runs: readonly ShellRun[], extra: readonly ExtraLine[]): ChannelLine[] {
+  return [
+    ...alerts.map((alert): ChannelLine => ({ kind: "alert", alert, at: alert.at })),
+    ...notes.map((note): ChannelLine => ({ kind: "note", note, at: Date.parse(note.at) })),
+    ...runs.map((run): ChannelLine => ({ kind: "shell", run, at: Date.parse(run.at) })),
+    ...extra.map((line): ChannelLine => ({ kind: "extra", line, at: line.at })),
+  ]
+}
+
+function rowKey(row: ChatRow): string {
+  switch (row.kind) {
+    case "day":
+      return `day:${row.day}`
+    case "new":
+      return "new"
+    case "worked":
+      return `worked:${row.message.id}`
+    case "message":
+      return row.message.id
+    default:
+      row satisfies never
+      return ""
+  }
+}
+
+const LAND_GAP_PX = 8
+
+// Where a row sits from the top of the feed's view.
+function topIn(feed: HTMLElement, element: Element): number {
+  return element.getBoundingClientRect().top - feed.getBoundingClientRect().top
+}
+
+// The first row in view and where it sits, kept so growth around it does not move what the owner reads.
+function firstInView(feed: HTMLElement): { element: Element; top: number } | null {
+  const top = feed.getBoundingClientRect().top
+  for (const element of Array.from(feed.children)) {
+    if (element.getBoundingClientRect().bottom > top) return { element, top: topIn(feed, element) }
+  }
+  return null
+}
+
+// Puts a row near the top of the feed's view; only the feed scrolls, never the page.
+function scrollToRow(feed: HTMLElement, element: Element, behavior: ScrollBehavior = "auto"): void {
+  feed.scrollTo({ top: feed.scrollTop + topIn(feed, element) - LAND_GAP_PX, behavior })
+}
+
+function rowOf(feed: HTMLElement, messageId: string): Element | null {
+  const row = document.getElementById(messageDomId(messageId))
+  return row !== null && feed.contains(row) ? row : null
+}
+
+// Lands on open (the latest message, or the first unread of several), follows new messages near the bottom,
+// else holds the view still and counts them for the "new below" pill.
+// newest changes with each new message or line; oldest changes when older messages come in above.
+function useFeedScroll(spaceId: string, messages: readonly Message[], newId: string | null, newest: string, oldest: string | undefined) {
+  const feed = useRef<HTMLOListElement>(null)
+  // Near the bottom as of the last scroll.
+  const pinned = useRef(true)
+  const landedOn = useRef<string | null>(null)
+  const lastId = useRef<string | null>(null)
+  const lines = useRef(newest)
+  const anchor = useRef<{ element: Element; top: number } | null>(null)
+  const shape = useRef<{ spaceId: string; oldest: string | undefined; height: number } | null>(null)
+  const observer = useRef<ResizeObserver | null>(null)
+  const [below, setBelow] = useState<NewBelow>(NO_NEW_BELOW)
+  const belowNow = useRef(below)
+  const showBelow = useCallback((next: NewBelow) => {
+    belowNow.current = next
+    setBelow(next)
+  }, [])
+
+  const remember = (element: HTMLElement): void => {
+    pinned.current = nearBottom(element)
+    anchor.current = firstInView(element)
+  }
+  // Content grew or shrank: the bottom stays in view when followed, else the row in view stays where it was.
+  const hold = (element: HTMLElement): void => {
+    if (pinned.current) {
+      element.scrollTop = element.scrollHeight
+      return
+    }
+    const kept = anchor.current
+    if (kept === null || !element.contains(kept.element)) return
+    const moved = topIn(element, kept.element) - kept.top
+    if (Math.abs(moved) >= 1) element.scrollTop += moved
+  }
+
+  useLayoutEffect(() => {
+    const element = feed.current
+    if (!element) return
+    const watch = new ResizeObserver(() => hold(element))
+    watch.observe(element)
+    observer.current = watch
+    return () => {
+      watch.disconnect()
+      observer.current = null
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    const element = feed.current
+    if (!element) return
+    for (const row of Array.from(element.children)) observer.current?.observe(row)
+    const last = shape.current
+    shape.current = { spaceId, oldest, height: element.scrollHeight }
+    const newestId = messages.at(-1)?.id ?? null
+    const linesChanged = lines.current !== newest
+    lines.current = newest
+    if (landedOn.current !== spaceId) {
+      element.scrollTop = element.scrollHeight
+      pinned.current = true
+      if (messages.length === 0) return
+      const landing = landingFor(messages, newId)
+      const row = landing.kind === "message" ? (element.querySelector(".new-divider") ?? rowOf(element, landing.id)) : null
+      if (row !== null) scrollToRow(element, row)
+      landedOn.current = spaceId
+      lastId.current = newestId
+      showBelow(NO_NEW_BELOW)
+      remember(element)
+      return
+    }
+    // Older messages added above keep what is on screen where it was.
+    if (last !== null && last.spaceId === spaceId && last.oldest !== oldest) {
+      element.scrollTop = pinned.current ? element.scrollHeight : element.scrollTop + element.scrollHeight - last.height
+      anchor.current = firstInView(element)
+    }
+    const arrived = arrivedAfter(messages, lastId.current)
+    lastId.current = newestId
+    if (arrived.length > 0) {
+      const next = onArrived(belowNow.current, arrived, pinned.current)
+      if (next.follow) {
+        element.scrollTop = element.scrollHeight
+        pinned.current = true
+      } else hold(element)
+      if (next.state !== belowNow.current) showBelow(next.state)
+      return
+    }
+    if (linesChanged || pinned.current) hold(element)
+  })
+
+  const onScroll = (): boolean => {
+    const element = feed.current
+    if (!element) return false
+    remember(element)
+    const next = onScrolled(belowNow.current, pinned.current)
+    if (next !== belowNow.current) showBelow(next)
+    return isNearTop(element)
+  }
+  const unpin = useCallback(() => {
+    pinned.current = false
+  }, [])
+  // The pill: to the first new message, or the bottom when it is not loaded.
+  const toNew = useCallback(() => {
+    const element = feed.current
+    if (!element) return
+    const firstId = belowNow.current.firstId
+    const row = firstId === null ? null : rowOf(element, firstId)
+    if (row !== null) scrollToRow(element, row, "smooth")
+    else element.scrollTo({ top: element.scrollHeight, behavior: "smooth" })
+    showBelow(NO_NEW_BELOW)
+  }, [showBelow])
+  return { feed, onScroll, unpin, below, toNew }
+}
+
+function NewBelowPill({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <div className="feed-pill-dock" aria-live="polite">
+      {count > 0 && (
+        <button type="button" className="feed-new-pill" onClick={onClick}>
+          {newBelowText(count)}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// A jump to a message older than what is loaded loads back to it first.
+function useOlderJump(messages: readonly Message[], older: OlderMessages, onMissing: () => void, onFound: (id: string) => void) {
+  const [waiting, setWaiting] = useState<string | null>(null)
+  useEffect(() => {
+    if (waiting === null || !messages.some((message) => message.id === waiting)) return
+    setWaiting(null)
+    onFound(waiting)
+  }, [messages, waiting])
+  return useCallback(
+    (messageId: string) => {
+      if (!older.more) return onMissing()
+      setWaiting(messageId)
+      void older.until(messageId).then((found) => {
+        if (found) return
+        setWaiting(null)
+        onMissing()
+      })
+    },
+    [older, onMissing],
+  )
+}
+
+// Scrolls to a loaded message and marks it for a moment.
+function useHighlight() {
+  const [highlighted, setHighlighted] = useState<string | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const show = useCallback((id: string) => {
+    const element = document.getElementById(messageDomId(id))
+    if (!element) return
+    element.scrollIntoView({ block: "center", behavior: "smooth" })
+    setHighlighted(id)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setHighlighted(null), HIGHLIGHT_MS)
+  }, [])
+  return { highlighted, show }
+}
+
+function useOlderNote(spaceId: string) {
+  const [shownFor, setShownFor] = useState<string | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const show = useCallback(() => {
+    setShownFor(spaceId)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setShownFor(null), OLDER_NOTE_MS)
+  }, [spaceId])
+  return { shown: shownFor === spaceId, show }
+}
+
+// The open tab for this space. Anything that wants the message box (a focus request, a jump, a mention, a reply) brings Messages back first.
+function useSpaceTab(spaceId: string, wantsMessages: readonly unknown[]) {
+  const [chosen, setChosen] = useState<ChosenTab | null>(readChosenTab)
+  const [seen, setSeen] = useState(wantsMessages)
+  const changed = seen.length !== wantsMessages.length || seen.some((value, index) => value !== wantsMessages[index])
+  // Set during render, so the message box is shown before its own focus effect runs.
+  if (changed) {
+    setSeen(wantsMessages)
+    if (tabFor(chosen, spaceId) !== "messages") setChosen({ spaceId, tab: "messages" })
+  }
+  useEffect(() => setChosen((current) => tabOnSpace(current, spaceId)), [spaceId])
+  useEffect(() => {
+    if (chosen !== null) saveChosenTab(chosen)
+  }, [chosen])
+  const choose = useCallback((tab: SpaceTab) => setChosen({ spaceId, tab }), [spaceId])
+  return { tab: tabFor(chosen, spaceId), choose }
+}
+
+export function Channel(props: ChannelProps) {
+  const { space, members, messages, engineUp, selectedId, newId, mention, draft, onDraft, onDraftSend, takeFocus, focusRequest, composerEpoch } = props
+  const { onMentioned, onDetails, onSend, onNewAgent, onEndAgent } = props
+  const { myName, reactions, acknowledged, replying, reactError, onReact, onReply, onCancelReply } = props
+  const { renameDraft, onRenameDraft, onRenameSpace, onCloseSpace, renameAsk, onRenameAsked, onRenameAgent, jump, onJumped } = props
+  const { highlighted, show } = useHighlight()
+  const { older: olderMessages } = props
+  const shell = useShellRuns(space.id)
+  const lastRun = shell.runs.at(-1)
+  const extra = props.extraLines ?? []
+  const { feed, onScroll, unpin, below, toNew } = useFeedScroll(space.id, messages, newId, `${messages.at(-1)?.id ?? ""}:${props.notes.length}:${shell.runs.length}:${lastRun?.end ?? ""}:${extra.length}`, messages[0]?.id)
+  // "!command": resolves to the error text, or null once it started.
+  const onShell = useCallback(
+    async (paneId: string | null, command: string): Promise<string | null> => {
+      const result = await startShellRun(space.id, paneId, command)
+      if (!result.ok) return shellErrorText(result.error)
+      shell.added(result.value)
+      return null
+    },
+    [space.id, shell.added],
+  )
+  const older = useOlderNote(space.id)
+  const tabIdBase = useId()
+  const spaceTab = useSpaceTab(space.id, [focusRequest, jump?.n ?? null, mention, replying?.messageId ?? null])
+  const tab = props.inDrawer ? "messages" : spaceTab.tab
+  const Root = props.inDrawer ? "section" : "main"
+  // Only an unanswered agent message is waiting, and only it can take a 👍.
+  const latest = latestPerPane(messages)
+  const byPane = new Map(members.map((agent) => [agent.paneId, agent]))
+  const liveCount = members.filter((agent) => !agent.gone).length
+  const named = namesAgents(members.map((agent) => agent.paneId), messages)
+  const today = localDay(new Date().toISOString())
+  // Messages are append-only, so the count and last id say whether the list changed between polls.
+  const lastId = messages.at(-1)?.id
+  const standups = useMemo(() => standupGroups(messages), [space.id, messages.length, lastId])
+  // Autocomplete learns from this channel; the same while the messages and space are.
+  const autocompleteSource = useMemo(() => ({ space, messages }), [space, messages])
+  const standupEntries = (leadId: string): StandupEntry[] | null =>
+    standups.members.get(leadId)?.map((member) => ({ name: shownAgentName(member, byPane.get(member.paneId)), receipt: receipt(member, messages, byPane.get(member.paneId)) })) ?? null
+  const inLeadChat = useContext(LeadChatContext) !== null
+  const deckHere = inLeadChat || props.asksInDeck === true
+  const rows = useMemo(() => chatRows(messages, { dayOf: localDay, newId, hidden: standups.hidden, folded: foldedReplyIds(props.notes), skipBlocked: deckHere }), [space.id, messages.length, lastId, newId, standups, deckHere, props.notes])
+  const showMessage = useCallback((id: string) => show(standups.leadOf.get(id) ?? id), [show, standups])
+  const loadToJump = useOlderJump(
+    messages,
+    olderMessages,
+    older.show,
+    useCallback(
+      (id: string) => {
+        unpin()
+        showMessage(id)
+      },
+      [unpin, showMessage],
+    ),
+  )
+  const onFeedScroll = (): void => {
+    if (onScroll() && olderMessages.more && !olderMessages.loading) void olderMessages.load()
+  }
+  // A feed too short to scroll fills itself from older messages.
+  useEffect(() => {
+    const element = feed.current
+    if (element && tab === "messages" && olderMessages.more && !olderMessages.loading && needsMoreToScroll(element)) void olderMessages.load()
+  }, [space.id, messages.length, tab, olderMessages.more, olderMessages.loading])
+  const { byId, previousOf } = useMemo(() => {
+    const previous = new Map<string, Message>()
+    messages.forEach((message, index) => {
+      if (index > 0) previous.set(message.id, messages[index - 1])
+    })
+    return { byId: new Map(messages.map((message) => [message.id, message])), previousOf: previous }
+  }, [space.id, messages.length, lastId])
+
+  // After the pin effects, so the jump wins over the scroll to the bottom.
+  // Keyed on the jump only: it runs once per request, with the messages of that render.
+  useEffect(() => {
+    if (jump === null) return
+    onJumped()
+    if (!messages.some((message) => message.id === jump.messageId)) {
+      loadToJump(jump.messageId)
+      return
+    }
+    unpin()
+    showMessage(jump.messageId)
+  }, [jump])
+
+  const renderRow = (row: ChatRow) => {
+    switch (row.kind) {
+      case "day":
+        return (
+          <li key={rowKey(row)} className="divider">
+            <span>{dayLabel(row.day, today)}</span>
+          </li>
+        )
+      case "new":
+        return (
+          <li key={rowKey(row)} className="divider new-divider">
+            <span>New</span>
+          </li>
+        )
+      case "worked":
+        return (
+          <li key={rowKey(row)} className="muted small worked">
+            {shownAgentName(row.message, byPane.get(row.message.paneId))} worked for {formatWorked(row.ms)}
+          </li>
+        )
+      case "message":
+        return (
+          <MessageItem
+            key={rowKey(row)}
+            message={row.message}
+            agent={byPane.get(row.message.paneId)}
+            myName={myName}
+            messages={messages}
+            acknowledged={acknowledged}
+            first={row.first}
+            named={named}
+            waiting={latest.has(row.message.id) && waitsForYou(row.message, acknowledged)}
+            latest={latest.has(row.message.id) && sameSession(row.message, byPane.get(row.message.paneId))}
+            receipt={standups.members.has(row.message.id) ? null : receipt(row.message, messages, byPane.get(row.message.paneId))}
+            standup={standupEntries(row.message.id)}
+            engineUp={engineUp}
+            selected={row.message.id === selectedId}
+            highlighted={row.message.id === highlighted}
+            reactions={reactions.get(row.message.id) ?? NO_REACTIONS}
+            quote={quoteFor(row.message, previousOf.get(row.message.id), byId, myName, byPane)}
+            reactError={reactError?.messageId === row.message.id ? reactError.text : null}
+            onDetails={onDetails}
+            onWhatItDid={props.onWhatItDid}
+            onReact={onReact}
+            onReply={onReply}
+            onQuote={showMessage}
+            switches={props.agentSwitches}
+            onMention={props.onMention}
+            onEndAgent={onEndAgent}
+          />
+        )
+      default:
+        row satisfies never
+        return null
+    }
+  }
+
+  return (
+    <Root className={props.inDrawer ? "channel bubble-chat in-drawer" : "channel bubble-chat"} aria-label={space.label}>
+      {!props.inDrawer && <SpaceHeader
+        key={space.id}
+        space={space}
+        liveCount={liveCount}
+        disabled={!engineUp}
+        renameDraft={renameDraft}
+        onRenameDraft={onRenameDraft}
+        onRename={onRenameSpace}
+        onClose={onCloseSpace}
+        renameAsk={renameAsk}
+        onRenameAsked={onRenameAsked}
+        tab={tab}
+        onTab={spaceTab.choose}
+        tabIdBase={tabIdBase}
+      />}
+      <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "about")} aria-labelledby={tabDomId(tabIdBase, "about")} hidden={tab !== "about"}>
+        {tab === "about" && <SpaceAboutPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}
+      </div>
+      <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "links")} aria-labelledby={tabDomId(tabIdBase, "links")} hidden={tab !== "links"}>
+        {tab === "links" && <SpaceLinksPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}
+      </div>
+      <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "progress")} aria-labelledby={tabDomId(tabIdBase, "progress")} hidden={tab !== "progress"}>
+        {tab === "progress" && <ProgressPanel agents={members} messages={messages} kinds={props.kinds} />}
+      </div>
+      {/* Kept mounted while hidden, so the feed keeps its scroll and the message box its text. */}
+      <div className="messages-panel" role="tabpanel" id={panelDomId(tabIdBase, "messages")} aria-labelledby={tabDomId(tabIdBase, "messages")} hidden={tab !== "messages"}>
+        {older.shown && (
+          <p className="muted small jump-note" role="status">
+            That message is older than what is loaded.
+          </p>
+        )}
+        <ol className="feed" ref={feed} onScroll={onFeedScroll}>
+          {olderMessages.more && (
+            <li className="muted small older-loading" role="status">
+              {olderMessages.loading ? "Loading older…" : ""}
+            </li>
+          )}
+          {messages.length === 0 && shell.runs.length === 0 && extra.length === 0 && (
+            <li className="muted empty">{props.emptyText ?? (liveCount === 0 ? "No agents yet. Type $new to start one." : "No messages yet. Mention an agent to give it work.")}</li>
+          )}
+          {interleaveLines(rows, channelLines(props.alerts, visibleNotes(props.notes), shell.runs, extra), rowAt, (line) => line.at).map((item) => {
+            if (item.kind === "row") return renderRow(item.row)
+            if (item.line.kind === "extra")
+              return (
+                <li key={item.line.line.key} className="feed-extra">
+                  {item.line.line.node}
+                </li>
+              )
+            if (item.line.kind === "shell") return <ShellRunBlock key={item.line.run.id} run={item.line.run} agents={members} onChanged={() => void shell.refresh()} />
+            return item.line.kind === "alert" ? <UsageAlertLine key={item.line.alert.id} alert={item.line.alert} /> : <NoteLine key={item.line.note.id} note={item.line.note} onShowNotebook={props.agentSwitches.onShowNotebook} />
+          })}
+        </ol>
+        <NewBelowPill count={below.count} onClick={toNew} />
+        <PermissionAsks asks={asksInChat(props.permissions ?? [], deckHere)} members={members} />
+        <HandoverAsks members={members} onChosen={props.onAboutSaved} />
+        <LeadQueuedLines members={members} />
+        <AgentNotice text={props.notice ?? null} />
+        {props.aboveComposer}
+        {/* Under the deck, right above the box. */}
+        {props.statusAside === undefined ? (
+          <WorkingLine text={workingLineText(members, messages)} />
+        ) : (
+          <div className="status-row">
+            <WorkingLine text={workingLineText(members, messages)} />
+            {props.statusAside}
+          </div>
+        )}
+        <Composer
+          key={`${space.id}:${composerEpoch}`}
+          spaceId={space.id}
+          channelLabel={space.label}
+          placeholder={props.placeholder ?? (props.inDrawer && members.length === 1 ? replyPlaceholder(members[0].name) : undefined)}
+          hint={props.composerHint}
+          prefill={props.prefill}
+          onStatus={props.onStatus}
+          agents={members}
+          disabled={!engineUp}
+          mention={mention}
+          draft={draft}
+          onDraft={onDraft}
+          onDraftSend={onDraftSend}
+          takeFocus={takeFocus}
+          focusRequest={focusRequest}
+          replying={replying}
+          onCancelReply={onCancelReply}
+          onMentioned={onMentioned}
+          onSend={onSend}
+          onNewAgent={onNewAgent}
+          onEndAgent={onEndAgent}
+          onRenameSpace={onRenameSpace}
+          onCloseSpace={onCloseSpace}
+          onRenameAgent={onRenameAgent}
+          onStandup={props.onStandup}
+          onShell={onShell}
+          onInvite={props.onInvite}
+          onSwitchSettings={props.onSwitchSettings}
+          onStartFresh={props.onStartFresh}
+          kinds={props.kinds}
+          room={props.inDrawer ? feed : undefined}
+          autocomplete={autocompleteSource}
+        />
+      </div>
+    </Root>
+  )
+}

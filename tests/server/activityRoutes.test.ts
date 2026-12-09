@@ -1,0 +1,127 @@
+import { mkdtemp, rm } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import type { FastifyInstance } from "fastify"
+import { afterEach, beforeEach, expect, test } from "vitest"
+import { openActivityLog, type ActivityLog } from "../../src/server/activityLog.js"
+import { buildApp } from "../../src/server/app.js"
+import { CLAUDE_HEADLESS } from "../../src/server/claudeHeadless.js"
+import { createPermissionHost, type PrivateFiles } from "../../src/server/permissionHost.js"
+import { PERMISSION_MCP_ROUTE } from "../../src/server/permissionMcp.js"
+import { createPermissionRequests } from "../../src/server/permissions.js"
+import { createPoller } from "../../src/server/poller.js"
+import { openProfile } from "../../src/server/profile.js"
+import { openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { openStore, type Store } from "../../src/server/store.js"
+import { fakeEngine } from "./fakes.js"
+import { sessionHeaders, TEST_HOST } from "./session.js"
+
+const KEY = "session-key-0123456789abcdef"
+const COOKIE = sessionHeaders(KEY)
+const RUN_TOKEN = "run-token-0123456789abcdef0123"
+const NO_FILES: PrivateFiles = { write: () => undefined, remove: () => undefined, clear: () => undefined }
+
+let dir: string
+let app: FastifyInstance
+let store: Store
+let log: ActivityLog
+let turns: number
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), "got6-activity-routes-"))
+  store = await openStore(dir)
+  const engine = fakeEngine()
+  const poller = createPoller(engine, store)
+  await poller.tick()
+  const requests = createPermissionRequests()
+  const host = createPermissionHost({ requests, dir, url: () => `http://${TEST_HOST}${PERMISSION_MCP_ROUTE}`, files: NO_FILES, newToken: () => RUN_TOKEN })
+  host.open("pp-1", CLAUDE_HEADLESS.permissions ?? missing(), () => undefined)
+  turns = 0
+  log = openActivityLog({ dir, placeOf: async () => null, secrets: () => [KEY, ...host.tokens()], newId: () => `turn${++turns}` })
+  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile: await openProfile(dir), sessionKey: KEY, hookToken: "hook-token", webRoot: null, activity: log })
+})
+afterEach(async () => {
+  await app.close()
+  await rm(dir, { recursive: true, force: true })
+})
+
+function missing(): never {
+  throw new Error("no permissions")
+}
+
+async function reply(activity?: string) {
+  return store.add({ kind: "reply", workspaceId: "w1", paneId: "pp-1", agentName: "fixer", agentType: "claude", text: "Done.", transcriptPath: "", ...(activity === undefined ? {} : { activity }) })
+}
+
+const get = (url: string, headers: Record<string, string> = COOKIE) => app.inject({ method: "GET", url, headers })
+
+test("a reply's log comes page by page; Got6's own tokens never show", async () => {
+  for (let n = 0; n < 120; n++) log.record("pp-1", "", { kind: "tool", toolUseId: `t${n}`, name: "Read", category: "read", input: `cat engine-runs/x.json -> ${RUN_TOKEN} ${KEY}`, helper: null })
+  const turn = log.endTurn("pp-1", "")
+  await log.idle()
+  const message = await reply(turn)
+  const first = await get(`/api/messages/${message.id}/activity`)
+  expect(first.statusCode).toBe(200)
+  const page = first.json()
+  expect(page.entries).toHaveLength(100)
+  expect(page.next).toBe(100)
+  expect(first.body).not.toContain(RUN_TOKEN)
+  expect(first.body).not.toContain(KEY)
+  const second = (await get(`/api/messages/${message.id}/activity?from=100`)).json()
+  expect(second.entries).toHaveLength(20)
+  expect(second.next).toBeNull()
+}, 20_000) // 120 file appends; slow on Windows under the full suite.
+
+test("no log, an unknown message or a bad page is refused", async () => {
+  const plain = await reply()
+  expect((await get(`/api/messages/${plain.id}/activity`)).statusCode).toBe(404)
+  expect((await get("/api/messages/nope/activity")).statusCode).toBe(404)
+  const gone = await reply("turn-without-file")
+  expect((await get(`/api/messages/${gone.id}/activity`)).statusCode).toBe(404)
+  log.record("pp-1", "", { kind: "error", text: "x" })
+  const turn = log.endTurn("pp-1", "")
+  await log.idle()
+  const message = await reply(turn)
+  expect((await get(`/api/messages/${message.id}/activity?from=-1`)).statusCode).toBe(400)
+  expect((await get(`/api/messages/${message.id}/activity?from=abc`)).statusCode).toBe(400)
+})
+
+test("behind the session gate", async () => {
+  const message = await reply("turn1")
+  expect((await get(`/api/messages/${message.id}/activity`, { host: TEST_HOST })).statusCode).toBe(403)
+  expect((await get("/api/agents/pp-1/screen", { host: TEST_HOST })).statusCode).toBe(403)
+})
+
+test("an agent's screen: its prompts, steps and replies, page by page, tokens hidden", async () => {
+  await store.add({ kind: "prompt", workspaceId: "w1", paneId: "pp-1", agentName: "fixer", agentType: "claude", text: "look", queued: false })
+  log.record("pp-1", "", { kind: "tool", toolUseId: "t1", name: "Bash", category: "command", input: `echo ${KEY}`, helper: null })
+  const turn = log.endTurn("pp-1", "")
+  await log.idle()
+  const message = await reply(turn)
+  const latest = await get("/api/agents/pp-1/screen")
+  expect(latest.statusCode).toBe(200)
+  expect(latest.body).not.toContain(KEY)
+  const page = latest.json()
+  expect(page.items.map((item: { kind: string }) => item.kind)).toEqual(["prompt", "step", "reply"])
+  expect((await get(`/api/agents/pp-1/screen?after=${page.end.log}.${page.end.messages}`)).json().items).toEqual([])
+  expect((await get(`/api/agents/pp-1/screen?message=${message.id}`)).json().items.map((item: { kind: string }) => item.kind)).toEqual(["step", "reply"])
+  expect((await get("/api/agents/pp-1/screen?after=x")).statusCode).toBe(400)
+  expect((await get("/api/agents/pp-1/screen?after=1.1&before=1.1")).statusCode).toBe(400)
+  expect((await get("/api/agents/a.b/screen")).statusCode).toBe(404)
+  expect((await get("/api/agents/pp-none/screen")).json().items).toEqual([])
+})
+
+test("the token readout: fresh tokens per agent today, cache reads apart; empty without usage", async () => {
+  expect((await get("/api/token-readout")).json().today).toEqual({ total: 0, lead: null, agents: [], cacheReads: 0 })
+  log.record("pp-1", "", { kind: "usage", ok: true, costUsd: null, inputTokens: 10, outputTokens: 5, durationMs: null, cacheReadTokens: 900 })
+  await log.idle()
+  const res = await get("/api/token-readout")
+  expect(res.statusCode).toBe(200)
+  const today = res.json().today
+  expect(today.total).toBe(15)
+  expect(today.cacheReads).toBe(900)
+  expect(today.agents).toHaveLength(1)
+  // Dollars are an estimate and need a known model: the fake engine reports none, so no dollars and no PR figure, not a made-up one.
+  expect(res.json().cost).toMatchObject({ label: "estimate", leadTurn: null, today: { usd: null, partial: true }, perMergedPr: null })
+  expect((await get("/api/token-readout", {})).statusCode).not.toBe(200)
+})

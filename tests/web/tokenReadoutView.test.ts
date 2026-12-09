@@ -1,0 +1,23 @@
+import { expect, test } from "vitest"
+import { leadHeadline, leadPill, readTokenReadout } from "../../web/src/tokenReadoutView.js"
+
+const period = { total: 200, lead: { tokens: 50, percent: 25 }, agents: [{ paneId: "a", label: "jacky", tokens: 150, percent: 75, lead: false }], cacheReads: 9 }
+
+test("a good reading is kept; a broken one is null", () => {
+  expect(readTokenReadout({ today: period, week: period })).toEqual({ today: period, week: period })
+  expect(readTokenReadout({ today: period })).toBeNull()
+  expect(readTokenReadout({ today: { ...period, agents: [{}] }, week: period })).toBeNull()
+})
+
+test("the headline names the lead's share; empty or leadless gives none", () => {
+  expect(leadHeadline(period, "today")).toBe("Lead: 25% of today's tokens")
+  expect(leadHeadline(period, "week")).toBe("Lead: 25% of the last 7 days' tokens")
+  expect(leadHeadline({ ...period, total: 0 }, "today")).toBeNull()
+  expect(leadHeadline({ ...period, lead: null }, "today")).toBeNull()
+})
+
+test("the lead pill shows only when the name doesn't already say lead", () => {
+  expect(leadPill({ paneId: "l", label: "jacky", tokens: 1, percent: 1, lead: true })).toBe(true)
+  expect(leadPill({ paneId: "l", label: "Lead", tokens: 1, percent: 1, lead: true })).toBe(false)
+  expect(leadPill({ paneId: "a", label: "lynx", tokens: 1, percent: 1, lead: false })).toBe(false)
+})

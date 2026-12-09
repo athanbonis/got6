@@ -1,0 +1,596 @@
+#!/usr/bin/env node
+import { execFile } from "node:child_process"
+import { createInterface } from "node:readline/promises"
+import { randomBytes } from "node:crypto"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdir, rm, writeFile } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import type { FastifyInstance } from "fastify"
+import { openAgentSettings, type AgentSettings } from "./agentSettings.js"
+import { readClaudeSources, readTextFile } from "./claudeSettingsRead.js"
+import { notesWriteAllowed } from "./notesAccess.js"
+import { isPlainSpaceFolder } from "./folderSpaces.js"
+import { openSettingsStore } from "./settingsStore.js"
+import { openAccountsStore, type AccountsStore } from "./accountsStore.js"
+import { openProvidersStore, type ProvidersStore } from "./providersStore.js"
+import { createAccountUsage, readingsFrom } from "./accountUsage.js"
+import { createDailyTokens } from "./dailyTokens.js"
+import { createSpending, spendingAgents } from "./spending.js"
+import { createSettingsService, type SettingsService } from "./settingsService.js"
+import { buildApp, type AppDeps } from "./app.js"
+import { spawnLauncher } from "./openPath.js"
+import { vsCodeFinder } from "./vsCode.js"
+import { readBoundedFile } from "./folders.js"
+import { resolveDataDir } from "./dataDir.js"
+import { readEnv } from "./env.js"
+import type { Engine, EngineSnapshot } from "./engine.js"
+import { createMemoryEngineEvents } from "./engineEvents.js"
+import { reportEngineUsage, storeEngineNotes, trackEngineHelpers } from "./engineReplies.js"
+import { createPermissionHost } from "./permissionHost.js"
+import { PERMISSION_MCP_ROUTE } from "./permissionMcp.js"
+import type { PermissionRouteDeps } from "./permissionRoutes.js"
+import { createPermissionRequests } from "./permissions.js"
+import { createSubagentTracker, type SubagentTracker } from "./subagents.js"
+import { openEngineSessions, openEngineSpaces } from "./engineSessions.js"
+import { ownedSpawn } from "./ownedProcess.js"
+import { createOpenLinks } from "./openLinks.js"
+import { openPhoneStore } from "./deviceStore.js"
+import { createSignIn } from "./signIn.js"
+import { createProcessEngine } from "./processEngine.js"
+import { createConnectionsStore, type ConnectionsStore } from "./connectionsStore.js"
+import { createEngineCommandList, type EngineCommandList } from "./engineCommandList.js"
+import { runAll } from "./treeKill.js"
+import { exitWhenClosed } from "./stdinLifetime.js"
+import { parseCommand, requestOpen, setupLines, setupState, startLines, statusLines, uninstallLines, USAGE } from "./cli.js"
+import { DEFAULT_HOOK_SCRIPTS, DEFAULT_SETTINGS_PATH, setupItemLabel, type SetupItem } from "./installHook.js"
+import { cookieNameFor } from "./sessionGate.js"
+import { runUpdate, updateCheckout, type UpdateDeps } from "./update.js"
+import { checkForUpdate } from "./updateCheck.js"
+import { diskDistBackup } from "./distBackup.js"
+import { openHeldPrompts } from "./heldPrompts.js"
+import { forkServer, receiveHello, RESTART_EXIT_CODE, supervise, SUPERVISED_ENV, tell } from "./supervisor.js"
+import { isUpdateChannel, type UpdateChannel, type UpdateMode } from "../shared/update.js"
+import { runUpdateStep, updateRunnerWith } from "./updateRunner.js"
+import { alreadyRunningMessage, releaseServerFile, runningPort } from "./instance.js"
+import { createPoller, type Poller } from "./poller.js"
+import { openProfile } from "./profile.js"
+import { openFirstRun } from "./firstRunStore.js"
+import { findOnPath, isFile, runCheck } from "./setupChecks.js"
+import { describeAgy, findAgy } from "./antigravityProgram.js"
+import type { SetupDeps } from "./setupRoutes.js"
+import { openSpaceGroups } from "./spaceGroups.js"
+import { openReadState } from "./readState.js"
+import { modesToAuto, openSpaceHomes, trustedSpaceFolders, type SpaceHomes } from "./spaceHomes.js"
+import { gitRemoteOf, seedTrustedOrgs } from "./repoTrustPolicy.js"
+import { openTrustedOrgs } from "./trustedOrgs.js"
+import { openStore, type Store } from "./store.js"
+import { startedReply } from "./startedAgent.js"
+import { realShellLaunch, shellEnv, spawnShell } from "./shellCommand.js"
+import { openShellRuns } from "./shellRuns.js"
+import { CHECK_MS, createLeftovers, killTree } from "./leftovers.js"
+import { createResources, realResourceSample } from "./resources.js"
+import { realProcessTools } from "./processList.js"
+import { createImageStore, scheduleImageSweep } from "./images.js"
+import { openLimitsFile } from "./limitsFile.js"
+import { runGit, runGitClone } from "./git.js"
+import { runGh } from "./gh.js"
+import { createBugReports } from "./bugReport.js"
+import { logFilePath, readFileEnd } from "./errorLog.js"
+import { createAgentPrs } from "./agentPrs.js"
+import { openGateStore } from "./gateStore.js"
+import { spaceLimitArgs } from "./integrationGrants.js"
+import { resolveManagedRoot } from "./managedRepo.js"
+import { createUsageTracker, type UsageTracker } from "./usage.js"
+import { openWorktreeRecords, type WorktreeRecords } from "./worktreeRecords.js"
+import { extraFolders } from "./extraWorktrees.js"
+import { diskPeopleFiles, jobLimits, openPeople, type People } from "./people.js"
+import { diskNotebooks } from "./notebooks.js"
+import { diskSpaceDecisions } from "./spaceDecisions.js"
+import { openExtensions } from "./extensions.js"
+import { openLeadDesk, type LeadDesk } from "./leadDesk.js"
+import { openLeadDone } from "./leadDone.js"
+import { leadRelay } from "./leadRelay.js"
+import { openLeadWake } from "./leadWakeStore.js"
+import { openPrSnapshots } from "./prSnapshotStore.js"
+import { openStepStore } from "./stepStore.js"
+import { openSchedule } from "./scheduleStore.js"
+import { openCustomThemes } from "./customThemes.js"
+import { createVoiceModels } from "./voiceModels.js"
+import { openStyleNotes } from "./styleNotes.js"
+import { openFolderAgents, type FolderAgents } from "./folderAgents.js"
+import { folderRunDirs } from "./folderGuard.js"
+import { openRepoRecords, type RepoRecords } from "./repoRecords.js"
+import { accountKindFacts, accountOwner, adapterFor, planAccounts, relayModelArgs, savedRunArgs, startOptionsHelp } from "./adapters.js"
+import { createPlanUsagePoller } from "./planUsage.js"
+import { openActivityLog, redactSecrets, type ActivityLog } from "./activityLog.js"
+import { checkoutPlace, createActivityCleanup, ghMergeCheck, scheduleActivitySweep } from "./activityRetention.js"
+
+const HOST = "127.0.0.1"
+const FIRST_PORT = 4517
+const PORT_ATTEMPTS = 50
+const POLL_INTERVAL_MS = 2000
+const PROJECT_ROOT = fileURLToPath(new URL("../../", import.meta.url))
+const WEB_ROOT = path.join(PROJECT_ROOT, "dist", "web")
+
+function newSecret(): string {
+  return randomBytes(32).toString("hex")
+}
+
+function isAddressInUse(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "EADDRINUSE"
+}
+
+// preferred: the port before a restart, so the open page reconnects to the same address.
+async function listenOnFreePort(app: FastifyInstance, preferred: number | null = null): Promise<number> {
+  if (preferred !== null) {
+    try {
+      await app.listen({ host: HOST, port: preferred })
+      return preferred
+    } catch (error) {
+      if (!isAddressInUse(error)) throw error
+    }
+  }
+  for (let port = FIRST_PORT; port < FIRST_PORT + PORT_ATTEMPTS; port++) {
+    try {
+      await app.listen({ host: HOST, port })
+      return port
+    } catch (error) {
+      if (!isAddressInUse(error)) throw error
+    }
+  }
+  throw new Error(`No free port between ${FIRST_PORT} and ${FIRST_PORT + PORT_ATTEMPTS - 1}.`)
+}
+
+function pollForever(poller: Poller): void {
+  const tick = async (): Promise<void> => {
+    try {
+      await poller.tick()
+    } catch (error) {
+      console.error(`Poll failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    setTimeout(tick, POLL_INTERVAL_MS)
+  }
+  void tick()
+}
+
+function openBrowser(url: string): void {
+  const [command, args] =
+    process.platform === "win32"
+      ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
+      : process.platform === "darwin"
+        ? ["open", [url]]
+        : ["xdg-open", [url]]
+  execFile(command, args, (error) => {
+    if (error) console.error(`Could not open a browser; open the URL above by hand.`)
+  })
+}
+
+interface OpenedEngine {
+  engine: Engine
+  // The agents with a running process, and its id.
+  runPids: () => { paneId: string; pid: number }[]
+  connect: (poller: Poller) => void
+  // Permission prompts from the agents.
+  permissions: PermissionRouteDeps
+  // Tells the engine where Got6 listens, once it does.
+  listening: (port: number) => void
+  // "What it did" logs of the agents.
+  activity: ActivityLog
+  // Replies the engine pushes; the app stores them.
+  replies: NonNullable<AppDeps["replies"]>
+}
+
+// The first-run setup's checks and hooks.
+async function setupDeps(dir: string): Promise<SetupDeps> {
+  return {
+    firstRun: await openFirstRun(dir),
+    check: (id) =>
+      runCheck(
+        id,
+        {
+          find: (name) => findOnPath(name, process.env, process.platform),
+          gh: runGh,
+          codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,
+          agy: async () => describeAgy(findAgy(process.env, process.platform, os.homedir()) !== null, process.platform, process.env),
+          claudeSignedIn: async () => (await adapterFor("claude")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? null,
+        },
+        process.platform,
+      ),
+    // Exactly what `got6 setup` does, once the page has its confirm.
+    hooks: { state: () => setupState(DEFAULT_SETTINGS_PATH, DEFAULT_HOOK_SCRIPTS), apply: () => setupLines(DEFAULT_SETTINGS_PATH, DEFAULT_HOOK_SCRIPTS, async () => true) },
+  }
+}
+
+// The model and effort the owner chose at start or switched to, as the agent kind's own start arguments.
+function modelArgs(settings: AgentSettings, agent: { paneId: string; name: string; kind: string }): string[] {
+  return savedRunArgs(agent.kind, settings.model(agent), settings.effort(agent))
+}
+
+// Spaces as folders (beta): an agent in a plain space folder gets its repos and the guard on each run; null for any other.
+type FolderSpaceStores = { repos: RepoRecords; agents: FolderAgents }
+function folderSpaceRun(stores: FolderSpaceStores, agent: { paneId: string; name: string }): { dirs: string[] } | null {
+  const record = stores.agents.find(agent)
+  return record === null ? null : { dirs: folderRunDirs(record, stores.repos) }
+}
+
+// Makes a folder a run may read before it starts; a failure leaves reading to ask.
+function makeFolder(folder: string): void {
+  try {
+    mkdirSync(folder, { recursive: true })
+  } catch {
+    // Reading an image there then asks, as before.
+  }
+}
+
+async function openEngine(dir: string, store: Store, usage: UsageTracker, subagents: SubagentTracker, ownSecrets: readonly string[], spaceHomes: SpaceHomes, worktrees: WorktreeRecords, people: People, agentSettings: AgentSettings, folder: FolderSpaceStores, leadDesk: LeadDesk, got6Settings: SettingsService, accounts: AccountsStore, providers: ProvidersStore, engineCommands: EngineCommandList, connections: ConnectionsStore, memory: { of: (paneId: string) => Promise<number | null> }): Promise<OpenedEngine> {
+  const sessions = await openEngineSessions(dir)
+  const spaces = await openEngineSpaces(dir)
+  const events = createMemoryEngineEvents((error) => console.error(`Engine event failed: ${error instanceof Error ? error.message : String(error)}`))
+  let endpointUrl: string | null = null
+  const requests = createPermissionRequests()
+  // Late-bound: the log needs the host's tokens and the host tells the log its answers.
+  let activity: ActivityLog | null = null
+  const host = createPermissionHost({
+    requests,
+    dir,
+    url: () => endpointUrl,
+    // The lead's notes: a write inside the desk's folder or the lead's memory folder is allowed unasked, when the owner turned that on.
+    autoAllow: async (paneId, ask) => {
+      const data = leadDesk.data()
+      if (data.paneId !== paneId || data.personId === null || got6Settings.value("leadNotesWithoutAsking") !== true) return null
+      // The desk counts only as a plain space folder, never a repo checkout.
+      const cwd = sessions.list().find((session) => session.paneId === paneId)?.cwd ?? null
+      const desk = (await isPlainSpaceFolder(resolveManagedRoot(), cwd)) ? cwd : null
+      const folders = [...(desk === null ? [] : [desk]), path.join(dir, "people", data.personId)]
+      return (await notesWriteAllowed(ask.writes, folders)) ? "Allowed: the lead's notes folder (Settings)." : null
+    },
+    answered: (paneId, ask, outcome) => activity?.record(paneId, "", { kind: "permission", toolName: ask.toolName, description: ask.description, allowed: outcome.allow, reason: outcome.reason }),
+  })
+  const log = openActivityLog({ dir, placeOf: (cwd) => checkoutPlace(cwd), secrets: () => [...ownSecrets, ...host.tokens(), ...providers.secretValues()] })
+  activity = log
+  const cleanup = createActivityCleanup({ log, merged: ghMergeCheck(runGh) })
+  scheduleActivitySweep(cleanup)
+  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()]), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: (paneId) => jobLimits(people.job(paneId)), modelArgsOf: (agent) => [...modelArgs(agentSettings, agent), ...(leadDesk.data().paneId === agent.paneId && leadRelay.take(agent.paneId) ? relayModelArgs(agent.kind, String(got6Settings.value("leadRelayModel"))) : [])], queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
+  // When Got6 exits (signals end in process.exit too): whatever still waits is denied and the agents it started stop.
+  process.on("exit", () => runAll([() => requests.cancelAll(), () => engine.stopAll()]))
+  const connect = (poller: Poller): void => {
+    const findAgent = (paneId: string) => poller.current()?.agents.find((agent) => agent.paneId === paneId)
+    storeEngineNotes(events, store)
+    reportEngineUsage(events, usage, findAgent)
+    trackEngineHelpers(events, subagents)
+  }
+  const listening = (port: number): void => {
+    endpointUrl = `http://${HOST}:${port}${PERMISSION_MCP_ROUTE}`
+  }
+  return { engine, runPids: () => engine.runPids(), connect, permissions: { endpoint: host, requests }, listening, activity: log, replies: { events, linked: log.link } }
+}
+
+// The guard and enter hooks come with each run, for an agent kind that has them.
+async function hooksReady(kind: string): Promise<boolean> {
+  return adapterFor(kind)?.headless?.worktreeHookArgs !== undefined
+}
+
+// Yes only from a person at a terminal who types y.
+async function askYes(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY) return false
+  const prompt = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    return /^y(es)?$/i.test((await prompt.question(question)).trim())
+  } finally {
+    prompt.close()
+  }
+}
+
+function confirmRemoval(settingsPath: string, yes: boolean): (items: readonly SetupItem[]) => Promise<boolean> {
+  return async (items) => yes || askYes(`Remove these from ${settingsPath}: ${items.map(setupItemLabel).join(", ")}? [y/N] `)
+}
+
+// checkSettings: say when old entries are in the Claude Code settings; start never changes them.
+async function start(open: boolean, checkSettings: boolean, exitWithStdin: boolean): Promise<number> {
+  // Under the supervisor: its session key keeps the open page signed in across a restart.
+  const hello = await receiveHello(process, process.env)
+  if (readEnv(process.env, SUPERVISED_ENV) === "1") process.on("disconnect", () => process.exit(0))
+  const dir = resolveDataDir()
+  await mkdir(dir, { recursive: true })
+  const serverFile = path.join(dir, "server.json")
+  const livePort = await runningPort(serverFile)
+  if (livePort !== null) {
+    console.error(alreadyRunningMessage(livePort, serverFile))
+    return 1
+  }
+  if (checkSettings) for (const line of await startLines(DEFAULT_SETTINGS_PATH, DEFAULT_HOOK_SCRIPTS)) console.log(line)
+  const store = await openStore(dir)
+  const spaceHomes = await openSpaceHomes(dir)
+  await modesToAuto(spaceHomes, store)
+  // Once: commit links Got6 added leave Links (owner, 2026-12-01).
+  await spaceHomes.dropAutoCommits().catch(() => 0)
+  // Once: two stray auto PR links leave Links; owner links stay.
+  await spaceHomes.dropStrayPrs().catch(() => 0)
+  // Once, in the background: the orgs of spaces trusted so far start the trusted org list (owner, 8 Dec).
+  const trustedOrgs = await openTrustedOrgs(dir)
+  void trustedSpaceFolders(dir)
+    .then((folders) => seedTrustedOrgs({ orgs: trustedOrgs, folders, remoteOf: gitRemoteOf(runGit) }))
+    .catch(() => undefined)
+  const spaceGroups = await openSpaceGroups(dir)
+  const readState = await openReadState(dir)
+  const profile = await openProfile(dir)
+  const agentSettings = await openAgentSettings(dir)
+  const worktrees = await openWorktreeRecords(dir)
+  const people = await openPeople(diskPeopleFiles(dir))
+  // Set once the poller exists; until then nobody is known to be running.
+  let liveAgents: () => EngineSnapshot["agents"] | null = () => null
+  const extensions = await openExtensions({ dir, startOptions: startOptionsHelp, workspace: resolveManagedRoot(), replyOf: (agent) => startedReply(store.all(), agent, liveAgents()) })
+  const repoRecords = await openRepoRecords(dir)
+  const folderAgents = await openFolderAgents(dir)
+  const leadDesk = await openLeadDesk(dir)
+  // A settings change goes to the lead's Activity; nowhere when there is no lead yet.
+  let logSetting: (text: string) => void = () => undefined
+  const dailyTokens = createDailyTokens()
+  const spending = createSpending()
+  const got6Settings = createSettingsService({
+    tokensToday: () => dailyTokens.today(Date.now()),
+    store: await openSettingsStore(dir),
+    sources: () => readClaudeSources({ readText: readTextFile, home: os.homedir(), platform: process.platform }),
+    log: (text) => logSetting(text),
+  })
+  // Multiple accounts (beta): accounts.json is only touched while this setting is on.
+  let accountsChanged: () => void = () => undefined
+  const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list) })
+  // API providers (beta): providers.json holds names only; keys are read from the environment at each run start.
+  const providers = openProvidersStore({ dir })
+  const limitsFile = openLimitsFile(dir)
+  const usage = createUsageTracker({ saved: await limitsFile.load(), onLimits: limitsFile.save, ownerOfAgent: (agent) => accountOwner(accounts, agent) })
+  const subagents = createSubagentTracker()
+  const sessionKey = hello?.sessionKey ?? newSecret()
+  const hookToken = newSecret()
+  const leadDone = await openLeadDone(dir, () => [sessionKey, hookToken])
+  const leadWakeState = await openLeadWake(dir)
+  const prSnapshots = await openPrSnapshots(dir)
+  const stepStore = await openStepStore(dir)
+  const schedule = await openSchedule(dir)
+  const customThemes = await openCustomThemes(dir)
+  const styleNotes = await openStyleNotes(dir)
+  const engineCommands = createEngineCommandList()
+  const connections = createConnectionsStore()
+  const memory: { of: (paneId: string) => Promise<number | null> } = { of: async () => null }
+  const { engine, runPids, connect, permissions, listening, activity, replies } = await openEngine(dir, store, usage, subagents, [sessionKey, hookToken], spaceHomes, worktrees, people, agentSettings, { repos: repoRecords, agents: folderAgents }, leadDesk, got6Settings, accounts, providers, engineCommands, connections, memory)
+  // Each turn's usage event comes once per turn end, so a resumed run's earlier turns are not counted again.
+  replies.events.subscribe((event) => {
+    if (event.kind === "usage" && event.spentTokens !== undefined) {
+      dailyTokens.add(event.spentTokens, Date.now())
+      spending.add(event.paneId, event.spentTokens, Date.now())
+    }
+  })
+  logSetting = (text) => {
+    const pane = leadDesk.data().paneId
+    if (pane !== null) activity.record(pane, "", { kind: "tool", toolUseId: null, name: "Settings", category: "other", input: text, helper: null })
+  }
+  const poller = createPoller(engine, store)
+  liveAgents = () => poller.current()?.agents ?? null
+  connect(poller)
+  const webRoot = existsSync(WEB_ROOT) ? WEB_ROOT : null
+
+  const images = createImageStore(path.join(dir, "images"), { git: runGit })
+  scheduleImageSweep(images)
+  const setup = await setupDeps(dir)
+  const shellRuns = await openShellRuns({ dir, spawn: spawnShell, launch: realShellLaunch, env: () => shellEnv(process.env, [sessionKey, hookToken]), redact: (text) => redactSecrets(text, [sessionKey, hookToken]) })
+  process.on("exit", () => shellRuns.killAll())
+  const leftovers = createLeftovers({ dir, tools: realProcessTools(), runs: runPids, agents: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, name: agent.name, status: agent.status, cwd: agent.cwd })) ?? null, kill: killTree })
+  await leftovers.open()
+  const resources = createResources({ sample: realResourceSample(), self: process.pid, runs: runPids, names: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, name: agent.name })) ?? [] })
+  // Hibernate reads an agent's memory (its whole process tree) just before stopping it; unreadable is null.
+  memory.of = async (paneId) => (await resources.read())?.agents.find((agent) => agent.paneId === paneId)?.memBytes ?? null
+  // One-time sign-in links, in memory only. The long-lived session key is never printed, stored or put in a URL.
+  const openLinks = createOpenLinks()
+  let listeningOn: number | null = null
+  const signIn = createSignIn({ url: (key) => (listeningOn === null ? null : `http://${HOST}:${listeningOn}/?key=${key}`), openBrowser, print: (line) => console.log(line) })
+  const bugReports = createBugReports({
+    run: runGh,
+    version: () => `v${packageVersion(path.resolve(PROJECT_ROOT)).replace(/^v/, "")}`,
+    channel: () => String(got6Settings.value("updateChannel")),
+    osText: () => `${process.platform} ${os.release()} (${process.arch})`,
+    repo: () => String(got6Settings.value("bugReportRepo")),
+    readLog: async () => { const file = logFilePath(process.env); return file === null ? "" : readFileEnd(file) },
+  })
+  // Phone access (opt-in): its setting, paired devices (token hashes only) and log.
+  const phoneStore = await openPhoneStore(dir, (line) => console.log(`Phone access: ${line}`))
+  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => (await runUpdateStep("git", ["fetch", "origin"], folder)).code === 0, agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), subagents, permissions, setup, activity, replies, people, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, got6Settings, trustedOrgs, accounts, providers, accountsChanged: () => accountsChanged(), leadDone, leadWakeState, stepStore, schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true }) })
+  const port = await listenOnFreePort(app, hello?.port ?? null)
+  tell(process.send?.bind(process), { kind: "listening", port })
+  listening(port)
+  listeningOn = port
+  // Recreate rather than overwrite so the restrictive mode applies to a leftover file too.
+  await rm(serverFile, { force: true })
+  await writeFile(serverFile, JSON.stringify({ port, hookToken }), { mode: 0o600 })
+
+  process.on("exit", () => releaseServerFile(serverFile, hookToken))
+  const signals: NodeJS.Signals[] = process.platform === "win32" ? ["SIGINT", "SIGBREAK", "SIGHUP"] : ["SIGINT", "SIGTERM", "SIGHUP"]
+  for (const signal of signals) process.on(signal, () => process.exit(0))
+  if (exitWithStdin) exitWhenClosed(process.stdin, () => process.exit(0))
+
+  pollForever(poller)
+  setInterval(() => void leftovers.check().catch(() => undefined), CHECK_MS).unref()
+  const planDeps = { fetch: globalThis.fetch, env: process.env, homedir: os.homedir(), platform: process.platform, now: Date.now, readFile: readBoundedFile }
+  createPlanUsagePoller({ accounts: planAccounts(), deps: planDeps, onUpdate: usage.reportPlan }).start()
+  // Multiple accounts (beta): one more reading per added account; follows the setting and the list.
+  const accountUsage = createAccountUsage({ store: accounts, kinds: accountKindFacts, deps: planDeps, onUpdate: usage.reportPlan })
+  accountsChanged = () => accountUsage.sync()
+  accountUsage.sync()
+  setInterval(() => accountUsage.sync(), 15_000).unref()
+  // Goes only to whoever started this process (a terminal).
+  const url = `http://${HOST}:${port}/?key=${openLinks.issue(true)}`
+  console.log(`Got6 is running at ${url} (works once, within a minute; got6 open makes another)`)
+  if (!webRoot) console.log("No web build found in dist/web; serving a placeholder page.")
+  if (open) openBrowser(url)
+  return 0
+}
+
+function superviseStart(argv: readonly string[]): Promise<number> {
+  const args = argv[0] === "start" ? argv : ["start", ...argv]
+  const signals: NodeJS.Signals[] = process.platform === "win32" ? ["SIGINT", "SIGBREAK", "SIGHUP"] : ["SIGINT", "SIGTERM", "SIGHUP"]
+  return supervise(args, {
+    spawn: forkServer(fileURLToPath(import.meta.url)),
+    newSecret,
+    now: Date.now,
+    onStop: (listener) => {
+      for (const signal of signals) process.on(signal, () => listener(signal))
+    },
+    // On Windows the console already gives Ctrl+C to the child; a kill there would skip its clean stop.
+    forwardSignals: process.platform !== "win32",
+    log: (line) => console.log(line),
+    setTimer: (run, ms) => void setTimeout(run, ms).unref(),
+  })
+}
+
+async function openRunning(): Promise<number> {
+  const serverFile = path.join(resolveDataDir(), "server.json")
+  if ((await runningPort(serverFile)) === null) {
+    console.error("Got6 is not running. Run got6 to start it.")
+    return 1
+  }
+  const result = await requestOpen(serverFile)
+  if (result === "too_soon") {
+    console.error("Got6 just opened a sign-in tab. Wait a few seconds and try again.")
+    return 1
+  }
+  if (result === "failed") {
+    console.error("The running Got6 did not answer. Try got6 status.")
+    return 1
+  }
+  console.log("Got6 is opening in your browser.")
+  return 0
+}
+
+function anyRunningPort(): Promise<number | null> {
+  return runningPort(path.join(resolveDataDir(), "server.json"))
+}
+
+// dist/ notes the commit `got6 update` built it from; a build made any other way counts as unknown and is redone.
+const BUILT_FROM_FILE = "built-from.txt"
+
+function builtCommit(root: string): string | null {
+  if (!existsSync(path.join(root, "dist", "server", "main.js")) || !existsSync(path.join(WEB_ROOT, "index.html"))) return null
+  try {
+    return readFileSync(path.join(root, "dist", BUILT_FROM_FILE), "utf8").trim() || null
+  } catch {
+    return null
+  }
+}
+
+// The owner's update channel from Settings; stable when never changed.
+async function updateChannel(): Promise<UpdateChannel> {
+  const stored = (await openSettingsStore(resolveDataDir())).get("updateChannel")
+  return isUpdateChannel(stored) ? stored : "stable"
+}
+
+// The update steps both `got6 update` and the in-app update run.
+function checkoutDeps(root: string, channel: UpdateChannel, print: (line: string) => void): Omit<UpdateDeps, "runningPort"> {
+  return {
+    channel,
+    run: runUpdateStep,
+    builtCommit: () => builtCommit(root),
+    markBuilt: (commit) => writeFileSync(path.join(root, "dist", BUILT_FROM_FILE), `${commit}\n`),
+    print,
+    distBackup: diskDistBackup(root),
+  }
+}
+
+async function update(): Promise<number> {
+  const root = path.resolve(PROJECT_ROOT)
+  return runUpdate(root, {
+    ...checkoutDeps(root, await updateChannel(), (line) => console.log(line)),
+    runningPort: anyRunningPort,
+    settingsNote: () => startLines(DEFAULT_SETTINGS_PATH, DEFAULT_HOOK_SCRIPTS),
+  })
+}
+
+const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000
+const UPDATE_CHECK_TIMEOUT_MS = 2 * 60 * 1000
+
+function packageVersion(root: string): string {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"))
+    return typeof parsed === "object" && parsed !== null && "version" in parsed && typeof parsed.version === "string" ? parsed.version : "0.0.0"
+  } catch {
+    return "0.0.0"
+  }
+}
+
+// Update when idle. app: a terminal run under the supervisor, which starts the new version; manual: Got6 has to be
+// closed and `got6 update` run.
+async function updateWiring(dir: string, supervised: boolean, settings: SettingsService, note?: string): Promise<NonNullable<AppDeps["updates"]>> {
+  const root = path.resolve(PROJECT_ROOT)
+  const mode: UpdateMode = supervised ? "app" : "manual"
+  const channel = (): UpdateChannel => {
+    const value = settings.value("updateChannel")
+    return isUpdateChannel(value) ? value : "stable"
+  }
+  const log = (line: string): void => console.error(line)
+  return {
+    mode,
+    version: `v${packageVersion(root).replace(/^v/, "")}`,
+    ...(note === undefined ? {} : { note }),
+    buildId: `${builtCommit(root)?.slice(0, 12) ?? "dev"}-${Date.now()}`,
+    channel,
+    autoUpdate: () => settings.value("autoUpdate") === true,
+    check: (asked) => checkForUpdate(asked, { run: updateRunnerWith(UPDATE_CHECK_TIMEOUT_MS), root, packageVersion: packageVersion(root) }),
+    apply: async (asked) => {
+      const printed: string[] = []
+      const print = (line: string): void => {
+        printed.push(line)
+        console.log(line)
+      }
+      // This Got6 is the one running; it restarts itself once the build is done.
+      const result = await updateCheckout(root, { ...checkoutDeps(root, asked, print), runningPort: async () => null, restarts: true })
+      return result.ok ? result : { ok: false, error: printed.at(-1) ?? "The update failed." }
+    },
+    // The exit handlers stop the agents; the supervisor starts the new version, and the agents resume their sessions.
+    restart: () => process.exit(RESTART_EXIT_CODE),
+    held: await openHeldPrompts(dir),
+    log,
+    checkEveryMs: UPDATE_CHECK_EVERY_MS,
+  }
+}
+
+async function main(argv: string[]): Promise<number> {
+  const command = parseCommand(argv)
+  if (command.kind === "usage") return usage()
+  if (command.kind === "help") {
+    console.log(USAGE)
+    return 0
+  }
+  if (command.kind === "start") {
+    // A parent that owns the server passes --exit-with-stdin; a terminal run gets the supervisor, which runs the server as its child.
+    if (command.exitWithStdin || readEnv(process.env, SUPERVISED_ENV) === "1") return start(command.open, command.setup, command.exitWithStdin)
+    return superviseStart(argv)
+  }
+  if (command.kind === "open") return openRunning()
+  if (command.kind === "update") return update()
+  const settingsPath = path.resolve(command.settingsPath ?? DEFAULT_SETTINGS_PATH)
+  const dir = resolveDataDir()
+  const lines =
+    command.kind === "setup"
+      ? await setupLines(settingsPath, DEFAULT_HOOK_SCRIPTS, confirmRemoval(settingsPath, command.yes))
+      : command.kind === "uninstall"
+        ? await uninstallLines(settingsPath, DEFAULT_HOOK_SCRIPTS)
+        : await statusLines(settingsPath, dir, DEFAULT_HOOK_SCRIPTS, () => runningPort(path.join(dir, "server.json")))
+  for (const line of lines) console.log(line)
+  return 0
+}
+
+function usage(): number {
+  console.error(USAGE)
+  return 1
+}
+
+main(process.argv.slice(2)).then(
+  (code) => {
+    if (code !== 0) process.exit(code)
+  },
+  (error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exit(1)
+  },
+)

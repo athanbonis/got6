@@ -1,0 +1,106 @@
+import { mkdtemp, rm } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import type { EngineAgent } from "../../src/server/engine.js"
+import { createMemoryEngineEvents } from "../../src/server/engineEvents.js"
+import { reportEngineUsage, storeEngineNotes, storeEngineReplies } from "../../src/server/engineReplies.js"
+import { openStore, type Store } from "../../src/server/store.js"
+
+const AGENT: EngineAgent = { paneId: "m1", tabId: "t1", workspaceId: "w1", name: "fixer", agentType: "claude", status: "idle", sessionId: "s1", cwd: "C:/work" }
+
+let dir: string
+let store: Store
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), "got6-engine-replies-"))
+  store = await openStore(dir)
+})
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true })
+})
+
+function connect(agents: EngineAgent[] = [AGENT]) {
+  const events = createMemoryEngineEvents()
+  storeEngineReplies(events, { store, findAgent: (paneId) => agents.find((agent) => agent.paneId === paneId) })
+  return events
+}
+
+test("a pushed reply is stored once, answering the pane's last prompt", async () => {
+  await store.setManaged("m1")
+  const prompt = await store.add({ kind: "prompt", workspaceId: "w1", paneId: "m1", agentName: "fixer", agentType: "claude", text: "Fix it", queued: false })
+  const events = connect()
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "Fixed.", sessionId: "s1" })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "Fixed.", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(2))
+  expect(store.all()[1]).toMatchObject({ kind: "reply", paneId: "m1", agentName: "fixer", text: "Fixed.", replyTo: prompt.id, sessionId: "s1", transcriptPath: "" })
+})
+
+test("a reply keeps the agent kind's history reference for its session; none without one", async () => {
+  await store.setManaged("m1")
+  const events = createMemoryEngineEvents()
+  storeEngineReplies(events, { store, findAgent: () => AGENT, transcriptRef: (kind, session) => (kind === "claude" ? `ref:${session}` : "") })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "one", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(1))
+  expect(store.all()[0]).toMatchObject({ transcriptPath: "ref:s1" })
+})
+
+test("replies from unknown, unmanaged, other-session or empty turns are dropped; status stores nothing", async () => {
+  await store.setManaged("m1")
+  const events = connect()
+  events.push({ kind: "reply", paneId: "gone", replyId: "r1", text: "x", sessionId: null })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r2", text: "x", sessionId: "other" })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r3", text: "  ", sessionId: "s1" })
+  events.push({ kind: "status", paneId: "m1", status: "working" })
+  const unmanaged = createMemoryEngineEvents()
+  storeEngineReplies(unmanaged, { store, findAgent: () => ({ ...AGENT, paneId: "m9" }) })
+  unmanaged.push({ kind: "reply", paneId: "m9", replyId: "r4", text: "x", sessionId: null })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r5", text: "kept", sessionId: null })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(1))
+  expect(store.all()[0]).toMatchObject({ text: "kept", sessionId: "s1" })
+})
+
+test("a pushed note is stored as a quiet channel line, even for an agent that is gone", async () => {
+  const events = createMemoryEngineEvents()
+  storeEngineNotes(events, store)
+  events.push({ kind: "note", paneId: "m9", workspaceId: "w1", agentName: "fixer", text: "It stopped." })
+  events.push({ kind: "note", paneId: "m9", workspaceId: "w1", agentName: "fixer", text: " " })
+  await vi.waitFor(() => expect(store.notes()).toHaveLength(1))
+  expect(store.notes()[0]).toMatchObject({ kind: "note", paneId: "m9", workspaceId: "w1", agentName: "fixer", text: "It stopped." })
+  expect(store.all()).toEqual([])
+})
+
+test("pushed usage reaches the tracker as a report with no plan windows", () => {
+  const events = createMemoryEngineEvents()
+  const reports: unknown[] = []
+  reportEngineUsage(events, { report: (agent, body, now) => reports.push({ agent: agent.paneId, body, now }) }, (paneId) => (paneId === "m1" ? AGENT : undefined), () => 42)
+  const context = { size: 1000, usedPercentage: 10, inputTokens: 100, outputTokens: 5, compactWindow: null }
+  events.push({ kind: "usage", paneId: "gone", sessionId: null, modelId: null, context, costUsd: null })
+  events.push({ kind: "usage", paneId: "m1", sessionId: "s1", modelId: "m", context, costUsd: 0.1 })
+  expect(reports).toEqual([{ agent: "m1", body: { paneId: "m1", sessionId: "s1", modelId: "m", context, limits: { fiveHour: null, sevenDay: null }, costUsd: 0.1 }, now: 42 }])
+})
+
+test("each stored reply is passed on once stored", async () => {
+  await store.setManaged("m1")
+  const events = createMemoryEngineEvents()
+  const stored: string[] = []
+  storeEngineReplies(events, { store, findAgent: () => AGENT, stored: (message) => stored.push(message.id) })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "Done.", sessionId: "s1" })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r2", text: " ", sessionId: "s1" })
+  await vi.waitFor(() => expect(stored).toHaveLength(1))
+  expect(stored).toEqual([store.all()[0]?.id])
+})
+
+test("a reply with a log keeps its turn id, and the log learns the message id", async () => {
+  await store.setManaged("m1")
+  const events = createMemoryEngineEvents()
+  const linked: string[][] = []
+  storeEngineReplies(events, { store, findAgent: () => AGENT, linked: (paneId, turnId, messageId) => linked.push([paneId, turnId, messageId]) })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "Done.", sessionId: "s1", activity: "turn1" })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r2", text: "No log.", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(2))
+  const [withLog, without] = store.all()
+  expect(withLog).toMatchObject({ kind: "reply", activity: "turn1" })
+  expect(without).not.toHaveProperty("activity")
+  expect(linked).toEqual([["m1", "turn1", withLog?.id]])
+})

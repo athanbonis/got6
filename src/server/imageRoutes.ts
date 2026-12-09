@@ -1,0 +1,38 @@
+import type { FastifyInstance } from "fastify"
+import { IMAGE_MIME, MAX_IMAGE_BYTES, imageKindOf } from "../shared/imageId.js"
+import type { ImageStore } from "./images.js"
+import { stringParam } from "./requestParams.js"
+
+const UPLOAD_TYPE = "application/octet-stream"
+
+// Upload and fetch of attached images; the app's onRequest hook keeps both behind the session.
+export function registerImageRoutes(app: FastifyInstance, images: ImageStore): void {
+  // A scope of its own, so the raw-bytes parser and the larger body limit reach this route only.
+  app.register(async (scope) => {
+    scope.addContentTypeParser(UPLOAD_TYPE, { parseAs: "buffer", bodyLimit: MAX_IMAGE_BYTES }, (_request, body, done) => done(null, body))
+
+    scope.post("/api/images", { bodyLimit: MAX_IMAGE_BYTES }, async (request, reply) => {
+      const body = request.body
+      // ?as=html: an HTML page. Any file name the client has is ignored; the id is random.
+      const as = (request.query as Record<string, unknown> | null)?.as
+      if (as !== undefined && as !== "html") return reply.code(400).send({ error: "not_an_image" })
+      if (!Buffer.isBuffer(body) || body.length === 0) return reply.code(400).send({ error: "not_an_image" })
+      const saved = await images.save(body, as === "html" ? "html" : undefined)
+      if (!saved.ok) return reply.code(saved.error === "too_large" ? 413 : 415).send({ error: saved.error })
+      return reply.code(201).send({ id: saved.id })
+    })
+  })
+
+  app.get("/api/images/:id", async (request, reply) => {
+    const id = stringParam(request, "id")
+    const kind = imageKindOf(id)
+    if (kind === null) return reply.code(400).send({ error: "bad_id" })
+    // HTML is active content: never served from the app's own origin. The owner opens it in the sandboxed preview.
+    if (kind === "html") return reply.code(415).send({ error: "not_viewable" })
+    const bytes = await images.read(id)
+    if (bytes === null) return reply.code(404).send({ error: "not_found" })
+    return reply
+      .headers({ "content-type": IMAGE_MIME[kind], "x-content-type-options": "nosniff", "cache-control": "private, max-age=31536000, immutable" })
+      .send(bytes)
+  })
+}

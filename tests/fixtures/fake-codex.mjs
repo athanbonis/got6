@@ -1,0 +1,162 @@
+// A stand-in for `codex [-c key=value ...] app-server`, for tests only. Node built-ins only; it never calls any model.
+// Speaks the documented protocol (https://learn.chatgpt.com/docs/app-server): JSON-RPC over stdio, one object per line,
+// no "jsonrpc" field. Each turn's text picks a canned turn:
+//   "ask <command>"  asks item/commandExecution/requestApproval, then runs or skips the command by the answer
+//   "edit <file>"    asks item/fileChange/requestApproval for that file
+//   "helper"         spawns a sub-agent (collabAgentToolCall) that finishes within the turn
+//   "tool"           runs a command without asking, with output
+//   "crash"          exits with code 3
+//   "unauth"         fails the turn with an unauthorized error
+// FAKE_CODEX_NOAUTH=1 refuses thread/start as not signed in. FAKE_CODEX_GONE=1 refuses thread/resume as a missing thread.
+// FAKE_CODEX_LOOSE, FAKE_CODEX_WIDE and FAKE_CODEX_TMP make the thread report a looser sandbox.
+//   anything else    replies "echo: <text>" with token usage and rate limits
+// Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
+import { createInterface } from "node:readline"
+
+const args = process.argv.slice(2)
+const config = []
+for (let at = 0; at < args.length; at++) if (args[at] === "-c") config.push(args[++at])
+if (!args.includes("app-server")) process.exit(2)
+
+const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
+const notify = (method, params) => send({ method, params })
+let threadId = null
+let turnNumber = 0
+let nextRequest = 1000
+const waiting = new Map()
+
+const request = (method, params) =>
+  new Promise((resolve) => {
+    const id = nextRequest++
+    waiting.set(id, resolve)
+    send({ method, id, params })
+  })
+
+const item = (turnId, value) => {
+  notify("item/started", { item: value, threadId, turnId, startedAtMs: Date.now() })
+}
+const done = (turnId, value) => {
+  notify("item/completed", { item: value, threadId, turnId, completedAtMs: Date.now() })
+}
+
+const usage = (turnId) =>
+  notify("thread/tokenUsage/updated", {
+    threadId,
+    turnId,
+    tokenUsage: {
+      total: { totalTokens: 1200, inputTokens: 1000, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
+      last: { totalTokens: 1200, inputTokens: 1000, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
+      modelContextWindow: 10000,
+    },
+  })
+
+const limits = () =>
+  notify("account/rateLimits/updated", {
+    rateLimits: { limitId: "codex", primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 7, windowDurationMins: 10080, resetsAt: 1900500000 } },
+  })
+
+// The thread's effective sandbox and approval policy, as asked; FAKE_CODEX_LOOSE=1 reports full access instead.
+const SANDBOX_TYPES = { "read-only": "readOnly", "workspace-write": "workspaceWrite" }
+// FAKE_CODEX_WIDE=1 reports another writable root; FAKE_CODEX_TMP=1 leaves the temp folders writable.
+const settings = (params) =>
+  process.env.FAKE_CODEX_LOOSE === "1"
+    ? { sandbox: { type: "dangerFullAccess" }, approvalPolicy: "never" }
+    : {
+        sandbox: {
+          type: SANDBOX_TYPES[params.sandbox] ?? "workspaceWrite",
+          writableRoots: process.env.FAKE_CODEX_WIDE === "1" ? ["/elsewhere"] : [],
+          networkAccess: false,
+          excludeTmpdirEnvVar: process.env.FAKE_CODEX_TMP !== "1",
+          excludeSlashTmp: process.env.FAKE_CODEX_TMP !== "1",
+        },
+        approvalPolicy: params.approvalPolicy ?? "on-request",
+        cwd: params.cwd ?? process.cwd(),
+      }
+
+const reply = (turnId, text) => done(turnId, { type: "agentMessage", id: `msg-${turnId}`, text, phase: "final_answer" })
+
+async function runTurn(turnId, text) {
+  if (text === "crash") process.exit(3)
+  if (text === "unauth") {
+    notify("error", { threadId, turnId, willRetry: false, error: { message: "401", codexErrorInfo: "unauthorized" } })
+    return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "failed", error: { message: "401", codexErrorInfo: "unauthorized" }, durationMs: 1 } })
+  }
+  if (text === "config") {
+    reply(turnId, `config: ${config.join(" | ")}`)
+  } else if (text.startsWith("ask ")) {
+    const command = text.slice(4)
+    const id = `cmd-${turnId}`
+    item(turnId, { type: "commandExecution", id, command, cwd: process.cwd(), status: "inProgress", commandActions: [] })
+    const answer = await request("item/commandExecution/requestApproval", { threadId, turnId, itemId: id, startedAtMs: Date.now(), command, cwd: process.cwd(), reason: "needs network" })
+    const ran = answer.decision === "accept"
+    done(turnId, { type: "commandExecution", id, command, cwd: process.cwd(), status: ran ? "completed" : "declined", commandActions: [], aggregatedOutput: ran ? "ran" : null, exitCode: ran ? 0 : null })
+    reply(turnId, ran ? `ran ${command}` : `skipped ${command}`)
+  } else if (text.startsWith("edit ")) {
+    const file = text.slice(5)
+    const id = `patch-${turnId}`
+    const change = { type: "fileChange", id, changes: [{ path: file, kind: { type: "update", move_path: null }, diff: "-a\n+b" }], status: "inProgress" }
+    item(turnId, change)
+    const answer = await request("item/fileChange/requestApproval", { threadId, turnId, itemId: id, startedAtMs: Date.now(), reason: null, grantRoot: null })
+    done(turnId, { ...change, status: answer.decision === "accept" ? "completed" : "declined" })
+    reply(turnId, answer.decision === "accept" ? `edited ${file}` : `left ${file}`)
+  } else if (text === "helper") {
+    const call = { type: "collabAgentToolCall", id: `collab-${turnId}`, tool: "spawnAgent", status: "inProgress", senderThreadId: threadId, receiverThreadIds: [], prompt: "Check the tests", agentsStates: {} }
+    item(turnId, call)
+    done(turnId, { ...call, status: "completed", receiverThreadIds: ["sub-1"], agentsStates: { "sub-1": { status: "running", message: null } } })
+    notify("item/completed", { item: { type: "agentMessage", id: "sub-msg", text: "helper text" }, threadId: "sub-1", turnId: "sub-turn", completedAtMs: Date.now() })
+    const wait = { type: "collabAgentToolCall", id: `wait-${turnId}`, tool: "wait", status: "completed", senderThreadId: threadId, receiverThreadIds: ["sub-1"], agentsStates: { "sub-1": { status: "completed", message: "All green" } } }
+    item(turnId, { ...wait, status: "inProgress" })
+    done(turnId, wait)
+    reply(turnId, "helper done")
+  } else if (text === "tool") {
+    const run = { type: "commandExecution", id: `cmd-${turnId}`, command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] }
+    item(turnId, run)
+    done(turnId, { ...run, status: "completed", aggregatedOutput: "a.txt\n", exitCode: 0 })
+    reply(turnId, "listed")
+  } else {
+    reply(turnId, `echo: ${text}`)
+  }
+  usage(turnId)
+  limits()
+  notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "completed", error: null, durationMs: 5 } })
+}
+
+const lines = createInterface({ input: process.stdin })
+lines.on("line", (line) => {
+  const message = JSON.parse(line)
+  if (message.id !== undefined && message.method === undefined) {
+    waiting.get(message.id)?.(message.result ?? {})
+    waiting.delete(message.id)
+    return
+  }
+  const { id, method, params } = message
+  if (method === "initialize") return send({ id, result: { userAgent: "fake-codex/0" } })
+  if (method === "initialized") return
+  if (method === "account/rateLimits/read") {
+    const codex = { limitId: "codex", primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 7, windowDurationMins: 10080, resetsAt: 1900500000 } }
+    return send({ id, result: { rateLimits: codex, rateLimitsByLimitId: { codex } } })
+  }
+  if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
+    return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })
+  }
+  if (method === "thread/start") {
+    threadId = `thr-${process.pid}`
+    send({ id, result: { thread: { id: threadId }, model: "gpt-fake", modelProvider: "openai", cwd: params.cwd, ...settings(params) } })
+    return notify("thread/started", { thread: { id: threadId } })
+  }
+  if (method === "thread/resume") {
+    if (process.env.FAKE_CODEX_GONE === "1") return send({ id, error: { code: -32600, message: `no rollout found for thread id ${params.threadId}` } })
+    threadId = params.threadId
+    return send({ id, result: { thread: { id: threadId }, model: "gpt-fake", modelProvider: "openai", ...settings(params) } })
+  }
+  if (method === "turn/start") {
+    if (params.threadId !== threadId) return send({ id, error: { code: -32600, message: "unknown thread" } })
+    const turnId = `turn-${++turnNumber}`
+    send({ id, result: { turn: { id: turnId, items: [], status: "inProgress", error: null } } })
+    notify("turn/started", { threadId, turn: { id: turnId } })
+    void runTurn(turnId, params.input.map((part) => part.text ?? "").join(""))
+    return
+  }
+  if (id !== undefined) send({ id, error: { code: -32601, message: "unknown method" } })
+})
+lines.on("close", () => process.exit(0))

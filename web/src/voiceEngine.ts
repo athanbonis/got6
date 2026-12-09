@@ -1,0 +1,134 @@
+import { useSyncExternalStore } from "react"
+import { chooseModel, deleteVoiceCache, type VoiceModel } from "./voiceModel.js"
+import { deleteDownload, fetchDownloadStatus } from "./voiceDownload.js"
+import { parseReply, type WorkerRequest } from "./voiceProtocol.js"
+import type { VoicePrefs } from "./voicePrefs.js"
+
+// The page side of the voice worker: one worker, one model at a time, and a status the UI can show.
+// Nothing here loads until voice is turned on, and the model library only loads inside the worker.
+export interface VoiceStatus {
+  phase: "idle" | "loading" | "ready" | "failed"
+  percent: number
+  model: VoiceModel | null
+}
+const IDLE: VoiceStatus = { phase: "idle", percent: 0, model: null }
+
+let status: VoiceStatus = IDLE
+const listeners = new Set<() => void>()
+let worker: Worker | null = null
+let nextId = 1
+const waiting = new Map<number, { done: (text: string) => void; fail: () => void; progress?: (percent: number) => void }>()
+let loading: Promise<boolean> | null = null
+// Bumped by stopVoice so a load that was running then does not touch the status.
+let epoch = 0
+
+function setStatus(next: VoiceStatus): void {
+  status = next
+  for (const listener of listeners) listener()
+}
+
+export function useVoiceStatus(): VoiceStatus {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    () => status,
+    () => IDLE,
+  )
+}
+
+export async function hasWebGpu(): Promise<boolean> {
+  try {
+    return navigator.gpu !== undefined && (await navigator.gpu.requestAdapter()) !== null
+  } catch {
+    return false
+  }
+}
+
+function startWorker(): Worker {
+  if (worker !== null) return worker
+  const created = new Worker(new URL("./voiceWorker.ts", import.meta.url), { type: "module" })
+  created.addEventListener("message", (event: MessageEvent<unknown>) => {
+    const reply = parseReply(event.data)
+    const entry = reply === null ? undefined : waiting.get(reply.id)
+    if (reply === null || entry === undefined) return
+    if (reply.type === "progress") entry.progress?.(reply.percent)
+    else {
+      waiting.delete(reply.id)
+      if (reply.type === "done") entry.done(reply.text)
+      else entry.fail()
+    }
+  })
+  // A worker that dies fails everything waiting and is made again next time.
+  created.addEventListener("error", () => {
+    worker = null
+    for (const entry of waiting.values()) entry.fail()
+    waiting.clear()
+  })
+  worker = created
+  return created
+}
+
+function request(build: (id: number) => WorkerRequest, transfer: Transferable[], progress?: (percent: number) => void): Promise<string> {
+  return new Promise((done, reject) => {
+    const id = nextId++
+    waiting.set(id, { done, fail: () => reject(new Error("voice failed")), progress })
+    try {
+      startWorker().postMessage(build(id), transfer)
+    } catch {
+      waiting.delete(id)
+      reject(new Error("voice failed"))
+    }
+  })
+}
+
+// Loads the model for these settings from Got6. False when it is not downloaded yet (the Download button does that) or could not load.
+export function ensureVoiceModel(prefs: VoicePrefs): Promise<boolean> {
+  if (loading !== null) return loading
+  const mine = epoch
+  const attempt = (async (): Promise<boolean> => {
+    const model = chooseModel(prefs.model, await hasWebGpu())
+    if (status.phase === "ready" && status.model?.id === model.id && status.model.device === model.device) return true
+    if ((await fetchDownloadStatus(model.manifestId))?.phase !== "ready") return false
+    if (mine !== epoch) return false
+    setStatus({ phase: "loading", percent: 100, model })
+    try {
+      await request((id) => ({ type: "load", id, model: model.id, device: model.device }), [])
+      if (mine !== epoch) return false
+      setStatus({ phase: "ready", percent: 100, model })
+      return true
+    } catch {
+      if (mine === epoch) setStatus({ phase: "failed", percent: 0, model })
+      return false
+    }
+  })()
+  loading = attempt
+  void attempt.finally(() => {
+    loading = null
+  })
+  return attempt
+}
+
+// The words in 16 kHz mono audio; the audio goes to the worker in this page only.
+export function transcribe(audio: Float32Array, language: string | null): Promise<string> {
+  return request((id) => ({ type: "transcribe", id, audio, language }), [audio.buffer])
+}
+
+// Stops the worker and forgets the loaded model, so a turned-off voice costs nothing.
+export function stopVoice(): void {
+  worker?.terminate()
+  worker = null
+  epoch++
+  for (const entry of waiting.values()) entry.fail()
+  waiting.clear()
+  loading = null
+  setStatus(IDLE)
+}
+
+// Voice off and the user said yes: delete the model files Got6 downloaded, and any older copy in this browser.
+export async function removeVoiceModel(): Promise<boolean> {
+  stopVoice()
+  void deleteVoiceCache(typeof caches === "undefined" ? undefined : caches)
+  return deleteDownload(null)
+}

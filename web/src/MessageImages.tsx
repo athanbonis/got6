@@ -1,0 +1,68 @@
+import { useEffect, useState } from "react"
+import { isHtmlId } from "../../src/shared/imageId.js"
+import { Dialog } from "./Dialog.js"
+import { loadImage, type ImageSource } from "./imageUrls.js"
+
+function useImage(id: string): ImageSource | "loading" {
+  const [source, setSource] = useState<ImageSource | "loading">("loading")
+  useEffect(() => {
+    let live = true
+    void loadImage(id).then((loaded) => {
+      if (live) setSource(loaded)
+    })
+    return () => {
+      live = false
+    }
+  }, [id])
+  return source
+}
+
+function Thumbnail({ id, index, onOpen }: { id: string; index: number; onOpen: (source: string, label: string) => void }) {
+  if (isHtmlId(id)) return <span className="msg-image placeholder muted small">HTML file</span>
+  return <ImageThumbnail id={id} index={index} onOpen={onOpen} />
+}
+
+function ImageThumbnail({ id, index, onOpen }: { id: string; index: number; onOpen: (source: string, label: string) => void }) {
+  const source = useImage(id)
+  const label = `Image ${index + 1}`
+  if (source === "expired") return <span className="msg-image placeholder muted small">Image expired</span>
+  if (source === null) return <span className="msg-image placeholder muted small">Image not loaded</span>
+  if (source === "loading") return <span className="msg-image placeholder" aria-label={`${label}, loading`} />
+  return (
+    <button type="button" className="msg-image" title="View full size" onClick={() => onOpen(source, label)}>
+      <img src={source} alt={label} />
+    </button>
+  )
+}
+
+export function MessageImages({ ids }: { ids: readonly string[] }) {
+  const [open, setOpen] = useState<{ source: string; label: string } | null>(null)
+  return (
+    <>
+      <div className="msg-images">
+        {ids.map((id, index) => (
+          <Thumbnail key={id} id={id} index={index} onOpen={(source, label) => setOpen({ source, label })} />
+        ))}
+      </div>
+      {open !== null && (
+        <Dialog label={open.label} size="wide" onClose={() => setOpen(null)}>
+          <div
+            className="image-view"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return
+              // Handled here, so the app-wide Esc does not also act.
+              event.preventDefault()
+              event.stopPropagation()
+              setOpen(null)
+            }}
+          >
+            <img src={open.source} alt={open.label} />
+            <button type="button" className="btn" autoFocus onClick={() => setOpen(null)}>
+              Close
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}

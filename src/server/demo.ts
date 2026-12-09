@@ -1,0 +1,387 @@
+import { randomBytes, randomUUID } from "node:crypto"
+import { createSettingsService } from "./settingsService.js"
+import { openSettingsStore } from "./settingsStore.js"
+import { existsSync, rmSync } from "node:fs"
+import { mkdtemp, readFile, writeFile } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { readEnv } from "./env.js"
+import { fileURLToPath } from "node:url"
+import type { Message } from "../shared/types.js"
+import { buildApp } from "./app.js"
+import { LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL } from "../shared/leadDesk.js"
+import { createMemoryLeadDesk, type LeadDesk } from "./leadDesk.js"
+import { createLeadDone, type LeadDone } from "./leadDone.js"
+import type { DoneEntry } from "../shared/leadDone.js"
+import { memoryPeopleFiles, openPeople, type People } from "./people.js"
+import type { Engine, EngineSnapshot } from "./engine.js"
+import type { PermissionRouteDeps } from "./permissionRoutes.js"
+import { createPermissionRequests } from "./permissions.js"
+import { createPoller } from "./poller.js"
+import { openProfile } from "./profile.js"
+import { openSpaceHomes } from "./spaceHomes.js"
+import { diskSpaceDecisions } from "./spaceDecisions.js"
+import { openStore } from "./store.js"
+import { createSubagentTracker, type SubagentTracker } from "./subagents.js"
+import { createUsageTracker, type UsageTracker } from "./usage.js"
+
+// Starts the server on invented data with a fake engine; never runs a real agent.
+
+const HOST = "127.0.0.1"
+const POLL_INTERVAL_MS = 2000
+const MINUTE_MS = 60_000
+const PROJECT_ROOT = fileURLToPath(new URL("../../", import.meta.url))
+// GOT6_DEMO_WEB serves a web build from elsewhere (for screenshots without touching dist/).
+const WEB_ROOT = readEnv(process.env, "GOT6_DEMO_WEB") ?? path.join(PROJECT_ROOT, "dist", "web")
+const PREVIEW_ROOT = readEnv(process.env, "GOT6_DEMO_PREVIEW_ROOT") || undefined
+
+function demoSnapshot(): EngineSnapshot {
+  return {
+    spaces: [
+      { id: "w1", label: "payments" },
+      { id: "w2", label: "infra" },
+      { id: "w3", label: "web-app" },
+      { id: "w4", label: "docs-site" },
+    ],
+    agents: [
+      { paneId: "w1:p1", tabId: "w1:t1", workspaceId: "w1", name: "api-refactor", agentType: "claude", status: "idle", sessionId: "s-1", cwd: "C:/work/payments" },
+      { paneId: "w1:p2", tabId: "w1:t2", workspaceId: "w1", name: "test-fixer", agentType: "claude", status: "blocked", sessionId: "s-2", cwd: "C:/work/payments" },
+      { paneId: "w1:p3", tabId: "w1:t3", workspaceId: "w1", name: "lint-bot", agentType: "codex", status: "working", sessionId: null, cwd: "C:/work/payments" },
+      { paneId: "w1:p5", tabId: "w1:t5", workspaceId: "w1", name: "db-migrator", agentType: "claude", status: "working", sessionId: "s-5", cwd: "C:/work/payments" },
+      { paneId: "w2:p1", tabId: "w2:t1", workspaceId: "w2", name: "planner", agentType: "claude", status: "working", sessionId: "s-4", cwd: "C:/work/infra" },
+      { paneId: "w3:p1", tabId: "w3:t1", workspaceId: "w3", name: "ui-polish", agentType: "claude", status: "idle", sessionId: "s-6", cwd: "C:/work/web-app" },
+      { paneId: "w4:p1", tabId: "w4:t1", workspaceId: "w4", name: "editor", agentType: "claude", status: "idle", sessionId: "s-7", cwd: "C:/work/docs-site" },
+    ],
+  }
+}
+
+function seedTranscript(): string {
+  const line = (type: "user" | "assistant", content: unknown): string => JSON.stringify({ type, message: { role: type, content } })
+  return [
+    line("user", "Split the refund handler out of the payments controller and open a PR."),
+    line("assistant", [{ type: "text", text: "I will move the refund code into its own service first." }]),
+    line("assistant", [{ type: "tool_use", id: "demo-1", name: "Edit", input: {} }]),
+    line("assistant", [{ type: "tool_use", id: "demo-2", name: "Bash", input: {} }]),
+    line("assistant", [{ type: "text", text: "Tests pass. Opening the PR now." }]),
+  ].join("\n")
+}
+
+function seedMessages(now: number, transcriptPath: string): Message[] {
+  const at = (minutesAgo: number): string => new Date(now - minutesAgo * MINUTE_MS).toISOString()
+  const from = (paneId: string, agentName: string, minutesAgo: number) => ({
+    id: randomUUID(),
+    workspaceId: paneId.split(":")[0],
+    paneId,
+    agentName,
+    agentType: "claude",
+    at: at(minutesAgo),
+  })
+  return [
+    { ...from("w1:p4", "docs-writer", 26 * 60), kind: "prompt", text: "Draft the changelog for the refund flow.", queued: false },
+    {
+      ...from("w1:p4", "docs-writer", 25 * 60),
+      kind: "reply",
+      transcriptPath: "",
+      text: "The changelog draft is in docs/CHANGELOG.md under Unreleased.\nI only listed changes that users will notice.",
+    },
+    { ...from("w1:p1", "api-refactor", 120), kind: "prompt", text: "Split the refund handler out of the payments controller and open a PR.", queued: false },
+    {
+      ...from("w1:p1", "api-refactor", 33),
+      kind: "reply",
+      transcriptPath,
+      text: [
+        "PR's up: https://github.com/example-org/payments/pull/128. The refund handler now lives in its own service.",
+        "I assumed partial refunds keep the old rounding rule, so I didn't touch it.",
+        "Should I keep the old endpoint as a redirect for one release, or delete it now?",
+      ].join("\n"),
+    },
+    { ...from("w1:p1", "api-refactor", 30), kind: "prompt", text: "Keep the redirect for one release.", queued: false },
+    { ...from("w1:p1", "api-refactor", 27), kind: "reply", transcriptPath: "", text: "Done. The old endpoint now redirects and logs each hit." },
+    { ...from("w1:p1", "api-refactor", 26.5), kind: "reply", transcriptPath: "", text: "So far only the **billing** service still calls it." },
+    { ...from("w1:p2", "test-fixer", 20), kind: "prompt", text: "Fix the flaky currency conversion test.", queued: false },
+    { ...from("w1:p2", "test-fixer", 6), kind: "blocked" },
+    { ...from("w1:p5", "db-migrator", 4), kind: "prompt", text: "Add an index on refunds.created_at and check the migration on a copy.", queued: false },
+    { ...from("w1:p5", "db-migrator", 2), kind: "reply", transcriptPath: "", text: "Index added in `migrations/0042_refunds_created_at.sql`." },
+    {
+      ...from("w1:p5", "db-migrator", 1.5),
+      kind: "reply",
+      transcriptPath: "",
+      text: "Ran it on a copy: 12 s, no lock held longer than 200 ms.\n```sql\nCREATE INDEX CONCURRENTLY refunds_created_at_idx ON refunds (created_at);\n```",
+    },
+    { ...from("w2:p1", "planner", 50), kind: "prompt", text: "Plan the move of the job queue to the new cluster.", queued: false },
+    {
+      ...from("w2:p1", "planner", 41),
+      kind: "reply",
+      transcriptPath: "",
+      text: [
+        "The plan is in docs/queue-move.md. Short version below.",
+        "There are three consumers and one cron job on the old cluster.",
+        "The two billing consumers can move first, since they are idempotent.",
+        "The email consumer has to drain before we switch, or we send mails twice.",
+        "The cron job runs at 02:00, so the switch should happen after that.",
+        "I would keep the old cluster read-only for a week as a fallback.",
+        "Dashboards and alerts need new targets; I listed them in the doc.",
+        "I assumed the new cluster has the same queue limits as the old one.",
+        "The cron job has no owner listed, so nobody has signed off on moving it yet.",
+        "Nothing is changed yet; this is only the plan.",
+      ].join("\n"),
+    },
+    { ...from("w2:p1", "planner", 3), kind: "prompt", text: "Looks good. The data team owns the cron job, go ahead.", queued: true },
+    { ...from("w3:p1", "ui-polish", 95), kind: "prompt", text: "The dark theme buttons are hard to read. Fix the contrast.", queued: false },
+    {
+      ...from("w3:p1", "ui-polish", 80),
+      kind: "reply",
+      transcriptPath: "",
+      text: "Fixed in https://github.com/example-org/web-app/commit/3f9c2a1b7d. Buttons now pass AA contrast in both themes.",
+    },
+    { ...from("w3:p1", "ui-polish", 78), kind: "prompt", text: "Nice, thanks. Open a PR for it.", queued: false },
+    {
+      ...from("w3:p1", "ui-polish", 72),
+      kind: "reply",
+      transcriptPath: "",
+      text: "Opened https://github.com/example-org/web-app/pull/57.\nCI is green.",
+    },
+    { ...from("w4:p1", "editor", 70), kind: "prompt", text: "Update the install page for Node 22.", queued: false },
+    {
+      ...from("w4:p1", "editor", 62),
+      kind: "reply",
+      transcriptPath: "",
+      text: "Opened https://github.com/example-org/docs-site/pull/42.\nThe install page and the quick start now say Node 22.",
+    },
+  ]
+}
+
+// One tool call waiting for Allow or Deny; faked here.
+function demoPermissions(none = false, leadPane: string | null = null): PermissionRouteDeps {
+  const requests = createPermissionRequests({ timeoutMs: 24 * 60 * MINUTE_MS })
+  if (!none) void requests.ask("w1:p2", { toolName: "Bash", description: "pnpm vitest run src/currency --retry 3" })
+  // --lead-desk: a long call on the lead's own pane, to see long asks in the desk and the deck.
+  if (!none && leadPane !== null) {
+    for (const run of [1, 2, 3]) void requests.ask(leadPane, { toolName: "Bash", description: `git log --oneline --since=2026-11-0${run} -- ${"src/payments/refunds/handlers/".repeat(6)}index.ts && pnpm vitest run ${"tests/payments/refunds/".repeat(5)}refund.test.ts --reporter=verbose` })
+  }
+  return { endpoint: { find: () => null }, requests }
+}
+
+function demoSubagents(now: number): SubagentTracker {
+  const tracker = createSubagentTracker()
+  tracker.started("w1:p1", "s-1", "demo-sub-1", "general-purpose", now, { task: "Find where retries are set" })
+  tracker.started("w1:p1", "s-1", "demo-sub-2", "Explore", now, { task: "Map the settings pages", model: "haiku" })
+  tracker.started("w1:p5", "s-5", "demo-sub-3", "Explore", now)
+  return tracker
+}
+
+function demoUsage(now: number): UsageTracker {
+  const tracker = createUsageTracker()
+  const resetsAt = (hours: number): number => Math.round(now / 1000 + hours * 3600)
+  const report = (paneId: string, workspaceId: string, name: string, sessionId: string, percent: number, minutesAgo: number): void => {
+    const limits = { fiveHour: { usedPercentage: 63, resetsAt: resetsAt(2.2) }, sevenDay: { usedPercentage: 81, resetsAt: resetsAt(70) } }
+    const body = { paneId, sessionId, modelId: "demo-model", context: { size: 200_000, usedPercentage: percent, inputTokens: null, outputTokens: null, compactWindow: null }, limits, costUsd: null }
+    tracker.report({ paneId, workspaceId, name, agentType: "claude" }, body, now - minutesAgo * MINUTE_MS)
+  }
+  report("w1:p1", "w1", "api-refactor", "s-1", 34, 3)
+  report("w1:p2", "w1", "test-fixer", "s-2", 74, 2)
+  report("w1:p5", "w1", "db-migrator", "s-5", 92, 1)
+  return tracker
+}
+
+function fakeEngine(snapshot: EngineSnapshot | null): Engine {
+  let created = 0
+  const pendingTabs = new Map<string, { workspaceId: string; cwd: string }>()
+  return {
+    async snapshot() {
+      return structuredClone(snapshot)
+    },
+    async prompt(paneId) {
+      const agent = snapshot?.agents.find((candidate) => candidate.paneId === paneId)
+      if (!agent) return { ok: false, error: "not_found", detail: "demo: no such pane" }
+      if (agent.status === "blocked") return { ok: false, error: "agent_blocked", detail: "demo: agent is blocked" }
+      agent.status = "working"
+      return { ok: true }
+    },
+    // Fakes only: they change the in-memory demo snapshot.
+    async createTab(workspaceId, cwd) {
+      if (!snapshot) return { ok: false, detail: "demo: engine is down" }
+      created += 1
+      pendingTabs.set(`${workspaceId}:t-new${created}`, { workspaceId, cwd })
+      return { ok: true, tabId: `${workspaceId}:t-new${created}`, paneId: `${workspaceId}:p-new${created}` }
+    },
+    async createWorkspace(label) {
+      if (!snapshot) return { ok: false, detail: "demo: engine is down" }
+      created += 1
+      const id = `w-new${created}`
+      snapshot.spaces.push({ id, label })
+      return { ok: true, workspaceId: id }
+    },
+    async startAgent(name, kind, paneId) {
+      const tabId = paneId.replace(":p-", ":t-")
+      const tab = pendingTabs.get(tabId)
+      if (!snapshot || !tab) return { ok: false, detail: "demo: no such pane" }
+      pendingTabs.delete(tabId)
+      snapshot.agents.push({ paneId, tabId, workspaceId: tab.workspaceId, name, agentType: kind, status: "idle", sessionId: null, cwd: tab.cwd })
+      return { ok: true }
+    },
+    async closeTab(tabId) {
+      if (!snapshot || !snapshot.agents.some((agent) => agent.tabId === tabId)) return { ok: false, error: "not_found", detail: "demo: no such tab" }
+      snapshot.agents = snapshot.agents.filter((agent) => agent.tabId !== tabId)
+      return { ok: true }
+    },
+    async renameWorkspace(workspaceId, label) {
+      const space = snapshot?.spaces.find((candidate) => candidate.id === workspaceId)
+      if (!space) return { ok: false, error: "not_found", detail: "demo: no such space" }
+      space.label = label
+      return { ok: true }
+    },
+    async renameTab(tabId, label) {
+      if (!snapshot || !snapshot.agents.some((agent) => agent.tabId === tabId)) return { ok: false, error: "not_found", detail: "demo: no such tab" }
+      snapshot.agents = snapshot.agents.map((agent) => (agent.tabId === tabId ? { ...agent, name: label } : agent))
+      return { ok: true }
+    },
+    async stopRun() {
+      // Nothing runs in the demo.
+    },
+    async closeWorkspace(workspaceId) {
+      if (!snapshot || !snapshot.spaces.some((space) => space.id === workspaceId)) return { ok: false, error: "not_found", detail: "demo: no such space" }
+      snapshot.spaces = snapshot.spaces.filter((space) => space.id !== workspaceId)
+      snapshot.agents = snapshot.agents.filter((agent) => agent.workspaceId !== workspaceId)
+      return { ok: true }
+    },
+  }
+}
+
+// --lead-desk: the Lead desk with its lead, a few Decision cards and what it did.
+const DESK_ID = "w9"
+const LEAD_PANE = "w9:p1"
+
+// --lead-first-run: only the desk and its lead, nothing said yet.
+// --no-lead (with --lead-desk): the desk is saved but its lead is not in the snapshot, as right after a restart.
+async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstRun: boolean): Promise<{ people: People; leadDesk: LeadDesk; messages: Message[]; leadDone: LeadDone }> {
+  if (firstRun && snapshot) {
+    snapshot.spaces = []
+    snapshot.agents = []
+  }
+  snapshot?.spaces.push({ id: DESK_ID, label: LEAD_SPACE_LABEL })
+  // --no-lead: the desk is saved but its lead's pane isn't in the snapshot, as right after a restart.
+  if (!process.argv.includes("--no-lead")) snapshot?.agents.push({ paneId: LEAD_PANE, tabId: "w9:t1", workspaceId: DESK_ID, name: LEAD_DEFAULT_NAME, agentType: "claude", status: "idle", sessionId: "s-9", cwd: PREVIEW_ROOT ?? "C:/Got6/spaces/lead-desk" })
+  const people = await openPeople(memoryPeopleFiles())
+  const lead = await people.add({ name: LEAD_DEFAULT_NAME, role: "lead", avatar: "star", spaces: [{ workspaceId: DESK_ID, label: LEAD_SPACE_LABEL, access: "read" }], mode: "ask" })
+  if (lead.ok) await people.addJob({ paneId: LEAD_PANE, personId: lead.person.id, workspaceId: DESK_ID, access: "read", mode: "ask", at: now })
+  // Cards are made at this clock, so they land in the Lead chat at their own times.
+  let clock = now
+  const leadDesk = createMemoryLeadDesk(undefined, undefined, undefined, () => clock)
+  await leadDesk.setDesk({ workspaceId: DESK_ID, paneId: LEAD_PANE, personId: lead.ok ? lead.person.id : null })
+  if (firstRun) return { people, leadDesk, messages: [], leadDone: createLeadDone({ append: async () => undefined }) }
+  clock = now - 62 * MINUTE_MS
+  const banner = await leadDesk.addDecision({ title: "Retry notice: staff first or customers first?", options: ["Staff first", "Customers first"], pick: 0, why: "Staff can catch wording issues.", assumed: [], priority: "today", about: { workspaceId: "w3", space: "web-app", paneId: "w3:p1", agent: "ui-polish", sessionId: null, pr: null } })
+  if (banner.ok) await leadDesk.answer(banner.decision.id, 0, new Date(now - 60 * MINUTE_MS).toISOString(), "Staff first")
+  clock = now - 30 * MINUTE_MS
+  await leadDesk.addDecision({ title: "The refund split is ready. Will you merge it?", question: "The refund split is ready. Will you merge it?", context: "PR #128 in payments, from api-refactor.", options: ["I'll merge it", "Ask for changes"], replies: ["I'll merge it.", null], pick: 0, why: "Checks are green and test-fixer approved; I read its review.", assumed: ["Partial refunds keep the old rounding rule.", "No migration needed."], priority: "blocking", about: { workspaceId: "w1", space: "payments", paneId: "w1:p1", agent: "api-refactor", sessionId: null, pr: "#128" } })
+  await leadDesk.addDecision({
+    title: "The old date picker is used on 14 pages and the new one changes keyboard focus order: should I swap it everywhere in this PR, or only on the checkout pages and leave the rest for a follow-up?",
+    options: ["Swap it everywhere in this PR", "Checkout pages only, follow-up for the rest"],
+    pick: 1,
+    why: "",
+    leadWhy: "Checkout is what the release needs; the other 11 pages can go in a smaller PR.",
+    assumed: [],
+    priority: "blocking",
+    about: { workspaceId: "w3", space: "web-app", paneId: "w3:p1", agent: "ui-polish", sessionId: null, pr: null },
+    raisedBy: { paneId: "w3:p1", name: "ui-polish" },
+    context: "I replaced the date picker on the checkout pages and the tests pass.\nThe new picker moves focus to the calendar on open, so screen reader users hear the month first.\nThe other 11 pages still use the old one.",
+  })
+  await leadDesk.addDecision({ title: "Want a second agent on the docs site?", question: "Want a second agent on the docs site?", context: "editor has the build green and 9 pages left.", options: ["Not now", "Start one"], pick: 0, why: "One agent finishes by Thursday; two would trip over the nav file.", assumed: [], priority: "today", about: { workspaceId: "w4", space: "docs-site", paneId: null, agent: null, sessionId: null, pr: null } })
+  await leadDesk.addDecision({ title: "Add acme/payments-sdk to payments's Extra repos?", options: ["Add acme/payments-sdk to payments's Extra repos", "No"], actions: [{ kind: "attach_repo", workspaceId: "w1", space: "payments", repo: "acme/payments-sdk" }, null], pick: 0, why: "api-refactor needs the SDK's retry types next.", assumed: [], priority: "whenever", about: { workspaceId: "w1", space: "payments", paneId: null, agent: null, sessionId: null, pr: null } })
+  const at = (minutesAgo: number): string => new Date(now - minutesAgo * MINUTE_MS).toISOString()
+  const from = { workspaceId: DESK_ID, paneId: LEAD_PANE, agentName: LEAD_DEFAULT_NAME, agentType: "claude" }
+  const messages: Message[] = [
+    { ...from, id: randomUUID(), at: at(300), kind: "reply", transcriptPath: "", text: "Morning. Seven things moved overnight; three PRs are open." },
+    { ...from, id: randomUUID(), at: at(130), kind: "prompt", text: "Ship the refund split this week. Docs after.", queued: false },
+    { ...from, id: randomUUID(), at: at(128), kind: "reply", transcriptPath: "", text: "Got it. Moving **api-refactor** up, a reviewer after." },
+    { ...from, id: randomUUID(), at: at(64), kind: "reply", transcriptPath: "", text: "ui-polish asked about the retry notice; you chose." },
+    { ...from, id: randomUUID(), at: at(32), kind: "reply", transcriptPath: "", text: "PR #128 is ready for your call, and ui-polish has a question on the date picker." },
+  ]
+  // GOT6_DEMO_PREVIEW_ROOT: a folder with .superpowers/design/test.html, linked from the Lead chat.
+  if (PREVIEW_ROOT !== undefined) {
+    const page = path.join(PREVIEW_ROOT, ".superpowers", "design", "test.html")
+    messages.push(
+      { ...from, id: randomUUID(), at: at(20), kind: "reply", transcriptPath: "", text: `The settings mock is ready.\nFile: ${page}?view=states` },
+      { ...from, id: randomUUID(), at: at(18), kind: "prompt", text: `Looks good. Also check ${path.join(PREVIEW_ROOT, ".superpowers", "design", "gone.html")}`, queued: false },
+    )
+  }
+  const agent = (paneId: string, name: string, workspaceId: string) => ({ kind: "agent" as const, id: paneId, name, workspaceId })
+  const done = (minutesAgo: number, tool: string, result: string, summary: string, targets: DoneEntry["targets"]): DoneEntry => ({ at: at(minutesAgo), tool, result, summary, targets })
+  const leadDone = createLeadDone({
+    append: async () => undefined,
+    initial: [
+      done(290, "send_task", "sent", "Sent the nightly checks to editor", [agent("w4:p1", "editor", "w4")]),
+      done(270, "note", "done", "editor opened PR #88 · checks pass", [agent("w4:p1", "editor", "w4")]),
+      done(250, "note", "done", "planner opened PR #403 · checks pass", [agent("w2:p1", "planner", "w2")]),
+      done(230, "start_agent", "started", "Started lint-bot in payments", [agent("w1:p3", "lint-bot", "w1")]),
+      done(210, "note", "done", "api-refactor opened PR #128 · checks running", [agent("w1:p1", "api-refactor", "w1")]),
+      done(190, "send_task", "sent", "Sent the flaky test list to test-fixer", [agent("w1:p2", "test-fixer", "w1")]),
+      done(170, "start_agent", "started", "Started db-migrator in payments", [agent("w1:p5", "db-migrator", "w1")]),
+      done(127, "send_task", "sent", "Sent the plan to api-refactor · payments", [agent("w1:p1", "api-refactor", "w1")]),
+      done(126, "start_agent", "started", "Started test-fixer on PR #128", [agent("w1:p2", "test-fixer", "w1")]),
+      done(60, "answer", "answered", "Decided: Staff first · Retry notice: staff first or customers first?", [agent("w3:p1", "ui-polish", "w3")]),
+      done(50, "note", "done", "test-fixer found nothing new in PR #128", [agent("w1:p2", "test-fixer", "w1")]),
+    ],
+  })
+  return { people, leadDesk, messages, leadDone }
+}
+
+// --lead-desk: a few logged decisions, one from a space that is gone (archived) and one line edited by hand afterwards.
+async function seedDecisions(dir: string, now: number): Promise<ReturnType<typeof diskSpaceDecisions>> {
+  const decisions = diskSpaceDecisions(dir, undefined)
+  const at = (hours: number): Date => new Date(now - hours * 60 * MINUTE_MS)
+  const add = async (workspaceId: string, hours: number, question: string, answer: string, reason: string, who: string, link: string): Promise<void> =>
+    decisions.append(decisions.fileFor(workspaceId, null), { at: at(hours), question, answer, reason, who, link })
+  await add("w1", 30, "Round partial refunds up or down?", "Down", "Matches the old rule", "owner", "-")
+  await add("w1", 5, "Merge the refund split?", "I'll merge it", "Checks are green", "lead", "#/space/w1")
+  await add("w3", 3, "Retry notice: staff first or customers first?", "Staff first", "Staff can catch wording issues.", "lead", "-")
+  await add("w4", 2, "Second agent on the docs site?", "Not now", "", "owner", "-")
+  await add("w8", 80, "Keep the old billing page?", "Remove it", "Nobody uses it", "owner", "-")
+  const edited = decisions.fileFor("w1", null)
+  await writeFile(edited, (await readFile(edited, "utf8")).replace("→ Down ·", "→ Up ·"), "utf8")
+  return decisions
+}
+
+async function run(): Promise<void> {
+  const engineDown = process.argv.includes("--engine-down")
+  const firstRun = process.argv.includes("--lead-first-run")
+  const withLeadDesk = firstRun || process.argv.includes("--lead-desk")
+  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-demo-"))
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true }))
+  const signals: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"]
+  for (const signal of signals) process.on(signal, () => process.exit(0))
+
+  const transcriptPath = path.join(dir, "demo-session.jsonl")
+  await writeFile(transcriptPath, seedTranscript(), "utf8")
+  const snapshot = engineDown ? null : demoSnapshot()
+  const desk = withLeadDesk ? await demoLeadDesk(snapshot, Date.now(), firstRun) : null
+  const messages = [...seedMessages(Date.now(), transcriptPath), ...(desk?.messages ?? [])]
+  await writeFile(path.join(dir, "messages.jsonl"), messages.map((message) => `${JSON.stringify(message)}\n`).join(""), "utf8")
+  await writeFile(path.join(dir, "managed.json"), JSON.stringify([...new Set(messages.map((message) => message.paneId))]), "utf8")
+
+  const decisions = withLeadDesk ? await seedDecisions(dir, Date.now()) : undefined
+  const store = await openStore(dir)
+  const spaceHomes = await openSpaceHomes(dir)
+  const profile = await openProfile(dir, { readGitConfig: async () => null, userName: () => "Sam Rivera" })
+  const engine = fakeEngine(snapshot)
+  const poller = createPoller(engine, store)
+  await poller.tick()
+  setInterval(() => void poller.tick(), POLL_INTERVAL_MS)
+
+  const sessionKey = randomBytes(16).toString("hex")
+  const webRoot = existsSync(WEB_ROOT) ? WEB_ROOT : null
+  const hookToken = randomBytes(16).toString("hex")
+  // Got6's own settings only, kept in the demo folder; the demo never reads Claude Code's settings.
+  const got6Settings = createSettingsService({ store: await openSettingsStore(dir), sources: () => ({ user: {}, policy: {} }), log: () => undefined })
+  const app = buildApp({ engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(decisions ? { decisions } : {}), subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { people: desk.people, leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  const address = await app.listen({ host: HOST, port: 0 })
+  console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
+  console.log(`Data directory (deleted on exit): ${dir}`)
+  if (!webRoot) console.log("No web build found in dist/web; run pnpm build:web first.")
+}
+
+run().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error))
+  process.exit(1)
+})

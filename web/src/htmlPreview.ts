@@ -1,0 +1,76 @@
+// Pure helpers for the HTML preview chip and modal.
+
+export const PREVIEW_ESC_MESSAGE = "got6-preview-esc"
+
+export type PreviewState =
+  | { kind: "checking" }
+  | { kind: "ready"; url: string; title: string | null; bytes: number }
+  | { kind: "not_found" }
+  | { kind: "too_large"; bytes: number | null }
+  // Not allowed, or the check failed: no chip, the path stays a plain path link.
+  | { kind: "hidden" }
+
+function numberOr(value: unknown, fallback: number | null): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback
+}
+
+export function previewStateFrom(body: unknown): PreviewState {
+  if (typeof body !== "object" || body === null) return { kind: "hidden" }
+  const record = body as Record<string, unknown>
+  if (record.error === "not_found") return { kind: "not_found" }
+  if (record.error === "too_large") return { kind: "too_large", bytes: numberOr(record.bytes, null) }
+  if (typeof record.url !== "string" || !/^http:\/\/127\.0\.0\.[12]:\d+\/p\//.test(record.url)) return { kind: "hidden" }
+  const title = typeof record.title === "string" && record.title.trim() !== "" ? record.title : null
+  return { kind: "ready", url: record.url, title, bytes: numberOr(record.bytes, 0) ?? 0 }
+}
+
+// The capability URL with the link's own query and hash; the server ignores the query, the page may read it.
+export function pageUrl(url: string, query: string, hash: string): string {
+  return `${url}${query}${hash}`
+}
+
+// Only the Esc note from this preview's own frame closes it.
+export function isPreviewEsc(event: { data: unknown; source: unknown }, frame: unknown): boolean {
+  return frame !== null && frame !== undefined && event.source === frame && event.data === PREVIEW_ESC_MESSAGE
+}
+
+export function fileNameOf(path: string): string {
+  const parts = path.split(/[\\/]/)
+  return parts[parts.length - 1] || path
+}
+
+// A tidy name for a page without a title: "site" for site/index.html, "report" for report.html.
+export function pageName(path: string): string {
+  const parts = path.split(/[\\/]/).filter((part) => part !== "")
+  const file = parts[parts.length - 1] ?? path
+  const bare = file.replace(/\.html?$/i, "")
+  if (bare.toLowerCase() === "index" && parts.length > 1) return parts[parts.length - 2] ?? bare
+  return bare === "" ? file : bare
+}
+
+// "~" for the user's home folder, as in the mock.
+export function shortPreviewPath(path: string): string {
+  return path.replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\)/i, "~").replace(/^\/(?:home|Users)\/[^/]+(?=\/)/, "~")
+}
+
+export const MAX_PREVIEW_CHIPS = 4
+
+// One chip per page, query and hash, in text order, at most four.
+export function previewLinks<T extends { path: string; query: string; hash: string }>(links: readonly T[]): T[] {
+  const seen = new Set<string>()
+  const kept: T[] = []
+  for (const link of links) {
+    const key = `${link.path}${link.query}${link.hash}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    kept.push(link)
+    if (kept.length === MAX_PREVIEW_CHIPS) break
+  }
+  return kept
+}
+
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${Math.round(bytes / (1024 * 1024))} MB`
+}

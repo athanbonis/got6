@@ -1,0 +1,29 @@
+.running {
+  padding: 0 1rem 0.5rem;
+}
+.running-list {
+  list-style: none;
+  margin: 0.25rem 0;
+  padding: 0;
+}
+.running-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+}
+.running-orphans {
+  border: 1px solid var(--border, #8884);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.running-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.token-headline {
+  font-weight: 600;
+  margin: 0.4rem 0 0;
+}

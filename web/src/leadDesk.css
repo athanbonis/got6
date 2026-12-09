@@ -1,0 +1,299 @@
+/* Lead desk: the desk chat with the Decisions list beside it, or as a tab. */
+
+.lead-desk {
+  min-height: 0;
+  min-width: 0;
+}
+
+.lead-desk.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+}
+
+.lead-desk.tabs {
+  display: flex;
+  flex-direction: column;
+}
+
+.lead-desk.tabs > .channel,
+.lead-desk.tabs > .decisions {
+  flex: 1;
+}
+
+.lead-desk-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lead-desk-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lead-desk-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.decisions {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-left: 1px solid var(--border);
+  background: var(--side-bg);
+}
+
+.lead-desk.tabs .decisions {
+  border-left: 0;
+}
+
+.decisions-order {
+  margin-left: auto;
+}
+
+/* Open cards: a vermilion number, no fill. */
+.decisions-badge {
+  background: none;
+  color: var(--needs-text);
+}
+
+.decisions-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* Last guard only; the cards wrap their own text. */
+  overflow-x: hidden;
+  padding: 12px;
+}
+
+.decision-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decision {
+  min-width: 0;
+  /* PR URLs, branch names and paths have no spaces; break them anywhere. */
+  overflow-wrap: anywhere;
+  margin: 0 0 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  transition: box-shadow var(--ease), border-color var(--ease);
+}
+
+.decision:hover {
+  border-color: var(--line-strong);
+}
+
+.decision p {
+  margin: 6px 0 0;
+}
+
+.decision-blocking:not(.answered) {
+  box-shadow: inset 3px 0 0 var(--needs);
+}
+
+.decision.answered {
+  opacity: 0.75;
+}
+
+.decision-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.decision-meta > * {
+  min-width: 0;
+}
+
+.decision-priority {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.priority-blocking {
+  color: var(--needs-text);
+}
+
+.priority-today {
+  color: var(--text);
+}
+
+.priority-whenever {
+  color: var(--muted);
+}
+
+.decision-title {
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.decision-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.decision-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.decision-option {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.decision-option .btn {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+/* "Got6's pick": a small caps label with a vermilion spark. */
+.decision-pick {
+  margin-bottom: 2px;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.decision-pick::before {
+  content: "✦ ";
+  color: var(--needs);
+}
+
+.btn.decision-picked {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.btn.decision-picked:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 86%, var(--bg));
+}
+
+.decision-assumed {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.decision-assumed .side-heading {
+  margin: 0 0 4px;
+}
+
+.decision-assumed ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.decisions-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* A card with no options: the owner types the answer. */
+.decision-typed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.decision-typed textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.decision-confirm {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.decision-raised {
+  font-weight: 700;
+}
+
+.decision-chosen {
+  white-space: pre-wrap;
+}
+
+/* Dismiss sits after the options, apart from them. */
+.decision-dismiss {
+  margin-left: auto;
+  align-self: center;
+}
+
+.decisions-closed > summary {
+  margin: 4px 0 8px;
+  cursor: pointer;
+}
+
+/* "Done by the lead": one plain line each. */
+.done-list {
+  margin: 0 0 8px;
+  padding-left: 16px;
+}
+
+.done-list .link {
+  text-align: left;
+}
+
+/* The lead's messages waiting for busy agents, above the message box. */
+.lead-queued {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px 4px;
+}
+
+/* Jobs given to the lead that have not reached it yet. */
+.held-jobs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.held-jobs ul {
+  margin: 0;
+  padding-left: 18px;
+}
+

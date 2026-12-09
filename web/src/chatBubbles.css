@@ -1,0 +1,360 @@
+/* Every chat reads like a messenger: mine on the right in a warm grey bubble, agents' on the left in an outlined one.
+   Shared by the Lead chat and space chats; .lead-chat in leadHome.css only sets its column. */
+.bubble-chat {
+  --bubble-mine-bg: light-dark(#ece8e0, #2a2926);
+  --bubble-theirs-bg: light-dark(#ffffff, #1b1b19);
+  /* The feed is a centred column: up to 1100px or 85% of the pane, never narrower than 820px or the pane. */
+  --chat-col: max(min(1100px, 85%), min(100%, 820px));
+  /* Bubbles may use the whole column; prose inside keeps a readable line (see .msg-bubble below). */
+  --bubble-max: 100%;
+  --prose-max: 90ch;
+  /* The face's column plus its gap: notes, cards and asks line up past it. */
+  --bubble-indent: 34px;
+}
+
+/* The column's side padding. The feed and the rows under it share one parent, so 100% is the same width for each. */
+.bubble-chat .messages-panel {
+  --chat-pad: max(12px, calc((100% - var(--chat-col)) / 2));
+}
+
+.bubble-chat .feed {
+  padding: 12px var(--chat-pad);
+  overflow-x: hidden;
+  /* The feed holds its own view still (useFeedScroll); the browser's anchoring would move it twice. */
+  overflow-anchor: none;
+}
+
+/* "New message" pill over the bottom of the feed while scrolled up (direction A). */
+.bubble-chat .feed-pill-dock {
+  position: relative;
+  height: 0;
+}
+
+.bubble-chat .feed-new-pill {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 5px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px var(--bar-shadow);
+  cursor: pointer;
+  transition: background var(--ease);
+}
+
+.bubble-chat .feed-new-pill:hover {
+  background: var(--hover);
+}
+
+.bubble-chat .feed-new-pill:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.bubble-chat .msg.bubble-mine,
+.bubble-chat .msg.bubble-theirs {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  /* 8px between bubbles from one sender; a new sender gets more (below). */
+  padding: 4px 0;
+  border-radius: 0;
+}
+
+.bubble-chat .msg.bubble-mine {
+  justify-content: flex-end;
+}
+
+.bubble-chat .msg.bubble-mine.first,
+.bubble-chat .msg.bubble-theirs.first {
+  margin-top: 14px;
+  padding-top: 0;
+}
+
+.bubble-chat .msg.bubble-mine:hover,
+.bubble-chat .msg.bubble-mine:focus-within,
+.bubble-chat .msg.bubble-theirs:hover,
+.bubble-chat .msg.bubble-theirs:focus-within {
+  background: none;
+}
+
+/* The face sits level with the first bubble, below the name and time. */
+.bubble-chat .bubble-theirs .msg-gutter {
+  flex: none;
+  width: 28px;
+  padding-top: 16px;
+}
+
+.bubble-chat .bubble-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bubble-chat .bubble-mine .bubble-col {
+  align-items: flex-end;
+}
+
+.bubble-chat .bubble-col > .msg-head {
+  height: 16px;
+  padding: 0 4px;
+  line-height: 16px;
+}
+
+/* Whose run this is, in a chat with several agents. */
+.bubble-chat .bubble-col > .msg-head .who {
+  font-size: 12px;
+}
+
+.bubble-chat .bubble-col > .msg-head .agent-tag {
+  font-size: 11px;
+}
+
+.bubble-chat .bubble-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bubble-chat .bubble-mine .bubble-row {
+  flex-direction: row-reverse;
+}
+
+.bubble-chat .bubble-row > .hover-time {
+  flex: none;
+  padding: 0 0 4px;
+}
+
+.bubble-chat .msg-bubble {
+  min-width: 0;
+  max-width: min(100%, var(--bubble-max));
+  padding: 7px 12px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* Prose keeps a comfortable line; code blocks and tables may use the whole column. */
+.bubble-chat .msg-bubble .rt-line,
+.bubble-chat .msg-bubble .rt-item,
+.bubble-chat .msg-bubble .rt-quote {
+  max-width: var(--prose-max);
+}
+
+/* Code blocks, tables and images scroll or shrink inside the bubble, never past the window. */
+.bubble-chat .msg-bubble .rt-pre,
+.bubble-chat .msg-bubble .code-box,
+.bubble-chat .msg-bubble img {
+  max-width: 100%;
+}
+
+.bubble-chat .msg-bubble .msg-image img {
+  /* A fixed size, not a percentage: a percentage lets the picture's full size stretch the bubble. */
+  max-width: 240px;
+  max-height: 180px;
+}
+
+.bubble-chat .bubble-mine .msg-bubble {
+  border-top-right-radius: 4px;
+  background: var(--bubble-mine-bg);
+  color: var(--text);
+  /* Links stay readable on the grey bubble. */
+  --link: light-dark(#2d4a6e, #b8cde6);
+}
+
+.bubble-chat .bubble-mine:not(.first) .msg-bubble,
+.bubble-chat .bubble-theirs:not(.first) .msg-bubble {
+  border-radius: 14px;
+}
+
+.bubble-chat .bubble-theirs .msg-bubble {
+  border: 1px solid var(--border);
+  border-top-left-radius: 4px;
+  background: var(--bubble-theirs-bg);
+}
+
+.bubble-chat .bubble-theirs.waiting .msg-bubble {
+  border-color: var(--needs);
+  box-shadow: inset 3px 0 0 var(--needs);
+}
+
+.bubble-chat .msg.highlighted .msg-bubble {
+  background: var(--highlight);
+  transition: background 0.4s;
+}
+
+.bubble-chat .msg.bubble-mine.highlighted,
+.bubble-chat .msg.bubble-theirs.highlighted {
+  background: none;
+}
+
+.bubble-chat .msg.selected .msg-bubble {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Hover actions sit above the bubble, over the end of the message before it, so its own text stays readable.
+   On the bubble's side and wrapping inside the window; near the top of the feed they drop just inside instead. */
+.bubble-chat .bubble-theirs .msg-actions,
+.bubble-chat .bubble-mine .msg-actions {
+  top: auto;
+  bottom: 100%;
+  z-index: 2;
+  max-width: calc(100% - 30px);
+  flex-wrap: wrap;
+}
+
+.bubble-chat .bubble-theirs .msg-actions {
+  right: auto;
+  left: 30px;
+}
+
+.bubble-chat .bubble-mine .msg-actions {
+  right: 0;
+  left: auto;
+}
+
+.bubble-chat .msg.bar-inside .msg-actions {
+  top: 0;
+  bottom: auto;
+}
+
+.bubble-chat .msg-bubble .link-button {
+  background: var(--bg);
+}
+
+/* Lines that are not anyone's message stay centred and full width. */
+.bubble-chat .worked {
+  padding-left: 0;
+  text-align: center;
+}
+
+/* A blocked notice: the small face and one line, like the bubbles' rows. */
+.bubble-chat .msg.wide {
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 6px;
+  padding: 1px 0;
+}
+
+.bubble-chat .msg.wide:hover,
+.bubble-chat .msg.wide:focus-within {
+  background: none;
+}
+
+.bubble-chat .msg.wide .msg-text {
+  color: var(--needs-text);
+  font-size: 13px;
+}
+
+/* Notes (a model switch, a full context) and shell runs: muted one-line rows past the face, like the Lead's status rows. */
+.bubble-chat .usage-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  margin-top: 2px;
+  padding: 0 4px 0 var(--bubble-indent);
+  font-size: 13px;
+}
+
+/* One line: the text cuts with an ellipsis, the time never wraps, the " · " is only for the plain layout. */
+.bubble-chat .usage-alert .note-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bubble-chat .usage-alert .note-sep {
+  display: none;
+}
+
+.bubble-chat .usage-alert .note-time {
+  flex: none;
+  white-space: nowrap;
+}
+
+.bubble-chat .shell-run {
+  max-width: min(100%, 640px);
+  margin: 6px 0 6px var(--bubble-indent);
+  border-radius: 14px;
+  border-top-left-radius: 4px;
+}
+
+/* Allow / Deny asks: cards on the agents' side, in the chat's column, with two equal buttons. */
+.bubble-chat .permission-asks {
+  padding: 6px var(--chat-pad) 6px calc(var(--chat-pad) + var(--bubble-indent));
+  border-top: 0;
+}
+
+.bubble-chat .permission-ask {
+  max-width: min(100%, 640px);
+  padding: 12px 15px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  border-top-left-radius: 4px;
+  box-shadow: inset 3px 0 0 var(--needs);
+}
+
+.bubble-chat .permission-ask.answered {
+  box-shadow: inset 3px 0 0 var(--idle);
+}
+
+.bubble-chat .working-line,
+.bubble-chat .agent-notice {
+  padding-right: var(--chat-pad);
+  padding-left: calc(var(--chat-pad) + var(--bubble-indent));
+}
+
+/* One row above the box: the working line at the left, the Where we stand button at the right, same baseline.
+   Fixed height, so nothing moves when the working line comes and goes. */
+.status-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 2px 16px 0;
+}
+
+.bubble-chat .status-row {
+  padding-right: var(--chat-pad);
+  padding-left: calc(var(--chat-pad) + var(--bubble-indent));
+}
+
+.status-row > .working-line,
+.bubble-chat .status-row > .working-line {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.status-row > .link {
+  flex: none;
+  color: var(--muted);
+}
+
+.status-row > .link:hover {
+  color: var(--focus);
+  text-decoration: underline;
+}
+
+/* Stays in the tree for aria-live; takes no space when empty. */
+.bubble-chat .working-line:empty,
+.bubble-chat .agent-notice:empty {
+  padding: 0;
+}

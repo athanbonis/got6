@@ -1,0 +1,17 @@
+{
+  "api": 1,
+  "name": "code-health",
+  "version": "0.1.0",
+  "description": "Code health per branch: file health before and after, hotspots, new import cycles, coverage when a report exists, and a risk tier. Read-only.",
+  "needs": { "programs": ["git"] },
+  "commands": { "health": ["node", "bin/health.mjs"] },
+  "contributes": {
+    "panels": [{ "id": "health", "title": "Code health", "command": "health", "refreshSeconds": 300, "timeoutSeconds": 90, "refresh": "Recompute" }],
+    "settings": [
+      { "id": "folder", "label": "Git folder to check (its worktrees too)", "type": "folder" },
+      { "id": "folder-2", "label": "Another git folder (optional)", "type": "folder" },
+      { "id": "base", "label": "Base branch (empty: origin's default, else main)", "type": "text" },
+      { "id": "months", "label": "Months of history for hotspots (default 6)", "type": "text" }
+    ]
+  }
+}

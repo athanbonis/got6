@@ -1,0 +1,219 @@
+/* The Changes panel; colours come from the theme variables. */
+/* Large dialogs (Changes, People, Extensions). Dialogs start 12vh down (.overlay), so this leaves a gap below too. */
+.dialog.large {
+  width: min(96vw, 1200px);
+  height: calc(88vh - 32px);
+  padding: 12px 16px;
+  /* Forms like People's scroll as a whole. */
+  overflow-y: auto;
+}
+
+/* Changes scrolls its file list and diff instead. */
+.dialog.large:has(.changes-body) {
+  overflow: hidden;
+}
+
+.changes-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.changes-base {
+  margin: 0 0 8px;
+}
+
+.changes-commits {
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.changes-commits ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  max-height: 20vh;
+  overflow-y: auto;
+}
+
+.changes-commits li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 2px 0;
+}
+
+.changes-commits code {
+  flex-shrink: 0;
+}
+
+.changes-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(200px, 30%) 1fr;
+  gap: 12px;
+}
+
+.changes-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  padding-right: 8px;
+}
+
+.changes-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.changes-file:hover {
+  background: var(--hover);
+}
+
+.changes-file.current {
+  background: var(--side-active);
+}
+
+.changes-path {
+  flex: 1;
+  min-width: 0;
+}
+
+.changes-mark {
+  flex-shrink: 0;
+  width: 1.4em;
+  text-align: center;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.changes-mark.added {
+  color: var(--working-text);
+}
+
+.changes-mark.deleted {
+  color: var(--error);
+}
+
+.changes-counts {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.changes-diff {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.changes-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.changes-diff-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--code-bg);
+  border-radius: 6px;
+}
+
+.diff-table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.diff-table.split {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.diff-table.split .diff-text {
+  overflow-wrap: anywhere;
+}
+
+.diff-no {
+  width: 1%;
+  padding: 0 6px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.diff-table.split .diff-no {
+  width: 3.5em;
+}
+
+.diff-text {
+  padding: 0 8px;
+  white-space: pre-wrap;
+  vertical-align: top;
+}
+
+.diff-add .diff-text,
+.diff-text.diff-add {
+  background: var(--diff-add-bg);
+}
+
+.diff-del .diff-text,
+.diff-text.diff-del {
+  background: var(--diff-del-bg);
+}
+
+.diff-hunk .diff-text,
+.diff-meta .diff-text,
+.diff-note .diff-text {
+  color: var(--muted);
+}
+
+.diff-text.diff-empty {
+  background: var(--hover);
+}
+
+/* Phone width: the list, then the diff. */
+@media (max-width: 700px) {
+  .dialog.large {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: 8px 12px;
+  }
+
+  .changes-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .changes-files {
+    max-height: 30vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 0 0 8px;
+  }
+}

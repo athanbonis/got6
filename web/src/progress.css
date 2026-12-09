@@ -1,0 +1,185 @@
+/* Progress tab, Lead overview strip and the graph's ring. Paper look, same tokens as the rest. */
+.pg {
+  max-width: 860px;
+  padding: 8px 20px 20px;
+}
+
+.pg-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pg-job {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.pg-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.pg-name {
+  font-weight: 700;
+}
+
+.pg-agent,
+.pg-fine {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pg-muted {
+  color: var(--muted);
+}
+
+.pg-gap {
+  margin: 12px 0 0;
+}
+
+.pg-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--working);
+}
+
+.pg-bar {
+  height: 8px;
+  margin: 6px 0 4px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--hover);
+}
+
+.pg-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--working);
+  transition: width 0.4s ease;
+}
+
+.pg-bar.sm {
+  height: 5px;
+}
+
+.pg-now {
+  font-size: 13px;
+}
+
+.pg-now em {
+  font-style: normal;
+  color: var(--muted);
+}
+
+.pg-nolist {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pg-help {
+  margin: 8px 0 0 18px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+  font-size: 12px;
+}
+
+.pg-donejob {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.pg-tick {
+  color: var(--working-text);
+  font-weight: 700;
+}
+
+.pg-fold {
+  display: block;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pg-fold:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+/* Lead: one chip per space with a running job, above the chat. */
+.pg-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 12px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.pg-strip-lbl {
+  margin-right: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pg-chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 11px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pg-chip:hover {
+  background: var(--hover);
+}
+
+.pg-chip .p {
+  font-weight: 700;
+  color: var(--working-text);
+}
+
+/* Live graph: a ring round the dot of a working agent that has a step list. */
+.lg-ring {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: conic-gradient(var(--working) calc(var(--p) * 1%), var(--hover) 0);
+  -webkit-mask: radial-gradient(circle, transparent 4px, #000 4.5px);
+  mask: radial-gradient(circle, transparent 4px, #000 4.5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-bar > i {
+    transition: none;
+  }
+}

@@ -1,0 +1,351 @@
+import { expect, test } from "vitest"
+import type { Decision } from "../../src/shared/leadDesk.js"
+import type { Message } from "../../src/shared/types.js"
+import type { EngineSnapshot } from "../../src/server/engine.js"
+import { createMemoryLeadDesk } from "../../src/server/leadDesk.js"
+import { newStatusMemory, DIGEST_MEMORY_MS, MAX_DIGEST_TEXT } from "../../src/server/statusDigest.js"
+import { REPLY_INSTRUCTION } from "../../src/shared/types.js"
+import { findAgent, LEAD_FRAMING, LEAD_TOOL_NAMES, leadIntroText, leadMcpTools, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/leadTools.js"
+
+const SNAP: EngineSnapshot = {
+  spaces: [
+    { id: "w1", label: "payments" },
+    { id: "w2", label: "web-app" },
+    { id: "desk", label: "Lead desk" },
+  ],
+  agents: [
+    { paneId: "p1", tabId: "t1", workspaceId: "w1", name: "athena", agentType: "claude", status: "working", sessionId: "s1", cwd: "C:/a" },
+    { paneId: "p2", tabId: "t2", workspaceId: "w1", name: "merlin", agentType: "claude", status: "blocked", sessionId: "s2", cwd: "C:/b" },
+    { paneId: "p3", tabId: "t3", workspaceId: "w2", name: "athena", agentType: "codex", status: "idle", sessionId: "s3", cwd: "C:/c" },
+    { paneId: "lead", tabId: "t4", workspaceId: "desk", name: "Got6", agentType: "claude", status: "working", sessionId: "s4", cwd: "C:/d" },
+  ],
+}
+
+const reply = (paneId: string, at: string, text: string): Message => ({ kind: "reply", id: `r-${paneId}-${at}`, workspaceId: "w1", paneId, agentName: "x", agentType: "claude", at, text, transcriptPath: "" })
+
+const NONE: ReadonlySet<string> = new Set()
+
+const MESSAGES: Message[] = [reply("p1", "2026-11-30T10:00:00.000Z", "Old reply"), reply("p1", "2026-11-30T10:41:00.000Z", "Done: retries with backoff.\nMore detail here."), reply("lead", "2026-11-30T11:00:00.000Z", "lead talk")]
+
+test("status lists spaces, agents, last reply's first line and who needs the owner, not the desk", () => {
+  const text = statusText({ snapshot: SNAP, messages: MESSAGES, acknowledged: NONE, waiting: new Map([["p1", 2]]), deskWorkspaceId: "desk", cards: [] })
+  expect(text).toContain("Needs the owner: athena in payments: 2 Allow / Deny waiting; merlin in payments: blocked")
+  expect(text).toContain("Your open Decision cards: none")
+  expect(text).toContain("## payments")
+  expect(text).toContain("- athena [p1] (claude, working) · needs the owner: 2 Allow / Deny waiting · last reply 10:41: Done: retries with backoff.")
+  expect(text).not.toContain("More detail")
+  expect(text).not.toContain("Lead desk")
+  expect(text).not.toContain("lead talk")
+})
+
+test("status counts a question at the end of the latest reply as needing the owner, until a ✅ or a prompt after it", () => {
+  const ask = { ...reply("p3", "2026-11-30T12:00:00.000Z", "Draft is ready.\nShould I send it to Slack?"), workspaceId: "w2" }
+  const text = statusText({ snapshot: SNAP, messages: [...MESSAGES, ask], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })
+  expect(text).toContain("Needs the owner: merlin in payments: blocked; athena in web-app: a question in its last reply")
+  expect(text).toContain("- athena [p3] (codex, idle) · needs the owner: a question in its last reply")
+  const acked = statusText({ snapshot: SNAP, messages: [...MESSAGES, ask], acknowledged: new Set([ask.id]), waiting: new Map(), deskWorkspaceId: "desk", cards: [] })
+  expect(acked).not.toContain("a question in its last reply")
+  const prompted: Message = { kind: "prompt", id: "q1", workspaceId: "w2", paneId: "p3", agentName: "x", agentType: "codex", at: "2026-11-30T12:05:00.000Z", text: "No, hold it.", queued: false }
+  expect(statusText({ snapshot: SNAP, messages: [...MESSAGES, ask, prompted], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })).not.toContain("a question in its last reply")
+})
+
+test("status flags a question left open in an earlier reply, not only the latest", () => {
+  const ask = { ...reply("p3", "2026-11-30T12:00:00.000Z", "Draft is ready.\nShould I send it to Slack?\nI'll wait for you."), workspaceId: "w2" }
+  const later = { ...reply("p3", "2026-11-30T12:10:00.000Z", "Fixed a typo meanwhile."), workspaceId: "w2" }
+  const text = statusText({ snapshot: SNAP, messages: [...MESSAGES, ask, later], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })
+  expect(text).toContain('athena in web-app: an unanswered question: "Should I send it to Slack?"')
+  expect(text).toContain('- athena [p3] (codex, idle) · needs the owner: an unanswered question: "Should I send it to Slack?"')
+  const answered: Message = { kind: "prompt", id: "q2", workspaceId: "w2", paneId: "p3", agentName: "x", agentType: "codex", at: "2026-11-30T12:20:00.000Z", text: "Send it.", queued: false, lead: "Got6" }
+  expect(statusText({ snapshot: SNAP, messages: [...MESSAGES, ask, later, answered], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })).not.toContain("unanswered")
+})
+
+test("a lead message queued after the question settles it; one queued before does not", () => {
+  const ask = { ...reply("p3", "2026-11-30T12:00:00.000Z", "Draft is ready.\nShould I send it to Slack?"), workspaceId: "w2" }
+  const later = { ...reply("p3", "2026-11-30T12:10:00.000Z", "Fixed a typo meanwhile."), workspaceId: "w2" }
+  const queued = (at: string) => [{ paneId: "p3", workspaceId: "w2", sessionId: null, name: "athena", space: "web-app", text: "Send it.", at, leadPaneId: "lead" }]
+  const input = { snapshot: SNAP, acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] }
+  expect(statusText({ ...input, messages: [...MESSAGES, ask], queued: queued("2026-11-30T12:01:00.000Z") })).not.toContain("a question in its last reply")
+  expect(statusText({ ...input, messages: [...MESSAGES, ask, later], queued: queued("2026-11-30T12:11:00.000Z") })).not.toContain("unanswered")
+  expect(statusText({ ...input, messages: [...MESSAGES, ask], queued: queued("2026-11-30T11:59:00.000Z") })).toContain("a question in its last reply")
+})
+
+test("status lists the lead's open cards with their ids", () => {
+  const open: Decision = { id: "d7", title: "Send the draft?", options: ["Send", "Hold"], pick: 0, why: "w", assumed: [], priority: "blocking", about: { workspaceId: "w2", space: "web-app", paneId: "p3", agent: "athena", sessionId: null, pr: null }, at: "t", answer: null }
+  const done: Decision = { ...open, id: "d8", closed: { how: "dismissed", at: "t" } }
+  const text = statusText({ snapshot: SNAP, messages: [], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [open, done] })
+  expect(text).toContain("Your open Decision cards: 1\n- d7 (blocking): Send the draft? · web-app · athena")
+  expect(text).not.toContain("d8")
+})
+
+test("status is capped", () => {
+  const many: EngineSnapshot = { spaces: Array.from({ length: 400 }, (_, index) => ({ id: `s${index}`, label: `space-with-a-long-name-${index}` })), agents: [] }
+  expect(statusText({ snapshot: many, messages: [], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: null, cards: [] }).length).toBeLessThan(MAX_STATUS_TEXT + 100)
+})
+
+test("an agent is found by name, with space when names repeat; never in the desk", () => {
+  expect(findAgent(SNAP, "desk", "merlin", undefined)).toMatchObject({ ok: true, agent: { paneId: "p2" }, space: "payments" })
+  expect(findAgent(SNAP, "desk", "athena", undefined)).toEqual({ ok: false, error: "Several agents are named athena: in payments, web-app. Give space too." })
+  expect(findAgent(SNAP, "desk", "@Athena", "WEB-APP")).toMatchObject({ ok: true, agent: { paneId: "p3" } })
+  expect(findAgent(SNAP, "desk", "Got6", undefined).ok).toBe(false)
+  expect(findAgent(SNAP, "desk", "lead", undefined).ok).toBe(false)
+  expect(findAgent(SNAP, "desk", 3, undefined).ok).toBe(false)
+})
+
+function deps(change: Partial<LeadToolDeps> = {}): LeadToolDeps {
+  const desk = createMemoryLeadDesk()
+  return {
+    active: () => "ok",
+    snapshot: () => SNAP,
+    messages: () => MESSAGES,
+    acknowledged: () => NONE,
+    waiting: () => new Map(),
+    deskWorkspaceId: () => "desk",
+    decisions: () => desk.data().decisions,
+    addDecision: (decision) => desk.addDecision(decision),
+    withdraw: (id, reason) => desk.close(id, { how: "withdrawn", at: "t", reason }),
+    ...change,
+  }
+}
+
+function tools(state: { active: "ok" | "paused" | "off" } = { active: "ok" }) {
+  let n = 0
+  const desk = createMemoryLeadDesk(undefined, undefined, () => `d${++n}`)
+  const added: string[] = []
+  const withdrawn: string[] = []
+  const list = leadMcpTools(
+    deps({
+      active: () => state.active,
+      decisions: () => desk.data().decisions,
+      addDecision: (decision) => desk.addDecision(decision),
+      added: async (decision) => void added.push(decision.title),
+      withdraw: (id, reason) => desk.close(id, { how: "withdrawn", at: "t", reason }),
+      withdrawn: async (decision) => void withdrawn.push(`${decision.title}: ${decision.closed?.reason ?? ""}`),
+    }),
+  )
+  const call = (name: string, args: unknown) => {
+    const tool = list.find((candidate) => candidate.name === name)
+    if (!tool) throw new Error(name)
+    return tool.call(args)
+  }
+  return { desk, added, withdrawn, call, list }
+}
+
+test("the lead's tools, the space tools last; nothing that approves or merges", () => {
+  expect(tools().list.map((tool) => tool.name)).toEqual(["status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space"])
+})
+
+test("the space tools refuse without their deps", async () => {
+  const { call } = tools()
+  expect(await call("rename", { space: "payments", name: "x" })).toEqual({ text: "Changing spaces is not available here.", isError: true })
+})
+
+test("start_agent and end_agent refuse without their deps", async () => {
+  const { call } = tools()
+  expect(await call("start_agent", { space: "payments" })).toEqual({ text: "Starting agents is not available here.", isError: true })
+  expect(await call("end_agent", { agent: "merlin" })).toEqual({ text: "Ending agents is not available here.", isError: true })
+  expect((await call("start_agent", {})).isError).toBe(true)
+})
+
+test("status lists the agents the lead started that are still there", () => {
+  const started = [
+    { paneId: "p3", workspaceId: "w2", name: "athena", at: "t" },
+    { paneId: "gone", workspaceId: "w1", name: "old", at: "t" },
+  ]
+  const text = statusText({ snapshot: SNAP, messages: [], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [], started })
+  expect(text).toContain("Agents you started: 1 of 6 (athena)")
+  expect(text).toContain("- athena [p3] (codex, idle) · started by you")
+  expect(text).not.toContain("old")
+})
+
+test("status marks agents the owner keeps as theirs", () => {
+  const text = statusText({ snapshot: SNAP, messages: [], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [], mine: (agent) => agent.paneId === "p2" })
+  expect(text).toContain("- merlin [p2] (claude, blocked) · mine (read only)")
+})
+
+test("send_task and ask_review check their input before sending, and refuse without a sender or while paused", async () => {
+  const sent: unknown[] = []
+  const state: { active: "ok" | "paused" | "off" } = { active: "ok" }
+  const list = leadMcpTools(deps({ active: () => state.active, sendTask: async (input) => (sent.push(input), { ok: true, text: "Sent." }), askReview: async (input) => (sent.push(input), { ok: false, error: "Busy." }) }))
+  const call = (name: string, args: unknown) => list.find((tool) => tool.name === name)!.call(args)
+  expect(await call("send_task", { agent: "p1" })).toMatchObject({ isError: true })
+  expect(await call("send_task", { agent: "p1", text: "Run the tests." })).toEqual({ text: "Sent.", isError: false })
+  expect(await call("ask_review", { agent: "p2", about: "#12" })).toEqual({ text: "Busy.", isError: true })
+  expect(sent).toEqual([{ agent: "p1", space: null, text: "Run the tests." }, { agent: "p2", space: null, about: { pr: "#12" }, note: "" }])
+  state.active = "paused"
+  expect(await call("send_task", { agent: "p1", text: "Again." })).toEqual({ text: PAUSED_TEXT, isError: true })
+  expect(sent).toHaveLength(2)
+  expect((await leadMcpTools(deps({})).find((tool) => tool.name === "send_task")!.call({ agent: "p1", text: "x" })).isError).toBe(true)
+})
+
+test("read_reply gives the latest reply, capped", async () => {
+  const { call } = tools()
+  expect(await call("read_reply", { agent: "athena", space: "payments" })).toEqual({ text: "athena in payments, reply at 2026-11-30T10:41:00.000Z:\n\nDone: retries with backoff.\nMore detail here.", isError: false })
+  expect(await call("read_reply", { agent: "merlin" })).toEqual({ text: "merlin in payments has no reply yet.", isError: false })
+  expect((await call("read_reply", { agent: "Got6" })).isError).toBe(true)
+  const long = leadMcpTools(deps({ messages: () => [reply("p2", "2026-11-30T10:00:00.000Z", "x".repeat(MAX_REPLY_TEXT * 3))] }))
+  const out = await long[1]!.call({ agent: "merlin" })
+  expect(out.text.length).toBeLessThan(MAX_REPLY_TEXT + 200)
+})
+
+test("read_reply takes since and last, and refuses a bad one", async () => {
+  const { call } = tools()
+  const out = await call("read_reply", { agent: "athena", space: "payments", last: 2 })
+  expect(out.text).toContain("athena in payments, 2 replies, oldest first:\n\n--- reply at 2026-11-30T10:00:00.000Z ---\nOld reply")
+  expect((await call("read_reply", { agent: "athena", space: "payments", since: "2026-11-30T10:30:00Z" })).text).not.toContain("Old reply")
+  expect((await call("read_reply", { agent: "athena", space: "payments", last: 9 })).isError).toBe(true)
+})
+
+test("read_conversation reads any agent's chat, mine too, never the desk; wrapped and redacted", async () => {
+  const key = "s".repeat(32)
+  const ask: Message = { kind: "prompt", id: "q", workspaceId: "w1", paneId: "p2", agentName: "merlin", agentType: "claude", at: "2026-11-30T09:00:00.000Z", text: `Use ${key} and password=abc`, queued: false }
+  const list = leadMcpTools(deps({ messages: () => [...MESSAGES, ask], notes: () => [], secrets: () => [key], mine: (agent) => agent.paneId === "p2" }))
+  const call = (args: unknown) => list.find((tool) => tool.name === "read_conversation")?.call(args)
+  const out = await call({ agent: "merlin" })
+  expect(out?.isError).toBe(false)
+  expect(out?.text).toMatch(/^<conversation>\nmerlin in payments: 1 entry/)
+  expect(out?.text).toContain("Use [hidden] and password=[hidden]")
+  expect((await call({ agent: "Got6" }))?.isError).toBe(true)
+  expect((await call({ agent: "merlin", last: 51 }))?.isError).toBe(true)
+})
+
+test("decide checks the card, resolves its space and agent, adds it once and bumps a repeat", async () => {
+  const { call, desk, added } = tools()
+  const args = { title: "Merge PR #64?", options: ["Merge myself", "Ask for changes"], pick: "Merge myself", why: "Green.", priority: "blocking", agent: "merlin", pr: "64" }
+  expect(await call("decide", args)).toEqual({ text: "Card d1 added. The owner answers on the Decisions list; the answer comes to you in this chat, and Got6 sends it to the agent the card names itself. If it is settled first, withdraw it with cardId d1.", isError: false })
+  expect(desk.data().decisions[0]).toMatchObject({ title: "Merge PR #64?", pick: 0, about: { workspaceId: "w1", space: "payments", paneId: "p2", agent: "merlin", pr: "#64" } })
+  expect((await call("decide", args)).text).toContain("Card d1 was already open")
+  expect(added).toEqual(["Merge PR #64?"])
+  expect(await call("decide", { ...args, agent: "nobody" })).toMatchObject({ isError: true })
+  expect(await call("decide", { ...args, space: "Lead desk", agent: undefined })).toMatchObject({ isError: true })
+  expect(await call("decide", { ...args, options: ["one"] })).toMatchObject({ isError: true })
+  expect(desk.data().decisions).toHaveLength(1)
+})
+
+test("decide keeps the question (title too), context and the owner's replies", async () => {
+  const { call, desk } = tools()
+  const args = { question: "Merge PR #64?", context: "Checks green.", options: [{ label: "I'll merge it", reply: "I'll merge it." }, "Ask for changes"], pick: "I'll merge it", why: "Read the diff.", priority: "today", agent: "merlin" }
+  expect((await call("decide", args)).isError).toBe(false)
+  expect(desk.data().decisions[0]).toMatchObject({ title: "Merge PR #64?", question: "Merge PR #64?", context: "Checks green.", options: ["I'll merge it", "Ask for changes"], replies: ["I'll merge it.", null] })
+})
+
+test("withdraw closes an open card with a reason, once; checked like decide", async () => {
+  const { call, desk, withdrawn } = tools()
+  await call("decide", { title: "Send the draft?", options: ["Send", "Hold"], pick: "Send", why: "w", priority: "today", agent: "merlin" })
+  expect((await call("withdraw", { cardId: "d1" })).isError).toBe(true)
+  expect((await call("withdraw", { cardId: "d1", reason: "x".repeat(201) })).isError).toBe(true)
+  expect(await call("withdraw", { cardId: "nope", reason: "Settled." })).toEqual({ text: "No card nope. Call status for your open cards.", isError: true })
+  expect(await call("withdraw", { cardId: "d1", reason: "The owner sent it from Slack." })).toEqual({ text: "Card d1 withdrawn.", isError: false })
+  expect(desk.data().decisions[0]?.closed).toEqual({ how: "withdrawn", at: "t", reason: "The owner sent it from Slack." })
+  expect(withdrawn).toEqual(["Send the draft?: The owner sent it from Slack."])
+  expect(await call("withdraw", { cardId: "d1", reason: "again" })).toEqual({ text: "Card d1 is already closed.", isError: true })
+  await call("decide", { title: "Other?", options: ["A", "B"], pick: "A", why: "w", priority: "today" })
+  await desk.answer("d2", 0, "t", "A")
+  expect(await call("withdraw", { cardId: "d2", reason: "x" })).toEqual({ text: "The owner already answered card d2.", isError: true })
+  expect(withdrawn).toHaveLength(1)
+})
+
+test("paused or off, every tool refuses", async () => {
+  const state: { active: "ok" | "paused" | "off" } = { active: "paused" }
+  const { call, desk } = tools(state)
+  expect(await call("status", {})).toEqual({ text: PAUSED_TEXT, isError: true })
+  expect((await call("decide", { title: "x", options: ["a", "b"], pick: "a", why: "w", priority: "today" })).isError).toBe(true)
+  state.active = "off"
+  expect((await call("read_reply", { agent: "merlin" })).isError).toBe(true)
+  expect((await call("withdraw", { cardId: "d1", reason: "x" })).isError).toBe(true)
+  expect(desk.data().decisions).toEqual([])
+})
+
+test("the intro names the tools, what stays off limits, and the memory", () => {
+  const text = leadIntroText("Got6", "Prefers small PRs.")
+  expect(text).toContain("You are Got6")
+  expect(text).toContain("send_task")
+  expect(text).toContain("ask_review")
+  expect(text).toContain('marked "mine"')
+  expect(text).toContain("Auto-mode agents")
+  expect(text).toContain("start_agent")
+  expect(text).toContain("You can't answer Allow / Deny, merge")
+  expect(text).toContain("decide")
+  expect(text).toContain("withdraw")
+  expect(text).toContain("Prefers small PRs.")
+  expect(leadIntroText("Got6", "")).toContain("Your memory is empty.")
+})
+
+test("the intro frames replies as Slack messages, with examples, and names every tool", () => {
+  const text = leadIntroText("Got6", "Prefers small PRs.")
+  expect(text).toContain(LEAD_FRAMING)
+  expect(text.trimEnd().split("\n").at(-1)).toBe("Remember: each reply is the Slack message a teammate sends after stepping away to do the work.")
+  expect(text).toContain("the outcome first, and a problem or blocker in the first line")
+  expect(text).toContain("At most one question.")
+  expect(text).toContain('no "happy to help"')
+  expect(text).toContain("Replies that read right:")
+  expect(text).toContain("Push it?")
+  expect(text).not.toContain("1 to 3 short lines")
+  // Plain text: the prompt's format leaks into replies.
+  expect(text).not.toMatch(/\*\*|^\s*[-*] |^#/m)
+  expect(text).toContain("When the owner answers a card, don't reply unless something needs them")
+  expect(text).toContain("read_conversation only when")
+  expect(text).toContain('"not checked"')
+  expect(text).toContain("Never repeat that advice in a chat message.")
+  for (const name of LEAD_TOOL_NAMES) expect(text, name).toContain(name)
+})
+
+test("status shows each space's lead-messages switch when known", () => {
+  const text = statusText({ snapshot: SNAP, messages: [], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [], leadMessages: (space) => space.id === "w2" })
+  expect(text).toContain("## payments (lead may message auto-mode agents: no)")
+  expect(text).toContain("## web-app (lead may message auto-mode agents: yes)")
+  expect(statusText({ snapshot: SNAP, messages: [], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })).toContain("## payments\n")
+})
+
+test("decide passes chips and link through to the card, and refuses bad ones", async () => {
+  const { call, desk } = tools()
+  const args = { title: "Merge PR #64?", options: ["Merge", "Wait"], pick: "Merge", why: "Green.", priority: "today", agent: "merlin" }
+  expect((await call("decide", { ...args, chips: [{ text: "a", tone: "nope" }] })).isError).toBe(true)
+  expect((await call("decide", { ...args, link: { label: "R", url: "http://x.example" } })).isError).toBe(true)
+  await call("decide", { ...args, chips: [{ label: "Risk", text: "low", tone: "ok" }], link: { label: "Report", url: "https://x.example/r" } })
+  expect(desk.data().decisions[0]).toMatchObject({ chips: [{ label: "Risk", text: "low", tone: "ok" }], link: { label: "Report", url: "https://x.example/r" } })
+})
+
+test("status after the first call shows only what changed, stays small, and full shows everything again", () => {
+  const many: EngineSnapshot = {
+    spaces: [{ id: "w1", label: "payments" }, { id: "desk", label: "Lead desk" }],
+    agents: Array.from({ length: 25 }, (_, index) => ({ paneId: `q${index}`, tabId: `t${index}`, workspaceId: "w1", name: `agent${index}`, agentType: "claude", status: "idle", sessionId: `s${index}`, cwd: "C:/a" })),
+  }
+  const replies = many.agents.map((agent) => reply(agent.paneId, "2026-11-30T10:00:00.000Z", `Done with ${agent.name}: ${"detail ".repeat(30)}`))
+  const memory = newStatusMemory()
+  const input = { snapshot: many, messages: replies, acknowledged: NONE, waiting: new Map<string, number>(), deskWorkspaceId: "desk", cards: [], memory, now: 1_000 }
+  const first = statusText(input)
+  expect(first).toContain("agent24 [q24]")
+  const again = statusText({ ...input, now: 2_000 })
+  expect(again.length).toBeLessThan(first.length / 4)
+  expect(again.length).toBeLessThan(MAX_DIGEST_TEXT)
+  expect(again).toContain("## payments (as before)")
+  expect(again).toContain("- unchanged: agent0 [q0]")
+  expect(again).not.toContain("detail")
+  // One agent gets a new reply and one needs the owner: only those show in full.
+  const changed = statusText({ ...input, now: 3_000, messages: [...replies, reply("q3", "2026-11-30T11:00:00.000Z", "New result.")], waiting: new Map([["q7", 1]]) })
+  expect(changed).toContain("- agent3 [q3] (claude, idle) · last reply 11:00: New result.")
+  expect(changed).toContain("- agent7 [q7] (claude, idle) · needs the owner: 1 Allow / Deny waiting")
+  expect(changed).toContain("unchanged:")
+  expect(changed).not.toContain("agent9 [q9] (claude")
+  // full, or a long gap, shows everything.
+  expect(statusText({ ...input, now: 4_000, full: true })).toContain("- agent9 [q9] (claude, idle)")
+  expect(statusText({ ...input, now: 4_000 + DIGEST_MEMORY_MS + 1 })).toContain("- agent9 [q9] (claude, idle)")
+})
+
+test("the digest is capped", () => {
+  const huge: EngineSnapshot = {
+    spaces: [{ id: "w1", label: "payments" }, { id: "desk", label: "Lead desk" }],
+    agents: Array.from({ length: 200 }, (_, index) => ({ paneId: `q${index}`, tabId: `t${index}`, workspaceId: "w1", name: `agent${index}`, agentType: "claude", status: "blocked", sessionId: `s${index}`, cwd: "C:/a" })),
+  }
+  const memory = newStatusMemory()
+  const input = { snapshot: huge, messages: [], acknowledged: NONE, waiting: new Map<string, number>(), deskWorkspaceId: "desk", cards: [], memory, now: 1 }
+  statusText(input)
+  expect(statusText({ ...input, now: 2 }).length).toBeLessThan(MAX_DIGEST_TEXT + 100)
+})
+
+test("the lead's role text carries no per-prompt reply template, and is the same every time", () => {
+  const text = leadIntroText("Got6", "")
+  expect(text).not.toContain(REPLY_INSTRUCTION)
+  expect(text).not.toContain("Reply the way you would to your tech lead on Slack")
+  expect(leadIntroText("Got6", "")).toBe(text)
+})

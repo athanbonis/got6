@@ -1,0 +1,10 @@
+{
+  "name": "got6-extension-code-health",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Code health per branch for Got6, as a Got6 extension. Node only, no dependencies.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
