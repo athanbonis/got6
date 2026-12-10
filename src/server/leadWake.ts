@@ -1,4 +1,5 @@
 import type { Got6Tag } from "../shared/got6Notes.js"
+import { digestText } from "../shared/digest.js"
 import { leadQuestionsText } from "../shared/leadDesk.js"
 import type { Message } from "../shared/types.js"
 import { wakesLeadReply } from "../shared/wakeDecision.js"
@@ -23,10 +24,31 @@ const MAX_NOTICES = 10
 // Agents' questions with no options in one note, at most this many; the rest go in the next.
 export const QUESTIONS_PER_NOTE = 5
 
-export function nudgeText(names: readonly string[], notices: readonly string[] = [], questions: readonly string[] = []): string {
+// Each reply goes inline in the nudge, so the lead needs no read_reply round for it: its digest block, else its text cut to this.
+export const EXCERPT_CHARS = 500
+// At most this many replies inline in one nudge; the rest are only named.
+export const INLINE_REPLIES = 5
+
+// What the nudge shows of a reply: the digest block when it ends with one, else the text, cut at EXCERPT_CHARS.
+export function replyExcerpt(text: string): string {
+  const digest = digestText(text)
+  if (digest !== null) return digest
+  const plain = text.trim()
+  return plain.length <= EXCERPT_CHARS ? plain : `${plain.slice(0, EXCERPT_CHARS).trimEnd()} [cut]`
+}
+
+// Who replied, and what the nudge shows of the reply; a bare name or a null excerpt (reply not at hand) is only named.
+export type Replier = string | { name: string; excerpt: string | null }
+
+export function nudgeText(repliers: readonly Replier[], notices: readonly string[] = [], questions: readonly string[] = []): string {
   const lines: string[] = []
   if (questions.length > 0) lines.push(leadQuestionsText(questions))
-  if (names.length > 0) lines.push(`${names.join(", ")} replied; read_reply to see it.`)
+  const all = repliers.map((one) => (typeof one === "string" ? { name: one, excerpt: null } : one))
+  const inline = all.filter((one) => one.excerpt !== null).slice(0, INLINE_REPLIES)
+  const named = all.filter((one) => !inline.includes(one)).map((one) => one.name)
+  for (const one of inline) lines.push(`${one.name} replied:\n${one.excerpt}`)
+  if (named.length > 0) lines.push(`${named.join(", ")} replied; read_reply to see it.`)
+  if (inline.length > 0) lines.push("read_reply only if you need a full reply.")
   lines.push(...notices)
   return lines.join("\n")
 }
@@ -88,6 +110,8 @@ export interface WakeState {
   sent: number[]
   // Task message ids already noted after a restart, so a second restart doesn't repeat the note.
   noted?: string[]
+  // The latest waking reply of each held name, by message id, for the inline excerpt.
+  replies?: Record<string, string>
 }
 
 const MAX_SEEN = 1000
@@ -98,7 +122,11 @@ export function parseWakeState(raw: unknown): WakeState | null {
   const strings = (one: unknown): string[] => (Array.isArray(one) ? one.filter((item): item is string => typeof item === "string") : [])
   if (typeof value.since !== "string") return null
   const sent = Array.isArray(value.sent) ? value.sent.filter((item): item is number => typeof item === "number") : []
-  return { since: value.since, seen: strings(value.seen), names: strings(value.names), notices: strings(value.notices), sent, ...(Array.isArray(value.noted) ? { noted: strings(value.noted) } : {}) }
+  const replies: Record<string, string> = {}
+  if (typeof value.replies === "object" && value.replies !== null && !Array.isArray(value.replies)) {
+    for (const [name, id] of Object.entries(value.replies as Record<string, unknown>)) if (typeof id === "string") replies[name] = id
+  }
+  return { since: value.since, seen: strings(value.seen), names: strings(value.names), notices: strings(value.notices), sent, ...(Array.isArray(value.noted) ? { noted: strings(value.noted) } : {}), ...(Object.keys(replies).length > 0 ? { replies } : {}) }
 }
 
 export interface LeadWakeDeps {
@@ -143,12 +171,13 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
   const since = loaded?.since ?? new Date(deps.now()).toISOString()
   const seen = new Set<string>(loaded?.seen ?? [])
   const noted = new Set<string>(loaded?.noted ?? [])
+  const latest = new Map<string, string>(Object.entries(loaded?.replies ?? {}))
   let started = false
   let checking = false
 
   const save = (): void => {
     const kept = [...seen].slice(-MAX_SEEN)
-    deps.state?.save({ since, seen: kept, names: [...names], notices: [...notices], sent: [...sent], noted: [...noted].slice(-MAX_SEEN) })
+    deps.state?.save({ since, seen: kept, names: [...names], notices: [...notices], sent: [...sent], noted: [...noted].slice(-MAX_SEEN), replies: Object.fromEntries(latest) })
   }
 
   const take = (): void => {
@@ -158,7 +187,9 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
       if (seen.has(reply.id)) continue
       seen.add(reply.id)
       // Paused, the reply is not held for later; the lead's own replies never count. See wakesLeadReply for which wake it.
-      if (!desk.paused && reply.paneId !== desk.paneId && wakesLeadReply(reply, answersLead) && !names.includes(reply.agentName)) names.push(reply.agentName)
+      if (desk.paused || reply.paneId === desk.paneId || !wakesLeadReply(reply, answersLead)) continue
+      if (!names.includes(reply.agentName)) names.push(reply.agentName)
+      latest.set(reply.agentName, reply.id)
     }
     if (seen.size !== before) save()
   }
@@ -196,7 +227,13 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
       // Marked before typing, so a question is never typed twice.
       if (ids.length > 0) await deps.questions?.mark(ids, new Date(deps.now()).toISOString())
       const kind = ids.length > 0 ? "question" : nameCount > 0 ? "wake" : "notice"
-      const text = nudgeText(names.slice(0, nameCount), notices.slice(0, noticeCount), questions.map((question) => question.line))
+      const byId = new Map(deps.messages().map((message) => [message.id, message]))
+      const repliers = names.slice(0, nameCount).map((name): Replier => {
+        const id = latest.get(name)
+        const found = id === undefined ? undefined : byId.get(id)
+        return { name, excerpt: found?.kind === "reply" ? replyExcerpt(found.text) : null }
+      })
+      const text = nudgeText(repliers, notices.slice(0, noticeCount), questions.map((question) => question.line))
       const heldNames = names.splice(0, nameCount)
       const heldNotices = notices.splice(0, noticeCount)
       // Taken off and saved before typing, so a crash mid-send never types them twice.
@@ -211,6 +248,7 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
         return
       }
       sent.push(deps.now())
+      for (const name of heldNames) if (!names.includes(name)) latest.delete(name)
       save()
     })
   }

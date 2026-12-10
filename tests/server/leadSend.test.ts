@@ -52,7 +52,7 @@ function setup(change: Partial<LeadSendDeps> = {}, snapshot: EngineSnapshot = SN
 
 test("send_task sends once, under the guard, marked as from the lead, with a line in the desk", async () => {
   const { sender, sends, notes, runs } = setup()
-  expect(await sender.sendTask({ agent: "w1:p1", space: null, text: "Run the tests." })).toEqual({ ok: true, text: "Sent to alpha in api; it shows in that chat as from you. Got6 tells you here when it replies; then read_reply." })
+  expect(await sender.sendTask({ agent: "w1:p1", space: null, text: "Run the tests." })).toEqual({ ok: true, text: "Sent to alpha in api; it shows in that chat as from you. Got6 tells you here when it replies, with its digest." })
   expect(sends).toEqual([{ paneId: "w1:p1", text: "Boss (lead): Run the tests.", lead: "Boss" }])
   expect(notes).toEqual(['desk/Boss: Sent to alpha in api: "Run the tests."'])
   expect(runs).toEqual(["held"])

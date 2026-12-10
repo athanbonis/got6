@@ -116,7 +116,7 @@ export function createLeadSender(deps: LeadSendDeps): LeadSender {
     }
     const desk = deps.deskWorkspaceId()
     if (desk !== null) await deps.deskNote({ workspaceId: desk, paneId: deps.leadPaneId, name: leadName }, sentLine(agent.name, space, text)).catch(() => undefined)
-    return { result: { ok: true, text: `Sent to ${agent.name} in ${space}; it shows in that chat as from you. Got6 tells you here when it replies; then read_reply.` }, landed: true, error: null }
+    return { result: { ok: true, text: `Sent to ${agent.name} in ${space}; it shows in that chat as from you. Got6 tells you here when it replies, with its digest.` }, landed: true, error: null }
   }
 
   const busyText = (name: string): string => `${name} is busy or waiting for the owner. Not sent; try again after its reply.`

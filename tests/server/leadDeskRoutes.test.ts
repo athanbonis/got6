@@ -686,7 +686,8 @@ test("a reply from an agent the lead tasked wakes the lead with one short line, 
   await poller.tick()
   expect(engine.prompts).toHaveLength(2)
   expect(engine.prompts[1]?.[0]).toBe(paneId)
-  expect(engine.prompts[1]?.[1]).toContain("alpha replied; read_reply to see it.")
+  expect(engine.prompts[1]?.[1]).toContain("alpha replied:\nstatus: done\nPR: none")
+  expect(engine.prompts[1]?.[1]).toContain("read_reply only if you need a full reply.")
 })
 
 test("an agent idle with open steps that asks nothing gets one nudge; a second stall wakes the lead, never a second nudge", async () => {
