@@ -6,7 +6,7 @@ How Got6's code fits together. Written from the code; update it in the same PR w
 
 `src/server/` (288 files, Node, Fastify). One line per area, main files first.
 
-- **Start and CLI**: `main.ts` (wires everything, listens), `cli.ts` (`got6 setup`, `status`, `uninstall`, `open`), `supervisor.ts`, `stdinLifetime.ts`, `instance.ts` (`server.json`), `dataDir.ts`, `demo.ts`.
+- **Start and CLI**: `main.ts` (wires everything, listens), `cli.ts` (`got6 setup`, `status`, `uninstall`, `open`), `supervisor.ts`, `exitSignals.ts` (stop signals and exit steps), `startOutput.ts` (the start line), `stdinLifetime.ts`, `instance.ts` (`server.json`), `dataDir.ts`, `demo.ts`.
 - **Web API and sign-in**: `app.ts` (builds the app, registers every route), `sessionGate.ts`, `sameOrigin.ts`, `pageCsp.ts`, `publicFiles.ts`, `tokens.ts`, `openLinks.ts`, `signIn.ts`; one `*Routes.ts` per feature (`stateRoutes.ts`, `messageRoutes.ts`, `agentRoutes.ts`, `settingsRoutes.ts`, ...); `appState.ts` builds what `/api/state` returns.
 - **Engine and adapters**: `engine.ts` (the interface), `processEngine.ts` (runs agents as owned processes), `headless.ts`, `adapters.ts`, `ownedProcess.ts`, `engineSessions.ts`, `engineEvents.ts`, `engineReplies.ts`, `poller.ts`, `sharedGuard.ts`, `freshGuard.ts`, `sendPath.ts`, `hibernate.ts`. Per product: `claudeHeadless.ts`, `claudeProviders.ts`, `antigravityHeadless.ts`, `antigravityProgram.ts`, `codexAppServer.ts`, `codexCommands.ts`, `codexSessions.ts`, `kimiAcp.ts`, `grokAcp.ts`.
 - **Messages and history**: `store.ts`, `messageWindow.ts`, `messageSearch.ts`, `readState.ts`, `formerNames.ts`, `images.ts`, `activityLog.ts`, `activityRetention.ts`, `agentScreen.ts`, `transcript.ts`.

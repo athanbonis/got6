@@ -41,7 +41,6 @@ import { createSignIn } from "./signIn.js"
 import { createProcessEngine } from "./processEngine.js"
 import { createConnectionsStore, type ConnectionsStore } from "./connectionsStore.js"
 import { createEngineCommandList, type EngineCommandList } from "./engineCommandList.js"
-import { runAll } from "./treeKill.js"
 import { exitWhenClosed } from "./stdinLifetime.js"
 import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "./cli.js"
 import { DEFAULT_HOOK_SCRIPTS, DEFAULT_SETTINGS_PATH, setupItemLabel, type SetupItem } from "./installHook.js"
@@ -55,6 +54,8 @@ import { forkServer, receiveHello, RESTART_EXIT_CODE, supervise, SUPERVISED_ENV,
 import { isUpdateChannel, type UpdateChannel, type UpdateMode } from "../shared/update.js"
 import { runUpdateStep, updateRunnerWith } from "./updateRunner.js"
 import { alreadyRunningMessage, releaseServerFile, runningPort } from "./instance.js"
+import { runningLine } from "./startOutput.js"
+import { exitOnSignals, exitSignals, runOnExit } from "./exitSignals.js"
 import { createPoller, type Poller } from "./poller.js"
 import { openProfile } from "./profile.js"
 import { openFirstRun } from "./firstRunStore.js"
@@ -255,7 +256,7 @@ async function openEngine(dir: string, store: Store, usage: UsageTracker, subage
   scheduleActivitySweep(cleanup)
   const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()]), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: (paneId) => jobLimits(people.job(paneId)), modelArgsOf: (agent) => [...modelArgs(agentSettings, agent), ...(leadDesk.data().paneId === agent.paneId && leadRelay.take(agent.paneId) ? relayModelArgs(agent.kind, String(got6Settings.value("leadRelayModel"))) : [])], queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
   // When Got6 exits (signals end in process.exit too): whatever still waits is denied and the agents it started stop.
-  process.on("exit", () => runAll([() => requests.cancelAll(), () => engine.stopAll()]))
+  runOnExit(process, [() => requests.cancelAll(), () => engine.stopAll()])
   const connect = (poller: Poller): void => {
     const findAgent = (paneId: string) => poller.current()?.agents.find((agent) => agent.paneId === paneId)
     storeEngineNotes(events, store)
@@ -377,7 +378,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   scheduleImageSweep(images)
   const setup = await setupDeps(dir)
   const shellRuns = await openShellRuns({ dir, spawn: spawnShell, launch: realShellLaunch, env: () => shellEnv(process.env, [sessionKey, hookToken]), redact: (text) => redactSecrets(text, [sessionKey, hookToken]) })
-  process.on("exit", () => shellRuns.killAll())
+  runOnExit(process, [() => shellRuns.killAll()])
   const leftovers = createLeftovers({ dir, tools: realProcessTools(), runs: runPids, agents: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, name: agent.name, status: agent.status, cwd: agent.cwd })) ?? null, kill: killTree })
   await leftovers.open()
   const resources = createResources({ sample: realResourceSample(), self: process.pid, runs: runPids, names: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, name: agent.name })) ?? [] })
@@ -407,8 +408,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   await writeFile(serverFile, JSON.stringify({ port, hookToken }), { mode: 0o600 })
 
   process.on("exit", () => releaseServerFile(serverFile, hookToken))
-  const signals: NodeJS.Signals[] = process.platform === "win32" ? ["SIGINT", "SIGBREAK", "SIGHUP"] : ["SIGINT", "SIGTERM", "SIGHUP"]
-  for (const signal of signals) process.on(signal, () => process.exit(0))
+  exitOnSignals(process, process.platform)
   if (exitWithStdin) exitWhenClosed(process.stdin, () => process.exit(0))
 
   pollForever(poller)
@@ -421,8 +421,8 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   accountUsage.sync()
   setInterval(() => accountUsage.sync(), 15_000).unref()
   // Goes only to whoever started this process (a terminal).
-  const url = `http://${HOST}:${port}/?key=${openLinks.issue(true)}`
-  console.log(`Got6 is running at ${url} (works once, within a minute; got6 open makes another)`)
+  const { url, line } = runningLine(HOST, port, openLinks)
+  console.log(line)
   if (!webRoot) console.log("No web build found in dist/web; serving a placeholder page.")
   if (open) openBrowser(url)
   return 0
@@ -430,7 +430,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
 
 function superviseStart(argv: readonly string[]): Promise<number> {
   const args = argv[0] === "start" ? argv : ["start", ...argv]
-  const signals: NodeJS.Signals[] = process.platform === "win32" ? ["SIGINT", "SIGBREAK", "SIGHUP"] : ["SIGINT", "SIGTERM", "SIGHUP"]
+  const signals = exitSignals(process.platform)
   return supervise(args, {
     spawn: forkServer(fileURLToPath(import.meta.url)),
     newSecret,
