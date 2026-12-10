@@ -65,6 +65,7 @@ import type { SetupDeps } from "./setupRoutes.js"
 import { openSpaceGroups } from "./spaceGroups.js"
 import { openReadState } from "./readState.js"
 import { modesToAuto, openSpaceHomes, trustedSpaceFolders, type SpaceHomes } from "./spaceHomes.js"
+import { hasWorkflowFolder } from "./workflowPack.js"
 import { gitRemoteOf, seedTrustedOrgs } from "./repoTrustPolicy.js"
 import { openTrustedOrgs } from "./trustedOrgs.js"
 import { openStore, type Store } from "./store.js"
@@ -173,6 +174,8 @@ interface OpenedEngine {
   engine: Engine
   // The agents with a running process, and its id.
   runPids: () => { paneId: string; pid: number }[]
+  // The guidance an agent's last run start was told.
+  guidanceSentOf: (paneId: string) => string | null
   connect: (poller: Poller) => void
   // Permission prompts from the agents.
   permissions: PermissionRouteDeps
@@ -254,7 +257,7 @@ async function openEngine(dir: string, store: Store, usage: UsageTracker, subage
   activity = log
   const cleanup = createActivityCleanup({ log, merged: ghMergeCheck(runGh) })
   scheduleActivitySweep(cleanup)
-  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()]), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: (paneId) => jobLimits(people.job(paneId)), modelArgsOf: (agent) => [...modelArgs(agentSettings, agent), ...(leadDesk.data().paneId === agent.paneId && leadRelay.take(agent.paneId) ? relayModelArgs(agent.kind, String(got6Settings.value("leadRelayModel"))) : [])], queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
+  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()]), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: (paneId) => jobLimits(people.job(paneId)), modelArgsOf: (agent) => [...modelArgs(agentSettings, agent), ...(leadDesk.data().paneId === agent.paneId && leadRelay.take(agent.paneId) ? relayModelArgs(agent.kind, String(got6Settings.value("leadRelayModel"))) : [])], queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
   // When Got6 exits (signals end in process.exit too): whatever still waits is denied and the agents it started stop.
   runOnExit(process, [() => requests.cancelAll(), () => engine.stopAll()])
   const connect = (poller: Poller): void => {
@@ -266,7 +269,7 @@ async function openEngine(dir: string, store: Store, usage: UsageTracker, subage
   const listening = (port: number): void => {
     endpointUrl = `http://${HOST}:${port}${PERMISSION_MCP_ROUTE}`
   }
-  return { engine, runPids: () => engine.runPids(), connect, permissions: { endpoint: host, requests }, listening, activity: log, replies: { events, linked: log.link } }
+  return { engine, runPids: () => engine.runPids(), guidanceSentOf: (paneId) => engine.guidanceSent(paneId), connect, permissions: { endpoint: host, requests }, listening, activity: log, replies: { events, linked: log.link } }
 }
 
 // The guard and enter hooks come with each run, for an agent kind that has them.
@@ -357,7 +360,12 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   const engineCommands = createEngineCommandList()
   const connections = createConnectionsStore()
   const memory: { of: (paneId: string) => Promise<number | null> } = { of: async () => null }
-  const { engine, runPids, connect, permissions, listening, activity, replies } = await openEngine(dir, store, usage, subagents, [sessionKey, hookToken], spaceHomes, worktrees, people, agentSettings, { repos: repoRecords, agents: folderAgents }, leadDesk, got6Settings, accounts, providers, engineCommands, connections, memory)
+  const { engine, runPids, guidanceSentOf, connect, permissions, listening, activity, replies } = await openEngine(dir, store, usage, subagents, [sessionKey, hookToken], spaceHomes, worktrees, people, agentSettings, { repos: repoRecords, agents: folderAgents }, leadDesk, got6Settings, accounts, providers, engineCommands, connections, memory)
+  // Once: spaces whose home, repos or agents' folders have a .superpowers folder start with the workflow pack on (owner, 2026-12-10).
+  const known = await engine.snapshot().catch(() => null)
+  await spaceHomes
+    .seedWorkflow(hasWorkflowFolder, (space) => [...repoRecords.attached(space.id).map((repo) => repo.path), ...(known?.agents ?? []).filter((agent) => agent.workspaceId === space.id).map((agent) => agent.cwd)], known?.spaces ?? [])
+    .catch(() => [])
   // Each turn's usage event comes once per turn end, so a resumed run's earlier turns are not counted again.
   replies.events.subscribe((event) => {
     if (event.kind === "usage" && event.spentTokens !== undefined) {
@@ -398,7 +406,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   })
   // Phone access (opt-in): its setting, paired devices (token hashes only) and log.
   const phoneStore = await openPhoneStore(dir, (line) => console.log(`Phone access: ${line}`))
-  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => (await runUpdateStep("git", ["fetch", "origin"], folder)).code === 0, agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), subagents, permissions, setup, activity, replies, people, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, got6Settings, trustedOrgs, accounts, providers, accountsChanged: () => accountsChanged(), leadDone, leadWakeState, stepStore, schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true }) })
+  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => (await runUpdateStep("git", ["fetch", "origin"], folder)).code === 0, agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), subagents, permissions, setup, activity, replies, people, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, got6Settings, trustedOrgs, accounts, providers, accountsChanged: () => accountsChanged(), leadDone, leadWakeState, stepStore, schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true }) })
   const port = await listenOnFreePort(app, hello?.port ?? null)
   tell(process.send?.bind(process), { kind: "listening", port })
   listening(port)

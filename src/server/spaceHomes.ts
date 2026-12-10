@@ -12,6 +12,7 @@ import type { Space } from "../shared/types.js"
 import { describeFolder, isDirectory, isRemotePath, lastSegment, readOptional, writeAtomically, type FolderInfo } from "./folders.js"
 import type { EngineSnapshot, EngineSpace } from "./engine.js"
 import { isInsideRoot } from "./managedRepo.js"
+import { detectWorkflow, type Workflow } from "./workflowPack.js"
 import { isSpaceFolderPath } from "./folderSpaces.js"
 import { parseSpaceLimits, type SpaceLimits } from "./integrationGrants.js"
 import { checkSpendOverride } from "../shared/spendOverride.js"
@@ -80,6 +81,15 @@ export interface SpaceHomes {
   // Off: agents here start without the repo's own settings and MCP servers (repoTrust.ts).
   trusted(space: EngineSpace): boolean
   setTrusted(space: EngineSpace, on: boolean): Promise<void>
+  // The workflow pack (the owner's sub-agent and screenshot rules for agents, and the screenshot gate). Off when unset.
+  // A new space whose folder has .superpowers/sdd or .superpowers/design/reports starts with it on; the owner's choice wins.
+  workflow(space: EngineSpace): Workflow
+  workflowSource(space: EngineSpace): "set" | "detected" | "default"
+  setWorkflow(space: EngineSpace, value: Workflow): Promise<void>
+  // Once only: spaces with no setting whose home, extra repos or more folders have a .superpowers folder go to "owner";
+  // the spaces changed. Later starts change nothing.
+  // others: spaces Got6 knows that may have no entry yet.
+  seedWorkflow(has: (folder: string) => Promise<boolean>, moreFolders?: (space: EngineSpace) => readonly string[], others?: readonly EngineSpace[]): Promise<EngineSpace[]>
   // True when any space has it on: only then does setup add the worktree hooks.
   anyStartInMain(): boolean
 }
@@ -105,7 +115,7 @@ export interface TopicInfo {
 }
 
 // path is null for a space the app knows only a topic, links or an emoji for. mode is stored only when not the default, main only when on.
-type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; repos?: string[]; limits?: SpaceLimits; spend?: number; main?: true; lead?: boolean; handover?: false; untrusted?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string }
+type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; repos?: string[]; limits?: SpaceLimits; spend?: number; main?: true; lead?: boolean; handover?: false; untrusted?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true }
 type FolderAgent = { workspaceId: string; cwd: string }
 type HomeInfo = { exists: boolean; label: string; isRepo: boolean }
 
@@ -128,8 +138,19 @@ function toEntry(value: unknown): Entry | null {
   const entry: Entry = source === null ? base : { ...base, source: `${source.org}/${source.repo}` }
   // A hand-edited topic, link list or emoji that no longer passes the checks is dropped, the folder kept.
   const checked = checkSpaceAbout({ topic: value.topic ?? "", links: value.links ?? [] })
-  const withAuto = withTopicState(withAutoLinks(entry, parseAutoLinks(value.autoLinks, value.moreLinks, value.linksRemoved)), parseTopicState(value))
+  const withAuto = withWorkflow(withTopicState(withAutoLinks(entry, parseAutoLinks(value.autoLinks, value.moreLinks, value.linksRemoved)), parseTopicState(value)), isWorkflow(value.workflow) ? value.workflow : undefined, value.workflowSet === true)
   return checked.ok ? withAbout(withAuto, checked.about) : withAuto
+}
+
+function isWorkflow(value: unknown): value is Workflow {
+  return value === "owner" || value === "off"
+}
+
+// set: the owner chose it; otherwise Got6 set it (detected when the space was made, or the one-time seed).
+function withWorkflow(entry: Entry, workflow: Workflow | undefined, set: boolean): Entry {
+  const { workflow: _old, workflowSet: _oldSet, ...rest } = entry
+  if (workflow === undefined) return rest
+  return { ...rest, workflow, ...(set ? { workflowSet: true as const } : {}) }
 }
 
 // The one-time "every space to Auto" (owner, 2026-12-01) is marked by an entry no space can match, so the file stays a
@@ -141,6 +162,13 @@ const COMMITS_DROPPED_MARKER = { workspaceId: "", label: "", path: null, commits
 
 // The one-time cleanup of two stray auto PR links, marked the same way.
 const STRAY_PRS_DROPPED_MARKER = { workspaceId: "", label: "", path: null, strayPrsDropped: true }
+
+// The one-time workflow pack seed (owner, 2026-12-10): spaces with a .superpowers folder start with it on.
+const WORKFLOW_SEEDED_MARKER = { workspaceId: "", label: "", path: null, workflowSeeded: true }
+
+function isWorkflowSeededMarker(value: unknown): boolean {
+  return isRecord(value) && value.workspaceId === "" && value.workflowSeeded === true
+}
 
 function isStrayPrsDroppedMarker(value: unknown): boolean {
   return isRecord(value) && value.workspaceId === "" && value.strayPrsDropped === true
@@ -158,17 +186,18 @@ interface Marks {
   modesAuto: boolean
   commitsDropped: boolean
   strayPrsDropped: boolean
+  workflowSeeded: boolean
 }
 
 function parseFile(raw: string | null): { entries: Entry[] } & Marks {
   try {
     const parsed: unknown = JSON.parse(raw ?? "")
-    if (!Array.isArray(parsed)) return { entries: [], modesAuto: false, commitsDropped: false, strayPrsDropped: false }
-    const marker = (value: unknown): boolean => isModesAutoMarker(value) || isCommitsDroppedMarker(value) || isStrayPrsDroppedMarker(value)
+    if (!Array.isArray(parsed)) return { entries: [], modesAuto: false, commitsDropped: false, strayPrsDropped: false, workflowSeeded: false }
+    const marker = (value: unknown): boolean => isModesAutoMarker(value) || isCommitsDroppedMarker(value) || isStrayPrsDroppedMarker(value) || isWorkflowSeededMarker(value)
     const entries = parsed.flatMap((value) => (marker(value) ? [] : (toEntry(value) ?? []))).slice(-MAX_SPACE_HOMES)
-    return { entries, modesAuto: parsed.some(isModesAutoMarker), commitsDropped: parsed.some(isCommitsDroppedMarker), strayPrsDropped: parsed.some(isStrayPrsDroppedMarker) }
+    return { entries, modesAuto: parsed.some(isModesAutoMarker), commitsDropped: parsed.some(isCommitsDroppedMarker), strayPrsDropped: parsed.some(isStrayPrsDroppedMarker), workflowSeeded: parsed.some(isWorkflowSeededMarker) }
   } catch {
-    return { entries: [], modesAuto: false, commitsDropped: false, strayPrsDropped: false }
+    return { entries: [], modesAuto: false, commitsDropped: false, strayPrsDropped: false, workflowSeeded: false }
   }
 }
 
@@ -288,7 +317,7 @@ function withLead(entry: Entry, on: boolean | undefined): Entry {
 }
 
 function isBare(entry: Entry): boolean {
-  return entry.path === null && entry.emoji === undefined && entry.setup === undefined && entry.mode === undefined && entry.repos === undefined && entry.main === undefined && entry.lead === undefined && entry.handover === undefined && entry.untrusted === undefined && entry.limits === undefined && entry.spend === undefined && isEmptyAbout(aboutOf(entry)) && entry.autoLinks === undefined && entry.moreLinks === undefined && entry.linksRemoved === undefined && entry.topicHistory === undefined && entry.autoText === undefined
+  return entry.path === null && entry.emoji === undefined && entry.setup === undefined && entry.mode === undefined && entry.repos === undefined && entry.main === undefined && entry.lead === undefined && entry.handover === undefined && entry.untrusted === undefined && entry.limits === undefined && entry.spend === undefined && isEmptyAbout(aboutOf(entry)) && entry.autoLinks === undefined && entry.moreLinks === undefined && entry.linksRemoved === undefined && entry.topicHistory === undefined && entry.autoText === undefined && entry.workflow === undefined
 }
 
 function aboutOf(entry: Entry | undefined): SpaceAbout {
@@ -308,10 +337,13 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
   let modesAuto = loaded.modesAuto
   let commitsDropped = loaded.commitsDropped
   let strayPrsDropped = loaded.strayPrsDropped
+  let workflowSeeded = loaded.workflowSeeded
 
   let queue: Promise<unknown> = Promise.resolve()
-  const save = (next: Entry[], marks: Marks = { modesAuto, commitsDropped, strayPrsDropped }): Promise<void> =>
-    writeAtomically(file, JSON.stringify([...next, ...(marks.modesAuto ? [MODES_AUTO_MARKER] : []), ...(marks.commitsDropped ? [COMMITS_DROPPED_MARKER] : []), ...(marks.strayPrsDropped ? [STRAY_PRS_DROPPED_MARKER] : [])]))
+  const save = (next: Entry[], over: Partial<Marks> = {}): Promise<void> => {
+    const marks: Marks = { modesAuto, commitsDropped, strayPrsDropped, workflowSeeded, ...over }
+    return writeAtomically(file, JSON.stringify([...next, ...(marks.modesAuto ? [MODES_AUTO_MARKER] : []), ...(marks.commitsDropped ? [COMMITS_DROPPED_MARKER] : []), ...(marks.strayPrsDropped ? [STRAY_PRS_DROPPED_MARKER] : []), ...(marks.workflowSeeded ? [WORKFLOW_SEEDED_MARKER] : [])]))
+  }
   const update = (change: (current: Entry[]) => Entry[] | null): Promise<void> => {
     const write = async (): Promise<void> => {
       const next = change(entries)
@@ -343,11 +375,14 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
     get(space) {
       return find(entries, space)?.path ?? null
     },
-    set(space, folder, created = false, untrusted = false, source = null) {
+    async set(space, folder, created = false, untrusted = false, source = null) {
+      // Only a space Got6 just made is looked at, once: a later setting is never replaced by detection.
+      const detected = created && find(entries, space)?.workflow === undefined && (await detectWorkflow(folder).catch(() => false))
       // Newest last, so the cap drops the oldest. The same space keeps its topic, links and emoji.
       return update((current) => {
         const found = find(current, space)
         const kept = {
+          ...(found?.workflow === undefined ? (detected ? { workflow: "owner" as const } : {}) : { workflow: found.workflow, ...(found.workflowSet === true ? { workflowSet: true as const } : {}) }),
           ...(found?.emoji === undefined ? {} : { emoji: found.emoji }),
           ...(found?.setup === undefined ? {} : { setup: found.setup }),
           ...(found?.mode === undefined ? {} : { mode: found.mode }),
@@ -449,7 +484,7 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
         if (modesAuto) return
         changed = entries.filter((entry) => entry.mode !== undefined).map((entry) => ({ id: entry.workspaceId, label: entry.label }))
         const next = entries.map((entry) => (entry.mode === undefined ? entry : withMode(entry, DEFAULT_PERMISSION_MODE))).filter((entry) => !isBare(entry))
-        await save(next, { modesAuto: true, commitsDropped, strayPrsDropped })
+        await save(next, { modesAuto: true })
         entries = next
         modesAuto = true
       }
@@ -468,7 +503,7 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
           dropped += before.shown.length + before.more.length - after.shown.length - after.more.length
           return sameAutoLinks(before, after) ? entry : withAutoLinks(entry, after)
         }).filter((entry) => !isBare(entry))
-        await save(next, { modesAuto, commitsDropped: true, strayPrsDropped })
+        await save(next, { commitsDropped: true })
         entries = next
         commitsDropped = true
       }
@@ -487,7 +522,7 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
           dropped += before.shown.length + before.more.length - after.shown.length - after.more.length
           return sameAutoLinks(before, after) ? entry : withAutoLinks(entry, after)
         }).filter((entry) => !isBare(entry))
-        await save(next, { modesAuto, commitsDropped, strayPrsDropped: true })
+        await save(next, { strayPrsDropped: true })
         entries = next
         strayPrsDropped = true
       }
@@ -540,6 +575,51 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
     },
     setTrusted(space, on) {
       return change(space, (entry) => withTrusted(entry, on))
+    },
+    workflow(space) {
+      return find(entries, space)?.workflow ?? "off"
+    },
+    workflowSource(space) {
+      const found = find(entries, space)
+      return found?.workflow === undefined ? "default" : found.workflowSet === true ? "set" : "detected"
+    },
+    setWorkflow(space, value) {
+      return change(space, (entry) => withWorkflow(entry, value, true))
+    },
+    async seedWorkflow(has, moreFolders = () => [], others = []) {
+      // Same queue and marker rule as modesToAuto. The folders are looked at first, outside the queue; a space with a
+      // setting of its own by then keeps it.
+      if (workflowSeeded) return []
+      const found: EngineSpace[] = []
+      const spaces = [...entries.map((entry) => ({ id: entry.workspaceId, label: entry.label })), ...others.filter((space) => find(entries, space) === undefined)]
+      for (const space of spaces) {
+        const entry = find(entries, space)
+        if (entry?.workflow !== undefined) continue
+        const folders = [...(entry?.path ? [entry.path] : []), ...(entry?.repos ?? []), ...moreFolders(space)]
+        for (const folder of [...new Set(folders)]) {
+          if (await has(folder).catch(() => false)) {
+            found.push(space)
+            break
+          }
+        }
+      }
+      const changed: EngineSpace[] = []
+      const write = async (): Promise<void> => {
+        if (workflowSeeded) return
+        let next = entries
+        for (const space of found) {
+          const entry = find(next, space)
+          if (entry?.workflow !== undefined) continue
+          changed.push(space)
+          next = entry === undefined ? [...next.filter((other) => other.workspaceId !== space.id), withWorkflow({ workspaceId: space.id, label: space.label, path: null }, "owner", false)].slice(-MAX_SPACE_HOMES) : next.map((other) => (other === entry ? withWorkflow(entry, "owner", false) : other))
+        }
+        await save(next, { workflowSeeded: true })
+        entries = next
+        workflowSeeded = true
+      }
+      const next = queue.then(write)
+      queue = next.catch(() => undefined)
+      return next.then(() => changed)
     },
     anyStartInMain() {
       return entries.some((entry) => entry.main === true)
