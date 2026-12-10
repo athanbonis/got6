@@ -19,7 +19,7 @@ A timeout, a stopped agent, a closed run and Got6 exiting all deny what waits. A
 
 ## 3. The session key and the hook token never leave Got6
 
-The long-lived session key is never printed, stored, logged or put in a URL. Neither it nor the hook token is in an agent's or a shell run's environment, in the activity log, or in a reply. The hook token never yields a sign-in key. Only the startup one-time link is printed (on the terminal that started Got6).
+The long-lived session key is never printed, stored, logged or put in a URL (the dev-only demo, `pnpm dev:demo`, prints its own throwaway key). Neither it nor the hook token is in an agent's or a shell run's environment, in the activity log, or in a reply. The hook token never yields a sign-in key. Only the startup one-time link is printed (on the terminal that started Got6).
 
 - `server/ownedProcess.test.ts`: "a run never inherits a variable holding Got6's session key or hook token"
 - `server/shellCommand.test.ts`: "the environment keeps everything but values holding Got6's secrets"
@@ -27,7 +27,7 @@ The long-lived session key is never printed, stored, logged or put in a URL. Nei
 - `server/app.test.ts`: "the hook token never yields a sign-in key: the open request answers without one"
 - `server/cli.test.ts`: "got6 open asks the server with the hook token and never gets a key back"
 - `server/signIn.test.ts`: "a request opens the link in the browser and logs it without the key"
-- Gap: nothing checks that the console output of a start never holds the session key. No test.
+- `server/startOutput.test.ts`: "the start line's link holds only a one-time key, never the session key or the hook token"; "sign-in, already-running and supervisor lines never hold the session key or the hook token"; "no console call in the server passes the session key or the hook token"
 
 ## 4. The desktop listener takes only local, same-origin requests
 
@@ -49,7 +49,8 @@ SIGINT, SIGTERM, SIGHUP (SIGINT, SIGBREAK, SIGHUP on Windows) end in `process.ex
 - `server/ownedProcess.test.ts`: "killNow ends a running child synchronously; after it exited it does nothing"
 - `server/treeKill.test.ts`: "on Windows the tree is ended with taskkill /T /F and an argument array"; "elsewhere the process group gets SIGTERM; the pid alone only when that fails"; "runAll runs every step even when one throws"
 - `server/supervisor.test.ts`: "Ctrl+C: no restart, waits for the child, and ends it only after the grace"
-- Gaps: the signal-to-exit wiring in `src/server/main.ts` and `shellRuns.killAll()` have no test.
+- `server/exitSignals.test.ts`: "SIGINT, SIGTERM and SIGHUP stop Got6; on Windows SIGINT, SIGBREAK and SIGHUP"; "each signal ends in exit, which stops every agent run and every shell run, past one that throws"; "main.ts wires the signals and runs engine stopAll, requests cancelAll and shell killAll on exit"
+- `server/shellRuns.test.ts`: "killAll ends every run and carries on past one that throws"
 
 ## 7. An agent writes only inside its own worktree
 
@@ -93,7 +94,7 @@ Only `got6 setup`, `got6 uninstall` and the Setup page's confirmed "Yes, remove"
 - `server/cli.test.ts`: "start only says when old entries are there, and never changes the settings"; "setup lists the old entries and removes nothing without a yes"; "setup never asks when there is nothing to remove, and never adds anything"; "status shows the server, any old entries and the data directory without changing anything"
 - `server/setupRoutes.test.ts`: "old entries are listed, and removed only on an explicit confirm, through the same code as got6 setup"
 - `server/installHook.test.ts`: "removal takes out exactly the old entries, puts the status line back and keeps the user's own"; "nothing to remove writes nothing, and a missing file stays missing"; "worktreeHookSettings: the guard and enter entries, as settings for one run, with an absolute Node path"
-- Gap: nothing checks that no other module reads or writes the file. No test.
+- `server/settingsBoundary.test.ts`: "only the allowed modules name the Claude Code settings path"; "claudeSettingsRead.ts imports no file-writing function"
 
 ## 12. The lead's write_note writes only notes
 
@@ -119,7 +120,4 @@ A failed pull stops before install; a failed build puts the kept `dist/` back; G
 
 ## Proposed tests
 
-- Invariant 3, `tests/server/cli.test.ts` (or a new `tests/server/startOutput.test.ts`): run the start path with fakes and a known session key; assert nothing printed to the console contains the session key or the hook token, and the one printed link holds only a one-time key.
-- Invariant 6, `tests/server/shellRuns.test.ts`: start two runs with fake processes, call `killAll()`, assert each had `killNow` called and a throwing one does not stop the next.
-- Invariant 6, new `tests/server/exitSignals.test.ts`: move the signal list and wiring out of `src/server/main.ts` into a small helper; assert it registers SIGINT, SIGTERM, SIGHUP (SIGINT, SIGBREAK, SIGHUP on win32) and that each ends in `exit`, which runs `engine.stopAll` and `shellRuns.killAll`.
-- Invariant 11, new `tests/server/settingsBoundary.test.ts`: scan `src/` and assert that only `installHook.ts`, `claudeSettingsRead.ts` and `main.ts` name the Claude Code settings path (`DEFAULT_SETTINGS_PATH`, `.claude` + `settings.json`), and that `claudeSettingsRead.ts` imports no file-writing function.
+None open.
