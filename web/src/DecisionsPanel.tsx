@@ -105,7 +105,7 @@ function DecisionCard({ decision, leadName, engineUp, onOpenSpace, onChanged }: 
           {decision.options.map((option, index) => (
             <span key={option} className="decision-option">
               {index === decision.pick && <span className="decision-pick small">{leadName}'s pick</span>}
-              <button type="button" className={`btn${index === decision.pick ? " decision-picked" : ""}`} disabled={busy || !engineUp} onClick={() => choose(index)}>
+              <button type="button" className={`btn${index === decision.pick ? " decision-picked" : ""}${confirming === index ? " confirming" : ""}`} disabled={busy || !engineUp} onClick={() => choose(index)}>
                 {option}
               </button>
             </span>
@@ -114,9 +114,9 @@ function DecisionCard({ decision, leadName, engineUp, onOpenSpace, onChanged }: 
             Dismiss
           </button>
           {confirming !== null && sure !== null && (
-            <p className="small decision-confirm" role="alert">
-              {confirmText(sure)}{" "}
-              <button type="button" className="btn small" disabled={busy || !engineUp} onClick={confirm}>
+            <p className="small decision-confirm confirm-box" role="alert">
+              <b>Not done yet.</b> {confirmText(sure)}{" "}
+              <button type="button" className="btn small send" autoFocus disabled={busy || !engineUp} onClick={confirm}>
                 Yes
               </button>{" "}
               <button type="button" className="link small" onClick={cancelConfirm}>

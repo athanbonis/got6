@@ -108,7 +108,7 @@ function BlockView({ block, lead }: { block: Block; lead: ReactNode }) {
       )
     case "heading":
       return (
-        <div className="rt-line">
+        <div className={`rt-line rt-h rt-h${block.level ?? 1}`}>
           {lead}
           <strong>
             <Nodes content={block.content} />
@@ -118,9 +118,9 @@ function BlockView({ block, lead }: { block: Block; lead: ReactNode }) {
     case "bullet":
     case "numbered":
       return (
-        <div className="rt-item">
+        <div className="rt-item" style={block.depth ? { marginLeft: `${block.depth * 1.4}em` } : undefined}>
           <span className="rt-marker" aria-hidden="true">
-            {block.kind === "numbered" ? `${block.number}.` : "•"}
+            {block.kind === "numbered" ? `${block.number}.` : block.depth ? "◦" : "•"}
           </span>
           <span>
             <Nodes content={block.content} />

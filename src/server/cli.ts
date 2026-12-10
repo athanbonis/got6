@@ -10,10 +10,11 @@ export type Command =
   | { kind: "open" }
   | { kind: "update" }
   | { kind: "help" }
+  | { kind: "version" }
   | { kind: "usage" }
 
 export const USAGE =
-  "Usage: got6 [start] [--no-open] [--no-setup] [--exit-with-stdin] | open | update | setup [--yes] [settingsPath] | uninstall [settingsPath] | status [settingsPath] | --help"
+  "Usage: got6 [start] [--no-open] [--no-setup] [--exit-with-stdin] | open | update | setup [--yes] [settingsPath] | uninstall [settingsPath] | status [settingsPath] | --version | --help"
 
 const START_FLAGS: readonly string[] = ["--no-open", "--no-setup", "--exit-with-stdin"]
 const ALIASES: Record<string, "setup" | "uninstall" | "status"> = {
@@ -27,6 +28,7 @@ const RESTART = "Restart running agents to pick up the changes."
 
 export function parseCommand(argv: readonly string[]): Command {
   if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) return { kind: "help" }
+  if (argv.length === 1 && (argv[0] === "--version" || argv[0] === "-v")) return { kind: "version" }
   const [name = "start", ...rest] = argv
   if (name === "open") {
     return rest.length === 0 ? { kind: "open" } : { kind: "usage" }
@@ -134,9 +136,9 @@ export async function requestOpen(serverFile: string): Promise<OpenResult> {
   }
 }
 
-export async function statusLines(settingsPath: string, dataDir: string, scripts: SetupScripts, runningPort: () => Promise<number | null>): Promise<string[]> {
+export async function statusLines(settingsPath: string, dataDir: string, scripts: SetupScripts, runningPort: () => Promise<number | null>, version?: string): Promise<string[]> {
   const port = await runningPort()
-  const lines = [port === null ? "Server: not running" : `Server: running on port ${port}`]
+  const lines = [...(version === undefined ? [] : [`Version: ${version}`]), port === null ? "Server: not running" : `Server: running on port ${port}`]
   try {
     const items = await oldEntries(settingsPath, scripts)
     if (items.length === 0) lines.push(`Old Got6 entries in ${settingsPath}: none`)

@@ -3459,3 +3459,23 @@ button.step-head:focus-visible {
   padding: 8px 12px;
   color: var(--muted);
 }
+
+/* A pick that needs a second OK: the picked option is outlined and the question stands out until answered. */
+.btn.confirming {
+  outline: 2px solid var(--warn-text);
+  outline-offset: 1px;
+}
+
+.confirm-box {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn-text);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  padding: 8px 10px;
+}
+
+/* Code shows its characters as typed: no font ligatures, so -- never draws as a dash. */
+.rt-code,
+.rt-pre code {
+  font-variant-ligatures: none;
+}

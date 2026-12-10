@@ -136,7 +136,7 @@ test("list, quote and heading lines", () => {
     { kind: "bullet", content: [text("two")] },
     { kind: "numbered", number: "1", content: [text("three")] },
     { kind: "quote", content: [text("said")] },
-    { kind: "heading", content: [text("Title")] },
+    { kind: "heading", content: [text("Title")], level: 1 },
     para(text("plain")),
   ])
   expect(parseRichText("- **done**")).toEqual([{ kind: "bullet", content: [{ kind: "bold", children: [text("done")] }] }])
@@ -358,4 +358,33 @@ test("Markdown links to anything else stay text, http links are unchanged", () =
 test("a path or address label on a local link shows the real path", () => {
   expect(inline("[C:\\safe\\a.html](C:\\other\\b.html)")).toEqual([localLink("C:\\other\\b.html", false)])
   expect(inline("[https://x.example](C:\\other\\b.html)")).toEqual([localLink("C:\\other\\b.html", false)])
+})
+
+test("indented list items nest, with 2- or 4-space indents, and an ordered sub-list keeps its numbers", () => {
+  const source = ["- a", "  - b", "  - c", "    - d", "- e", "1. one", "    1. sub", "    2. sub", "2. two"].join("\n")
+  const items = parseRichText(source).map((block) => (block.kind === "bullet" || block.kind === "numbered" ? [block.kind, block.kind === "numbered" ? block.number : "", block.depth ?? 0] : [block.kind]))
+  expect(items).toEqual([
+    ["bullet", "", 0],
+    ["bullet", "", 1],
+    ["bullet", "", 1],
+    ["bullet", "", 2],
+    ["bullet", "", 0],
+    ["numbered", "1", 0],
+    ["numbered", "1", 1],
+    ["numbered", "2", 1],
+    ["numbered", "2", 0],
+  ])
+})
+
+test("a paragraph between lists starts nesting again from the top", () => {
+  const blocks = parseRichText(["  - deep start", "text", "  - again"].join("\n"))
+  expect(blocks.map((block) => [block.kind, block.kind === "bullet" ? (block.depth ?? 0) : null])).toEqual([["bullet", 0], ["paragraph", null], ["bullet", 0]])
+})
+
+test("headings know their level", () => {
+  expect(parseRichText("# One\n## Two\n### Three").map((block) => (block.kind === "heading" ? block.level : null))).toEqual([1, 2, 3])
+})
+
+test("code keeps double dashes as typed", () => {
+  expect(parseRichText("Run `got6 --version` now.")).toEqual([{ kind: "paragraph", content: [text("Run "), { kind: "code", text: "got6 --version" }, text(" now.")] }])
 })
