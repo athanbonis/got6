@@ -8,6 +8,7 @@ import { handleMcpMessage } from "../../src/server/permissionMcp.js"
 import { createPermissionRequests, DENIED_STOPPED } from "../../src/server/permissions.js"
 import { createProcessEngine, NO_ASK_REASON } from "../../src/server/processEngine.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { agentGuidance } from "../../src/shared/agentGuidance.js"
 
 // The core's support for agents that speak a long-lived protocol (see docs/engines.md): no real agent runs here.
 
@@ -155,7 +156,7 @@ test("a protocol agent's session starts with the process, sends each message onc
   const [proc] = env.spawned
   expect(proc.command).toBe("echo-agent")
   expect(proc.args).toEqual(["serve"])
-  expect(log.starts).toEqual([{ resumeId: null, cwd: "C:/work/garden", mode: "edits", readOnly: false }])
+  expect(log.starts).toEqual([{ resumeId: null, cwd: "C:/work/garden", mode: "edits", readOnly: false, instructions: agentGuidance({ lead: false, pack: false, tools: [] }).base }])
   expect(await env.engine.prompt(paneId, "What grows?")).toEqual({ ok: true })
   expect(proc.written).toEqual(["hello\n", "send:What grows?\n"])
   proc.emit("done:Tomatoes.\n")
