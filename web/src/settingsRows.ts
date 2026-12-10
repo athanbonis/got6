@@ -103,7 +103,7 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
 export const FEATURE_SETTINGS: Readonly<Partial<Record<KindFeature, SettingDef>>> = {
   subagentModel: { id: "subagentModel", name: "Sub-agent default model", note: "Used when an agent starts a helper and picks none. A model named on the call wins.", kind: "select" },
   helperCap: { id: "helperCap", name: "Helper cap", note: "Most helpers one agent runs at once.", kind: "number" },
-  cacheTtl: { id: "cacheTtl", name: "Cache TTL", note: "How long the conversation and helpers stay cached. 1h costs less on long work.", kind: "select" },
+  cacheTtl: { id: "cacheTtl", name: "Cache TTL", note: "How long the conversation stays cached; helpers always use 5m. 1h costs less on long work.", kind: "select" },
   chrome: { id: "claudeInChrome", name: "Claude in Chrome", note: "Lets agents use your browser with your sign-ins.", kind: "switch" },
 }
 

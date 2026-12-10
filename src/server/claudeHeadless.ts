@@ -218,7 +218,11 @@ export function claudeCompactionPoint(run: { lead: boolean; settings?: TokenSett
 // Environment defaults, each from https://code.claude.com/docs/en/env-vars:
 // CLAUDE_CODE_SUBAGENT_MODEL: default model for sub-agents; a model Claude passes on the Agent call wins over it.
 // CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: the Agent tool refuses a new sub-agent past this many (v2.1.217+).
-// CLAUDE_CODE_PROMPT_CACHE_TTL and CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: 1h cache for the conversation and for sub-agents (v2.1.242+).
+// CLAUDE_CODE_PROMPT_CACHE_TTL: the owner's cache TTL for the conversation (v2.1.242+).
+// CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: always 5m for sub-agents (v2.1.242+). A 1h cache write costs 2x base input and
+// a 5m one 1.25x, and a sub-agent rarely sits idle for 5 minutes between its own calls.
+export const SUBAGENT_CACHE_TTL = "5m"
+
 export function claudeTokenEnv(run: { lead?: boolean; settings?: TokenSettings } = {}): Record<string, string> {
   const settings = run.settings
   const ttl = settings?.cacheTtl ?? String(SETTING_DEFAULTS.cacheTtl)
@@ -226,7 +230,7 @@ export function claudeTokenEnv(run: { lead?: boolean; settings?: TokenSettings }
     CLAUDE_CODE_SUBAGENT_MODEL: settings?.subagentModel ?? String(SETTING_DEFAULTS.subagentModel),
     CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: String(settings?.helperCap ?? SETTING_DEFAULTS.helperCap),
     CLAUDE_CODE_PROMPT_CACHE_TTL: ttl,
-    CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: ttl,
+    CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: SUBAGENT_CACHE_TTL,
     // API-key, Bedrock and provider runs get the 1h cache only on request; the two TTL variables above win where they are understood (v2.1.242+), this covers older versions.
     ...(ttl === "1h" ? { ENABLE_PROMPT_CACHING_1H: "1" } : {}),
     // https://code.claude.com/docs/en/env-vars: no reminders to check on background helpers (unset means none; this blanks an inherited schedule).

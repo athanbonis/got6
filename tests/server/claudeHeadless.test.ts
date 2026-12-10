@@ -196,9 +196,11 @@ test("the start-up report's MCP servers become sources only, never names", () =>
   expect(parseClaudeLine('{"type":"system","subtype":"init","session_id":"sess-0001","model":"m"}').some((event) => event.kind === "connectors")).toBe(false)
 })
 
-test("token env: sonnet sub-agents, 3 at once, one-hour caches", () => {
-  expect(claudeTokenEnv()).toEqual({ CLAUDE_CODE_SUBAGENT_MODEL: "sonnet", CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "3", CLAUDE_CODE_PROMPT_CACHE_TTL: "1h", CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: "1h", ENABLE_PROMPT_CACHING_1H: "1", CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE: "" })
-  expect(claudeTokenEnv({ settings: { subagentModel: "sonnet", helperCap: 3, cacheTtl: "5m", contextTokens: 200_000 } })).not.toHaveProperty("ENABLE_PROMPT_CACHING_1H")
+test("token env: sonnet sub-agents, 3 at once, a one-hour cache for the conversation and 5 minutes for sub-agents", () => {
+  expect(claudeTokenEnv()).toEqual({ CLAUDE_CODE_SUBAGENT_MODEL: "sonnet", CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "3", CLAUDE_CODE_PROMPT_CACHE_TTL: "1h", CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: "5m", ENABLE_PROMPT_CACHING_1H: "1", CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE: "" })
+  const short = claudeTokenEnv({ settings: { subagentModel: "sonnet", helperCap: 3, cacheTtl: "5m", contextTokens: 200_000 } })
+  expect(short).not.toHaveProperty("ENABLE_PROMPT_CACHING_1H")
+  expect(short).toMatchObject({ CLAUDE_CODE_PROMPT_CACHE_TTL: "5m", CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: "5m" })
 })
 
 test("a result line reports the turn's input, output and cache writes, not cache reads", () => {
