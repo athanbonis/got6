@@ -73,6 +73,5 @@ See `docs/security.md` for the threat model and `docs/engines.md` for each engin
 
 ## Open questions
 
-- `/api/hook/compact` is not in the session gate's skip list (`sessionGate.ts`), unlike the other hook routes. A hook's POST has no Origin, so the gate looks like it answers 403 and the notebook-at-compaction hook never reaches the server. Its test (`tests/server/compactHook.test.ts`) builds the route without the gate. Needs a check.
-- Only Claude runs are asked for the `Digest:` block (`CLAUDE_SUBAGENT_GUIDANCE`). How Codex, Kimi, Grok and Antigravity agents get it, if at all, is not clear from the code read.
+- Only Claude runs are asked for the `Digest:` block (`CLAUDE_SUBAGENT_GUIDANCE`). Codex, Kimi, Grok and Antigravity agents don't get Got6's base rules today; the workflow-pack work plans engine-neutral guidance.
 - `docs/engines.md` names Antigravity, Codex and Kimi but not Grok.
