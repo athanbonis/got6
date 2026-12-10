@@ -55,7 +55,9 @@ Data lives in `~/.got6` (`GOT6_HOME` picks another folder). Projects live in `~/
 
 ## Updates
 
-Installed with npm: Got6 checks npm for a newer version and tells you. Close Got6 and run `npm i -g @got6/cli@latest`.
+Installed with npm: Got6 checks npm for a newer version and updates from the app, like a source install: it waits until no agent is working, runs `npm i -g @got6/cli@latest` and restarts. Auto update in Settings does it without asking. By hand, with Got6 stopped: `got6 update`, or `npm i -g @got6/cli@latest`.
+
+It only updates a Got6 in npm's own global folder. One installed through nvm, Volta or pnpm, or a global folder you can't write to without `sudo`, is left alone; update it the way you installed it. If the update fails, you stay on the old version.
 
 From source, there are two channels. Pick one in Settings.
 
