@@ -4,6 +4,8 @@
 
 ### New
 
+- The lead can write notes and docs with a new `write_note` tool: `.md` and `.txt` files under `notes/` or `docs/` in a plain space folder (the Lead desk by default). Got6 checks each write (no paths or links out, no hidden or instruction files, no repos, text only, size caps) and logs it on Done. Its own file-writing tools stay off, so it no longer writes files through shell commands. Follows the "Let the lead write its own notes" switch.
+- `got6 status --json` prints the version, whether Got6 is running and on which port, the data folder and old setup entries. The lead is told to use it instead of looking at Got6's process or port.
 - The Tokens list shows each agent's cache hit rate ("cache 92%") for engines that report cached input.
 
 ### Changed

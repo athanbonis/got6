@@ -35,6 +35,7 @@ import { findAgent, leadIntroText, leadMcpTools, LEAD_SCHEDULE_TOOL, PAUSED_TEXT
 import { describeSchedule, type Job } from "../shared/schedule.js"
 import type { CustomThemes } from "./customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "./styleNotes.js"
+import { leadWriteNote, type LeadNoteDeps } from "./leadNotes.js"
 import { draftTheme } from "./themeDraft.js"
 import { createLeadSettings, type AgentSettingsNow } from "./leadSettings.js"
 import { createLeadSpaces, type AttachedRepo, type LeadSpacesDeps } from "./leadSpaces.js"
@@ -118,6 +119,8 @@ export interface LeadDeskRuntimeDeps {
   themes?: CustomThemes
   // The lead's note_style tool and the style notes in its role text; without it neither is used.
   styleNotes?: StyleNotes
+  // The lead's write_note tool: the Settings switch and a space's plain folder; without it the tool is not offered.
+  spaceNotes?: Pick<LeadNoteDeps, "on" | "plainHome">
   // Agents whose runs have Got6's tools ask with ask_owner; for the rest an open question in a reply becomes a card.
   // Without it, no question cards are made.
   hasTools?: (agent: SnapshotAgent) => boolean
@@ -393,6 +396,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
 
   const themeStore = deps.themes
   const styleNotes = deps.styleNotes
+  const spaceNotes = deps.spaceNotes
   const noteLimiter = createNoteLimiter(sends?.now)
   const toolsFor = (paneId: string): McpTool[] => {
     if (!isLead(paneId)) return []
@@ -447,6 +451,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
+      writeNote: spaceNotes ? (input, snapshot) => leadWriteNote({ ...spaceNotes, deskWorkspaceId: () => desk.data().workspaceId, done: record }, input, snapshot) : undefined,
     })
   }
 
