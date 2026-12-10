@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
-import { leadHeadline, leadPill, readTokenReadout } from "../../web/src/tokenReadoutView.js"
+import { cacheLabel, leadHeadline, leadPill, readTokenReadout } from "../../web/src/tokenReadoutView.js"
 
-const period = { total: 200, lead: { tokens: 50, percent: 25 }, agents: [{ paneId: "a", label: "jacky", tokens: 150, percent: 75, lead: false }], cacheReads: 9 }
+const period = { total: 200, lead: { tokens: 50, percent: 25 }, agents: [{ paneId: "a", label: "jacky", tokens: 150, percent: 75, lead: false, cachePercent: null }], cacheReads: 9 }
 
 test("a good reading is kept; a broken one is null", () => {
   expect(readTokenReadout({ today: period, week: period })).toEqual({ today: period, week: period })
@@ -17,7 +17,14 @@ test("the headline names the lead's share; empty or leadless gives none", () => 
 })
 
 test("the lead pill shows only when the name doesn't already say lead", () => {
-  expect(leadPill({ paneId: "l", label: "jacky", tokens: 1, percent: 1, lead: true })).toBe(true)
-  expect(leadPill({ paneId: "l", label: "Lead", tokens: 1, percent: 1, lead: true })).toBe(false)
-  expect(leadPill({ paneId: "a", label: "lynx", tokens: 1, percent: 1, lead: false })).toBe(false)
+  expect(leadPill({ paneId: "l", label: "jacky", tokens: 1, percent: 1, lead: true, cachePercent: null })).toBe(true)
+  expect(leadPill({ paneId: "l", label: "Lead", tokens: 1, percent: 1, lead: true, cachePercent: null })).toBe(false)
+  expect(leadPill({ paneId: "a", label: "lynx", tokens: 1, percent: 1, lead: false, cachePercent: null })).toBe(false)
+})
+
+test("the cache label shows the hit rate, or nothing when the engine reports none", () => {
+  const agent = { paneId: "a", label: "jacky", tokens: 1, percent: 1, lead: false, cachePercent: null }
+  expect(cacheLabel({ ...agent, cachePercent: 92 })).toBe("cache 92%")
+  expect(cacheLabel({ ...agent, cachePercent: null })).toBeNull()
+  expect(readTokenReadout({ today: { ...period, agents: [{ ...agent, cachePercent: "x" }] }, week: period })).toBeNull()
 })
