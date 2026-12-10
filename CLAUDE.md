@@ -22,6 +22,7 @@ pnpm build       # writes dist/ (see the warning below)
 - Pure logic goes in small tested helper modules; components stay thin.
 - Keep text short and plain: replies, comments, commit messages, docs.
 - A change that moves, adds or removes a module area, a process or a state file updates `docs/architecture.md` in the same PR.
+- The guarantees are listed in `docs/invariants.md`; keep it current when one changes.
 
 ## Local notes
 

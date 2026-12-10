@@ -1,0 +1,125 @@
+# Invariants
+
+What must always be true in Got6, and the tests that check it. Test names are quoted exactly; files are under `tests/`. "No test" means nothing checks it today; see Proposed tests at the end.
+
+## 1. Only the owner answers a permission request
+
+Allow / Deny takes only the owner's page session. The hook token, a run's MCP token, another page and the lead's in-process calls are refused, and the lead has no tool that approves.
+
+- `server/permissionRoutes.test.ts`: "answering needs the session: no cookie, a foreign page or the run's token are refused"; "Allow / Deny never takes the hook token or a run token, and refuses the lead's in-process calls"
+- `server/leadTools.test.ts`: "the lead's tools, the space tools last; nothing that approves or merges"
+
+## 2. A request nobody answers is a deny
+
+A timeout, a stopped agent, a closed run and Got6 exiting all deny what waits. A late answer is refused.
+
+- `server/permissions.test.ts`: "no answer in time is a deny, and a late answer is refused"; "a stopped agent's requests are denied quietly; other agents' stay"; "too many waiting for one agent: the next is denied at once"
+- `server/permissionHost.test.ts`: "closing a channel denies what waits, removes the file and refuses the token"
+- `server/processEngine.test.ts`: "when Got6 exits every running agent stops at once; waits are denied, sessions stay and a later message resumes"
+
+## 3. The session key and the hook token never leave Got6
+
+The long-lived session key is never printed, stored, logged or put in a URL. Neither it nor the hook token is in an agent's or a shell run's environment, in the activity log, or in a reply. The hook token never yields a sign-in key. Only the startup one-time link is printed (on the terminal that started Got6).
+
+- `server/ownedProcess.test.ts`: "a run never inherits a variable holding Got6's session key or hook token"
+- `server/shellCommand.test.ts`: "the environment keeps everything but values holding Got6's secrets"
+- `server/activityRoutes.test.ts`: "a reply's log comes page by page; Got6's own tokens never show"
+- `server/app.test.ts`: "the hook token never yields a sign-in key: the open request answers without one"
+- `server/cli.test.ts`: "got6 open asks the server with the hook token and never gets a key back"
+- `server/signIn.test.ts`: "a request opens the link in the browser and logs it without the key"
+- Gap: nothing checks that the console output of a start never holds the session key. No test.
+
+## 4. The desktop listener takes only local, same-origin requests
+
+A Host other than `127.0.0.1` / `localhost` is refused, even with a valid cookie. API calls need the session cookie and the app header. A state-changing request needs a matching Origin or `Sec-Fetch-Site: same-origin`; another local port or a same-site page is refused. (A GET with neither header is allowed, for first loads and reloads.)
+
+- `server/app.test.ts`: "a non-local Host header is refused even with a valid cookie"; "a request from another local port is refused even with the right cookie"; "a state-changing request with neither Origin nor Sec-Fetch-Site is refused"; "api requests without the app header are refused"; "localhost and 127.0.0.1 both work when Origin matches the Host used"; "encoded, cased and doubled api paths never skip the session check"; "the page and static files can never be framed"
+
+## 5. The phone listener is opt-in, private and narrow
+
+It binds only a private address on this machine, never every address. It takes only its own Host, checks Origin and Fetch Metadata, refuses the desktop cookie and keys, and serves only its allowlist: the lead's chat and cards. Pairing codes and device tokens never reach its log.
+
+- `server/phoneAccess.test.ts`: "public, wildcard, loopback and link-local addresses are refused; a missing one too"; "the listener itself never binds every address"; "the phone listener takes only its own Host: loopback names and rebinding names are refused"; "Origin, Fetch Metadata and the app header are checked on the phone listener"; "the desktop's session cookie and sign-in keys are refused on the phone listener"; "every route not on the phone allowlist is 403 on the phone listener, even signed in"; "a phone messages the lead and reads its chat, never another agent's"; "pairing codes and tokens never reach the log"
+
+## 6. Agent runs and shell runs die when Got6 stops
+
+SIGINT, SIGTERM, SIGHUP (SIGINT, SIGBREAK, SIGHUP on Windows) end in `process.exit`, whose handlers stop every agent run and every shell run, each with its whole process tree (`taskkill /T /F` on Windows, the process group elsewhere). One failing kill does not stop the rest.
+
+- `server/processEngine.test.ts`: "when Got6 exits every running agent stops at once; waits are denied, sessions stay and a later message resumes"; "stopping on exit goes on when one process throws"
+- `server/ownedProcess.test.ts`: "killNow ends a running child synchronously; after it exited it does nothing"
+- `server/treeKill.test.ts`: "on Windows the tree is ended with taskkill /T /F and an argument array"; "elsewhere the process group gets SIGTERM; the pid alone only when that fails"; "runAll runs every step even when one throws"
+- `server/supervisor.test.ts`: "Ctrl+C: no restart, waits for the child, and ends it only after the grace"
+- Gaps: the signal-to-exit wiring in `src/server/main.ts` and `shellRuns.killAll()` have no test.
+
+## 7. An agent writes only inside its own worktree
+
+A Claude Code agent's guard hook denies edits and writing commands in any main checkout (the space's extra repos too) and in other agents' worktrees; in the main checkout it may only read until it enters its own worktree. Codex and Antigravity start in a worktree Got6 made and never in the main checkout. `SPACE.md` is the owner's. Known limit: when Got6 cannot be reached the hook allows, except for an agent in a plain space folder.
+
+- `server/writeGuard.test.ts`: "in the main checkout, edits are denied until the agent enters its worktree"; "only this agent's own worktree counts as entered: not the worktrees folder, not another agent's"; "main checkouts stay off limits after entering, the extra repos' included"; "commands: read-only ones run in the main checkout, the rest wait for the worktree"
+- `server/folderGuard.test.ts`: "edits in a repo's main checkout or another agent's worktree are denied, naming the repo"; "writing commands that name a main checkout by path are denied, also in Git Bash form"; "a link in the space folder to a main checkout is followed before deciding"; "SPACE.md is the owner's: edits and writing commands that name it are denied"
+- `hook/worktree-hooks.test.ts`: "guard: denies with Got6's reason, sending the path but never the content"; "guard: an agent in a plain space folder is denied writes in its repos when Got6 cannot answer"
+- `server/codexWorktree.test.ts`: "when Got6 cannot make the worktree, Codex does not start in the main checkout"
+- `server/antigravityWorktree.test.ts`: "when Got6 can't make the worktree, Antigravity does not start in the main checkout"
+
+## 8. Typed text is never lost or duplicated
+
+A failed send puts the text back in its box, in front of anything typed since; a send that worked leaves no draft to send again. Prompts held during an update or a wake are saved first and typed once, in order.
+
+- `web/drafts.test.ts`: "success after switching away leaves no draft, so coming back cannot send it twice"; "failure keeps text typed meanwhile and puts the sent text back in front of new text"; "a failed send reopens the box with its draft only when that box was remounted"
+- `server/heldPrompts.test.ts`: "held prompts are saved before they count and typed once, in order"; "a refusal holds it again; any other failure never types it twice"; "held prompts survive a restart on disk; a broken file holds nothing"
+- `server/appUpdate.test.ts`: "held while waiting; after a failed update they are typed once and the error shows"
+- `server/hibernateApp.test.ts`: "a wake that cannot start answers an error and stores nothing, so the composer keeps the text; the retry delivers it once"
+- `server/leadQueue.test.ts`: "at most 10 held per agent; more is refused and nothing is lost"
+
+## 9. A send or change to an agent is decided once, fresh, under the shared guard
+
+Anything that sends to an agent or changes one takes the shared guard, decides on a fresh snapshot, checks it is still the same agent (name and session), and never sends twice, even when the store fails after the engine took it.
+
+- `server/app.test.ts`: "decisions are taken under the guard: a second rename or close while the first waits for its tick is busy"; "creating a space or an agent decides on a fresh snapshot inside the guard"; "ending checks the name the dialog showed: a changed agent is 409 changed and nothing closes"; "a 👍 decides on a fresh snapshot: a session changed since the last poll is agent_changed"; "a second 👍 is 409 already_reacted and sends nothing, also when both arrive at once"; "once the engine took the go-ahead, a failed store answers accepted and cannot lead to a second send"
+- `server/leadSend.test.ts`: "send_task sends once, under the guard, marked as from the lead, with a line in the desk"; "paused or replaced between the call and the guard, nothing is sent"
+- `server/heldPrompts.test.ts`: "a guard held elsewhere waits for a later tick"
+
+## 10. The lead leaves the owner's agents alone
+
+The lead never changes an agent the owner marked mine, and never sends a task to one, to a busy agent or to itself.
+
+- `server/app.test.ts`: "the lead's calls never change an agent marked mine; the owner's still do"
+- `server/leadSend.test.ts`: "send_task never goes to the desk, the lead itself, a mine agent or a busy one"
+
+## 11. The Claude Code settings file is only cleaned, never added to
+
+Only `got6 setup`, `got6 uninstall` and the Setup page's confirmed "Yes, remove" change it, and they only remove entries older versions added, with a backup. Start and status only read it. Per-run hooks go in on the command line (`--settings`), never into the file. Reading is limited to the code named in `CLAUDE.md`.
+
+- `server/cli.test.ts`: "start only says when old entries are there, and never changes the settings"; "setup lists the old entries and removes nothing without a yes"; "setup never asks when there is nothing to remove, and never adds anything"; "status shows the server, any old entries and the data directory without changing anything"
+- `server/setupRoutes.test.ts`: "old entries are listed, and removed only on an explicit confirm, through the same code as got6 setup"
+- `server/installHook.test.ts`: "removal takes out exactly the old entries, puts the status line back and keeps the user's own"; "nothing to remove writes nothing, and a missing file stays missing"; "worktreeHookSettings: the guard and enter entries, as settings for one run, with an absolute Node path"
+- Gap: nothing checks that no other module reads or writes the file. No test.
+
+## 12. The lead's write_note writes only notes
+
+`write_note` writes only `.md` or `.txt` files under `notes/` or `docs/` of a plain space folder (or the lead's desk): no git checkout, no hidden or instruction files, no links out, size caps, and only while the setting is on.
+
+- `server/leadNotes.test.ts`: "paths: only notes/ or docs/, .md or .txt, plain names"; "instruction files, hidden files and git checkouts are refused"; "a docs folder linked out of the space, or back to its top, is refused"; "a file link out of the space is refused"; "big or non-text files and folders are refused"; "the lead's write goes to a plain space's folder, is logged, and obeys the switch"
+
+## 13. An npm self-update runs only on a plain npm global install
+
+Got6 runs `npm install --global` only when it sits in npm's own global package folder. Under nvm, Volta, pnpm, or when npm will not say its prefix, it changes nothing and says the command to run by hand. From the terminal it refuses while Got6 runs.
+
+- `server/npmUpdate.test.ts`: "a Got6 outside npm's global folder (nvm, Volta, pnpm) is left alone"; "a missing folder or an npm that won't say its prefix changes nothing"; "from the terminal it refuses while Got6 is running"
+- `server/update.test.ts`: "an install that is neither a checkout nor npm is not updated here and runs nothing"
+
+## 14. A failed update keeps the old version
+
+A failed pull stops before install; a failed build puts the kept `dist/` back; Got6 does not restart and lets held prompts go. For npm installs Got6 does not restart on failure; the package folder itself is left to npm.
+
+- `server/selfUpdate.test.ts`: "a failed update stays on the old version, shows the error and lets held prompts go"
+- `server/update.test.ts`: "a failed build puts the kept build back; a good one drops the copy"; "a failed pull stops before install"; "refuses before pulling when Got6 is running or the tree is dirty"
+- `server/distBackup.test.ts`: "a failed build gets the old dist back; a good one drops the copy"
+- `server/npmUpdate.test.ts`: "a failed install ends on npm's own reason, with the by-hand command only in the terminal"
+
+## Proposed tests
+
+- Invariant 3, `tests/server/cli.test.ts` (or a new `tests/server/startOutput.test.ts`): run the start path with fakes and a known session key; assert nothing printed to the console contains the session key or the hook token, and the one printed link holds only a one-time key.
+- Invariant 6, `tests/server/shellRuns.test.ts`: start two runs with fake processes, call `killAll()`, assert each had `killNow` called and a throwing one does not stop the next.
+- Invariant 6, new `tests/server/exitSignals.test.ts`: move the signal list and wiring out of `src/server/main.ts` into a small helper; assert it registers SIGINT, SIGTERM, SIGHUP (SIGINT, SIGBREAK, SIGHUP on win32) and that each ends in `exit`, which runs `engine.stopAll` and `shellRuns.killAll`.
+- Invariant 11, new `tests/server/settingsBoundary.test.ts`: scan `src/` and assert that only `installHook.ts`, `claudeSettingsRead.ts` and `main.ts` name the Claude Code settings path (`DEFAULT_SETTINGS_PATH`, `.claude` + `settings.json`), and that `claudeSettingsRead.ts` imports no file-writing function.
