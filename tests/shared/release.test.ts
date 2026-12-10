@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { gatherFacts, isReleaseVersion, packageVersion, releaseProblems, releaseSteps, type Command, type ReleaseFacts, type Run } from "../../scripts/releaseLogic.js"
+import { gatherFacts, isReleaseVersion, packageVersion, releaseNotes, releaseProblems, releaseSteps, type Command, type ReleaseFacts, type Run } from "../../scripts/releaseLogic.js"
 
 const GOOD: ReleaseFacts = { version: "v0.1.0", tagExistsLocal: false, tagExistsRemote: false, dirty: false, branch: "main", behind: 0, ahead: 0, changelog: "## v0.1.0 - 2026-12-05\n\n### New\n- One.\n", packageVersion: "0.1.0" }
 
@@ -51,4 +51,9 @@ test("facts come from fake git answers; an unreachable origin or failed count bl
   expect(offline).toMatchObject({ tagExistsRemote: true, behind: 1, ahead: 2, packageVersion: null })
   const failed = await gatherFacts(run({ "rev-list": { code: 128, stdout: "" } }), "v0.1.0", null, null)
   expect(failed).toMatchObject({ behind: 1, ahead: 1 })
+})
+
+test("release notes start with the npm install line for that version", () => {
+  expect(releaseNotes("v0.5.3", "### Fixed\n\n- One.\n")).toBe("**Install or update:** `npm i -g @got6/cli@0.5.3` ([npm](https://www.npmjs.com/package/@got6/cli/v/0.5.3))\n\n### Fixed\n\n- One.")
+  expect(releaseNotes("v0.5.3", "")).toBe("**Install or update:** `npm i -g @got6/cli@0.5.3` ([npm](https://www.npmjs.com/package/@got6/cli/v/0.5.3))")
 })

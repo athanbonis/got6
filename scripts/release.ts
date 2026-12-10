@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { changelogSectionText } from "../src/shared/changelog.js"
-import { describe, gatherFacts, releaseProblems, releaseSteps, type Command, type Run, type RunResult } from "./releaseLogic.js"
+import { describe, gatherFacts, releaseNotes, releaseProblems, releaseSteps, type Command, type Run, type RunResult } from "./releaseLogic.js"
 
 const run: Run = (command: Command) =>
   new Promise<RunResult>((resolve) => {
@@ -29,13 +29,13 @@ async function main(): Promise<number> {
     console.error(["Not releasing:", ...problems.map((problem) => `- ${problem}`)].join("\n"))
     return 1
   }
-  const notes = changelogSectionText(changelog ?? "", version) ?? ""
+  const notes = releaseNotes(version, changelogSectionText(changelog ?? "", version) ?? "")
   const dir = dry ? path.join(os.tmpdir(), "got6-release-notes") : await mkdtemp(path.join(os.tmpdir(), "got6-release-"))
   const notesFile = path.join(dir, "notes.md")
   const steps = releaseSteps(version, notesFile)
   if (dry) {
     console.log(`Dry run for ${version}. All checks passed. Nothing is changed.`)
-    console.log(`write the "${version}" section of CHANGELOG.md to ${notesFile}:\n${notes}\n`)
+    console.log(`write the release notes (npm install line, then the "${version}" section of CHANGELOG.md) to ${notesFile}:\n${notes}\n`)
     for (const step of steps) console.log(describe(step))
     return 0
   }
