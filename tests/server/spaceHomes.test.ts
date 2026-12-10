@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createHomeResolver, homeFolderOf, MAX_SPACE_HOMES, MODES_AUTO_NOTE, modesToAuto, openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { hasWorkflowFolder } from "../../src/server/workflowPack.js"
 
 let root: string
 let dataDir: string
@@ -476,4 +477,68 @@ test("a space spending override is stored, shown in the snapshot, and cleared wi
   expect(spaces.map((space) => space.spendLimit)).toEqual([750_000, undefined])
   await homes.setSpendLimit(sp("w1", "yard"), null)
   expect(homes.spendLimit(sp("w1", "yard"))).toBeNull()
+})
+
+test("workflow: off by default, an owner's choice round-trips and survives a re-set of the folder", async () => {
+  const home = await folder("plain")
+  const homes = await openSpaceHomes(dataDir)
+  await homes.set(sp("w1"), home)
+  expect(homes.workflow(sp("w1"))).toBe("off")
+  expect(homes.workflowSource(sp("w1"))).toBe("default")
+  await homes.setWorkflow(sp("w1"), "owner")
+  await homes.set(sp("w1"), home)
+  const reopened = await openSpaceHomes(dataDir)
+  expect(reopened.workflow(sp("w1"))).toBe("owner")
+  expect(reopened.workflowSource(sp("w1"))).toBe("set")
+  await reopened.setWorkflow(sp("w1"), "off")
+  expect((await openSpaceHomes(dataDir)).workflow(sp("w1"))).toBe("off")
+  // A hand-edited value that is not known is dropped.
+  await writeFile(path.join(dataDir, "spaces.json"), JSON.stringify([{ workspaceId: "w2", label: "w2", path: home, workflow: "yes" }]))
+  expect((await openSpaceHomes(dataDir)).workflowSource(sp("w2"))).toBe("default")
+})
+
+test("workflow: detected only when Got6 makes the space, from .superpowers/sdd or design/reports", async () => {
+  const a = await folder("a")
+  const b = await folder("b")
+  const c = await folder("c")
+  await folder("a/.superpowers/sdd")
+  await folder("b/.superpowers/design/reports")
+  await folder("c/.superpowers/other")
+  const homes = await openSpaceHomes(dataDir)
+  await homes.set(sp("w1"), a, true)
+  await homes.set(sp("w2"), b, true)
+  await homes.set(sp("w3"), c, true)
+  // Not made by Got6: the folder is not looked at.
+  await homes.set(sp("w4"), a)
+  expect(["w1", "w2", "w3", "w4"].map((id) => homes.workflow(sp(id)))).toEqual(["owner", "owner", "off", "off"])
+  expect(homes.workflowSource(sp("w1"))).toBe("detected")
+  // The owner's choice wins over a later look.
+  await homes.setWorkflow(sp("w1"), "off")
+  await homes.set(sp("w1"), a, true)
+  expect(homes.workflow(sp("w1"))).toBe("off")
+})
+
+test("workflow seed: once, only spaces with a .superpowers folder (home, repo or agent folder) go to owner", async () => {
+  const marked = await folder("marked")
+  const plain = await folder("plain")
+  const repo = await folder("repo")
+  const agentDir = await folder("agent")
+  for (const name of ["marked", "repo", "agent"]) await folder(`${name}/.superpowers`)
+  const homes = await openSpaceHomes(dataDir)
+  await homes.set(sp("w1"), marked)
+  await homes.set(sp("w2"), plain)
+  await homes.set(sp("w3"), plain)
+  await homes.set(sp("w4"), marked)
+  await homes.setWorkflow(sp("w4"), "off")
+  const more = (space: { id: string }): string[] => (space.id === "w3" ? [repo] : space.id === "w5" ? [agentDir] : [])
+  const changed = await homes.seedWorkflow(hasWorkflowFolder, more, [sp("w5"), sp("w6")])
+  expect(changed.map((space) => space.id).sort()).toEqual(["w1", "w3", "w5"])
+  expect(["w1", "w2", "w3", "w4", "w5", "w6"].map((id) => homes.workflow(sp(id)))).toEqual(["owner", "off", "owner", "off", "owner", "off"])
+  // Marked: a later start changes nothing, even for a new .superpowers folder.
+  await folder("plain/.superpowers")
+  const reopened = await openSpaceHomes(dataDir)
+  expect(await reopened.seedWorkflow(hasWorkflowFolder, more)).toEqual([])
+  expect(reopened.workflow(sp("w2"))).toBe("off")
+  expect(reopened.workflow(sp("w1"))).toBe("owner")
+  expect(reopened.workflowSource(sp("w1"))).toBe("detected")
 })
