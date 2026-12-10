@@ -64,10 +64,11 @@ export function applySteps(list: StepList | null, input: StepsInput): { list: St
   return { list: next }
 }
 
-// What Progress gets: open, done, total, and the step in progress.
+// What Progress gets: open, done, total, and the step in progress. Agents send only done as they go, so with no
+// current the first open step is taken as the one in progress.
 export function stepCounts(list: StepList): { open: number; done: number; total: number; now?: string } {
   const done = list.steps.filter((step) => step.done).length
-  const now = list.current === null ? undefined : list.steps[list.current]?.text
+  const now = list.current === null ? list.steps.find((step) => !step.done)?.text : list.steps[list.current]?.text
   return { open: list.steps.length - done, done, total: list.steps.length, ...(now === undefined ? {} : { now }) }
 }
 
@@ -115,13 +116,13 @@ export interface ReportStepsDeps {
 export function reportStepsTool(deps: ReportStepsDeps): McpTool {
   return {
     name: REPORT_STEPS_TOOL,
-    description: `Shows your progress to the owner. Send your plan once as steps (short texts), then call again with done (step numbers, from 1) as you finish steps, and current for the step you start. Only report real work; at most ${MAX_STEPS} steps.`,
+    description: `Shows your progress to the owner. Send your plan once as steps (short texts), then call again only with done (step numbers, from 1) when a step is finished; the next open step shows as in progress. Steps that finish together go in one call. Only report real work; at most ${MAX_STEPS} steps.`,
     inputSchema: {
       type: "object",
       properties: {
         steps: { type: "array", items: { type: "string" }, description: `The whole step list; replaces the old one (max ${MAX_STEPS}, ${MAX_STEP_TEXT} characters each).` },
         done: { type: "array", items: { type: "integer" }, description: "Step numbers finished, counted from 1." },
-        current: { type: "integer", description: "The step you are on now, counted from 1." },
+        current: { type: "integer", description: "Only when you work out of order: the step you are on now, counted from 1." },
       },
     },
     call: async (args) => {
