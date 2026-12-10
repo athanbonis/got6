@@ -415,7 +415,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_SET_SPACE_ABOUT_TOOL,
-      description: "Sets a space's topic, links (replaces the list; each url is https or an absolute path to an .html design page under .superpowers/design, which the owner opens in a preview) or emoji. Logged.",
+      description: "Sets a space's topic, links (replaces the list; each url is https or an absolute path to an .html design page the preview opens) or emoji. Logged.",
       inputSchema: {
         type: "object",
         properties: { space: { type: "string" }, topic: { type: "string", description: "One line." }, links: linkSchema, emoji: { type: "string", description: "One emoji, or empty for none." } },
