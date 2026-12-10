@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- An npm install updates itself: Update in the app (or Auto update) runs `npm i -g @got6/cli@latest` once no agent is working, then restarts. `got6 update` does the same with Got6 stopped. It only touches a Got6 in npm's own global folder, and a failure leaves the old version.
+
 ## v0.5.2
 
 ### New

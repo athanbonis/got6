@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process"
 import { createInterface } from "node:readline/promises"
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { mkdir, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -47,6 +47,7 @@ import { parseCommand, requestOpen, setupLines, setupState, startLines, statusLi
 import { DEFAULT_HOOK_SCRIPTS, DEFAULT_SETTINGS_PATH, setupItemLabel, type SetupItem } from "./installHook.js"
 import { cookieNameFor } from "./sessionGate.js"
 import { installSource, runUpdate, updateCheckout, type UpdateDeps } from "./update.js"
+import { updateNpm, type NpmUpdateDeps } from "./npmUpdate.js"
 import { checkForUpdate } from "./updateCheck.js"
 import { diskDistBackup } from "./distBackup.js"
 import { openHeldPrompts } from "./heldPrompts.js"
@@ -498,8 +499,36 @@ function checkoutDeps(root: string, channel: UpdateChannel, print: (line: string
   }
 }
 
+// What an npm install's update needs. npm runs in the home folder, since it replaces the package folder.
+function npmDeps(root: string, print: (line: string) => void, runningPort: () => Promise<number | null>, restarts: boolean): NpmUpdateDeps {
+  return {
+    run: runUpdateStep,
+    print,
+    runningPort,
+    realpath: (folder) => {
+      try {
+        return realpathSync(folder)
+      } catch {
+        return null
+      }
+    },
+    readVersion: () => {
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"))
+        return typeof parsed === "object" && parsed !== null && "version" in parsed && typeof parsed.version === "string" ? parsed.version : null
+      } catch {
+        return null
+      }
+    },
+    workDir: os.homedir(),
+    platform: process.platform,
+    restarts,
+  }
+}
+
 async function update(): Promise<number> {
   const root = path.resolve(PROJECT_ROOT)
+  if (installSource(root, existsSync) === "npm") return (await updateNpm(root, npmDeps(root, (line) => console.log(line), anyRunningPort, false))).ok ? 0 : 1
   return runUpdate(root, {
     ...checkoutDeps(root, await updateChannel(), (line) => console.log(line)),
     runningPort: anyRunningPort,
@@ -524,7 +553,7 @@ function packageVersion(root: string): string {
 async function updateWiring(dir: string, supervised: boolean, settings: SettingsService, note?: string): Promise<NonNullable<AppDeps["updates"]>> {
   const root = path.resolve(PROJECT_ROOT)
   const source = installSource(root, existsSync)
-  const mode: UpdateMode = supervised && source === "checkout" ? "app" : "manual"
+  const mode: UpdateMode = supervised && (source === "checkout" || source === "npm") ? "app" : "manual"
   const channel = (): UpdateChannel => {
     const value = settings.value("updateChannel")
     return isUpdateChannel(value) ? value : "stable"
@@ -545,8 +574,8 @@ async function updateWiring(dir: string, supervised: boolean, settings: Settings
         printed.push(line)
         console.log(line)
       }
-      // This Got6 is the one running; it restarts itself once the build is done.
-      const result = await updateCheckout(root, { ...checkoutDeps(root, asked, print), runningPort: async () => null, restarts: true })
+      // This Got6 is the one running; it restarts itself once the build (or the npm install) is done.
+      const result = source === "npm" ? await updateNpm(root, npmDeps(root, print, async () => null, true)) : await updateCheckout(root, { ...checkoutDeps(root, asked, print), runningPort: async () => null, restarts: true })
       return result.ok ? result : { ok: false, error: printed.at(-1) ?? "The update failed." }
     },
     // The exit handlers stop the agents; the supervisor starts the new version, and the agents resume their sessions.
