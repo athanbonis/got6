@@ -1,6 +1,6 @@
 name: Publish
 
-# A published GitHub release (pnpm release vX.Y.Z) puts the same version on npm.
+# A published GitHub release (pnpm release vX.Y.Z) puts the same version on npm. Prereleases and drafts don't.
 # No token: npm trusts this workflow through trusted publishing (OIDC), set on the package's npm settings page.
 on:
   release:
@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   publish:
+    # A prerelease is for testing; npm versions can't be reused, so it never publishes.
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

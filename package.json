@@ -3,7 +3,7 @@
   "version": "0.5.1",
   "description": "A chat-style desk for managing coding agents.",
   "license": "Apache-2.0",
-  "homepage": "https://github.com/athanbonis/got6",
+  "homepage": "https://got6.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/athanbonis/got6.git"

@@ -4,7 +4,7 @@
 
 *I've got your six.*
 
-Got6 is a chat-style desk for managing coding agents. It runs them itself.
+Got6 is a chat-style desk for managing coding agents. It runs them itself. Website: [got6.dev](https://got6.dev).
 
 ![Lead: your chat with the lead agent, with a permission card above the message box](docs/screenshots/lead-dark.png)
 
