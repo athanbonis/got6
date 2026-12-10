@@ -26,7 +26,7 @@ interface GroupDef {
 }
 
 export const LEAD_NOTES_NAME = "Let the lead write its own notes without asking"
-export const LEAD_NOTES_NOTE = "Only in spaces\\lead-desk and the lead's memory folder. Everything else still asks. Owner only, from the browser, logged on Activity."
+export const LEAD_NOTES_NOTE = "The lead's write_note tool: .md and .txt files in the notes and docs folders of plain spaces (not repos). Its other writes: only in spaces\\lead-desk and its memory folder. Everything else still asks. Owner only, from the browser, logged on Activity."
 
 export const REPO_TRUST_ALL_NAME = "Trust all repos by default"
 export const REPO_TRUST_ALL_NOTE = "Warning: a trusted repo's hooks and MCP servers run code on your machine. Off: a new clone is trusted only when it is from your own GitHub account or a trusted org below; others start untrusted."

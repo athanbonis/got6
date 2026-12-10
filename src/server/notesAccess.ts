@@ -46,6 +46,14 @@ async function resolveReal(file: string, fs: NotesFs, flavour: typeof path.posix
   }
 }
 
+// The real path of a file that may not exist yet; null for a dangling link on the way or an unsafe path.
+export async function realPathOf(file: string, platform: NodeJS.Platform = process.platform, fs: NotesFs = REAL_NOTES_FS): Promise<string | null> {
+  const windows = platform === "win32"
+  const flavour = windows ? path.win32 : path.posix
+  if (file === "" || file.includes("\0") || !flavour.isAbsolute(file) || (windows && unsafeWindowsPath(file))) return null
+  return resolveReal(flavour.resolve(file), fs, flavour)
+}
+
 export async function isInsideFolders(file: unknown, folders: readonly string[], platform: NodeJS.Platform = process.platform, fs: NotesFs = REAL_NOTES_FS): Promise<boolean> {
   if (typeof file !== "string" || file === "" || file.includes("\0")) return false
   const windows = platform === "win32"

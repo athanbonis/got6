@@ -485,6 +485,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead") } } : {}),
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
           ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
+          // write_note: only a plain space folder, checked now; `homes` is built further down and used at call time.
+          spaceNotes: {
+            on: () => deps.got6Settings?.value("leadNotesWithoutAsking") === true,
+            plainHome: async (space) => {
+              const home = await homes.currentHomeFolder(space, poller.current()?.agents ?? [])
+              return home !== null && (await isPlainSpaceFolder(deps.managed?.root, home)) ? home : null
+            },
+          },
           ...(deps.replies ? { openSteps: (agent: SnapshotAgent) => openSteps.get(agent) } : {}),
           waitingOnJob: (agent: SnapshotAgent) => subagents.shells(agent.paneId, agent.sessionId, Date.now()) > 0,
         })
