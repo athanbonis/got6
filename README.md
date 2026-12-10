@@ -20,7 +20,7 @@ Desktop app coming soon.
 
 ## What you need
 
-- Windows 11. It is the only tested setup; macOS and Linux are untested.
+- Windows 11, Linux (tested on Omarchy) or macOS (beta).
 - Node 22 or later (and pnpm, to run from source)
 - git, and the GitHub CLI (`gh`) for PRs
 - Claude Code installed (`claude` on `PATH`) and signed in with your own account. Run `claude` once in a terminal first.
