@@ -11,7 +11,25 @@ import { anyPending, checkRow, hooksText, type CheckState } from "./firstRun.js"
 import { ModesPicker } from "./SettingsExtras.js"
 import { applyHooks, fetchCheck, fetchHooks } from "./setupApi.js"
 import type { SetupSettings } from "./SetupLookExtras.js"
-import { settingNow } from "./welcomeExtras.js"
+import { leadPermissionCards, settingNow } from "./welcomeExtras.js"
+
+// The lead's Ask or Auto mode, the same setting as Settings > Lead.
+function LeadPermissionPicker({ value, disabled, save }: { value: unknown; disabled: boolean; save: SetupSettings["save"] }) {
+  return (
+    <div className="modes-wrap">
+      <div className="name">How your lead works</div>
+      <div className="desc">Change it any time in Settings, under Lead.</div>
+      <div className="modes" role="group" aria-label="Lead permission mode">
+        {leadPermissionCards(value).map((card) => (
+          <button key={card.id} type="button" className="mode" aria-pressed={card.pressed} disabled={disabled} onClick={() => void save("leadPermissionMode", card.id)}>
+            {card.name}
+            <small>{card.blurb}</small>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 // What every step gets: finish it (done) or skip it.
 export interface StepProps {
@@ -210,6 +228,7 @@ export function YouStep({ me, onDone, onSkip, onBack, onChanged, settings }: Ste
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const mode = settingNow(settings.view, "leadMode")
+  const leadPermission = settingNow(settings.view, "leadPermissionMode")
 
   const save = async (): Promise<void> => {
     const trimmed = name.trim()
@@ -248,6 +267,7 @@ export function YouStep({ me, onDone, onSkip, onBack, onChanged, settings }: Ste
         </p>
       )}
       <div className="setup-picks">
+        <LeadPermissionPicker value={leadPermission.value} disabled={leadPermission.locked || settings.saving !== null} save={settings.save} />
         <ModesPicker value={mode.value} disabled={mode.locked || settings.saving !== null} save={settings.save} />
       </div>
       <StepActions primary={saving ? "Saving…" : "Next"} onPrimary={() => void save()} onSkip={onSkip} onBack={onBack} busy={saving} />

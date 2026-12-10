@@ -30,3 +30,14 @@ export function notifyText(permission: NotifyPermission, pref: boolean): string 
 export function reloadForVoice(onAtOpen: boolean | null, onNow: boolean): boolean {
   return onAtOpen === false && onNow
 }
+
+// The lead's permission mode as two cards in setup, so a new owner picks it before the first ask.
+export const LEAD_PERMISSION_CHOICES: readonly { id: "ask" | "auto"; name: string; blurb: string }[] = [
+  { id: "ask", name: "Ask first", blurb: "The lead asks before each action. More control, more clicks." },
+  { id: "auto", name: "Auto", blurb: "The lead acts alone and you review after. Faster, with less control." },
+]
+
+export function leadPermissionCards(value: unknown): { id: "ask" | "auto"; name: string; blurb: string; pressed: boolean }[] {
+  const chosen = value === "auto" ? "auto" : "ask"
+  return LEAD_PERMISSION_CHOICES.map((choice) => ({ ...choice, pressed: choice.id === chosen }))
+}
