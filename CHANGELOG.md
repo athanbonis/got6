@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Compaction help reaches the agent again: the session gate refused the compact hook (403), so before a compaction the agent never got Got6's instructions and decisions, and after it never got the notebook pointer.
+
 ## v0.5.4
 
 ### New
