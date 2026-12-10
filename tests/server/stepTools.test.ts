@@ -24,7 +24,20 @@ test("a list, then done and current; a finished step is not current", () => {
   expect(stepCounts(second.list)).toEqual({ open: 2, done: 1, total: 3, now: "b" })
   const third = applySteps(second.list, { done: [2] })
   if (!("list" in third)) throw new Error("no list")
-  expect(stepCounts(third.list)).toEqual({ open: 1, done: 2, total: 3 })
+  // A finished step is not current: the next open one shows as in progress.
+  expect(stepCounts(third.list)).toEqual({ open: 1, done: 2, total: 3, now: "c" })
+})
+
+test("only done updates: the first open step shows as in progress, none when all are done", () => {
+  const first = applySteps(null, { steps: ["a", "b", "c"] })
+  if (!("list" in first)) throw new Error("no list")
+  expect(stepCounts(first.list)).toEqual({ open: 3, done: 0, total: 3, now: "a" })
+  const second = applySteps(first.list, { done: [1, 2] })
+  if (!("list" in second)) throw new Error("no list")
+  expect(stepCounts(second.list)).toEqual({ open: 1, done: 2, total: 3, now: "c" })
+  const last = applySteps(second.list, { done: [3] })
+  if (!("list" in last)) throw new Error("no list")
+  expect(stepCounts(last.list)).toEqual({ open: 0, done: 3, total: 3 })
 })
 
 test("no list means no progress: done without steps, or past the end, is refused", () => {
@@ -64,7 +77,7 @@ test("the tool publishes counts for the agent's current session and refuses bad 
   expect(await tool.call({ done: [1] })).toMatchObject({ isError: true })
   expect(await tool.call({ steps: ["a", "b"] })).toEqual({ text: "0 of 2 steps done.", isError: false })
   expect(await tool.call({ done: [1], current: 2 })).toEqual({ text: "1 of 2 steps done.", isError: false })
-  expect(published).toEqual([["p1", "s1", { open: 2, done: 0, total: 2 }], ["p1", "s1", { open: 1, done: 1, total: 2, now: "b" }]])
+  expect(published).toEqual([["p1", "s1", { open: 2, done: 0, total: 2, now: "a" }], ["p1", "s1", { open: 1, done: 1, total: 2, now: "b" }]])
   const blind = reportStepsTool({ paneId: "p9", snapshot: () => snapshot("s1"), book: createStepBook(), publish: () => undefined })
   expect(await blind.call({ steps: ["a"] })).toMatchObject({ isError: true })
 })
