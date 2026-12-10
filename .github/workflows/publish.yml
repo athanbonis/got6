@@ -35,7 +35,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      # prepack builds dist/. A version already on npm (published by hand) is skipped.
+      # Built before npm publish reads package.json, so the got6 bin file is there when npm checks it.
+      - run: pnpm build
+      # prepack builds dist/ again. A version already on npm (published by hand) is skipped.
       - name: Publish to npm
         run: |
           name="$(node -p 'require("./package.json").name')"

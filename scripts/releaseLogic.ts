@@ -51,6 +51,13 @@ export function releaseTitle(version: string): string {
   return `Got6 ${version}`
 }
 
+// The release notes: how to install this version from npm, then the version's CHANGELOG section.
+export function releaseNotes(version: string, section: string): string {
+  const bare = version.replace(/^v/, "")
+  const install = `**Install or update:** \`npm i -g @got6/cli@${bare}\` ([npm](https://www.npmjs.com/package/@got6/cli/v/${bare}))`
+  return section.trim() === "" ? install : `${install}\n\n${section.trim()}`
+}
+
 // The commands that change things, in order. Only the tag is pushed, never a branch.
 export function releaseSteps(version: string, notesFile: string): Command[] {
   return [
