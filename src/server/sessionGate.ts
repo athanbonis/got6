@@ -7,6 +7,7 @@ import { isRecord } from "../shared/guards.js"
 import { SIGNED_OUT_TEXT } from "../shared/signedOut.js"
 import { GUARD_HOOK_ROUTE, WORKTREE_HOOK_ROUTE } from "./worktreeHookRoutes.js"
 import { QUEUE_HOOK_ROUTE } from "./queueHookRoutes.js"
+import { COMPACT_HOOK_ROUTE } from "./compactHookRoutes.js"
 import type { OpenLinks } from "./openLinks.js"
 import type { DeviceGate } from "./deviceGate.js"
 import { pageCsp } from "./pageCsp.js"
@@ -93,7 +94,7 @@ export function registerSessionGate(app: FastifyInstance, deps: SessionGateDeps)
     // Decide on the matched route: the raw URL can be percent-encoded past a prefix check.
     const route = request.routeOptions.url
     // These check their own token: the hook token, or a run's permission token.
-    if (route === OPEN_REQUEST_ROUTE || route === PERMISSION_MCP_ROUTE || route === GUARD_HOOK_ROUTE || route === WORKTREE_HOOK_ROUTE || route === QUEUE_HOOK_ROUTE) return
+    if (route === OPEN_REQUEST_ROUTE || route === PERMISSION_MCP_ROUTE || route === GUARD_HOOK_ROUTE || route === WORKTREE_HOOK_ROUTE || route === QUEUE_HOOK_ROUTE || route === COMPACT_HOOK_ROUTE) return
     if (isPublicRoute(route, request.method)) return
     const page = route === "/" || route === STATIC_ROUTE
     if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(deps.voiceOn?.() === true) })
