@@ -418,7 +418,7 @@ function DeckCard(props: CardProps) {
               <button
                 key={button.index}
                 type="button"
-                className={`btn${button.primary && picked === null ? " primary" : ""}${chosen ? (failed ? " chosen" : " primary done") : ""}`}
+                className={`btn${button.primary && picked === null ? " primary" : ""}${chosen ? (failed ? " chosen" : " primary done") : ""}${confirming === button.index ? " confirming" : ""}`}
                 title={button.primary ? `${context.leadName}'s pick` : undefined}
                 disabled={picked !== null ? !chosen : busy || !context.engineUp}
                 aria-pressed={chosen || undefined}
@@ -437,11 +437,12 @@ function DeckCard(props: CardProps) {
         </div>
       )}
       {sure !== null && confirming !== null && (
-        <p className="small lead-confirm" role="alert">
-          {confirmText(sure)}{" "}
+        <p className="small lead-confirm confirm-box" role="alert">
+          <b>Not done yet.</b> {confirmText(sure)}{" "}
           <button
             type="button"
-            className="btn small"
+            className="btn small send"
+            autoFocus
             disabled={busy || !context.engineUp}
             onClick={() => {
               setConfirming(null)

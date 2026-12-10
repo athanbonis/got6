@@ -12,9 +12,12 @@ export type Inline =
   | { kind: "link"; url: string; host: string; children: Inline[] }
   | { kind: "bold" | "italic" | "strike"; children: Inline[] }
 
+// depth: how far a list item is nested, 0 at the top (left out there). level: a heading's 1 to 6 (#, ##, …).
 export type Block =
-  | { kind: "paragraph" | "heading" | "bullet" | "quote"; content: Inline[] }
-  | { kind: "numbered"; number: string; content: Inline[] }
+  | { kind: "paragraph" | "quote"; content: Inline[] }
+  | { kind: "heading"; content: Inline[]; level?: number }
+  | { kind: "bullet"; content: Inline[]; depth?: number }
+  | { kind: "numbered"; number: string; content: Inline[]; depth?: number }
   | { kind: "code"; language: string | null; text: string }
   // Each cell is its own inline content; every row has one cell per column.
   | { kind: "table"; align: TableAlign[]; header: Inline[][]; rows: Inline[][][] }
@@ -39,8 +42,9 @@ type LinkPart =
 
 const FENCE = "```"
 const LANGUAGE = /^[\w+#.-]+$/
-const BULLET = /^[-*] (.*)$/
-const NUMBERED = /^(\d+)\. (.*)$/
+// A list item may be indented with spaces: that nests it.
+const BULLET = /^ *[-*] (.*)$/
+const NUMBERED = /^ *(\d+)\. (.*)$/
 const QUOTE = /^>(?: (.*))?$/
 const HEADING = /^#{1,6} (.*)$/
 const HTTP_URL = /^https?:\/\/\S+$/i
@@ -447,8 +451,19 @@ function lineBlock(line: string, cutAtEnd: boolean): LineBlock | null {
   const prefix = linePrefix(line)
   if (prefix === null) return null
   const content = parseInline(line.slice(prefix.length), cutAtEnd)
-  if (prefix.kind === "numbered") return { kind: "numbered", number: line.slice(0, prefix.length - 2), content }
+  if (prefix.kind === "numbered") return { kind: "numbered", number: line.slice(0, prefix.length - 2).trim(), content }
+  if (prefix.kind === "heading") return { kind: "heading", content, level: line.indexOf(" ") }
   return { kind: prefix.kind, content }
+}
+
+const MAX_LIST_DEPTH = 4
+
+// A list item's depth from its indent: deeper than the item above nests one more, back to an earlier indent goes back
+// to that level. Works with 2- and 4-space indents alike. Updates indents in place.
+export function listDepth(indents: number[], indent: number): number {
+  while (indents.length > 0 && (indents.at(-1) ?? 0) > indent) indents.pop()
+  if (indents.length === 0 || (indents.at(-1) ?? 0) < indent) indents.push(indent)
+  return Math.min(indents.length - 1, MAX_LIST_DEPTH)
 }
 
 export function isFenceLine(line: string): boolean {
@@ -497,8 +512,13 @@ export function parseRichText(source: string, options: RichTextOptions = {}): Bl
   const lines = source.split(/\r?\n/)
   const blocks: Block[] = []
   let paragraph: string[] = []
+  // Indents of the list items above, outermost first. Anything but a list item or a blank line ends the list.
+  let listIndents: number[] = []
   const flush = (cutAtEnd: boolean): void => {
-    if (paragraph.length > 0) blocks.push({ kind: "paragraph", content: parseInline(paragraph.join("\n"), cutAtEnd) })
+    if (paragraph.length > 0) {
+      blocks.push({ kind: "paragraph", content: parseInline(paragraph.join("\n"), cutAtEnd) })
+      listIndents = []
+    }
     paragraph = []
   }
   for (let index = 0; index < lines.length; index++) {
@@ -528,7 +548,13 @@ export function parseRichText(source: string, options: RichTextOptions = {}): Bl
     const block = lineBlock(line, options.preview === true && isLast)
     if (block) {
       flush(false)
-      blocks.push(block)
+      if (block.kind === "bullet" || block.kind === "numbered") {
+        const depth = listDepth(listIndents, line.length - line.trimStart().length)
+        blocks.push(depth === 0 ? block : { ...block, depth })
+      } else {
+        listIndents = []
+        blocks.push(block)
+      }
       continue
     }
     paragraph.push(line)

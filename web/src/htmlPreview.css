@@ -264,3 +264,23 @@
   margin: 0 auto;
   overflow-wrap: anywhere;
 }
+
+/* A file reads as a document: lines wrap, long code wraps too, and headings step down in size. */
+.md-body {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.md-body .rt-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-body .rt-h {
+  margin: 0.6em 0 0.2em;
+  line-height: 1.25;
+}
+
+.md-body .rt-h1 { font-size: 1.6em; }
+.md-body .rt-h2 { font-size: 1.35em; }
+.md-body .rt-h3 { font-size: 1.15em; }

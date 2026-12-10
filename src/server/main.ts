@@ -564,6 +564,10 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE)
     return 0
   }
+  if (command.kind === "version") {
+    console.log(`got6 v${packageVersion(path.resolve(PROJECT_ROOT)).replace(/^v/, "")}`)
+    return 0
+  }
   if (command.kind === "start") {
     // A parent that owns the server passes --exit-with-stdin; a terminal run gets the supervisor, which runs the server as its child.
     if (command.exitWithStdin || readEnv(process.env, SUPERVISED_ENV) === "1") return start(command.open, command.setup, command.exitWithStdin)
@@ -578,7 +582,7 @@ async function main(argv: string[]): Promise<number> {
       ? await setupLines(settingsPath, DEFAULT_HOOK_SCRIPTS, confirmRemoval(settingsPath, command.yes))
       : command.kind === "uninstall"
         ? await uninstallLines(settingsPath, DEFAULT_HOOK_SCRIPTS)
-        : await statusLines(settingsPath, dir, DEFAULT_HOOK_SCRIPTS, () => runningPort(path.join(dir, "server.json")))
+        : await statusLines(settingsPath, dir, DEFAULT_HOOK_SCRIPTS, () => runningPort(path.join(dir, "server.json")), `v${packageVersion(path.resolve(PROJECT_ROOT)).replace(/^v/, "")}`)
   for (const line of lines) console.log(line)
   return 0
 }

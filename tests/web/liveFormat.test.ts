@@ -155,8 +155,8 @@ describe("liveSpans styles", () => {
     ])
   })
 
-  test("an indented or unspaced list line is a paragraph, as in the renderer", () => {
-    expect(show(liveSpans("-no\n  - nested"))).toEqual(["-no\n  - nested"])
+  test("an unspaced list line is a paragraph and an indented one a nested item, as in the renderer", () => {
+    expect(show(liveSpans("-no\n  - nested"))).toEqual(["-no\n", "  - |bullet,marker", "nested|bullet"])
   })
 
   test("quotes and headings", () => {

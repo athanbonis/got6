@@ -1,10 +1,18 @@
 # Changelog
 
-## Unreleased
+## v0.5.2
 
 ### New
 
 - Setup asks how your lead works: Ask first or Auto. Before, the lead always started in Ask and the switch was only in Settings.
+- `got6 --version` (or `-v`) prints the version, and `got6 status` starts with it.
+- Website: https://got6.dev.
+
+### Fixed
+
+- Markdown preview: nested and ordered sub-lists show as lists, headings have clear sizes, and long lines and code wrap instead of scrolling sideways.
+- Code never draws `--` as a dash.
+- A Decision card pick that needs a second OK, such as deleting a space, now outlines the picked option and shows the question in a marked box with Yes focused.
 
 ## v0.5.1
 

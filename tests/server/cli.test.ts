@@ -57,6 +57,9 @@ test("parses the commands, with start as the default and the old names as aliase
   expect(parseCommand(["start", "--no-open", "--no-setup"])).toEqual({ kind: "start", open: false, setup: false, exitWithStdin: false })
   expect(parseCommand(["--no-open", "--exit-with-stdin"])).toEqual({ kind: "start", open: false, setup: true, exitWithStdin: true })
   expect(parseCommand(["--help"])).toEqual({ kind: "help" })
+  expect(parseCommand(["--version"])).toEqual({ kind: "version" })
+  expect(parseCommand(["-v"])).toEqual({ kind: "version" })
+  expect(parseCommand(["--version", "extra"])).toEqual({ kind: "usage" })
   expect(parseCommand(["setup"])).toEqual({ kind: "setup", settingsPath: null, yes: false })
   expect(parseCommand(["setup", "--yes"])).toEqual({ kind: "setup", settingsPath: null, yes: true })
   expect(parseCommand(["install-hook", "--yes", "x.json"])).toEqual({ kind: "setup", settingsPath: "x.json", yes: true })
@@ -207,4 +210,9 @@ test("the package installs only the got6 command", async () => {
   const pkg: unknown = JSON.parse(await readFile(path.resolve("package.json"), "utf8"))
   expect(pkg).toMatchObject({ name: "@got6/cli", bin: { got6: "dist/server/main.js" } })
   expect(isRecord(pkg) && isRecord(pkg.bin) ? Object.keys(pkg.bin) : []).toEqual(["got6"])
+})
+
+test("status starts with the version when it is given", async () => {
+  const lines = await statusLines(settingsPath, dataDir, scripts, async () => null, "v0.5.2")
+  expect(lines.slice(0, 2)).toEqual(["Version: v0.5.2", "Server: not running"])
 })
