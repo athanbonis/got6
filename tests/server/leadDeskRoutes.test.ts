@@ -133,7 +133,7 @@ test("only the lead's run lists status, read_reply and decide; decide adds a car
   const other = leadToken("w1:p1")
   const token = leadToken(paneId)
   expect(await toolNames(other)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "report_steps"])
-  expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "record_decision"])
+  expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "write_note", "record_decision"])
   await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Tests pass.\nDetails.", transcriptPath: "" })
   const status = await callTool(token, "status", {})
   expect(status.content[0].text).toContain("- alpha [w1:p1] (claude, idle) · last reply")
