@@ -2,6 +2,13 @@
 
 ## v0.5.5
 
+### Changed
+
+- New per-space "Workflow pack" switch (space panel). On, agents are also told the sub-agent model rules (haiku, sonnet, opus, at most 3) and to add screenshots for UI changes, and the PR card checks for them. Off, they get only Got6's base rules and no screenshot check; a repo's own CI check still counts. Applies when an agent next starts or resumes.
+- Existing spaces whose folder has a `.superpowers` folder start with the pack on; others start off. A new space starts on when its folder has `.superpowers/sdd` or `.superpowers/design/reports`.
+- The space panel shows what agents are told, per agent kind. Only Claude agents get it today; Codex, Kimi, Grok and Antigravity are shown as not delivered.
+- The lead is no longer given the agents' guidance.
+
 ### Fixed
 
 - Compaction help reaches the agent again: the session gate refused the compact hook (403), so before a compaction the agent never got Got6's instructions and decisions, and after it never got the notebook pointer.
