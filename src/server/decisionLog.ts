@@ -88,19 +88,25 @@ function newestThatFit(lines: readonly string[], max: number): { kept: string[];
   return { kept, left: lines.length - kept.length }
 }
 
-// For an agent's first prompt: the last entries, about 4 KB; null when there are none.
-export function recentDecisionsText(text: string, file: string): string | null {
-  const lines = parseEntries(text).map((entry) => entry.line)
+// Entries are to the minute, so the minute a session started counts as in it.
+const minuteOf = (since: number): number => since - (since % 60_000)
+
+// For an agent's first prompt: the last entries, about 4 KB; null when there are none. With before (a handover's old
+// session start), only entries from before it: the handover's first message carries the later ones.
+export function recentDecisionsText(text: string, file: string, before: number | null = null): string | null {
+  const from = before === null ? null : minuteOf(before)
+  const lines = parseEntries(text)
+    .filter((entry) => from === null || entry.at === null || entry.at < from)
+    .map((entry) => entry.line)
   if (lines.length === 0) return null
   const { kept } = newestThatFit(lines.slice(-RECENT_ENTRIES), MAX_RECENT_TEXT)
   if (kept.length === 0) return null
-  return [`Decisions made in this space (newest last):`, ...kept, `The full list is in ${file}.`].join("\n")
+  return [from === null ? `Decisions made in this space (newest last):` : `Earlier decisions in this space (newest last):`, ...kept, `The full list is in ${file}.`].join("\n")
 }
 
 // For a fresh session after a handover: entries since the old session started, about 8 KB; null when none.
 export function handoverDecisionsText(text: string, file: string, since: number | null): string | null {
-  // Entries are to the minute, so the minute the session started counts.
-  const from = since === null ? null : since - (since % 60_000)
+  const from = since === null ? null : minuteOf(since)
   const lines = parseEntries(text)
     .filter((entry) => from === null || (entry.at !== null && entry.at >= from))
     .map((entry) => entry.line)
