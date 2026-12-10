@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { tokenReadout, usageRecordsOf, type UsageRecord } from "../../src/server/tokenReadout.js"
+import { cacheHitPercent, tokenReadout, usageRecordsOf, type UsageRecord } from "../../src/server/tokenReadout.js"
 
 const NOW = new Date(2026, 11, 7, 15, 0, 0).getTime()
 const at = (day: number, hour = 10): number => new Date(2026, 11, day, hour, 0, 0).getTime()
@@ -14,8 +14,8 @@ test("today counts local-day records: total, the lead's share and each agent, bi
   expect(out.today.total).toBe(100)
   expect(out.today.lead).toEqual({ tokens: 25, percent: 25 })
   expect(out.today.agents).toEqual([
-    { paneId: "a", label: "jacky", tokens: 75, percent: 75, lead: false },
-    { paneId: "lead", label: "Got6", tokens: 25, percent: 25, lead: true },
+    { paneId: "a", label: "jacky", tokens: 75, percent: 75, lead: false, cachePercent: null },
+    { paneId: "lead", label: "Got6", tokens: 25, percent: 25, lead: true, cachePercent: null },
   ])
 })
 
@@ -74,8 +74,24 @@ test("usage records come from log lines: input plus output is fresh, old records
     "not json",
   ]
   expect(usageRecordsOf("a", lines)).toEqual([
-    { paneId: "a", at: Date.parse(when), fresh: 15, cacheRead: 0 },
-    { paneId: "a", at: Date.parse(when), fresh: 1, cacheRead: 400 },
-    { paneId: "a", at: Date.parse(when), fresh: 0, cacheRead: 0 },
+    { paneId: "a", at: Date.parse(when), fresh: 15, cacheRead: 0, input: 10, cacheWrite: 0, cacheKnown: false },
+    { paneId: "a", at: Date.parse(when), fresh: 1, cacheRead: 400, input: 1, cacheWrite: 50, cacheKnown: true },
+    { paneId: "a", at: Date.parse(when), fresh: 0, cacheRead: 0, input: 0, cacheWrite: 0, cacheKnown: false },
   ])
+})
+
+test("cache hit rate is read over read, write and uncached input, rounded down; null without cache figures or input", () => {
+  expect(cacheHitPercent({ read: 920, write: 50, input: 30, known: true })).toBe(92)
+  expect(cacheHitPercent({ read: 996, write: 4, input: 0, known: true })).toBe(99)
+  expect(cacheHitPercent({ read: 0, write: 0, input: 0, known: true })).toBeNull()
+  expect(cacheHitPercent({ read: 0, write: 0, input: 10, known: false })).toBeNull()
+})
+
+test("each agent gets its cache hit rate over the period; an engine without cache figures gets none", () => {
+  const cached = (paneId: string, when: number, input: number, read: number, write: number): UsageRecord => ({ paneId, at: when, fresh: input, cacheRead: read, input, cacheWrite: write, cacheKnown: true })
+  const records = [cached("lead", at(7), 10, 900, 90), cached("lead", at(7, 11), 0, 1000, 0), cached("lead", at(6), 1000, 0, 0), { paneId: "a", at: at(7), fresh: 500, cacheRead: 0, input: 400, cacheWrite: 0, cacheKnown: false }]
+  const out = tokenReadout({ records, leadPaneId: "lead", names, now: NOW })
+  expect(out.today.agents.find((agent) => agent.paneId === "lead")?.cachePercent).toBe(95)
+  expect(out.week.agents.find((agent) => agent.paneId === "lead")?.cachePercent).toBe(63)
+  expect(out.today.agents.find((agent) => agent.paneId === "a")?.cachePercent).toBeNull()
 })

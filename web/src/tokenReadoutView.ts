@@ -6,7 +6,7 @@ import { dollars } from "../../src/shared/prices.js"
 export type { ReadoutAgent, ReadoutPeriod, TokenReadout }
 
 function isAgent(value: unknown): value is ReadoutAgent {
-  return isRecord(value) && typeof value.paneId === "string" && typeof value.label === "string" && typeof value.tokens === "number" && typeof value.percent === "number" && typeof value.lead === "boolean"
+  return isRecord(value) && typeof value.paneId === "string" && typeof value.label === "string" && typeof value.tokens === "number" && typeof value.percent === "number" && typeof value.lead === "boolean" && (value.cachePercent === undefined || value.cachePercent === null || typeof value.cachePercent === "number")
 }
 
 function isPeriod(value: unknown): value is ReadoutPeriod {
@@ -61,6 +61,11 @@ export function leadTurnLine(cost: CostReadout): string | null {
 export function mergedPrLine(cost: CostReadout): string | null {
   const pr = cost.perMergedPr
   return pr === null ? null : `Per merged PR (7 days): ${tokens(pr.tokensPerPr)} tokens, ${pr.prs} merged`
+}
+
+// "cache 92%": the share of the agent's input read from the prompt cache; null when its engine reports none.
+export function cacheLabel(agent: ReadoutAgent): string | null {
+  return typeof agent.cachePercent === "number" ? `cache ${agent.cachePercent}%` : null
 }
 
 // The "lead" pill next to the lead's row, unless its name already says Lead.

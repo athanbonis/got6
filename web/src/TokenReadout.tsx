@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { apiFetch } from "./apiFetch.js"
-import { costOfPeriod, leadHeadline, leadPill, leadTurnLine, mergedPrLine, readCostReadout, readTokenReadout, tokens, type TokenReadout as Readout } from "./tokenReadoutView.js"
+import { cacheLabel, costOfPeriod, leadHeadline, leadPill, leadTurnLine, mergedPrLine, readCostReadout, readTokenReadout, tokens, type TokenReadout as Readout } from "./tokenReadoutView.js"
 import type { CostReadout } from "../../src/server/costReadout.js"
 import "./running.css"
 
@@ -51,16 +51,19 @@ export function TokenReadout() {
           {turnLine !== null && <p className="muted small token-turn">{turnLine}</p>}
           {prLine !== null && <p className="muted small token-pr">{prLine}</p>}
           <ul className="running-list small">
-            {period.agents.map((agent) => (
-              <li key={agent.paneId}>
-                <span>
-                  {agent.label} {leadPill(agent) && <span className="pill">lead</span>}
-                </span>
-                <span className="muted">
-                  {tokens(agent.tokens)} · {agent.percent}%
-                </span>
-              </li>
-            ))}
+            {period.agents.map((agent) => {
+              const cache = cacheLabel(agent)
+              return (
+                <li key={agent.paneId}>
+                  <span>
+                    {agent.label} {leadPill(agent) && <span className="pill">lead</span>}
+                  </span>
+                  <span className="muted">
+                    {tokens(agent.tokens)} · {agent.percent}%{cache !== null && <span title="Share of this agent's input read from the prompt cache"> · {cache}</span>}
+                  </span>
+                </li>
+              )
+            })}
           </ul>
           <p className="muted small">Cache reads: {tokens(period.cacheReads)} (not counted above)</p>
         </>

@@ -9,6 +9,11 @@ export interface UsageRecord {
   at: number
   fresh: number
   cacheRead: number
+  // Uncached input and cache writes, for the cache hit rate; absent on old records.
+  input?: number
+  cacheWrite?: number
+  // The engine reported cache reads on this turn; engines that never do get no hit rate.
+  cacheKnown?: boolean
 }
 
 export interface ReadoutAgent {
@@ -17,6 +22,8 @@ export interface ReadoutAgent {
   tokens: number
   percent: number
   lead: boolean
+  // Cache reads over all input (reads, writes and uncached), 0-100; null when the engine reports no cache figures.
+  cachePercent: number | null
 }
 
 export interface ReadoutPeriod {
@@ -58,8 +65,8 @@ export function usageRecordsOf(paneId: string, lines: readonly string[]): UsageR
     if (line === null || line.step.kind !== "usage") continue
     const at = Date.parse(line.at)
     if (!Number.isFinite(at)) continue
-    const { inputTokens, outputTokens, cacheReadTokens } = line.step
-    out.push({ paneId, at, fresh: count(inputTokens) + count(outputTokens), cacheRead: count(cacheReadTokens) })
+    const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = line.step
+    out.push({ paneId, at, fresh: count(inputTokens) + count(outputTokens), cacheRead: count(cacheReadTokens), input: count(inputTokens), cacheWrite: count(cacheWriteTokens), cacheKnown: typeof cacheReadTokens === "number" })
   }
   return out
 }
@@ -71,12 +78,28 @@ function startOfDay(now: number, back: number): number {
 
 const percentOf = (part: number, whole: number): number => (whole === 0 ? 0 : Math.round((part / whole) * 100))
 
+interface CacheSums {
+  read: number
+  write: number
+  input: number
+  known: boolean
+}
+
+// Cache hit rate: read / (read + write + uncached input), whole percent rounded down so 99.6% never shows as 100%.
+// null when no turn reported cache figures or there was no input at all.
+export function cacheHitPercent(sums: CacheSums): number | null {
+  const whole = sums.read + sums.write + sums.input
+  if (!sums.known || whole === 0) return null
+  return Math.floor((sums.read / whole) * 100)
+}
+
 export function tokenReadout(input: ReadoutInput): TokenReadout {
   // Closed agents get the same label every time: numbered by pane id over all records.
   const closed = [...new Set(input.records.map((record) => record.paneId).filter((id) => !input.names.has(id) && id !== input.leadPaneId))].sort()
   const label = (paneId: string): string => input.names.get(paneId) ?? (paneId === input.leadPaneId ? LEAD_LABEL : `${CLOSED_LABEL} ${closed.indexOf(paneId) + 1}`)
   const period = (from: number): ReadoutPeriod => {
     const perAgent = new Map<string, number>()
+    const perCache = new Map<string, CacheSums>()
     let total = 0
     let cacheReads = 0
     for (const record of input.records) {
@@ -84,9 +107,20 @@ export function tokenReadout(input: ReadoutInput): TokenReadout {
       total += record.fresh
       cacheReads += record.cacheRead
       perAgent.set(record.paneId, (perAgent.get(record.paneId) ?? 0) + record.fresh)
+      const sums = perCache.get(record.paneId) ?? { read: 0, write: 0, input: 0, known: false }
+      if (record.cacheKnown === true) {
+        sums.read += record.cacheRead
+        sums.write += record.cacheWrite ?? 0
+        sums.input += record.input ?? 0
+        sums.known = true
+      }
+      perCache.set(record.paneId, sums)
     }
     const agents = [...perAgent]
-      .map(([paneId, tokens]): ReadoutAgent => ({ paneId, label: label(paneId), tokens, percent: percentOf(tokens, total), lead: paneId === input.leadPaneId }))
+      .map(([paneId, tokens]): ReadoutAgent => {
+        const sums = perCache.get(paneId)
+        return { paneId, label: label(paneId), tokens, percent: percentOf(tokens, total), lead: paneId === input.leadPaneId, cachePercent: sums === undefined ? null : cacheHitPercent(sums) }
+      })
       .sort((a, b) => b.tokens - a.tokens || a.label.localeCompare(b.label))
     const leadTokens = input.leadPaneId === null ? 0 : (perAgent.get(input.leadPaneId) ?? 0)
     return { total, lead: input.leadPaneId === null ? null : { tokens: leadTokens, percent: percentOf(leadTokens, total) }, agents, cacheReads }

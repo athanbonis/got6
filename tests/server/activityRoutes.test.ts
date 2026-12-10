@@ -121,6 +121,8 @@ test("the token readout: fresh tokens per agent today, cache reads apart; empty 
   expect(today.total).toBe(15)
   expect(today.cacheReads).toBe(900)
   expect(today.agents).toHaveLength(1)
+  // 900 of 910 input tokens came from the cache.
+  expect(today.agents[0].cachePercent).toBe(98)
   // Dollars are an estimate and need a known model: the fake engine reports none, so no dollars and no PR figure, not a made-up one.
   expect(res.json().cost).toMatchObject({ label: "estimate", leadTurn: null, today: { usd: null, partial: true }, perMergedPr: null })
   expect((await get("/api/token-readout", {})).statusCode).not.toBe(200)
