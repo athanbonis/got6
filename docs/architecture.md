@@ -1,0 +1,78 @@
+# Architecture
+
+How Got6's code fits together. Written from the code; update it in the same PR when a module area, a process or a state file moves, is added or goes away.
+
+## Module map
+
+`src/server/` (288 files, Node, Fastify). One line per area, main files first.
+
+- **Start and CLI**: `main.ts` (wires everything, listens), `cli.ts` (`got6 setup`, `status`, `uninstall`, `open`), `supervisor.ts`, `stdinLifetime.ts`, `instance.ts` (`server.json`), `dataDir.ts`, `demo.ts`.
+- **Web API and sign-in**: `app.ts` (builds the app, registers every route), `sessionGate.ts`, `sameOrigin.ts`, `pageCsp.ts`, `publicFiles.ts`, `tokens.ts`, `openLinks.ts`, `signIn.ts`; one `*Routes.ts` per feature (`stateRoutes.ts`, `messageRoutes.ts`, `agentRoutes.ts`, `settingsRoutes.ts`, ...); `appState.ts` builds what `/api/state` returns.
+- **Engine and adapters**: `engine.ts` (the interface), `processEngine.ts` (runs agents as owned processes), `headless.ts`, `adapters.ts`, `ownedProcess.ts`, `engineSessions.ts`, `engineEvents.ts`, `engineReplies.ts`, `poller.ts`, `sharedGuard.ts`, `freshGuard.ts`, `sendPath.ts`, `hibernate.ts`. Per product: `claudeHeadless.ts`, `claudeProviders.ts`, `antigravityHeadless.ts`, `antigravityProgram.ts`, `codexAppServer.ts`, `codexCommands.ts`, `codexSessions.ts`, `kimiAcp.ts`, `grokAcp.ts`.
+- **Messages and history**: `store.ts`, `messageWindow.ts`, `messageSearch.ts`, `readState.ts`, `formerNames.ts`, `images.ts`, `activityLog.ts`, `activityRetention.ts`, `agentScreen.ts`, `transcript.ts`.
+- **Handover and compaction**: `handover.ts`, `handoverText.ts`, `autoHandover.ts`, `compactHook.ts`, `compactHookRoutes.ts`, `notebooks.ts`, `freshStart.ts`.
+- **Lead**: `leadDesk.ts` (state), `leadDeskRoutes.ts` (wiring), `leadTools.ts` (its MCP tools), `leadSend.ts` / `leadTasks.ts` (`send_task`, `ask_review`), `leadAgents.ts` (`start_agent`, `end_agent`), `leadWake.ts` / `leadWakeStore.ts`, `leadQueue.ts`, `leadJobs.ts`, `leadAnswers.ts`, `leadDone.ts`, `leadRelay.ts`, `leadStructural.ts`, `leadSpaces.ts`, `leadSettings.ts`, `leadHeader.ts`, `statusDigest.ts`, `scheduler.ts`, `standup.ts`.
+- **Agent tools** (on Got6's MCP endpoint): `agentCards.ts` (`ask_owner`), `attachRepoTool.ts`, `decisionTools.ts`, `stepTools.ts`, `stepStore.ts`, `stepNudge.ts`, `stallWatch.ts`.
+- **Spaces**: `spaceHomes.ts`, `folderSpaces.ts` (plain folders with `SPACE.md`), `spaceGroups.ts`, `spaceContext.ts`, `spaceDecisions.ts`, `decisionLog.ts`, `spaceStatus.ts`, `spaceAutoLinks.ts`, `spaceDeletion.ts`, `startRoutes.ts`, `manageRoutes.ts`.
+- **Worktrees**: `worktreeStart.ts`, `worktreeRecords.ts`, `worktreeCleanup.ts`, `worktreeDecision.ts`, `worktreeFiles.ts`, `worktreeInclude.ts`, `worktreeSetupRun.ts`, `setupCommand.ts`, `deferredWorktree.ts`, `writeGuard.ts`, `folderAgents.ts`, `folderWorktrees.ts`, `folderGuard.ts`, `extraWorktrees.ts`, `worktreeHookRoutes.ts`.
+- **Repos and clones**: `managedRepo.ts`, `repoRoutes.ts`, `repoRecords.ts`, `sharedClones.ts`, `cloneFetch.ts`, `cloneHealth.ts`, `cloneJobs.ts`, `repoDuplicates.ts`, `projectsDedupe.ts`, `repoTrust.ts`, `repoTrustPolicy.ts`, `trustedOrgs.ts`, `spaceRepos.ts`, `git.ts`, `gh.ts`.
+- **PRs**: `agentPrs.ts`, `prLookup.ts`, `prStatus.ts`, `prGraphql.ts`, `prEvents.ts`, `prRound.ts`, `prSnapshotStore.ts`.
+- **Gates and permissions**: `permissions.ts` (waiting asks), `permissionHost.ts` (run tokens), `permissionMcp.ts`, `permissionRoutes.ts`, `permissionModeRoutes.ts`, `notesAccess.ts`; quality gate in `qualityGate.ts`, `gateDetect.ts`, `gateSources.ts`, `gatePrompt.ts`, `gateStore.ts`, `gateTools.ts`, `visualEvidence.ts`; heavy-command queue in `commandQueue.ts`, `heavyCommand.ts`, `queueHookRoutes.ts`.
+- **Usage and cost**: `usage.ts`, `planUsage.ts`, `claudePlanUsage.ts`, `codexPlanUsage.ts`, `accountsStore.ts`, `accountUsage.ts`, `limitsFile.ts`, `dailyTokens.ts`, `spending.ts`, `tokenReadout.ts`, `costReadout.ts`, `resources.ts`.
+- **Leftover processes**: `leftovers.ts`, `leftoverState.ts`, `processList.ts`, `processTree.ts`, `treeKill.ts`.
+- **Shell and launching**: `shellCommand.ts` (`!command`), `shellRoutes.ts`, `shellRuns.ts`, `shellFolders.ts`, `openPath.ts`, `vsCode.ts`, `programPath.ts`, `programLaunch.ts`.
+- **Updates**: `updateCheck.ts`, `update.ts` (checkout), `npmUpdate.ts` (`npm i -g` install), `selfUpdate.ts` (update when idle), `updateRunner.ts`, `updateRoutes.ts`, `distBackup.ts`, `heldPrompts.ts`.
+- **Setup**: `setupChecks.ts`, `setupRoutes.ts`, `firstRunStore.ts`, `installHook.ts` (removes old hook entries), `claudeSettingsRead.ts` (read only).
+- **Extensions (beta)**: `extensions.ts`, `extensionRoutes.ts`, `extensionRunner.ts`, `extensionActions.ts`, `builtInExtensions.ts`, `integrationGrants.ts`, `startedAgent.ts`.
+- **Phone**: `deviceListener.ts`, `deviceGate.ts`, `deviceStore.ts`, `pairing.ts`, `phoneRoutes.ts`, `privateAddress.ts`.
+- **People**: `people.ts`, `peopleRoutes.ts`, `personJob.ts`.
+- **Previews**: `previewServer.ts`, `htmlPreview.ts`, `mdPreview.ts`, `designPages.ts`.
+- **Settings and look**: `settingsStore.ts`, `settingsService.ts`, `profile.ts`, `customThemes.ts`, `themeDraft.ts`, `styleNotes.ts`, `providersStore.ts`, `connectionsStore.ts`, `voiceModels.ts`.
+- **Redaction and reports**: `redactText.ts`, `keyShapes.ts`, `reportRedact.ts`, `bugReport.ts`, `errorLog.ts`.
+
+Elsewhere:
+
+- `src/shared/`: pure types and logic used by both server and page (`types.ts`, `digest.ts`, `wakeDecision.ts`, `permissionMode.ts`, ...).
+- `src/hook/`: Claude Code hook scripts, Node built-ins only. Live: `guard-hook.mjs`, `worktree-hook.mjs`, `queue-hook.mjs`, `compact-hook.mjs`. The others are no-ops kept for old settings.
+- `web/src/`: the React page (`main.tsx`, `App.tsx`, `PhoneApp.tsx`); it polls `/api/state` (`useServerState.ts`) and calls `/api/*` (`api.ts`).
+- `scripts/`: `release.ts` / `releaseLogic.ts` (`pnpm release`) and `screenshots/` (README shots from the demo).
+
+## Processes
+
+- **Supervisor** (`got6` from a terminal, `supervisor.ts`): a tiny parent that forks the server in the same console and hands it the session key and old port over IPC. It starts the server again when it exits with code 75 (after an update), at most 3 times a minute; any other exit ends it.
+- **Server** (`main.ts` `start`): one Node process on `127.0.0.1`, first free port from 4517. It writes `server.json`, polls the engine every 2 s, and owns every agent. A parent that passes `--exit-with-stdin` gets no supervisor; the server stops when its stdin closes.
+- **Engine runs**: one child process per agent, lead included (`claude -p` with stream-json, `codex app-server`, `agy`, `kimi acp`, `grok agent stdio`), started by `processEngine.ts` with an argument array, no shell. A run lives across turns. It stops when the owner ends or switches the agent, when it hibernates after 60 idle minutes, or when the server exits (`engine.stopAll()` in an exit handler). Its session stays; the next message resumes it.
+- **Hooks**: Claude Code starts them as children of a run, from inline `--settings` given per run. Each reads `server.json` (in `GOT6_HOOK_HOME`) and posts to `/api/hook/*` with the hook token. Got6 down means allow (except folder-space guards).
+- **Other children**: `!command` shells, worktree setup commands, extension commands, `git`, `gh`, update steps. Leftovers from agents' own commands are tracked in `processes.json` and stopped by rule (`leftovers.ts`).
+
+## Where state lives
+
+- **Data folder** (`GOT6_HOME`, default `~/.got6`): `server.json` (port and hook token, mode 600, removed on exit), `messages.jsonl`, `managed.json`, `engine-sessions.json`, `engine-spaces.json`, `spaces.json`, `groups.json`, `read-state.json`, `agents.json`, `worktrees.json`, `folder-agents.json`, `repos.json`, `settings.json`, `profile.json`, `lead-desk.json`, `lead-wake.json`, `lead-done.jsonl`, `agent-steps.json`, `schedule.json`, `held-prompts.json`, `gate.json`, `pr-snapshots.json`, `limits.json`, `accounts.json`, `providers.json`, `trusted-orgs.json`, `phone-access.json`, `people.json`, `themes.json`, `style-notes.txt`, `processes.json`, `first-run.json`, `decision-hashes.json`; folders `activity/`, `notebooks/`, `images/`, `engine-runs/`, `shell/`, `decisions/`, `people/`, `accounts/`, `extensions/`, `extension-data/`, `voice-models/`.
+- **Workspace** (`GOT6_WORKSPACE`, default `~/Got6`): one shared clone per GitHub repo at `<org>/<repo>`; plain spaces at `spaces/<slug>` with `SPACE.md` and `DECISIONS.md` (the lead's desk is one).
+- **Worktrees**: inside the repo's main checkout at `.claude/worktrees/<name>` on a new branch, recorded in `worktrees.json` and removed when the agent ends and nothing would be lost.
+- **In memory only**: session key, run tokens, one-time sign-in keys, pairing code, the lead's held sends (`leadQueue.ts`), today's token counts.
+
+## One task, end to end
+
+1. The owner types to the lead. `messageRoutes.ts` → `sendPath.ts` stores the prompt and, under the shared guard on a fresh snapshot, `engine.prompt()` writes one stream-json line to the lead's run.
+2. The lead calls `start_agent` or `send_task` on Got6's MCP endpoint (`permissionRoutes.ts`, tools from `leadTools.ts`). `leadAgents.ts` calls the owner's own start route in-process (`app.ts` `ownRoute`, marked with the lead header); `leadSend.ts` sends once through the normal send path, marked as from the lead.
+3. The agent's run starts in its worktree (`worktreeStart.ts`), or in the main checkout and enters one before its first write. For Claude runs, hooks hold writes until then (`guard-hook.mjs`), set the worktree up (`worktree-hook.mjs`) and, when the Settings switch is on, queue heavy commands (`queue-hook.mjs`).
+4. A tool call that needs approval goes to the permission prompt tool; `permissions.ts` holds it and the page shows a card (`PermissionAsks.tsx`). Only the owner's page answers (`/api/permissions/:id`); timeout or a stopped agent means deny.
+5. At a milestone the agent ends its reply with a five-line `Digest:` block (asked for in `claudeHeadless.ts`, parsed in `src/shared/digest.ts`). `engineReplies.ts` stores the reply.
+6. On the next poll `leadWake.ts` sees a reply to the lead's task and, when the lead is idle, types one nudge that carries each reply's digest inline (else the first 500 characters), so no `read_reply` is needed. At most one nudge a minute and 20 an hour.
+7. The lead answers the owner in its own chat.
+
+## Trust boundaries
+
+- **Browser and session gate** (`sessionGate.ts`): every request needs Host `127.0.0.1`/`localhost`, same origin, the `x-standup` header on `/api/*`, and the session cookie. The key comes from a one-time link (60 s) printed to the starting terminal or opened by `got6 open`. Settings, permissions, updates, trust and providers refuse the lead's in-process calls (`leadHeader.ts`).
+- **Hook token**: random per start, in `server.json` (agents can read it). It only opens `/api/hook/*` and `/api/open-request`, which never return a key.
+- **Permission MCP** (`permissionMcp.ts`, `permissionHost.ts`): a token per run, in memory and that run's environment only; the config file in `engine-runs/` holds a `${GOT6_MCP_TOKEN}` reference. The pane comes from the token, so an agent can only ask for itself. A request with an `Origin` header is refused.
+- **Phone listener** (`deviceListener.ts`, `deviceGate.ts`): opt-in second server on a private address only. A request counts as a phone's by the socket it arrived on. Before pairing only the page and the pair call; after, a short allow-list (messages to the lead, jobs, Decision answers). Device tokens are stored as SHA-256 hashes.
+
+See `docs/security.md` for the threat model and `docs/engines.md` for each engine.
+
+## Open questions
+
+- `/api/hook/compact` is not in the session gate's skip list (`sessionGate.ts`), unlike the other hook routes. A hook's POST has no Origin, so the gate looks like it answers 403 and the notebook-at-compaction hook never reaches the server. Its test (`tests/server/compactHook.test.ts`) builds the route without the gate. Needs a check.
+- Only Claude runs are asked for the `Digest:` block (`CLAUDE_SUBAGENT_GUIDANCE`). How Codex, Kimi, Grok and Antigravity agents get it, if at all, is not clear from the code read.
+- `docs/engines.md` names Antigravity, Codex and Kimi but not Grok.
