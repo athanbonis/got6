@@ -1,0 +1,66 @@
+import { expect, test } from "vitest"
+import { agentGuidance } from "../../src/shared/agentGuidance.js"
+import { parseDigest } from "../../src/shared/digest.js"
+
+const TOOLS = ["report_steps", "attach_repo"]
+
+// The text every Claude agent was told before the workflow pack, word for word.
+const BEFORE =
+  "Sub-agents cost tokens. Start at most 3 at once, and prefer one focused sub-agent that is told to report only a short result. " +
+  "On each Agent call pass model haiku for simple helper work (reading, searching, checking, fetching) and model sonnet otherwise. " +
+  "Use model opus only for a hard sub-task, and say why in the call's description. " +
+  "For any task with 3+ steps, report them with the report_steps tool (send the step list once, then call it again only when a step is done). Report only real steps. " +
+  "When you work for the lead, message it only at a milestone: done, blocked, decision or failed. Keep progress and raw reports in your own chat, and write no report files. " +
+  "End each milestone message with a block of five lines: Digest: then status (done, blocked, decision or failed), PR (link or none), tests (result), changed (files) and open question (text or none), each as key: value. " +
+  "If you change the UI (web/ or site/), add before and after screenshots: images in the change, files in .superpowers/design/reports/<branch or PR>/, or a screenshot-page link in the PR; without them the PR card is blocked. " +
+  "To add another GitHub repo to your space, use the attach_repo tool; the owner confirms it on a card. " +
+  "A review, test run or check is a step, not the end. After it, continue to the next step of your plan. " +
+  "Only end your turn when the batch is done, or when you need the owner or the lead. " +
+  "Mid-batch, never make a helper's report your final reply: fold it into a short progress note and keep going."
+
+test("pack on, with both tools, is exactly the text agents were told before", () => {
+  expect(agentGuidance({ lead: false, pack: true, tools: TOOLS }).text).toBe(BEFORE)
+})
+
+test("pack off names no .superpowers folder and no models", () => {
+  const { text, base, pack } = agentGuidance({ lead: false, pack: false, tools: TOOLS })
+  expect(text).toBe(base)
+  expect(pack).toBe("")
+  for (const word of [".superpowers", "haiku", "sonnet", "opus", "screenshot"]) expect(text).not.toContain(word)
+  expect(text).toContain("report_steps")
+  expect(text).toContain("attach_repo")
+  expect(text).toContain("never make a helper's report your final reply")
+  expect(text).not.toMatch(/["\n]/)
+})
+
+test("the pack part holds the model policy and the screenshot rule", () => {
+  const { base, pack } = agentGuidance({ lead: false, pack: true, tools: TOOLS })
+  expect(pack).toMatch(/at most 3.*haiku.*sonnet.*opus.*\.superpowers\/design\/reports\/<branch or PR>\//s)
+  expect(base).not.toContain("haiku")
+})
+
+test("tool lines drop when the run has no such tool", () => {
+  for (const pack of [false, true]) {
+    const none = agentGuidance({ lead: false, pack, tools: [] }).text
+    expect(none).not.toContain("report_steps")
+    expect(none).not.toContain("attach_repo")
+    expect(none).toContain("Digest:")
+    const steps = agentGuidance({ lead: false, pack, tools: ["report_steps"] }).text
+    expect(steps).toContain("report_steps")
+    expect(steps).not.toContain("attach_repo")
+  }
+})
+
+test("the lead is told nothing, pack or not", () => {
+  for (const pack of [false, true]) expect(agentGuidance({ lead: true, pack, tools: TOOLS })).toEqual({ base: "", pack: "", text: "" })
+})
+
+test("the digest block it asks for is one parseDigest reads", () => {
+  const { text } = agentGuidance({ lead: false, pack: false, tools: [] })
+  const keys = /block of five lines: (\S+) then status \(([^)]*)\), (\S+) \(link or none\), (\S+) \(result\), (\S+) \(files\) and (.+?) \(text or none\)/.exec(text)
+  expect(keys).not.toBeNull()
+  const [, header, statuses, pr, tests, changed, open] = keys ?? []
+  for (const status of (statuses ?? "").split(/, | or /)) {
+    expect(parseDigest(`Done.\n${header}\nstatus: ${status}\n${pr}: none\n${tests}: pass\n${changed}: a.ts\n${open}: none`)).not.toBeNull()
+  }
+})

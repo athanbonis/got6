@@ -1,0 +1,52 @@
+import { DIGEST_HEADER, DIGEST_STATUSES } from "./digest.js"
+
+// What Got6 tells an agent when its run starts: base rules for every agent, and the opt-in workflow pack (the
+// owner's sub-agent model policy and screenshot rule). The lead gets none. One line each, no quotes, no newlines.
+
+export const STEPS_TOOL = "report_steps"
+export const ATTACH_TOOL = "attach_repo"
+
+export interface GuidanceInput {
+  lead: boolean
+  // The space's workflow pack is on.
+  pack: boolean
+  // Got6's MCP tools this run has.
+  tools: readonly string[]
+}
+
+export interface Guidance {
+  base: string
+  pack: string
+  // Both, in the order an agent reads them; "" for the lead.
+  text: string
+}
+
+const statuses = (): string => {
+  const list = [...DIGEST_STATUSES]
+  return `${list.slice(0, -1).join(", ")} or ${list.at(-1) ?? ""}`
+}
+
+const MODEL_POLICY =
+  "Sub-agents cost tokens. Start at most 3 at once, and prefer one focused sub-agent that is told to report only a short result. " +
+  "On each Agent call pass model haiku for simple helper work (reading, searching, checking, fetching) and model sonnet otherwise. " +
+  "Use model opus only for a hard sub-task, and say why in the call's description. "
+
+const SCREENSHOTS = "If you change the UI (web/ or site/), add before and after screenshots: images in the change, files in .superpowers/design/reports/<branch or PR>/, or a screenshot-page link in the PR; without them the PR card is blocked. "
+
+export function agentGuidance(input: GuidanceInput): Guidance {
+  if (input.lead) return { base: "", pack: "", text: "" }
+  const steps = input.tools.includes(STEPS_TOOL) ? `For any task with 3+ steps, report them with the ${STEPS_TOOL} tool (send the step list once, then call it again only when a step is done). Report only real steps. ` : ""
+  const milestone =
+    `When you work for the lead, message it only at a milestone: ${statuses()}. Keep progress and raw reports in your own chat, and write no report files. ` +
+    `End each milestone message with a block of five lines: ${DIGEST_HEADER} then status (${statuses()}), PR (link or none), tests (result), changed (files) and open question (text or none), each as key: value. `
+  const attach = input.tools.includes(ATTACH_TOOL) ? `To add another GitHub repo to your space, use the ${ATTACH_TOOL} tool; the owner confirms it on a card. ` : ""
+  const keepGoing =
+    "A review, test run or check is a step, not the end. After it, continue to the next step of your plan. " +
+    "Only end your turn when the batch is done, or when you need the owner or the lead. " +
+    "Mid-batch, never make a helper's report your final reply: fold it into a short progress note and keep going."
+  const base = `${steps}${milestone}${attach}${keepGoing}`
+  if (!input.pack) return { base, pack: "", text: base }
+  // Today's order: the model policy first, the screenshot rule after the digest line.
+  const text = `${MODEL_POLICY}${steps}${milestone}${SCREENSHOTS}${attach}${keepGoing}`
+  return { base, pack: `${MODEL_POLICY}${SCREENSHOTS}`.trim(), text }
+}

@@ -417,6 +417,9 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       const resumeId = start.resumeId
       // ThreadStartParams / ThreadResumeParams: sandbox (SandboxMode) and approvalPolicy (AskForApproval), as in the -c overrides.
       const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
+      // TODO(workflow pack): start.instructions (Got6's base guidance) is not sent yet. ThreadStartParams and
+      // ThreadResumeParams likely take developerInstructions, but nothing here confirms the server accepts it; check
+      // v2/thread.rs, then add it to both requests below (the fake echoes it for "instructions").
       // A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
       request(resumeId === null ? "thread/start" : "thread/resume", resumeId === null ? { cwd: start.cwd, ...settings } : { threadId: resumeId, cwd: start.cwd, ...settings }, "thread")
       return EMPTY

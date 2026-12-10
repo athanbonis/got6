@@ -11,6 +11,7 @@
 // FAKE_CODEX_LOOSE, FAKE_CODEX_WIDE and FAKE_CODEX_TMP make the thread report a looser sandbox.
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
+// The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
 import { createInterface } from "node:readline"
 
 const args = process.argv.slice(2)
@@ -21,6 +22,8 @@ if (!args.includes("app-server")) process.exit(2)
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
 const notify = (method, params) => send({ method, params })
 let threadId = null
+// The developerInstructions the thread was started or resumed with; null when none.
+let developerInstructions = null
 let turnNumber = 0
 let nextRequest = 1000
 const waiting = new Map()
@@ -83,6 +86,8 @@ async function runTurn(turnId, text) {
   }
   if (text === "config") {
     reply(turnId, `config: ${config.join(" | ")}`)
+  } else if (text === "instructions") {
+    reply(turnId, `instructions: ${developerInstructions ?? "none"}`)
   } else if (text.startsWith("ask ")) {
     const command = text.slice(4)
     const id = `cmd-${turnId}`
@@ -139,6 +144,7 @@ lines.on("line", (line) => {
   if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
     return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })
   }
+  if (method === "thread/start" || method === "thread/resume") developerInstructions = typeof params.developerInstructions === "string" ? params.developerInstructions : null
   if (method === "thread/start") {
     threadId = `thr-${process.pid}`
     send({ id, result: { thread: { id: threadId }, model: "gpt-fake", modelProvider: "openai", cwd: params.cwd, ...settings(params) } })

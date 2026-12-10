@@ -174,22 +174,9 @@ export function mergeInlineSettings(values: readonly string[]): string {
   return JSON.stringify({ ...rest, hooks })
 }
 
-// Guidance in the run's appended system prompt (--append-system-prompt): sub-agent models, fan-out and keep going. One line, no quotes.
-export const CLAUDE_SUBAGENT_GUIDANCE =
-  "Sub-agents cost tokens. Start at most 3 at once, and prefer one focused sub-agent that is told to report only a short result. " +
-  "On each Agent call pass model haiku for simple helper work (reading, searching, checking, fetching) and model sonnet otherwise. " +
-  "Use model opus only for a hard sub-task, and say why in the call's description. " +
-  "For any task with 3+ steps, report them with the report_steps tool (send the step list once, then call it again only when a step is done). Report only real steps. " +
-  "When you work for the lead, message it only at a milestone: done, blocked, decision or failed. Keep progress and raw reports in your own chat, and write no report files. " +
-  "End each milestone message with a block of five lines: Digest: then status (done, blocked, decision or failed), PR (link or none), tests (result), changed (files) and open question (text or none), each as key: value. " +
-  "If you change the UI (web/ or site/), add before and after screenshots: images in the change, files in .superpowers/design/reports/<branch or PR>/, or a screenshot-page link in the PR; without them the PR card is blocked. " +
-  "To add another GitHub repo to your space, use the attach_repo tool; the owner confirms it on a card. " +
-  "A review, test run or check is a step, not the end. After it, continue to the next step of your plan. " +
-  "Only end your turn when the batch is done, or when you need the owner or the lead. " +
-  "Mid-batch, never make a helper's report your final reply: fold it into a short progress note and keep going."
-
 // Token-saving start arguments. --autocompact (claude --help, 2.1.333: auto, or at least 100k tokens) is for agents only;
-// the lead keeps its own window. --append-system-prompt is in claude --help.
+// the lead keeps its own window. --append-system-prompt (in claude --help) carries the run's guidance
+// (src/shared/agentGuidance.ts); the lead gets none.
 const MIN_AUTOCOMPACT = 100_000
 const IDLE_COMPACTION_OFF = JSON.stringify({ idleCompaction: false })
 
@@ -198,9 +185,10 @@ function claudeCompactWindow(run: { settings?: TokenSettings }): number {
   return Math.max(MIN_AUTOCOMPACT, run.settings?.contextTokens ?? Number(SETTING_DEFAULTS.handoverTokens))
 }
 
-export function claudeTokenArgs(run: { lead: boolean; settings?: TokenSettings }): string[] {
+export function claudeTokenArgs(run: { lead: boolean; settings?: TokenSettings; guidance?: string }): string[] {
   // idleCompaction false: no summary written while an agent is idle (it only applies to interactive sessions today; this is for later versions). Inline for this run, the owner's settings are not read.
-  return [...(run.lead ? [] : ["--autocompact", String(claudeCompactWindow(run))]), "--append-system-prompt", CLAUDE_SUBAGENT_GUIDANCE, "--settings", IDLE_COMPACTION_OFF]
+  const guidance = run.lead ? "" : (run.guidance ?? "")
+  return [...(run.lead ? [] : ["--autocompact", String(claudeCompactWindow(run))]), ...(guidance === "" ? [] : ["--append-system-prompt", guidance]), "--settings", IDLE_COMPACTION_OFF]
 }
 
 // https://code.claude.com/docs/en/model-config: Claude compacts about 33k tokens below its window.
@@ -685,6 +673,7 @@ export const CLAUDE_HEADLESS = {
   queueHookArgs: claudeQueueHookArgs,
   compactionPoint: claudeCompactionPoint,
   tokenArgs: claudeTokenArgs,
+  takesGuidance: true,
   tokenEnv: claudeTokenEnv,
   accountEnv: claudeAccountEnv,
   apiProviders: true,
