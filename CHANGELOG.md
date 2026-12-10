@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- The Tokens list shows each agent's cache hit rate ("cache 92%") for engines that report cached input.
+
+### Changed
+
+- Fewer tokens: the lead's wake note carries each reply's digest, so it no longer needs read_reply to see it.
+- Sub-agents use a 5 minute prompt cache; the conversation keeps your Cache TTL setting.
+- Agents update their step list only when a step is done; Progress shows the next open step as in progress.
+- After a handover the fresh session gets each decision once, not twice.
+
 ## v0.5.3
 
 ### New
