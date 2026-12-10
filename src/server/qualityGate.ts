@@ -32,6 +32,8 @@ export interface GateDeps {
   prOf: (cwd: string) => AgentPr | null | undefined
   // The signed-in owner's gh; none: CI is not read.
   gh: GhRunner | null
+  // The agent's space has the workflow pack on: only then does Got6 check screenshots. Absent: on.
+  workflowPackOf?: (agent: SnapshotAgent) => boolean
   skillFinder: (agentType: string) => SkillFinder
   // The agent kind's installed skills (user and plugin); absent: none.
   skillLister?: (agentType: string) => () => Promise<InstalledSkill[]>
@@ -74,6 +76,11 @@ interface Context {
   results: SlotResult[]
   settings: SlotSettings
   pr: AgentPr | null
+}
+
+// Got6's own screenshot check, as opposed to a repo's CI check in the same slot.
+export function isOwnVisual(result: SlotResult): boolean {
+  return result.slot === "visual" && result.source.kind === "got6"
 }
 
 // A pending CI read is tried again after this long.
@@ -143,7 +150,9 @@ export function createQualityGate(deps: GateDeps): QualityGate {
     const sha = changes.commits[0]?.sha ?? changes.base.sha
     await checkSlop(repo, sha, place)
     const pr = deps.prOf(agent.cwd) ?? null
-    await checkVisual(repo, sha, changes, folder, pr, spec)
+    // The screenshot rule is the workflow pack's. A repo's own CI check in that slot still counts either way.
+    const pack = deps.workflowPackOf?.(agent) ?? true
+    if (pack) await checkVisual(repo, sha, changes, folder, pr, spec)
     const settings = deps.store.settings(repo)
     const finder = deps.skillFinder(agent.agentType)
     const repoChecks = await (deps.readRepoChecks ?? readRepoChecks)(folder).catch(() => ({ skills: [], hooks: [] }))
@@ -161,7 +170,8 @@ export function createQualityGate(deps: GateDeps): QualityGate {
         found.push(...read.found)
       }
     }
-    const cached = deps.store.results(repo, sha)
+    // Pack off: a stored Got6 screenshot result (from when it was on) is left out, so an old fail never blocks.
+    const cached = deps.store.results(repo, sha).filter((result) => pack || !isOwnVisual(result))
     // A CI result seen once stays known even when the checks are not read again.
     for (const result of cached) if (result.source.kind === "ci" && !found.some((entry) => entry.slot === result.slot && JSON.stringify(entry.source) === JSON.stringify(result.source))) found.push({ slot: result.slot, source: result.source })
     const plans = planGate({ size: prSize(changes.files).size, found, settings })
