@@ -4,7 +4,7 @@ import { createServer, type IncomingHttpHeaders, type Server } from "node:http"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { parseCommand, requestOpen, setupLines, setupState, startLines, statusLines, uninstallLines, USAGE } from "../../src/server/cli.js"
+import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "../../src/server/cli.js"
 import { isRecord } from "../../src/shared/guards.js"
 import type { SetupItem, SetupScripts } from "../../src/server/installHook.js"
 
@@ -154,6 +154,22 @@ test("status reports unreadable settings instead of failing", async () => {
   await writeFile(settingsPath, "{ nope")
   const lines = await statusLines(settingsPath, dataDir, scripts, async () => null)
   expect(lines[1]).toMatch(/^Settings: .*not valid JSON/)
+})
+
+test("status --json parses, and reports version, port, data folder and old entries", async () => {
+  expect(parseCommand(["status", "--json"])).toEqual({ kind: "status", settingsPath: null, json: true })
+  expect(parseCommand(["status", "x.json", "--json"])).toEqual({ kind: "status", settingsPath: "x.json", json: true })
+  expect(parseCommand(["status", "--json", "--json"])).toEqual({ kind: "usage" })
+  expect(parseCommand(["status", "--yaml"])).toEqual({ kind: "usage" })
+  const running = JSON.parse(statusJson(await statusReport(settingsPath, dataDir, scripts, async () => 4517, "v0.5.3")))
+  expect(running).toEqual({ version: "v0.5.3", running: true, port: 4517, dataDir, settingsPath, oldEntries: [] })
+  await writeOldSetup()
+  expect(await statusReport(settingsPath, dataDir, scripts, async () => null)).toEqual({ version: null, running: false, port: null, dataDir, settingsPath, oldEntries: ["Stop hook", "UserPromptSubmit hook", "status line"] })
+  await writeFile(settingsPath, "{ nope")
+  const broken = await statusReport(settingsPath, dataDir, scripts, async () => null)
+  expect(broken.oldEntries).toBeNull()
+  expect(broken.settingsError).toMatch(/not valid JSON/)
+  expect(existsSync(dataDir)).toBe(false)
 })
 
 let server: Server | null = null

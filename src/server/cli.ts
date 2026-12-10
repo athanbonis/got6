@@ -6,7 +6,8 @@ import { parseServerInfo } from "./instance.js"
 export type Command =
   | { kind: "start"; open: boolean; setup: boolean; exitWithStdin: boolean }
   | { kind: "setup"; settingsPath: string | null; yes: boolean }
-  | { kind: "uninstall" | "status"; settingsPath: string | null }
+  | { kind: "uninstall"; settingsPath: string | null }
+  | { kind: "status"; settingsPath: string | null; json?: true }
   | { kind: "open" }
   | { kind: "update" }
   | { kind: "help" }
@@ -14,7 +15,7 @@ export type Command =
   | { kind: "usage" }
 
 export const USAGE =
-  "Usage: got6 [start] [--no-open] [--no-setup] [--exit-with-stdin] | open | update | setup [--yes] [settingsPath] | uninstall [settingsPath] | status [settingsPath] | --version | --help"
+  "Usage: got6 [start] [--no-open] [--no-setup] [--exit-with-stdin] | open | update | setup [--yes] [settingsPath] | uninstall [settingsPath] | status [--json] [settingsPath] | --version | --help"
 
 const START_FLAGS: readonly string[] = ["--no-open", "--no-setup", "--exit-with-stdin"]
 const ALIASES: Record<string, "setup" | "uninstall" | "status"> = {
@@ -46,6 +47,12 @@ export function parseCommand(argv: readonly string[]): Command {
     const paths = yes ? rest.slice(1) : rest
     if (paths.length > 1 || paths.some((arg) => arg.startsWith("-"))) return { kind: "usage" }
     return { kind, settingsPath: paths[0] ?? null, yes }
+  }
+  if (kind === "status") {
+    const paths = rest.filter((arg) => arg !== "--json")
+    const flags = rest.length - paths.length
+    if (paths.length > 1 || flags > 1 || paths.some((arg) => arg.startsWith("-"))) return { kind: "usage" }
+    return { kind, settingsPath: paths[0] ?? null, ...(flags === 1 ? { json: true as const } : {}) }
   }
   if (rest.length > 1) return { kind: "usage" }
   return { kind, settingsPath: rest[0] ?? null }
@@ -136,16 +143,39 @@ export async function requestOpen(serverFile: string): Promise<OpenResult> {
   }
 }
 
-export async function statusLines(settingsPath: string, dataDir: string, scripts: SetupScripts, runningPort: () => Promise<number | null>, version?: string): Promise<string[]> {
+// What `got6 status` reports. `got6 status --json` prints it as is, so an agent can check Got6 without looking at its
+// process, port or files.
+export interface StatusReport {
+  version: string | null
+  running: boolean
+  port: number | null
+  dataDir: string
+  settingsPath: string
+  // null when the settings file could not be read; settingsError says why.
+  oldEntries: string[] | null
+  settingsError?: string
+}
+
+export async function statusReport(settingsPath: string, dataDir: string, scripts: SetupScripts, runningPort: () => Promise<number | null>, version?: string): Promise<StatusReport> {
   const port = await runningPort()
-  const lines = [...(version === undefined ? [] : [`Version: ${version}`]), port === null ? "Server: not running" : `Server: running on port ${port}`]
+  const base = { version: version ?? null, running: port !== null, port, dataDir, settingsPath }
   try {
-    const items = await oldEntries(settingsPath, scripts)
-    if (items.length === 0) lines.push(`Old Got6 entries in ${settingsPath}: none`)
-    else lines.push(`Old Got6 entries in ${settingsPath} (got6 setup removes them):`, ...entryLines(items))
+    return { ...base, oldEntries: (await oldEntries(settingsPath, scripts)).map(setupItemLabel) }
   } catch (error) {
-    lines.push(`Settings: ${errorText(error)}`)
+    return { ...base, oldEntries: null, settingsError: errorText(error) }
   }
+}
+
+export function statusJson(report: StatusReport): string {
+  return JSON.stringify(report, null, 2)
+}
+
+export async function statusLines(settingsPath: string, dataDir: string, scripts: SetupScripts, runningPort: () => Promise<number | null>, version?: string): Promise<string[]> {
+  const report = await statusReport(settingsPath, dataDir, scripts, runningPort, version)
+  const lines = [...(report.version === null ? [] : [`Version: ${report.version}`]), report.port === null ? "Server: not running" : `Server: running on port ${report.port}`]
+  if (report.oldEntries === null) lines.push(`Settings: ${report.settingsError ?? "unreadable"}`)
+  else if (report.oldEntries.length === 0) lines.push(`Old Got6 entries in ${settingsPath}: none`)
+  else lines.push(`Old Got6 entries in ${settingsPath} (got6 setup removes them):`, ...report.oldEntries.map((label) => `  ${label}`))
   lines.push(`Data directory: ${dataDir}`)
   return lines
 }

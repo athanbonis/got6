@@ -43,7 +43,7 @@ import { createConnectionsStore, type ConnectionsStore } from "./connectionsStor
 import { createEngineCommandList, type EngineCommandList } from "./engineCommandList.js"
 import { runAll } from "./treeKill.js"
 import { exitWhenClosed } from "./stdinLifetime.js"
-import { parseCommand, requestOpen, setupLines, setupState, startLines, statusLines, uninstallLines, USAGE } from "./cli.js"
+import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "./cli.js"
 import { DEFAULT_HOOK_SCRIPTS, DEFAULT_SETTINGS_PATH, setupItemLabel, type SetupItem } from "./installHook.js"
 import { cookieNameFor } from "./sessionGate.js"
 import { installSource, runUpdate, updateCheckout, type UpdateDeps } from "./update.js"
@@ -606,12 +606,18 @@ async function main(argv: string[]): Promise<number> {
   if (command.kind === "update") return update()
   const settingsPath = path.resolve(command.settingsPath ?? DEFAULT_SETTINGS_PATH)
   const dir = resolveDataDir()
+  const version = `v${packageVersion(path.resolve(PROJECT_ROOT)).replace(/^v/, "")}`
+  const port = () => runningPort(path.join(dir, "server.json"))
+  if (command.kind === "status" && command.json === true) {
+    console.log(statusJson(await statusReport(settingsPath, dir, DEFAULT_HOOK_SCRIPTS, port, version)))
+    return 0
+  }
   const lines =
     command.kind === "setup"
       ? await setupLines(settingsPath, DEFAULT_HOOK_SCRIPTS, confirmRemoval(settingsPath, command.yes))
       : command.kind === "uninstall"
         ? await uninstallLines(settingsPath, DEFAULT_HOOK_SCRIPTS)
-        : await statusLines(settingsPath, dir, DEFAULT_HOOK_SCRIPTS, () => runningPort(path.join(dir, "server.json")), `v${packageVersion(path.resolve(PROJECT_ROOT)).replace(/^v/, "")}`)
+        : await statusLines(settingsPath, dir, DEFAULT_HOOK_SCRIPTS, port, version)
   for (const line of lines) console.log(line)
   return 0
 }
