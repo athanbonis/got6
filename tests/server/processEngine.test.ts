@@ -14,6 +14,7 @@ import { createProcessEngine, MAX_RUNNING, tooManyRunning } from "../../src/serv
 import type { PermissionHost } from "../../src/server/permissionHost.js"
 import type { EngineSpace } from "../../src/server/engine.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { agentGuidance } from "../../src/shared/agentGuidance.js"
 
 // Records what the engine asks of the permission host; tests drive the waiting count by hand.
 function fakePermissionHost() {
@@ -791,6 +792,61 @@ test("any other Claude run may read only its own images folder, made before it s
   expect(made[0]?.endsWith(key)).toBe(true)
 })
 
+test("the run's guidance follows the space's pack, holds Got6's tools only when the run reaches them, and the lead gets none", async () => {
+  const seen: { paneId: string; args: readonly string[] }[] = []
+  const pack = new Map<string, boolean>([["w1", true]])
+  const host: PermissionHost = { open: (paneId) => ({ configFile: `C:/data/engine-runs/${paneId}.json`, url: "http://127.0.0.1:1/mcp", token: `tok-${paneId}`, close: () => undefined }) }
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION, { ...OTHER, sessionId: "s2", workspaceId: "w2" }, { ...SESSION, paneId: "m3", tabId: "t3", sessionId: "s3", name: "lead" }]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd, env) => {
+      seen.push({ paneId: env?.GOT6_PANE_ID ?? "", args })
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: () => CLAUDE_HEADLESS,
+    permissions: host,
+    workflowPackOf: (space) => pack.get(space.id) === true,
+    leadOf: (paneId) => paneId === "m3",
+  })
+  const told = (paneId: string): string | null => {
+    const args = seen.filter((run) => run.paneId === paneId).at(-1)?.args ?? []
+    const at = args.indexOf("--append-system-prompt")
+    return at < 0 ? null : (args[at + 1] ?? null)
+  }
+  for (const paneId of ["m1", "m2", "m3"]) expect(await engine.prompt(paneId, "hi")).toEqual({ ok: true })
+  // Pack on: today's text, tools and all.
+  expect(told("m1")).toBe(agentGuidance({ lead: false, pack: true, tools: ["report_steps", "attach_repo"] }).text)
+  expect(told("m1")).toContain(".superpowers/design/reports")
+  expect(engine.guidanceSent("m1")).toBe(told("m1"))
+  // Pack off: the base only.
+  expect(told("m2")).toBe(agentGuidance({ lead: false, pack: false, tools: ["report_steps", "attach_repo"] }).text)
+  expect(told("m2")).not.toMatch(/superpowers|haiku/)
+  // The lead: nothing, though its space has the pack on.
+  expect(told("m3")).toBeNull()
+  expect(engine.guidanceSent("m3")).toBe("")
+  expect(engine.guidanceSent("m9")).toBeNull()
+})
+
+test("without a reachable Got6 endpoint the guidance names no Got6 tool", async () => {
+  const seen: (readonly string[])[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: () => CLAUDE_HEADLESS,
+  })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  const args = seen[0] ?? []
+  const text = args[args.indexOf("--append-system-prompt") + 1] ?? ""
+  expect(text).toBe(agentGuidance({ lead: false, pack: false, tools: [] }).text)
+  expect(text).not.toMatch(/report_steps|attach_repo/)
+})
+
 test("a run gets the token-saving flags and environment, the lead without the autocompact mark; the owner's own environment wins", async () => {
   const seen: { args: readonly string[]; env: Record<string, string | undefined> | undefined }[] = []
   const engine = createProcessEngine({
@@ -809,7 +865,7 @@ test("a run gets the token-saving flags and environment, the lead without the au
   expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
   expect(seen[0]?.args).toEqual(expect.arrayContaining(["--autocompact", "200000", "--append-system-prompt"]))
   expect(seen[1]?.args).not.toContain("--autocompact")
-  expect(seen[1]?.args).toContain("--append-system-prompt")
+  expect(seen[1]?.args).not.toContain("--append-system-prompt")
   expect(seen[0]?.env).toMatchObject({ CLAUDE_CODE_SUBAGENT_MODEL: "sonnet", CLAUDE_CODE_PROMPT_CACHE_TTL: "1h", CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "5" })
 })
 

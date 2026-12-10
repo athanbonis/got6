@@ -15,6 +15,7 @@ import { readableImagesFolder } from "./images.js"
 import { repoTrustArgs } from "./repoTrust.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
+import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../shared/agentGuidance.js"
 
 // Runs agents as processes Got6 owns, with no terminal. See docs/engines.md.
 
@@ -46,6 +47,8 @@ export interface ProcessEngineDeps {
   now?: () => number
   // The space's permission mode, read at each start and resume; without it, no mode is passed.
   permissionModeOf?: (space: EngineSpace) => PermissionMode
+  // The space's workflow pack switch, read at each start and resume; without it, off.
+  workflowPackOf?: (space: EngineSpace) => boolean
   // The space's "Trust this repo's agent settings" switch, read at each start and resume; without it, trusted.
   trustedOf?: (space: EngineSpace) => boolean
   // The space's integration limits for this agent kind, passed again on each resume (a first start gets them with its
@@ -146,6 +149,8 @@ export interface ProcessEngine extends Engine {
   stopAll(): void
   // The agents with a running process now, and that process's id.
   runPids(): { paneId: string; pid: number }[]
+  // The guidance the agent's last run start was told; null when none was delivered since Got6 started.
+  guidanceSent(paneId: string): string | null
 }
 
 export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
@@ -156,6 +161,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const tooMany = tooManyRunning(maxRunning)
   const slots = new Map<string, Slot>()
   const runs = new Map<string, Run>()
+  // The guidance each agent's last run start was told, for the prompt view.
+  const guidanceSent = new Map<string, string>()
   // Agents whose process was stopped for idling: the session they will resume, and the memory the process held.
   const sleeping = new Map<string, { sessionId: string; savedBytes: number | null; afterMinutes?: number; at: number }>()
 
@@ -298,6 +305,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const readFolder = deps.readFolder === undefined ? null : readableImagesFolder(deps.readFolder, session.paneId, deps.leadOf?.(session.paneId) === true)
     if (readFolder !== null && headless.readFolderArgs) deps.ensureFolder?.(readFolder)
     const readArgs = readFolder !== null && headless.readFolderArgs ? headless.readFolderArgs(readFolder) : []
+    // Fixed for this run: a switch change applies on the next start or resume. Got6's tools only when the run reaches them.
+    const guidance = agentGuidance({ lead: isLead, pack: deps.workflowPackOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? false, tools: mcpToken !== null ? [STEPS_TOOL, ATTACH_TOOL] : [] })
     let proc: OwnedProcess
     let providerSecrets: readonly string[] = []
     let viaProvider = false
@@ -307,7 +316,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       // A folder agent's guard hook denies calls into its repos' main checkouts even when Got6 cannot answer.
       const folderEnv = folder !== null ? { ...headless.folderSpaceEnv, GOT6_FOLDER_AGENT: "1", GOT6_GUARDED_DIRS: JSON.stringify(folder.dirs) } : {}
       const tokenEnv: Record<string, string> = mcpToken === null ? {} : { [GOT6_MCP_TOKEN_ENV]: mcpToken }
-      const tokenRun = { lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }
+      const tokenRun = { lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}), guidance: guidance.text }
       const account = headless.accountEnv ? deps.accountOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : undefined
       const accountFolder = account?.folder ?? null
       if (account?.note) events.push({ kind: "note", paneId: session.paneId, workspaceId: session.workspaceId, agentName: session.name, text: account.note })
@@ -329,7 +338,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const run: Run = { paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, secrets: providerSecrets }
     if (headless.session) {
       try {
-        run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true }, ioFor(run))
+        run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base }, ioFor(run))
       } catch (error) {
         run.settled = true
         runAll([() => channel?.close(), () => proc.closeInput(), () => proc.killNow()])
@@ -337,6 +346,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       }
     }
     runs.set(session.paneId, run)
+    // A protocol session gets the base text; the system prompt gets base and pack.
+    if (headless.takesGuidance) guidanceSent.set(session.paneId, headless.session ? guidance.base : guidance.text)
+    else guidanceSent.delete(session.paneId)
     // Any new run, for any reason, wakes it; the same session's sleep goes in its log.
     const asleep = sleeping.get(session.paneId)
     if (asleep !== undefined && asleep.sessionId === session.sessionId) deps.activity?.record(session.paneId, run.fallback.cwd, sleepStep(asleep.at, now(), asleep.savedBytes))
@@ -410,6 +422,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     deps.activity?.ended(session.paneId)
     events.forget([session.paneId])
     await sessions.remove(session.paneId)
+    guidanceSent.delete(session.paneId)
     return { ok: true }
   }
 
@@ -498,6 +511,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     closeTab,
     stopAll,
     runPids: () => [...runs.values()].flatMap((run) => (run.proc.pid === undefined ? [] : [{ paneId: run.paneId, pid: run.proc.pid }])),
+    guidanceSent: (paneId) => guidanceSent.get(paneId) ?? null,
     async renameWorkspace(workspaceId, label) {
       if (!spaceKnown(workspaceId)) return { ok: false, error: "not_found", detail: "No such space." }
       await spaces.add({ id: workspaceId, label })

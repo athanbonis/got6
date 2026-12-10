@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
-import { CLAUDE_SUBAGENT_GUIDANCE, claudeAddDirArgs, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeTokenArgs, claudeTokenEnv, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/claudeHeadless.js"
+import { agentGuidance } from "../../src/shared/agentGuidance.js"
+import { claudeAddDirArgs, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeTokenArgs, claudeTokenEnv, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/claudeHeadless.js"
 
 const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8").split("\n").filter((line) => line !== "")
 
@@ -63,16 +64,6 @@ test("junk, unknown types and odd session ids give nothing", () => {
   for (const line of ["", "not json", "[]", "null", '{"type":"hello"}', '{"type":"system","subtype":"init","session_id":"../x"}', '{"type":"assistant"}']) {
     expect(parseClaudeLine(line)).toEqual([])
   }
-})
-
-test("the run's guidance asks for steps on 3+ step tasks and milestone-only messages with a digest block", () => {
-  expect(CLAUDE_SUBAGENT_GUIDANCE).toContain("any task with 3+ steps")
-  expect(CLAUDE_SUBAGENT_GUIDANCE).toContain("only at a milestone: done, blocked, decision or failed")
-  expect(CLAUDE_SUBAGENT_GUIDANCE).toContain("no report files")
-  for (const key of ["Digest:", "status", "PR", "tests", "changed", "open question"]) expect(CLAUDE_SUBAGENT_GUIDANCE).toContain(key)
-  expect(CLAUDE_SUBAGENT_GUIDANCE).toContain(".superpowers/design/reports/<branch or PR>/")
-  expect(CLAUDE_SUBAGENT_GUIDANCE).toContain("attach_repo tool")
-  expect(CLAUDE_SUBAGENT_GUIDANCE).not.toMatch(/["\n]/)
 })
 
 test("a helper is named by its Agent call's description, else the task's, else the call's type", () => {
@@ -176,16 +167,21 @@ test("the images folder becomes one Read rule: absolute, POSIX form, read only, 
   expect(claudeReadFolderArgs("relative")).toEqual([])
 })
 
-test("token args: agents get the 200k autocompact mark, the lead does not, both get one-line guidance", () => {
-  const agent = claudeTokenArgs({ lead: false })
+test("token args: agents get the 200k autocompact mark and the run's guidance; the lead gets neither", () => {
+  const guidance = agentGuidance({ lead: false, pack: true, tools: ["report_steps", "attach_repo"] }).text
+  const agent = claudeTokenArgs({ lead: false, guidance })
   expect(agent.slice(0, 2)).toEqual(["--autocompact", "200000"])
-  expect(agent[2]).toBe("--append-system-prompt")
-  expect(claudeTokenArgs({ lead: true })).toEqual(["--append-system-prompt", agent[3], "--settings", agent[5]])
+  expect(agent.slice(2, 4)).toEqual(["--append-system-prompt", guidance])
   expect(JSON.parse(agent[5] ?? "")).toEqual({ idleCompaction: false })
   expect(agent[3]).toMatch(/at most 3.*haiku.*sonnet.*opus/s)
   expect(agent[3]).toMatch(/report_steps/)
   expect(agent[3]).toMatch(/is a step, not the end.*Only end your turn when the batch is done.*never make a helper's report your final reply/s)
   expect(agent[3]).not.toMatch(/[\n"]/)
+  // The lead: no system prompt from Got6, even when one is passed.
+  expect(claudeTokenArgs({ lead: true, guidance })).toEqual(["--settings", agent[5]])
+  expect(claudeTokenArgs({ lead: true })).toEqual(["--settings", agent[5]])
+  // No guidance: no flag.
+  expect(claudeTokenArgs({ lead: false, guidance: "" })).toEqual(["--autocompact", "200000", "--settings", agent[5]])
 })
 
 test("the start-up report's MCP servers become sources only, never names", () => {

@@ -91,6 +91,13 @@ test("the space's mode and the model reach codex as config overrides before app-
   await vi.waitFor(() => expect(replies(paneId)).toEqual(['config: sandbox_mode="read-only" | approval_policy="on-request" | model="gpt-6.2-sol"']), { timeout: 10_000 })
 }, 30_000)
 
+test("Got6's guidance is not sent to codex until its instructions field is confirmed", async () => {
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "instructions")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["instructions: none"]), { timeout: 10_000 })
+  expect(engine.guidanceSent(paneId)).toBeNull()
+}, 30_000)
+
 test("Allow runs the command, Deny declines it and says so, both on Got6's card", async () => {
   const paneId = await startAgent("fixer")
   await engine.prompt(paneId, "ask npm test")

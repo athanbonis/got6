@@ -125,6 +125,8 @@ export interface HeadlessSessionStart {
   mode: PermissionMode | null
   // A read-only People job.
   readOnly: boolean
+  // Got6's base guidance for the run (src/shared/agentGuidance.ts); absent or "" for none (the lead).
+  instructions?: string
 }
 
 // How to start a program without a shell: the file and the arguments before the agent's own.
@@ -165,7 +167,10 @@ export interface HeadlessAgent {
   leadArgs?(): string[]
   // Token-saving start arguments and environment for a run (the lead or another agent); absent means none. The environment
   // is a default: the owner's own value for a name wins.
-  tokenArgs?(run: { lead: boolean; settings?: TokenSettings }): string[]
+  // guidance: what Got6 tells this run (src/shared/agentGuidance.ts); "" for the lead.
+  tokenArgs?(run: { lead: boolean; settings?: TokenSettings; guidance?: string }): string[]
+  // The run is told Got6's guidance at start (tokenArgs or its session's instructions); absent means it is not delivered.
+  takesGuidance?: true
   tokenEnv?(run: { lead: boolean; settings?: TokenSettings }): Record<string, string>
   // The kind can run against an API provider by environment alone (API providers, beta); absent means it cannot.
   apiProviders?: true
