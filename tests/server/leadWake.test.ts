@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { AgentStatus, Message } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import type { Guarded, RunFresh } from "../../src/server/freshGuard.js"
-import { createLeadWake, NUDGE_GAP_MS, NUDGES_PER_HOUR, nudgeAllowed, nudgeText, ownerLastAt, repliesForLead, type LeadWakeDeps, type WakeState } from "../../src/server/leadWake.js"
+import { createLeadWake, EXCERPT_CHARS, INLINE_REPLIES, NUDGE_GAP_MS, NUDGES_PER_HOUR, nudgeAllowed, nudgeText, ownerLastAt, parseWakeState, repliesForLead, replyExcerpt, type LeadWakeDeps, type WakeState } from "../../src/server/leadWake.js"
 import type { SendOutcome } from "../../src/server/sendPath.js"
 import { notebookAsk, TAKEOVER_LINE } from "../../src/server/handoverText.js"
 import { retryPrompt } from "../../src/server/gatePrompt.js"
@@ -23,6 +23,10 @@ const SNAP: EngineSnapshot = {
   ],
 }
 
+const DIGEST = "status: done\nPR: none\ntests: ok\nchanged: none\nopen question: none"
+// The nudge for replies that end with the default digest block.
+const woke = (...names: string[]): string => [...names.map((name) => `${name} replied:\n${DIGEST}`), "read_reply only if you need a full reply."].join("\n")
+
 const reply = (paneId: string, agentName: string, at: string, extra: Partial<Message> = {}): Message => ({ kind: "reply", id: `r-${paneId}-${at}`, workspaceId: "w1", paneId, agentName, agentType: "claude", at, text: "Done.\n\nDigest:\nstatus: done\nPR: none\ntests: ok\nchanged: none\nopen question: none", transcriptPath: "", ...extra }) as Message
 
 test("the first reply after an answer was delivered counts, once, even if the owner prompted the agent", () => {
@@ -39,8 +43,19 @@ test("the first reply after an answer was delivered counts, once, even if the ow
 })
 
 test("nudge text names who replied and adds any notices", () => {
+  expect(nudgeText([{ name: "alpha", excerpt: DIGEST }, { name: "beta", excerpt: null }], ["A notice."])).toBe(`alpha replied:\n${DIGEST}\nbeta replied; read_reply to see it.\nread_reply only if you need a full reply.\nA notice.`)
   expect(nudgeText(["alpha"])).toBe("alpha replied; read_reply to see it.")
   expect(nudgeText(["alpha", "beta"], ["Queued message to gamma dropped: it ended."])).toBe("alpha, beta replied; read_reply to see it.\nQueued message to gamma dropped: it ended.")
+})
+
+test("the nudge shows a reply's digest block, else its text cut short; past the inline cap replies are only named", () => {
+  expect(replyExcerpt(`Long work.\n\nDigest:\n${DIGEST}`)).toBe(DIGEST)
+  expect(replyExcerpt("  Short answer.  ")).toBe("Short answer.")
+  const long = "x".repeat(EXCERPT_CHARS + 50)
+  expect(replyExcerpt(long)).toBe(`${"x".repeat(EXCERPT_CHARS)} [cut]`)
+  const many = Array.from({ length: INLINE_REPLIES + 1 }, (_, index) => ({ name: `a${index}`, excerpt: "ok" }))
+  expect(nudgeText(many)).toContain(`a${INLINE_REPLIES} replied; read_reply to see it.`)
+  expect(nudgeText(many).match(/replied:/g)).toHaveLength(INLINE_REPLIES)
 })
 
 const prompt = (paneId: string, at: string, extra: Partial<Message> = {}): Message => ({ kind: "prompt", id: `q-${paneId}-${at}`, workspaceId: "w1", paneId, agentName: "x", agentType: "claude", at, text: "Go.", queued: false, ...extra }) as Message
@@ -112,7 +127,7 @@ test("past 20 nudges in an hour, a reply after a card answer still wakes the lea
   messages.push(prompt("lead", new Date(base + 21 * NUDGE_GAP_MS + 2).toISOString()))
   later(1000)
   await tick()
-  expect(sends.at(-1)?.text).toBe("beta replied; read_reply to see it.")
+  expect(sends.at(-1)?.text).toBe(woke("beta"))
 })
 
 function setup(change: Partial<LeadWakeDeps> = {}) {
@@ -164,7 +179,7 @@ test("a tasked agent's reply nudges an idle lead once, under the guard", async (
   messages.push(reply("p1", "alpha", "2026-11-30T10:05:00Z"))
   await tick()
   await tick()
-  expect(sends).toEqual([{ paneId: "lead", text: "alpha replied; read_reply to see it." }])
+  expect(sends).toEqual([{ paneId: "lead", text: woke("alpha") }])
   expect(runs).toEqual(["held"])
   expect(tags).toEqual(["wake"])
 })
@@ -179,7 +194,7 @@ test("an interim progress reply is stored but does not wake; a question without 
   expect(messages.some((message) => message.kind === "reply" && message.paneId === "p1")).toBe(true)
   messages.push(reply("p2", "beta", "2026-11-30T10:06:00Z", { text: "Which database should I use?" } as Partial<Message>))
   await tick()
-  expect(sends).toEqual([{ paneId: "lead", text: "beta replied; read_reply to see it." }])
+  expect(sends).toEqual([{ paneId: "lead", text: `beta replied:\nWhich database should I use?\nread_reply only if you need a full reply.` }])
 })
 
 test("never for agents the lead didn't task, nor the lead's own replies", async () => {
@@ -200,7 +215,7 @@ test("a busy lead gets one nudge naming every reply when it goes idle, then a mi
   expect(sends).toEqual([])
   setLead("idle")
   await tick()
-  expect(sends).toEqual([{ paneId: "lead", text: "alpha, beta replied; read_reply to see it." }])
+  expect(sends).toEqual([{ paneId: "lead", text: woke("alpha", "beta") }])
   wake.tasked("p3", "2026-11-30T10:07:00Z")
   messages.push(reply("p3", "gamma", "2026-11-30T10:08:00Z"))
   later(NUDGE_GAP_MS - 1)
@@ -208,7 +223,7 @@ test("a busy lead gets one nudge naming every reply when it goes idle, then a mi
   expect(sends).toHaveLength(1)
   later(1)
   await tick()
-  expect(sends[1]?.text).toBe("gamma replied; read_reply to see it.")
+  expect(sends[1]?.text).toBe(woke("gamma"))
 })
 
 test("a paused lead is not nudged, and replies from then are not held for later", async () => {
@@ -253,7 +268,7 @@ test("an interim reply wakes the lead, and so does a later reply to the same tas
   await tick() // the restart check runs before these messages
   messages.push(prompt("p1", "2026-11-30T10:00:00Z", { lead: "Boss" }), reply("p1", "alpha", "2026-11-30T10:01:00Z", { interim: true }))
   await tick()
-  expect(sends).toEqual([{ paneId: "lead", text: "alpha replied; read_reply to see it." }])
+  expect(sends).toEqual([{ paneId: "lead", text: woke("alpha") }])
   messages.push(reply("p1", "alpha", "2026-11-30T10:11:00Z"))
   later(NUDGE_GAP_MS)
   await tick()
@@ -278,7 +293,7 @@ test("after a restart, the lead's stored prompts still count; old replies are no
   expect(sends).toEqual([])
   messages.push(reply("p1", "alpha", "2026-11-30T10:03:00Z"))
   await wake.check(SNAP)
-  expect(sends).toEqual(["alpha replied; read_reply to see it."])
+  expect(sends).toEqual([woke("alpha")])
 })
 
 test("once the owner prompts the agent, its replies no longer wake the lead", async () => {
@@ -356,7 +371,7 @@ test("a reply stored late with an earlier time than one already seen still wakes
   await tick()
   setLead("idle")
   await tick()
-  expect(sends).toEqual([{ paneId: "lead", text: "alpha, beta replied; read_reply to see it." }])
+  expect(sends).toEqual([{ paneId: "lead", text: woke("alpha", "beta") }])
   later(NUDGE_GAP_MS * 2)
   await tick()
   expect(sends).toHaveLength(1)
@@ -372,18 +387,25 @@ test("held replies survive a restart, and are delivered once", async () => {
   await first.tick()
   expect(first.sends).toEqual([])
   expect(saved?.names).toEqual(["alpha"])
+  expect(saved?.replies).toEqual({ alpha: "r-p1-2026-11-30T10:05:00Z" })
   // Restart: a new wake with the saved state, and no memory of the reply.
   const second = setup({ state: state() })
   second.messages.push(...messages)
   await second.tick()
-  expect(second.sends).toEqual([{ paneId: "lead", text: "alpha replied; read_reply to see it." }])
+  expect(second.sends).toEqual([{ paneId: "lead", text: woke("alpha") }])
   expect(saved?.names).toEqual([])
+  expect(saved?.replies).toEqual({})
   // Restart again: it is not delivered twice.
   const third = setup({ state: state() })
   third.messages.push(...messages)
   third.later(NUDGE_GAP_MS)
   await third.tick()
   expect(third.sends).toEqual([])
+})
+
+test("saved state keeps the held replies' ids and drops broken ones", () => {
+  expect(parseWakeState({ since: "x", replies: { alpha: "r1", beta: 3 } })?.replies).toEqual({ alpha: "r1" })
+  expect(parseWakeState({ since: "x" })?.replies).toBeUndefined()
 })
 
 test("a held notice survives a restart", async () => {
@@ -402,7 +424,7 @@ test("lead prompt, watchdog nudge, then a reply ending in a question wakes the l
   messages.push(reply("p1", "alpha", "2026-11-30T10:05:00Z", { text: "Which database should I use?" } as Partial<Message>))
   expect(repliesForLead(messages, "").map((one) => one.at)).toEqual(["2026-11-30T10:05:00Z"])
   await tick()
-  expect(sends).toEqual([{ paneId: "lead", text: "alpha replied; read_reply to see it." }])
+  expect(sends).toEqual([{ paneId: "lead", text: `alpha replied:\nWhich database should I use?\nread_reply only if you need a full reply.` }])
 })
 
 test("owner prompt, watchdog nudge, then a reply ending in a question does not wake the lead", async () => {
@@ -456,7 +478,7 @@ test("a final plain reply to the lead's task wakes the lead; an interim one does
   messages.push(reply("p1", "alpha", "2026-11-30T10:02:00Z", PLAIN))
   later(NUDGE_GAP_MS)
   await tick()
-  expect(sends).toEqual([{ paneId: "lead", text: "alpha replied; read_reply to see it." }])
+  expect(sends).toEqual([{ paneId: "lead", text: `alpha replied:\nFixed the bug in parser.ts.\nread_reply only if you need a full reply.` }])
 })
 
 test("an interim reply with a question or a digest still wakes", async () => {
@@ -466,7 +488,7 @@ test("an interim reply with a question or a digest still wakes", async () => {
   messages.push(reply("p1", "alpha", "2026-11-30T10:01:00Z", { text: "Which one?", interim: true } as Partial<Message>))
   await tick()
   expect(sends).toHaveLength(1)
-  expect(sends[0].text).toBe("alpha replied; read_reply to see it.")
+  expect(sends[0].text).toBe(`alpha replied:\nWhich one?\nread_reply only if you need a full reply.`)
 })
 
 test("a plain final reply that does not answer the lead (only after a card answer) follows the old rule", async () => {
