@@ -53,6 +53,16 @@ test("a handover gets the entries since the old session started, the minute incl
   expect(big).toContain("Q59 ")
 })
 
+test("after a handover the first prompt lists only entries from before the old session, undated ones too", () => {
+  const since = new Date(2026, 11, 1, 10, 27, 30).getTime()
+  const text = recentDecisionsText(`${fileOf(30)}\n- owner note without a date`, "D.md", since) ?? ""
+  expect(text.startsWith("Earlier decisions in this space (newest last):")).toBe(true)
+  expect(text).toContain("Q26 ")
+  expect(text).not.toContain("Q27 ")
+  expect(text).toContain("- owner note without a date")
+  expect(recentDecisionsText(fileOf(3), "D.md", new Date(2026, 11, 1, 9).getTime())).toBeNull()
+})
+
 const card = (over: Partial<Decision>): Decision => ({
   id: "d1",
   title: "Merge?",

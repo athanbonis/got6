@@ -133,11 +133,14 @@ test("with a decisions file, the ask names it and the first message has the entr
   await poller.tick()
   const first = sentTexts().find((text) => text.startsWith(TAKEOVER_LINE)) ?? ""
   expect(first).toContain(NOTEBOOK)
-  // The space context that follows lists the last entries again, old ones too.
   const since = first.slice(first.indexOf("during your earlier session"), first.indexOf("Older ones are in"))
   expect(since).toContain("New one → yes")
   expect(since).not.toContain("Old one")
-  expect(first).toContain("Decisions made in this space (newest last)")
+  // The space context that follows lists only the older entries, so each decision goes once.
+  expect(first).toContain("Earlier decisions in this space (newest last)")
+  expect(first.split("New one → yes")).toHaveLength(2)
+  expect(first.split("Old one")).toHaveLength(2)
+  expect(first).not.toContain("Decisions made in this space (newest last)")
 })
 
 test("a handover is refused for a busy, renamed, unsupported or already handing-over agent", async () => {

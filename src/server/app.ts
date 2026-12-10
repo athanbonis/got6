@@ -359,11 +359,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     await decisions.append(file, { ...entry, at: new Date(now()) })
     return file
   }
+  // A handover's first message carries the decisions since its old session started (that start, per pane); the start
+  // context that goes with it then lists only older ones, so none is sent twice. Cleared on each fresh start.
+  const handedDecisions = new Map<string, number>()
   // The last decisions for a new agent's first prompt; never for the desk.
   const decisionsOf = (agent: SnapshotAgent): string | null => {
+    const before = handedDecisions.get(agent.paneId) ?? null
+    handedDecisions.delete(agent.paneId)
     if (agent.workspaceId === deskWorkspaceId()) return null
     const file = decisionsFileOf(agent.workspaceId)
-    return decisionsContextText(file === null ? null : recentDecisionsText(decisions.readNow(file), file), hasGot6Tools(agent.agentType))
+    return decisionsContextText(file === null ? null : recentDecisionsText(decisions.readNow(file), file, before), hasGot6Tools(agent.agentType))
   }
   const spaceContextOf = (agent: SnapshotAgent): string | null => {
     const space = poller.current()?.spaces.find((candidate) => candidate.id === agent.workspaceId)
@@ -508,7 +513,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     canStartFresh: (agent) => engine.startFresh !== undefined && adapterFor(agent.agentType) !== null,
     startFresh: (paneId, cwd) => engine.startFresh?.(paneId, cwd) ?? Promise.resolve({ ok: false, error: "failed", detail: "The engine cannot start fresh." }),
     freshFolderOf: (agent) => freshFolderOf(agent),
-    freshStarted: (agent) => startContext.started({ paneId: agent.paneId, workspaceId: agent.workspaceId }),
+    freshStarted: (agent) => {
+      handedDecisions.delete(agent.paneId)
+      startContext.started({ paneId: agent.paneId, workspaceId: agent.workspaceId })
+    },
     send: (agent, text, options) => (options.system === true ? sendSystem(agent, text, options) : sendPrompt(agent, text, options.replyTo, undefined, false, options.images ?? [], options.bare ?? false, undefined, options.pastes)),
     messages: () => store.all(),
     notebooks,
@@ -524,7 +532,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     decisionsSince: (agent, oldSessionId) => {
       const file = agent.workspaceId === deskWorkspaceId() ? null : decisionsFileOf(agent.workspaceId)
       const since = sessionStartedAt(store.all(), agent.paneId, oldSessionId)
-      return file === null || since === null ? null : handoverDecisionsText(decisions.readNow(file), file, since)
+      const text = file === null || since === null ? null : handoverDecisionsText(decisions.readNow(file), file, since)
+      if (text !== null && since !== null) handedDecisions.set(agent.paneId, since)
+      return text
     },
     autoPercent: (agent, snapshot) => {
       const reading = usage.usage(agent.paneId, agent.sessionId)
