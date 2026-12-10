@@ -9,6 +9,7 @@ import { LeadMessagesSection } from "./LeadMessagesSection.js"
 import { RepoTrustSection } from "./RepoTrustSection.js"
 import { LeadPauseSection } from "./LeadPauseSection.js"
 import { AutoHandoverSection } from "./AutoHandoverSection.js"
+import { WorkflowPackSection } from "./WorkflowPackSection.js"
 import { SpendLimitSection } from "./SpendLimitSection.js"
 import { PermissionModeSection } from "./PermissionModeSection.js"
 import { SpaceAccountSection } from "./SpaceAccountSection.js"
@@ -130,6 +131,7 @@ export function SpaceAboutPanel({ space, disabled, onSaved }: SpaceAboutPanelPro
       {space.leadDesk === true ? <LeadPauseSection disabled={disabled} /> : <LeadMessagesSection spaceId={space.id} disabled={disabled} />}
       {space.leadDesk !== true && <RepoTrustSection spaceId={space.id} disabled={disabled} />}
       <AutoHandoverSection spaceId={space.id} disabled={disabled} onSaved={onSaved} />
+      <WorkflowPackSection spaceId={space.id} disabled={disabled} />
       <SpendLimitSection spaceId={space.id} disabled={disabled} />
       <SpaceLimitsSection spaceId={space.id} limitedBy={space.limitedBy} disabled={disabled} onSaved={onSaved} />
     </section>

@@ -150,6 +150,7 @@ import { createCommandQueue, defaultSlots, type CommandQueue } from "./commandQu
 import { registerQueueCancelRoute, registerQueueHookRoutes } from "./queueHookRoutes.js"
 import { availableParallelism } from "node:os"
 import { registerHandoverRoutes } from "./handoverRoutes.js"
+import { registerWorkflowRoutes } from "./workflowRoutes.js"
 import { registerGateRoutes } from "./gateRoutes.js"
 import { reportGateTool } from "./gateTools.js"
 import type { GateStore } from "./gateStore.js"
@@ -177,6 +178,8 @@ import { phoneDecisions, phoneMessages, type PhoneLeadView } from "../shared/pho
 
 export interface AppDeps {
   engine: Engine
+  // The guidance an agent's last run start was told (the prompt view); absent: not shown.
+  guidanceSent?: (paneId: string) => string | null
   store: Store
   poller: { current(): EngineSnapshot | null; shown?(): EngineSnapshot | null; tick(): Promise<EngineSnapshot | null>; onTick?(listener: (snapshot: EngineSnapshot) => Promise<void>): void }
   spaceHomes: SpaceHomes
@@ -785,6 +788,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           readOrigin: (cwd) => readOriginUrl(cwd),
           prOf: (cwd) => agentPrs.get(cwd),
           gh: deps.prStatusGh ?? null,
+          workflowPackOf: (agent) => {
+            const space = poller.current()?.spaces.find((candidate) => candidate.id === agent.workspaceId)
+            return space !== undefined && spaceHomes.workflow(space) === "owner"
+          },
           skillFinder: (kind) => async (name) => (deps.skillCommand ? deps.skillCommand(kind, name) : (await adapterFor(kind)?.skillCommand?.(name)) ?? null),
           skillLister: (kind) => async () => (await adapterFor(kind)?.listSkills?.()) ?? [],
           health: async (branch) => (deps.extensions ? healthOfBranch({ enabled: deps.extensions.enabled(), panels: await deps.extensions.panels() }, branch) : null),
@@ -893,6 +900,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     freshStarted: (agent) => startContext.started({ paneId: agent.paneId, workspaceId: agent.workspaceId }),
   })
   registerHandoverRoutes(app, { poller, withFreshSnapshot, handovers, notebooks, spaceHomes, isMine: (agent) => settings.mine(agent) })
+  registerWorkflowRoutes(app, {
+    poller,
+    withFreshSnapshot,
+    spaceHomes,
+    kinds: SUPPORTED_AGENT_TYPES.map((kind) => {
+      const headless = adapterFor(kind)?.headless
+      return { kind, delivered: headless?.takesGuidance === true, session: headless?.session !== undefined, tools: headless?.permissions !== undefined }
+    }),
+    ...(deps.guidanceSent ? { sent: deps.guidanceSent } : {}),
+  })
   registerSpendLimitRoutes(app, { poller, withFreshSnapshot, spaceHomes, globalTokens: () => Number(deps.got6Settings?.value("spendingSpaceTokens") ?? SETTING_DEFAULTS.spendingSpaceTokens) })
   if (deps.shellRuns) {
     const shellRuns = deps.shellRuns
