@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { extraRows, settingNow, notifyText, reloadForVoice, VOICE_AVAILABLE } from "../../web/src/welcomeExtras.js"
+import { extraRows, leadPermissionCards, settingNow, notifyText, reloadForVoice, VOICE_AVAILABLE } from "../../web/src/welcomeExtras.js"
 
 test("the voice row comes first in the extras", () => {
   expect(VOICE_AVAILABLE).toBe(true)
@@ -26,4 +26,12 @@ test("setup reloads the page on close only when voice was turned on during it", 
   expect(reloadForVoice(true, true)).toBe(false)
   expect(reloadForVoice(false, false)).toBe(false)
   expect(reloadForVoice(null, true)).toBe(false)
+})
+
+test("setup offers the lead's Ask and Auto modes, with the saved one pressed", () => {
+  expect(leadPermissionCards("ask").map((card) => [card.id, card.pressed])).toEqual([["ask", true], ["auto", false]])
+  expect(leadPermissionCards("auto").map((card) => [card.id, card.pressed])).toEqual([["ask", false], ["auto", true]])
+  // Anything unexpected reads as the safer Ask.
+  expect(leadPermissionCards(undefined).find((card) => card.pressed)?.id).toBe("ask")
+  expect(settingNow(null, "leadPermissionMode").value).toBe("ask")
 })

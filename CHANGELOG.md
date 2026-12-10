@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- Setup asks how your lead works: Ask first or Auto. Before, the lead always started in Ask and the switch was only in Settings.
+
 ## v0.5.1
 
 ### New
