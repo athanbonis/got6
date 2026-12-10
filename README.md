@@ -153,6 +153,8 @@ More in [docs/security.md](docs/security.md).
 
 Short answers to common questions are in [docs/faq.md](docs/faq.md). The app shows the same page under the profile menu, "How Got6 works".
 
+How the code fits together (modules, processes, state, trust boundaries): [docs/architecture.md](docs/architecture.md).
+
 ## Licence
 
 Apache License 2.0, see [LICENSE](LICENSE). Originally developed at Signal Ocean.

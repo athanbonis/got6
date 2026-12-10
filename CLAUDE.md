@@ -21,6 +21,7 @@ pnpm build       # writes dist/ (see the warning below)
 - Anything that sends to an agent or changes one decides on a fresh snapshot under the shared guard, checks it is still the same agent, and never sends twice.
 - Pure logic goes in small tested helper modules; components stay thin.
 - Keep text short and plain: replies, comments, commit messages, docs.
+- A change that moves, adds or removes a module area, a process or a state file updates `docs/architecture.md` in the same PR.
 
 ## Local notes
 
