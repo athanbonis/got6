@@ -206,6 +206,30 @@ test("a UI change without screenshots blocks the card; adding one clears it", as
 
 const uiFile: ChangedFile = { path: "web/src/Pane.tsx", oldPath: null, status: "modified", added: 3, removed: 0, binary: false, untracked: false }
 
+test("workflow pack off: no screenshot check, an old Got6 fail is ignored, a repo's own check in that slot still blocks", async () => {
+  const { deps } = await rig()
+  let pack = true
+  const gate = createQualityGate({ ...deps, workflowPackOf: () => pack, changes: { ...deps.changes, list: async () => ({ ...changes(20), files: [uiFile] }) } })
+  // On: blocks as before, and the fail is stored.
+  expect((await gate.view(agent))?.card.verdict.blocked).toEqual(["visual"])
+  expect(deps.store.results("acme/shop", "c1").some((entry) => entry.slot === "visual" && entry.state === "fail")).toBe(true)
+  // Off: the stored fail is left out and nothing new is checked.
+  pack = false
+  const off = await gate.view(agent)
+  expect(off?.card.verdict.blocked).toEqual([])
+  expect(off?.results.some((entry) => entry.slot === "visual")).toBe(false)
+  // A repo's CI check that lands in the visual slot is the repo's rule: it still blocks.
+  await deps.store.put("acme/shop", "c1", { slot: "visual", state: "fail", summary: "visual-regression failed", source: { kind: "ci", name: "visual-regression" } })
+  expect((await gate.view(agent))?.card.verdict.blocked).toEqual(["visual"])
+})
+
+test("workflow pack off: a UI change without screenshots checks nothing and stores nothing", async () => {
+  const { deps } = await rig()
+  const gate = createQualityGate({ ...deps, workflowPackOf: () => false, changes: { ...deps.changes, list: async () => ({ ...changes(20), files: [uiFile] }) } })
+  expect((await gate.view(agent))?.card.verdict.blocked).toEqual([])
+  expect(deps.store.results("acme/shop", "c1").some((entry) => entry.slot === "visual")).toBe(false)
+})
+
 test("a UI change passes with screenshots in the worktree's design reports folder for its branch", async () => {
   const { deps } = await rig()
   const folder = await mkdtemp(path.join(os.tmpdir(), "gate-shots-"))
