@@ -109,6 +109,18 @@ test("at most three run at once per space", async () => {
   expect((await runs.start(START)).ok).toBe(true)
 })
 
+test("killAll ends every run and carries on past one that throws", async () => {
+  expect((await runs.start(START)).ok).toBe(true)
+  expect((await runs.start({ ...START, workspaceId: "w2" })).ok).toBe(true)
+  expect((await runs.start({ ...START, workspaceId: "w3" })).ok).toBe(true)
+  spawned[0].killNow = () => {
+    spawned[0].killed++
+    throw new Error("kill failed")
+  }
+  expect(() => runs.killAll()).not.toThrow()
+  expect(spawned.map((fake) => fake.killed)).toEqual([1, 1, 1])
+})
+
 test("stop and the timeout end the process tree", async () => {
   const timed = await openShellRuns(deps({ timeoutMs: 30 }))
   const slow = await timed.start(START)
