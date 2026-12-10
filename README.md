@@ -1,5 +1,7 @@
 # Got6
 
+[![npm](https://img.shields.io/npm/v/@got6/cli)](https://www.npmjs.com/package/@got6/cli)
+
 *I've got your six.*
 
 Got6 is a chat-style desk for managing coding agents. It runs them itself.
@@ -124,7 +126,7 @@ To undo everything:
 
 1. `got6 uninstall` removes any old entries from your Claude Code settings.
 2. Delete the data folder (`~/.got6`; `got6 status` shows which).
-3. `npm unlink -g got6` removes the `got6` command.
+3. Remove the `got6` command: `npm uninstall -g @got6/cli` if you installed with npm, or `npm unlink -g got6` from a source checkout.
 
 ## Known limits
 
