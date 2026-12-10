@@ -86,7 +86,7 @@ When an agent needs permission, Claude asks Got6 through a small local tool, and
 
 ### How does Got6 keep token use down?
 
-Defaults, not settings. Sub-agents use Sonnet, or Haiku for simple work, and at most 3 run at once. Agents hand over to a fresh session at about 200k tokens of context. The prompt cache lasts 1 hour, for the conversation and for sub-agents.
+Defaults, not settings. Sub-agents use Sonnet, or Haiku for simple work, and at most 3 run at once. Agents hand over to a fresh session at about 200k tokens of context. The prompt cache lasts 1 hour for the conversation and 5 minutes for sub-agents.
 
 ### Why are replies so short?
 
