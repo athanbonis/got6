@@ -5,6 +5,7 @@ import { isRecord } from "../shared/guards.js"
 import type { ShellEnd, ShellRun } from "../shared/shellRun.js"
 import { readOptional, writeAtomically } from "./folders.js"
 import { createOutputKeeper, MAX_SHELL_OUTPUT, type OutputKeeper, type ShellLaunch, type ShellProcess, type SpawnShell } from "./shellCommand.js"
+import { runAll } from "./treeKill.js"
 
 // The "!command" runs of every space: the log (<data>/shell/runs.jsonl: command, folder, exit code, time) and each run's kept output (<id>.out).
 
@@ -255,11 +256,14 @@ export async function openShellRuns(deps: ShellRunsDeps): Promise<ShellRuns> {
       run.sentTo.push(paneId)
       await append({ t: "sent", id, paneId })
     },
+    // On exit: every run is ended; one that throws does not stop the rest.
     killAll() {
-      for (const running of live.values()) {
-        clearTimeout(running.timer)
-        running.process.killNow()
-      }
+      runAll(
+        [...live.values()].map((running) => () => {
+          clearTimeout(running.timer)
+          running.process.killNow()
+        }),
+      )
     },
     async idle() {
       for (let seen = queue; ; seen = queue) {
