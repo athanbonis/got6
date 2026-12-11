@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process"
 import { realpath } from "node:fs/promises"
 import path from "node:path"
-import { findProgram } from "./programPath.js"
+import { findProgram } from "../programPath.js"
 
 // A program managed by mise runs through a shim. Running a shim whose tool is not installed starts installing it,
 // so Setup never runs it: it asks `mise which`, which only reads mise's own state.

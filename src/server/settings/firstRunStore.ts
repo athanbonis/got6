@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
-import { EMPTY_PROGRESS, parseProgress, type SetupProgress } from "../shared/firstRun.js"
-import { readOptional, writeAtomically } from "./folders.js"
+import { EMPTY_PROGRESS, parseProgress, type SetupProgress } from "../../shared/firstRun.js"
+import { readOptional, writeAtomically } from "../folders.js"
 
 // Where the first-run setup got to, so it can be resumed. setup.json is the CLI's own file; this is another.
 export interface FirstRunStore {

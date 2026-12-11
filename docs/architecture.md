@@ -4,7 +4,7 @@ How Got6's code fits together. Written from the code; update it in the same PR w
 
 ## Module map
 
-`src/server/` (288 files, Node, Fastify). One line per area, main files first.
+`src/server/` (Node, Fastify). One line per area, main files first. Paths are from `src/server/`; files are moving into folders one area at a time (`docs/module-plan.md`).
 
 - **Start and CLI**: `main.ts` (wires everything, listens), `cli.ts` (`got6 setup`, `status`, `uninstall`, `open`), `supervisor.ts`, `exitSignals.ts` (stop signals and exit steps), `startOutput.ts` (the start line), `stdinLifetime.ts`, `instance.ts` (`server.json`), `dataDir.ts`, `demo.ts`.
 - **Web API and sign-in**: `app.ts` (builds the app, registers every route), `sessionGate.ts`, `sameOrigin.ts`, `pageCsp.ts`, `publicFiles.ts`, `tokens.ts`, `openLinks.ts`, `signIn.ts`; one `*Routes.ts` per feature (`stateRoutes.ts`, `messageRoutes.ts`, `agentRoutes.ts`, `settingsRoutes.ts`, ...); `appState.ts` builds what `/api/state` returns.
@@ -22,13 +22,13 @@ How Got6's code fits together. Written from the code; update it in the same PR w
 - **Leftover processes**: `leftovers.ts`, `leftoverState.ts`, `processList.ts`, `processTree.ts`, `treeKill.ts`.
 - **Shell and launching**: `shellCommand.ts` (`!command`), `shellRoutes.ts`, `shellRuns.ts`, `shellFolders.ts`, `openPath.ts`, `vsCode.ts`, `programPath.ts`, `programLaunch.ts`.
 - **Updates**: `updateCheck.ts`, `update.ts` (checkout), `npmUpdate.ts` (`npm i -g` install), `selfUpdate.ts` (update when idle), `updateRunner.ts`, `updateRoutes.ts`, `distBackup.ts`, `heldPrompts.ts`.
-- **Setup**: `setupChecks.ts`, `miseShim.ts` (mise shims with no tool installed), `setupRoutes.ts`, `firstRunStore.ts`, `installHook.ts` (removes old hook entries), `claudeSettingsRead.ts` (read only).
+- **Setup**: `settings/setupChecks.ts`, `settings/miseShim.ts` (mise shims with no tool installed), `settings/setupRoutes.ts`, `settings/firstRunStore.ts`, `installHook.ts` (removes old hook entries), `claudeSettingsRead.ts` (read only).
 - **Extensions (beta)**: `extensions.ts`, `extensionRoutes.ts`, `extensionRunner.ts`, `extensionActions.ts`, `builtInExtensions.ts`, `integrationGrants.ts`, `startedAgent.ts`.
 - **Phone**: `deviceListener.ts`, `deviceGate.ts`, `deviceStore.ts`, `pairing.ts`, `phoneRoutes.ts`, `privateAddress.ts`.
-- **People**: `people.ts`, `peopleRoutes.ts`, `personJob.ts`.
+- **People**: `lead/people.ts`, `lead/peopleRoutes.ts`, `lead/personJob.ts`.
 - **Previews**: `previewServer.ts`, `htmlPreview.ts`, `mdPreview.ts`, `designPages.ts`.
 - **Settings and look**: `settingsStore.ts`, `settingsService.ts`, `profile.ts`, `customThemes.ts`, `themeDraft.ts`, `styleNotes.ts`, `providersStore.ts`, `connectionsStore.ts`, `voiceModels.ts`.
-- **Redaction and reports**: `redactText.ts`, `keyShapes.ts`, `reportRedact.ts`, `bugReport.ts`, `errorLog.ts`.
+- **Redaction and reports**: `redactText.ts`, `keyShapes.ts`, `core/reportRedact.ts`, `core/bugReport.ts`, `core/bugReportRoutes.ts`, `core/errorLog.ts`.
 
 Elsewhere:
 

@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { PersonInput } from "../../src/shared/people.js"
-import { diskPeopleFiles, jobLimits, memoryPeopleFiles, openPeople, parsePeople } from "../../src/server/people.js"
+import { diskPeopleFiles, jobLimits, memoryPeopleFiles, openPeople, parsePeople } from "../../src/server/lead/people.js"
 
 const RAE: PersonInput = { name: "Rae", role: "reviewer", avatar: null, spaces: [{ workspaceId: "w1", label: "alpha", access: "read" }], mode: "ask" }
 

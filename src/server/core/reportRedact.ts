@@ -1,4 +1,4 @@
-import { redactKeyShapes } from "./keyShapes.js"
+import { redactKeyShapes } from "../keyShapes.js"
 
 // Takes secrets, emails and home-folder paths out of a bug report: the owner's text and the log alike.
 // Pure; safe to run twice.

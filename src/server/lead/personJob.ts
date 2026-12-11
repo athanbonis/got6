@@ -1,4 +1,4 @@
-import { MAX_HANDOFF_LINES, type Person, type SpaceAccess } from "../shared/people.js"
+import { MAX_HANDOFF_LINES, type Person, type SpaceAccess } from "../../shared/people.js"
 
 // Pure rules for a person's job: who may go where, what the agent is told, what memory keeps.
 

@@ -1,8 +1,8 @@
 import Fastify from "fastify"
 import { expect, test } from "vitest"
-import { memoryPeopleFiles, openPeople } from "../../src/server/people.js"
+import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import type { PersonInput } from "../../src/shared/people.js"
-import { registerPeopleRoutes, type PeopleRouteDeps } from "../../src/server/peopleRoutes.js"
+import { registerPeopleRoutes, type PeopleRouteDeps } from "../../src/server/lead/peopleRoutes.js"
 
 const LEAD: PersonInput = { name: "Got6", role: "lead", avatar: null, spaces: [], mode: "ask" }
 
