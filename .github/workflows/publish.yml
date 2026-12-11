@@ -34,7 +34,7 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
           PRERELEASE: ${{ github.event.release.prerelease }}
-        run: pnpm exec tsx scripts/publishPlan.ts "$TAG" "$PRERELEASE" >> "$GITHUB_OUTPUT"
+        run: pnpm exec tsx scripts/publishPlan.ts "$TAG" "$PRERELEASE"
       - run: pnpm typecheck
       - run: pnpm test
       # After the tests, which expect package.json to name a release.
