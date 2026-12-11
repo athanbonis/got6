@@ -1,7 +1,7 @@
-import { isRecord } from "../shared/guards.js"
-import { LEAD_DEFAULT_NAME } from "../shared/leadDesk.js"
-import type { NewDoneEntry } from "../shared/leadDone.js"
-import type { EngineSnapshot, EngineSpace } from "./engine.js"
+import { isRecord } from "../../shared/guards.js"
+import { LEAD_DEFAULT_NAME } from "../../shared/leadDesk.js"
+import type { NewDoneEntry } from "../../shared/leadDone.js"
+import type { EngineSnapshot, EngineSpace } from "../engine.js"
 import type { RouteCall } from "./leadAgents.js"
 import type { SendLimiter } from "./leadTasks.js"
 

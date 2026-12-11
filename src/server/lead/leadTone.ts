@@ -1,4 +1,4 @@
-import { modeId, toneChangeNote } from "../shared/leadModes.js"
+import { modeId, toneChangeNote } from "../../shared/leadModes.js"
 
 // Tells a running lead once when the owner changes its character mode. The mode the lead last got (in its role text
 // or in a note) is kept; the note itself goes through the lead wake. Agent-neutral.

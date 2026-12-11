@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createLeadRelay, RELAY_MARK_MS } from "../../src/server/leadRelay.js"
+import { createLeadRelay, RELAY_MARK_MS } from "../../src/server/lead/leadRelay.js"
 import { SETTING_DEFAULTS, checkSettingValue } from "../../src/shared/got6Settings.js"
 import { relayModelArgs } from "../../src/server/adapters.js"
 

@@ -2,9 +2,9 @@ import { expect, test } from "vitest"
 import type { Message } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import type { Guarded, RunFresh } from "../../src/server/freshGuard.js"
-import { createToneWatch, type LeadState } from "../../src/server/leadTone.js"
-import { createLeadWake } from "../../src/server/leadWake.js"
-import { leadIntroText } from "../../src/server/leadTools.js"
+import { createToneWatch, type LeadState } from "../../src/server/lead/leadTone.js"
+import { createLeadWake } from "../../src/server/lead/leadWake.js"
+import { leadIntroText } from "../../src/server/lead/leadTools.js"
 import { LEAD_MODES, toneParagraph } from "../../src/shared/leadModes.js"
 
 test("the prompt carries each mode's tone and is unchanged for Default", () => {

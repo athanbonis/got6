@@ -1,6 +1,6 @@
-import { isRecord } from "../shared/guards.js"
-import { withoutHidden } from "../shared/hiddenText.js"
-import { checkPr, MAX_NAME_ARG } from "../shared/leadDesk.js"
+import { isRecord } from "../../shared/guards.js"
+import { withoutHidden } from "../../shared/hiddenText.js"
+import { checkPr, MAX_NAME_ARG } from "../../shared/leadDesk.js"
 
 // Lead desk, rollout step 3: what send_task and ask_review take, the text they send and their rate limits. Agent-neutral.
 

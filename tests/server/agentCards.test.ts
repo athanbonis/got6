@@ -3,7 +3,7 @@ import { ASKS_PER_AGENT, checkAnnotateInput, checkAskOwnerInput, cleanAnswerText
 import type { Message } from "../../src/shared/types.js"
 import { agentCard, createAskLimiter, questionCardChanges } from "../../src/server/agentTools/agentCards.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
-import { createMemoryLeadDesk, parseLeadDesk } from "../../src/server/leadDesk.js"
+import { createMemoryLeadDesk, parseLeadDesk } from "../../src/server/lead/leadDesk.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [{ id: "w1", label: "api" }],

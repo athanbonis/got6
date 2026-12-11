@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Message } from "../../src/shared/types.js"
-import { createReplyTraffic } from "../../src/server/replyTraffic.js"
-import { checkReplyRange, MAX_LAST_REPLIES, MAX_ONE_REPLY, MAX_REPLIES_TEXT, REPLY_PREVIEW, repliesInRange, repliesText } from "../../src/server/leadReplies.js"
+import { createReplyTraffic } from "../../src/server/lead/replyTraffic.js"
+import { checkReplyRange, MAX_LAST_REPLIES, MAX_ONE_REPLY, MAX_REPLIES_TEXT, REPLY_PREVIEW, repliesInRange, repliesText } from "../../src/server/lead/leadReplies.js"
 
 const reply = (paneId: string, at: string, text: string): Message => ({ kind: "reply", id: `r-${paneId}-${at}`, workspaceId: "w1", paneId, agentName: "x", agentType: "claude", at, text, transcriptPath: "" })
 

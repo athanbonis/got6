@@ -2,10 +2,10 @@ import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Message } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
-import { createMemoryLeadDesk } from "../../src/server/leadDesk.js"
-import { newStatusMemory, DIGEST_MEMORY_MS, MAX_DIGEST_TEXT } from "../../src/server/statusDigest.js"
+import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
+import { newStatusMemory, DIGEST_MEMORY_MS, MAX_DIGEST_TEXT } from "../../src/server/lead/statusDigest.js"
 import { REPLY_INSTRUCTION } from "../../src/shared/types.js"
-import { findAgent, LEAD_FRAMING, LEAD_TOOL_NAMES, leadIntroText, leadMcpTools, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/leadTools.js"
+import { findAgent, LEAD_FRAMING, LEAD_TOOL_NAMES, leadIntroText, leadMcpTools, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [

@@ -4,9 +4,9 @@ import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { NewDoneEntry } from "../../src/shared/leadDone.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
-import { createMemoryLeadDesk } from "../../src/server/leadDesk.js"
-import { checkNoteInput, checkNotePath, checkNoteText, leadWriteNote, MAX_NOTE_FILE, MAX_NOTE_TEXT, writeSpaceNote, type NoteInput } from "../../src/server/leadNotes.js"
-import { LEAD_TOOL_NAMES, LEAD_WRITE_NOTE_TOOL, leadIntroText, leadMcpTools } from "../../src/server/leadTools.js"
+import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
+import { checkNoteInput, checkNotePath, checkNoteText, leadWriteNote, MAX_NOTE_FILE, MAX_NOTE_TEXT, writeSpaceNote, type NoteInput } from "../../src/server/lead/leadNotes.js"
+import { LEAD_TOOL_NAMES, LEAD_WRITE_NOTE_TOOL, leadIntroText, leadMcpTools } from "../../src/server/lead/leadTools.js"
 import { claudeLeadArgs, claudeReadOnlyArgs } from "../../src/server/claudeHeadless.js"
 
 let root: string

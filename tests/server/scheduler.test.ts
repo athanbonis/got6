@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import { createScheduler, jobText, type FireResult, type ScheduleData, type SchedulerDeps } from "../../src/server/scheduler.js"
-import { parseScheduleFile } from "../../src/server/scheduleStore.js"
+import { createScheduler, jobText, type FireResult, type ScheduleData, type SchedulerDeps } from "../../src/server/lead/scheduler.js"
+import { parseScheduleFile } from "../../src/server/lead/scheduleStore.js"
 import { checkJobInput, describeSchedule, MAX_JOBS, MAX_LEAD_JOBS } from "../../src/shared/schedule.js"
 
 const local = (y: number, mo: number, d: number, h: number, mi: number): number => new Date(y, mo - 1, d, h, mi).getTime()

@@ -2,7 +2,7 @@ import { MAX_REPLY, type DecisionPriority } from "../../shared/leadDesk.js"
 import { gateChips, type Health, type PrCardView } from "../../shared/prCard.js"
 import { type GateSlot, type SlotResult, type SlotSource } from "../../shared/qualityGate.js"
 import type { EngineSnapshot } from "../engine.js"
-import type { NewDecision } from "../leadDesk.js"
+import type { NewDecision } from "../lead/leadDesk.js"
 import { REPORT_GATE_TOOL } from "./gateTools.js"
 
 // Quality gate: the one message that asks an agent for the checks, and the PR card the lead desk shows. Agent-neutral.

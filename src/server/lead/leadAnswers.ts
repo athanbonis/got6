@@ -1,10 +1,10 @@
-import { cardTargets, type NewDoneEntry } from "../shared/leadDone.js"
-import { agentDeliveryText, deliveryLine, type Decision, type DecisionAbout, type DecisionDelivery } from "../shared/leadDesk.js"
-import type { EngineSnapshot } from "./engine.js"
-import type { RunFresh } from "./freshGuard.js"
+import { cardTargets, type NewDoneEntry } from "../../shared/leadDone.js"
+import { agentDeliveryText, deliveryLine, type Decision, type DecisionAbout, type DecisionDelivery } from "../../shared/leadDesk.js"
+import type { EngineSnapshot } from "../engine.js"
+import type { RunFresh } from "../freshGuard.js"
 import type { LeadDesk } from "./leadDesk.js"
 import { PASSING } from "./leadSend.js"
-import type { SendOutcome } from "./sendPath.js"
+import type { SendOutcome } from "../sendPath.js"
 
 // Lead desk: the owner's answer to a card that names an agent goes to that agent as the owner's words, once.
 // So does a dismissal or withdrawal of a card an agent raised.

@@ -1,4 +1,4 @@
-import type { Message } from "../shared/types.js"
+import type { Message } from "../../shared/types.js"
 
 // After a restart: agents whose last task from the lead or the owner has no final reply yet. Agent-neutral, pure.
 

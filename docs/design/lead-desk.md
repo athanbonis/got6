@@ -66,7 +66,7 @@ Owner's answers:
 
 Build order: 1 `read_conversation`, 2 Done feed, 3 relax limits, 4 space and group tools, 5 agent tools, 6 attach / detach repo, 7 action-holding cards, 8 change rate limits and auto-pause, 9 intro text.
 
-Tiers live in code: `LEAD_TOOL_TIERS` in `src/server/leadStructural.ts`. Every space, group, agent and repo change below goes through the owner's own route (`ownRoute`, with the session cookie), so its guard and checks apply; it counts once in a structural bucket (10 an hour, in memory) and once against the send guard; it is logged to the Done feed with an undo hint and as a line in the desk and the target's chat. Never the desk.
+Tiers live in code: `LEAD_TOOL_TIERS` in `src/server/lead/leadStructural.ts`. Every space, group, agent and repo change below goes through the owner's own route (`ownRoute`, with the session cookie), so its guard and checks apply; it counts once in a structural bucket (10 an hour, in memory) and once against the send guard; it is logged to the Done feed with an undo hint and as a line in the desk and the target's chat. Never the desk.
 
 Step 4 as built (2026-12-01): `create_space {name, emoji?, topic?, repo?}` (repo: GitHub org/repo, cloned into Got6's folder first; a local path is refused to Decisions), `rename {space | agent, name}` (never the lead or "mine" agents), `set_space_about {space, topic?, links?, emoji?}` (what isn't given is kept; links replace the list) and `group {op, group, space?, name?, place?}`: create (optionally with a space), rename (to name), move (a space into the group), place (the group up or down), delete (its spaces stay, ungrouped).
 

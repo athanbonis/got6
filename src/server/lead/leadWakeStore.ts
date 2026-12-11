@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { parseWakeState, type WakeState } from "./leadWake.js"
-import { readOptional, writeAtomically } from "./folders.js"
+import { readOptional, writeAtomically } from "../folders.js"
 
 // Lead desk: the wake's held state, lead-wake.json in the data folder. Agent-neutral.
 

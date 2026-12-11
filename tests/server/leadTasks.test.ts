@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { checkAskReviewInput, checkSendTaskInput, createSendLimiter, leadTaskText, MAX_REVIEW_NOTE, MAX_TASK_TEXT, reviewText, SENDS_PER_AGENT, SENDS_PER_LEAD, sentLine } from "../../src/server/leadTasks.js"
+import { checkAskReviewInput, checkSendTaskInput, createSendLimiter, leadTaskText, MAX_REVIEW_NOTE, MAX_TASK_TEXT, reviewText, SENDS_PER_AGENT, SENDS_PER_LEAD, sentLine } from "../../src/server/lead/leadTasks.js"
 
 test("send_task input: an agent and 1 to 4000 characters of text, hidden characters dropped", () => {
   expect(checkSendTaskInput({ agent: "w1:p1", text: "  Run the tests.\u202E\n\nThen reply.  " })).toEqual({ ok: true, input: { agent: "w1:p1", space: null, text: "Run the tests.\n\nThen reply." } })
