@@ -1,7 +1,7 @@
 import { open, readdir, lstat } from "node:fs/promises"
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
-import type { TranscriptItem } from "../shared/types.js"
+import { isRecord } from "../../../shared/guards.js"
+import type { TranscriptItem } from "../../../shared/types.js"
 
 // A Codex agent's history, read-only and local: only its own session file under $CODEX_HOME/sessions
 // (default ~/.codex), found by its thread id. Nothing else under that folder is opened, never auth.json.

@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { decodePrevious, oldEntries, undoSetup, worktreeHookSettings, type SetupScripts } from "../../src/server/installHook.js"
+import { decodePrevious, oldEntries, undoSetup, worktreeHookSettings, type SetupScripts } from "../../src/server/engine/claude/installHook.js"
 
 const SESSION_START = { hooks: [{ type: "command", command: "powershell -File agent-state.ps1" }] }
 const OTHER_STOP = { hooks: [{ type: "command", command: "notify-done.cmd", timeout: 10 }] }

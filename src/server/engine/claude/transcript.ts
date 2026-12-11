@@ -1,6 +1,6 @@
 import { cp, readdir, readFile } from "node:fs/promises"
 import nodePath from "node:path"
-import type { TranscriptItem } from "../shared/types.js"
+import type { TranscriptItem } from "../../../shared/types.js"
 
 type Line = { type: "user" | "assistant"; isMeta: boolean; content: unknown }
 

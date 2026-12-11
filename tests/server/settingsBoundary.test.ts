@@ -8,7 +8,7 @@ const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../src")
 
 // installHook.ts defines DEFAULT_SETTINGS_PATH (setup, uninstall, status, start note, Setup page clean-up);
 // claudeSettingsRead.ts is the Settings page's read-only check; main.ts passes the path to them.
-const ALLOWED = ["server/installHook.ts", "server/claudeSettingsRead.ts", "server/main.ts"]
+const ALLOWED = ["server/engine/claude/installHook.ts", "server/engine/claude/claudeSettingsRead.ts", "server/main.ts"]
 // Got6's own settings.json, in its data folder: not Claude Code's.
 const OWN_SETTINGS = "server/settings/settingsStore.ts"
 
@@ -38,7 +38,7 @@ test("only the allowed modules name the Claude Code settings path", () => {
 })
 
 test("claudeSettingsRead.ts imports no file-writing function", () => {
-  const reader = files.find((file) => file.name === "server/claudeSettingsRead.ts")?.text ?? ""
+  const reader = files.find((file) => file.name === "server/engine/claude/claudeSettingsRead.ts")?.text ?? ""
   expect(reader).not.toBe("")
   const imports = [...reader.matchAll(/import\s+([\s\S]*?)\s+from\s+["']([^"']+)["']/g)].map((match) => ({ names: match[1], from: match[2] }))
   for (const entry of imports) {

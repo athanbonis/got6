@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { MAX_ACTIVITY_TEXT } from "../../src/shared/activity.js"
-import { claudeToolCategory, parseClaudeLine, readClaudeLine } from "../../src/server/claudeHeadless.js"
+import { claudeToolCategory, parseClaudeLine, readClaudeLine } from "../../src/server/engine/claude/claudeHeadless.js"
 
 const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8").split("\n").filter((line) => line !== "")
 

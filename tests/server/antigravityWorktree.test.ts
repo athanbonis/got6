@@ -14,7 +14,7 @@ import { sessionHeaders } from "./session.js"
 import { makeTempDir } from "./tempDir.js"
 
 // agy counts as found; nothing runs it (the engine is a fake).
-vi.mock("../../src/server/antigravityProgram.js", async (original) => ({ ...(await original<typeof import("../../src/server/antigravityProgram.js")>()), agyLaunch: () => ({ file: "agy", prefix: [] }) }))
+vi.mock("../../src/server/engine/antigravity/antigravityProgram.js", async (original) => ({ ...(await original<typeof import("../../src/server/engine/antigravity/antigravityProgram.js")>()), agyLaunch: () => ({ file: "agy", prefix: [] }) }))
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 const KEY = "session-key-0123456789"

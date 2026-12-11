@@ -14,7 +14,7 @@ import { sessionHeaders } from "./session.js"
 import { makeTempDir } from "./tempDir.js"
 
 // codex counts as found; nothing runs it (the engine is a fake).
-vi.mock("../../src/server/codexAppServer.js", async (original) => ({ ...(await original<typeof import("../../src/server/codexAppServer.js")>()), codexLaunch: () => ({ file: "codex", prefix: [] }) }))
+vi.mock("../../src/server/engine/codex/codexAppServer.js", async (original) => ({ ...(await original<typeof import("../../src/server/engine/codex/codexAppServer.js")>()), codexLaunch: () => ({ file: "codex", prefix: [] }) }))
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 const KEY = "session-key-0123456789"

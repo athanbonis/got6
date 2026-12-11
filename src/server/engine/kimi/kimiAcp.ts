@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto"
-import { boundedText, type ActivityStep, type ToolCategory } from "../shared/activity.js"
-import { isRecord } from "../shared/guards.js"
-import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, HeadlessLine, HeadlessSession, HeadlessSessionStart, PermissionAsk } from "./headless.js"
-import { findProgram } from "./shell/programPath.js"
+import { boundedText, type ActivityStep, type ToolCategory } from "../../../shared/activity.js"
+import { isRecord } from "../../../shared/guards.js"
+import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, HeadlessLine, HeadlessSession, HeadlessSessionStart, PermissionAsk } from "../../headless.js"
+import { findProgram } from "../../shell/programPath.js"
 
 // Kimi Code CLI (Moonshot; beta, not tried on a real install) through `kimi acp`: Agent Client Protocol, JSON-RPC 2.0 over
 // stdio, one JSON object per line. Docs read 2026-12-05:

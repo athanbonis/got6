@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "vitest"
-import { claudeProjectKey, copyClaudeSessions, readLastAssistantText, readTranscript } from "../../src/server/transcript.js"
+import { claudeProjectKey, copyClaudeSessions, readLastAssistantText, readTranscript } from "../../src/server/engine/claude/transcript.js"
 
 const fixture = fileURLToPath(new URL("../fixtures/session.jsonl", import.meta.url))
 

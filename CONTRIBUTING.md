@@ -4,7 +4,7 @@
 - Write the test first for any change in behaviour. Tests use fakes and invented fixtures, never real transcripts, names or ticket ids.
 - Tests never start the real `claude`. Use the fake engine in `tests/server/fakes.ts`, the fake process in `tests/server/processEngine.test.ts` or `tests/fixtures/fake-claude.mjs`.
 - Spawned-process tests set a temp data folder (`GOT6_HOME`) and a temp home, and never read or write the real `~/.claude/settings.json`.
-- Keep the core agent-neutral. Agent-specific code lives only in `src/hook/*`, `src/server/transcript.ts`, `src/server/installHook.ts`, `src/server/claudeHeadless.ts`, the agent's plan usage module (`src/server/claudePlanUsage.ts`) and the agent's entry in `src/server/adapters.ts`. Routes, store, poller and UI go through `adapterFor(agentType)` and never test for a particular agent.
+- Keep the core agent-neutral. Agent-specific code lives only in `src/hook/*`, `src/server/engine/claude/transcript.ts`, `src/server/engine/claude/installHook.ts`, `src/server/engine/claude/claudeHeadless.ts`, the agent's plan usage module (`src/server/engine/claude/claudePlanUsage.ts`) and the agent's entry in `src/server/adapters.ts`. Routes, store, poller and UI go through `adapterFor(agentType)` and never test for a particular agent.
 - Typed text is never lost: the message box keeps the text until a send, rename or stand-up succeeded. Only commands that just open a dialog clear it at once.
 - The hook scripts in `src/hook` use Node built-ins only and must never throw or print where the agent would see it.
 - TypeScript strict: no `any`, no `as` casts, no `enum`, no default exports, no barrel files.

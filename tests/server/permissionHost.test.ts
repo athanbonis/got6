@@ -1,6 +1,6 @@
 import path from "node:path"
 import { expect, test } from "vitest"
-import { CLAUDE_HEADLESS } from "../../src/server/claudeHeadless.js"
+import { CLAUDE_HEADLESS } from "../../src/server/engine/claude/claudeHeadless.js"
 import type { HeadlessPermissions } from "../../src/server/headless.js"
 import { createPermissionHost, UNREADABLE_REQUEST, type PrivateFiles } from "../../src/server/permissions/permissionHost.js"
 import { createPermissionRequests, DENIED_STOPPED } from "../../src/server/permissions/permissions.js"

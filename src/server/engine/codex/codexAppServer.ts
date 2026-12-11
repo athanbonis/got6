@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto"
-import { boundedText, type ActivityStep, type ToolCategory } from "../shared/activity.js"
-import { isRecord } from "../shared/guards.js"
-import type { PermissionMode } from "../shared/permissionMode.js"
+import { boundedText, type ActivityStep, type ToolCategory } from "../../../shared/activity.js"
+import { isRecord } from "../../../shared/guards.js"
+import type { PermissionMode } from "../../../shared/permissionMode.js"
 import { codexLimitReached, codexLimits } from "./codexPlanUsage.js"
-import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, HeadlessLine, HeadlessSession, HeadlessSessionStart, PermissionAsk } from "./headless.js"
-import { helperName } from "./helperName.js"
-import { PERMISSION_MCP_SERVER } from "./permissions/permissionMcp.js"
-import { findProgram } from "./shell/programPath.js"
+import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, HeadlessLine, HeadlessSession, HeadlessSessionStart, PermissionAsk } from "../../headless.js"
+import { helperName } from "../../helperName.js"
+import { PERMISSION_MCP_SERVER } from "../../permissions/permissionMcp.js"
+import { findProgram } from "../../shell/programPath.js"
 
 // OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.

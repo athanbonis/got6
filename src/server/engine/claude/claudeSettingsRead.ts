@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs"
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
-import { checkSettingValue, type SettingId, type SettingValue } from "../shared/got6Settings.js"
+import { isRecord } from "../../../shared/guards.js"
+import { checkSettingValue, type SettingId, type SettingValue } from "../../../shared/got6Settings.js"
 
 // Read-only look at Claude Code's own settings, to show where a Got6 setting's value comes from: the owner's user
 // file and the company's managed (policy) file. Never writes. Only what clearly corresponds is mapped.

@@ -1,9 +1,9 @@
 import { readdir } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { COMMAND_NAME, commandParts, type AgentCommand, type Got6Action } from "../shared/agentCommand.js"
-import { isRecord } from "../shared/guards.js"
-import { cleanHint, cleanText, createTimedCache, findFiles, firstLine, isWithin, mergeCommands, parseFrontmatter, readHead, realOrNull } from "./agentCommands.js"
+import { COMMAND_NAME, commandParts, type AgentCommand, type Got6Action } from "../../../shared/agentCommand.js"
+import { isRecord } from "../../../shared/guards.js"
+import { cleanHint, cleanText, createTimedCache, findFiles, firstLine, isWithin, mergeCommands, parseFrontmatter, readHead, realOrNull } from "../../agentCommands.js"
 
 const CACHE_MS = 60_000
 const MAX_FILES_PER_SOURCE = 200

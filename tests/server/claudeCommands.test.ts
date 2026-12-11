@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { CLAUDE_BUILT_INS, claudeConfigDir, claudeGot6Command, commandFromFile, createClaudeCommands, installedPluginPaths, readClaudeCommands, usableEngineNames } from "../../src/server/claudeCommands.js"
+import { CLAUDE_BUILT_INS, claudeConfigDir, claudeGot6Command, commandFromFile, createClaudeCommands, installedPluginPaths, readClaudeCommands, usableEngineNames } from "../../src/server/engine/claude/claudeCommands.js"
 
 let dir: string
 let config: string
