@@ -1,9 +1,9 @@
-import { ASK_WINDOW_MS, ASKS_PER_AGENT, checkAskOwnerInput, isOpenDecision, MAX_OPEN_PER_AGENT, MAX_OPTIONS, MAX_TITLE, MIN_OPTIONS, type Decision } from "../shared/leadDesk.js"
-import { interimAsks, openQuestionOf } from "../shared/openQuestion.js"
-import type { Message } from "../shared/types.js"
-import type { EngineSnapshot } from "./engine.js"
-import type { AddDecision, NewDecision } from "./leadDesk.js"
-import type { McpTool } from "./permissions/permissionMcp.js"
+import { ASK_WINDOW_MS, ASKS_PER_AGENT, checkAskOwnerInput, isOpenDecision, MAX_OPEN_PER_AGENT, MAX_OPTIONS, MAX_TITLE, MIN_OPTIONS, type Decision } from "../../shared/leadDesk.js"
+import { interimAsks, openQuestionOf } from "../../shared/openQuestion.js"
+import type { Message } from "../../shared/types.js"
+import type { EngineSnapshot } from "../engine.js"
+import type { AddDecision, NewDecision } from "../leadDesk.js"
+import type { McpTool } from "../permissions/permissionMcp.js"
 
 // Lead desk: agents put cards with options on the owner's Decisions list themselves, with ask_owner. A question with
 // no options (ask_owner without options, or, for kinds without Got6's tools, an open question in a reply)

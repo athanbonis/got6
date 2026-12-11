@@ -2,7 +2,7 @@ import type { EngineSnapshot } from "./engine.js"
 import type { EngineEvents } from "./engineEvents.js"
 import type { Message } from "../shared/types.js"
 import { messageSource, type Store } from "./store.js"
-import type { OpenSteps } from "./stallWatch.js"
+import type { OpenSteps } from "./agentTools/stallWatch.js"
 import type { SubagentTracker } from "./subagents.js"
 import type { UsageTracker } from "./usage/usage.js"
 

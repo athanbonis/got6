@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine.js"
-import { applySteps, checkStepsInput, createStepBook, MAX_STEPS, reportStepsTool, STEP_CALLS, stepCounts } from "../../src/server/stepTools.js"
+import { applySteps, checkStepsInput, createStepBook, MAX_STEPS, reportStepsTool, STEP_CALLS, stepCounts } from "../../src/server/agentTools/stepTools.js"
 
 const snapshot = (sessionId: string | null): EngineSnapshot => ({ spaces: [], agents: [{ paneId: "p1", tabId: "t", workspaceId: "w", name: "Ann", agentType: "claude", status: "working", sessionId, cwd: "/w" }] })
 

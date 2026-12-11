@@ -1,9 +1,9 @@
-import { cardActionLabel, cloneRepo, type CardAction } from "../shared/cardActions.js"
-import { ASKS_PER_AGENT, MAX_OPEN_PER_AGENT, type Decision } from "../shared/leadDesk.js"
+import { cardActionLabel, cloneRepo, type CardAction } from "../../shared/cardActions.js"
+import { ASKS_PER_AGENT, MAX_OPEN_PER_AGENT, type Decision } from "../../shared/leadDesk.js"
 import { agentCard, type AskLimiter } from "./agentCards.js"
-import type { EngineSnapshot } from "./engine.js"
-import type { AddDecision, NewDecision } from "./leadDesk.js"
-import type { McpTool } from "./permissions/permissionMcp.js"
+import type { EngineSnapshot } from "../engine.js"
+import type { AddDecision, NewDecision } from "../leadDesk.js"
+import type { McpTool } from "../permissions/permissionMcp.js"
 
 // attach_repo for an agent: asks the owner to add a GitHub org/repo to its own space's Extra repos. It only raises a
 // card; nothing is cloned or changed until the owner picks "Add" (the card's action does it). Agent-neutral.
