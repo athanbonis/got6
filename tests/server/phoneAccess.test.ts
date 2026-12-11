@@ -12,7 +12,7 @@ import { createMemoryLeadDesk, type LeadDesk, type NewDecision } from "../../src
 import { createLeadDone } from "../../src/server/leadDone.js"
 import { createOpenLinks, type OpenLinks } from "../../src/server/openLinks.js"
 import { CODE_WRONG_MAX, createPairing, PAIRING_TRIES, PAIRING_TTL_MS, type Pairing } from "../../src/server/pairing.js"
-import { memoryPeopleFiles, openPeople } from "../../src/server/people.js"
+import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { createPoller, type Poller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"

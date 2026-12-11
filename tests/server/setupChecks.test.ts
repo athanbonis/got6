@@ -1,6 +1,6 @@
 import path from "node:path"
 import { expect, test } from "vitest"
-import { describeChecks, findOnPath, runCheck, runChecks, withTimeout, type CheckFacts } from "../../src/server/setupChecks.js"
+import { describeChecks, findOnPath, runCheck, runChecks, withTimeout, type CheckFacts } from "../../src/server/settings/setupChecks.js"
 
 const winDirs = ["C:\\tools", "C:\\bin"]
 

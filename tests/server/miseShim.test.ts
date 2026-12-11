@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import { isMiseShim, miseNotInstalled, shimNotInstalled, type MiseDeps, type MiseResult } from "../../src/server/miseShim.js"
-import { runCheck } from "../../src/server/setupChecks.js"
+import { isMiseShim, miseNotInstalled, shimNotInstalled, type MiseDeps, type MiseResult } from "../../src/server/settings/miseShim.js"
+import { runCheck } from "../../src/server/settings/setupChecks.js"
 
 const NOT_INSTALLED: MiseResult = { code: 1, output: 'mise ERROR "codex" is not a mise bin. Perhaps you need to install it first.' }
 

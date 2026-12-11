@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Person } from "../../src/shared/people.js"
-import { appendToMemory, checkInvite, HANDOFF_REQUEST, handoffEntry, handoffRequestText, handoffSavedNote, jobIntroText, MAX_PROMPT_MEMORY, memoryForPrompt } from "../../src/server/personJob.js"
+import { appendToMemory, checkInvite, HANDOFF_REQUEST, handoffEntry, handoffRequestText, handoffSavedNote, jobIntroText, MAX_PROMPT_MEMORY, memoryForPrompt } from "../../src/server/lead/personJob.js"
 
 const RAE: Person = { id: "p1", name: "Rae", role: "reviewer", avatar: null, spaces: [{ workspaceId: "w1", label: "alpha", access: "read" }], mode: "ask" }
 

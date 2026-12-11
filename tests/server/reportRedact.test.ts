@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { redactReportText } from "../../src/server/reportRedact.js"
+import { redactReportText } from "../../src/server/core/reportRedact.js"
 
 const FAKE = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4"
 
