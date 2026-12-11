@@ -1,6 +1,6 @@
 import { realpath, stat } from "node:fs/promises"
 import path from "node:path"
-import type { EngineSnapshot, EngineSpace } from "../engine.js"
+import type { EngineSnapshot, EngineSpace } from "../engine/engine.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 

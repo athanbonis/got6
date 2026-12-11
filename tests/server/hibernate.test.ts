@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import type { EngineSnapshot } from "../../src/server/engine.js"
-import { canHibernate, createHibernator, createIdleClock, HIBERNATE_DEFAULT_MINUTES, type AgentFacts, type HibernateFacts, type HibernateOutcome } from "../../src/server/hibernate.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
+import { canHibernate, createHibernator, createIdleClock, HIBERNATE_DEFAULT_MINUTES, type AgentFacts, type HibernateFacts, type HibernateOutcome } from "../../src/server/engine/hibernate.js"
 
 const MIN = 60_000
 const READY: HibernateFacts = { switchOn: true, minutes: 15, canStop: true, resumes: true, sessionId: "s1", sleeping: false, status: "idle", helpers: 0, asking: false, handingOver: false, switching: false, pendingWrite: false, queued: false, mine: false, lead: false, idleSince: 0, now: 15 * MIN }

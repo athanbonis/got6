@@ -3,10 +3,10 @@ import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { approvalAnswer, approvalAsk, CODEX_HEADLESS, CODEX_SIGN_IN_NOTE, codexErrorKind, CODEX_MODES, codexArgs, CODEX_LOST_CONTEXT_NOTE, codexInputText, codexIntegrationArgs, codexMcpArgs, codexMergeArgs, codexModeArgs, createCodexSession, UNKNOWN_REQUEST_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
-import { adapterFor } from "../../src/server/adapters.js"
+import { adapterFor } from "../../src/server/engine/adapters.js"
 import { codexGot6Command, codexIsRawCommand, readCodexCommands } from "../../src/server/engine/codex/codexCommands.js"
 import { codexLimitReached, codexLimits, readCodexSignedIn } from "../../src/server/engine/codex/codexPlanUsage.js"
-import type { HeadlessAgent, HeadlessIo, HeadlessLine } from "../../src/server/headless.js"
+import type { HeadlessAgent, HeadlessIo, HeadlessLine } from "../../src/server/engine/headless.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
 
 // Lines below follow the shapes in codex-rs/app-server-protocol/src/protocol/v2 and the app-server docs.
@@ -385,7 +385,7 @@ test("sign-in: a key in the environment, else the login file is there; it is nev
 })
 
 test("Got6 makes a Codex agent's worktree, like Claude's place and branch", async () => {
-  const { adapterFor } = await import("../../src/server/adapters.js")
+  const { adapterFor } = await import("../../src/server/engine/adapters.js")
   const codex = adapterFor("codex")
   expect(codex?.got6MakesWorktree).toBe(true)
   expect(codex?.worktreeArgs?.("fix")).toEqual([])

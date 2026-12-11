@@ -1,6 +1,6 @@
 import { remoteRepoSpec } from "../../shared/repoSpec.js"
 import type { ActivityLog, ActivityPlace, ActivitySummary } from "./activityLog.js"
-import { describeAgentFolder } from "../agentFolders.js"
+import { describeAgentFolder } from "../engine/agentFolders.js"
 import { readOriginUrl, type ReadOrigin } from "../prs/agentPrs.js"
 import type { GhRunner } from "../gh.js"
 import { ghMergedArgs, isLookupBranch, mergedOutcome } from "../prs/prLookup.js"

@@ -1,12 +1,12 @@
 import { expect, test } from "vitest"
 import type { AgentStatus } from "../../src/shared/types.js"
-import type { EngineSnapshot } from "../../src/server/engine.js"
-import type { Guarded, RunFresh } from "../../src/server/freshGuard.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
+import type { Guarded, RunFresh } from "../../src/server/engine/freshGuard.js"
 import { takesLeadMessage } from "../../src/shared/agentIdle.js"
 import { createLeadQueue, MAX_QUEUED_PER_AGENT, queuedFate, queuedLine, queuedLines, type QueuedTask } from "../../src/server/lead/leadQueue.js"
 import { createLeadSender, type LeadSendDeps } from "../../src/server/lead/leadSend.js"
 import { createSendLimiter, SENDS_PER_AGENT } from "../../src/server/lead/leadTasks.js"
-import type { SendOutcome } from "../../src/server/sendPath.js"
+import type { SendOutcome } from "../../src/server/engine/sendPath.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [

@@ -1,4 +1,4 @@
-import type { EngineSnapshot } from "../engine.js"
+import type { EngineSnapshot } from "../engine/engine.js"
 
 // Lead desk: the lead's messages held for an agent that can't take them now, in order, each sent once.
 // Kept in memory: a restart drops them. Agent-neutral.

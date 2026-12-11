@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { GOT6_MCP_TOKEN_ENV, type HeadlessPermissions, type PermissionAsk } from "../headless.js"
+import { GOT6_MCP_TOKEN_ENV, type HeadlessPermissions, type PermissionAsk } from "../engine/headless.js"
 import { PERMISSION_TIMEOUT_MS, type PermissionOutcome, type PermissionRequests } from "./permissions.js"
 import { safeEqual } from "../tokens.js"
 

@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest"
-import { createMemoryEngineEvents, MAX_SEEN_REPLIES, type EngineEvent } from "../../src/server/engineEvents.js"
+import { createMemoryEngineEvents, MAX_SEEN_REPLIES, type EngineEvent } from "../../src/server/engine/engineEvents.js"
 
 const REPLY: EngineEvent = { kind: "reply", paneId: "m1", replyId: "r1", text: "Done.", sessionId: "s1" }
 

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import { createLeadRelay, RELAY_MARK_MS } from "../../src/server/lead/leadRelay.js"
 import { SETTING_DEFAULTS, checkSettingValue } from "../../src/shared/got6Settings.js"
-import { relayModelArgs } from "../../src/server/adapters.js"
+import { relayModelArgs } from "../../src/server/engine/adapters.js"
 
 test("the relay model is off by default and takes only off or a model alias", () => {
   expect(SETTING_DEFAULTS.leadRelayModel).toBe("off")

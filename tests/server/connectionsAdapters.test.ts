@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { connectionAdapters } from "../../src/server/adapters.js"
+import { connectionAdapters } from "../../src/server/engine/adapters.js"
 import { connectionMatrix } from "../../src/shared/connections.js"
 
 const rows = () => connectionAdapters().map((adapter) => ({ id: adapter.kind, facts: adapter.facts, found: null, providerFound: null, canProvider: adapter.canProvider }))

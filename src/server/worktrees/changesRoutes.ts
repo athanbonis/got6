@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify"
 import type { ChangesReader } from "./changesReader.js"
-import type { EngineSnapshot } from "../engine.js"
+import type { EngineSnapshot } from "../engine/engine.js"
 import { queryText, stringParam } from "../requestParams.js"
 import type { WorktreeRecords } from "./worktreeRecords.js"
 

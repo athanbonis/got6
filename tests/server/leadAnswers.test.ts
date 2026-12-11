@@ -1,10 +1,10 @@
 import { expect, test } from "vitest"
 import type { Message } from "../../src/shared/types.js"
-import type { EngineSnapshot } from "../../src/server/engine.js"
-import type { RunFresh } from "../../src/server/freshGuard.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
+import type { RunFresh } from "../../src/server/engine/freshGuard.js"
 import { answerFate, createAnswerDelivery, deliveryAfter } from "../../src/server/lead/leadAnswers.js"
 import { createMemoryLeadDesk, type LeadDesk } from "../../src/server/lead/leadDesk.js"
-import type { SendOutcome } from "../../src/server/sendPath.js"
+import type { SendOutcome } from "../../src/server/engine/sendPath.js"
 
 const agent = (status: "idle" | "working", sessionId = "s1"): EngineSnapshot["agents"][number] => ({ paneId: "w1:p1", tabId: "t1", workspaceId: "w1", name: "alpha", agentType: "claude", status, sessionId, cwd: "C:/a" })
 const MESSAGE: Message = { id: "m", kind: "prompt", paneId: "w1:p1", workspaceId: "w1", agentName: "alpha", agentType: "claude", text: "x", at: "t", queued: false }

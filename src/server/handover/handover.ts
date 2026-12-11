@@ -1,7 +1,7 @@
 import type { PastedRange } from "../../shared/pastedText.js"
 import type { AgentHandover, Message, NoteHandover } from "../../shared/types.js"
-import type { ChangeResult, EngineSnapshot } from "../engine.js"
-import type { RunFresh } from "../freshGuard.js"
+import type { ChangeResult, EngineSnapshot } from "../engine/engine.js"
+import type { RunFresh } from "../engine/freshGuard.js"
 import {
   askedNoteText,
   autoAskedNoteText,
@@ -18,7 +18,7 @@ import {
   shiftNoteText,
 } from "./handoverText.js"
 import type { Notebooks } from "./notebooks.js"
-import type { AttachedImage, SendOutcome } from "../sendPath.js"
+import type { AttachedImage, SendOutcome } from "../engine/sendPath.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 type NoteSource = { workspaceId: string; paneId: string; name: string }

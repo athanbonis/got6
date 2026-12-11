@@ -1,8 +1,8 @@
 import type { Got6Tag } from "../../shared/got6Notes.js"
 import { leadJobText, type HeldJob } from "../../shared/leadDesk.js"
-import type { EngineSnapshot } from "../engine.js"
-import type { RunFresh } from "../freshGuard.js"
-import type { SendOutcome } from "../sendPath.js"
+import type { EngineSnapshot } from "../engine/engine.js"
+import type { RunFresh } from "../engine/freshGuard.js"
+import type { SendOutcome } from "../engine/sendPath.js"
 
 // Lead desk: the owner's jobs (Today's job box, New job) go to the lead. Each is saved as held first, then sent once
 // through the normal send path when the lead is there, idle and not paused. Agent-neutral.

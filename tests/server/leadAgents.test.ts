@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { checkStartAgentInput, createLeadAgents, LEAD_AGENT_CAP, liveStarted, pickKind, type LeadAgentsDeps, type RouteCall } from "../../src/server/lead/leadAgents.js"
 import type { LeadStarted } from "../../src/server/lead/leadDesk.js"
 import type { EndInput } from "../../src/server/spaces/manageRoutes.js"

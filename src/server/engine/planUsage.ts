@@ -1,4 +1,4 @@
-import type { LimitWindow } from "../shared/types.js"
+import type { LimitWindow } from "../../shared/types.js"
 
 // Plan usage read straight from a provider with the agent's own saved login. Agent-neutral:
 // each adapter supplies a source; this module only schedules reads and passes readings on.

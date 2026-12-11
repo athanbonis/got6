@@ -1,9 +1,9 @@
 import { isOpenDecision, type Decision } from "../../shared/leadDesk.js"
 import { openQuestionOf } from "../../shared/openQuestion.js"
 import type { AgentSteps, Message } from "../../shared/types.js"
-import type { EngineSnapshot } from "../engine.js"
-import type { RunFresh } from "../freshGuard.js"
-import type { SendOutcome } from "../sendPath.js"
+import type { EngineSnapshot } from "../engine/engine.js"
+import type { RunFresh } from "../engine/freshGuard.js"
+import type { SendOutcome } from "../engine/sendPath.js"
 
 // Stall watchdog: an agent that ends a turn with open steps on its own step list and asks nothing gets one nudge;
 // stalling the same way again wakes the lead instead. Real work (fewer open steps, or a new prompt) starts the count again.

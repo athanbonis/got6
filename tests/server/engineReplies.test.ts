@@ -2,9 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import type { EngineAgent } from "../../src/server/engine.js"
-import { createMemoryEngineEvents } from "../../src/server/engineEvents.js"
-import { reportEngineUsage, storeEngineNotes, storeEngineReplies } from "../../src/server/engineReplies.js"
+import type { EngineAgent } from "../../src/server/engine/engine.js"
+import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.js"
+import { reportEngineUsage, storeEngineNotes, storeEngineReplies } from "../../src/server/engine/engineReplies.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 
 const AGENT: EngineAgent = { paneId: "m1", tabId: "t1", workspaceId: "w1", name: "fixer", agentType: "claude", status: "idle", sessionId: "s1", cwd: "C:/work" }

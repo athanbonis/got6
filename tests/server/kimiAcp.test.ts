@@ -1,7 +1,7 @@
 import path from "node:path"
 import { expect, test } from "vitest"
-import { adapterFor } from "../../src/server/adapters.js"
-import type { HeadlessIo, HeadlessLine } from "../../src/server/headless.js"
+import { adapterFor } from "../../src/server/engine/adapters.js"
+import type { HeadlessIo, HeadlessLine } from "../../src/server/engine/headless.js"
 import { createKimiSession, KIMI_HEADLESS, kimiArgs, kimiIntegrationArgs, kimiModeProblem, NO_ALLOW_NOTE, permissionAnswer, permissionAsk, SIGN_IN_NOTE } from "../../src/server/engine/kimi/kimiAcp.js"
 
 // Lines below follow the ACP pages at agentclientprotocol.com (initialization, session-setup, prompt-turn, tool-calls).
@@ -279,7 +279,7 @@ test("the kimi adapter is a beta protocol agent, found on PATH, with no model op
 })
 
 test("Got6 makes a Kimi agent's worktree, so it never edits a repo's main checkout", async () => {
-  const { adapterFor } = await import("../../src/server/adapters.js")
+  const { adapterFor } = await import("../../src/server/engine/adapters.js")
   const kimi = adapterFor("kimi")
   expect(kimi?.got6MakesWorktree).toBe(true)
   expect(kimi?.worktreeArgs?.("fix")).toEqual([])

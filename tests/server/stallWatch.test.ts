@@ -1,8 +1,8 @@
 import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Message } from "../../src/shared/types.js"
-import type { EngineSnapshot } from "../../src/server/engine.js"
-import type { RunFresh } from "../../src/server/freshGuard.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
+import type { RunFresh } from "../../src/server/engine/freshGuard.js"
 import { agentAsks, createOpenSteps, createStallWatch, NUDGE_TEXT, nudgedLine, stallAction, stalledLine, stalledReply, type StallWatchDeps } from "../../src/server/agentTools/stallWatch.js"
 import { sampleSnapshot } from "./fakes.js"
 

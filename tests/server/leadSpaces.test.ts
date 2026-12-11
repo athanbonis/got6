@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { NewDoneEntry } from "../../src/shared/leadDone.js"
 import type { SpaceGroup } from "../../src/shared/spaceGroups.js"
 import { createLeadSpaces } from "../../src/server/lead/leadSpaces.js"

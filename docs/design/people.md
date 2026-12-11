@@ -64,7 +64,7 @@ Tool limits are Claude's permission rules, not a sandbox. Read-only is "can't ed
 ## What changes in Got6
 
 - **Storage:** new `people.json` (records and limits) and `people/<id>/` (memory, backlog) in the data folder. Spaces, agents and settings files are untouched. A job's agent record gains one optional `personId`.
-- **Start flow:** the start route takes an optional person; it checks limits, builds the first message from memory + space context + task, and passes limit flags through the adapter. The person model stays agent-neutral; only the flag mapping lives in `src/server/adapters.ts`.
+- **Start flow:** the start route takes an optional person; it checks limits, builds the first message from memory + space context + task, and passes limit flags through the adapter. The person model stays agent-neutral; only the flag mapping lives in `src/server/engine/adapters.ts`.
 - **End flow:** a handoff request at job end, written once to memory, and a summary message to the owner.
 - **UI:** a People page (list, edit role, limits and memory), "Invite" in a space, a person chip on job agents, the summary in Activity.
 - **Setting:** none. It was "People (beta)", off by default; it is standard since 2026-11-30.

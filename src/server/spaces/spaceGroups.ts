@@ -5,7 +5,7 @@ import { checkEmoji, type EmojiCheck } from "../../shared/emoji.js"
 import { isRecord } from "../../shared/guards.js"
 import { checkGroupName, MAX_GROUPS, type GroupNameCheck, type SpaceGroup } from "../../shared/spaceGroups.js"
 import { readOptional, writeAtomically } from "../folders.js"
-import type { EngineSpace } from "../engine.js"
+import type { EngineSpace } from "../engine/engine.js"
 
 type Group = Omit<SpaceGroup, "spaceIds">
 // A member counts only while the label still matches, like the space homes.

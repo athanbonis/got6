@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify"
 import { isRecord } from "../../shared/guards.js"
-import type { WithFreshSnapshot } from "../freshGuard.js"
+import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import type { Leftovers } from "./leftovers.js"
 
 export interface LeftoverRouteDeps {

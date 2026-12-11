@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Message } from "../../src/shared/types.js"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { QueuedTask } from "../../src/server/lead/leadQueue.js"
 import { newStatusMemory } from "../../src/server/lead/statusDigest.js"
 import { leadIntroText, statusText } from "../../src/server/lead/leadTools.js"

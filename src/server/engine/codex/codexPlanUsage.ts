@@ -1,7 +1,7 @@
 import path from "node:path"
 import { isRecord } from "../../../shared/guards.js"
-import type { RunLimits, RunLimitWindow } from "../../headless.js"
-import type { PlanUsageDeps, PlanUsageSource } from "../../planUsage.js"
+import type { RunLimits, RunLimitWindow } from "../headless.js"
+import type { PlanUsageDeps, PlanUsageSource } from "../planUsage.js"
 
 // OpenAI Codex plan usage (beta, untested with the real CLI). Codex has no documented usage endpoint to poll, so the
 // windows come only from runs: app-server's account/rateLimits/updated notification (RateLimitSnapshot in

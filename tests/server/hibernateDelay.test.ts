@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { isActivityEntry } from "../../src/shared/activity.js"
-import { cacheTtlMinutes, hibernateDelay, sleepStep } from "../../src/server/hibernate.js"
+import { cacheTtlMinutes, hibernateDelay, sleepStep } from "../../src/server/engine/hibernate.js"
 
 test("cache lifetime: 1h is 60 minutes, anything else 5", () => {
   expect(cacheTtlMinutes("1h")).toBe(60)

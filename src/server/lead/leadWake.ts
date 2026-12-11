@@ -3,9 +3,9 @@ import { digestText } from "../../shared/digest.js"
 import { leadQuestionsText } from "../../shared/leadDesk.js"
 import type { Message } from "../../shared/types.js"
 import { wakesLeadReply } from "../../shared/wakeDecision.js"
-import type { EngineSnapshot } from "../engine.js"
-import type { RunFresh } from "../freshGuard.js"
-import type { SendOutcome } from "../sendPath.js"
+import type { EngineSnapshot } from "../engine/engine.js"
+import type { RunFresh } from "../engine/freshGuard.js"
+import type { SendOutcome } from "../engine/sendPath.js"
 import { restartNoteText, unfinishedTasks } from "./unfinishedTasks.js"
 
 // Lead desk: wakes the lead with one short nudge when an agent it tasked replies or an agent asks it a question.

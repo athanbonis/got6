@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { NewDoneEntry } from "../../src/shared/leadDone.js"
 import type { Message } from "../../src/shared/types.js"
 import { createLeadSettings } from "../../src/server/lead/leadSettings.js"

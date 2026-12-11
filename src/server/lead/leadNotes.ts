@@ -2,7 +2,7 @@ import { lstat, mkdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
 import type { NewDoneEntry } from "../../shared/leadDone.js"
-import type { EngineSnapshot, EngineSpace } from "../engine.js"
+import type { EngineSnapshot, EngineSpace } from "../engine/engine.js"
 import { writeAtomically } from "../folders.js"
 import { isInsideFolders, realPathOf } from "../permissions/notesAccess.js"
 

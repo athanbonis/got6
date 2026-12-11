@@ -2,7 +2,7 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { runEnv, spawnOwnedProcess } from "../../src/server/ownedProcess.js"
+import { runEnv, spawnOwnedProcess } from "../../src/server/engine/ownedProcess.js"
 
 const SESSION = "s".repeat(64)
 const HOOK = "h".repeat(64)

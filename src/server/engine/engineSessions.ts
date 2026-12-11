@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
-import { readOptional, writeAtomically } from "./folders.js"
+import { isRecord } from "../../shared/guards.js"
+import { readOptional, writeAtomically } from "../folders.js"
 
 // An agent session Got6 started itself, without a terminal. The ids are Got6's own.
 export interface EngineSession {

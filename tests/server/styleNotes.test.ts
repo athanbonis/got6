@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
 import { LEAD_HEADER } from "../../src/server/leadHeader.js"
 import { LEAD_NOTE_STYLE_TOOL, LEAD_TOOL_NAMES, leadIntroText, leadMcpTools } from "../../src/server/lead/leadTools.js"

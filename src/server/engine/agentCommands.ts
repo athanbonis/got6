@@ -1,6 +1,6 @@
 import { open, readdir, realpath, stat } from "node:fs/promises"
 import path from "node:path"
-import type { AgentCommand } from "../shared/agentCommand.js"
+import type { AgentCommand } from "../../shared/agentCommand.js"
 
 // Frontmatter sits at the top; nothing past this is read.
 export const MAX_HEAD_BYTES = 16 * 1024

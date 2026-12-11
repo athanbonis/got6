@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { adapterFor, betaKinds, canLead, claudeIsRawCommand, kindLabels, modelLists, modelOption, reportedModelLabel, savedRunArgs, usageOwner } from "../../src/server/adapters.js"
+import { adapterFor, betaKinds, canLead, claudeIsRawCommand, kindLabels, modelLists, modelOption, reportedModelLabel, savedRunArgs, usageOwner } from "../../src/server/engine/adapters.js"
 import { SUPPORTED_AGENT_TYPES, WORKTREE_AGENT_TYPES } from "../../src/shared/types.js"
 
 test("every supported agent type has an adapter", () => {

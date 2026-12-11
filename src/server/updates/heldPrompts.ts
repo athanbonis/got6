@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
-import type { EngineSnapshot, PromptResult } from "../engine.js"
-import type { RunFresh } from "../freshGuard.js"
+import type { EngineSnapshot, PromptResult } from "../engine/engine.js"
+import type { RunFresh } from "../engine/freshGuard.js"
 import { readOptional, writeAtomically } from "../folders.js"
 
 // Prompts held while an update waits and runs. On disk, so they survive the restart; each is typed once:

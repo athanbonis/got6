@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import { isProviderId } from "../engine/claude/claudeProviders.js"
-import type { WithFreshSnapshot } from "../freshGuard.js"
+import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { fromLead } from "../leadHeader.js"
 import type { ProvidersStore } from "./providersStore.js"
 import { stringParam } from "../requestParams.js"

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify"
-import type { EngineSnapshot } from "../engine.js"
+import type { EngineSnapshot } from "../engine/engine.js"
 import type { GitRunner } from "../git.js"
 import { repoLabel, type RepoRecords } from "./repoRecords.js"
 import { createNamesCache, listNames, NAME_LIMITS, namesKey, type NameLimits } from "./repoNames.js"

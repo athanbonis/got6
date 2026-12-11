@@ -8,7 +8,7 @@ import { checkActionFolder, parseActionAnswer, prepareAction } from "../../src/s
 import { runCommand } from "../../src/server/extensions/extensionRunner.js"
 import { openExtensions, type Extensions } from "../../src/server/extensions/extensions.js"
 import type { GitResult, GitRunner } from "../../src/server/git.js"
-import { createPoller } from "../../src/server/poller.js"
+import { createPoller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"

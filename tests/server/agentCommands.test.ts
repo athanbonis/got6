@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { cleanText, createTimedCache, findFiles, firstLine, mergeCommands, parseFrontmatter, readHead } from "../../src/server/agentCommands.js"
+import { cleanText, createTimedCache, findFiles, firstLine, mergeCommands, parseFrontmatter, readHead } from "../../src/server/engine/agentCommands.js"
 import { isAgentCommand } from "../../src/shared/agentCommand.js"
 
 let dir: string

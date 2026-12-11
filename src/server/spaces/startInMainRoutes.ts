@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
 import { checkStartInMainBody, type StartInMainView } from "../../shared/startInMain.js"
-import type { EngineSnapshot } from "../engine.js"
-import type { WithFreshSnapshot } from "../freshGuard.js"
+import type { EngineSnapshot } from "../engine/engine.js"
+import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { stringParam } from "../requestParams.js"
 import type { SpaceHomes } from "./spaceHomes.js"
 

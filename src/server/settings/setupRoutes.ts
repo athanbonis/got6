@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
 import { CHECK_IDS, finished, isCheckId, SETUP_STEPS, shouldShowSetup, skippedAll, withOutcome, type CheckId, type HooksView, type SetupCheck, type SetupStep } from "../../shared/firstRun.js"
 import { isRecord } from "../../shared/guards.js"
-import type { EngineSnapshot } from "../engine.js"
+import type { EngineSnapshot } from "../engine/engine.js"
 import type { FirstRunStore } from "./firstRunStore.js"
 import { stringParam } from "../requestParams.js"
 

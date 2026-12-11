@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { instructionFor } from "../../src/server/instructions.js"
+import { instructionFor } from "../../src/server/engine/instructions.js"
 import { DELEGATE_INSTRUCTION, REPLY_INSTRUCTION } from "../../src/shared/types.js"
 
 test("the desk's lead gets no reply instruction, only the delegate one when set", () => {
