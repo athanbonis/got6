@@ -11,7 +11,7 @@ import type { CloneApprovals } from "../repos/repoTrust.js"
 import { cloneFailureText, type CloneJobs } from "../repos/cloneJobs.js"
 import { busyText, deleteNeedsOwner, deletionText, planDeletion } from "../spaces/spaceDeletion.js"
 import type { WorktreeInfo } from "../../shared/types.js"
-import type { CloneResult } from "../repos/repoRoutes.js"
+import type { CloneResult } from "../repos/managedRepo.js"
 import type { RepoSpec } from "../../shared/repoSpec.js"
 
 // Lead desk, clone plan steps 4 and 6: create_space, rename, set_space_about, group, attach_repo and detach_repo. Each

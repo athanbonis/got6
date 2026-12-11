@@ -16,6 +16,7 @@ import type { SpaceGroups } from "./spaceGroups.js"
 import type { SpaceHomes } from "./spaceHomes.js"
 import type { LiveAgent, WorktreeCleaner } from "../worktrees/worktreeCleanup.js"
 import type { CleanupChoice } from "../worktrees/worktreeDecision.js"
+import type { EndInput, EndOutcome, ManageApi } from "../lead/leadAgents.js"
 import type { WorktreeRecord, WorktreeRecords } from "../worktrees/worktreeRecords.js"
 import type { WorktreeInfo } from "../../shared/types.js"
 import { extraChoice, extraRecords } from "../worktrees/extraWorktrees.js"
@@ -285,19 +286,4 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
   )
 
   return { endAgent, renameAgent }
-}
-
-export interface EndInput {
-  paneId: string
-  expectName: string | null
-  choice: CleanupChoice
-}
-
-export type EndOutcome = { ok: true } | { ok: false; status: number; error: string }
-
-export interface ManageApi {
-  // $end's own steps, for a caller already under the shared guard with a fresh snapshot.
-  endAgent: (fresh: EngineSnapshot, input: EndInput) => Promise<EndOutcome>
-  // The same rename as the owner's, for a caller under the shared guard that already checked the name.
-  renameAgent: (agent: SnapshotAgent, name: string) => Promise<{ ok: true } | { ok: false; error: string }>
 }

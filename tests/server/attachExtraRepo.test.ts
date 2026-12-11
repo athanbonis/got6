@@ -5,7 +5,7 @@ import { MAX_EXTRA_REPOS } from "../../src/shared/extraRepos.js"
 import { attachExtraRepo, type AttachDeps } from "../../src/server/repos/attachExtraRepo.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { runGit, type GitRunner } from "../../src/server/core/git.js"
-import { createCloner, type Cloner } from "../../src/server/repos/repoRoutes.js"
+import { createCloner, type Cloner } from "../../src/server/repos/managedRepo.js"
 import { createHomeResolver, openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { makeTempDir } from "./tempDir.js"
 

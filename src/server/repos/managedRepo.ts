@@ -5,6 +5,7 @@ import { readEnv } from "../core/env.js"
 import { cloneUrl, remoteRepoSpec, sameRepo, type RepoSpec } from "../../shared/repoSpec.js"
 import type { GitRunner } from "../core/git.js"
 import { isInsideRoot } from "../core/folders.js"
+import type { CloneSources } from "./repoTrustPolicy.js"
 
 export type CloneError = "other_remote" | "auth" | "clone_failed"
 // stderr: git's output for a failed clone, so a caller can say why.
@@ -102,4 +103,33 @@ export async function ensureRepo(root: string, spec: RepoSpec, git: GitRunner, l
   await rmdir(target).catch(() => undefined)
   await rename(staging, target)
   return { ok: true, path: target, cloned: true }
+}
+
+export interface ManagedWorkspace {
+  // The folder Got6 clones into; see resolveManagedRoot.
+  root: string
+  git: GitRunner
+}
+
+export type CloneResult = EnsureResult | { ok: false; error: "cloning" }
+export type Cloner = (spec: RepoSpec) => Promise<CloneResult>
+
+// A second request for a repo already being cloned is refused, not queued. sources: where each fresh clone came from;
+// a reused folder adds nothing, as Got6 did not make it this run.
+export function createCloner(managed: ManagedWorkspace, sources?: CloneSources): Cloner {
+  const cloning = new Set<string>()
+  return async (spec) => {
+    const key = repoTarget(managed.root, spec).toLowerCase()
+    if (cloning.has(key)) return { ok: false, error: "cloning" }
+    cloning.add(key)
+    try {
+      const result = await ensureRepo(managed.root, spec, managed.git)
+      if (result.ok && result.cloned) sources?.record(result.path, spec)
+      return result
+    } catch {
+      return { ok: false, error: "clone_failed" }
+    } finally {
+      cloning.delete(key)
+    }
+  }
 }
