@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream"
 import { expect, test } from "vitest"
-import { exitWhenClosed } from "../../src/server/stdinLifetime.js"
+import { exitWhenClosed } from "../../src/server/cli/stdinLifetime.js"
 
 function settle(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))

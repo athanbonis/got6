@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createSignIn } from "../../src/server/signIn.js"
+import { createSignIn } from "../../src/server/http/signIn.js"
 
 const KEY = "a".repeat(64)
 

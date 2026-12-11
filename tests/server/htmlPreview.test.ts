@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
-import { buildApp } from "../../src/server/app.js"
+import { buildApp } from "../../src/server/http/app.js"
 import { checkPreviewPath, designFolderIn, hasStreamName, isBelow, MAX_PREVIEW_BYTES, plainPreviewPath, titleFromHtml } from "../../src/server/previews/htmlPreview.js"
 import { got6Origins, previewRootsOf } from "../../src/server/previews/htmlPreviewRoutes.js"
 import {

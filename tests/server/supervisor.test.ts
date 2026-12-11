@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { forkServer, isChildMessage, isParentMessage, receiveHello, RESTART_EXIT_CODE, restartArgs, supervise, type ParentMessage, type SupervisedChild, type SupervisorDeps } from "../../src/server/supervisor.js"
+import { forkServer, isChildMessage, isParentMessage, receiveHello, RESTART_EXIT_CODE, restartArgs, supervise, type ParentMessage, type SupervisedChild, type SupervisorDeps } from "../../src/server/cli/supervisor.js"
 
 const KEY = "k".repeat(64)
 

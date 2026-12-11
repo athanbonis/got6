@@ -4,7 +4,7 @@ import { createServer, type IncomingHttpHeaders, type Server } from "node:http"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "../../src/server/cli.js"
+import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "../../src/server/cli/cli.js"
 import { isRecord } from "../../src/shared/guards.js"
 import type { SetupItem, SetupScripts } from "../../src/server/engine/claude/installHook.js"
 

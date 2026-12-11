@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url"
 import { expect, test } from "vitest"
 import { alreadyRunningMessage } from "../../src/server/core/instance.js"
 import { createOpenLinks } from "../../src/server/core/openLinks.js"
-import { createSignIn } from "../../src/server/signIn.js"
-import { RESTART_EXIT_CODE, supervise, type ParentMessage, type SupervisedChild } from "../../src/server/supervisor.js"
-import { runningLine } from "../../src/server/startOutput.js"
+import { createSignIn } from "../../src/server/http/signIn.js"
+import { RESTART_EXIT_CODE, supervise, type ParentMessage, type SupervisedChild } from "../../src/server/cli/supervisor.js"
+import { runningLine } from "../../src/server/cli/startOutput.js"
 
 // Invariant 3: what a start prints never holds the session key or the hook token.
 const SESSION_KEY = "5e55" + "1".repeat(60)

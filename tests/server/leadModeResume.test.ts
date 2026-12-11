@@ -1,7 +1,7 @@
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { buildApp } from "../../src/server/app.js"
+import { buildApp } from "../../src/server/http/app.js"
 import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.js"
 import { runGit } from "../../src/server/core/git.js"
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
