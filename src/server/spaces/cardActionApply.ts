@@ -2,7 +2,6 @@ import type { ApplyResult, CardAction } from "../../shared/cardActions.js"
 import type { AgentSettings } from "../engine/agentSettings.js"
 import type { BugReports } from "../core/bugReport.js"
 import type { EngineSnapshot } from "../engine/engine.js"
-import type { CloneApprovals } from "../repos/repoTrust.js"
 import type { SpaceHomes } from "./spaceHomes.js"
 
 // The setters behind a space's "Let the lead message agents here" switch and an agent's "mine", shared by their routes
@@ -29,17 +28,20 @@ export async function setMineOn(settings: Pick<AgentSettings, "mine" | "setMine"
   return "done"
 }
 
+// The lead's one-time permissions (repos/repoTrust.ts, CloneApprovals): give one for a repo or space.
+type OneTimeApprovals = { allow(key: string): "done" | "already" }
+
 export interface CardActionSetters {
   homes: Pick<SpaceHomes, "leadMessages" | "setLeadMessages">
   settings: Pick<AgentSettings, "mine" | "setMine">
   // The lead's pause, for Got6's own card after the runaway guard; without it that action is "gone".
   lead?: { paused(): boolean; resume(): Promise<void> }
   // The lead's one-time clone permissions; without them a clone action is "gone".
-  clones?: Pick<CloneApprovals, "allow">
+  clones?: OneTimeApprovals
   // The bug-report drafts; without it a file_bug action is "gone".
   bugs?: Pick<BugReports, "fileDraft" | "filedUrl">
   // The lead's one-time permissions to delete a space, by its id; without them a delete action is "gone".
-  deletes?: Pick<CloneApprovals, "allow">
+  deletes?: OneTimeApprovals
   // Adds a repo to a space's Extra repos once picked; without it an attach_repo action is "gone".
   extras?: { start(action: { workspaceId: string; repo: string }, fresh: EngineSnapshot): ApplyResult }
 }

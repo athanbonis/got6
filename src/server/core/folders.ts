@@ -164,3 +164,9 @@ export async function writeAtomically(file: string, text: string, options: { ren
 export function lastSegment(folder: string): string {
   return folder.split(/[\\/]/).filter((part) => part !== "").pop() ?? folder
 }
+
+// True when folder is below root (not root itself), by path only.
+export function isInsideRoot(root: string, folder: string): boolean {
+  const relative = path.relative(root, folder)
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
+}
