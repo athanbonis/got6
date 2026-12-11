@@ -1,4 +1,4 @@
-import { isRecord } from "../shared/guards.js"
+import { isRecord } from "../../shared/guards.js"
 
 // The smallest MCP server Got6 needs: a tool an agent calls to ask for permission, and for an agent in a plain space
 // folder (Spaces as folders beta) a second one that asks for a worktree.

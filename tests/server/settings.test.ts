@@ -9,8 +9,8 @@ import { createSettingsService, type SettingsService } from "../../src/server/se
 import { registerSettingsRoutes } from "../../src/server/settingsRoutes.js"
 import { createMemorySettingsStore, openSettingsStore, parseStoredSettings } from "../../src/server/settingsStore.js"
 import { CLAUDE_HEADLESS, parseClaudePermission } from "../../src/server/claudeHeadless.js"
-import { createPermissionHost } from "../../src/server/permissionHost.js"
-import { createPermissionRequests } from "../../src/server/permissions.js"
+import { createPermissionHost } from "../../src/server/permissions/permissionHost.js"
+import { createPermissionRequests } from "../../src/server/permissions/permissions.js"
 import { autoHandoverPercent } from "../../src/server/autoHandover.js"
 
 let dir: string

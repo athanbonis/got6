@@ -1,7 +1,7 @@
 import { isRecord } from "../shared/guards.js"
 import { GATE_SLOTS, isGateSlot, type GateSlot, type ResultState } from "../shared/qualityGate.js"
 import type { EngineSnapshot } from "./engine.js"
-import type { McpTool } from "./permissionMcp.js"
+import type { McpTool } from "./permissions/permissionMcp.js"
 
 // report_gate: an agent hands back the result of a gate check the owner asked for. Only for a slot it was asked about,
 // on the commit it was asked about. Agent-neutral.

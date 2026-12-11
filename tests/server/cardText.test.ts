@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createPermissionRequests, visibleText } from "../../src/server/permissions.js"
+import { createPermissionRequests, visibleText } from "../../src/server/permissions/permissions.js"
 
 test("hidden characters in a card's text are shown, not acted on", () => {
   // Right-to-left override, zero-width space, BOM, bell, escape; newlines and tabs stay.

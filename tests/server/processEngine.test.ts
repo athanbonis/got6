@@ -11,7 +11,7 @@ import { createMemoryEngineEvents, type EngineEvent } from "../../src/server/eng
 import { createMemoryEngineSessions, createMemoryEngineSpaces, openEngineSessions, openEngineSpaces, parseEngineSessions, parseEngineSpaces, type EngineSession } from "../../src/server/engineSessions.js"
 import type { OwnedProcess } from "../../src/server/ownedProcess.js"
 import { createProcessEngine, MAX_RUNNING, tooManyRunning } from "../../src/server/processEngine.js"
-import type { PermissionHost } from "../../src/server/permissionHost.js"
+import type { PermissionHost } from "../../src/server/permissions/permissionHost.js"
 import type { EngineSpace } from "../../src/server/engine.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"

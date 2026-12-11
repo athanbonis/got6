@@ -1,9 +1,9 @@
 import type { FastifyInstance } from "fastify"
-import { checkPermissionModeBody, type PermissionModeView } from "../shared/permissionMode.js"
-import type { EngineSnapshot } from "./engine.js"
-import type { WithFreshSnapshot } from "./freshGuard.js"
-import { stringParam } from "./requestParams.js"
-import type { SpaceHomes } from "./spaceHomes.js"
+import { checkPermissionModeBody, type PermissionModeView } from "../../shared/permissionMode.js"
+import type { EngineSnapshot } from "../engine.js"
+import type { WithFreshSnapshot } from "../freshGuard.js"
+import { stringParam } from "../requestParams.js"
+import type { SpaceHomes } from "../spaceHomes.js"
 
 export interface PermissionModeRouteDeps {
   poller: { current(): EngineSnapshot | null }

@@ -8,8 +8,8 @@ import { createMemoryEngineSessions, createMemoryEngineSpaces, type EngineSessio
 import { GROK_HEADLESS, GROK_NO_ASK_NOTE, GROK_NO_RESUME_NOTE, GROK_SIGN_IN_NOTE, GROK_WEB_STOPPED_NOTE, GROK_WRITE_STOPPED_NOTE, grokArgs, grokLaunch } from "../../src/server/grokAcp.js"
 import type { HeadlessAgent } from "../../src/server/headless.js"
 import { spawnOwnedProcess, type OwnedProcess } from "../../src/server/ownedProcess.js"
-import { createPermissionHost } from "../../src/server/permissionHost.js"
-import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions.js"
+import { createPermissionHost } from "../../src/server/permissions/permissionHost.js"
+import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createProcessEngine, type ProcessEngine } from "../../src/server/processEngine.js"
 
 // The whole process engine against a fake `grok agent stdio` (a node script, never the real CLI).

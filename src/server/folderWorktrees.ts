@@ -13,7 +13,7 @@ import type { RunSetup } from "./setupCommand.js"
 import { isInside } from "./worktreeCleanup.js"
 import { addWorktreeResult, copyIntoWorktree, includedFiles, mainCheckout } from "./worktreeFiles.js"
 import { runSetupJob, type SetupGate } from "./worktreeSetupRun.js"
-import { WORKTREE_MCP_TOOL, type McpTool } from "./permissionMcp.js"
+import { WORKTREE_MCP_TOOL, type McpTool } from "./permissions/permissionMcp.js"
 
 // Spaces as folders: the worktree operation. An agent in a plain space folder asks for a worktree in an attached repo before
 // its first edit there; Got6 makes <repo top>/<agent's worktree folder> on a new <type>/<short-name> branch, copies the repo's

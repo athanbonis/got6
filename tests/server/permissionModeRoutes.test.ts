@@ -4,7 +4,7 @@ import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine.js"
-import { registerPermissionModeRoutes } from "../../src/server/permissionModeRoutes.js"
+import { registerPermissionModeRoutes } from "../../src/server/permissions/permissionModeRoutes.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaceHomes.js"
 
 const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "alpha" }], agents: [] }
