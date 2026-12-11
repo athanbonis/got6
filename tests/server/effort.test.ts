@@ -10,7 +10,7 @@ import type { EngineSnapshot } from "../../src/server/engine.js"
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
-import { openStore, type Store } from "../../src/server/store.js"
+import { openStore, type Store } from "../../src/server/messages/store.js"
 import { sessionHeaders } from "./session.js"
 import { fakeEngine, sampleSnapshot, withStatus, type FakeEngine } from "./fakes.js"
 

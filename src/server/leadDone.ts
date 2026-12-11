@@ -1,7 +1,7 @@
 import { appendFile, chmod, mkdir } from "node:fs/promises"
 import path from "node:path"
 import { DONE_KEEP_LINES, DONE_SHOWN, doneSummary, keptDone, parseDoneLine, recentDone, type DoneEntry, type NewDoneEntry } from "../shared/leadDone.js"
-import { redactSecrets } from "./activityLog.js"
+import { redactSecrets } from "./messages/activityLog.js"
 import { readOptional, writeAtomically } from "./folders.js"
 
 // Lead desk: the Done feed, lead-done.jsonl in the data folder. Append-only while running, trimmed when Got6 starts.

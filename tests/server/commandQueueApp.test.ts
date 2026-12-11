@@ -9,7 +9,7 @@ import { createSettingsService } from "../../src/server/settings/settingsService
 import { createMemorySettingsStore } from "../../src/server/settings/settingsStore.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
-import { openStore } from "../../src/server/store.js"
+import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
 

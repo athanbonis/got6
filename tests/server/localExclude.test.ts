@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { beforeEach, expect, test, vi } from "vitest"
 import { runGit } from "../../src/server/git.js"
-import { createImageStore } from "../../src/server/images.js"
+import { createImageStore } from "../../src/server/messages/images.js"
 import { excludeLocally } from "../../src/server/localExclude.js"
 import { makeTempDir } from "./tempDir.js"
 

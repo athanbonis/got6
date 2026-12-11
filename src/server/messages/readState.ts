@@ -1,9 +1,9 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
-import type { Message } from "../shared/types.js"
-import { isSeenTime, seenFor, type ReadState } from "../shared/unread.js"
-import { readOptional, writeAtomically } from "./folders.js"
+import { isRecord } from "../../shared/guards.js"
+import type { Message } from "../../shared/types.js"
+import { isSeenTime, seenFor, type ReadState } from "../../shared/unread.js"
+import { readOptional, writeAtomically } from "../folders.js"
 
 export const MAX_READ_ENTRIES = 1000
 const MAX_SPACE_ID = 200

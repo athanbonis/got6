@@ -21,7 +21,7 @@ import { createPoller } from "./poller.js"
 import { openProfile } from "./settings/profile.js"
 import { openSpaceHomes } from "./spaceHomes.js"
 import { diskSpaceDecisions } from "./spaceDecisions.js"
-import { openStore } from "./store.js"
+import { openStore } from "./messages/store.js"
 import { createSubagentTracker, type SubagentTracker } from "./subagents.js"
 import { createUsageTracker, type UsageTracker } from "./usage/usage.js"
 

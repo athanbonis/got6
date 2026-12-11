@@ -21,7 +21,7 @@ import {
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
-import { openStore } from "../../src/server/store.js"
+import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
 

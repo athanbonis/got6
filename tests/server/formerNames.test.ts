@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "vitest"
-import { createFormerNames, MAX_FORMER_PANES, type FormerNames } from "../../src/server/formerNames.js"
+import { createFormerNames, MAX_FORMER_PANES, type FormerNames } from "../../src/server/messages/formerNames.js"
 
 const MINUTE = 60_000
 const fixer = { paneId: "w1:p1", tabId: "w1:t1", sessionId: "s-1", name: "fixer" }

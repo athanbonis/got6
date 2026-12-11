@@ -1,9 +1,9 @@
-import { remoteRepoSpec } from "../shared/repoSpec.js"
+import { remoteRepoSpec } from "../../shared/repoSpec.js"
 import type { ActivityLog, ActivityPlace, ActivitySummary } from "./activityLog.js"
-import { describeAgentFolder } from "./agentFolders.js"
-import { readOriginUrl, type ReadOrigin } from "./prs/agentPrs.js"
-import type { GhRunner } from "./gh.js"
-import { ghMergedArgs, isLookupBranch, mergedOutcome } from "./prs/prLookup.js"
+import { describeAgentFolder } from "../agentFolders.js"
+import { readOriginUrl, type ReadOrigin } from "../prs/agentPrs.js"
+import type { GhRunner } from "../gh.js"
+import { ghMergedArgs, isLookupBranch, mergedOutcome } from "../prs/prLookup.js"
 
 // Owner's rule: keep an agent's log for 30 days, or until its branch is merged, whichever is later.
 // Unknown merge status keeps it. Ending an agent does not cut the 30 days short.

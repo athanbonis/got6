@@ -16,7 +16,7 @@ import { createSettingsService } from "../../src/server/settings/settingsService
 import { createMemorySettingsStore } from "../../src/server/settings/settingsStore.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
 import { memorySpaceDecisions } from "../../src/server/spaceDecisions.js"
-import { openStore, type Store } from "../../src/server/store.js"
+import { openStore, type Store } from "../../src/server/messages/store.js"
 import { createStyleNotes } from "../../src/server/settings/styleNotes.js"
 import { toneParagraph } from "../../src/shared/leadModes.js"
 import { fakeEngine, sampleSnapshot, type FakeEngine } from "./fakes.js"

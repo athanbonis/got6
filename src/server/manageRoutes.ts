@@ -6,7 +6,7 @@ import { checkSpaceName } from "../shared/spaceName.js"
 import { isRecord } from "../shared/guards.js"
 import type { AgentSettings } from "./agentSettings.js"
 import { badLocalLink } from "./previews/aboutLinkPaths.js"
-import type { FormerNames } from "./formerNames.js"
+import type { FormerNames } from "./messages/formerNames.js"
 import type { WithFreshSnapshot } from "./freshGuard.js"
 import type { Engine, EngineSnapshot } from "./engine.js"
 type SnapshotAgent = EngineSnapshot["agents"][number]

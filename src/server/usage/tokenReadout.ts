@@ -1,4 +1,4 @@
-import { stepOfLine } from "../activityLog.js"
+import { stepOfLine } from "../messages/activityLog.js"
 
 // Who used the tokens, from the activity logs. Fresh tokens are input plus output (uncached); cache reads are kept apart,
 // never mixed into the shares. Agent-neutral.

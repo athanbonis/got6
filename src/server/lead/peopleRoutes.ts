@@ -10,7 +10,7 @@ import { appendToMemory, checkInvite, handoffEntry, handoffRequestText, handoffS
 import { stringParam } from "../requestParams.js"
 import type { SendPrompt } from "../sendPath.js"
 import type { StartJob } from "../startRoutes.js"
-import type { Store } from "../store.js"
+import type { Store } from "../messages/store.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 

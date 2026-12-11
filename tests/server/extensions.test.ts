@@ -9,7 +9,7 @@ import { openExtensions, type CommandRun, type Extensions } from "../../src/serv
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
-import { openStore } from "../../src/server/store.js"
+import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
 import { makeTempDir } from "./tempDir.js"

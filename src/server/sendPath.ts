@@ -4,9 +4,9 @@ import type { PastedRange } from "../shared/pastedText.js"
 import type { Message } from "../shared/types.js"
 import { adapterFor } from "./adapters.js"
 import type { Engine, EngineSnapshot } from "./engine.js"
-import type { ImageStore } from "./images.js"
+import type { ImageStore } from "./messages/images.js"
 import type { StartContext } from "./spaceContext.js"
-import { messageSource, type Store } from "./store.js"
+import { messageSource, type Store } from "./messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]

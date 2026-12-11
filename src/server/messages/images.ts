@@ -3,10 +3,10 @@ import type { Dirent } from "node:fs"
 import { constants } from "node:fs"
 import { copyFile, lstat, mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { IMAGE_EXTENSIONS, MAX_HTML_BYTES, MAX_IMAGE_BYTES, imageKindOf, isImageId } from "../shared/imageId.js"
-import type { GitRunner } from "./git.js"
-import { looksLikeHtml, sniffImage } from "./imageType.js"
-import { excludeLocally } from "./localExclude.js"
+import { IMAGE_EXTENSIONS, MAX_HTML_BYTES, MAX_IMAGE_BYTES, imageKindOf, isImageId } from "../../shared/imageId.js"
+import type { GitRunner } from "../git.js"
+import { looksLikeHtml, sniffImage } from "../imageType.js"
+import { excludeLocally } from "../localExclude.js"
 
 export type SaveResult = { ok: true; id: string } | { ok: false; error: "not_an_image" | "too_large" }
 
