@@ -2,7 +2,7 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { openLimitsFile, parseSavedLimits, type SavedLimits } from "../../src/server/limitsFile.js"
+import { openLimitsFile, parseSavedLimits, type SavedLimits } from "../../src/server/usage/limitsFile.js"
 
 let dir: string
 

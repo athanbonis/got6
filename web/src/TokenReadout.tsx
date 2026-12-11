@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { apiFetch } from "./apiFetch.js"
 import { cacheLabel, costOfPeriod, leadHeadline, leadPill, leadTurnLine, mergedPrLine, readCostReadout, readTokenReadout, tokens, type TokenReadout as Readout } from "./tokenReadoutView.js"
-import type { CostReadout } from "../../src/server/costReadout.js"
+import type { CostReadout } from "../../src/server/usage/costReadout.js"
 import "./running.css"
 
 // Fresh tokens (input + output) per agent, with the lead's share; cache reads on their own line.

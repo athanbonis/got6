@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { createSpending, spendingNotice } from "../../src/server/spending.js"
+import { createSpending, spendingNotice } from "../../src/server/usage/spending.js"
 
 const at = (h: number, d = 5) => new Date(2026, 11, d, h, 0, 0).getTime()
 const agents = [

@@ -4,7 +4,7 @@ import { mkdtemp, readdir, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { openAccountsStore, parseAccountsFile } from "../../src/server/accountsStore.js"
+import { openAccountsStore, parseAccountsFile } from "../../src/server/usage/accountsStore.js"
 import { removeTempDir } from "./tempDir.js"
 
 let dir: string

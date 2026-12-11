@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine.js"
-import { registerSpendLimitRoutes } from "../../src/server/spendLimitRoutes.js"
+import { registerSpendLimitRoutes } from "../../src/server/usage/spendLimitRoutes.js"
 
 const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "Garden" }], agents: [] }
 

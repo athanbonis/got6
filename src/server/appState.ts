@@ -9,7 +9,7 @@ import type { Me } from "./profile.js"
 import type { ReadStateStore } from "./readState.js"
 import type { Store } from "./store.js"
 import type { SubagentTracker } from "./subagents.js"
-import type { UsageTracker } from "./usage.js"
+import type { UsageTracker } from "./usage/usage.js"
 
 const MAX_NOTES_IN_STATE = 500
 

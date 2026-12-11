@@ -23,7 +23,7 @@ import { openSpaceHomes } from "./spaceHomes.js"
 import { diskSpaceDecisions } from "./spaceDecisions.js"
 import { openStore } from "./store.js"
 import { createSubagentTracker, type SubagentTracker } from "./subagents.js"
-import { createUsageTracker, type UsageTracker } from "./usage.js"
+import { createUsageTracker, type UsageTracker } from "./usage/usage.js"
 
 // Starts the server on invented data with a fake engine; never runs a real agent.
 

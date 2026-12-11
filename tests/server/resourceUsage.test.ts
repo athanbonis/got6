@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import { createResources, MIN_GAP_MS } from "../../src/server/resources.js"
-import { cpuPercent, parseCpuTime, parseUnixResources, parseWindowsResources, readUsage, treePids, type ResProc } from "../../src/server/resourceUsage.js"
+import { createResources, MIN_GAP_MS } from "../../src/server/usage/resources.js"
+import { cpuPercent, parseCpuTime, parseUnixResources, parseWindowsResources, readUsage, treePids, type ResProc } from "../../src/server/usage/resourceUsage.js"
 
 const MB = 1024 * 1024
 const p = (pid: number, ppid: number, mb: number, cpuMs: number): ResProc => ({ pid, ppid, rssBytes: mb * MB, cpuMs })

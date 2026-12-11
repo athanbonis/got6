@@ -1,7 +1,7 @@
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
-import type { LimitWindow } from "../shared/types.js"
-import { readBoundedFile, writeAtomically } from "./folders.js"
+import { isRecord } from "../../shared/guards.js"
+import type { LimitWindow } from "../../shared/types.js"
+import { readBoundedFile, writeAtomically } from "../folders.js"
 
 // The last known plan limits per account, kept so usage shows as soon as the app opens.
 export interface SavedLimits {

@@ -1,6 +1,6 @@
 import { isRecord } from "../../src/shared/guards.js"
-import type { ReadoutAgent, ReadoutPeriod, TokenReadout } from "../../src/server/tokenReadout.js"
-import type { CostPeriod, CostReadout } from "../../src/server/costReadout.js"
+import type { ReadoutAgent, ReadoutPeriod, TokenReadout } from "../../src/server/usage/tokenReadout.js"
+import type { CostPeriod, CostReadout } from "../../src/server/usage/costReadout.js"
 import { dollars } from "../../src/shared/prices.js"
 
 export type { ReadoutAgent, ReadoutPeriod, TokenReadout }

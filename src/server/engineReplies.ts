@@ -4,7 +4,7 @@ import type { Message } from "../shared/types.js"
 import { messageSource, type Store } from "./store.js"
 import type { OpenSteps } from "./stallWatch.js"
 import type { SubagentTracker } from "./subagents.js"
-import type { UsageTracker } from "./usage.js"
+import type { UsageTracker } from "./usage/usage.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 

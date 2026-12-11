@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { changedWindows, planReplaces } from "../../src/server/usage.js"
+import { changedWindows, planReplaces } from "../../src/server/usage/usage.js"
 
 const w = (percent: number, resetsAt: number) => ({ percent, resetsAt })
 
