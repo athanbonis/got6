@@ -121,7 +121,8 @@ test("handover at 60% of the point, on a window of 1M and 400k", () => {
   // No known point: the old token mark.
   expect(autoHandoverPercent(1_000_000, false, 200_000, { point: null, markPercent: 60 })).toBe(20)
   expect(autoHandoverPercent(null, false, 200_000, { point: 367_000, markPercent: 60 })).toBe(85)
-  expect(autoHandoverPercent(1_000_000, true, 200_000, { point: 367_000, markPercent: 60 })).toBe(85)
+  // The lead never compacts: the mark's share of the token setting, whatever the point.
+  expect(autoHandoverPercent(1_000_000, true, 200_000, { point: 367_000, markPercent: 60 })).toBeCloseTo(12)
 })
 
 test("never mid-task: any open step stops an automatic handover", () => {
