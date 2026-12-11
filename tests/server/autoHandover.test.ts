@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { AGENT_CONTEXT_TOKENS, autoHandoverPercent, AUTO_HANDOVER_PERCENT, shouldAutoHandover, type AutoHandoverFacts } from "../../src/server/autoHandover.js"
+import { AGENT_CONTEXT_TOKENS, autoHandoverPercent, AUTO_HANDOVER_PERCENT, shouldAutoHandover, type AutoHandoverFacts } from "../../src/server/handover/autoHandover.js"
 
 const READY: AutoHandoverFacts = { switchOn: true, canStartFresh: true, sessionId: "s1", percent: 86, readingAt: 2000, idle: true, lastPromptAt: 1000, tried: false, handingOver: false }
 

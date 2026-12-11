@@ -4,7 +4,7 @@ import path from "node:path"
 import { DECISIONS_FILE, DECISIONS_HEADER, decisionLine, parseEntries, type DecisionEntry } from "./decisionLog.js"
 import { fileHash, lineHash, type KnownHashes } from "./decisionRows.js"
 import { isSpaceFolderPath } from "./folderSpaces.js"
-import { notebookFileName } from "./notebooks.js"
+import { notebookFileName } from "./handover/notebooks.js"
 
 // A space's decisions file: DECISIONS.md in a plain space folder, else decisions/<space id>.md in the data folder.
 // Got6 only appends, one write at a time; the owner may edit the file by hand. Agent-neutral.

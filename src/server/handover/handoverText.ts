@@ -1,4 +1,4 @@
-import type { Message } from "../shared/types.js"
+import type { Message } from "../../shared/types.js"
 
 // Pure text for the handover to a fresh session: the ask, the notebook check and the new session's first message.
 

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { diskNotebooks, notebookFileName } from "../../src/server/notebooks.js"
+import { diskNotebooks, notebookFileName } from "../../src/server/handover/notebooks.js"
 
 let dir: string
 

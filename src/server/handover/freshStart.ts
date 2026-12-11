@@ -1,4 +1,4 @@
-import type { WorktreeRecord } from "./worktreeRecords.js"
+import type { WorktreeRecord } from "../worktreeRecords.js"
 
 export interface FreshFolderDeps {
   // The agent kind's worktree folder in a repo's main checkout; absent when it makes none.
