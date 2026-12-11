@@ -8,6 +8,10 @@
 - An npm update installs the exact version it found, and never an older one than is running.
 - The space panel's "What agents are told" is now "What Got6 adds for agents", and says agents also read the repo's own instruction files and their settings.
 
+### Fixed
+
+- Setup says "not installed" for a `codex` mise shim whose tool is not installed, instead of "not signed in". It asks `mise which` and never runs the shim.
+
 ## v0.5.6
 
 ### Changed

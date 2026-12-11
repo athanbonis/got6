@@ -22,7 +22,7 @@ How Got6's code fits together. Written from the code; update it in the same PR w
 - **Leftover processes**: `leftovers.ts`, `leftoverState.ts`, `processList.ts`, `processTree.ts`, `treeKill.ts`.
 - **Shell and launching**: `shellCommand.ts` (`!command`), `shellRoutes.ts`, `shellRuns.ts`, `shellFolders.ts`, `openPath.ts`, `vsCode.ts`, `programPath.ts`, `programLaunch.ts`.
 - **Updates**: `updateCheck.ts`, `update.ts` (checkout), `npmUpdate.ts` (`npm i -g` install), `selfUpdate.ts` (update when idle), `updateRunner.ts`, `updateRoutes.ts`, `distBackup.ts`, `heldPrompts.ts`.
-- **Setup**: `setupChecks.ts`, `setupRoutes.ts`, `firstRunStore.ts`, `installHook.ts` (removes old hook entries), `claudeSettingsRead.ts` (read only).
+- **Setup**: `setupChecks.ts`, `miseShim.ts` (mise shims with no tool installed), `setupRoutes.ts`, `firstRunStore.ts`, `installHook.ts` (removes old hook entries), `claudeSettingsRead.ts` (read only).
 - **Extensions (beta)**: `extensions.ts`, `extensionRoutes.ts`, `extensionRunner.ts`, `extensionActions.ts`, `builtInExtensions.ts`, `integrationGrants.ts`, `startedAgent.ts`.
 - **Phone**: `deviceListener.ts`, `deviceGate.ts`, `deviceStore.ts`, `pairing.ts`, `phoneRoutes.ts`, `privateAddress.ts`.
 - **People**: `people.ts`, `peopleRoutes.ts`, `personJob.ts`.
