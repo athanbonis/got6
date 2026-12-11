@@ -1,6 +1,6 @@
 import os from "node:os"
 import path from "node:path"
-import { findProgram, isRunnableFile, type Launch } from "./programPath.js"
+import { findProgram, isRunnableFile, type Launch } from "./shell/programPath.js"
 
 // Where Google Antigravity CLI (`agy`, beta in Got6) lives. It comes from a script installer, not npm:
 // https://antigravity.google/docs/getting-started?tab=cli puts it in ~/.local/bin (macOS, Linux) or

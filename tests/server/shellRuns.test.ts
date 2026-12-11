@@ -1,8 +1,8 @@
 import { readFile, rm, writeFile, mkdir } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import type { ShellLaunch, ShellProcess, SpawnShell } from "../../src/server/shellCommand.js"
-import { openShellRuns, SHELL_FOLDER, type ShellRuns, type ShellRunsDeps } from "../../src/server/shellRuns.js"
+import type { ShellLaunch, ShellProcess, SpawnShell } from "../../src/server/shell/shellCommand.js"
+import { openShellRuns, SHELL_FOLDER, type ShellRuns, type ShellRunsDeps } from "../../src/server/shell/shellRuns.js"
 import { makeTempDir } from "./tempDir.js"
 
 // A process the test drives by hand.

@@ -2,7 +2,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine.js"
-import { createShellFolders, onlyWorktree, realDirectory } from "../../src/server/shellFolders.js"
+import { createShellFolders, onlyWorktree, realDirectory } from "../../src/server/shell/shellFolders.js"
 import { makeTempDir } from "./tempDir.js"
 
 let dir: string

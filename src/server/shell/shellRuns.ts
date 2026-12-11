@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto"
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
-import type { ShellEnd, ShellRun } from "../shared/shellRun.js"
-import { readOptional, writeAtomically } from "./folders.js"
+import { isRecord } from "../../shared/guards.js"
+import type { ShellEnd, ShellRun } from "../../shared/shellRun.js"
+import { readOptional, writeAtomically } from "../folders.js"
 import { createOutputKeeper, MAX_SHELL_OUTPUT, type OutputKeeper, type ShellLaunch, type ShellProcess, type SpawnShell } from "./shellCommand.js"
-import { runAll } from "./processes/treeKill.js"
+import { runAll } from "../processes/treeKill.js"
 
 // The "!command" runs of every space: the log (<data>/shell/runs.jsonl: command, folder, exit code, time) and each run's kept output (<id>.out).
 

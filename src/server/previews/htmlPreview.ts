@@ -1,6 +1,6 @@
 import { open, realpath, stat } from "node:fs/promises"
 import path from "node:path"
-import { checkOpenPath, type PathKind } from "../openPath.js"
+import { checkOpenPath, type PathKind } from "../shell/openPath.js"
 
 export type PreviewError = "not_found" | "not_allowed" | "too_large"
 export type PreviewCheck =

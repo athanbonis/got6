@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 import { boundedText, type ActivityStep, type ToolCategory } from "../shared/activity.js"
 import { isRecord } from "../shared/guards.js"
 import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, HeadlessLine, HeadlessSession, HeadlessSessionStart } from "./headless.js"
-import { findProgram } from "./programPath.js"
+import { findProgram } from "./shell/programPath.js"
 
 // xAI Grok CLI (beta, READ-ONLY, untested with the real CLI) through `grok agent stdio`: ACP, JSON-RPC 2.0 over stdio,
 // one JSON object per line. Docs read 2026-12-05:

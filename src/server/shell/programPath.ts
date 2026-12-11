@@ -1,6 +1,6 @@
 import { accessSync, constants, readFileSync, statSync } from "node:fs"
 import path from "node:path"
-import { shimEntry } from "./updates/update.js"
+import { shimEntry } from "../updates/update.js"
 
 // How to start a program without a shell: the file and the arguments before the program's own.
 export interface Launch {
