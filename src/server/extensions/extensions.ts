@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { constants } from "node:fs"
 import { lstat, mkdir, open, realpath, rm, stat } from "node:fs/promises"
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
+import { isRecord } from "../../shared/guards.js"
 import {
   EXTENSION_API,
   isExtensionName,
@@ -21,10 +21,10 @@ import {
   type PanelView,
   type ProgramCheck,
   type SetupResult,
-} from "../shared/extensions.js"
+} from "../../shared/extensions.js"
 import { resolveCommand, runCommand, type CommandResult, type RunOptions } from "./extensionRunner.js"
-import { readOptional, writeAtomically } from "./folders.js"
-import { findProgram, type Launch } from "./programPath.js"
+import { readOptional, writeAtomically } from "../folders.js"
+import { findProgram, type Launch } from "../programPath.js"
 import { MAX_REPLY_CHARS, parseStartedAgent, type StartedAgent } from "./startedAgent.js"
 
 // Extensions (beta): extensions/extensions.json (the setting, what is installed and the owner's settings for each) and

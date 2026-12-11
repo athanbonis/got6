@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { CODE_LENGTH, CODE_WRONG_MAX, createPairing, normalCode, PAIRING_GLOBAL_WRONG, PAIRING_TRIES, PAIRING_TTL_MS, PAIRING_WINDOW_MS } from "../../src/server/pairing.js"
+import { CODE_LENGTH, CODE_WRONG_MAX, createPairing, normalCode, PAIRING_GLOBAL_WRONG, PAIRING_TRIES, PAIRING_TTL_MS, PAIRING_WINDOW_MS } from "../../src/server/phone/pairing.js"
 
 function started(pairing: ReturnType<typeof createPairing>): string {
   return pairing.start().code

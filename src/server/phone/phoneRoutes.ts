@@ -1,16 +1,16 @@
 import type { NetworkInterfaceInfo } from "node:os"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
-import { isRecord } from "../shared/guards.js"
-import type { PhoneAccessView, PhoneLeadView } from "../shared/phone.js"
+import { isRecord } from "../../shared/guards.js"
+import type { PhoneAccessView, PhoneLeadView } from "../../shared/phone.js"
 import type { DeviceGate } from "./deviceGate.js"
 import { PAIR_ROUTE, PHONE_LEAD_ROUTE, PHONE_ME_ROUTE } from "./deviceGate.js"
 import type { DeviceListener } from "./deviceListener.js"
 import { DEVICE_IDLE_MS, DEVICE_MAX_AGE_MS, type DeviceView, type PhoneStore } from "./deviceStore.js"
-import { fromLead } from "./leadHeader.js"
+import { fromLead } from "../leadHeader.js"
 import type { Pairing } from "./pairing.js"
 import { CODE_WRONG_MAX } from "./pairing.js"
 import { addressChoices, isAllowedAddress } from "./privateAddress.js"
-import { stringParam } from "./requestParams.js"
+import { stringParam } from "../requestParams.js"
 
 const SMALL_BODY = 1024
 // Sessions are checked on the server; the cookie only lasts as long as the longest session could.

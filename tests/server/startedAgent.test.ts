@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Message } from "../../src/shared/types.js"
-import { parseStartedAgent, startedReply, type StartedAgent } from "../../src/server/startedAgent.js"
+import { parseStartedAgent, startedReply, type StartedAgent } from "../../src/server/extensions/startedAgent.js"
 
 const STARTED: StartedAgent = { paneId: "w1:p1", name: "brief", workspaceId: "w1", at: "2026-11-30T08:00:30.000Z" }
 const LIVE = [{ paneId: "w1:p1", name: "brief", workspaceId: "w1" }]

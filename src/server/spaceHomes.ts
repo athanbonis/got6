@@ -14,7 +14,7 @@ import type { EngineSnapshot, EngineSpace } from "./engine.js"
 import { isInsideRoot } from "./managedRepo.js"
 import { detectWorkflow, type Workflow } from "./workflowPack.js"
 import { isSpaceFolderPath } from "./folderSpaces.js"
-import { parseSpaceLimits, type SpaceLimits } from "./integrationGrants.js"
+import { parseSpaceLimits, type SpaceLimits } from "./extensions/integrationGrants.js"
 import { checkSpendOverride } from "../shared/spendOverride.js"
 import { parseRepoSpec } from "../shared/repoSpec.js"
 

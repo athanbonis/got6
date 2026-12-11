@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, expect, test } from "vitest"
-import { cleanDeviceName, createPhoneStore, DEVICE_IDLE_MS, DEVICE_MAX_AGE_MS, FILE_NAME, openPhoneStore } from "../../src/server/deviceStore.js"
+import { cleanDeviceName, createPhoneStore, DEVICE_IDLE_MS, DEVICE_MAX_AGE_MS, FILE_NAME, openPhoneStore } from "../../src/server/phone/deviceStore.js"
 import { makeTempDir, removeTempDir } from "./tempDir.js"
 
 let dir: string | null = null
