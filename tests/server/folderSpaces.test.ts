@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { createSpaceFolder, isSpaceFolderPath, spaceFileText } from "../../src/server/folderSpaces.js"
+import { createSpaceFolder, isSpaceFolderPath, spaceFileText } from "../../src/server/spaces/folderSpaces.js"
 
 let root: string
 

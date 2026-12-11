@@ -2,7 +2,7 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { createHomeResolver, openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { createHomeResolver, openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 
 let dataDir: string
 let clock: number

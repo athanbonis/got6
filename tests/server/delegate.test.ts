@@ -7,7 +7,7 @@ import { createMemoryAgentSettings, type AgentSettings } from "../../src/server/
 import { buildApp } from "../../src/server/app.js"
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
-import { openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { DELEGATE_INSTRUCTION, REPLY_INSTRUCTION } from "../../src/shared/types.js"
 import { createMemoryEngineEvents, type EngineEvents } from "../../src/server/engineEvents.js"

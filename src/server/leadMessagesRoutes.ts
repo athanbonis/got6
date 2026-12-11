@@ -2,9 +2,9 @@ import type { FastifyInstance } from "fastify"
 import { isRecord } from "../shared/guards.js"
 import type { EngineSnapshot } from "./engine.js"
 import type { WithFreshSnapshot } from "./freshGuard.js"
-import { setLeadMessagesOn } from "./cardActionApply.js"
+import { setLeadMessagesOn } from "./spaces/cardActionApply.js"
 import { stringParam } from "./requestParams.js"
-import type { SpaceHomes } from "./spaceHomes.js"
+import type { SpaceHomes } from "./spaces/spaceHomes.js"
 
 export interface LeadMessagesRouteDeps {
   poller: { current(): EngineSnapshot | null }

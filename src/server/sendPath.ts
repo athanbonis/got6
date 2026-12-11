@@ -5,7 +5,7 @@ import type { Message } from "../shared/types.js"
 import { adapterFor } from "./adapters.js"
 import type { Engine, EngineSnapshot } from "./engine.js"
 import type { ImageStore } from "./messages/images.js"
-import type { StartContext } from "./spaceContext.js"
+import type { StartContext } from "./spaces/spaceContext.js"
 import { messageSource, type Store } from "./messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
 

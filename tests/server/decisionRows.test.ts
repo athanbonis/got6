@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import { decisionLine, DECISIONS_HEADER } from "../../src/server/decisionLog.js"
-import { buildLog, cardOutcome, fileHash, lineHash, type SourceFile } from "../../src/server/decisionRows.js"
+import { decisionLine, DECISIONS_HEADER } from "../../src/server/spaces/decisionLog.js"
+import { buildLog, cardOutcome, fileHash, lineHash, type SourceFile } from "../../src/server/spaces/decisionRows.js"
 import type { Decision } from "../../src/shared/leadDesk.js"
 
 const at = (minute: number): Date => new Date(2026, 11, 1, 10, minute)

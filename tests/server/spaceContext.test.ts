@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createStartContext, decisionsContextText, folderSpaceText, RECORD_DECISION_LINE, spaceContextText } from "../../src/server/spaceContext.js"
+import { createStartContext, decisionsContextText, folderSpaceText, RECORD_DECISION_LINE, spaceContextText } from "../../src/server/spaces/spaceContext.js"
 
 test("decisions: the recent list, and how to add one for kinds with Got6's tools", () => {
   expect(decisionsContextText(null, false)).toBeNull()

@@ -7,7 +7,7 @@ import { registerExtraReposRoutes } from "../../src/server/repos/extraReposRoute
 import { runGit, type GitRunner } from "../../src/server/git.js"
 import { createCloner, type Cloner } from "../../src/server/repos/repoRoutes.js"
 import { createCloneSources, createNewRepoTrust, type CloneSources, type NewRepoTrust } from "../../src/server/repos/repoTrustPolicy.js"
-import { createHomeResolver, openSpaceHomes, type SpaceHomes } from "../../src/server/spaceHomes.js"
+import { createHomeResolver, openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { makeTempDir } from "./tempDir.js"
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { cardEntry, cleanField, decisionLine, DECISIONS_HEADER, handoverDecisionsText, MAX_LINE, parseEntries, recentDecisionsText } from "../../src/server/decisionLog.js"
+import { cardEntry, cleanField, decisionLine, DECISIONS_HEADER, handoverDecisionsText, MAX_LINE, parseEntries, recentDecisionsText } from "../../src/server/spaces/decisionLog.js"
 import type { Decision } from "../../src/shared/leadDesk.js"
 
 const AT = new Date(2026, 11, 1, 14, 5)

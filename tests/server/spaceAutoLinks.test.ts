@@ -2,8 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaceHomes.js"
-import { addedNote, createSpaceAutoLinks, type SpaceAutoLinksDeps } from "../../src/server/spaceAutoLinks.js"
+import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
+import { addedNote, createSpaceAutoLinks, type SpaceAutoLinksDeps } from "../../src/server/spaces/spaceAutoLinks.js"
 import type { Message } from "../../src/shared/types.js"
 
 const SPACE = { id: "w1", label: "garden" }

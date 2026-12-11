@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { createHomeResolver, homeFolderOf, MAX_SPACE_HOMES, MODES_AUTO_NOTE, modesToAuto, openSpaceHomes } from "../../src/server/spaceHomes.js"
-import { hasWorkflowFolder } from "../../src/server/workflowPack.js"
+import { createHomeResolver, homeFolderOf, MAX_SPACE_HOMES, MODES_AUTO_NOTE, modesToAuto, openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
+import { hasWorkflowFolder } from "../../src/server/spaces/workflowPack.js"
 
 let root: string
 let dataDir: string

@@ -8,7 +8,7 @@ import type { CommandResult } from "../../src/server/extensions/extensionRunner.
 import { openExtensions, type CommandRun, type Extensions } from "../../src/server/extensions/extensions.js"
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
-import { openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"

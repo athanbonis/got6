@@ -8,7 +8,7 @@ import type { GitRunner } from "../git.js"
 import type { NewRepoTrust } from "./repoTrustPolicy.js"
 import { CLONE_STATUS, type CloneResult, type Cloner } from "./repoRoutes.js"
 import { stringParam } from "../requestParams.js"
-import type { HomeResolver, SpaceHomes } from "../spaceHomes.js"
+import type { HomeResolver, SpaceHomes } from "../spaces/spaceHomes.js"
 
 export interface ExtraReposRouteDeps {
   poller: { current(): EngineSnapshot | null }

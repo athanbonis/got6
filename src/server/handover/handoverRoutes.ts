@@ -4,7 +4,7 @@ import type { EngineSnapshot } from "../engine.js"
 import type { WithFreshSnapshot } from "../freshGuard.js"
 import type { Handovers } from "./handover.js"
 import type { Notebooks } from "./notebooks.js"
-import type { SpaceHomes } from "../spaceHomes.js"
+import type { SpaceHomes } from "../spaces/spaceHomes.js"
 import { stringField, stringParam } from "../requestParams.js"
 import { fromLead, MINE_BODY } from "../leadHeader.js"
 

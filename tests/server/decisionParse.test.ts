@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { decisionLine, parseDecisionLine } from "../../src/server/decisionLog.js"
+import { decisionLine, parseDecisionLine } from "../../src/server/spaces/decisionLog.js"
 
 const AT = new Date(2026, 11, 1, 14, 5)
 const entry = { at: AT, question: "Which DB?", answer: "Postgres", reason: "Team knows it", who: "owner", link: "card d1" }

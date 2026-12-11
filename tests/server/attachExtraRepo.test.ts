@@ -6,7 +6,7 @@ import { attachExtraRepo, type AttachDeps } from "../../src/server/repos/attachE
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import { runGit, type GitRunner } from "../../src/server/git.js"
 import { createCloner, type Cloner } from "../../src/server/repos/repoRoutes.js"
-import { createHomeResolver, openSpaceHomes, type SpaceHomes } from "../../src/server/spaceHomes.js"
+import { createHomeResolver, openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { makeTempDir } from "./tempDir.js"
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })

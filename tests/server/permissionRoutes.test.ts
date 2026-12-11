@@ -10,7 +10,7 @@ import { PERMISSION_MCP_ROUTE } from "../../src/server/permissions/permissionMcp
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
-import { openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine } from "./fakes.js"
 import { pageHeaders, sessionHeaders, TEST_HOST } from "./session.js"

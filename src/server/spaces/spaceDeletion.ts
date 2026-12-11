@@ -1,4 +1,4 @@
-import type { WorktreeInfo } from "../shared/types.js"
+import type { WorktreeInfo } from "../../shared/types.js"
 
 // Lead desk: what deleting a space does, in plain words. Pure; the lead's delete_space shows it before and after. Agent-neutral.
 
