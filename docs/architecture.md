@@ -4,7 +4,45 @@ How Got6's code fits together. Written from the code; update it in the same PR w
 
 ## Module map
 
-`src/server/` (Node, Fastify). One line per area, main files first. Paths are from `src/server/`; files are moving into folders one area at a time (`docs/module-plan.md`).
+`src/server/` (Node, Fastify): `main.ts` (the `got6` bin) and `demo.ts` at the top, every other file in one folder per area. A feature's routes (`*Routes.ts`) sit in its folder. Paths below are from `src/server/`.
+
+### Folders and layers
+
+A file may import its own folder, `src/shared/`, and any folder in a lower layer; never a higher layer or another folder in the same layer. A `*Routes.ts` file counts as layer 11 wherever it sits (`http/stateRoutes.ts` as 12), so routes may import any feature.
+
+| Layer | Folders | What |
+|---|---|---|
+| 0 | `core/` | files, git, gh, env, data folder, request helpers, sign-in tokens, the lead header, redaction, bug reports |
+| 1 | `processes/`, `messages/` | leftover processes; the store, history, images, activity log |
+| 2 | `shell/` | `!command`, opening paths and programs |
+| 3 | `engine/`, `engine/<product>/` | the agent-neutral engine; one folder per product (`claude/`, `codex/`, `antigravity/`, `kimi/`, `grok/`) |
+| 4 | `settings/`, `usage/`, `permissions/`, `prs/`, `previews/`, `extensions/`, `updates/`, `phone/` | settings and setup, usage and cost, permission asks, PR status, previews, extensions, updates, phone |
+| 5 | `handover/` | handover and notebooks |
+| 6 | `spaces/` | spaces, groups, decisions, workflow pack |
+| 7 | `worktrees/` | worktrees and folder agents |
+| 8 | `repos/` | managed repos, shared clones, trust |
+| 9 | `gates/`, `agentTools/` | quality gate and heavy-command queue; MCP tools for every agent |
+| 10 | `lead/` | the lead desk, its tools, wake, scheduler, people |
+| 11 | any `*Routes.ts` | one per feature, in that feature's folder |
+| 12 | `http/` | builds the app, `/api/state`, the session gate, sign-in |
+| 13 | `cli/` | CLI commands, supervisor, start output |
+| 14 | `main.ts`, `demo.ts` | |
+
+Engine rules on top: a product folder imports `engine/` but no other product; in `engine/` only `adapters.ts` imports products. Outside `engine/`, only `cli/`, `http/`, `settings/`, route files and the root import a product file; the rest go through `adapters.ts`. `src/hook/` imports nothing from `src/server/`.
+
+38 imports break these rules today, listed in `docs/module-plan.md` ("Known layer exceptions"); each is to be fixed in a small PR. No test checks the rules yet.
+
+### Where to put a new file
+
+- Logic for one feature: that feature's folder; its routes next to it as `<name>Routes.ts`, registered in `http/app.ts`.
+- Anything specific to one agent product: `engine/<product>/`, plus that product's entry in `engine/adapters.ts`.
+- A small helper with no Got6 imports, used by many folders: `core/`.
+- Types or pure logic the page uses too: `src/shared/`.
+- A new area: a new folder; add it to the table above at the layer its imports allow.
+
+### Areas
+
+One line per area, main files first.
 
 - **Start and CLI**: `main.ts` (wires everything, listens), `cli/cli.ts` (`got6 setup`, `status`, `uninstall`, `open`), `cli/supervisor.ts`, `cli/exitSignals.ts` (stop signals and exit steps), `cli/startOutput.ts` (the start line), `cli/stdinLifetime.ts`, `core/instance.ts` (`server.json`), `core/dataDir.ts`, `demo.ts`.
 - **Web API and sign-in**: `http/app.ts` (builds the app, registers every route), `http/sessionGate.ts`, `core/sameOrigin.ts`, `core/pageCsp.ts`, `core/publicFiles.ts`, `core/tokens.ts`, `core/openLinks.ts`, `http/signIn.ts`; one `*Routes.ts` per feature (`http/stateRoutes.ts`, `messages/messageRoutes.ts`, `engine/agentRoutes.ts`, `settings/settingsRoutes.ts`, ...); `http/appState.ts` builds what `/api/state` returns.
