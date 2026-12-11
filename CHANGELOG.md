@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The "Latest" update channel is now called Preview. On an npm install it gets preview builds of the next release (`npm i -g @got6/cli@preview`); Stable gets only releases. Before, both channels followed the newest npm version.
+- An npm update installs the exact version it found, and never an older one than is running.
+
 ## v0.5.6
 
 ### Changed

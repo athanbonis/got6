@@ -75,7 +75,7 @@ const SYNONYMS: Readonly<Record<string, string>> = {
   liveBackground: "animation motion wallpaper",
   liveOnBattery: "power laptop",
   autoUpdate: "upgrade install",
-  updateChannel: "version release beta",
+  updateChannel: "version release beta preview stable",
   multiAccounts: "login profiles switch",
   prSlopCheck: "pull request filler",
   autoHandover: "context compact summary",

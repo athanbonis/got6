@@ -114,7 +114,7 @@ It listens on `127.0.0.1` only and refuses any other Host. Sign-in links work on
 
 ### How do I update Got6?
 
-Use **Check for updates** in What's new or Settings; when one is found, Got6 updates itself once no agent is working and restarts. Pick the channel in Settings: stable (newest release tag, the default) or latest (`main`). By hand: stop Got6 and run `got6 update`. It refuses with local changes and says why.
+Use **Check for updates** in What's new or Settings; when one is found, Got6 updates itself once no agent is working and restarts. Pick the channel in Settings: Stable (releases, the default) or Preview (preview builds of the next release on npm, `main` in a git checkout). By hand with npm: `npm i -g @got6/cli@preview`. By hand: stop Got6 and run `got6 update`. It refuses with local changes and says why.
 
 ## Safety and limits
 

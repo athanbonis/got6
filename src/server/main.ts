@@ -508,8 +508,9 @@ function checkoutDeps(root: string, channel: UpdateChannel, print: (line: string
 }
 
 // What an npm install's update needs. npm runs in the home folder, since it replaces the package folder.
-function npmDeps(root: string, print: (line: string) => void, runningPort: () => Promise<number | null>, restarts: boolean): NpmUpdateDeps {
+function npmDeps(root: string, print: (line: string) => void, runningPort: () => Promise<number | null>, restarts: boolean, channel: UpdateChannel): NpmUpdateDeps {
   return {
+    channel,
     run: runUpdateStep,
     print,
     runningPort,
@@ -536,7 +537,7 @@ function npmDeps(root: string, print: (line: string) => void, runningPort: () =>
 
 async function update(): Promise<number> {
   const root = path.resolve(PROJECT_ROOT)
-  if (installSource(root, existsSync) === "npm") return (await updateNpm(root, npmDeps(root, (line) => console.log(line), anyRunningPort, false))).ok ? 0 : 1
+  if (installSource(root, existsSync) === "npm") return (await updateNpm(root, npmDeps(root, (line) => console.log(line), anyRunningPort, false, await updateChannel()))).ok ? 0 : 1
   return runUpdate(root, {
     ...checkoutDeps(root, await updateChannel(), (line) => console.log(line)),
     runningPort: anyRunningPort,
@@ -583,7 +584,7 @@ async function updateWiring(dir: string, supervised: boolean, settings: Settings
         console.log(line)
       }
       // This Got6 is the one running; it restarts itself once the build (or the npm install) is done.
-      const result = source === "npm" ? await updateNpm(root, npmDeps(root, print, async () => null, true)) : await updateCheckout(root, { ...checkoutDeps(root, asked, print), runningPort: async () => null, restarts: true })
+      const result = source === "npm" ? await updateNpm(root, npmDeps(root, print, async () => null, true, asked)) : await updateCheckout(root, { ...checkoutDeps(root, asked, print), runningPort: async () => null, restarts: true })
       return result.ok ? result : { ok: false, error: printed.at(-1) ?? "The update failed." }
     },
     // The exit handlers stop the agents; the supervisor starts the new version, and the agents resume their sessions.

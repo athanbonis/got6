@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
-import { globalPackageDir, NPM_INSTALL_ARGS, updateNpm, type NpmUpdateDeps } from "../../src/server/npmUpdate.js"
+import { globalPackageDir, npmInstallArgs, updateNpm, type NpmUpdateDeps } from "../../src/server/npmUpdate.js"
+import type { UpdateChannel } from "../../src/shared/update.js"
 import type { UpdateResult } from "../../src/server/update.js"
 
 const WIN_PREFIX = "C:\\Users\\me\\AppData\\Roaming\\npm"
@@ -12,7 +13,7 @@ interface Fake {
 }
 
 // versions: what package.json says before and after the install.
-function fake(opts: { prefix?: UpdateResult; install?: UpdateResult; versions?: [string | null, string | null]; port?: number | null; restarts?: boolean; platform?: NodeJS.Platform; real?: (folder: string) => string | null } = {}): Fake {
+function fake(opts: { prefix?: UpdateResult; tags?: UpdateResult; channel?: UpdateChannel; install?: UpdateResult; versions?: [string | null, string | null]; port?: number | null; restarts?: boolean; platform?: NodeJS.Platform; real?: (folder: string) => string | null } = {}): Fake {
   const printed: string[] = []
   const calls: string[] = []
   let installed = false
@@ -21,6 +22,7 @@ function fake(opts: { prefix?: UpdateResult; install?: UpdateResult; versions?: 
     run: async (program, args, cwd) => {
       calls.push(`${program} ${args.join(" ")} @ ${cwd}`)
       if (args[0] === "prefix") return opts.prefix ?? { code: 0, output: `${WIN_PREFIX}\n` }
+      if (args[0] === "view") return opts.tags ?? { code: 0, output: JSON.stringify({ latest: "0.5.3" }) }
       installed = true
       return opts.install ?? { code: 0, output: "changed 1 package" }
     },
@@ -31,6 +33,7 @@ function fake(opts: { prefix?: UpdateResult; install?: UpdateResult; versions?: 
     workDir: "C:\\Users\\me",
     platform: opts.platform ?? "win32",
     ...(opts.restarts === undefined ? {} : { restarts: opts.restarts }),
+    ...(opts.channel === undefined ? {} : { channel: opts.channel }),
   }
   return { deps, printed, calls }
 }
@@ -44,8 +47,8 @@ test("the global package folder is under node_modules on Windows and lib/node_mo
 test("an npm install in the global folder installs the newest version from the home folder and says so", async () => {
   const { deps, printed, calls } = fake({ restarts: true })
   expect(await updateNpm(WIN_ROOT, deps)).toEqual({ ok: true, changed: true })
-  expect(calls).toEqual(["npm prefix --global @ C:\\Users\\me", `npm ${NPM_INSTALL_ARGS.join(" ")} @ C:\\Users\\me`])
-  expect(NPM_INSTALL_ARGS).toEqual(["install", "--global", "@got6/cli@latest"])
+  expect(calls).toEqual(["npm prefix --global @ C:\\Users\\me", "npm view @got6/cli dist-tags --json @ C:\\Users\\me", "npm install --global @got6/cli@0.5.3 @ C:\\Users\\me"])
+  expect(npmInstallArgs("0.5.3")).toEqual(["install", "--global", "@got6/cli@0.5.3"])
   expect(printed.at(-1)).toBe("Updated to v0.5.3.")
 })
 
@@ -91,6 +94,33 @@ test("a failed install ends on npm's own reason, with the by-hand command only i
   const app = fake({ install, restarts: true })
   await updateNpm(WIN_ROOT, app.deps)
   expect(app.printed.at(-1)).toBe("npm install failed: npm error code EACCES.")
+})
+
+const tags = (latest: string, preview: string): UpdateResult => ({ code: 0, output: JSON.stringify({ latest, preview }) })
+const installs = (calls: string[]): string[] => calls.filter((call) => call.startsWith("npm install"))
+
+test("the Preview channel installs the newest preview build, or the release when that is newer", async () => {
+  const preview = fake({ channel: "latest", tags: tags("0.5.3", "0.6.0-preview.1"), versions: ["0.5.3", "0.6.0-preview.1"] })
+  expect(await updateNpm(WIN_ROOT, preview.deps)).toEqual({ ok: true, changed: true })
+  expect(installs(preview.calls)).toEqual(["npm install --global @got6/cli@0.6.0-preview.1 @ C:\\Users\\me"])
+  expect(preview.printed.at(-1)).toBe("Updated to v0.6.0-preview.1. Start got6 again.")
+  const released = fake({ channel: "latest", tags: tags("0.6.0", "0.6.0-preview.1"), versions: ["0.6.0-preview.1", "0.6.0"] })
+  await updateNpm(WIN_ROOT, released.deps)
+  expect(installs(released.calls)).toEqual(["npm install --global @got6/cli@0.6.0 @ C:\\Users\\me"])
+})
+
+test("stable never steps a preview build back to an older release", async () => {
+  const { deps, printed, calls } = fake({ tags: tags("0.5.3", "0.6.0-preview.1"), versions: ["0.6.0-preview.1", "0.6.0-preview.1"] })
+  expect(await updateNpm(WIN_ROOT, deps)).toEqual({ ok: true, changed: false })
+  expect(installs(calls)).toEqual([])
+  expect(printed.at(-1)).toBe("Already up to date.")
+})
+
+test("an npm that won't give its tags changes nothing", async () => {
+  const { deps, printed, calls } = fake({ tags: { code: 1, output: "npm error code ENOTFOUND" } })
+  expect(await updateNpm(WIN_ROOT, deps)).toEqual({ ok: false })
+  expect(installs(calls)).toEqual([])
+  expect(printed.at(-1)).toContain("npm did not say which version is newest")
 })
 
 test("from the terminal it refuses while Got6 is running", async () => {

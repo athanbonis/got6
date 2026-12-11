@@ -10,4 +10,5 @@
 - TypeScript strict: no `any`, no `as` casts, no `enum`, no default exports, no barrel files.
 - Keep comments sparse: one short line, only for a non-obvious why.
 - A release needs the owner's OK first. Then `pnpm release vX.Y.Z` (try `--dry-run` first): it checks a clean, up-to-date main, an unused tag, a `## vX.Y.Z` section in `CHANGELOG.md` and a matching package.json version (push that bump first), then tags, pushes only the tag and creates the GitHub Release from that section.
+- A preview build needs no PR: `pnpm release vX.Y.Z-preview.N` for the next release's version. It uses the `## Unreleased` section, makes a GitHub prerelease, and the publish workflow puts it on npm under the `preview` tag. The Preview channel in Settings gets it; Stable doesn't.
 - Add a line to `## Unreleased` in `CHANGELOG.md` with every user-visible change: one plain sentence under New, Changed, Fixed, Removed or Security.

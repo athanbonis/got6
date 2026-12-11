@@ -57,7 +57,7 @@ export function installSource(root: string, exists: (file: string) => boolean): 
   return root.split(/[\\/]/).includes("node_modules") ? "npm" : "other"
 }
 
-export const NO_RELEASE_MESSAGE = "No release yet: there is no vX.Y.Z tag. Choose the latest channel in Settings to follow main."
+export const NO_RELEASE_MESSAGE = "No release yet: there is no vX.Y.Z tag. Choose the Preview channel in Settings to follow main."
 
 // Why the update must not run, or null when it may. Detached is where the stable channel leaves the checkout.
 export function refuseReason(facts: CheckoutFacts): string | null {

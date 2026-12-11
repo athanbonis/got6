@@ -1,6 +1,7 @@
 name: Publish
 
-# A published GitHub release (pnpm release vX.Y.Z) puts the same version on npm. Prereleases and drafts don't.
+# A published GitHub release (pnpm release vX.Y.Z) puts the same version on npm under its latest tag. A preview build
+# (pnpm release vX.Y.Z-preview.N, a GitHub prerelease) goes under the preview tag. Other prereleases and drafts don't.
 # No token: npm trusts this workflow through trusted publishing (OIDC), set on the package's npm settings page.
 on:
   release:
@@ -12,8 +13,8 @@ permissions:
 
 jobs:
   publish:
-    # A prerelease is for testing; npm versions can't be reused, so it never publishes.
-    if: ${{ !github.event.release.prerelease }}
+    # Other prereleases are for testing; npm versions can't be reused, so they never publish.
+    if: ${{ !github.event.release.prerelease || contains(github.event.release.tag_name, '-preview.') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -26,21 +27,30 @@ jobs:
           node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
-      - name: Check the tag matches package.json
+      - run: pnpm install --frozen-lockfile
+      # A release must match package.json; a preview build takes its version from the tag.
+      - name: Plan the npm version and tag
+        id: plan
         env:
           TAG: ${{ github.event.release.tag_name }}
-        run: |
-          version="v$(node -p 'require("./package.json").version')"
-          if [ "$TAG" != "$version" ]; then echo "Tag $TAG does not match package.json $version."; exit 1; fi
-      - run: pnpm install --frozen-lockfile
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: pnpm exec tsx scripts/publishPlan.ts "$TAG" "$PRERELEASE" >> "$GITHUB_OUTPUT"
       - run: pnpm typecheck
       - run: pnpm test
+      # After the tests, which expect package.json to name a release.
+      - name: Set a preview build's version
+        if: ${{ steps.plan.outputs.tag == 'preview' }}
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: npm version "$VERSION" --no-git-tag-version
       # Built before npm publish reads package.json, so the got6 bin file is there when npm checks it.
       - run: pnpm build
       # prepack builds dist/ again. A version already on npm (published by hand) is skipped.
       - name: Publish to npm
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          NPM_TAG: ${{ steps.plan.outputs.tag }}
         run: |
           name="$(node -p 'require("./package.json").name')"
-          version="$(node -p 'require("./package.json").version')"
-          if npm view "$name@$version" version >/dev/null 2>&1; then echo "$name@$version is already on npm."; exit 0; fi
-          npm publish
+          if npm view "$name@$VERSION" version >/dev/null 2>&1; then echo "$name@$VERSION is already on npm."; exit 0; fi
+          npm publish --tag "$NPM_TAG"

@@ -61,16 +61,27 @@ function npmFake(result: UpdateResult, packageVersion = "0.5.0") {
   return { deps: { run, root: "/pkg", packageVersion, source: "npm" as const }, calls }
 }
 
-test("npm install: a newer version on npm is an update, on either channel; git is never run", async () => {
-  const { deps, calls } = npmFake(ok("0.6.0\n"))
+const tags = (latest: string, preview?: string): UpdateResult => ok(JSON.stringify({ latest, ...(preview === undefined ? {} : { preview }) }))
+
+test("npm install: a newer release on npm is an update, on either channel; git is never run", async () => {
+  const { deps, calls } = npmFake(tags("0.6.0"))
   expect(await checkForUpdate("stable", deps)).toEqual({ ok: true, found: { channel: "stable", available: true, current: "v0.5.0", next: "v0.6.0" } })
   expect(await checkForUpdate("latest", deps)).toEqual({ ok: true, found: { channel: "latest", available: true, current: "v0.5.0", next: "v0.6.0" } })
-  expect(calls).toEqual(["view @got6/cli version", "view @got6/cli version"])
+  expect(calls).toEqual(["view @got6/cli dist-tags --json", "view @got6/cli dist-tags --json"])
 })
 
 test("npm install: the same or an older version is no update; npm warnings are skipped", async () => {
-  expect(await checkForUpdate("stable", npmFake(ok("npm warn config something\n0.5.0\n")).deps)).toMatchObject({ ok: true, found: { available: false, next: "v0.5.0" } })
-  expect(await checkForUpdate("stable", npmFake(ok("0.4.9")).deps)).toMatchObject({ ok: true, found: { available: false } })
+  expect(await checkForUpdate("stable", npmFake(ok(`npm warn config something\n${JSON.stringify({ latest: "0.5.0" })}\n`)).deps)).toMatchObject({ ok: true, found: { available: false, next: "v0.5.0" } })
+  expect(await checkForUpdate("stable", npmFake(tags("0.4.9")).deps)).toMatchObject({ ok: true, found: { available: false } })
+})
+
+test("npm install: stable ignores preview builds; Preview takes the newer of the two tags", async () => {
+  expect(await checkForUpdate("stable", npmFake(tags("0.5.0", "0.6.0-preview.2")).deps)).toMatchObject({ ok: true, found: { available: false, next: "v0.5.0" } })
+  expect(await checkForUpdate("latest", npmFake(tags("0.5.0", "0.6.0-preview.2")).deps)).toMatchObject({ ok: true, found: { available: true, next: "v0.6.0-preview.2" } })
+  // The release made after the last preview build wins over it.
+  expect(await checkForUpdate("latest", npmFake(tags("0.6.0", "0.6.0-preview.2"), "0.6.0-preview.2").deps)).toMatchObject({ ok: true, found: { available: true, current: "v0.6.0-preview.2", next: "v0.6.0" } })
+  // A preview build is ahead of the release before it, so stable offers no step back.
+  expect(await checkForUpdate("stable", npmFake(tags("0.5.0", "0.6.0-preview.2"), "0.6.0-preview.2").deps)).toMatchObject({ ok: true, found: { available: false } })
 })
 
 test("npm install: a failed lookup is a quiet failure", async () => {
@@ -80,6 +91,7 @@ test("npm install: a failed lookup is a quiet failure", async () => {
   expect(await checkForUpdate("stable", npmFake({ code: 1, output: real }).deps)).toEqual({ ok: false, error: "npm view failed: npm error code E404" })
   expect(await checkForUpdate("stable", npmFake({ code: 1, output: "" }).deps)).toEqual({ ok: false, error: "npm view failed" })
   expect(await checkForUpdate("stable", npmFake(ok("not a version")).deps)).toEqual({ ok: false, error: "npm view gave no version" })
+  expect(await checkForUpdate("stable", npmFake(tags("nope")).deps)).toEqual({ ok: false, error: "npm view gave no version" })
 })
 
 test("an install that is neither a checkout nor npm checks nothing and never fails", async () => {
