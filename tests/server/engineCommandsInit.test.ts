@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { parseClaudeLine } from "../../src/server/engine/claude/claudeHeadless.js"
-import { newRunState, stepRun } from "../../src/server/headless.js"
+import { newRunState, stepRun } from "../../src/server/engine/headless.js"
 
 const init = (extra: Record<string, unknown>) => JSON.stringify({ type: "system", subtype: "init", session_id: "sess-0001", model: "m1", ...extra })
 const session = { kind: "session", sessionId: "sess-0001", model: "m1" }

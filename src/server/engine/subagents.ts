@@ -1,4 +1,4 @@
-import type { AgentHelper } from "../shared/types.js"
+import type { AgentHelper } from "../../shared/types.js"
 
 export interface SubagentTracker {
   started(paneId: string, sessionId: string | null, agentId: string, agentType: string, now: number, extra?: HelperExtra): void

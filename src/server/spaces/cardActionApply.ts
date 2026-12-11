@@ -1,7 +1,7 @@
 import type { ApplyResult, CardAction } from "../../shared/cardActions.js"
-import type { AgentSettings } from "../agentSettings.js"
+import type { AgentSettings } from "../engine/agentSettings.js"
 import type { BugReports } from "../core/bugReport.js"
-import type { EngineSnapshot } from "../engine.js"
+import type { EngineSnapshot } from "../engine/engine.js"
 import type { CloneApprovals } from "../repos/repoTrust.js"
 import type { SpaceHomes } from "./spaceHomes.js"
 

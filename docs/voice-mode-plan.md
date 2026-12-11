@@ -18,7 +18,7 @@ Design only. Nothing here is built yet. Numbers marked "est." are estimates to c
 **How a lead reply reaches the page**: whole, not streamed.
 
 - The lead is a `claude -p --input-format stream-json --output-format stream-json` run that lives across turns (`src/server/engine/claude/claudeHeadless.ts`, `processEngine.ts`). Got6 does not pass `--include-partial-messages`.
-- The reply is the `result` line's text at turn end (`turnEnd`), stored as one message (`src/server/engineReplies.ts`). Interim assistant text only sets `lastText` and status "working" (`src/server/headless.ts`).
+- The reply is the `result` line's text at turn end (`turnEnd`), stored as one message (`src/server/engine/engineReplies.ts`). Interim assistant text only sets `lastText` and status "working" (`src/server/engine/headless.ts`).
 - The page polls `/api/state` every 2 s (`web/src/useServerState.ts`). So a reply shows 0 to 2 s after the turn ends.
 
 **How a lead turn starts**: `messageRoutes.ts` → `sendPath.ts`. The send path already adds extra parts to the typed text on the wire only: space context, the tone reminder (`leadReminder.ts`), the reply instruction. The stored message keeps the owner's words. A "talk" note fits there as one more part.

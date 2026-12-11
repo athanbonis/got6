@@ -1,6 +1,6 @@
 import { repoKeyOf } from "../../shared/autoLinks.js"
 import { isRemotePath } from "../folders.js"
-import type { EngineSpace } from "../engine.js"
+import type { EngineSpace } from "../engine/engine.js"
 import type { SpaceHomes } from "../spaces/spaceHomes.js"
 
 export type ReposOf = (space: EngineSpace) => Promise<string[] | null>

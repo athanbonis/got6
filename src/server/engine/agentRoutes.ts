@@ -1,14 +1,14 @@
 import type { FastifyInstance } from "fastify"
-import { isAvatarChoice } from "../shared/avatars.js"
-import { isRecord } from "../shared/guards.js"
+import { isAvatarChoice } from "../../shared/avatars.js"
+import { isRecord } from "../../shared/guards.js"
 import { adapterFor, effortOption, modelOption } from "./adapters.js"
 import type { AgentSettings } from "./agentSettings.js"
-import { setMineOn } from "./spaces/cardActionApply.js"
+import { setMineOn } from "../spaces/cardActionApply.js"
 import type { WithFreshSnapshot } from "./freshGuard.js"
 import type { ChangeResult, EngineSnapshot } from "./engine.js"
-import { freshNoteText } from "./handover/freshStart.js"
-import { stringField, stringParam } from "./requestParams.js"
-import { fromLead, MINE_BODY } from "./leadHeader.js"
+import { freshNoteText } from "../handover/freshStart.js"
+import { stringField, stringParam } from "../requestParams.js"
+import { fromLead, MINE_BODY } from "../leadHeader.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 

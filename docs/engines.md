@@ -4,7 +4,7 @@ Got6 runs every agent itself: the official `claude` binary in print mode, one pr
 
 ## The interface
 
-`src/server/engine.ts` defines `Engine`, everything the core asks of the thing that runs agents. `src/server/processEngine.ts` implements it.
+`src/server/engine/engine.ts` defines `Engine`, everything the core asks of the thing that runs agents. `src/server/engine/processEngine.ts` implements it.
 
 | Method | What it does |
 | - | - |
@@ -21,7 +21,7 @@ The ids are still called `paneId`, `tabId` and `workspaceId`; they are Got6's ow
 
 The engine only carries out a step. The rules stay in the core: every change decides on a fresh `snapshot()` under the shared guard, checks it is still the same agent, and never types twice.
 
-Status, replies, usage, sub-agents and notes come back through `EngineEvents` (`src/server/engineEvents.ts`) and are stored by `src/server/engineReplies.ts`. No Claude Code hook reports them.
+Status, replies, usage, sub-agents and notes come back through `EngineEvents` (`src/server/engine/engineEvents.ts`) and are stored by `src/server/engine/engineReplies.ts`. No Claude Code hook reports them.
 
 ## How it runs Claude
 
@@ -49,7 +49,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose [--re
 
 ## Antigravity (beta)
 
-Built from Google's docs (read 2026-11-29); not yet run against the real CLI. Code: `src/server/engine/antigravity/antigravityHeadless.ts`, `src/server/engine/antigravity/antigravityProgram.ts`, the `antigravity` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-agy.mjs`.
+Built from Google's docs (read 2026-11-29); not yet run against the real CLI. Code: `src/server/engine/antigravity/antigravityHeadless.ts`, `src/server/engine/antigravity/antigravityProgram.ts`, the `antigravity` entry in `src/server/engine/adapters.ts`. Tests use `tests/fixtures/fake-agy.mjs`.
 
 ```
 agy --input-format stream-json --output-format stream-json --disable-slash-commands [--conversation <id>]
@@ -81,7 +81,7 @@ To check on a real install:
 
 ## Codex (beta)
 
-Built from OpenAI's docs and the `codex` source (read 2026-11-29); not yet run against the real CLI. Code: `src/server/engine/codex/codexAppServer.ts` (arguments and the protocol session), `src/server/engine/codex/codexCommands.ts` (skills as `/` commands), `src/server/engine/codex/codexPlanUsage.ts` (sign-in and plan windows), `src/server/engine/codex/codexSessions.ts` (history from its own session file), the `codex` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-codex.mjs`.
+Built from OpenAI's docs and the `codex` source (read 2026-11-29); not yet run against the real CLI. Code: `src/server/engine/codex/codexAppServer.ts` (arguments and the protocol session), `src/server/engine/codex/codexCommands.ts` (skills as `/` commands), `src/server/engine/codex/codexPlanUsage.ts` (sign-in and plan windows), `src/server/engine/codex/codexSessions.ts` (history from its own session file), the `codex` entry in `src/server/engine/adapters.ts`. Tests use `tests/fixtures/fake-codex.mjs`.
 
 ```
 codex -c sandbox_mode="<sandbox>" -c approval_policy="<policy>" [-c model="<id>"] [-c model_reasoning_effort="<level>"]
@@ -146,7 +146,7 @@ To check on a real install:
 
 ## Kimi Code (beta)
 
-Built from the docs (read 2026-12-05); not tried on a real install, and `kimi` was never started while building it. Code: `src/server/engine/kimi/kimiAcp.ts` (arguments and the protocol session), the `kimi` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-kimi.mjs`.
+Built from the docs (read 2026-12-05); not tried on a real install, and `kimi` was never started while building it. Code: `src/server/engine/kimi/kimiAcp.ts` (arguments and the protocol session), the `kimi` entry in `src/server/engine/adapters.ts`. Tests use `tests/fixtures/fake-kimi.mjs`.
 
 ```
 kimi acp
@@ -198,7 +198,7 @@ To check on a real install:
 
 ## Grok (beta, read-only)
 
-Built from xAI's docs (read 2026-12-05); not yet run against the real CLI. Got6 only runs Grok read-only (owner decision): it shows replies and what Grok read, gives it no write or shell permission, and shows no Allow / Deny card. Code: `src/server/engine/grok/grokAcp.ts`, the `grok` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-grok.mjs`. Shown in New agent only when `grok` is found on PATH.
+Built from xAI's docs (read 2026-12-05); not yet run against the real CLI. Got6 only runs Grok read-only (owner decision): it shows replies and what Grok read, gives it no write or shell permission, and shows no Allow / Deny card. Code: `src/server/engine/grok/grokAcp.ts`, the `grok` entry in `src/server/engine/adapters.ts`. Tests use `tests/fixtures/fake-grok.mjs`. Shown in New agent only when `grok` is found on PATH.
 
 ```
 grok agent stdio
@@ -258,7 +258,7 @@ Each reply has a "What it did" action that opens its steps.
 
 ## Other agent kinds
 
-Each kind's `headless` entry in `src/server/adapters.ts` (a `HeadlessAgent`, `src/server/headless.ts`) says how Got6 runs it. The engine is the same for all; only the adapter knows the product.
+Each kind's `headless` entry in `src/server/engine/adapters.ts` (a `HeadlessAgent`, `src/server/engine/headless.ts`) says how Got6 runs it. The engine is the same for all; only the adapter knows the product.
 
 - **Line agents** (Claude) give `userLine` (one stdin line per message) and `readLine` (one stdout line to events and "What it did" steps).
 - **Protocol agents** (Codex and Kimi, beta) give `session(start, io)` instead: one object per process that owns a long-lived protocol, such as JSON-RPC over stdio. It writes its own handshake, keeps the owner's message until the agent is ready, sends it once, reads each stdout line, and answers the agent's own requests through `io.write`. Its permission requests go to `io.ask`, which shows the usual Allow / Deny card and resolves once (deny on timeout, stop or exit). Events it finds after a line (an answer came back) go to `io.emit`; nothing counts once the run has ended.
@@ -270,7 +270,7 @@ Each kind's `headless` entry in `src/server/adapters.ts` (a `HeadlessAgent`, `sr
 
 ## Code and tests
 
-`src/server/processEngine.ts` (engine), `src/server/headless.ts` (agent-neutral run state, sessions and line splitter), `src/server/engine/claude/claudeHeadless.ts` (Claude's args, stream parser and permission tool format, the `headless` entry of the Claude adapter), `src/server/ownedProcess.ts` (the real spawner), `src/server/processes/treeKill.ts`, `src/server/permissions/permissions.ts`, `src/server/permissions/permissionHost.ts`, `src/server/permissions/permissionMcp.ts`, `src/server/permissions/permissionRoutes.ts`, `src/server/engineEvents.ts` and `src/server/engineReplies.ts`.
+`src/server/engine/processEngine.ts` (engine), `src/server/engine/headless.ts` (agent-neutral run state, sessions and line splitter), `src/server/engine/claude/claudeHeadless.ts` (Claude's args, stream parser and permission tool format, the `headless` entry of the Claude adapter), `src/server/engine/ownedProcess.ts` (the real spawner), `src/server/processes/treeKill.ts`, `src/server/permissions/permissions.ts`, `src/server/permissions/permissionHost.ts`, `src/server/permissions/permissionMcp.ts`, `src/server/permissions/permissionRoutes.ts`, `src/server/engine/engineEvents.ts` and `src/server/engine/engineReplies.ts`.
 
 Tests never start the real `claude`. They use the fake engine in `tests/server/fakes.ts`, a fake process fed with hand-written lines (`tests/fixtures/claude-stream.jsonl`) and a fake `claude` script (`tests/fixtures/fake-claude.mjs`) that speaks stream-json and calls the permission tool.
 

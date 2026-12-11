@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest"
 import { createCloneJobs } from "../../src/server/repos/cloneJobs.js"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createLeadSpaces } from "../../src/server/lead/leadSpaces.js"
 import { createStructural, createStructuralLimiter } from "../../src/server/lead/leadStructural.js"
 import { createSendLimiter } from "../../src/server/lead/leadTasks.js"

@@ -1,4 +1,4 @@
-import { DELEGATE_INSTRUCTION, REPLY_INSTRUCTION } from "../shared/types.js"
+import { DELEGATE_INSTRUCTION, REPLY_INSTRUCTION } from "../../shared/types.js"
 
 // What accompanies an app prompt, inline or as hook context. The desk's lead gets no reply instruction: its role text
 // carries its style. null when nothing goes.

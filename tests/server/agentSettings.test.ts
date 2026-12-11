@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { createMemoryAgentSettings, MAX_AGENT_SETTINGS, openAgentSettings } from "../../src/server/agentSettings.js"
+import { createMemoryAgentSettings, MAX_AGENT_SETTINGS, openAgentSettings } from "../../src/server/engine/agentSettings.js"
 
 let dir: string
 const ALPHA = { paneId: "w1:p1", name: "alpha" }

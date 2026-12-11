@@ -4,7 +4,7 @@ import path from "node:path"
 import Fastify from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { registerDesignPageRoute } from "../../src/server/previews/designPageRoutes.js"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 
 let dir: string
 

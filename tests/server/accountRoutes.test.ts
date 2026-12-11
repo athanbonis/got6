@@ -5,7 +5,7 @@ import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { registerAccountRoutes } from "../../src/server/usage/accountRoutes.js"
 import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { LEAD_HEADER } from "../../src/server/leadHeader.js"
 
 const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "Garden" }], agents: [{ paneId: "m1", tabId: "t1", workspaceId: "w1", name: "fixer", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x" }] }

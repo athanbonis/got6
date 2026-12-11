@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { claudeModelLabel } from "../../src/server/adapters.js"
+import { claudeModelLabel } from "../../src/server/engine/adapters.js"
 
 describe("claudeModelLabel", () => {
   it("shows the family and version", () => {

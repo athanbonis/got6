@@ -1,5 +1,5 @@
 import { isRecord } from "../../shared/guards.js"
-import type { EngineSnapshot } from "../engine.js"
+import type { EngineSnapshot } from "../engine/engine.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 
 // report_steps: an agent reports its step list and marks steps done; it feeds the Progress view (OpenSteps).

@@ -2,9 +2,9 @@ import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { makeTempDir, removeTempDir } from "./tempDir.js"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { claudeListSkills, claudeSkillCommand } from "../../src/server/adapters.js"
+import { claudeListSkills, claudeSkillCommand } from "../../src/server/engine/adapters.js"
 import { skillFound } from "../../src/server/gates/gateSources.js"
-import { findSkill } from "../../src/server/skillFinder.js"
+import { findSkill } from "../../src/server/engine/skillFinder.js"
 
 let home: string
 

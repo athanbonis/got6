@@ -2,10 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { createSendPath } from "../../src/server/sendPath.js"
+import { createSendPath } from "../../src/server/engine/sendPath.js"
 import { createStartContext } from "../../src/server/spaces/spaceContext.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
-import { createSubagentTracker } from "../../src/server/subagents.js"
+import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 
 let dir: string

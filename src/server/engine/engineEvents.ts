@@ -1,5 +1,5 @@
-import type { ContextReading } from "../shared/contextMeter.js"
-import type { AgentStatus } from "../shared/types.js"
+import type { ContextReading } from "../../shared/contextMeter.js"
+import type { AgentStatus } from "../../shared/types.js"
 import type { RunLimits } from "./headless.js"
 
 // What an engine that owns its agents reports itself, in place of the agents' hooks.

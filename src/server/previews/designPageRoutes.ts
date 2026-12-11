@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify"
 import { listDesignPages } from "./designPages.js"
-import type { EngineSnapshot } from "../engine.js"
+import type { EngineSnapshot } from "../engine/engine.js"
 import { stringParam } from "../requestParams.js"
 
 export interface DesignPageRouteDeps {

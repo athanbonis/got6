@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { freshSession, MAX_SHIFTS, parseEngineSessions, type EngineSession } from "../../src/server/engineSessions.js"
+import { freshSession, MAX_SHIFTS, parseEngineSessions, type EngineSession } from "../../src/server/engine/engineSessions.js"
 
 const SESSION: EngineSession = { paneId: "pp-1", tabId: "pt-1", workspaceId: "pw-1", spaceLabel: "garden", name: "fixer", agentType: "claude", cwd: "C:/work", sessionId: "s1" }
 

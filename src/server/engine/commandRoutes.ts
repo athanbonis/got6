@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify"
 import { adapterFor } from "./adapters.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import type { EngineSnapshot } from "./engine.js"
-import { stringParam } from "./requestParams.js"
+import { stringParam } from "../requestParams.js"
 
 export interface CommandRouteDeps {
   poller: { current(): EngineSnapshot | null; tick(): Promise<EngineSnapshot | null> }

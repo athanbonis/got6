@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { KindFacts } from "../../src/shared/types.js"
-import { adapterFor, kindFacts } from "../../src/server/adapters.js"
+import { adapterFor, kindFacts } from "../../src/server/engine/adapters.js"
 import { buildKindSections, kindRows, type FactRow } from "../../web/src/settingsAgents.js"
 
 const base: KindFacts = { label: "Kind", installed: true, beta: false, models: [], efforts: [], worktree: null, planUsage: false, commands: false, images: false, got6Tools: false, honours: [] }

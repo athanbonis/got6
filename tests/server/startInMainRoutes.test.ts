@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { registerStartInMainRoutes } from "../../src/server/spaces/startInMainRoutes.js"
 import { NOT_READY_NOTE, startInMainNote } from "../../src/shared/startInMain.js"

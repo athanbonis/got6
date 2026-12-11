@@ -3,8 +3,8 @@ import { boundedText, type ActivityStep, type ToolCategory } from "../../../shar
 import { isRecord } from "../../../shared/guards.js"
 import type { PermissionMode } from "../../../shared/permissionMode.js"
 import { AGY, agyLaunch } from "./antigravityProgram.js"
-import type { HeadlessAgent, HeadlessEvent, HeadlessLine } from "../../headless.js"
-import { helperName } from "../../helperName.js"
+import type { HeadlessAgent, HeadlessEvent, HeadlessLine } from "../headless.js"
+import { helperName } from "../helperName.js"
 
 // Google Antigravity CLI (`agy`) run headless; beta, built from the docs and untested with the real CLI.
 // Headless and stream-json: https://antigravity.google/docs/cli/headless

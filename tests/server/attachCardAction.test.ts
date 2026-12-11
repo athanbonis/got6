@@ -3,7 +3,7 @@ import type { CardAction } from "../../src/shared/cardActions.js"
 import { MAX_EXTRA_REPOS } from "../../src/shared/extraRepos.js"
 import { attachNoticeText, createExtraAttacher, type AttachOutcome } from "../../src/server/repos/attachExtraRepo.js"
 import { applyCardAction } from "../../src/server/spaces/cardActionApply.js"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { resolveCardAction } from "../../src/server/lead/leadTools.js"
 
 const SNAP: EngineSnapshot = { spaces: [{ id: "w1", label: "api" }, { id: "desk", label: "Lead desk" }], agents: [] }

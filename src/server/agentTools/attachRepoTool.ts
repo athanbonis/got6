@@ -1,7 +1,7 @@
 import { cardActionLabel, cloneRepo, type CardAction } from "../../shared/cardActions.js"
 import { ASKS_PER_AGENT, MAX_OPEN_PER_AGENT, type Decision } from "../../shared/leadDesk.js"
 import { agentCard, type AskLimiter } from "./agentCards.js"
-import type { EngineSnapshot } from "../engine.js"
+import type { EngineSnapshot } from "../engine/engine.js"
 import type { AddDecision, NewDecision } from "../lead/leadDesk.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 

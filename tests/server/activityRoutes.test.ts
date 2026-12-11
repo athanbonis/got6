@@ -9,7 +9,7 @@ import { CLAUDE_HEADLESS } from "../../src/server/engine/claude/claudeHeadless.j
 import { createPermissionHost, type PrivateFiles } from "../../src/server/permissions/permissionHost.js"
 import { PERMISSION_MCP_ROUTE } from "../../src/server/permissions/permissionMcp.js"
 import { createPermissionRequests } from "../../src/server/permissions/permissions.js"
-import { createPoller } from "../../src/server/poller.js"
+import { createPoller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"

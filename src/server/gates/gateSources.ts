@@ -5,7 +5,7 @@ import { isRecord } from "../../shared/guards.js"
 import type { RepoSpec } from "../../shared/repoSpec.js"
 import { isRemotePath, readBoundedFile } from "../folders.js"
 import { skillSlots, stepSlots } from "./gateDetect.js"
-import type { InstalledSkill } from "../skillFinder.js"
+import type { InstalledSkill } from "../engine/skillFinder.js"
 import type { GhRunner } from "../gh.js"
 
 // Quality gate: what the repo already has. CI is read, never re-run; skills are listed by the agent kind and filled by what they declare

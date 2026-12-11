@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { beforeEach, expect, test, vi } from "vitest"
-import type { EngineSnapshot } from "../../src/server/engine.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createMemoryFolderAgents, type FolderAgents } from "../../src/server/worktrees/folderAgents.js"
 import { createFolderWorktrees, type FolderWorktreeDeps } from "../../src/server/worktrees/folderWorktrees.js"
 import { runGit } from "../../src/server/git.js"

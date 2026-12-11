@@ -1,7 +1,7 @@
 import path from "node:path"
 import { isRecord } from "../../../shared/guards.js"
 import type { LimitWindow } from "../../../shared/types.js"
-import type { PlanReading, PlanUsageDeps, PlanUsageSource, PlanWindows } from "../../planUsage.js"
+import type { PlanReading, PlanUsageDeps, PlanUsageSource, PlanWindows } from "../planUsage.js"
 
 // Claude Code plan usage. UNDOCUMENTED: Anthropic does not publish this endpoint; it is the one
 // Claude Code's own /usage screen and community widgets call, and it can change without notice.

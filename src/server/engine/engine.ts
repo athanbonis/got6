@@ -1,4 +1,4 @@
-import type { Agent, Space } from "../shared/types.js"
+import type { Agent, Space } from "../../shared/types.js"
 
 // What Got6 asks of the thing that runs agents: processEngine.ts.
 // Engines only carry out a step; callers decide on a fresh snapshot under the shared guard,

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createEngineCommandList } from "../../src/server/engineCommandList.js"
+import { createEngineCommandList } from "../../src/server/engine/engineCommandList.js"
 
 test("nothing is known before an engine reports", () => {
   expect(createEngineCommandList().get("claude", "m1")).toBeNull()

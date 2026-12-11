@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 import { isRecord } from "../../shared/guards.js"
 import { visibleText } from "../../shared/hiddenText.js"
 import type { PendingPermission } from "../../shared/types.js"
-import type { PermissionAsk } from "../headless.js"
+import type { PermissionAsk } from "../engine/headless.js"
 
 // Permission requests from agents Got6 runs itself, waiting for the owner's Allow or Deny.
 // Each is answered once: by the owner, by a timeout (deny) or because its agent stopped (deny).

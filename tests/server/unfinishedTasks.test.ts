@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Message } from "../../src/shared/types.js"
-import type { EngineSnapshot } from "../../src/server/engine.js"
-import type { Guarded, RunFresh } from "../../src/server/freshGuard.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
+import type { Guarded, RunFresh } from "../../src/server/engine/freshGuard.js"
 import { createLeadWake, type WakeState } from "../../src/server/lead/leadWake.js"
 import { clockTime, restartNoteText, unfinishedTasks } from "../../src/server/lead/unfinishedTasks.js"
 

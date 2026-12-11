@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import { planAccounts } from "../../src/server/adapters.js"
-import { createPlanUsagePoller, nextPollDelay, POLL_EVERY_MS, type PlanReading, type PlanUpdate, type PlanUsageDeps } from "../../src/server/planUsage.js"
+import { planAccounts } from "../../src/server/engine/adapters.js"
+import { createPlanUsagePoller, nextPollDelay, POLL_EVERY_MS, type PlanReading, type PlanUpdate, type PlanUsageDeps } from "../../src/server/engine/planUsage.js"
 
 const DEPS: PlanUsageDeps = {
   fetch: async () => {

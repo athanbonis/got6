@@ -1,7 +1,7 @@
 import { mkdir, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { adapterFor } from "../../src/server/adapters.js"
+import { adapterFor } from "../../src/server/engine/adapters.js"
 import { codexSessionReader, codexTranscriptRef } from "../../src/server/engine/codex/codexSessions.js"
 import { makeTempDir } from "./tempDir.js"
 

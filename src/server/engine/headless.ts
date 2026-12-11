@@ -1,8 +1,8 @@
-import type { ActivityStep } from "../shared/activity.js"
-import type { PermissionMode } from "../shared/permissionMode.js"
-import type { AgentStatus } from "../shared/types.js"
-import type { Found } from "../shared/connections.js"
-import { TOOL_CALLS_BEFORE_NUDGE } from "./agentTools/stepNudge.js"
+import type { ActivityStep } from "../../shared/activity.js"
+import type { PermissionMode } from "../../shared/permissionMode.js"
+import type { AgentStatus } from "../../shared/types.js"
+import type { Found } from "../../shared/connections.js"
+import { TOOL_CALLS_BEFORE_NUDGE } from "../agentTools/stepNudge.js"
 
 // What an agent run without a terminal reports, read from its own output. Agent-neutral; each agent's adapter maps its stream to this.
 export type HeadlessEvent =

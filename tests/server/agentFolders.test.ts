@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { createAgentFolders, describeAgentFolder, mainRepoOf } from "../../src/server/agentFolders.js"
+import { createAgentFolders, describeAgentFolder, mainRepoOf } from "../../src/server/engine/agentFolders.js"
 import type { AgentFolder } from "../../src/shared/types.js"
 
 let root: string

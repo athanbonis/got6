@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify"
 import { isRecord } from "../../shared/guards.js"
-import type { WithFreshSnapshot } from "../freshGuard.js"
-import type { EngineSnapshot } from "../engine.js"
+import type { WithFreshSnapshot } from "../engine/freshGuard.js"
+import type { EngineSnapshot } from "../engine/engine.js"
 import { stringParam } from "../requestParams.js"
 import type { GroupEdit, GroupError, GroupResult, SpaceGroups } from "./spaceGroups.js"
 

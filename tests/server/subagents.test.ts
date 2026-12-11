@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createSubagentTracker, SHELL_HELPER_TYPE } from "../../src/server/subagents.js"
+import { createSubagentTracker, SHELL_HELPER_TYPE } from "../../src/server/engine/subagents.js"
 
 const MIN_MS = 60 * 1000
 

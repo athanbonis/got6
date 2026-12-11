@@ -1,8 +1,8 @@
 import { expect, test } from "vitest"
-import { createMemoryEngineEvents } from "../../src/server/engineEvents.js"
-import { trackEngineHelpers } from "../../src/server/engineReplies.js"
-import { newRunState, stepRun, type RunInput, type RunOutput } from "../../src/server/headless.js"
-import { createSubagentTracker } from "../../src/server/subagents.js"
+import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.js"
+import { trackEngineHelpers } from "../../src/server/engine/engineReplies.js"
+import { newRunState, stepRun, type RunInput, type RunOutput } from "../../src/server/engine/headless.js"
+import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 
 const MIN = 60 * 1000
 

@@ -1,7 +1,7 @@
 import { accountOwnerLabel, type AccountReading } from "../../shared/accounts.js"
 import type { AccountUsage } from "../../shared/types.js"
 import type { AccountsStore } from "./accountsStore.js"
-import { createPlanUsagePoller, type PlanAccount, type PlanUsageDeps, type PlanUsagePoller, type PlanUsageSource } from "../planUsage.js"
+import { createPlanUsagePoller, type PlanAccount, type PlanUsageDeps, type PlanUsagePoller, type PlanUsageSource } from "../engine/planUsage.js"
 
 // Multiple accounts (beta): plan usage per added account, read with the existing read-only source pointed at the
 // account's login folder (the kind's own env name). Off: nothing runs.

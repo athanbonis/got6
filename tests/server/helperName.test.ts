@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { helperName, MAX_HELPER_NAME } from "../../src/server/helperName.js"
+import { helperName, MAX_HELPER_NAME } from "../../src/server/engine/helperName.js"
 
 test("a helper is named by its task, as one short plain line", () => {
   expect(helperName("  Find  API\nendpoints ", "Explore")).toBe("Find API endpoints")

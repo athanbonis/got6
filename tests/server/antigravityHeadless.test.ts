@@ -1,8 +1,8 @@
 import { expect, test } from "vitest"
-import { adapterFor, startKinds } from "../../src/server/adapters.js"
+import { adapterFor, startKinds } from "../../src/server/engine/adapters.js"
 import { AGY_ASK_REFUSED_NOTE, AGY_SIGN_IN_NOTE,agyHeadlessArgs, agyMergeArgs, agyModeArgs, agyReadOnlyArgs, agyToolCategory, agyUserLine, parseAgyErrorLine, readAgyLine } from "../../src/server/engine/antigravity/antigravityHeadless.js"
 import { agyDefaultFile, agyEnvAuth, describeAgy, findAgy } from "../../src/server/engine/antigravity/antigravityProgram.js"
-import { newRunState, stepRun, type HeadlessEvent, type RunOutput, type RunState } from "../../src/server/headless.js"
+import { newRunState, stepRun, type HeadlessEvent, type RunOutput, type RunState } from "../../src/server/engine/headless.js"
 
 const CONV = "9ec58bfd-4d67-4f5e-83a5-9d907e9c6b1f"
 const line = (event: string, payload: unknown, extra: Record<string, unknown> = {}) => JSON.stringify({ event, ...extra, [event]: payload })

@@ -1,5 +1,5 @@
-import type { ChangeResult, CloseTabResult, CreateTabResult, CreateWorkspaceResult, Engine, EngineSnapshot, PromptResult, StartAgentResult } from "../../src/server/engine.js"
-import type { EngineEvents } from "../../src/server/engineEvents.js"
+import type { ChangeResult, CloseTabResult, CreateTabResult, CreateWorkspaceResult, Engine, EngineSnapshot, PromptResult, StartAgentResult } from "../../src/server/engine/engine.js"
+import type { EngineEvents } from "../../src/server/engine/engineEvents.js"
 
 export type FakeEngine = Engine & {
   snap: EngineSnapshot | null

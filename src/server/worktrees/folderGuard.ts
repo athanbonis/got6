@@ -1,7 +1,7 @@
 import { statSync } from "node:fs"
 import path from "node:path"
 import { MAIN_CHECKOUT_DENIED, realish, TOO_LONG_DENIED } from "./deferredWorktree.js"
-import type { EngineSnapshot } from "../engine.js"
+import type { EngineSnapshot } from "../engine/engine.js"
 import type { FolderAgentRecord, FolderAgents } from "./folderAgents.js"
 import { SPACE_FILE } from "../spaces/folderSpaces.js"
 import { repoLabel, type RepoRecord, type RepoRecords } from "../repos/repoRecords.js"

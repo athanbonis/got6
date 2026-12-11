@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import { checkSpendOverride } from "../../shared/spendOverride.js"
-import type { EngineSnapshot } from "../engine.js"
-import type { WithFreshSnapshot } from "../freshGuard.js"
+import type { EngineSnapshot } from "../engine/engine.js"
+import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { stringParam } from "../requestParams.js"
 import type { SpaceHomes } from "../spaces/spaceHomes.js"
 

@@ -1,11 +1,11 @@
 import { agentTarget, type NewDoneEntry } from "../../shared/leadDone.js"
 import { LEAD_DEFAULT_NAME } from "../../shared/leadDesk.js"
-import type { EngineSnapshot, EngineSpace } from "../engine.js"
-import type { RunFresh } from "../freshGuard.js"
+import type { EngineSnapshot, EngineSpace } from "../engine/engine.js"
+import type { RunFresh } from "../engine/freshGuard.js"
 import { droppedText, MAX_QUEUED_PER_AGENT, queuedFate, type LeadQueue, type QueuedTask } from "./leadQueue.js"
 import { leadTaskText, mineText, reviewText, sentLine, type AskReviewInput, type SendLimiter, type SendTaskInput } from "./leadTasks.js"
 import { findAgent, LEAD_CANCEL_QUEUED_TOOL, PAUSED_TEXT } from "./leadTools.js"
-import type { SendOutcome } from "../sendPath.js"
+import type { SendOutcome } from "../engine/sendPath.js"
 
 // Lead desk, rollout step 3: the lead's send_task and ask_review. Each send is decided on a fresh snapshot under the
 // shared guard and goes once through the normal send path, marked as from the lead. Agent-neutral.

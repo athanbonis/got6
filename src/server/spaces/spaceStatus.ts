@@ -1,7 +1,7 @@
 import { foldOld, markPrStates, type PrState } from "../../shared/autoLinks.js"
 import { linkInfo } from "../../shared/linkKinds.js"
 import type { SpaceLink } from "../../shared/spaceAbout.js"
-import type { EngineSpace } from "../engine.js"
+import type { EngineSpace } from "../engine/engine.js"
 import type { GhRunner } from "../gh.js"
 import { isStale } from "../prs/prLookup.js"
 import { diffPr, eventsNote, type PrSnapshot } from "../prs/prEvents.js"
