@@ -1,9 +1,4 @@
-import { remoteRepoSpec } from "../../shared/repoSpec.js"
 import type { ActivityLog, ActivityPlace, ActivitySummary } from "./activityLog.js"
-import { describeAgentFolder } from "../engine/agentFolders.js"
-import { readOriginUrl, type ReadOrigin } from "../prs/agentPrs.js"
-import type { GhRunner } from "../core/gh.js"
-import { ghMergedArgs, isLookupBranch, mergedOutcome } from "../prs/prLookup.js"
 
 // Owner's rule: keep an agent's log for 30 days, or until its branch is merged, whichever is later.
 // Unknown merge status keeps it. Ending an agent does not cut the 30 days short.
@@ -19,28 +14,6 @@ export function shouldRemove(summary: ActivitySummary, merged: readonly (boolean
   if (summary.places.length === 0 || merged.length !== summary.places.length) return false
   if (!merged.every((value) => value === true)) return false
   return now - summary.lastAt > keepMs
-}
-
-// The checkout's GitHub repo and branch, read from its git files; runs no git.
-export async function checkoutPlace(cwd: string, readOrigin: ReadOrigin = readOriginUrl, describe: (cwd: string) => Promise<{ branch: string | null } | null> = describeAgentFolder): Promise<ActivityPlace | null> {
-  const folder = await describe(cwd).catch(() => null)
-  const branch = folder?.branch ?? null
-  if (!isLookupBranch(branch)) return null
-  const url = await readOrigin(cwd).catch(() => null)
-  const spec = url === null ? null : remoteRepoSpec(url)
-  return spec === null ? null : { org: spec.org, repo: spec.repo, branch }
-}
-
-export function ghMergeCheck(run: GhRunner): MergeCheck {
-  return async (place) => {
-    if (!isLookupBranch(place.branch)) return null
-    const spec = { org: place.org, repo: place.repo }
-    try {
-      return mergedOutcome(await run(ghMergedArgs(spec, place.branch)), spec)
-    } catch {
-      return null
-    }
-  }
 }
 
 export interface ActivityCleanup {
