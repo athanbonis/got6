@@ -1,5 +1,5 @@
-import type { PrState } from "../shared/autoLinks.js"
-import { isRecord } from "../shared/guards.js"
+import type { PrState } from "../../shared/autoLinks.js"
+import { isRecord } from "../../shared/guards.js"
 import type { CheckInfo, CheckResult, PrSnapshot, ReviewInfo } from "./prEvents.js"
 
 // One `gh api graphql` call for all of a space's PRs. Owner, repo and number go in as variables, never in the query text.

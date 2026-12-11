@@ -1,4 +1,4 @@
-import type { PrState } from "../shared/autoLinks.js"
+import type { PrState } from "../../shared/autoLinks.js"
 
 // What happened to a space's PRs between two looks, by script. Pure and agent-neutral.
 

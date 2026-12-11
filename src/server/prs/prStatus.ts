@@ -1,6 +1,6 @@
-import type { PrState } from "../shared/autoLinks.js"
-import { linkInfo } from "../shared/linkKinds.js"
-import { cleanStatus } from "../shared/spaceAbout.js"
+import type { PrState } from "../../shared/autoLinks.js"
+import { linkInfo } from "../../shared/linkKinds.js"
+import { cleanStatus } from "../../shared/spaceAbout.js"
 import { shortCommit, type PrSnapshot } from "./prEvents.js"
 
 export type Checks = "pass" | "fail" | "running" | "none"

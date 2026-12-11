@@ -1,6 +1,6 @@
-import { isRecord } from "../shared/guards.js"
+import { isRecord } from "../../shared/guards.js"
 import type { PortInfo, ProcInfo } from "./processList.js"
-import { shortCommand } from "../shared/shortCommand.js"
+import { shortCommand } from "../../shared/shortCommand.js"
 
 // The records of processes agents left behind, and the rules on them. Pure: no clock, no process list of its own.
 

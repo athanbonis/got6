@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { parseLsof, parseNetstat, parseUnixProcesses, parseWindowsProcesses } from "../../src/server/processList.js"
+import { parseLsof, parseNetstat, parseUnixProcesses, parseWindowsProcesses } from "../../src/server/processes/processList.js"
 
 test("Windows lines give pid, parent, start (whole seconds), name and command", () => {
   const text = ["10\t4\t1700000000123\tnode.exe\tnode C:\\app\\vite.js --port 5173", "bad line", "11\t10\t1700000005000\tcmd.exe\t", ""].join("\r\n")

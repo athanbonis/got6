@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { announcers, repoOfKey } from "../../src/server/prRound.js"
+import { announcers, repoOfKey } from "../../src/server/prs/prRound.js"
 
 const K = "pr:github.com/acme/widgets#7"
 const space = (id: string, source: string | null, keys: string[], owned: string[] = []) => ({ id, source, keys, owned })

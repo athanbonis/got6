@@ -1,7 +1,7 @@
 import type { Agent, AgentFolder, AgentHelper, AgentSteps, AgentPr, AppState, Message, Reaction, Space } from "../shared/types.js"
 import { betaKinds, effortLists, effortOption, kindFacts, kindLabels, modelLists, modelOption, reportedModelDisplay, reportedModelLabel, startKinds } from "./adapters.js"
 import type { AgentFolders } from "./agentFolders.js"
-import type { AgentPrs } from "./agentPrs.js"
+import type { AgentPrs } from "./prs/agentPrs.js"
 import type { AgentSettings } from "./agentSettings.js"
 import type { EngineSnapshot } from "./engine.js"
 import { messageWindow } from "./messageWindow.js"
