@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { judgeWorktree, planCleanup, type WorktreeCheck } from "../../src/server/worktreeDecision.js"
+import { judgeWorktree, planCleanup, type WorktreeCheck } from "../../src/server/worktrees/worktreeDecision.js"
 
 const CLEAN: WorktreeCheck = { changes: 0, unpushed: 0, inUse: false }
 const REMOVE = { remove: true, anyway: false }

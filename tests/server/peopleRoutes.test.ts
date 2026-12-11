@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises"
-import type { WorktreeCleaner } from "../../src/server/worktreeCleanup.js"
-import { createMemoryWorktreeRecords } from "../../src/server/worktreeRecords.js"
+import type { WorktreeCleaner } from "../../src/server/worktrees/worktreeCleanup.js"
+import { createMemoryWorktreeRecords } from "../../src/server/worktrees/worktreeRecords.js"
 import os from "node:os"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"

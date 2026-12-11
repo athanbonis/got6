@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { guardDecision, isInsideFolder, isReadOnlyCommand, type GuardPlace } from "../../src/server/writeGuard.js"
+import { guardDecision, isInsideFolder, isReadOnlyCommand, type GuardPlace } from "../../src/server/worktrees/writeGuard.js"
 
 const OWN = { top: "C:\\work\\app", own: "C:\\work\\app\\.claude\\worktrees\\fixer" }
 const EXTRA = { top: "C:\\work\\lib", own: "C:\\work\\lib\\.claude\\worktrees\\fixer" }

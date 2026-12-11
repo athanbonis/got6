@@ -10,7 +10,7 @@ import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
-import type { WorktreeRecord } from "../../src/server/worktreeRecords.js"
+import type { WorktreeRecord } from "../../src/server/worktrees/worktreeRecords.js"
 import { sessionHeaders } from "./session.js"
 import { fakeEngine, sampleSnapshot, withStatus, type FakeEngine } from "./fakes.js"
 

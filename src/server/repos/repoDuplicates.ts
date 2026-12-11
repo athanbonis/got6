@@ -4,7 +4,7 @@ import type { GitRunner } from "../git.js"
 import { checkDedupe, mergeInto, parseWorktreeList, type MergeDeps, type MergeWorktree } from "./projectsDedupe.js"
 import { isAtOrUnder, type Move } from "../pathRewrite.js"
 import type { RepoRecord, RepoRecords } from "./repoRecords.js"
-import type { FolderAgents } from "../folderAgents.js"
+import type { FolderAgents } from "../worktrees/folderAgents.js"
 
 // Existing duplicate clones of one GitHub repo (older Got6 made one per space): find them, say what a merge would do, and
 // merge them into one shared clone. The old copy is KEPT: Got6 never deletes it. Reuses projectsDedupe's checks and worktree

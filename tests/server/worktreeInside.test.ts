@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { mkdir, rm, symlink } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { isInside, isInsideReal } from "../../src/server/worktreeCleanup.js"
+import { isInside, isInsideReal } from "../../src/server/worktrees/worktreeCleanup.js"
 import { makeTempDir } from "./tempDir.js"
 
 const windows = process.platform === "win32"

@@ -3,12 +3,12 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { makeTempDir } from "./tempDir.js"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { createDeferredWorktrees, MAIN_CHECKOUT_DENIED, type DeferredWorktreeDeps } from "../../src/server/deferredWorktree.js"
+import { createDeferredWorktrees, MAIN_CHECKOUT_DENIED, type DeferredWorktreeDeps } from "../../src/server/worktrees/deferredWorktree.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import { runGit } from "../../src/server/git.js"
-import { createWorktreeCleaner } from "../../src/server/worktreeCleanup.js"
-import { createMemoryWorktreeRecords, type WorktreeRecord, type WorktreeRecords } from "../../src/server/worktreeRecords.js"
-import { createSetupGate } from "../../src/server/worktreeSetupRun.js"
+import { createWorktreeCleaner } from "../../src/server/worktrees/worktreeCleanup.js"
+import { createMemoryWorktreeRecords, type WorktreeRecord, type WorktreeRecords } from "../../src/server/worktrees/worktreeRecords.js"
+import { createSetupGate } from "../../src/server/worktrees/worktreeSetupRun.js"
 
 // Real git on Windows is slow; each test makes a few repos.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })

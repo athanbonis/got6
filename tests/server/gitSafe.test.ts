@@ -4,8 +4,8 @@ import { readFile, rm, utimes, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { filterOffArgs, hardenedArgs, hardenedRunner, networkPins, otherConfigFolder, repoFilterNames, runGit, runGitBounded, scopedBoundedRunner } from "../../src/server/git.js"
-import { addWorktree } from "../../src/server/worktreeFiles.js"
-import { inspectNested } from "../../src/server/nestedRepos.js"
+import { addWorktree } from "../../src/server/worktrees/worktreeFiles.js"
+import { inspectNested } from "../../src/server/worktrees/nestedRepos.js"
 import { makeTempDir } from "./tempDir.js"
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })

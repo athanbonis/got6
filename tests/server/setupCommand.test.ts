@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { createSetupRunner, keepTail, lastLines, seconds, setupDoneNote } from "../../src/server/setupCommand.js"
+import { createSetupRunner, keepTail, lastLines, seconds, setupDoneNote } from "../../src/server/worktrees/setupCommand.js"
 
 vi.setConfig({ testTimeout: 30_000 })
 

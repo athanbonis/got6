@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { GitRunner } from "../../src/server/git.js"
-import { NO_WORKTREE_NOTE, SETUP_STARTED_NOTE } from "../../src/server/setupCommand.js"
-import { createSetupGate, runSetupJob, waitForWorktree } from "../../src/server/worktreeSetupRun.js"
+import { NO_WORKTREE_NOTE, SETUP_STARTED_NOTE } from "../../src/server/worktrees/setupCommand.js"
+import { createSetupGate, runSetupJob, waitForWorktree } from "../../src/server/worktrees/worktreeSetupRun.js"
 
 const listing = (branch: string | null): string =>
   ["worktree C:/repo", "HEAD abc", "branch refs/heads/main", "", ...(branch === null ? [] : [`worktree C:/repo/.claude/worktrees/x`, "HEAD def", `branch refs/heads/${branch}`, ""])].join("\n")

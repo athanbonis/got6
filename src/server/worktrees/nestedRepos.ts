@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs"
 import path from "node:path"
-import type { GitResult, GitRunner } from "./git.js"
+import type { GitResult, GitRunner } from "../git.js"
 
 // Repos an agent cloned by hand inside its worktree: git shows each as one untracked folder.
 export interface StatusEntry {

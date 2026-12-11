@@ -1,4 +1,4 @@
-import { checkSetupPath } from "../shared/worktreeSetup.js"
+import { checkSetupPath } from "../../shared/worktreeSetup.js"
 
 // Got6's lines in a repo's include file (gitignore syntax; its name comes from the adapter) sit in one marked block; the rest is the owner's and is never changed.
 export const BLOCK_START = "# got6: start"

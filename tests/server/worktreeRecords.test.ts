@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { openWorktreeRecords } from "../../src/server/worktreeRecords.js"
+import { openWorktreeRecords } from "../../src/server/worktrees/worktreeRecords.js"
 
 const RECORD = { paneId: "w1:p1", name: "fixer", repo: "C:/r", branch: "worktree-fixer", base: "main" }
 

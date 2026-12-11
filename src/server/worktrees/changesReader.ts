@@ -1,9 +1,9 @@
 import { lstat, open } from "node:fs/promises"
 import path from "node:path"
-import type { AgentChanges, ChangeBase, FileDiff } from "../shared/changes.js"
-import { isRemotePath } from "./folders.js"
-import { scopedBoundedRunner, type BoundedGitRunner } from "./git.js"
-import { baseCandidates, countText, cutDiff, mergeChanges, newFileDiff, parseLog, parseNameStatus, parseNumstat, parseUntracked, refLabel, type UntrackedFile } from "./gitChanges.js"
+import type { AgentChanges, ChangeBase, FileDiff } from "../../shared/changes.js"
+import { isRemotePath } from "../folders.js"
+import { scopedBoundedRunner, type BoundedGitRunner } from "../git.js"
+import { baseCandidates, countText, cutDiff, mergeChanges, newFileDiff, parseLog, parseNameStatus, parseNumstat, parseUntracked, refLabel, type UntrackedFile } from "../gitChanges.js"
 import { isInside, linkedWorktreePath } from "./worktreeCleanup.js"
 import type { WorktreeRecord } from "./worktreeRecords.js"
 
