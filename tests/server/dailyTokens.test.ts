@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { createDailyTokens } from "../../src/server/dailyTokens.js"
+import { createDailyTokens } from "../../src/server/usage/dailyTokens.js"
 import { stepRun, newRunState } from "../../src/server/headless.js"
 
 const at = (h: number, d = 5) => new Date(2026, 11, d, h, 0, 0).getTime()

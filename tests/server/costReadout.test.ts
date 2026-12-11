@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { cachedMergeCheck, costReadout, countMergedPrs, detailRecordsOf, type DetailRecord } from "../../src/server/costReadout.js"
+import { cachedMergeCheck, costReadout, countMergedPrs, detailRecordsOf, type DetailRecord } from "../../src/server/usage/costReadout.js"
 import { dollars, estimateUsd, priceOf } from "../../src/shared/prices.js"
 
 const NOW = new Date(2026, 11, 8, 15, 0, 0).getTime()

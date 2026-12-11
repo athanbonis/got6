@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify"
-import { accountOwnerLabel, isAccountId, type Account } from "../shared/accounts.js"
-import { isRecord } from "../shared/guards.js"
+import { accountOwnerLabel, isAccountId, type Account } from "../../shared/accounts.js"
+import { isRecord } from "../../shared/guards.js"
 import type { AccountsStore } from "./accountsStore.js"
-import type { WithFreshSnapshot } from "./freshGuard.js"
-import { fromLead } from "./leadHeader.js"
-import { stringParam } from "./requestParams.js"
+import type { WithFreshSnapshot } from "../freshGuard.js"
+import { fromLead } from "../leadHeader.js"
+import { stringParam } from "../requestParams.js"
 
 export interface AccountRouteDeps {
   store: AccountsStore

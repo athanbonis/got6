@@ -1,5 +1,5 @@
-import { estimateUsd, priceOf, type CacheWrite } from "../shared/prices.js"
-import { stepOfLine } from "./activityLog.js"
+import { estimateUsd, priceOf, type CacheWrite } from "../../shared/prices.js"
+import { stepOfLine } from "../activityLog.js"
 
 // Dollars (an ESTIMATE, from the static price table) next to the tokens, the lead's last turn, and tokens per merged PR.
 // Agent-neutral; reads the same usage lines as tokenReadout.

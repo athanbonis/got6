@@ -23,7 +23,7 @@ import type { FolderAgentRecord, FolderAgents } from "./folderAgents.js"
 import { repoLabel, type RepoRecords } from "./repoRecords.js"
 import type { Store } from "./store.js"
 import type { SubagentTracker } from "./subagents.js"
-import type { UsageTracker } from "./usage.js"
+import type { UsageTracker } from "./usage/usage.js"
 import { agentRepos } from "./extraWorktrees.js"
 import type { WorktreeRecords } from "./worktreeRecords.js"
 

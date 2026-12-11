@@ -2,9 +2,9 @@ import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { mkdir, rm } from "node:fs/promises"
 import path from "node:path"
-import { checkAccountLabel, fallbackNote, fullWindow, isAccountId, MAX_ACCOUNTS_PER_KIND, pickAccount, resolveAccountId, type Account, type AccountReading } from "../shared/accounts.js"
-import { isRecord } from "../shared/guards.js"
-import { writeAtomically } from "./folders.js"
+import { checkAccountLabel, fallbackNote, fullWindow, isAccountId, MAX_ACCOUNTS_PER_KIND, pickAccount, resolveAccountId, type Account, type AccountReading } from "../../shared/accounts.js"
+import { isRecord } from "../../shared/guards.js"
+import { writeAtomically } from "../folders.js"
 
 // Multiple accounts (beta). accounts.json in the data folder; a login folder per account under accounts/<kind>/<id>.
 // Got6 only makes and deletes these folders. The agent writes its own login there; Got6 never opens it.

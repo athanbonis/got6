@@ -12,7 +12,7 @@ import { openProfile } from "../../src/server/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/store.js"
 import { createSubagentTracker, type SubagentTracker } from "../../src/server/subagents.js"
-import { createUsageTracker, type UsageTracker } from "../../src/server/usage.js"
+import { createUsageTracker, type UsageTracker } from "../../src/server/usage/usage.js"
 import { sessionHeaders } from "./session.js"
 import { fakeEngine, sampleSnapshot, withStatus, type FakeEngine } from "./fakes.js"
 

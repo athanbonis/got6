@@ -2,8 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { addedPlanAccounts, readingsFrom, sourceInFolder } from "../../src/server/accountUsage.js"
-import { openAccountsStore } from "../../src/server/accountsStore.js"
+import { addedPlanAccounts, readingsFrom, sourceInFolder } from "../../src/server/usage/accountUsage.js"
+import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
 import type { PlanUsageDeps, PlanUsageSource } from "../../src/server/planUsage.js"
 
 let dir: string

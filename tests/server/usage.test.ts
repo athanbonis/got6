@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createUsageTracker, parseUsageBody, type UsageBody } from "../../src/server/usage.js"
+import { createUsageTracker, parseUsageBody, type UsageBody } from "../../src/server/usage/usage.js"
 
 const RESETS_S = 1_800_000_000
 const BODY = {

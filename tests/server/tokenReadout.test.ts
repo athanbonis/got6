@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { cacheHitPercent, tokenReadout, usageRecordsOf, type UsageRecord } from "../../src/server/tokenReadout.js"
+import { cacheHitPercent, tokenReadout, usageRecordsOf, type UsageRecord } from "../../src/server/usage/tokenReadout.js"
 
 const NOW = new Date(2026, 11, 7, 15, 0, 0).getTime()
 const at = (day: number, hour = 10): number => new Date(2026, 11, day, hour, 0, 0).getTime()
