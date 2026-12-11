@@ -5,8 +5,8 @@ import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import { LEAD_HEADER } from "../../src/server/leadHeader.js"
-import { registerProviderRoutes, startProvider } from "../../src/server/providerRoutes.js"
-import { openProvidersStore } from "../../src/server/providersStore.js"
+import { registerProviderRoutes, startProvider } from "../../src/server/settings/providerRoutes.js"
+import { openProvidersStore } from "../../src/server/settings/providersStore.js"
 
 const KEY = "sk-test-0123456789abcdef"
 const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "Garden" }], agents: [{ paneId: "m1", tabId: "t1", workspaceId: "w1", name: "fixer", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x" }, { paneId: "m2", tabId: "t2", workspaceId: "w1", name: "other", agentType: "codex", status: "idle", sessionId: null, cwd: "C:/x" }] }

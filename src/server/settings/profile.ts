@@ -1,10 +1,10 @@
 import { lstat, mkdir, readlink } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { isAvatarChoice, type AvatarChoice } from "../shared/avatars.js"
-import { checkDisplayName } from "../shared/displayName.js"
-import { isRecord } from "../shared/guards.js"
-import { isRemotePath, readBoundedFile, readOptional, writeAtomically } from "./folders.js"
+import { isAvatarChoice, type AvatarChoice } from "../../shared/avatars.js"
+import { checkDisplayName } from "../../shared/displayName.js"
+import { isRecord } from "../../shared/guards.js"
+import { isRemotePath, readBoundedFile, readOptional, writeAtomically } from "../folders.js"
 
 export interface Me {
   displayName: string

@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
-import { addNoteLine, checkNotesText, type NotesResult } from "../shared/styleNotes.js"
-import { readOptional, writeAtomically } from "./folders.js"
+import { addNoteLine, checkNotesText, type NotesResult } from "../../shared/styleNotes.js"
+import { readOptional, writeAtomically } from "../folders.js"
 
 // The lead's style notes: style-notes.txt in the data folder. Never sent anywhere except into the lead's own prompt.
 export interface StyleNotes {

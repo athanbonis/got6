@@ -1,4 +1,4 @@
-import type { ConnectionsStore } from "./connectionsStore.js"
+import type { ConnectionsStore } from "./settings/connectionsStore.js"
 import { randomBytes } from "node:crypto"
 import { stricterMode, type PermissionMode } from "../shared/permissionMode.js"
 import type { ActivityRecorder } from "./activityLog.js"

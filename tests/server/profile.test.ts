@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { defaultDisplayName, gitUserName, localGitConfigPath, MAX_LINK_HOPS, openProfile, readGitConfigFile, type LinkFs } from "../../src/server/profile.js"
+import { defaultDisplayName, gitUserName, localGitConfigPath, MAX_LINK_HOPS, openProfile, readGitConfigFile, type LinkFs } from "../../src/server/settings/profile.js"
 
 let dir: string
 const noGit = async (): Promise<string | null> => null

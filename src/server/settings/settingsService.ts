@@ -1,6 +1,6 @@
-import { SETTING_DEFAULTS, type SettingId, type SettingSource, type SettingValue, type SettingView, type SettingsView } from "../shared/got6Settings.js"
-import type { ReadClaudeSources } from "./claudeSettingsRead.js"
-import type { TokenSettings } from "./headless.js"
+import { SETTING_DEFAULTS, type SettingId, type SettingSource, type SettingValue, type SettingView, type SettingsView } from "../../shared/got6Settings.js"
+import type { ReadClaudeSources } from "../claudeSettingsRead.js"
+import type { TokenSettings } from "../headless.js"
 import type { SettingsStore } from "./settingsStore.js"
 
 // What each setting is called in the Activity line.

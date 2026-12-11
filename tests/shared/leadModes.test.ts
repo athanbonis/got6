@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import { checkSettingValue, SETTING_DEFAULTS } from "../../src/shared/got6Settings.js"
 import { LEAD_MODES, modeId, toneChangeNote, toneParagraph } from "../../src/shared/leadModes.js"
-import { parseStoredSettings } from "../../src/server/settingsStore.js"
+import { parseStoredSettings } from "../../src/server/settings/settingsStore.js"
 
 test("leadMode defaults to default; unknown falls back; chatty reads as relaxed", () => {
   expect(SETTING_DEFAULTS.leadMode).toBe("default")

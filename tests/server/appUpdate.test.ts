@@ -10,7 +10,7 @@ import { createPoller, type Poller } from "../../src/server/poller.js"
 import type { ApplyResult } from "../../src/server/updates/selfUpdate.js"
 import { openStore, type Store } from "../../src/server/store.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
-import { openProfile } from "../../src/server/profile.js"
+import { openProfile } from "../../src/server/settings/profile.js"
 import { sessionHeaders } from "./session.js"
 import { fakeEngine, sampleSnapshot, withStatus, type FakeEngine } from "./fakes.js"
 

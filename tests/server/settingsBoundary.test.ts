@@ -10,7 +10,7 @@ const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../src")
 // claudeSettingsRead.ts is the Settings page's read-only check; main.ts passes the path to them.
 const ALLOWED = ["server/installHook.ts", "server/claudeSettingsRead.ts", "server/main.ts"]
 // Got6's own settings.json, in its data folder: not Claude Code's.
-const OWN_SETTINGS = "server/settingsStore.ts"
+const OWN_SETTINGS = "server/settings/settingsStore.ts"
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

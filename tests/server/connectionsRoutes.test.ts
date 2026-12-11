@@ -1,7 +1,7 @@
 import Fastify from "fastify"
 import { expect, test } from "vitest"
-import { registerConnectionsRoutes } from "../../src/server/connectionsRoutes.js"
-import { createConnectionsStore } from "../../src/server/connectionsStore.js"
+import { registerConnectionsRoutes } from "../../src/server/settings/connectionsRoutes.js"
+import { createConnectionsStore } from "../../src/server/settings/connectionsStore.js"
 import type { GhRunner } from "../../src/server/gh.js"
 import type { ConnectionsFacts, Matrix } from "../../src/shared/connections.js"
 

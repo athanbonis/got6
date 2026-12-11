@@ -5,8 +5,8 @@ import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { LEAD_HEADER } from "../../src/server/leadHeader.js"
-import { createVoiceModels, hfUrl, type VoiceModels } from "../../src/server/voiceModels.js"
-import { registerVoiceRoutes } from "../../src/server/voiceRoutes.js"
+import { createVoiceModels, hfUrl, type VoiceModels } from "../../src/server/settings/voiceModels.js"
+import { registerVoiceRoutes } from "../../src/server/settings/voiceRoutes.js"
 import { VOICE_MODELS, voiceModelById, voiceModelMegabytes, type VoiceModelEntry } from "../../src/shared/voiceManifest.js"
 
 const REVISION = "a".repeat(40)

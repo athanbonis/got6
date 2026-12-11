@@ -4,7 +4,7 @@ import { mkdir, rename, rm } from "node:fs/promises"
 import path from "node:path"
 import { Readable, Transform } from "node:stream"
 import { pipeline } from "node:stream/promises"
-import { VOICE_MODELS, voiceModelBytes, type VoiceFile, type VoiceModelEntry } from "../shared/voiceManifest.js"
+import { VOICE_MODELS, voiceModelBytes, type VoiceFile, type VoiceModelEntry } from "../../shared/voiceManifest.js"
 
 // Downloads the pinned speech model files into <data>/voice-models/<repo>/<revision>/, checks each one, and says
 // which verified files may be served. Everything comes from the manifest: no id, URL or path is taken from a request.

@@ -1,4 +1,4 @@
-import type { Found } from "../shared/connections.js"
+import type { Found } from "../../shared/connections.js"
 
 // What the latest run of each agent kind reported about its connectors, as sources only (never server names). Kept in memory,
 // never sent anywhere.

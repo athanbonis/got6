@@ -1,4 +1,4 @@
-import { checkCustomTheme, MAX_CUSTOM_THEMES, MAX_DRAFTS } from "../shared/customThemes.js"
+import { checkCustomTheme, MAX_CUSTOM_THEMES, MAX_DRAFTS } from "../../shared/customThemes.js"
 import type { CustomThemes } from "./customThemes.js"
 
 // make_theme: the lead proposes tokens; they pass the same checks as the owner's own and are kept as a draft only.

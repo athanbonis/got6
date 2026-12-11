@@ -10,7 +10,7 @@ import { memoryPeopleFiles, openPeople, type People } from "../../src/server/lea
 import { HANDOFF_REQUEST } from "../../src/server/lead/personJob.js"
 import { memoryNotebooks } from "../../src/server/handover/notebooks.js"
 import { createPoller, type Poller } from "../../src/server/poller.js"
-import { openProfile } from "../../src/server/profile.js"
+import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
 import { messageSource, openStore, type Store } from "../../src/server/store.js"
 import { sessionHeaders } from "./session.js"

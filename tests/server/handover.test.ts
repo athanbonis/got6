@@ -10,7 +10,7 @@ import { NOTEBOOK_ASK, notebookAsk, TAKEOVER_LINE } from "../../src/server/hando
 import { memorySpaceDecisions, type SpaceDecisions } from "../../src/server/spaceDecisions.js"
 import { memoryNotebooks } from "../../src/server/handover/notebooks.js"
 import { createPoller, type Poller } from "../../src/server/poller.js"
-import { openProfile } from "../../src/server/profile.js"
+import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/store.js"
 import { createUsageTracker, type UsageTracker } from "../../src/server/usage/usage.js"

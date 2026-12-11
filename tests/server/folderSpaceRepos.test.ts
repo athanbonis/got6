@@ -12,7 +12,7 @@ import { createPermissionHost, type PrivateFiles } from "../../src/server/permis
 import { PERMISSION_MCP_ROUTE } from "../../src/server/permissions/permissionMcp.js"
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createPoller } from "../../src/server/poller.js"
-import { openProfile } from "../../src/server/profile.js"
+import { openProfile } from "../../src/server/settings/profile.js"
 import { createMemoryRepoRecords, type RepoRecords } from "../../src/server/repoRecords.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/store.js"

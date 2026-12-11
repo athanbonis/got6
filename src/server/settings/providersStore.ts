@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
-import { checkProviderConfig, EMPTY_PROVIDER, isProviderId, PROVIDER_IDS, PROVIDER_LABELS, providerStartEnv, type ProviderConfig, type ProviderId } from "./claudeProviders.js"
-import { writeAtomically } from "./folders.js"
+import { isRecord } from "../../shared/guards.js"
+import { checkProviderConfig, EMPTY_PROVIDER, isProviderId, PROVIDER_IDS, PROVIDER_LABELS, providerStartEnv, type ProviderConfig, type ProviderId } from "../claudeProviders.js"
+import { writeAtomically } from "../folders.js"
 
 // API providers for the Claude kind (beta). providers.json in the data folder holds names and addresses only: the
 // NAME of the environment variable that has a key, never a key. Off by default; each provider is turned on in Settings.

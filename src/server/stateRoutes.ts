@@ -14,7 +14,7 @@ type SnapshotAgent = EngineSnapshot["agents"][number]
 import { createMessageSearch, MAX_QUERY_LENGTH, MAX_QUERY_WORDS, MAX_SEARCH_LIMIT, SEARCH_LIMIT } from "./messageSearch.js"
 import { MAX_PAGE_SIZE, messagePage, PAGE_SIZE, readCutoff } from "./messageWindow.js"
 import type { PermissionRequests } from "./permissions/permissions.js"
-import type { Profile } from "./profile.js"
+import type { Profile } from "./settings/profile.js"
 import { parseReadUpdates, type ReadStateStore, unreadPoint } from "./readState.js"
 import { queryLimit, queryText } from "./requestParams.js"
 import type { SpaceGroups } from "./spaceGroups.js"

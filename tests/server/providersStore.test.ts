@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { openProvidersStore, type ProvidersStore } from "../../src/server/providersStore.js"
+import { openProvidersStore, type ProvidersStore } from "../../src/server/settings/providersStore.js"
 import { removeTempDir } from "./tempDir.js"
 
 const KEY = "sk-test-0123456789abcdef"

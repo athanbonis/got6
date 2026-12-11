@@ -1,8 +1,8 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
-import { checkSettingValue, isSettingId, type SettingId, type SettingValue } from "../shared/got6Settings.js"
-import { readOptional, writeAtomically } from "./folders.js"
+import { isRecord } from "../../shared/guards.js"
+import { checkSettingValue, isSettingId, type SettingId, type SettingValue } from "../../shared/got6Settings.js"
+import { readOptional, writeAtomically } from "../folders.js"
 
 // The owner's Settings, as stored: only values that were changed, in settings.json in the data folder.
 
