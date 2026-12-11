@@ -5,7 +5,7 @@ import type { EngineSnapshot } from "../engine/engine.js"
 import { extraRepoProblem, type ExtraRepoProblem } from "../worktrees/extraWorktrees.js"
 import type { RunFresh } from "../engine/freshGuard.js"
 import type { GitRunner } from "../core/git.js"
-import type { CloneResult, Cloner } from "./repoRoutes.js"
+import type { CloneResult, Cloner } from "./managedRepo.js"
 import type { HomeResolver, SpaceHomes } from "../spaces/spaceHomes.js"
 
 // Adds one GitHub org/repo to a repo space's Extra repos, after the owner said yes on a card. The same steps as the

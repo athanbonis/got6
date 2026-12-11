@@ -6,13 +6,29 @@ import { effortLists, effortOption, modelLists, modelOption } from "../engine/ad
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
 import type { LeadStarted } from "./leadDesk.js"
-import type { ManageApi } from "../spaces/manageRoutes.js"
+import type { CleanupChoice } from "../worktrees/worktreeDecision.js"
 import { MAX_TASK_TEXT, mineText, type SendLimiter, type SendTaskInput } from "./leadTasks.js"
 
 // Lead desk, rollout step 4: the lead's start_agent and end_agent. A start calls the page's own start route ($new); an end runs
 // $end's own steps under the shared guard, after its checks on the same fresh snapshot. Agent-neutral.
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
+
+export interface EndInput {
+  paneId: string
+  expectName: string | null
+  choice: CleanupChoice
+}
+
+export type EndOutcome = { ok: true } | { ok: false; status: number; error: string }
+
+// The page's end and rename steps, which spaces/manageRoutes.ts makes, for the lead to run itself.
+export interface ManageApi {
+  // $end's own steps, for a caller already under the shared guard with a fresh snapshot.
+  endAgent: (fresh: EngineSnapshot, input: EndInput) => Promise<EndOutcome>
+  // The same rename as the owner's, for a caller under the shared guard that already checked the name.
+  renameAgent: (agent: SnapshotAgent, name: string) => Promise<{ ok: true } | { ok: false; error: string }>
+}
 
 // Live agents the lead started, at most, at once.
 export const LEAD_AGENT_CAP = 6

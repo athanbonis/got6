@@ -5,7 +5,7 @@ import { createLeadSpaces } from "../../src/server/lead/leadSpaces.js"
 import { createStructural, createStructuralLimiter } from "../../src/server/lead/leadStructural.js"
 import { createSendLimiter } from "../../src/server/lead/leadTasks.js"
 import { findAgent } from "../../src/server/lead/leadTools.js"
-import type { CloneResult } from "../../src/server/repos/repoRoutes.js"
+import type { CloneResult } from "../../src/server/repos/managedRepo.js"
 import type { NewDoneEntry } from "../../src/shared/leadDone.js"
 
 const SNAP: EngineSnapshot = {
