@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { isInsideFolders, notesWriteAllowed, type NotesFs } from "../../src/server/notesAccess.js"
+import { isInsideFolders, notesWriteAllowed, type NotesFs } from "../../src/server/permissions/notesAccess.js"
 
 // A fake file system: the listed paths exist (names are case-insensitive); links map a path to its target, "" for a dangling link.
 function fake(existing: string[], links: Record<string, string> = {}): NotesFs {

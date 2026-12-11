@@ -15,7 +15,7 @@ import { createStructural, createStructuralLimiter } from "../../src/server/lead
 import { createSendLimiter } from "../../src/server/leadTasks.js"
 import { findAgent } from "../../src/server/leadTools.js"
 import type { OwnedProcess } from "../../src/server/ownedProcess.js"
-import type { PermissionHost } from "../../src/server/permissionHost.js"
+import type { PermissionHost } from "../../src/server/permissions/permissionHost.js"
 import { createProcessEngine } from "../../src/server/processEngine.js"
 import { CLONE_APPROVAL_MS, createCloneApprovals, newSpaceTrusted, repoTrustArgs } from "../../src/server/repoTrust.js"
 import { registerRepoTrustRoutes } from "../../src/server/repoTrustRoutes.js"

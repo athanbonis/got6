@@ -2,8 +2,8 @@ import path from "node:path"
 import { expect, test } from "vitest"
 import { CLAUDE_HEADLESS } from "../../src/server/claudeHeadless.js"
 import type { HeadlessPermissions } from "../../src/server/headless.js"
-import { createPermissionHost, UNREADABLE_REQUEST, type PrivateFiles } from "../../src/server/permissionHost.js"
-import { createPermissionRequests, DENIED_STOPPED } from "../../src/server/permissions.js"
+import { createPermissionHost, UNREADABLE_REQUEST, type PrivateFiles } from "../../src/server/permissions/permissionHost.js"
+import { createPermissionRequests, DENIED_STOPPED } from "../../src/server/permissions/permissions.js"
 
 const PERMISSIONS: HeadlessPermissions = CLAUDE_HEADLESS.permissions ?? (() => { throw new Error("no permissions") })()
 

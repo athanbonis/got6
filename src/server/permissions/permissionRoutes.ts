@@ -1,9 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from "fastify"
-import { isRecord } from "../shared/guards.js"
+import { isRecord } from "../../shared/guards.js"
 import type { PermissionEndpoint } from "./permissionHost.js"
 import { handleMcpMessage, PERMISSION_MCP_ROUTE, PERMISSION_MCP_TOOL, type McpTool } from "./permissionMcp.js"
 import { parseDecision, type PermissionRequests } from "./permissions.js"
-import { fromLead } from "./leadHeader.js"
+import { fromLead } from "../leadHeader.js"
 
 // A tool call's input can carry a whole file.
 const MCP_BODY_LIMIT = 8 * 1024 * 1024

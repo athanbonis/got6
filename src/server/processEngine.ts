@@ -8,7 +8,7 @@ import type { EngineSession, EngineSessions, EngineSpaces } from "./engineSessio
 import { freshSession } from "./engineSessions.js"
 import { createLineSplitter, exitNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, stepRun, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
 import type { OwnedProcess, SpawnProcess } from "./ownedProcess.js"
-import type { PermissionChannel, PermissionHost } from "./permissionHost.js"
+import type { PermissionChannel, PermissionHost } from "./permissions/permissionHost.js"
 import { runAll } from "./processes/treeKill.js"
 import { redactSecrets } from "./redactText.js"
 import { readableImagesFolder } from "./images.js"

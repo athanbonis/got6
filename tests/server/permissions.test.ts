@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createPermissionRequests, DENIED_BY_OWNER, DENIED_STOPPED, DENIED_TIMEOUT, DENIED_TOO_MANY, MAX_PENDING_PER_PANE, parseDecision, type StartTimer } from "../../src/server/permissions.js"
+import { createPermissionRequests, DENIED_BY_OWNER, DENIED_STOPPED, DENIED_TIMEOUT, DENIED_TOO_MANY, MAX_PENDING_PER_PANE, parseDecision, type StartTimer } from "../../src/server/permissions/permissions.js"
 
 function fakeTimers() {
   const timers: { run: () => void; ms: number; live: boolean }[] = []

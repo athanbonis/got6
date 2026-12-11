@@ -12,7 +12,7 @@ import { helperName, plainLine } from "./helperName.js"
 import { SHELL_HELPER_TYPE } from "./subagents.js"
 import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
 import { LEAD_TOOL_NAMES } from "./leadTools.js"
-import { mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, WORKTREE_MCP_TOOL } from "./permissionMcp.js"
+import { mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, WORKTREE_MCP_TOOL } from "./permissions/permissionMcp.js"
 
 // Claude Code in print mode, reading and writing newline-delimited JSON. Flags: https://code.claude.com/docs/en/cli-reference
 // Stream messages: https://code.claude.com/docs/en/headless and https://code.claude.com/docs/en/agent-sdk/typescript

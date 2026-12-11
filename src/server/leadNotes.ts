@@ -4,7 +4,7 @@ import { isRecord } from "../shared/guards.js"
 import type { NewDoneEntry } from "../shared/leadDone.js"
 import type { EngineSnapshot, EngineSpace } from "./engine.js"
 import { writeAtomically } from "./folders.js"
-import { isInsideFolders, realPathOf } from "./notesAccess.js"
+import { isInsideFolders, realPathOf } from "./permissions/notesAccess.js"
 
 // The lead's write_note: text files in a plain space folder's notes and docs folders, nothing else. Agent-neutral.
 // Got6 checks every write here, so the lead needs no file-writing tool of its own: no path out, no links out, no hidden
