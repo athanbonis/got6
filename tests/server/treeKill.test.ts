@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { killTreeSync, runAll, type TreeKillDeps } from "../../src/server/treeKill.js"
+import { killTreeSync, runAll, type TreeKillDeps } from "../../src/server/processes/treeKill.js"
 
 function fake(platform: NodeJS.Platform, failing: { run?: boolean; group?: boolean; pid?: boolean } = {}) {
   const ran: { command: string; args: readonly string[] }[] = []

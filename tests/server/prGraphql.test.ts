@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import { parsePrsResponse, prRefOf, prsGraphqlArgs, snapshotOf } from "../../src/server/prGraphql.js"
-import { viewOf, prWords } from "../../src/server/prStatus.js"
+import { parsePrsResponse, prRefOf, prsGraphqlArgs, snapshotOf } from "../../src/server/prs/prGraphql.js"
+import { viewOf, prWords } from "../../src/server/prs/prStatus.js"
 
 const HEAD = "abc1234def5678abc1234def5678abc1234def56"
 

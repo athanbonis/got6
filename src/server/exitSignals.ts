@@ -1,4 +1,4 @@
-import { runAll } from "./treeKill.js"
+import { runAll } from "./processes/treeKill.js"
 
 // The part of process the exit wiring uses.
 export interface ExitProcess {

@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process"
 import { shellEnv } from "./shellCommand.js"
-import { killTreeSync } from "./treeKill.js"
+import { killTreeSync } from "./processes/treeKill.js"
 
 // A child process Got6 started and owns. Tests pass a fake.
 export interface OwnedProcess {

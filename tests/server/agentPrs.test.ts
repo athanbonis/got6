@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { createAgentPrs, readOriginUrl } from "../../src/server/agentPrs.js"
+import { createAgentPrs, readOriginUrl } from "../../src/server/prs/agentPrs.js"
 import type { GhResult } from "../../src/server/gh.js"
 
 let root: string

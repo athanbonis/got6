@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { diffPr, eventsNote, type PrSnapshot } from "../../src/server/prEvents.js"
+import { diffPr, eventsNote, type PrSnapshot } from "../../src/server/prs/prEvents.js"
 
 const HEAD = "abc1234def5678abc1234def5678abc1234def56"
 const snap = (extra: Partial<PrSnapshot> = {}): PrSnapshot => ({ state: "open", draft: false, merge: "CLEAN", review: "", head: HEAD, reviews: [], comments: 0, inline: 0, checks: [], ...extra })

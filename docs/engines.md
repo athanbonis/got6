@@ -270,7 +270,7 @@ Each kind's `headless` entry in `src/server/adapters.ts` (a `HeadlessAgent`, `sr
 
 ## Code and tests
 
-`src/server/processEngine.ts` (engine), `src/server/headless.ts` (agent-neutral run state, sessions and line splitter), `src/server/claudeHeadless.ts` (Claude's args, stream parser and permission tool format, the `headless` entry of the Claude adapter), `src/server/ownedProcess.ts` (the real spawner), `src/server/treeKill.ts`, `src/server/permissions.ts`, `src/server/permissionHost.ts`, `src/server/permissionMcp.ts`, `src/server/permissionRoutes.ts`, `src/server/engineEvents.ts` and `src/server/engineReplies.ts`.
+`src/server/processEngine.ts` (engine), `src/server/headless.ts` (agent-neutral run state, sessions and line splitter), `src/server/claudeHeadless.ts` (Claude's args, stream parser and permission tool format, the `headless` entry of the Claude adapter), `src/server/ownedProcess.ts` (the real spawner), `src/server/processes/treeKill.ts`, `src/server/permissions.ts`, `src/server/permissionHost.ts`, `src/server/permissionMcp.ts`, `src/server/permissionRoutes.ts`, `src/server/engineEvents.ts` and `src/server/engineReplies.ts`.
 
 Tests never start the real `claude`. They use the fake engine in `tests/server/fakes.ts`, a fake process fed with hand-written lines (`tests/fixtures/claude-stream.jsonl`) and a fake `claude` script (`tests/fixtures/fake-claude.mjs`) that speaks stream-json and calls the permission tool.
 

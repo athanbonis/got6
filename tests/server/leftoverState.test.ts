@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import { agentViews, GRACE_MS, IDLE_LIMIT_MS, keepRecord, markOrphans, mergeFound, noticeText, planStops, updateIdle, without, type AgentView, type Tracked } from "../../src/server/leftoverState.js"
-import type { ProcInfo } from "../../src/server/processList.js"
+import { agentViews, GRACE_MS, IDLE_LIMIT_MS, keepRecord, markOrphans, mergeFound, noticeText, planStops, updateIdle, without, type AgentView, type Tracked } from "../../src/server/processes/leftoverState.js"
+import type { ProcInfo } from "../../src/server/processes/processList.js"
 
 const info = (pid: number, startMs = 1000): ProcInfo => ({ pid, ppid: 1, startMs, name: "node", command: "node vite.js" })
 const rec = (pid: number, over: Partial<Tracked> = {}): Tracked => ({ pid, ppid: 1, startMs: 1000, command: "node vite.js", folder: "/w", ports: [5173], agentId: "p1", agentName: "Ann", firstSeen: 0, kept: false, stopAt: null, stopReason: null, orphan: false, ...over })

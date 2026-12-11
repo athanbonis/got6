@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { ghOutcome, ghPrArgs, isLookupBranch, isStale, originUrlOf, parsePrList } from "../../src/server/prLookup.js"
+import { ghOutcome, ghPrArgs, isLookupBranch, isStale, originUrlOf, parsePrList } from "../../src/server/prs/prLookup.js"
 import { isPrUrl, prUrl } from "../../src/shared/prUrl.js"
 
 const SPEC = { org: "acme", repo: "shop" }

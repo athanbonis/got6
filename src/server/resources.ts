@@ -1,4 +1,4 @@
-import { run } from "./processList.js"
+import { run } from "./processes/processList.js"
 import { parseUnixResources, parseWindowsResources, readUsage, type ResProc, type Roots, type Usage } from "./resourceUsage.js"
 
 // The resources readout: samples the process list when the page asks (never on a timer), at most once per MIN_GAP_MS.

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
-import type { ProcInfo } from "../../src/server/processList.js"
+import type { ProcInfo } from "../../src/server/processes/processList.js"
 import { shortCommand } from "../../src/shared/shortCommand.js"
-import { descendantsOf, leftoversOf, topLevel, treeOf } from "../../src/server/processTree.js"
+import { descendantsOf, leftoversOf, topLevel, treeOf } from "../../src/server/processes/processTree.js"
 
 const T0 = 1_000_000_000_000
 const proc = (pid: number, ppid: number, secs: number, name: string, command = name): ProcInfo => ({ pid, ppid, startMs: T0 + secs * 1000, name, command })
