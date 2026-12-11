@@ -100,12 +100,12 @@ test("autocomplete and Live background show this browser's choice unless locked"
   expect(withBrowserPrefs(null, {})).toBeNull()
 })
 
-test("Updates: channel is stable by default, latest is the opt-in; auto update starts off", () => {
+test("Updates: channel is stable by default, Preview (stored as latest) is the opt-in; auto update starts off", () => {
   const rows = settingRows(null)
   expect(rows.find((row) => row.id === "updateChannel")).toMatchObject({ kind: "segment", value: "stable", choices: ["stable", "latest"] })
   expect(rows.find((row) => row.id === "autoUpdate")).toMatchObject({ kind: "switch", value: false })
   expect(choiceLabel("stable")).toBe("Stable")
-  expect(choiceLabel("latest")).toBe("Latest")
+  expect(choiceLabel("latest")).toBe("Preview")
 })
 
 test("the bug report repo is a text row that only takes org/repo", () => {

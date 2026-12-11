@@ -1,9 +1,9 @@
 import path from "node:path"
-import { NPM_PACKAGE, NPM_UPDATE_COMMAND } from "../shared/update.js"
+import { compareNpmVersions, NPM_PACKAGE, NPM_UPDATE_COMMAND, npmTarget, parseDistTags, parseNpmVersion, type UpdateChannel } from "../shared/update.js"
 import { doneMessage, stepFailed, type CheckoutUpdate, type UpdateRunner } from "./update.js"
 
 // Updates a Got6 installed with `npm i -g`: checks it sits in npm's global folder, then installs the newest version
-// over it. Anything unexpected (another global folder, as with nvm, Volta or pnpm; no write access; no network)
+// over it: the newest release, or on the Preview channel the newest preview build when that is newer. Anything unexpected (another global folder, as with nvm, Volta or pnpm; no write access; no network)
 // changes nothing and says to run the npm command by hand.
 
 export interface NpmUpdateDeps {
@@ -20,9 +20,14 @@ export interface NpmUpdateDeps {
   platform: NodeJS.Platform
   // True when this Got6 restarts itself after the update.
   restarts?: boolean
+  // stable when not given.
+  channel?: UpdateChannel
 }
 
-export const NPM_INSTALL_ARGS: readonly string[] = ["install", "--global", `${NPM_PACKAGE}@latest`]
+// An exact version, never a tag: a tag can point at an older build than the one running.
+export function npmInstallArgs(version: string): string[] {
+  return ["install", "--global", `${NPM_PACKAGE}@${version}`]
+}
 
 const BY_HAND = `Update it by hand: close Got6 and run \`${NPM_UPDATE_COMMAND}\`.`
 
@@ -64,8 +69,22 @@ export async function updateNpm(root: string, deps: NpmUpdateDeps): Promise<Chec
     return { ok: false }
   }
   const before = deps.readVersion()
-  deps.print(`npm ${NPM_INSTALL_ARGS.join(" ")}`)
-  const installed = await deps.run("npm", [...NPM_INSTALL_ARGS], deps.workDir)
+  const viewed = await deps.run("npm", ["view", NPM_PACKAGE, "dist-tags", "--json"], deps.workDir)
+  const tags = viewed.code === 0 ? parseDistTags(viewed.output) : null
+  const target = tags === null ? null : npmTarget(tags, deps.channel ?? "stable")
+  const targetVersion = target === null ? null : parseNpmVersion(target)
+  if (target === null || targetVersion === null) {
+    deps.print(`Not updating: npm did not say which version is newest.${hand}`)
+    return { ok: false }
+  }
+  const beforeVersion = before === null ? null : parseNpmVersion(before)
+  if (beforeVersion !== null && compareNpmVersions(targetVersion, beforeVersion) <= 0) {
+    deps.print("Already up to date.")
+    return { ok: true, changed: false }
+  }
+  const args = npmInstallArgs(target)
+  deps.print(`npm ${args.join(" ")}`)
+  const installed = await deps.run("npm", args, deps.workDir)
   if (installed.code !== 0) {
     deps.print(stepFailed("npm install", installed.output))
     // npm's first error line says why (EACCES, E404, ENOTFOUND…); its last is only where the log is.

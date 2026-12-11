@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { gatherFacts, isReleaseVersion, packageVersion, releaseNotes, releaseProblems, releaseSteps, type Command, type ReleaseFacts, type Run } from "../../scripts/releaseLogic.js"
+import { changelogSectionFor, gatherFacts, isPreviewVersion, isReleaseVersion, publishPlan, packageVersion, releaseNotes, releaseProblems, releaseSteps, type Command, type ReleaseFacts, type Run } from "../../scripts/releaseLogic.js"
 
 const GOOD: ReleaseFacts = { version: "v0.1.0", tagExistsLocal: false, tagExistsRemote: false, dirty: false, branch: "main", behind: 0, ahead: 0, changelog: "## v0.1.0 - 2026-12-05\n\n### New\n- One.\n", packageVersion: "0.1.0" }
 
@@ -32,6 +32,32 @@ test("steps use argument arrays and push only the tag", () => {
   expect(steps[0]?.args).toEqual(["tag", "-a", "v0.1.0", "-m", "Got6 v0.1.0"])
   expect(steps[1]?.args).toEqual(["push", "origin", "refs/tags/v0.1.0"])
   expect(steps[2]?.args).toEqual(["release", "create", "v0.1.0", "--title", "Got6 v0.1.0", "--notes-file", "/tmp/n.md"])
+})
+
+const PREVIEW: ReleaseFacts = { ...GOOD, version: "v0.2.0-preview.1", changelog: "## Unreleased\n\n### New\n- One.\n\n## v0.1.0\n- Old.\n", packageVersion: "0.1.0" }
+
+test("a preview build is of the next release, from the Unreleased section, as a GitHub prerelease", () => {
+  expect(isPreviewVersion("v0.2.0-preview.1")).toBe(true)
+  for (const bad of ["v0.2.0", "v0.2.0-preview.0", "v0.2.0-preview", "v0.2.0-beta.1", "0.2.0-preview.1"]) expect(isPreviewVersion(bad)).toBe(false)
+  expect(changelogSectionFor("v0.2.0-preview.1")).toBe("Unreleased")
+  expect(changelogSectionFor("v0.2.0")).toBe("v0.2.0")
+  expect(releaseProblems(PREVIEW)).toEqual([])
+  // Not after package.json's release, or nothing under Unreleased.
+  expect(releaseProblems({ ...PREVIEW, version: "v0.1.0-preview.1" })).toHaveLength(1)
+  expect(releaseProblems({ ...PREVIEW, packageVersion: null })).toHaveLength(1)
+  expect(releaseProblems({ ...PREVIEW, changelog: "## v0.1.0\n- Old.\n" })).toHaveLength(1)
+  expect(releaseSteps("v0.2.0-preview.1", "/tmp/n.md")[2]?.args.at(-1)).toBe("--prerelease")
+  expect(releaseNotes("v0.2.0-preview.1", "- One.")).toContain("Settings > Update channel")
+})
+
+test("the publish plan: a release matches package.json under latest; a preview build takes the tag's version under preview", () => {
+  expect(publishPlan("v0.1.0", false, "0.1.0")).toEqual({ ok: true, version: "0.1.0", npmTag: "latest" })
+  expect(publishPlan("v0.2.0-preview.3", true, "0.1.0")).toEqual({ ok: true, version: "0.2.0-preview.3", npmTag: "preview" })
+  expect(publishPlan("v0.1.0", false, "0.0.9").ok).toBe(false)
+  expect(publishPlan("v0.1.0", true, "0.1.0").ok).toBe(false)
+  expect(publishPlan("v0.2.0-preview.1", false, "0.1.0").ok).toBe(false)
+  expect(publishPlan("v0.1.0-preview.1", true, "0.1.0").ok).toBe(false)
+  expect(publishPlan("v0.2.0-rc.1", true, "0.1.0").ok).toBe(false)
 })
 
 test("package.json version is read", () => {

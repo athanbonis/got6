@@ -93,7 +93,7 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
     id: "updates",
     title: "Updates",
     rows: [
-      { id: "updateChannel", name: "Update channel", note: "Stable follows releases. Latest follows main and may break.", kind: "segment" },
+      { id: "updateChannel", name: "Update channel", note: "Stable gets releases. Preview also gets preview builds of the next release (main, in a git checkout) and may break.", kind: "segment" },
       { id: "autoUpdate", name: "Auto update", note: "Update by itself once no agent or helper is working.", kind: "switch" },
     ],
   },
@@ -131,6 +131,8 @@ const CHOICE_LABELS: Record<string, string> = {
   "30": "30 min",
   "60": "1 hour",
   "120": "2 hours",
+  // The update channel stored as "latest" (kept for saved settings) is shown as Preview.
+  latest: "Preview",
 }
 export function choiceLabel(choice: string): string {
   return CHOICE_LABELS[choice] ?? choice.charAt(0).toUpperCase() + choice.slice(1)

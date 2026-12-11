@@ -1,5 +1,7 @@
 // Releases and the update notice: shared by the server and the page. Agent-neutral.
 
+// stable: releases. latest: shown as Preview in Settings; main for a checkout, preview builds for npm. Not npm's
+// "latest" dist-tag, which holds releases (the stable channel).
 export type UpdateChannel = "stable" | "latest"
 
 // Where a run that cannot restart itself is told to update.
@@ -9,6 +11,8 @@ export const MANUAL_UPDATE_MESSAGE = "Close Got6 and run `got6 update`."
 // such as a desktop app that bundles it and updates itself; Got6 neither checks nor updates that one.
 export type UpdateSource = "checkout" | "npm" | "other"
 export const NPM_PACKAGE = "@got6/cli"
+// The npm dist-tag preview builds (0.6.0-preview.1) are published under; releases go under npm's default, latest.
+export const NPM_PREVIEW_TAG = "preview"
 export const NPM_UPDATE_COMMAND = `npm i -g ${NPM_PACKAGE}@latest`
 export const NPM_UPDATE_MESSAGE = `Close Got6 and run \`${NPM_UPDATE_COMMAND}\`.`
 export const OTHER_UPDATE_MESSAGE = "Update Got6 the way you installed it."
@@ -78,6 +82,55 @@ export function newestReleaseTag(tags: readonly string[]): string | null {
     if (version !== null && (best === null || compareVersions(version, best.version) > 0)) best = { tag, version }
   }
   return best?.tag ?? null
+}
+
+// A version on npm: a release (0.6.0) or a preview build of it (0.6.0-preview.2), which comes before the release.
+export interface NpmVersion {
+  base: Version
+  preview: number | null
+}
+
+const NPM_VERSION = /^v?(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})(?:-preview\.([1-9]\d{0,5}))?$/
+
+export function parseNpmVersion(text: string): NpmVersion | null {
+  const match = NPM_VERSION.exec(text.trim())
+  if (!match) return null
+  return { base: [Number(match[1]), Number(match[2]), Number(match[3])], preview: match[4] === undefined ? null : Number(match[4]) }
+}
+
+export function compareNpmVersions(a: NpmVersion, b: NpmVersion): number {
+  const base = compareVersions(a.base, b.base)
+  if (base !== 0) return base
+  if (a.preview === b.preview) return 0
+  if (a.preview === null) return 1
+  if (b.preview === null) return -1
+  return a.preview - b.preview
+}
+
+// What a channel installs, from npm's dist-tags: stable takes the latest tag; the Preview channel takes the newer of
+// latest and preview, so a release made after the last preview build still reaches it. Null when neither is a version.
+export function npmTarget(tags: Readonly<Record<string, unknown>>, channel: UpdateChannel): string | null {
+  const names = channel === "stable" ? ["latest"] : ["latest", NPM_PREVIEW_TAG]
+  let best: { text: string; version: NpmVersion } | null = null
+  for (const name of names) {
+    const text = tags[name]
+    const version = typeof text === "string" ? parseNpmVersion(text) : null
+    if (typeof text === "string" && version !== null && (best === null || compareNpmVersions(version, best.version) > 0)) best = { text: text.trim().replace(/^v/, ""), version }
+  }
+  return best?.text ?? null
+}
+
+// npm view's --json output: the first JSON object in it (npm may print warnings around it), or null.
+export function parseDistTags(output: string): Record<string, unknown> | null {
+  const start = output.indexOf("{")
+  const end = output.lastIndexOf("}")
+  if (start < 0 || end < start) return null
+  try {
+    const parsed: unknown = JSON.parse(output.slice(start, end + 1))
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
 }
 
 export function isUpdateChannel(value: unknown): value is UpdateChannel {
