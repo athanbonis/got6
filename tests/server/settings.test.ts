@@ -118,7 +118,8 @@ test("GET shows the view; PUT checks the value, saves and answers the new view; 
 
 test("the handover mark follows the setting", () => {
   expect(autoHandoverPercent(1_000_000, false, 100_000)).toBe(10)
-  expect(autoHandoverPercent(1_000_000, true, 100_000)).toBe(85)
+  // The lead: 60% (the default mark) of 100k on a 1M window.
+  expect(autoHandoverPercent(1_000_000, true, 100_000)).toBeCloseTo(6)
 })
 
 test("the Claude adapter names the files a Write or Edit call writes, and no other call", () => {

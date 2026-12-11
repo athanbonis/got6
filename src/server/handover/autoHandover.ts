@@ -10,11 +10,14 @@ export const AGENT_CONTEXT_TOKENS = 200_000
 export const HANDOVER_MARK_PERCENT = 60
 
 // The percent of the window to hand over at (the reading's own percent).
+// - The lead: it never compacts, and every wake re-reads its whole context, so it hands over at the mark's share of the
+//   token setting (120k by default) instead of 85% of a large window. Never above the 85% rule.
 // - A kind that compacts at a known point (compaction.point, in tokens): the mark's share of that point, so the handover
 //   comes well before the compaction. Never above the 85% rule.
-// - Otherwise the token mark for an agent, never above the 85% rule; the lead and a window of unknown size keep 85%.
+// - Otherwise the token mark for an agent, never above the 85% rule; a window of unknown size keeps 85%.
 export function autoHandoverPercent(windowSize: number | null, lead: boolean, tokens: number = AGENT_CONTEXT_TOKENS, compaction?: { point: number | null; markPercent: number }): number {
-  if (lead || windowSize === null || windowSize <= 0) return AUTO_HANDOVER_PERCENT
+  if (windowSize === null || windowSize <= 0) return AUTO_HANDOVER_PERCENT
+  if (lead) return Math.min(AUTO_HANDOVER_PERCENT, ((tokens * (compaction?.markPercent ?? HANDOVER_MARK_PERCENT)) / 100 / windowSize) * 100)
   if (compaction !== undefined && compaction.point !== null && compaction.point > 0) {
     return Math.min(AUTO_HANDOVER_PERCENT, ((compaction.point * compaction.markPercent) / 100 / windowSize) * 100)
   }
