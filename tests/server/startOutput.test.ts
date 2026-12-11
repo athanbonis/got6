@@ -64,7 +64,11 @@ test("sign-in, already-running and supervisor lines never hold the session key o
 test("no console call in the server passes the session key or the hook token", () => {
   const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../src/server")
   // demo.ts is the dev-only demo (pnpm dev:demo): a throwaway server with fake data and its own throwaway key.
-  const files = readdirSync(dir).filter((name) => name.endsWith(".ts") && name !== "demo.ts")
+  // Recursive, so files in subfolders are checked too.
+  const files = readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .map((name) => name.split(path.sep).join("/"))
+    .filter((name) => name.endsWith(".ts") && name !== "demo.ts")
+  expect(files.length).toBeGreaterThan(200)
   const found: string[] = []
   for (const name of files) {
     for (const line of readFileSync(path.join(dir, name), "utf8").split("\n")) {
