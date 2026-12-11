@@ -1,12 +1,12 @@
 import type { FastifyInstance } from "fastify"
-import { isRecord } from "../shared/guards.js"
-import { leadSummary, type CardBrief } from "../shared/prCard.js"
-import { parseSlotSettings } from "../shared/qualityGate.js"
-import type { EngineSnapshot } from "./engine.js"
-import type { WithFreshSnapshot } from "./freshGuard.js"
-import { fromLead } from "./leadHeader.js"
+import { isRecord } from "../../shared/guards.js"
+import { leadSummary, type CardBrief } from "../../shared/prCard.js"
+import { parseSlotSettings } from "../../shared/qualityGate.js"
+import type { EngineSnapshot } from "../engine.js"
+import type { WithFreshSnapshot } from "../freshGuard.js"
+import { fromLead } from "../leadHeader.js"
 import { raiseCardWhenDone, type GateDeps, type QualityGate } from "./qualityGate.js"
-import { stringField, stringParam } from "./requestParams.js"
+import { stringField, stringParam } from "../requestParams.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 

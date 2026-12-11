@@ -1,7 +1,7 @@
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
-import { INTERRUPTED, isGateSlot, isInterrupted, parseSlotSettings, RESULT_STATES, type GateSlot, type SlotResult, type SlotSettings, type SlotSource } from "../shared/qualityGate.js"
-import { readOptional, writeAtomically } from "./folders.js"
+import { isRecord } from "../../shared/guards.js"
+import { INTERRUPTED, isGateSlot, isInterrupted, parseSlotSettings, RESULT_STATES, type GateSlot, type SlotResult, type SlotSettings, type SlotSource } from "../../shared/qualityGate.js"
+import { readOptional, writeAtomically } from "../folders.js"
 
 // Quality gate: per-repo slot settings, results cached per commit, and which checks were already asked of an agent for a
 // commit (saved before the ask is typed, so it is never asked twice). In memory, saved to gate.json.

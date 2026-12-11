@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { heavySegment, isHeavyCommand } from "../../src/server/heavyCommand.js"
+import { heavySegment, isHeavyCommand } from "../../src/server/gates/heavyCommand.js"
 
 test.each([
   "pnpm test",

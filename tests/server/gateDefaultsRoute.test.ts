@@ -1,6 +1,6 @@
 import Fastify from "fastify"
 import { expect, test } from "vitest"
-import { registerGateRoutes, type GateRouteDeps } from "../../src/server/gateRoutes.js"
+import { registerGateRoutes, type GateRouteDeps } from "../../src/server/gates/gateRoutes.js"
 
 // The per-slot defaults are the owner's: the lead's calls are refused.
 function setup() {

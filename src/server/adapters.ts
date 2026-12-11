@@ -14,7 +14,7 @@ import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs } from "./claud
 import { BRANCH_TYPES } from "../shared/branchName.js"
 import type { HeadlessAgent } from "./headless.js"
 import { findSkill, listSkillFiles, type InstalledSkill } from "./skillFinder.js"
-import { parseSkillMeta } from "./gateDetect.js"
+import { parseSkillMeta } from "./gates/gateDetect.js"
 import { readHead } from "./agentCommands.js"
 import { copyClaudeSessions, readLastAssistantText, readTranscript } from "./transcript.js"
 import { CODEX_HEADLESS, codexConfig, codexIntegrationArgs, codexLaunch } from "./codexAppServer.js"
