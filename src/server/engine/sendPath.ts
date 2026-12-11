@@ -5,7 +5,6 @@ import type { Message } from "../../shared/types.js"
 import { adapterFor } from "./adapters.js"
 import type { Engine, EngineSnapshot } from "./engine.js"
 import type { ImageStore } from "../messages/images.js"
-import type { StartContext } from "../spaces/spaceContext.js"
 import { messageSource, type Store } from "../messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
 
@@ -13,7 +12,17 @@ type SnapshotAgent = EngineSnapshot["agents"][number]
 
 export type AttachedImage = { id: string; path: string }
 
-export type SendOutcome = { ok: true; message: Message } | { ok: false; status: number; error: string }
+// Agents the app started that have not had a prompt from it yet; the first prompt carries the space's context
+// (spaces/spaceContext.ts makes it).
+export interface StartContext {
+  started(agent: { paneId: string; workspaceId: string }): void
+  // True once for an agent the app started; the caller must not await between take and typing.
+  take(agent: { paneId: string; workspaceId: string }): boolean
+  // For a send the engine definitely refused, so the next one still carries it.
+  giveBack(agent: { paneId: string; workspaceId: string }): void
+}
+
+export type SendOutcome ={ ok: true; message: Message } | { ok: false; status: number; error: string }
 
 export type SendPrompt = (
   agent: SnapshotAgent,

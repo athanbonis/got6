@@ -1,4 +1,3 @@
-import type { ConnectionsStore } from "../settings/connectionsStore.js"
 import { randomBytes } from "node:crypto"
 import { stricterMode, type PermissionMode } from "../../shared/permissionMode.js"
 import type { ActivityRecorder } from "../messages/activityLog.js"
@@ -6,13 +5,11 @@ import type { ChangeResult, Engine, EngineAgent, EngineSnapshot, EngineSpace, Pr
 import type { EngineEvents } from "./engineEvents.js"
 import type { EngineSession, EngineSessions, EngineSpaces } from "./engineSessions.js"
 import { freshSession } from "./engineSessions.js"
-import { createLineSplitter, exitNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, stepRun, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
+import { createLineSplitter, exitNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, stepRun, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
 import type { OwnedProcess, SpawnProcess } from "./ownedProcess.js"
-import type { PermissionChannel, PermissionHost } from "../permissions/permissionHost.js"
 import { runAll } from "../processes/treeKill.js"
 import { redactSecrets } from "../core/redactText.js"
 import { readableImagesFolder } from "../messages/images.js"
-import { repoTrustArgs } from "../repos/repoTrust.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
 import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidance.js"
@@ -29,6 +26,12 @@ export const MAX_LINE_LENGTH = 8 * 1024 * 1024
 // A stderr line longer than this is skipped; only short notices are read there.
 export const MAX_ERROR_LINE_LENGTH = 4096
 
+// A space's "Trust this repo's agent settings" switch (repos/repoTrust.ts) as the run's extra start arguments: none
+// when trusted, or for a kind that can't be held to it.
+export function repoTrustArgs(trusted: boolean, untrustedArgs: (() => string[]) | undefined): string[] {
+  return trusted || !untrustedArgs ? [] : untrustedArgs()
+}
+
 export interface ProcessEngineDeps {
   sessions: EngineSessions
   spaces: EngineSpaces
@@ -38,7 +41,7 @@ export interface ProcessEngineDeps {
   // Where each run's start-up command list is kept, per agent kind and model; without it, none is kept.
   commandList?: EngineCommandList
   // Where each run's connector report (sources only) is kept; without it, none is kept.
-  connections?: ConnectionsStore
+  connections?: { set(kind: string, viaProvider: boolean, report: ConnectorReport): void }
   // Where agents ask for permission; without it, a call that needs approval is denied.
   permissions?: PermissionHost
   // The "What it did" log; without it, nothing is logged.

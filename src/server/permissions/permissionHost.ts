@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { GOT6_MCP_TOKEN_ENV, type HeadlessPermissions, type PermissionAsk } from "../engine/headless.js"
-import { PERMISSION_TIMEOUT_MS, type PermissionOutcome, type PermissionRequests } from "./permissions.js"
+import { GOT6_MCP_TOKEN_ENV, type HeadlessPermissions, type PermissionAsk, type PermissionChannel, type PermissionHost, type PermissionOutcome } from "../engine/headless.js"
+import { PERMISSION_TIMEOUT_MS, type PermissionRequests } from "./permissions.js"
 import { safeEqual } from "../core/tokens.js"
 
 // Lets each agent run reach Got6's permission endpoint with a token of its own.
@@ -15,24 +15,6 @@ const CLOSED_CHANNEL = "The agent was stopped, so it was denied."
 const RUNS_FOLDER = "engine-runs"
 // Longer than Got6's own wait, so Got6's timeout (a deny) always answers first.
 const AGENT_WAIT_MARGIN_MS = 60_000
-
-export interface PermissionChannel {
-  // The config file to give the agent; it holds the token. Empty when the run has no prompt tool (no file is written).
-  configFile: string
-  // Got6's MCP endpoint and this run's token, for an agent that reaches the endpoint without a config file.
-  url?: string
-  token?: string
-  // Asks the owner directly, for an agent that asks in its own protocol; denies once the channel is closed.
-  ask?(ask: PermissionAsk): Promise<PermissionOutcome>
-  // Denies what is waiting and refuses the token from now on.
-  close(): void
-}
-
-export interface PermissionHost {
-  // null when Got6 cannot take requests yet (not listening) or the file cannot be written.
-  // permissions: the agent's MCP prompt tool; null when it asks another way (through ask) and only uses Got6's other MCP tools.
-  open(paneId: string, permissions: HeadlessPermissions | null, onChange: (waiting: number) => void): PermissionChannel | null
-}
 
 export interface PermissionEndpoint {
   // The tool call for the run holding this token; null for an unknown or closed token.

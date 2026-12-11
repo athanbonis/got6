@@ -8,7 +8,7 @@ import { notebookAsk, TAKEOVER_LINE } from "../../src/server/handover/handoverTe
 import { retryPrompt } from "../../src/server/gates/gatePrompt.js"
 import { handoffRequestText } from "../../src/server/lead/personJob.js"
 import { NUDGE_TEXT } from "../../src/server/agentTools/stallWatch.js"
-import { STEPS_NUDGE_TEXT } from "../../src/server/agentTools/stepNudge.js"
+import { STEPS_NUDGE_TEXT } from "../../src/server/engine/stepNudge.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [

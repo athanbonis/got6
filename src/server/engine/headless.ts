@@ -2,7 +2,7 @@ import type { ActivityStep } from "../../shared/activity.js"
 import type { PermissionMode } from "../../shared/permissionMode.js"
 import type { AgentStatus } from "../../shared/types.js"
 import type { Found } from "../../shared/connections.js"
-import { TOOL_CALLS_BEFORE_NUDGE } from "../agentTools/stepNudge.js"
+import { TOOL_CALLS_BEFORE_NUDGE } from "./stepNudge.js"
 
 // What an agent run without a terminal reports, read from its own output. Agent-neutral; each agent's adapter maps its stream to this.
 export type HeadlessEvent =
@@ -94,6 +94,39 @@ export interface HeadlessMcp {
 
 // The environment variable that carries the run's MCP token for HeadlessMcp.
 export const GOT6_MCP_TOKEN_ENV = "GOT6_MCP_TOKEN"
+
+// The owner's answer to a permission request.
+export interface PermissionOutcome {
+  allow: boolean
+  reason: string
+}
+
+// A run's way to ask the owner, opened by the permission host (permissions/permissionHost.ts).
+export interface PermissionChannel {
+  // The config file to give the agent; it holds the token. Empty when the run has no prompt tool (no file is written).
+  configFile: string
+  // Got6's MCP endpoint and this run's token, for an agent that reaches the endpoint without a config file.
+  url?: string
+  token?: string
+  // Asks the owner directly, for an agent that asks in its own protocol; denies once the channel is closed.
+  ask?(ask: PermissionAsk): Promise<PermissionOutcome>
+  // Denies what is waiting and refuses the token from now on.
+  close(): void
+}
+
+export interface PermissionHost {
+  // null when Got6 cannot take requests yet (not listening) or the file cannot be written.
+  // permissions: the agent's MCP prompt tool; null when it asks another way (through ask) and only uses Got6's other MCP tools.
+  open(paneId: string, permissions: HeadlessPermissions | null, onChange: (waiting: number) => void): PermissionChannel | null
+}
+
+// What the latest run of an agent kind reported about its connectors (settings/connectionsStore.ts keeps it).
+export interface ConnectorReport {
+  // Every matched server.
+  all: readonly Found[]
+  // What counts for a run through a provider (the agent's own rule decides; the adapter's stream reader builds it).
+  own: readonly Found[]
+}
 
 // How a run reaches Got6 while it lives, for a session that speaks a protocol (see HeadlessSession).
 export interface HeadlessIo {

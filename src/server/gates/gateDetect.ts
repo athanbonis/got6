@@ -3,6 +3,7 @@ import path from "node:path"
 import type { Found, GateSlot } from "../../shared/qualityGate.js"
 import { isRemotePath, readBoundedFile } from "../core/folders.js"
 import type { SkillFinder } from "./gateSources.js"
+import { parseSkillMeta } from "../engine/skillFinder.js"
 
 // Quality gate: the repo's own checks beyond CI names: its skills, git hooks and the tools its workflow steps run. Read
 // as text only; nothing here is ever run. Agent-neutral.
@@ -20,21 +21,6 @@ export function skillSlots(name: string, description: string): GateSlot[] {
   const text = `${name} ${description}`
   const hit = SKILL_WORDS.find((entry) => entry.pattern.test(text))
   return hit === undefined ? [] : [hit.slot]
-}
-
-const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/
-const META = /^---\r?\n([\s\S]*?)\r?\n---/
-const field = (block: string, key: string): string => {
-  const raw = new RegExp(`^${key}:\\s*(.*)$`, "m").exec(block)?.[1] ?? ""
-  return raw.trim().replace(/^["']|["']$/g, "").slice(0, 300)
-}
-
-export function parseSkillMeta(text: string): { name: string; description: string } | null {
-  const block = META.exec(text)?.[1]
-  if (block === undefined) return null
-  const name = field(block, "name")
-  // The name becomes a /command sent to the agent: plain command names only.
-  return SKILL_NAME.test(name) ? { name, description: field(block, "description") } : null
 }
 
 export async function repoSkillFound(entries: readonly { dir: string; text: string }[], find: SkillFinder): Promise<Found[]> {

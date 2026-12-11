@@ -50,7 +50,7 @@ import type { McpTool } from "../permissions/permissionMcp.js"
 import type { People } from "./people.js"
 import { stringParam } from "../core/requestParams.js"
 import type { SendOutcome } from "../engine/sendPath.js"
-import type { StartContext } from "../spaces/spaceContext.js"
+import type { StartContext } from "../engine/sendPath.js"
 
 // Lead desk: the desk space, its lead, the lead's tools and the Decisions list. Always there; the desk and the lead
 // are made, and the lead started, only when the owner first opens the desk.
