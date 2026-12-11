@@ -37,7 +37,7 @@ export function guidanceByKind(pack: boolean, kinds: readonly GuidanceKind[]): {
   })
 }
 
-// The space's workflow pack switch and the read-only "What agents are told" view.
+// The space's workflow pack switch and the read-only "What Got6 adds for agents" view.
 export function registerWorkflowRoutes(app: FastifyInstance, deps: WorkflowRouteDeps): void {
   const { poller, withFreshSnapshot, spaceHomes } = deps
 
