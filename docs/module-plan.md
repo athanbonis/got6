@@ -1,5 +1,7 @@
 # Module plan for `src/server/`
 
+**Status: done (2026-12-11).** Every file has moved; only `main.ts` and `demo.ts` stay at the top of `src/server/`. The final layout, layer rules and where a new file goes are in `docs/architecture.md`. The layer-breaking imports still to fix are listed at the end ("Known layer exceptions"). The plan below is kept as written; where it differs from what was done, the owner's decisions at the end won.
+
 Plan for issue #19. No files move in this PR. `src/server/` has 292 flat files today. This plan groups them into folders, sets which folder may import which, and moves them in small PRs, one area each.
 
 ## 1. Target layout
@@ -216,3 +218,51 @@ Files touched per step = moved + server importers + test/web/script files, plus 
 5. Clean `dist/server/` before `build:server`.
 6. Fix the 37 layer-breaking imports after the moves, one small PR each.
 7. `leadHeader.ts` and `tokens.ts` stay in `core/`.
+
+## Known layer exceptions
+
+After the moves (2026-12-11), 38 imports break the layer rules in `docs/architecture.md`: the 37 found above, plus `compactHook.ts` → `handoverText.ts`, which became one when `compactHook.ts` moved to `engine/claude/` (decision 3). Each is fixed later in a small PR, by moving a constant, type or pure function down. Paths are from `src/server/`.
+
+Value imports (22):
+
+- `engine/adapters.ts` → `gates/gateDetect.ts`
+- `engine/claude/claudeHeadless.ts` → `agentTools/agentCards.ts`
+- `engine/claude/claudeHeadless.ts` → `agentTools/attachRepoTool.ts`
+- `engine/claude/claudeHeadless.ts` → `agentTools/decisionTools.ts`
+- `engine/claude/claudeHeadless.ts` → `agentTools/stepTools.ts`
+- `engine/claude/claudeHeadless.ts` → `lead/leadTools.ts`
+- `engine/claude/claudeHeadless.ts` → `permissions/permissionMcp.ts`
+- `engine/claude/compactHook.ts` → `handover/handoverText.ts`
+- `engine/codex/codexAppServer.ts` → `permissions/permissionMcp.ts`
+- `engine/codex/codexCommands.ts` → `gates/gateDetect.ts`
+- `engine/headless.ts` → `agentTools/stepNudge.ts`
+- `engine/processEngine.ts` → `repos/repoTrust.ts`
+- `extensions/extensionActions.ts` → `repos/managedRepo.ts`
+- `messages/activityRetention.ts` → `engine/agentFolders.ts`
+- `messages/activityRetention.ts` → `prs/agentPrs.ts`
+- `messages/activityRetention.ts` → `prs/prLookup.ts`
+- `messages/agentScreen.ts` → `permissions/permissions.ts`
+- `shell/programLaunch.ts` → `updates/update.ts`
+- `shell/programPath.ts` → `updates/update.ts`
+- `spaces/spaceHomes.ts` → `repos/managedRepo.ts`
+- `worktrees/folderGuard.ts` → `repos/repoRecords.ts`
+- `worktrees/folderWorktrees.ts` → `repos/repoRecords.ts`
+
+Type-only imports (16):
+
+- `agentTools/agentCards.ts` → `lead/leadDesk.ts`
+- `agentTools/attachRepoTool.ts` → `lead/leadDesk.ts`
+- `engine/engineReplies.ts` → `agentTools/stallWatch.ts`
+- `engine/engineReplies.ts` → `usage/usage.ts`
+- `engine/processEngine.ts` → `settings/connectionsStore.ts`
+- `engine/processEngine.ts` → `permissions/permissionHost.ts`
+- `engine/sendPath.ts` → `spaces/spaceContext.ts`
+- `gates/gatePrompt.ts` → `lead/leadDesk.ts`
+- `gates/qualityGate.ts` → `lead/leadDesk.ts`
+- `handover/freshStart.ts` → `worktrees/worktreeRecords.ts`
+- `lead/leadAgents.ts` → `spaces/manageRoutes.ts`
+- `lead/leadSpaces.ts` → `repos/repoRoutes.ts`
+- `repos/attachExtraRepo.ts` → `repos/repoRoutes.ts`
+- `shell/shellFolders.ts` → `engine/engine.ts`
+- `spaces/cardActionApply.ts` → `repos/repoTrust.ts`
+- `spaces/spaceAutoLinks.ts` → `repos/spaceRepos.ts`
