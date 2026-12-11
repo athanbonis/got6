@@ -49,7 +49,6 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
       { id: "leadNotesWithoutAsking", name: LEAD_NOTES_NAME, note: LEAD_NOTES_NOTE, kind: "switch" },
       { id: "leadMessagesAutoAgents", name: "Lead messaging to Auto agents", note: "The lead can type into agents that run in Auto mode.", kind: "switch" },
       { id: "leadMode", name: "Character mode", note: "How your lead sounds. Tone only: facts and rules stay the same. A running lead is told; a new session starts with it.", kind: "select" },
-      { id: "leadRelayModel", name: "Lead relay model", note: "Off: the lead always uses its own model. Otherwise the lead's routine relays (an agent replied, a note) run on this cheaper model; your own messages keep the lead's model. Switching model starts the run without the saved prompt cache once.", kind: "select" },
       { link: "agentModel", name: "Agent model and effort", note: "Per space or per kind. Set from an agent's model switch in the sidebar." },
       { link: "permissionMode", name: "Permission mode", note: "Per space. Set in each space's settings." },
     ],

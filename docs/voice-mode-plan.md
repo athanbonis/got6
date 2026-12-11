@@ -23,7 +23,7 @@ Design only. Nothing here is built yet. Numbers marked "est." are estimates to c
 
 **How a lead turn starts**: `messageRoutes.ts` → `sendPath.ts`. The send path already adds extra parts to the typed text on the wire only: space context, the tone reminder (`leadReminder.ts`), the reply instruction. The stored message keeps the owner's words. A "talk" note fits there as one more part.
 
-**Per-turn model**: `leadRelay.ts` + `leadRelayModel` (off / haiku / sonnet) pick a cheaper model for nudge turns, but only through `modelArgsOf` when a run **starts** (`main.ts`, `processEngine.ts`). A run that is already up keeps its model. So a "fast model for talk" needs either a new run (resume cost, cache miss) or switching the model inside the live run.
+**Per-turn model**: a run's model is fixed when it **starts** (`modelArgsOf` in `main.ts`, `processEngine.ts`); a run that is already up keeps its model. So a "fast model for talk" needs either a new run (resume cost, cache miss) or switching the model inside the live run. (The old `leadRelayModel` setting tried the first and was removed: it lost the lead's cache and kept the cheaper model for the owner's own messages too.)
 
 **Lead tools**: `start_agent`, `end_agent`, `send_task`, `ask_review` are on Got6's MCP endpoint (`leadTools.ts`, `leadAgents.ts`, `leadSend.ts`). Got6 can refuse them server-side, which is a real guard, not only a prompt.
 
