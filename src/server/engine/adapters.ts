@@ -544,11 +544,6 @@ export function savedRunArgs(agentType: string, model: string | null, effort: st
   return [...(chosenModel && adapter?.models ? adapter.models.startArgs(chosenModel.id) : []), ...(chosenEffort && adapter?.efforts ? adapter.efforts.startArgs(chosenEffort.id) : [])]
 }
 
-// The lead's relay runs: the model choice as the kind's own arguments; none when off, unknown or the kind has no models.
-export function relayModelArgs(agentType: string, choice: string): string[] {
-  return choice === "off" ? [] : savedRunArgs(agentType, choice, null)
-}
-
 // Kinds a new agent can start as now: known, and its program found.
 export function startKinds(): string[] {
   return SUPPORTED_AGENT_TYPES.filter((kind) => {

@@ -13,7 +13,7 @@ export interface SectionDef {
 export const SECTION_DEFS: readonly SectionDef[] = [
   { id: "profile", title: "Profile", lede: "Your name and avatar.", icon: "accounts", rows: [] },
   { id: "general", title: "General", lede: "Updates and chat basics.", icon: "general", rows: ["updateChannel", "autoUpdate", "autocomplete", "awayMinutes"] },
-  { id: "lead", title: "Lead", lede: "How your lead talks to you and what it may do.", icon: "lead", rows: ["leadPermissionMode", "leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadMode", "leadRelayModel"] },
+  { id: "lead", title: "Lead", lede: "How your lead talks to you and what it may do.", icon: "lead", rows: ["leadPermissionMode", "leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadMode"] },
   { id: "agents", title: "Agents & providers", lede: "What agents may do on their own, and the providers that can run them.", icon: "agents", rows: ["autoHandover", "handoverTokens", "handoverPercent", "hibernate", "hibernateMinutes", "commandQueue", "commandQueueSlots", "repoTrustDefault", "agentModel", "permissionMode"] },
   { id: "accounts", title: "Accounts", lede: "Which sign-ins agents can use.", icon: "accounts", rows: ["multiAccounts"] },
   { id: "notify", title: "Notifications & sound", lede: "When Got6 tells you something.", icon: "notify", rows: ["leadSound"] },
@@ -71,7 +71,6 @@ const SYNONYMS: Readonly<Record<string, string>> = {
   theme: "switch system dark light color colour mode night catppuccin tokyo contrast",
   leadSound: "chime audio bell ding volume",
   leadMode: "how your lead sounds wingman relaxed tone personality",
-  leadRelayModel: "lead relay cheaper model sonnet haiku routine tokens cost",
   liveBackground: "animation motion wallpaper",
   liveOnBattery: "power laptop",
   autoUpdate: "upgrade install",

@@ -30,7 +30,6 @@ export type SettingId =
   | "liveOnBattery"
   | "leadSound"
   | "leadMode"
-  | "leadRelayModel"
   | "claudeInChrome"
   | "prSlopCheck"
   | "theme"
@@ -84,8 +83,6 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   liveOnBattery: false,
   leadSound: true,
   leadMode: "default",
-  // The lead's routine relays (a nudge Got6 types) can run on a cheaper model: "off" keeps the lead's own.
-  leadRelayModel: "off",
   claudeInChrome: false,
   prSlopCheck: false,
   theme: "system",
@@ -107,7 +104,6 @@ export const SETTING_CHOICES: Readonly<Partial<Record<SettingId, readonly string
   leadPermissionMode: ["ask", "auto"],
   theme: ["system", ...ALL_THEME_IDS],
   leadMode: LEAD_MODE_IDS,
-  leadRelayModel: ["off", "haiku", "sonnet"],
   updateChannel: ["stable", "latest"],
 }
 

@@ -122,7 +122,6 @@ import type { ShellRuns } from "../shell/shellRuns.js"
 import type { LeadDesk, NewDecision } from "../lead/leadDesk.js"
 import type { LeadDone } from "../lead/leadDone.js"
 import { agentTarget } from "../../shared/leadDone.js"
-import { leadRelay } from "../lead/leadRelay.js"
 import type { WakeStore } from "../lead/leadWakeStore.js"
 import type { PrSnapshotStore } from "../prs/prSnapshotStore.js"
 import { createScheduler, type Scheduler } from "../lead/scheduler.js"
@@ -451,7 +450,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             leadMessagesIn: (space) => spaceHomes.leadMessages(space),
             send: (agent, text, leadName) => send.sendPrompt(agent, text, undefined, undefined, false, [], false, leadName),
             workFolder: async (agent) => (await freshFolderOf(agent)) ?? onlyWorktree(folderAgents.find(agent)) ?? agent.cwd,
-            wake: (lead, text, tag) => (leadRelay.mark(lead.paneId), send.sendPrompt(lead, text, undefined, undefined, false, [], false, undefined, [], tag)),
+            wake: (lead, text, tag) => send.sendPrompt(lead, text, undefined, undefined, false, [], false, undefined, [], tag),
             owner: (agent, text) => send.sendPrompt(agent, text, undefined),
             watchdog: (agent, text) => send.sendSystem(agent, text),
             now,

@@ -25,7 +25,6 @@ const LABELS: Readonly<Record<SettingId, string>> = {
   liveOnBattery: "live background on battery",
   leadSound: "lead message sound",
   leadMode: "lead character mode",
-  leadRelayModel: "lead relay model",
   claudeInChrome: "Claude in Chrome",
   prSlopCheck: "PR slop check",
   theme: "theme",
