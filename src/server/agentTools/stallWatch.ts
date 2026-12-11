@@ -2,6 +2,7 @@ import { isOpenDecision, type Decision } from "../../shared/leadDesk.js"
 import { openQuestionOf } from "../../shared/openQuestion.js"
 import type { AgentSteps, Message } from "../../shared/types.js"
 import type { EngineSnapshot } from "../engine/engine.js"
+import type { EngineEvents } from "../engine/engineEvents.js"
 import type { RunFresh } from "../engine/freshGuard.js"
 import type { SendOutcome } from "../engine/sendPath.js"
 
@@ -117,6 +118,13 @@ export function createOpenSteps(now: () => number = Date.now, keeping?: StepsKee
     },
     progress: (agent) => counts.get(agent.paneId)?.steps ?? null,
   }
+}
+
+// Keeps each agent's open step count the engine pushes. Returns unsubscribe.
+export function trackEngineTodos(events: Pick<EngineEvents, "subscribe">, steps: Pick<OpenSteps, "set">): () => void {
+  return events.subscribe((event) => {
+    if (event.kind === "todos") steps.set(event.paneId, event.sessionId, event.open, event.total === undefined ? undefined : { done: event.done ?? 0, total: event.total, ...(event.now === undefined ? {} : { now: event.now }) })
+  })
 }
 
 export interface StallWatchDeps {

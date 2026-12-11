@@ -2,9 +2,7 @@ import type { EngineSnapshot } from "./engine.js"
 import type { EngineEvents } from "./engineEvents.js"
 import type { Message } from "../../shared/types.js"
 import { messageSource, type Store } from "../messages/store.js"
-import type { OpenSteps } from "../agentTools/stallWatch.js"
 import type { SubagentTracker } from "./subagents.js"
-import type { UsageTracker } from "../usage/usage.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
@@ -85,23 +83,5 @@ export function trackEngineHelpers(events: Pick<EngineEvents, "subscribe">, suba
     }
     if (event.running) subagents.started(event.paneId, event.sessionId, event.helperId, event.name, now(), { task: event.task, model: event.model, type: event.type })
     else subagents.stopped(event.paneId, event.helperId)
-  })
-}
-
-// Keeps each agent's open step count the engine pushes. Returns unsubscribe.
-export function trackEngineTodos(events: Pick<EngineEvents, "subscribe">, steps: Pick<OpenSteps, "set">): () => void {
-  return events.subscribe((event) => {
-    if (event.kind === "todos") steps.set(event.paneId, event.sessionId, event.open, event.total === undefined ? undefined : { done: event.done ?? 0, total: event.total, ...(event.now === undefined ? {} : { now: event.now }) })
-  })
-}
-
-// Passes the usage an engine pushes to the usage tracker. Returns unsubscribe.
-export function reportEngineUsage(events: Pick<EngineEvents, "subscribe">, usage: Pick<UsageTracker, "report">, findAgent: EngineReplyDeps["findAgent"], now: () => number = Date.now): () => void {
-  return events.subscribe((event) => {
-    if (event.kind !== "usage") return
-    const agent = findAgent(event.paneId)
-    if (!agent) return
-    const body = { paneId: agent.paneId, sessionId: event.sessionId, modelId: event.modelId, context: event.context, limits: event.limits ?? { fiveHour: null, sevenDay: null }, costUsd: event.costUsd }
-    usage.report(agent, body, now())
   })
 }

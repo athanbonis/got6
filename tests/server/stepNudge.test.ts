@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createStepNudger, STEPS_NUDGE_TEXT, TOOL_CALLS_BEFORE_NUDGE } from "../../src/server/agentTools/stepNudge.js"
+import { createStepNudger, STEPS_NUDGE_TEXT, TOOL_CALLS_BEFORE_NUDGE } from "../../src/server/engine/stepNudge.js"
 
 test("nothing before the threshold, one nudge at it, never a second in the same session", () => {
   const nudger = createStepNudger()

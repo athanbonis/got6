@@ -1,11 +1,6 @@
 // A space's "Trust this repo's agent settings" switch. Untrusted: agents there start without the repo's own settings
 // (hooks, env) and MCP servers, so a cloned repo can't run code as the owner. Agent-neutral; each kind says how.
 
-// The run's extra start arguments: none when trusted, or for a kind that can't be held to it.
-export function repoTrustArgs(trusted: boolean, untrustedArgs: (() => string[]) | undefined): string[] {
-  return trusted || !untrustedArgs ? [] : untrustedArgs()
-}
-
 // A new space starts untrusted when its folder is a clone Got6 made (or an integration prepared): with a managed
 // folder, any folder given is one. A plain space folder Got6 makes, or any folder without one, stays trusted.
 // repoTrusted: the clone's repo is trusted after all (repoTrustPolicy.ts).

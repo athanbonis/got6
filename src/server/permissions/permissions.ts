@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 import { isRecord } from "../../shared/guards.js"
 import { visibleText } from "../../shared/hiddenText.js"
 import type { PendingPermission } from "../../shared/types.js"
-import type { PermissionAsk } from "../engine/headless.js"
+import type { PermissionAsk, PermissionOutcome } from "../engine/headless.js"
 
 // Permission requests from agents Got6 runs itself, waiting for the owner's Allow or Deny.
 // Each is answered once: by the owner, by a timeout (deny) or because its agent stopped (deny).
@@ -17,10 +17,6 @@ export const DENIED_STOPPED = "The agent was stopped, so it was denied."
 export const DENIED_TOO_MANY = "Too many requests are waiting, so it was denied."
 
 export type PermissionDecision = "allow" | "deny"
-export interface PermissionOutcome {
-  allow: boolean
-  reason: string
-}
 
 // Starts a timer; returns a function that cancels it.
 export type StartTimer = (run: () => void, ms: number) => () => void

@@ -1,4 +1,5 @@
 import { isEmptyAbout, type SpaceAbout } from "../../shared/spaceAbout.js"
+import type { StartContext } from "../engine/sendPath.js"
 
 type PaneAgent = { paneId: string; workspaceId: string }
 
@@ -32,14 +33,6 @@ const WORK_IN_WORKTREE =
 
 // A clone inside a worktree blocks its removal; Extra repos clone outside it.
 export const NO_NESTED_CLONES = "Don't clone other repos inside your worktree; ask the owner to add them under this space's Extra repos instead."
-
-export interface StartContext {
-  started(agent: PaneAgent): void
-  // True once for an agent the app started; the caller must not await between take and typing.
-  take(agent: PaneAgent): boolean
-  // For a send the engine definitely refused, so the next one still carries it.
-  giveBack(agent: PaneAgent): void
-}
 
 // A pane id is reused only after its pane is gone, and an unused entry is not worth keeping long.
 const MAX_AGE_MS = 24 * 60 * 60_000

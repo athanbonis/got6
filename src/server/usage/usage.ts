@@ -3,6 +3,7 @@ import { isRecord } from "../../shared/guards.js"
 import { adapterFor, usageOwner } from "../engine/adapters.js"
 import { MAX_SAVED_ACCOUNTS, type SavedLimits } from "./limitsFile.js"
 import type { PlanUpdate } from "../engine/planUsage.js"
+import type { EngineEvents } from "../engine/engineEvents.js"
 import type { AccountUsage, AgentUsage, LimitWindow, LimitWindowName, UsageAlert, UsageLimits } from "../../shared/types.js"
 import { ALERT_THRESHOLDS, crossing } from "../../shared/usageAlerts.js"
 import { reportedMeter, type ContextReading } from "../../shared/contextMeter.js"
@@ -41,6 +42,17 @@ export interface UsageTracker {
   accounts(): AccountUsage[]
   alerts(): UsageAlert[]
   retain(livePaneIds: readonly string[]): void
+}
+
+// Passes the usage an engine pushes to the usage tracker. Returns unsubscribe.
+export function reportEngineUsage(events: Pick<EngineEvents, "subscribe">, usage: Pick<UsageTracker, "report">, findAgent: (paneId: string) => UsageAgent | undefined, now: () => number = Date.now): () => void {
+  return events.subscribe((event) => {
+    if (event.kind !== "usage") return
+    const agent = findAgent(event.paneId)
+    if (!agent) return
+    const body = { paneId: agent.paneId, sessionId: event.sessionId, modelId: event.modelId, context: event.context, limits: event.limits ?? { fiveHour: null, sevenDay: null }, costUsd: event.costUsd }
+    usage.report(agent, body, now())
+  })
 }
 
 const MAX_ID_LENGTH = 200

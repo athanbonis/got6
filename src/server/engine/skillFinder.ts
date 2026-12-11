@@ -17,6 +17,22 @@ const MAX_DEPTH = 7
 const MAX_FOLDERS = 3000
 const SKIPPED = new Set(["node_modules", ".git"])
 
+const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/
+const META = /^---\r?\n([\s\S]*?)\r?\n---/
+const field = (block: string, key: string): string => {
+  const raw = new RegExp(`^${key}:\\s*(.*)$`, "m").exec(block)?.[1] ?? ""
+  return raw.trim().replace(/^["']|["']$/g, "").slice(0, 300)
+}
+
+// A SKILL.md's name and description from its front matter.
+export function parseSkillMeta(text: string): { name: string; description: string } | null {
+  const block = META.exec(text)?.[1]
+  if (block === undefined) return null
+  const name = field(block, "name")
+  // The name becomes a /command sent to the agent: plain command names only.
+  return SKILL_NAME.test(name) ? { name, description: field(block, "description") } : null
+}
+
 async function exists(file: string): Promise<boolean> {
   try {
     await access(file)
