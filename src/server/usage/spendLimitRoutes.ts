@@ -4,7 +4,7 @@ import { checkSpendOverride } from "../../shared/spendOverride.js"
 import type { EngineSnapshot } from "../engine.js"
 import type { WithFreshSnapshot } from "../freshGuard.js"
 import { stringParam } from "../requestParams.js"
-import type { SpaceHomes } from "../spaceHomes.js"
+import type { SpaceHomes } from "../spaces/spaceHomes.js"
 
 export interface SpendLimitRouteDeps {
   poller: { current(): EngineSnapshot | null }

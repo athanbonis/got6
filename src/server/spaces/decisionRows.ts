@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
-import { isLogOutcome, type LogOutcome, type LogRow, type LogSpace, type LogView, type LogWarning } from "../shared/decisionLogView.js"
-import type { Decision } from "../shared/leadDesk.js"
+import { isLogOutcome, type LogOutcome, type LogRow, type LogSpace, type LogView, type LogWarning } from "../../shared/decisionLogView.js"
+import type { Decision } from "../../shared/leadDesk.js"
 import { parseDecisionLine, parseEntries } from "./decisionLog.js"
 
 // The decision log's rows from the decisions files, with the edited check and the outcome back-fill. Agent-neutral.

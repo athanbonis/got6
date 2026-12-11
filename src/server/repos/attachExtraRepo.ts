@@ -6,7 +6,7 @@ import { extraRepoProblem, type ExtraRepoProblem } from "../worktrees/extraWorkt
 import type { RunFresh } from "../freshGuard.js"
 import type { GitRunner } from "../git.js"
 import type { CloneResult, Cloner } from "./repoRoutes.js"
-import type { HomeResolver, SpaceHomes } from "../spaceHomes.js"
+import type { HomeResolver, SpaceHomes } from "../spaces/spaceHomes.js"
 
 // Adds one GitHub org/repo to a repo space's Extra repos, after the owner said yes on a card. The same steps as the
 // Extra repos route: clone first (before the guard), then on a fresh snapshot check, untrust the space unless the repo's

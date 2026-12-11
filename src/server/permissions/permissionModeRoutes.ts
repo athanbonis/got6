@@ -3,7 +3,7 @@ import { checkPermissionModeBody, type PermissionModeView } from "../../shared/p
 import type { EngineSnapshot } from "../engine.js"
 import type { WithFreshSnapshot } from "../freshGuard.js"
 import { stringParam } from "../requestParams.js"
-import type { SpaceHomes } from "../spaceHomes.js"
+import type { SpaceHomes } from "../spaces/spaceHomes.js"
 
 export interface PermissionModeRouteDeps {
   poller: { current(): EngineSnapshot | null }

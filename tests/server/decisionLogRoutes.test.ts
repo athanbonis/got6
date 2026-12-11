@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import { readDecisionLog } from "../../src/server/decisionLogRoutes.js"
-import { memorySpaceDecisions, type SpaceDecisions } from "../../src/server/spaceDecisions.js"
+import { readDecisionLog } from "../../src/server/spaces/decisionLogRoutes.js"
+import { memorySpaceDecisions, type SpaceDecisions } from "../../src/server/spaces/spaceDecisions.js"
 
 const entry = (question: string) => ({ at: new Date(2026, 11, 1, 9, 0), question, answer: "yes", reason: "", who: "owner", link: "card d1" })
 

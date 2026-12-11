@@ -4,7 +4,7 @@ import type { EngineSnapshot, EngineSpace } from "../engine.js"
 import type { WithFreshSnapshot } from "../freshGuard.js"
 import type { GitRunner } from "../git.js"
 import { stringParam } from "../requestParams.js"
-import type { HomeResolver, SpaceHomes } from "../spaceHomes.js"
+import type { HomeResolver, SpaceHomes } from "../spaces/spaceHomes.js"
 import { readInclude } from "./worktreeInclude.js"
 import { isRepoTop, readIncludeFile, saveIncludeFiles, suggestFiles, unlistableFile } from "./worktreeFiles.js"
 

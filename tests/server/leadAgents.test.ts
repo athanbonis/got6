@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import { checkStartAgentInput, createLeadAgents, LEAD_AGENT_CAP, liveStarted, pickKind, type LeadAgentsDeps, type RouteCall } from "../../src/server/leadAgents.js"
 import type { LeadStarted } from "../../src/server/leadDesk.js"
-import type { EndInput } from "../../src/server/manageRoutes.js"
+import type { EndInput } from "../../src/server/spaces/manageRoutes.js"
 import { createSendLimiter, SENDS_PER_LEAD } from "../../src/server/leadTasks.js"
 
 const SNAP: EngineSnapshot = {

@@ -1,4 +1,4 @@
-import { chosenText, type Decision } from "../shared/leadDesk.js"
+import { chosenText, type Decision } from "../../shared/leadDesk.js"
 
 // Pure text for a space's decisions file (DECISIONS.md): one line per decision, appended by Got6, editable by the owner.
 // Line: "- 2026-12-01 14:05 · <question> → <answer> · <reason> · <who> · <link>". Agent-neutral.

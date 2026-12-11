@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import Fastify from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { applyCardAction } from "../../src/server/cardActionApply.js"
+import { applyCardAction } from "../../src/server/spaces/cardActionApply.js"
 import { CLAUDE_HEADLESS, claudeMergeArgs, claudeUntrustedArgs } from "../../src/server/claudeHeadless.js"
 import { CODEX_HEADLESS } from "../../src/server/codexAppServer.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
@@ -19,7 +19,7 @@ import type { PermissionHost } from "../../src/server/permissions/permissionHost
 import { createProcessEngine } from "../../src/server/processEngine.js"
 import { CLONE_APPROVAL_MS, createCloneApprovals, newSpaceTrusted, repoTrustArgs } from "../../src/server/repos/repoTrust.js"
 import { registerRepoTrustRoutes } from "../../src/server/repos/repoTrustRoutes.js"
-import { openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { cardActionLabel, checkCardActionInput, needsConfirm, parseCardAction } from "../../src/shared/cardActions.js"
 
 let dir: string

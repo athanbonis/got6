@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify"
-import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../shared/agentGuidance.js"
-import { isRecord } from "../shared/guards.js"
-import type { EngineSnapshot } from "./engine.js"
-import type { WithFreshSnapshot } from "./freshGuard.js"
-import { fromLead } from "./leadHeader.js"
-import { stringParam } from "./requestParams.js"
+import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidance.js"
+import { isRecord } from "../../shared/guards.js"
+import type { EngineSnapshot } from "../engine.js"
+import type { WithFreshSnapshot } from "../freshGuard.js"
+import { fromLead } from "../leadHeader.js"
+import { stringParam } from "../requestParams.js"
 import type { SpaceHomes } from "./spaceHomes.js"
 
 // An agent kind as the prompt view shows it.

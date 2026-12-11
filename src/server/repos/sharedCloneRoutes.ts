@@ -12,7 +12,7 @@ import { fromLead } from "../leadHeader.js"
 import { isInsideRoot, isReallyInsideRoot, repoTarget } from "./managedRepo.js"
 import { isAtOrUnder } from "../pathRewrite.js"
 import { applyMerge, chooseKeep, findClones, groupDuplicates, planMerge, reminderDue, type DupFacts, type DupGroup } from "./repoDuplicates.js"
-import type { HomeResolver } from "../spaceHomes.js"
+import type { HomeResolver } from "../spaces/spaceHomes.js"
 import { stringParam } from "../requestParams.js"
 import { repoLabel, type RepoRecords } from "./repoRecords.js"
 

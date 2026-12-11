@@ -6,7 +6,7 @@ import type { WithFreshSnapshot } from "../freshGuard.js"
 import { fromLead } from "../leadHeader.js"
 import { ownerOfSource } from "./repoTrustPolicy.js"
 import { stringParam } from "../requestParams.js"
-import type { SpaceHomes } from "../spaceHomes.js"
+import type { SpaceHomes } from "../spaces/spaceHomes.js"
 import type { TrustedOrgs } from "./trustedOrgs.js"
 
 export interface RepoTrustRouteDeps {

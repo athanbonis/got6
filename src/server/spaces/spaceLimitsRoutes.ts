@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify"
-import type { WithFreshSnapshot } from "./freshGuard.js"
-import { stringParam } from "./requestParams.js"
+import type { WithFreshSnapshot } from "../freshGuard.js"
+import { stringParam } from "../requestParams.js"
 import type { SpaceHomes } from "./spaceHomes.js"
 
 // The owner clears the limits an integration left on a space; agents started or resumed after that get none.

@@ -17,7 +17,7 @@ import { createPermissionRequests, type PermissionRequests } from "../../src/ser
 import { createPoller } from "../../src/server/poller.js"
 import { createProcessEngine } from "../../src/server/processEngine.js"
 import { openProfile } from "../../src/server/settings/profile.js"
-import { openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { createSubagentTracker } from "../../src/server/subagents.js"
 import { RATE_WARNING_NOTE } from "../../src/server/headless.js"

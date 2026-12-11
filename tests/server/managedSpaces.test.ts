@@ -13,7 +13,7 @@ import { createMemorySettingsStore } from "../../src/server/settings/settingsSto
 import { openTrustedOrgs } from "../../src/server/repos/trustedOrgs.js"
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
-import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import type { WorktreeCleaner } from "../../src/server/worktrees/worktreeCleanup.js"
 import { createMemoryWorktreeRecords, type WorktreeRecords } from "../../src/server/worktrees/worktreeRecords.js"

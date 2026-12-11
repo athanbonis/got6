@@ -15,7 +15,7 @@ import { CODE_WRONG_MAX, createPairing, PAIRING_TRIES, PAIRING_TTL_MS, type Pair
 import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { createPoller, type Poller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
-import { openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot, type FakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"

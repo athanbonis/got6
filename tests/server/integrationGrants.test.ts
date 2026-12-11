@@ -3,7 +3,7 @@ import path from "node:path"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { adapterFor, claudeIntegrationArgs, startOptionsHelp } from "../../src/server/adapters.js"
 import { createIntegrationGrants, grantedArgs, parseSpaceLimits, spaceLimitArgs, vetLimits } from "../../src/server/extensions/integrationGrants.js"
-import { openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { makeTempDir } from "./tempDir.js"
 
 const RULES = "Bash(git push:*),Bash(npm:*),PowerShell(git * push *)"

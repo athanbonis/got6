@@ -1,4 +1,4 @@
-import { isEmptyAbout, type SpaceAbout } from "../shared/spaceAbout.js"
+import { isEmptyAbout, type SpaceAbout } from "../../shared/spaceAbout.js"
 
 type PaneAgent = { paneId: string; workspaceId: string }
 

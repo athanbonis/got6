@@ -1,7 +1,7 @@
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
-import type { LogSpace, LogView } from "../shared/decisionLogView.js"
-import type { Decision } from "../shared/leadDesk.js"
+import type { LogSpace, LogView } from "../../shared/decisionLogView.js"
+import type { Decision } from "../../shared/leadDesk.js"
 import { buildLog, type SourceFile } from "./decisionRows.js"
 import type { SpaceDecisions } from "./spaceDecisions.js"
 

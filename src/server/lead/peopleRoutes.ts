@@ -9,7 +9,7 @@ import type { PermissionMode } from "../../shared/permissionMode.js"
 import { appendToMemory, checkInvite, handoffEntry, handoffRequestText, handoffSavedNote, jobIntroText } from "./personJob.js"
 import { stringParam } from "../requestParams.js"
 import type { SendPrompt } from "../sendPath.js"
-import type { StartJob } from "../startRoutes.js"
+import type { StartJob } from "../spaces/startRoutes.js"
 import type { Store } from "../messages/store.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]

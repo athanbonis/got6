@@ -9,7 +9,7 @@ import { agentImageFolder, agentImageKey, createImageStore, IMAGE_MAX_AGE_MS, re
 import { sniffImage } from "../../src/server/imageType.js"
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
-import { openSpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { imageKindOf, isImageId, MAX_IMAGE_BYTES, parseImageIds } from "../../src/shared/imageId.js"
 import { isMessage } from "../../src/shared/guards.js"

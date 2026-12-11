@@ -1,9 +1,9 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { DECISIONS_HEADER, parseEntries } from "../../src/server/decisionLog.js"
-import { buildLog, fileHash, lineHash } from "../../src/server/decisionRows.js"
-import { diskSpaceDecisions } from "../../src/server/spaceDecisions.js"
+import { DECISIONS_HEADER, parseEntries } from "../../src/server/spaces/decisionLog.js"
+import { buildLog, fileHash, lineHash } from "../../src/server/spaces/decisionRows.js"
+import { diskSpaceDecisions } from "../../src/server/spaces/spaceDecisions.js"
 import { makeTempDir } from "./tempDir.js"
 
 let dir: string

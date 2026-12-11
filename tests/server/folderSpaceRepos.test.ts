@@ -14,7 +14,7 @@ import { createPermissionRequests, type PermissionRequests } from "../../src/ser
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { createMemoryRepoRecords, type RepoRecords } from "../../src/server/repos/repoRecords.js"
-import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { createMemoryWorktreeRecords } from "../../src/server/worktrees/worktreeRecords.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"

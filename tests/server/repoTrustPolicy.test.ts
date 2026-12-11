@@ -8,7 +8,7 @@ import type { GhResult, GhRunner } from "../../src/server/gh.js"
 import { LEAD_HEADER } from "../../src/server/leadHeader.js"
 import { createCloneSources, createGhLogin, createNewRepoTrust, ownerOfRemote, ownerOfSource, repoOwnerTrusted, seedTrustedOrgs } from "../../src/server/repos/repoTrustPolicy.js"
 import { registerRepoTrustRoutes } from "../../src/server/repos/repoTrustRoutes.js"
-import { openSpaceHomes, trustedSpaceFolders, type SpaceHomes } from "../../src/server/spaceHomes.js"
+import { openSpaceHomes, trustedSpaceFolders, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { MAX_TRUSTED_ORGS, openTrustedOrgs, TRUSTED_ORGS_FILE } from "../../src/server/repos/trustedOrgs.js"
 
 let dir: string

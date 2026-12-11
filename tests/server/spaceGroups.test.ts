@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { MAX_GROUPS } from "../../src/shared/spaceGroups.js"
-import { assignSpace, createGroup, orderSpaces, placeGroup, placeSpace, deleteGroup, EMPTY_GROUPS, groupsView, moveGroup, openSpaceGroups, parseGroups, pruneMembers, relabelSpace, editGroup, type GroupsData } from "../../src/server/spaceGroups.js"
+import { assignSpace, createGroup, orderSpaces, placeGroup, placeSpace, deleteGroup, EMPTY_GROUPS, groupsView, moveGroup, openSpaceGroups, parseGroups, pruneMembers, relabelSpace, editGroup, type GroupsData } from "../../src/server/spaces/spaceGroups.js"
 
 const ALPHA = { id: "w1", label: "alpha" }
 const BETA = { id: "w2", label: "beta" }

@@ -1,8 +1,8 @@
-import type { ApplyResult, CardAction } from "../shared/cardActions.js"
-import type { AgentSettings } from "./agentSettings.js"
-import type { BugReports } from "./core/bugReport.js"
-import type { EngineSnapshot } from "./engine.js"
-import type { CloneApprovals } from "./repos/repoTrust.js"
+import type { ApplyResult, CardAction } from "../../shared/cardActions.js"
+import type { AgentSettings } from "../agentSettings.js"
+import type { BugReports } from "../core/bugReport.js"
+import type { EngineSnapshot } from "../engine.js"
+import type { CloneApprovals } from "../repos/repoTrust.js"
 import type { SpaceHomes } from "./spaceHomes.js"
 
 // The setters behind a space's "Let the lead message agents here" switch and an agent's "mine", shared by their routes

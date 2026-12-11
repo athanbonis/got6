@@ -5,7 +5,7 @@ import type { WithFreshSnapshot } from "../freshGuard.js"
 import { fromLead } from "../leadHeader.js"
 import type { ProvidersStore } from "./providersStore.js"
 import { stringParam } from "../requestParams.js"
-import type { StartRouteDeps } from "../startRoutes.js"
+import type { StartRouteDeps } from "../spaces/startRoutes.js"
 
 export interface ProviderRouteDeps {
   store: ProvidersStore

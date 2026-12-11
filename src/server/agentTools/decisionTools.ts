@@ -1,5 +1,5 @@
 import { isRecord } from "../../shared/guards.js"
-import { MAX_ANSWER, MAX_QUESTION, MAX_REASON } from "../decisionLog.js"
+import { MAX_ANSWER, MAX_QUESTION, MAX_REASON } from "../spaces/decisionLog.js"
 import type { EngineSnapshot } from "../engine.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 

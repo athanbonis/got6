@@ -9,7 +9,7 @@ import { findSpace, routeErrorText, type ChangeResult, type Structural } from ".
 import { mineText } from "./leadTasks.js"
 import type { CloneApprovals } from "./repos/repoTrust.js"
 import { cloneFailureText, type CloneJobs } from "./repos/cloneJobs.js"
-import { busyText, deleteNeedsOwner, deletionText, planDeletion } from "./spaceDeletion.js"
+import { busyText, deleteNeedsOwner, deletionText, planDeletion } from "./spaces/spaceDeletion.js"
 import type { WorktreeInfo } from "../shared/types.js"
 import type { CloneResult } from "./repos/repoRoutes.js"
 import type { RepoSpec } from "../shared/repoSpec.js"
