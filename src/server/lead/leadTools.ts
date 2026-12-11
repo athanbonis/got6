@@ -756,6 +756,8 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
           task: { type: "string", description: `Its first message, up to ${MAX_TASK_TEXT} characters.` },
           name: { type: "string", description: "Optional; made from the task when not given." },
           kind: { type: "string", description: "Optional agent kind, like claude; else the space's usual one." },
+          model: { type: "string", description: "Optional model for this task, like haiku or sonnet for small work; else the kind's default. Pick it here: switching later loses the prompt cache." },
+          effort: { type: "string", description: "Optional effort level, like low or high; else the kind's default." },
         },
         required: ["space"],
       },

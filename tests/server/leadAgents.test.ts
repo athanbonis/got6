@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
-import { checkStartAgentInput, createLeadAgents, LEAD_AGENT_CAP, liveStarted, pickKind, type LeadAgentsDeps, type RouteCall } from "../../src/server/lead/leadAgents.js"
+import { checkStartAgentInput, createLeadAgents, LEAD_AGENT_CAP, liveStarted, pickKind, pickRun, type LeadAgentsDeps, type RouteCall } from "../../src/server/lead/leadAgents.js"
 import type { LeadStarted } from "../../src/server/lead/leadDesk.js"
 import type { EndInput } from "../../src/server/spaces/manageRoutes.js"
 import { createSendLimiter, SENDS_PER_LEAD } from "../../src/server/lead/leadTasks.js"
@@ -17,7 +17,10 @@ const SNAP: EngineSnapshot = {
 }
 
 test("start_agent input: a space is needed; task, name and kind are checked", () => {
-  expect(checkStartAgentInput({ space: " payments ", task: " Fix it. " })).toEqual({ ok: true, input: { space: "payments", task: "Fix it.", name: null, kind: null } })
+  expect(checkStartAgentInput({ space: " payments ", task: " Fix it. " })).toEqual({ ok: true, input: { space: "payments", task: "Fix it.", name: null, kind: null, model: null, effort: null } })
+  expect(checkStartAgentInput({ space: "a", model: " haiku ", effort: "low" })).toEqual({ ok: true, input: { space: "a", task: "", name: null, kind: null, model: "haiku", effort: "low" } })
+  expect(checkStartAgentInput({ space: "a", model: 3 }).ok).toBe(false)
+  expect(checkStartAgentInput({ space: "a", effort: true }).ok).toBe(false)
   expect(checkStartAgentInput({ task: "x" }).ok).toBe(false)
   expect(checkStartAgentInput({ space: "a", task: "x".repeat(4001) }).ok).toBe(false)
   expect(checkStartAgentInput({ space: "a", name: 3 }).ok).toBe(false)
@@ -95,6 +98,35 @@ test("a space with no repo starts without a worktree; the start is counted and n
   ])
   expect(started()).toEqual([{ paneId: "new1", workspaceId: "w1", name: "helper", at: "1970-01-01T00:00:00.000Z" }])
   expect(notes).toEqual(["Started helper in payments.", "Got6 (lead) started helper."])
+})
+
+test("pickRun: an alias becomes the kind's id; a model or effort the kind lacks is refused with its choices", () => {
+  expect(pickRun("claude", null, null)).toEqual({ ok: true, model: null, effort: null })
+  expect(pickRun("claude", "haiku", "low")).toEqual({ ok: true, model: "claude-haiku-5-5", effort: "low" })
+  const badModel = pickRun("claude", "gpt-6.2-sol", null)
+  expect(badModel.ok).toBe(false)
+  if (!badModel.ok) expect(badModel.error).toContain("claude-sonnet-5-5")
+  const badEffort = pickRun("claude", null, "huge")
+  expect(badEffort.ok).toBe(false)
+  if (!badEffort.ok) expect(badEffort.error).toContain("medium")
+  const noModels = pickRun("kimi", "sonnet", null)
+  expect(noModels.ok).toBe(false)
+  if (!noModels.ok) expect(noModels.error).toBe("kimi agents take no model choice; leave model out.")
+})
+
+test("a model and effort asked for go to the start route; a bad one starts nothing", async () => {
+  const calls: unknown[] = []
+  const route: RouteCall = async (method, url, body) => {
+    calls.push([method, url, body])
+    return { status: 201, body: { paneId: "new1" } }
+  }
+  const { agents } = setup(route)
+  const done = await agents.start({ space: "payments", task: "", name: "quick", kind: "claude", model: "sonnet", effort: "low" }, SNAP)
+  expect(done).toEqual({ ok: true, text: "Started quick [new1] in payments (claude, claude-sonnet-5-5, effort low). 1 of 6 agents you started. Give it a task with send_task." })
+  expect(calls).toEqual([["POST", "/api/spaces/w1/agents", { name: "quick", kind: "claude", worktree: true, model: "claude-sonnet-5-5", effort: "low" }]])
+  const bad = await agents.start({ space: "payments", task: "", name: "slow", kind: "claude", model: "nonsense" }, SNAP)
+  expect(bad.ok).toBe(false)
+  expect(calls).toHaveLength(1)
 })
 
 test("starts under way count against the cap, so two at once can't pass it", async () => {
