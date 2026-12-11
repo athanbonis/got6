@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { hookFound, parseSkillMeta, readRepoChecks, repoSkillFound, skillSlots, stepSlots } from "../../src/server/gateDetect.js"
-import { workflowFound } from "../../src/server/gateSources.js"
+import { hookFound, parseSkillMeta, readRepoChecks, repoSkillFound, skillSlots, stepSlots } from "../../src/server/gates/gateDetect.js"
+import { workflowFound } from "../../src/server/gates/gateSources.js"
 import { planGate, DEFAULT_SLOT_SETTINGS } from "../../src/shared/qualityGate.js"
 
 test("a skill's slots come from its name and description", () => {

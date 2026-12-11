@@ -3,7 +3,7 @@ import path from "node:path"
 import { makeTempDir, removeTempDir } from "./tempDir.js"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { claudeListSkills, claudeSkillCommand } from "../../src/server/adapters.js"
-import { skillFound } from "../../src/server/gateSources.js"
+import { skillFound } from "../../src/server/gates/gateSources.js"
 import { findSkill } from "../../src/server/skillFinder.js"
 
 let home: string

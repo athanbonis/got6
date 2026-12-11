@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { GhRunner } from "../../src/server/gh.js"
-import { countReportShots, prBodyHasScreenshots, readVisualEvidence } from "../../src/server/visualEvidence.js"
+import { countReportShots, prBodyHasScreenshots, readVisualEvidence } from "../../src/server/gates/visualEvidence.js"
 
 let dir = ""
 beforeEach(async () => {

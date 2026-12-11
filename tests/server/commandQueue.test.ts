@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { createCommandQueue, defaultSlots, LEASE_MS, QUEUE_REFUSED, QUEUE_WAIT_MS } from "../../src/server/commandQueue.js"
+import { createCommandQueue, defaultSlots, LEASE_MS, QUEUE_REFUSED, QUEUE_WAIT_MS } from "../../src/server/gates/commandQueue.js"
 
 beforeEach(() => vi.useFakeTimers({ now: 1_000_000 }))
 afterEach(() => vi.useRealTimers())

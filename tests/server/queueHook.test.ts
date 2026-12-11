@@ -6,7 +6,7 @@ import path from "node:path"
 import Fastify from "fastify"
 import { afterEach, expect, test } from "vitest"
 import { claudeCompactHookArgs, claudeMergeArgs, claudeQueueHookArgs, claudeWorktreeHookArgs } from "../../src/server/claudeHeadless.js"
-import { createCommandQueue } from "../../src/server/commandQueue.js"
+import { createCommandQueue } from "../../src/server/gates/commandQueue.js"
 import { QUEUE_HOOK_SCRIPT, queueHookSettings } from "../../src/server/installHook.js"
 import { registerQueueHookRoutes } from "../../src/server/queueHookRoutes.js"
 

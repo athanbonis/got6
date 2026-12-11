@@ -1,9 +1,9 @@
 import { readdir } from "node:fs/promises"
 import path from "node:path"
-import type { RepoSpec } from "../shared/repoSpec.js"
-import type { AgentPr } from "../shared/types.js"
-import { REPORTS_DIR, reportFolders, screenshotLink, type VisualEvidence } from "../shared/visualGate.js"
-import type { GhRunner } from "./gh.js"
+import type { RepoSpec } from "../../shared/repoSpec.js"
+import type { AgentPr } from "../../shared/types.js"
+import { REPORTS_DIR, reportFolders, screenshotLink, type VisualEvidence } from "../../shared/visualGate.js"
+import type { GhRunner } from "../gh.js"
 
 // Where a UI change may show its screenshots besides the change itself: the worktree's design reports folder and the PR body.
 
