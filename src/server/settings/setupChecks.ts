@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises"
 import path from "node:path"
-import type { CheckId, SetupCheck } from "../shared/firstRun.js"
-import type { GhResult, GhRunner } from "./gh.js"
+import type { CheckId, SetupCheck } from "../../shared/firstRun.js"
+import type { GhResult, GhRunner } from "../gh.js"
 
 // Read-only checks for the first-run setup. Nothing here runs claude.
 

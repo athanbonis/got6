@@ -6,7 +6,7 @@ import { createLeadWake, EXCERPT_CHARS, INLINE_REPLIES, NUDGE_GAP_MS, NUDGES_PER
 import type { SendOutcome } from "../../src/server/sendPath.js"
 import { notebookAsk, TAKEOVER_LINE } from "../../src/server/handoverText.js"
 import { retryPrompt } from "../../src/server/gatePrompt.js"
-import { handoffRequestText } from "../../src/server/personJob.js"
+import { handoffRequestText } from "../../src/server/lead/personJob.js"
 import { NUDGE_TEXT } from "../../src/server/stallWatch.js"
 import { STEPS_NUDGE_TEXT } from "../../src/server/stepNudge.js"
 

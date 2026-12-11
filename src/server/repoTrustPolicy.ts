@@ -2,7 +2,7 @@ import path from "node:path"
 import { checkOwnerName, parseRepoSpec, remoteRepoSpec, sameOwner, type RepoSpec } from "../shared/repoSpec.js"
 import type { GhResult, GhRunner } from "./gh.js"
 import type { GitRunner } from "./git.js"
-import { GH_CHECK_TIMEOUT_MS, withTimeout } from "./setupChecks.js"
+import { GH_CHECK_TIMEOUT_MS, withTimeout } from "./settings/setupChecks.js"
 import type { TrustedOrgs } from "./trustedOrgs.js"
 
 // Whether a new space's clone starts trusted (owner, 8 Dec): the trust-all switch, or its GitHub owner is the owner's
