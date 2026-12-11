@@ -11,7 +11,7 @@ import { openGateStore } from "../../src/server/gates/gateStore.js"
 import { checkGateReport } from "../../src/server/gates/gateTools.js"
 import { createQualityGate, raiseCardWhenDone, type GateDeps } from "../../src/server/gates/qualityGate.js"
 import type { GhRunner } from "../../src/server/core/gh.js"
-import type { NewDecision } from "../../src/server/lead/leadDesk.js"
+import type { NewDecision } from "../../src/shared/leadDesk.js"
 import { sampleSnapshot } from "./fakes.js"
 
 const agent = sampleSnapshot().agents[0]

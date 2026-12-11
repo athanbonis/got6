@@ -1,8 +1,7 @@
-import { ASK_WINDOW_MS, ASKS_PER_AGENT, checkAskOwnerInput, isOpenDecision, MAX_OPEN_PER_AGENT, MAX_OPTIONS, MAX_TITLE, MIN_OPTIONS, type Decision } from "../../shared/leadDesk.js"
+import { ASK_WINDOW_MS, ASKS_PER_AGENT, checkAskOwnerInput, isOpenDecision, MAX_OPEN_PER_AGENT, MAX_OPTIONS, MAX_TITLE, MIN_OPTIONS, type Decision, type AddDecision, type NewDecision } from "../../shared/leadDesk.js"
 import { interimAsks, openQuestionOf } from "../../shared/openQuestion.js"
 import type { Message } from "../../shared/types.js"
 import type { EngineSnapshot } from "../engine/engine.js"
-import type { AddDecision, NewDecision } from "../lead/leadDesk.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import { ASK_OWNER_TOOL } from "../engine/toolNames.js"
 

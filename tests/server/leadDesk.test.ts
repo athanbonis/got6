@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import { agentDeliveryText, answerNoteText, answerText, answerWords, checkDecisionInput, tellsRaiser, ownerAnswerText, toLeadText, checkWithdrawInput, dismissText, MAX_HELD_JOBS, MAX_REASON, openDecisions, questionOf, sortDecisions, waitsForLead, type Decision } from "../../src/shared/leadDesk.js"
-import { createMemoryLeadDesk, MAX_ANSWERED_DECISIONS, MAX_CLOSED_DECISIONS, MAX_OPEN_DECISIONS, parseLeadDesk, type NewDecision } from "../../src/server/lead/leadDesk.js"
+import { agentDeliveryText, answerNoteText, answerText, answerWords, checkDecisionInput, tellsRaiser, ownerAnswerText, toLeadText, checkWithdrawInput, dismissText, MAX_HELD_JOBS, MAX_REASON, openDecisions, questionOf, sortDecisions, waitsForLead, type Decision, type NewDecision } from "../../src/shared/leadDesk.js"
+import { createMemoryLeadDesk, MAX_ANSWERED_DECISIONS, MAX_CLOSED_DECISIONS, MAX_OPEN_DECISIONS, parseLeadDesk } from "../../src/server/lead/leadDesk.js"
 
 const GOOD = { question: "Merge PR #64 into main?", options: ["Merge myself", "Ask for changes"], pick: "Merge myself", why: "Checks green, merlin approved.", assumed: ["Retries stay capped at 3."], priority: "blocking", space: "payments", agent: "athena", pr: "#64" }
 
