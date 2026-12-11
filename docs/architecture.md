@@ -30,7 +30,7 @@ A file may import its own folder, `src/shared/`, and any folder in a lower layer
 
 Engine rules on top: a product folder imports `engine/` but no other product; in `engine/` only `adapters.ts` imports products. Outside `engine/`, only `cli/`, `http/`, `settings/`, route files and the root import a product file; the rest go through `adapters.ts`. `src/hook/` imports nothing from `src/server/`.
 
-38 imports break these rules today, listed in `docs/module-plan.md` ("Known layer exceptions"); each is to be fixed in a small PR. No test checks the rules yet.
+`tests/server/layers.test.ts` checks these rules on every import in `src/server/` (type-only imports too) and that `src/hook/` imports nothing from it. Its allow-list holds the two imports that break a rule on purpose: `worktrees/folderGuard.ts` and `worktrees/folderWorktrees.ts` use the repo store, `repos/repoRecords.ts`, as folder agents make worktrees in a space's attached repos. When an import breaks a rule, move the constant, type or function down a layer, or pass it in, rather than add to that list.
 
 ### Where to put a new file
 
