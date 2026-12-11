@@ -87,13 +87,6 @@ export function doneMessage(shaAndSubject: string, restarts: boolean = false): s
   return `Updated to ${shaAndSubject.trim()}.${restarts ? "" : " Start got6 again."}`
 }
 
-// The JS entry a Windows cmd-shim runs with node (npm, pnpm and corepack shims all have one), or null.
-export function shimEntry(shimText: string, shimDir: string): string | null {
-  const match = /"(%~dp0|%dp0%)\\?([^"%]*\.(?:c|m)?js)"/i.exec(shimText)
-  if (!match) return null
-  return path.win32.join(shimDir, match[2])
-}
-
 const STEPS: ReadonlyArray<{ label: string; program: UpdateProgram; args: string[] }> = [
   { label: "pnpm install", program: "pnpm", args: ["install", "--frozen-lockfile"] },
   { label: "pnpm build", program: "pnpm", args: ["build"] },

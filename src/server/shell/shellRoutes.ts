@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import { checkShellCommand, shellSendText } from "../../shared/shellRun.js"
-import type { EngineSnapshot } from "../engine/engine.js"
+import type { EngineSnapshot, EngineSpace } from "../engine/engine.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { queryText, stringParam } from "../core/requestParams.js"
 import type { SendPrompt } from "../engine/sendPath.js"
@@ -12,7 +12,7 @@ export interface ShellRouteDeps {
   poller: { current(): EngineSnapshot | null; tick(): Promise<EngineSnapshot | null> }
   withFreshSnapshot: WithFreshSnapshot
   runs: ShellRuns
-  folderOf: ShellFolderOf
+  folderOf: ShellFolderOf<EngineSpace, EngineSnapshot["agents"][number]>
   sendPrompt: SendPrompt
 }
 
