@@ -28,7 +28,7 @@ async function readStdin() {
   return raw
 }
 
-// GOT6_HOOK_HOME: set on every run. Otherwise the same rule as src/server/dataDir.ts.
+// GOT6_HOOK_HOME: set on every run. Otherwise the same rule as src/server/core/dataDir.ts.
 function dataHome() {
   const chosen = (process.env.GOT6_HOOK_HOME || process.env.GOT6_HOME)?.trim()
   if (chosen) return chosen
