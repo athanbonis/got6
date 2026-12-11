@@ -160,7 +160,7 @@ import { memoryNotebooks, type Notebooks } from "../handover/notebooks.js"
 import { cardEntry, handoverDecisionsText, parseEntries, recentDecisionsText } from "../spaces/decisionLog.js"
 import { createRecordLimiter, recordDecisionTool, type RecordedEntry } from "../agentTools/decisionTools.js"
 import { createStepBook, reportStepsTool } from "../agentTools/stepTools.js"
-import { sessionStartedAt } from "../handover/handoverText.js"
+import { notebookFromReply, sessionStartedAt } from "../handover/handoverText.js"
 import { PAUSED_TEXT } from "../lead/leadTools.js"
 import { LEAD_HEADER } from "../core/leadHeader.js"
 import { memorySpaceDecisions, type SpaceDecisions } from "../spaces/spaceDecisions.js"
@@ -730,6 +730,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const compactHook = createCompactHook({
     findAgent,
     notebooks,
+    notebookFromReply,
     decisionsFileOf: (agent) => {
       const file = agent.workspaceId === deskWorkspaceId() ? null : decisionsFileOf(agent.workspaceId)
       return file !== null && parseEntries(decisions.readNow(file)).length > 0 ? file : null

@@ -6,7 +6,7 @@ import { claudeCompactionPoint, claudeMergeArgs, claudeCompactHookArgs, claudeWo
 import { compactContext, compactInstructions, createCompactHook, MAX_COMPACT_INSTRUCTIONS, parseCompactBody } from "../../src/server/engine/claude/compactHook.js"
 import { registerCompactHookRoutes } from "../../src/server/engine/claude/compactHookRoutes.js"
 import { compactHookSettings, COMPACT_HOOK_SCRIPT } from "../../src/server/engine/claude/installHook.js"
-import { NOTEBOOK_ASK } from "../../src/server/handover/handoverText.js"
+import { NOTEBOOK_ASK, notebookFromReply } from "../../src/server/handover/handoverText.js"
 import { memoryNotebooks } from "../../src/server/handover/notebooks.js"
 
 const AGENT = { workspaceId: "w1", paneId: "w1:p1", name: "Ada" }
@@ -18,6 +18,7 @@ function hook(file: string | null = null, text: string | null = null) {
   const compact = createCompactHook({
     findAgent: (paneId) => (paneId === AGENT.paneId ? AGENT : undefined),
     notebooks,
+    notebookFromReply,
     decisionsFileOf: () => file,
     decisionsText: () => text,
     tokens: () => 167_000,

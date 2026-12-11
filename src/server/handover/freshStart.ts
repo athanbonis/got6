@@ -1,5 +1,3 @@
-import type { WorktreeRecord } from "../worktrees/worktreeRecords.js"
-
 export interface FreshFolderDeps {
   // The agent kind's worktree folder in a repo's main checkout; absent when it makes none.
   folderFor?: (repoTop: string, name: string) => string
@@ -7,9 +5,12 @@ export interface FreshFolderDeps {
   isDirectory: (folder: string) => Promise<boolean>
 }
 
+// The fields of the agent's worktree record (worktrees/worktreeRecords.ts) used here.
+export type FreshRecord = { repo: string; name: string; deferred?: unknown; enteredAt?: number }
+
 // Where a fresh session starts: the agent's own worktree when it has one on disk, else null (its usual folder).
 // An agent that starts in the main checkout has one only once it went in.
-export async function freshFolder(record: WorktreeRecord | null, deps: FreshFolderDeps): Promise<string | null> {
+export async function freshFolder(record: FreshRecord | null, deps: FreshFolderDeps): Promise<string | null> {
   if (record === null || deps.folderFor === undefined) return null
   if (record.deferred !== undefined && record.enteredAt === undefined) return null
   const top = await deps.mainCheckout(record.repo).catch(() => null)
