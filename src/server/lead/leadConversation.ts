@@ -1,5 +1,5 @@
-import { isRecord } from "../shared/guards.js"
-import type { Message, Note } from "../shared/types.js"
+import { isRecord } from "../../shared/guards.js"
+import type { Message, Note } from "../../shared/types.js"
 
 // Lead desk: read_conversation, one pane's stored chat oldest first: prompts, replies, notes and blocked lines.
 // No transcripts or tool logs. Secrets taken out; wrapped as data. Agent-neutral.

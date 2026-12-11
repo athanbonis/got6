@@ -2,8 +2,8 @@ import { expect, test } from "vitest"
 import type { Message } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import type { Guarded, RunFresh } from "../../src/server/freshGuard.js"
-import { createLeadWake, type WakeState } from "../../src/server/leadWake.js"
-import { clockTime, restartNoteText, unfinishedTasks } from "../../src/server/unfinishedTasks.js"
+import { createLeadWake, type WakeState } from "../../src/server/lead/leadWake.js"
+import { clockTime, restartNoteText, unfinishedTasks } from "../../src/server/lead/unfinishedTasks.js"
 
 const prompt = (id: string, paneId: string, at: string, extra: Partial<Message> = {}): Message => ({ kind: "prompt", id, workspaceId: "w1", paneId, agentName: "x", agentType: "claude", at, text: "Go.", queued: false, ...extra }) as Message
 const reply = (id: string, paneId: string, at: string, extra: Partial<Message> = {}): Message => ({ kind: "reply", id, workspaceId: "w1", paneId, agentName: "x", agentType: "claude", at, text: "ok", transcriptPath: "", ...extra }) as Message

@@ -15,7 +15,7 @@ import type { InstalledSkill } from "../skillFinder.js"
 import { readCi, readWorkflows, skillFound, workflowFound, type SkillFinder } from "./gateSources.js"
 import type { GateStore } from "./gateStore.js"
 import type { GhRunner } from "../gh.js"
-import type { NewDecision } from "../leadDesk.js"
+import type { NewDecision } from "../lead/leadDesk.js"
 import type { SendOutcome } from "../sendPath.js"
 import type { WorktreeRecords } from "../worktrees/worktreeRecords.js"
 

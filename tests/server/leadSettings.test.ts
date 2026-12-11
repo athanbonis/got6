@@ -2,10 +2,10 @@ import { expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import type { NewDoneEntry } from "../../src/shared/leadDone.js"
 import type { Message } from "../../src/shared/types.js"
-import { createLeadSettings } from "../../src/server/leadSettings.js"
-import { createStructural, createStructuralLimiter } from "../../src/server/leadStructural.js"
-import { createSendLimiter } from "../../src/server/leadTasks.js"
-import { findAgent, statusText } from "../../src/server/leadTools.js"
+import { createLeadSettings } from "../../src/server/lead/leadSettings.js"
+import { createStructural, createStructuralLimiter } from "../../src/server/lead/leadStructural.js"
+import { createSendLimiter } from "../../src/server/lead/leadTasks.js"
+import { findAgent, statusText } from "../../src/server/lead/leadTools.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [

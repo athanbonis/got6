@@ -1,5 +1,5 @@
-import { toneParagraph } from "../shared/leadModes.js"
-import { styleNotesParagraph } from "../shared/styleNotes.js"
+import { toneParagraph } from "../../shared/leadModes.js"
+import { styleNotesParagraph } from "../../shared/styleNotes.js"
 
 // A lead that resumes after a Got6 restart has no role text to carry the current mode. Its next message gets this
 // short reminder instead, in the message itself (never the system prompt, so the cached prefix stays as it was).

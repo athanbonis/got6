@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createLeadReminder, toneReminder } from "../../src/server/leadReminder.js"
+import { createLeadReminder, toneReminder } from "../../src/server/lead/leadReminder.js"
 import { LEAD_MODES } from "../../src/shared/leadModes.js"
 
 const NOTES = "Short sentences.\nNo emojis."

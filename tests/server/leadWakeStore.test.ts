@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { parseWakeFile } from "../../src/server/leadWakeStore.js"
+import { parseWakeFile } from "../../src/server/lead/leadWakeStore.js"
 
 test("reads a saved state, and nothing from a bad file", () => {
   const state = { since: "2026-11-30T10:00:00Z", seen: ["a"], names: ["alpha"], notices: [], sent: [1] }

@@ -1,6 +1,6 @@
-import { isRecord } from "../shared/guards.js"
-import { digestText } from "../shared/digest.js"
-import type { Message } from "../shared/types.js"
+import { isRecord } from "../../shared/guards.js"
+import { digestText } from "../../shared/digest.js"
+import type { Message } from "../../shared/types.js"
 
 // Lead desk: read_reply's range, an agent's replies since a time or its last few, in order and capped. Agent-neutral.
 

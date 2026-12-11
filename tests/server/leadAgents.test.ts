@@ -1,9 +1,9 @@
 import { expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine.js"
-import { checkStartAgentInput, createLeadAgents, LEAD_AGENT_CAP, liveStarted, pickKind, type LeadAgentsDeps, type RouteCall } from "../../src/server/leadAgents.js"
-import type { LeadStarted } from "../../src/server/leadDesk.js"
+import { checkStartAgentInput, createLeadAgents, LEAD_AGENT_CAP, liveStarted, pickKind, type LeadAgentsDeps, type RouteCall } from "../../src/server/lead/leadAgents.js"
+import type { LeadStarted } from "../../src/server/lead/leadDesk.js"
 import type { EndInput } from "../../src/server/spaces/manageRoutes.js"
-import { createSendLimiter, SENDS_PER_LEAD } from "../../src/server/leadTasks.js"
+import { createSendLimiter, SENDS_PER_LEAD } from "../../src/server/lead/leadTasks.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [

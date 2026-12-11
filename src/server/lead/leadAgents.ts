@@ -1,11 +1,11 @@
-import { isRecord } from "../shared/guards.js"
-import { agentTarget, type NewDoneEntry } from "../shared/leadDone.js"
-import { dispatchName } from "../shared/jobName.js"
-import { LEAD_DEFAULT_NAME, MAX_NAME_ARG } from "../shared/leadDesk.js"
-import type { EngineSnapshot } from "./engine.js"
-import type { RunFresh } from "./freshGuard.js"
+import { isRecord } from "../../shared/guards.js"
+import { agentTarget, type NewDoneEntry } from "../../shared/leadDone.js"
+import { dispatchName } from "../../shared/jobName.js"
+import { LEAD_DEFAULT_NAME, MAX_NAME_ARG } from "../../shared/leadDesk.js"
+import type { EngineSnapshot } from "../engine.js"
+import type { RunFresh } from "../freshGuard.js"
 import type { LeadStarted } from "./leadDesk.js"
-import type { ManageApi } from "./spaces/manageRoutes.js"
+import type { ManageApi } from "../spaces/manageRoutes.js"
 import { MAX_TASK_TEXT, mineText, type SendLimiter, type SendTaskInput } from "./leadTasks.js"
 
 // Lead desk, rollout step 4: the lead's start_agent and end_agent. A start calls the page's own start route ($new); an end runs

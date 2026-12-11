@@ -2,7 +2,7 @@ import { cardActionLabel, cloneRepo, type CardAction } from "../../shared/cardAc
 import { ASKS_PER_AGENT, MAX_OPEN_PER_AGENT, type Decision } from "../../shared/leadDesk.js"
 import { agentCard, type AskLimiter } from "./agentCards.js"
 import type { EngineSnapshot } from "../engine.js"
-import type { AddDecision, NewDecision } from "../leadDesk.js"
+import type { AddDecision, NewDecision } from "../lead/leadDesk.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 
 // attach_repo for an agent: asks the owner to add a GitHub org/repo to its own space's Extra repos. It only raises a

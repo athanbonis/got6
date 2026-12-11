@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Message, Note } from "../../src/shared/types.js"
 import { redactSecrets } from "../../src/server/messages/activityLog.js"
-import { checkConversationRange, conversationText, DEFAULT_CONVERSATION_ENTRIES, MAX_CONVERSATION_ENTRIES, MAX_CONVERSATION_ENTRY, MAX_CONVERSATION_TEXT, type ConversationRange } from "../../src/server/leadConversation.js"
+import { checkConversationRange, conversationText, DEFAULT_CONVERSATION_ENTRIES, MAX_CONVERSATION_ENTRIES, MAX_CONVERSATION_ENTRY, MAX_CONVERSATION_TEXT, type ConversationRange } from "../../src/server/lead/leadConversation.js"
 
 const base = { workspaceId: "w1", agentName: "athena", agentType: "claude" }
 const prompt = (at: string, text: string, extra: Partial<Extract<Message, { kind: "prompt" }>> = {}): Message => ({ ...base, kind: "prompt", id: `p-${at}`, paneId: "p1", at, text, queued: false, ...extra })

@@ -4,7 +4,7 @@ import { MAX_EXTRA_REPOS } from "../../src/shared/extraRepos.js"
 import { attachNoticeText, createExtraAttacher, type AttachOutcome } from "../../src/server/repos/attachExtraRepo.js"
 import { applyCardAction } from "../../src/server/spaces/cardActionApply.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
-import { resolveCardAction } from "../../src/server/leadTools.js"
+import { resolveCardAction } from "../../src/server/lead/leadTools.js"
 
 const SNAP: EngineSnapshot = { spaces: [{ id: "w1", label: "api" }, { id: "desk", label: "Lead desk" }], agents: [] }
 const ACTION: CardAction = { kind: "attach_repo", workspaceId: "w1", space: "api", repo: "acme/api" }

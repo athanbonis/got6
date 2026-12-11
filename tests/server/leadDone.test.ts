@@ -2,7 +2,7 @@ import { readFile, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { cardTargets, doneSummary, keptDone, MAX_DONE_SUMMARY, parseDoneLine, recentDone, type DoneEntry } from "../../src/shared/leadDone.js"
-import { createLeadDone, DONE_FILE, openLeadDone } from "../../src/server/leadDone.js"
+import { createLeadDone, DONE_FILE, openLeadDone } from "../../src/server/lead/leadDone.js"
 import { doneLineText, doneSpace } from "../../web/src/leadDesk.js"
 import { makeTempDir } from "./tempDir.js"
 

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
-import { isRecord } from "../shared/guards.js"
-import { MAX_MESSAGE, MAX_NAME } from "../shared/schedule.js"
-import { stringParam } from "./requestParams.js"
+import { isRecord } from "../../shared/guards.js"
+import { MAX_MESSAGE, MAX_NAME } from "../../shared/schedule.js"
+import { stringParam } from "../requestParams.js"
 import type { Scheduler } from "./scheduler.js"
 
 // Scheduler routes. Input is checked in the scheduler (shared/schedule.ts), never trusted from the page.

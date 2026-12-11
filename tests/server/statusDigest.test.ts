@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { startDigest, statusMemories } from "../../src/server/statusDigest.js"
+import { startDigest, statusMemories } from "../../src/server/lead/statusDigest.js"
 
 test("status memory lasts across requests in one lead session, and starts over in a new one", () => {
   const memoryFor = statusMemories()

@@ -3,7 +3,7 @@ import { ASKS_PER_AGENT, MAX_OPEN_PER_AGENT } from "../../src/shared/leadDesk.js
 import { createAskLimiter } from "../../src/server/agentTools/agentCards.js"
 import { ATTACH_REPO_TOOL, attachRepoTool } from "../../src/server/agentTools/attachRepoTool.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
-import type { AddDecision, NewDecision } from "../../src/server/leadDesk.js"
+import type { AddDecision, NewDecision } from "../../src/server/lead/leadDesk.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [{ id: "w1", label: "api" }, { id: "desk", label: "Lead desk" }],

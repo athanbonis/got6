@@ -1,9 +1,9 @@
 import { expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import type { Guarded, RunFresh } from "../../src/server/freshGuard.js"
-import { AUTO_MODE_TEXT, createLeadSender, type LeadSendDeps } from "../../src/server/leadSend.js"
-import { createSendLimiter, SENDS_PER_AGENT } from "../../src/server/leadTasks.js"
-import { PAUSED_TEXT } from "../../src/server/leadTools.js"
+import { AUTO_MODE_TEXT, createLeadSender, type LeadSendDeps } from "../../src/server/lead/leadSend.js"
+import { createSendLimiter, SENDS_PER_AGENT } from "../../src/server/lead/leadTasks.js"
+import { PAUSED_TEXT } from "../../src/server/lead/leadTools.js"
 import type { SendOutcome } from "../../src/server/sendPath.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]

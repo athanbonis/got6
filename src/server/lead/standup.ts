@@ -1,11 +1,11 @@
 import type { FastifyInstance } from "fastify"
-import { isRecord } from "../shared/guards.js"
-import { startsSpecialInput } from "../shared/standupText.js"
-import { STANDUP_PROMPT } from "../shared/types.js"
-import { adapterFor } from "./adapters.js"
-import type { WithFreshSnapshot } from "./freshGuard.js"
-import type { EngineSnapshot } from "./engine.js"
-import { stringParam } from "./requestParams.js"
+import { isRecord } from "../../shared/guards.js"
+import { startsSpecialInput } from "../../shared/standupText.js"
+import { STANDUP_PROMPT } from "../../shared/types.js"
+import { adapterFor } from "../adapters.js"
+import type { WithFreshSnapshot } from "../freshGuard.js"
+import type { EngineSnapshot } from "../engine.js"
+import { stringParam } from "../requestParams.js"
 
 // A second standup this soon in one space would ask the same agents the same thing again.
 export const STANDUP_REPEAT_MS = 60_000
