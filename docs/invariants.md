@@ -118,6 +118,17 @@ A failed pull stops before install; a failed build puts the kept `dist/` back; G
 - `server/distBackup.test.ts`: "a failed build gets the old dist back; a good one drops the copy"
 - `server/npmUpdate.test.ts`: "a failed install ends on npm's own reason, with the by-hand command only in the terminal"
 
+## 15. Voice audio and text stay on the computer
+
+Voice input and reading replies aloud run in the page, on files Got6 serves itself: the speech models it downloaded and checked (exact manifest entries only), the misaki dictionaries shipped in the package, and the runtime under `/ort/`. Audio is never sent anywhere. Reply text leaves the computer only if the owner turns on "Allow online voices" and picks one of the browser's online voices (Google's, Microsoft's); that switch is off by default. With voice input and "Speak the lead's replies" off (the defaults), the page policy runs no wasm, no speaker button shows and no speech worker starts.
+
+- `server/pageCsp.test.ts`: "voice off (the default): the page loads only its own files and runs no wasm"; "voice on: the model may come from Hugging Face only, and nothing else opens up"
+- `server/voiceModels.test.ts`: "every model pins a 40-char revision and checksums, with safe plain paths"; "a Kokoro download needs the speak switch, not voice input"
+- `web/speakReplies.test.ts`: "with the setting off (the default) nothing about speech is on and the page policy is unchanged"
+- `web/speakOff.test.ts`: "with speaking off, the reply has no speaker button and nothing starts"
+- `web/speechChoice.test.ts`: "online voices are hidden unless allowed, and say where the text goes"; "pickBrowserVoice: the owner's pick, else a local voice in the language, never online unless allowed"
+- `shared/voiceWords.test.ts`: "the shipped dictionaries are the pinned, compacted misaki files"
+
 ## Proposed tests
 
 None open.

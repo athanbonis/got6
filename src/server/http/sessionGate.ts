@@ -58,7 +58,7 @@ export interface SessionGateDeps {
   // Without it the open request route is not there.
   signIn?: SignIn
   now?: () => number
-  // Voice input on (Got6 setting): the page then gets the looser policy the speech model needs.
+  // The speech runtime is on (voice input, or Kokoro reading replies): the page then gets the looser policy it needs.
   voiceOn?: () => boolean
   // Phone access: requests on the phone listener follow its rules only; without it there is no such listener.
   device?: DeviceGate

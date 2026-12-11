@@ -39,6 +39,8 @@ export type SettingId =
   | "bugReportRepo"
   | "spendingOn"
   | "voiceOn"
+  | "speakOn"
+  | "speakEngine"
   | "spendingAgentTokens"
   | "spendingSpaceTokens"
 
@@ -93,6 +95,10 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   spendingOn: false,
   // Voice input; also loosens the page policy for the speech model (see pageCsp).
   voiceOn: false,
+  // Read the lead's replies aloud. Off by default; while off, nothing about speech loads in the page.
+  speakOn: false,
+  // The browser's own voice, or Kokoro (a download, WebGPU only). Kokoro also loosens the page policy while speakOn is on.
+  speakEngine: "browser",
   spendingAgentTokens: 2_000_000,
   spendingSpaceTokens: 5_000_000,
 }
@@ -105,6 +111,7 @@ export const SETTING_CHOICES: Readonly<Partial<Record<SettingId, readonly string
   theme: ["system", ...ALL_THEME_IDS],
   leadMode: LEAD_MODE_IDS,
   updateChannel: ["stable", "latest"],
+  speakEngine: ["browser", "kokoro"],
 }
 
 export const SETTING_RANGES: Readonly<Partial<Record<SettingId, { min: number; max: number }>>> = {
@@ -140,4 +147,13 @@ export function checkSettingValue(id: SettingId, value: unknown): SettingValue |
 
 export function isSettingId(value: unknown): value is SettingId {
   return typeof value === "string" && Object.hasOwn(SETTING_DEFAULTS, value)
+}
+
+// The page needs 'wasm-unsafe-eval' for the speech runtime: voice input, or replies read aloud with Kokoro.
+export function speechRuntimeOn(value: (id: SettingId) => SettingValue | undefined): boolean {
+  return value("voiceOn") === true || kokoroSpeaking(value)
+}
+
+export function kokoroSpeaking(value: (id: SettingId) => SettingValue | undefined): boolean {
+  return value("speakOn") === true && value("speakEngine") === "kokoro"
 }

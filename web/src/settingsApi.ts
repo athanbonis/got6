@@ -1,6 +1,7 @@
 import type { SettingId, SettingsView, SettingValue } from "../../src/shared/got6Settings.js"
 import { apiFetch } from "./apiFetch.js"
 import type { SaveFailure } from "./settingsRows.js"
+import { feedSettingsView } from "./settingsFeed.js"
 import { isSettingsView } from "./settingsView.js"
 
 export async function fetchSettings(): Promise<SettingsView | null> {
@@ -8,7 +9,9 @@ export async function fetchSettings(): Promise<SettingsView | null> {
     const response = await apiFetch("/api/settings", { cache: "no-store" })
     if (!response.ok) return null
     const body: unknown = await response.json()
-    return isSettingsView(body) ? body : null
+    if (!isSettingsView(body)) return null
+    feedSettingsView(body)
+    return body
   } catch {
     return null
   }
@@ -25,7 +28,9 @@ export async function saveSetting(id: SettingId, value: SettingValue): Promise<{
     if (response.status === 400) return { ok: false, failure: "bad" }
     if (!response.ok) return { ok: false, failure: "network" }
     const body: unknown = await response.json()
-    return isSettingsView(body) ? { ok: true, view: body } : { ok: false, failure: "network" }
+    if (!isSettingsView(body)) return { ok: false, failure: "network" }
+    feedSettingsView(body)
+    return { ok: true, view: body }
   } catch {
     return { ok: false, failure: "network" }
   }

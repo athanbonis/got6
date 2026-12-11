@@ -34,6 +34,8 @@ const LABELS: Readonly<Record<SettingId, string>> = {
   bugReportRepo: "bug report repo",
   spendingOn: "spending warning",
   voiceOn: "voice input",
+  speakOn: "speak the lead's replies",
+  speakEngine: "voice for replies",
   spendingAgentTokens: "budget per agent",
   spendingSpaceTokens: "budget per space",
 }

@@ -4,7 +4,7 @@ import { mkdir, rename, rm } from "node:fs/promises"
 import path from "node:path"
 import { Readable, Transform } from "node:stream"
 import { pipeline } from "node:stream/promises"
-import { VOICE_MODELS, voiceModelBytes, type VoiceFile, type VoiceModelEntry } from "../../shared/voiceManifest.js"
+import { ALL_VOICE_MODELS, voiceModelBytes, type VoiceFile, type VoiceModelEntry } from "../../shared/voiceManifest.js"
 
 // Downloads the pinned speech model files into <data>/voice-models/<repo>/<revision>/, checks each one, and says
 // which verified files may be served. Everything comes from the manifest: no id, URL or path is taken from a request.
@@ -35,7 +35,9 @@ export interface VoiceModels {
 export interface VoiceModelsDeps {
   root: string
   fetch: VoiceFetch
+  // Whisper downloads only while voice input is on; Kokoro only while replies are read aloud with the Kokoro voice.
   voiceOn: () => boolean
+  speakOn?: () => boolean
   models?: readonly VoiceModelEntry[]
 }
 
@@ -85,7 +87,8 @@ interface Job {
 }
 
 export function createVoiceModels(deps: VoiceModelsDeps): VoiceModels {
-  const models = deps.models ?? VOICE_MODELS
+  const models = deps.models ?? ALL_VOICE_MODELS
+  const allowed = (model: VoiceModelEntry): boolean => (model.use === "speak" ? deps.speakOn?.() === true : deps.voiceOn())
   const jobs = new Map<string, Job>()
   const failed = new Map<string, VoiceStatus>()
   const served = new Map<string, { file: VoiceFile; model: VoiceModelEntry }>()
@@ -161,7 +164,7 @@ export function createVoiceModels(deps: VoiceModelsDeps): VoiceModels {
     async start(id) {
       const model = models.find((candidate) => candidate.id === id)
       if (model === undefined) return { ok: false, error: "unknown" }
-      if (!deps.voiceOn()) return { ok: false, error: "voice_off" }
+      if (!allowed(model)) return { ok: false, error: "voice_off" }
       if (jobs.has(id)) return { ok: true }
       failed.delete(id)
       const job: Job = { status: { id, phase: "downloading", done: 0, total: voiceModelBytes(model) }, controller: new AbortController(), finished: Promise.resolve() }

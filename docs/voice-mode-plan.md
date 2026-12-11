@@ -1,6 +1,6 @@
 # Voice mode for the lead: plan (#20, 0.6.0)
 
-Design only. Nothing here is built yet. Numbers marked "est." are estimates to check in phase 0. Phase 0 (a spike, no UI) is done: see "Phase 0 results" at the end.
+Numbers marked "est." are estimates to check in phase 0. Phase 0 (a spike, no UI) and phase 1 (read replies aloud) are done: see "Phase 0 results" and "Phase 1 notes" at the end. Later phases are not built.
 
 ## What Got6 has today
 
@@ -84,7 +84,7 @@ A hibernated lead (60 idle minutes) adds a process start and resume, est. 2-5 s.
 ## Phases (each a preview build)
 
 0. **Spike, no UI** (S, 2-3 days). Port the Kokoro glue onto transformers.js 4.3.2 in a dev-only page; misaki G2P; measure RTF and first-audio time on WebGPU and WASM, on Windows and macOS. Confirm that `claude -p` accepts `set_model`. Output: numbers in this doc and a go/no-go for Kokoro on WASM.
-1. **Read replies aloud** (M, ~1 week). Settings > Voice: "Speak the lead's replies" (off). Kokoro download in the manifest; `ttsWorker.ts`; `spokenText()`, `splitSentences()`; a speaker button on each lead reply and an auto-speak switch; browser voice fallback with local-only filter. Docs: architecture (worker, files in `voice-models/`), invariants (audio and text stay on the computer unless an online voice is chosen).
+1. **Read replies aloud** (M, ~1 week). Done, see "Phase 1 notes". Settings > Voice: "Speak the lead's replies" (off). Kokoro download in the manifest; `ttsWorker.ts`; `spokenText()`, `splitSentences()`; a speaker button on each lead reply and an auto-speak switch; browser voice fallback with local-only filter. Docs: architecture (worker, files in `voice-models/`), invariants (audio and text stay on the computer unless an online voice is chosen).
 2. **Talk loop** (M, ~1 week). "Talk" button on the Lead page; `talkLoop.ts` state machine; energy pause detection; half-duplex; tap/Esc stop; faster polling while waiting. Messages sent this way are normal lead messages (stored, searchable).
 3. **Think it through** (S-M, 3-5 days). `talk: true` on sends; the wire note; server refusal of agent tools during talk; "Turn this into a plan" button and phrase. Tests on the send path and lead tools.
 4. **Faster talk** (S-M, est.). Setting "Talk model: same as lead / Haiku" (Claude leads only), via the live model switch if phase 0 confirms it; back to the lead's model on the first non-talk turn.
@@ -222,3 +222,16 @@ npx tsx scripts/kokoroSpike/measureNode.ts <folder> fp32            # native CPU
 ```
 
 The page takes runs as `device:dtype` (`webgpu` or `wasm`; `fp32`, `fp16`, `q8`, `q8f16`), can play the audio, and lists words that were spelled out. Only the spike's Vite server serves it; the app never loads it and the build leaves it out.
+
+## Phase 1 notes (2026-12-11)
+
+Built as decided: English Kokoro without eSpeak NG, browser voice by default, Kokoro only on WebGPU.
+
+- **Settings > Voice** (was Voice input): "Speak the lead's replies" (Got6 setting `speakOn`, off). When on: voice engine Browser voice / Kokoro (setting `speakEngine`), Kokoro download with its size, Kokoro voice (`af_heart`, `am_michael`), browser voice (local voices only), "Allow online voices" (off), Play a sample. Voice picks and the online switch are per browser (`web/src/speakPrefs.ts`).
+- **Off means off.** With `speakOn` off the page has no speaker buttons, starts no worker, makes no new request (the reply side only listens to settings the page fetched anyway, `web/src/settingsFeed.ts`) and keeps the strict page policy. `wasm-unsafe-eval` is added only for voice input or for `speakOn` with Kokoro (`speechRuntimeOn` in `src/shared/got6Settings.ts`); turning that on reloads the page.
+- **Lead page**: a Read aloud button on each lead reply (Stop while it reads); each new lead reply is read as it arrives, only the newest when several arrive together, and only in one tab (`web/src/autoSpeak.ts`). Esc or Stop ends speech only.
+- **Kokoro**: `KOKORO_MODELS` in `voiceManifest.ts` (fp16 164 MB, fp32 327 MB; both voices), downloaded by the server like Whisper, gated on the speak settings. `web/src/ttsWorker.ts` runs it on WebGPU only (fp16 with `shader-f16`, else fp32), via the same transformers.js and `/ort/` files. After loading it says a short sentence unplayed, then times two typical sentences; above 0.9 seconds of work per second of speech the browser voice reads and Settings says why, with "Check again". Sentence n plays through Web Audio while n + 1 is made. Replies mostly in another script (Greek, Cyrillic, ...) go to a browser voice of that language.
+- **Dictionaries** ship in the package: `web/public/voice/us_gold.json` and `us_silver.json`, compacted by `scripts/misakiData.ts` from the pinned commit (5.4 MB, about 1.4 MB in the npm tarball), with misaki's licence and a NOTICE next to them.
+- **Word list** (`src/shared/voiceWords.ts`): respellings for every voice (npm, pnpm, PR, CI, kubectl, stdout, README, Node.js) and Kokoro phonemes for words the dictionaries miss or spell (Kubernetes, config, worktree, JSON, YAML, ...).
+- **Checked by hand** on the phase 0 laptop (Intel UHD 620, Chrome 158, headed, over CDP), with a stand-in `claude` that gives a canned reply: off by default shows nothing and keeps the strict policy; on with the browser voice, a new reply was read by a local Microsoft voice sentence by sentence, the button and Esc stopped it; Kokoro chosen reloaded the page with `wasm-unsafe-eval`, downloaded through the server from Hugging Face (fp16, checked), loaded, and measured 0.93 to 1.02, so it fell back to the browser voice with the reason in Settings. With the limit raised in a local build only, Kokoro read a new reply (four sentences, 24 kHz). Turning the switch off removed the buttons and the looser policy.
+- **Not done**: no speed slider; no voice-per-language picker beyond Automatic; Kokoro voices are US only; the Settings sample is English. The Kokoro worker bundles its own copy of the transformers.js glue (about 0.5 MB more JS in `dist/web`; the wasm runtime is still one copy).

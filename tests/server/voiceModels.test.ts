@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { createVoiceModels, hfUrl, type VoiceModels } from "../../src/server/settings/voiceModels.js"
 import { registerVoiceRoutes } from "../../src/server/settings/voiceRoutes.js"
-import { VOICE_MODELS, voiceModelById, voiceModelMegabytes, type VoiceModelEntry } from "../../src/shared/voiceManifest.js"
+import { ALL_VOICE_MODELS, KOKORO_MODELS, KOKORO_REPO, KOKORO_VOICES, VOICE_MODELS, kokoroModelIdFor, voiceModelById, voiceModelMegabytes, type VoiceModelEntry } from "../../src/shared/voiceManifest.js"
 
 const REVISION = "a".repeat(40)
 const sha = (data: Buffer): string => createHash("sha256").update(data).digest("hex")
@@ -15,6 +15,7 @@ const CONFIG = Buffer.from('{"a":1}')
 const WEIGHTS = Buffer.from("w".repeat(5000))
 const MODEL: VoiceModelEntry = {
   id: "test-model",
+  use: "listen",
   repo: "org/test-model",
   revision: REVISION,
   files: [
@@ -51,7 +52,7 @@ afterEach(async () => {
 
 describe("manifest", () => {
   test("every model pins a 40-char revision and checksums, with safe plain paths", () => {
-    for (const model of VOICE_MODELS) {
+    for (const model of ALL_VOICE_MODELS) {
       expect(model.revision).toMatch(/^[0-9a-f]{40}$/)
       expect(model.repo).toMatch(/^[\w-]+\/[\w.-]+$/)
       for (const file of model.files) {
@@ -62,7 +63,42 @@ describe("manifest", () => {
       }
     }
     expect(voiceModelById("nope")).toBeNull()
+    expect(new Set(ALL_VOICE_MODELS.map((model) => model.id)).size).toBe(ALL_VOICE_MODELS.length)
     expect(voiceModelMegabytes(voiceModelById("tiny-wasm") ?? MODEL)).toBeGreaterThan(30)
+  })
+})
+
+describe("Kokoro entries", () => {
+  test("fp16 and fp32 for WebGPU only, both voices, pinned as measured in phase 0", () => {
+    expect(KOKORO_MODELS.map((model) => model.id)).toEqual(["kokoro-fp16", "kokoro-fp32"])
+    expect(kokoroModelIdFor("fp16")).toBe("kokoro-fp16")
+    for (const model of KOKORO_MODELS) {
+      expect(model.use).toBe("speak")
+      expect(model.repo).toBe(KOKORO_REPO)
+      expect(model.revision).toBe("1939ad2a8e416c0acfeecc08a694d14ef25f2231")
+      const paths = model.files.map((file) => file.path)
+      expect(paths).toEqual(expect.arrayContaining(["config.json", "tokenizer.json", ...KOKORO_VOICES.map((name) => `voices/${name}.bin`)]))
+      // No WASM or q8f16 weights: Kokoro on WASM was too slow and q8f16 is broken on WebGPU.
+      expect(paths.filter((file) => file.endsWith(".onnx"))).toEqual([model.id === "kokoro-fp16" ? "onnx/model_fp16.onnx" : "onnx/model.onnx"])
+    }
+    expect(voiceModelMegabytes(voiceModelById("kokoro-fp16") ?? MODEL)).toBe(164)
+    expect(voiceModelMegabytes(voiceModelById("kokoro-fp32") ?? MODEL)).toBe(327)
+    expect(VOICE_MODELS.every((model) => model.use === "listen")).toBe(true)
+  })
+
+  test("a Kokoro download needs the speak switch, not voice input", async () => {
+    const kokoro: VoiceModelEntry = { ...MODEL, id: "speak-model", use: "speak" }
+    let speak = false
+    const both = createVoiceModels({ root, fetch: fakeFetch, voiceOn: () => true, speakOn: () => speak, models: [kokoro] })
+    expect(await both.start("speak-model")).toEqual({ ok: false, error: "voice_off" })
+    expect(urls).toEqual([])
+    speak = true
+    on = false
+    const onlySpeak = createVoiceModels({ root, fetch: fakeFetch, voiceOn: () => on, speakOn: () => speak, models: [kokoro, MODEL] })
+    expect(await onlySpeak.start("speak-model")).toEqual({ ok: true })
+    expect(await onlySpeak.start("test-model")).toEqual({ ok: false, error: "voice_off" })
+    await onlySpeak.idle()
+    expect(onlySpeak.status("speak-model").phase).toBe("ready")
   })
 })
 

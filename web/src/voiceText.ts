@@ -5,7 +5,7 @@ export type MicState = "off" | "ready" | "recording" | "working"
 const TEXT: Readonly<Record<VoiceProblem, string>> = {
   denied: "Got6 cannot use the microphone. Allow it in your system or browser settings.",
   "no-mic": "No microphone found. Plug one in, then try again.",
-  download: "The voice model is not downloaded yet. Download it in Settings, Voice input.",
+  download: "The voice model is not downloaded yet. Download it in Settings, Voice.",
   unsupported: "Voice input does not work in this browser.",
   transcribe: "Could not turn that into text. Try again.",
   "too-long": "The text box is full, so the transcript was not added.",

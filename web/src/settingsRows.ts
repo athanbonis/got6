@@ -247,5 +247,5 @@ export function saveFailureText(failure: SaveFailure): string {
   return "Could not save. Nothing changed."
 }
 
-// Settings shown by their own panel instead of a row: Voice input owns its switch (it also offers the download).
-export const PANEL_SETTING_IDS: readonly SettingId[] = ["voiceOn"]
+// Settings shown by their own panel instead of a row: the Voice panel owns its switches (it also offers the downloads).
+export const PANEL_SETTING_IDS: readonly SettingId[] = ["voiceOn", "speakOn", "speakEngine"]

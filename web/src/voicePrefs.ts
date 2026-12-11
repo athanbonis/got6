@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react"
 import type { SettingsView } from "../../src/shared/got6Settings.js"
-import { fetchSettings, saveSetting } from "./settingsApi.js"
+import { readVoiceServer, saveVoiceServer, subscribeVoiceServer } from "./voiceServer.js"
 
 // Model and language are per browser (the model files are too). On/off is the Got6 setting voiceOn, off by default:
 // the server loosens the page policy for the speech model only while it is on.
@@ -63,64 +63,43 @@ export function serializeVoicePrefs(prefs: VoicePrefs): string {
 }
 
 const KEY = "got6.voice"
-const listeners = new Set<() => void>()
 // Storage can be blocked, so the visit's own value is kept too.
 let session: VoicePrefs | null = null
-
-let serverOn = false
-let asked = false
-
-function notify(): void {
-  for (const listener of listeners) listener()
-}
-
-// Asks the server once per page load whether voice is on.
-function askServer(): void {
-  if (asked) return
-  asked = true
-  void fetchSettings().then((view) => {
-    serverOn = voiceOnFrom(view)
-    session = null
-    notify()
-  })
-}
+let sessionOn = false
 
 export function readVoicePrefs(): VoicePrefs {
-  if (session !== null) return session
+  const serverOn = readVoiceServer().voiceOn
+  if (session !== null && sessionOn === serverOn) return session
   let local = DEFAULT_VOICE
   try {
     local = parseVoicePrefs(window.localStorage.getItem(KEY))
   } catch {
     // Storage blocked: defaults.
   }
-  session = withServerOn(local, serverOn)
+  session = withServerOn(session ?? local, serverOn)
+  sessionOn = serverOn
   return session
 }
 
-// Saves model and language here; on/off goes to the Got6 setting. Turning voice on reloads the page so it gets the
-// policy the speech model needs; false when the setting could not be saved.
+// Saves model and language here; on/off goes to the Got6 setting (the page reloads when it needs the speech runtime's
+// policy). False when the setting could not be saved.
 export async function saveVoicePrefs(prefs: VoicePrefs): Promise<boolean> {
   try {
     window.localStorage.setItem(KEY, serializeVoicePrefs(prefs))
   } catch {
     // Not saved; the choice still applies for this visit.
   }
-  if (prefs.on !== serverOn) {
-    const saved = await saveSetting("voiceOn", prefs.on)
-    if (!saved.ok) return false
-    serverOn = prefs.on
-    if (prefs.on) {
-      window.location.reload()
-      return true
-    }
-  }
-  session = withServerOn(prefs, serverOn)
-  notify()
+  session = withServerOn(prefs, readVoiceServer().voiceOn)
+  if (prefs.on !== readVoiceServer().voiceOn && !(await saveVoiceServer("voiceOn", prefs.on))) return false
+  session = withServerOn(prefs, readVoiceServer().voiceOn)
+  for (const listener of listeners) listener()
   return true
 }
 
+const listeners = new Set<() => void>()
+
 function subscribe(listener: () => void): () => void {
-  askServer()
+  const stopServer = subscribeVoiceServer(listener)
   listeners.add(listener)
   const onStorage = (event: StorageEvent): void => {
     if (event.key === KEY) {
@@ -130,6 +109,7 @@ function subscribe(listener: () => void): () => void {
   }
   window.addEventListener("storage", onStorage)
   return () => {
+    stopServer()
     listeners.delete(listener)
     window.removeEventListener("storage", onStorage)
   }
