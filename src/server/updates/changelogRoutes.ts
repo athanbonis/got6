@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import type { FastifyInstance } from "fastify"
-import { parseChangelog } from "../shared/changelog.js"
+import { parseChangelog } from "../../shared/changelog.js"
 
-const OWN_CHANGELOG = fileURLToPath(new URL("../../CHANGELOG.md", import.meta.url))
+const OWN_CHANGELOG = fileURLToPath(new URL("../../../CHANGELOG.md", import.meta.url))
 const MAX_CHARS = 1_000_000
 
 export type ChangelogReader = () => Promise<string | null>

@@ -1,8 +1,8 @@
 import Fastify from "fastify"
 import { expect, test } from "vitest"
 import { LEAD_HEADER } from "../../src/server/leadHeader.js"
-import { createSelfUpdate } from "../../src/server/selfUpdate.js"
-import { registerUpdateRoutes } from "../../src/server/updateRoutes.js"
+import { createSelfUpdate } from "../../src/server/updates/selfUpdate.js"
+import { registerUpdateRoutes } from "../../src/server/updates/updateRoutes.js"
 import type { UpdateMode } from "../../src/shared/update.js"
 
 async function build(mode: UpdateMode = "app", available = true) {

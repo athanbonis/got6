@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
-import { globalPackageDir, npmInstallArgs, updateNpm, type NpmUpdateDeps } from "../../src/server/npmUpdate.js"
+import { globalPackageDir, npmInstallArgs, updateNpm, type NpmUpdateDeps } from "../../src/server/updates/npmUpdate.js"
 import type { UpdateChannel } from "../../src/shared/update.js"
-import type { UpdateResult } from "../../src/server/update.js"
+import type { UpdateResult } from "../../src/server/updates/update.js"
 
 const WIN_PREFIX = "C:\\Users\\me\\AppData\\Roaming\\npm"
 const WIN_ROOT = "C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@got6\\cli"

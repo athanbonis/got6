@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import path from "node:path"
-import { doneMessage, installSource, outputTail, refuseReason, runUpdate, shimEntry, updateCheckout, upToDate, type UpdateDeps, type UpdateResult } from "../../src/server/update.js"
+import { doneMessage, installSource, outputTail, refuseReason, runUpdate, shimEntry, updateCheckout, upToDate, type UpdateDeps, type UpdateResult } from "../../src/server/updates/update.js"
 
 const clean = { isRepo: true, atTop: true, branch: "main", changes: "", runningPort: null }
 

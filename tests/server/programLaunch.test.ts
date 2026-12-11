@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 import { findNodeTool, type LaunchEnv } from "../../src/server/programLaunch.js"
-import { doneMessage } from "../../src/server/update.js"
+import { doneMessage } from "../../src/server/updates/update.js"
 
 const NODE = "C:\\Program Files\\nodejs\\node.exe"
 const NPM_CLI = "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js"

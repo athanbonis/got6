@@ -1,5 +1,5 @@
 import path from "node:path"
-import { compareNpmVersions, NPM_PACKAGE, NPM_UPDATE_COMMAND, npmTarget, parseDistTags, parseNpmVersion, type UpdateChannel } from "../shared/update.js"
+import { compareNpmVersions, NPM_PACKAGE, NPM_UPDATE_COMMAND, npmTarget, parseDistTags, parseNpmVersion, type UpdateChannel } from "../../shared/update.js"
 import { doneMessage, stepFailed, type CheckoutUpdate, type UpdateRunner } from "./update.js"
 
 // Updates a Got6 installed with `npm i -g`: checks it sits in npm's global folder, then installs the newest version

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { readOwnChangelog } from "../../src/server/changelogRoutes.js"
+import { readOwnChangelog } from "../../src/server/updates/changelogRoutes.js"
 import { APP_ROOT } from "../../src/server/extensions/extensionRoutes.js"
 import { COMPACT_HOOK_SCRIPT, DEFAULT_HOOK_SCRIPTS, QUEUE_HOOK_SCRIPT } from "../../src/server/installHook.js"
 

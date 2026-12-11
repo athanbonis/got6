@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createSelfUpdate, type ApplyResult, type CheckResult, type SelfUpdateDeps } from "../../src/server/selfUpdate.js"
+import { createSelfUpdate, type ApplyResult, type CheckResult, type SelfUpdateDeps } from "../../src/server/updates/selfUpdate.js"
 import type { UpdateChannel, UpdateMode, UpdateSource } from "../../src/shared/update.js"
 import { sampleSnapshot } from "./fakes.js"
 

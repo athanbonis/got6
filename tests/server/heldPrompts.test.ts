@@ -4,7 +4,7 @@ import path from "node:path"
 import { expect, test } from "vitest"
 import type { EngineSnapshot, PromptResult } from "../../src/server/engine.js"
 import type { RunFresh } from "../../src/server/freshGuard.js"
-import { createHeldPrompts, deliverOneHeld, openHeldPrompts, parseHeldPrompts, type HeldPrompts } from "../../src/server/heldPrompts.js"
+import { createHeldPrompts, deliverOneHeld, openHeldPrompts, parseHeldPrompts, type HeldPrompts } from "../../src/server/updates/heldPrompts.js"
 import { sampleSnapshot } from "./fakes.js"
 
 const AT = "2026-12-02T10:00:00.000Z"
