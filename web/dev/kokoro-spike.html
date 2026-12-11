@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Kokoro spike (dev only)</title>
+    <style>
+      body { font: 14px/1.4 system-ui, sans-serif; margin: 2rem; max-width: 60rem; }
+      textarea { width: 100%; height: 6rem; }
+      pre { background: #f4f4f4; padding: 1rem; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Kokoro spike (dev only, #20 phase 0)</h1>
+    <p>Served only by <code>scripts/kokoroSpike/serve.ts</code>. Not part of the app.</p>
+    <p>
+      Runs (device:dtype, comma separated): <input id="runs" size="50" value="wasm:q8,wasm:q8f16,webgpu:fp32,webgpu:fp16" />
+      Voice: <input id="voice" size="12" value="af_heart" />
+    </p>
+    <textarea id="text"></textarea>
+    <p><button id="start">Measure</button> <label><input id="play" type="checkbox" /> Play the audio</label></p>
+    <pre id="out"></pre>
+    <script type="module" src="/src/dev/kokoroSpike.ts"></script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 # Voice mode for the lead: plan (#20, 0.6.0)
 
-Design only. Nothing here is built yet. Numbers marked "est." are estimates to check in phase 0.
+Design only. Nothing here is built yet. Numbers marked "est." are estimates to check in phase 0. Phase 0 (a spike, no UI) is done: see "Phase 0 results" at the end.
 
 ## What Got6 has today
 
@@ -144,3 +144,81 @@ npm metadata for kokoro-js, phonemizer, @huggingface/transformers, onnxruntime-w
 5. Talk replies are also shown as text in the chat. The lead may still use lookup tools in talk; agent tools are refused.
 6. "Turn this into a plan" replies in the chat and offers to save it as a note.
 7. Phone voice comes after 0.6.0.
+
+## Phase 0 results (2026-12-11)
+
+Measured on one Windows 11 laptop: Intel Core i7-8550U (4 cores, 2017), Intel UHD 620 (WebGPU "gen-9", has `shader-f16`), headless Chrome 158 over CDP. WebGPU worked headless. A slow machine: treat these as a floor, not typical. Text: a 4-sentence lead reply, 17.5 s of speech, voice `af_heart`. "Warm RTF" leaves out the first sentence. "First audio" is the first sentence ("Sure.", 1.3 s of speech), cold (first run after load) and warm (the same sentence again).
+
+### Measured
+
+Browser, one WASM thread (Got6's page is not cross-origin isolated, so the product gets one thread):
+
+| Run | Load (model only) | First audio cold / warm | Warm RTF |
+|---|---|---|---|
+| WASM q8 (`model_quantized`, 92 MB) | 12.3 s (9.7 s) | 11.8 s / 9.4 s | 7.9 |
+| WASM q8f16 (86 MB) | 12.3 s (11.1 s) | 9.5 s / 11.6 s | 3.9 |
+| WASM fp32 (326 MB) | 20.9 s (19.3 s) | 10.8 s / 8.1 s | 7.1 |
+| WebGPU fp32 | 20.1 s (17.2 s) | 3.0 s / 2.4 s | 1.60 |
+| WebGPU fp16 (163 MB), run 1 | 12.4 s (10.8 s) | 2.2 s / 1.6 s | 1.08 |
+| WebGPU fp16, run 2 | 7.7 s (6.4 s) | 11.0 s / 1.3 s | 0.86 |
+| WebGPU q8f16 | 8.5 s | broken: "Sure." came out as 4.0 s of audio in 16.9 s; the run did not finish in 10 min | - |
+
+Native CPU for comparison (Node, onnxruntime-node, all cores; not a plan option, the server stays ML-free): q8 load 6.2 s, warm RTF 3.06; fp32 load 5.5 s, "Sure." in 1.3 s, warm RTF 1.04.
+
+Loading the two misaki dictionaries (6 MB of JSON, fetch and parse) took 0.6-2.3 s of the load times above.
+
+Not measured: multi-threaded WASM (with COOP/COEP headers the page hung at model load; not looked into, and the product would need those headers anyway); headless Edge (hung at the first run); macOS. Nobody has listened to the output yet: audio lengths match the text, but the owner should play a few sentences on the page.
+
+### What it means
+
+- **Kokoro on WASM: no-go.** RTF 4-8 here; the plan's estimate (0.5-1.5) was far off. Even native CPU only reaches real time on this laptop.
+- **Kokoro on WebGPU fp16: go, with a check.** Real time or a little better on a weak integrated GPU, so likely much better on newer GPUs (HeadTTS: 0.3 on an M2). fp16 beats fp32 on load and speed. q8f16 must not be used on WebGPU.
+- **Cold start is the risk.** The first inference after load once took 11 s (shader compile), once 2.2 s. Phase 1 should speak a short throwaway sentence right after load.
+- **Default stays the browser voice** (decision 2). Offer the Kokoro download only when WebGPU is there; measure the warm RTF on first use and fall back to the browser voice above about 0.9.
+
+### G2P and code
+
+- English phonemes come from misaki's US dictionaries through a port of misaki's lexicon code (`src/shared/kokoroG2p.ts`): stems (-s, -ed, -ing), stress, "the/to/a" by the next sound, number words. Text clean-up (money, times, years, decimals) is ported from kokoro-js (`src/shared/kokoroText.ts`). No eSpeak NG, nothing GPL. The phonemes for the test reply look right.
+- Without spaCy there are no part-of-speech tags: "read" is always "reed", "I" is always the pronoun. Words not in the dictionaries are spelled letter by letter and listed by the page ("Kubernetes" was the one miss in a short test). Phase 1 should add a small Got6 word list for tool names (Kubernetes, kubectl, pnpm, ...).
+- Token ids come from the model's own `tokenizer.json` vocabulary (`src/shared/kokoroTokens.ts`); no transformers.js tokenizer is used. `spokenText()` and `splitSentences()` are in `src/shared/spokenText.ts`. All have tests.
+- transformers.js 4.3.2 runs Kokoro as is. It has no `q8f16` dtype; the spike loads that file with `model_file_name`. No new npm dependency.
+
+### Pinned files (for `voiceManifest.ts`)
+
+Hugging Face `onnx-community/Kokoro-82M-v1.0-ONNX` at `1939ad2a8e416c0acfeecc08a694d14ef25f2231` (Apache-2.0):
+
+| File | Size | sha256 |
+|---|---|---|
+| `config.json` | 44 | `df34b4f930b23447cd4dc410fabfb42eb3f24e803e6c3f97d618fb359380a36f` |
+| `tokenizer.json` | 3497 | `77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34` |
+| `tokenizer_config.json` | 113 | `be1cb066d6ef6b074b3f15e6a6dd21ac88ff3cdaedf325f0aaed686c70f75d20` |
+| `onnx/model.onnx` (fp32) | 325532232 | `8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb` |
+| `onnx/model_fp16.onnx` | 163234740 | `ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a` |
+| `onnx/model_quantized.onnx` (q8) | 92361116 | `fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478` |
+| `onnx/model_q8f16.onnx` | 86033585 | `04c658aec1b6008857c2ad10f8c589d4180d0ec427e7e6118ceb487e215c3cd0` |
+| `voices/af_heart.bin` | 522240 | `d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b` |
+| `voices/am_michael.bin` | 522240 | `1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1` |
+
+`hexgrad/misaki` on GitHub at `fba1236595f2d2bf21d414ba6e57d25256afada3` (Apache-2.0), `misaki/data/`:
+
+| File | Size | sha256 |
+|---|---|---|
+| `us_gold.json` | 3000469 | `dc414872a49a28ae6c141463d502fd945f3b2fde040484fdc47d00cc4612686f` |
+| `us_silver.json` | 3099517 | `de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475` |
+
+The dictionaries come from raw.githubusercontent.com, a second download host for `voiceModels.ts`. Another option: ship them compacted (one line each, about 5 MB) in the package; they are Apache-2.0.
+
+### Live model switch (`set_model`)
+
+Not run; checked by reading only. The installed `claude` 2.1.345 binary carries the control-protocol schema, which says: set_model "Sets the model to use for subsequent conversation turns ... Omitted, null, or 'default' resets to the session default model"; "Success payload answering set_model. Hosts other than `claude -p` acknowledge with no payload" (so `claude -p` answers with the model now in use); a model-change source "sdk: headless set_model (SDK, Remote Control, IDE)"; and refusal codes (`invalid_request`, `catalog_unknown`, `not_found`, `restricted_by_org`, `unavailable_for_account`, `not_offered`). The Agent SDK's `setModel()` sends it as a `control_request` on stdin in streaming-input mode, which is how Got6 runs the lead. `claude --help` does not mention it. So a live `claude -p --input-format stream-json` run very likely accepts it. Phase 4: teach `fake-claude.mjs` to answer `set_model`, handle a refusal, and check once by hand with a real lead.
+
+### How to run it
+
+```bash
+npx tsx scripts/kokoroSpike/download.ts <folder outside the repo>   # about 680 MB, checked by sha256
+npx tsx scripts/kokoroSpike/serve.ts <folder>                       # then open http://localhost:5199/dev/kokoro-spike.html
+npx tsx scripts/kokoroSpike/measure.ts <folder> --browser <path to chrome.exe> [--runs webgpu:fp16,wasm:q8] [--headed]
+npx tsx scripts/kokoroSpike/measureNode.ts <folder> fp32            # native CPU, for comparison
+```
+
+The page takes runs as `device:dtype` (`webgpu` or `wasm`; `fp32`, `fp16`, `q8`, `q8f16`), can play the audio, and lists words that were spelled out. Only the spike's Vite server serves it; the app never loads it and the build leaves it out.
