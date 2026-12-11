@@ -8,9 +8,12 @@ export interface SpeakPrefs {
   // A SpeechSynthesisVoice.voiceURI, or null for Got6's pick.
   browserVoice: string | null
   allowOnline: boolean
+  // "Use Kokoro anyway": Kokoro reads even though its speed check was above the limit. Never set by default;
+  // "Check again" and switching engines clear it.
+  kokoroAnyway: boolean
 }
 
-export const DEFAULT_SPEAK: SpeakPrefs = { kokoroVoice: "af_heart", browserVoice: null, allowOnline: false }
+export const DEFAULT_SPEAK: SpeakPrefs = { kokoroVoice: "af_heart", browserVoice: null, allowOnline: false, kokoroAnyway: false }
 
 export const KOKORO_VOICE_LABELS: Readonly<Record<KokoroVoice, string>> = { af_heart: "Heart (US, female)", am_michael: "Michael (US, male)" }
 
@@ -21,7 +24,7 @@ export function parseSpeakPrefs(raw: string | null): SpeakPrefs {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return DEFAULT_SPEAK
     const kokoro = "kokoroVoice" in value ? KOKORO_VOICES.find((voice) => voice === value.kokoroVoice) : undefined
     const browser = "browserVoice" in value && typeof value.browserVoice === "string" && value.browserVoice.length > 0 ? value.browserVoice : null
-    return { kokoroVoice: kokoro ?? DEFAULT_SPEAK.kokoroVoice, browserVoice: browser, allowOnline: "allowOnline" in value && value.allowOnline === true }
+    return { kokoroVoice: kokoro ?? DEFAULT_SPEAK.kokoroVoice, browserVoice: browser, allowOnline: "allowOnline" in value && value.allowOnline === true, kokoroAnyway: "kokoroAnyway" in value && value.kokoroAnyway === true }
   } catch {
     return DEFAULT_SPEAK
   }

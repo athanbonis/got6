@@ -34,6 +34,20 @@ test("engineFor: Kokoro only when chosen, ready and the reply is English", () =>
   expect(engineFor("kokoro", { phase: "slow", rtf: 1.4 }, null)).toBe("browser")
 })
 
+test("Use Kokoro anyway: a slow check reads with Kokoro only when the owner chose it", () => {
+  const slow = { phase: "slow", rtf: 0.93 } as const
+  expect(engineFor("kokoro", slow, null)).toBe("browser")
+  expect(engineFor("kokoro", slow, null, false)).toBe("browser")
+  expect(engineFor("kokoro", slow, null, true)).toBe("kokoro")
+  // Only the speed check is overridden: not a failed load, no WebGPU, another language or the browser engine.
+  expect(engineFor("kokoro", { phase: "failed" }, null, true)).toBe("browser")
+  expect(engineFor("kokoro", { phase: "no-webgpu" }, null, true)).toBe("browser")
+  expect(engineFor("kokoro", slow, "el", true)).toBe("browser")
+  expect(engineFor("browser", slow, null, true)).toBe("browser")
+  expect(kokoroNote(slow, true)).toMatch(/Using Kokoro anyway.*0\.93.*pause/)
+  expect(kokoroNote(slow, false)).toMatch(/too slow/)
+})
+
 test("Settings says why the browser voice reads", () => {
   expect(kokoroNote({ phase: "slow", rtf: 1.42 })).toMatch(/too slow.*1\.42.*0\.9.*browser voice/)
   expect(kokoroNote({ phase: "no-webgpu" })).toMatch(/WebGPU/)

@@ -48,7 +48,10 @@ export function SpeakSettings() {
   const save = (id: "speakOn" | "speakEngine", value: boolean | "browser" | "kokoro"): void => {
     setNote(null)
     if (id === "speakOn" && value === false) stopAllSpeech()
-    if (id === "speakEngine") stopKokoro()
+    if (id === "speakEngine") {
+      stopKokoro()
+      setAnyway(false)
+    }
     void saveVoiceServer(id, value).then((ok) => {
       if (!ok) setNote("Could not save. Try again.")
       else if (id !== "speakOn" || value === true) void ensureKokoro()
@@ -60,6 +63,8 @@ export function SpeakSettings() {
     setFiles(!done)
     setNote(done ? "The Kokoro voice files are deleted." : "Could not delete the Kokoro files. Try again.")
   }
+  const setAnyway = (on: boolean): void => saveSpeakPrefs({ ...readSpeakPrefs(), kokoroAnyway: on })
+  const slow = speech.kokoro.phase === "slow"
   const shown = usableVoices(voices, prefs.allowOnline)
   const sampling = speech.speakingId === SAMPLE_ID
 
@@ -107,7 +112,8 @@ export function SpeakSettings() {
               <div className="row">
                 <div className="desc">
                   <VoiceModelDownload modelId={modelId} megabytes={megabytes} onReady={() => void ensureKokoro().then(() => setFiles(true))} />
-                  {kokoroNote(speech.kokoro) !== null && <p className="muted small">{kokoroNote(speech.kokoro)}</p>}
+                  {kokoroNote(speech.kokoro, prefs.kokoroAnyway) !== null && <p className="muted small">{kokoroNote(speech.kokoro, prefs.kokoroAnyway)}</p>}
+                  {slow && !prefs.kokoroAnyway && <p className="muted small">"Use Kokoro anyway" reads with Kokoro all the same; it may pause between sentences on this computer.</p>}
                 </div>
                 <div className="ctl">
                   {(speech.kokoro.phase === "slow" || speech.kokoro.phase === "failed") && (
@@ -115,11 +121,22 @@ export function SpeakSettings() {
                       type="button"
                       className="reset"
                       onClick={() => {
+                        setAnyway(false)
                         stopKokoro()
                         void ensureKokoro()
                       }}
                     >
                       Check again
+                    </button>
+                  )}{" "}
+                  {slow && !prefs.kokoroAnyway && (
+                    <button type="button" className="reset" onClick={() => setAnyway(true)}>
+                      Use Kokoro anyway
+                    </button>
+                  )}
+                  {slow && prefs.kokoroAnyway && (
+                    <button type="button" className="reset" onClick={() => setAnyway(false)}>
+                      Use the browser voice instead
                     </button>
                   )}{" "}
                   {files && (

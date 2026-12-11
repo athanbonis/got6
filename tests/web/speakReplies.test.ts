@@ -3,7 +3,7 @@ import { SETTING_DEFAULTS, kokoroSpeaking, speechRuntimeOn, type SettingId } fro
 import type { Message } from "../../src/shared/types.js"
 import { claimReply, replyToSpeak } from "../../web/src/autoSpeak.js"
 import { DEFAULT_SPEAK, parseSpeakPrefs } from "../../web/src/speakPrefs.js"
-import { replySentences, scriptLanguage } from "../../web/src/speechText.js"
+import { LONG_PIECE, kokoroPieces, replySentences, scriptLanguage } from "../../web/src/speechText.js"
 import { parseTtsReply, parseTtsRequest } from "../../web/src/ttsProtocol.js"
 import { VOICE_SERVER_OFF, runtimeAllowed, voiceServerFrom } from "../../web/src/voiceServer.js"
 
@@ -57,6 +57,19 @@ test("replySentences: markdown, code, emoji and tool words as they are said", ()
   expect(replySentences("")).toEqual([])
 })
 
+test("kokoroPieces: long sentences are cut at a comma near the middle, short ones stay whole", () => {
+  const long = "I started two agents on the login bug, and the first one already found the cause: the session cookie expires after 10 minutes instead of 10 hours."
+  const pieces = kokoroPieces([long, "Sure."])
+  expect(pieces.length).toBeGreaterThan(2)
+  expect(pieces.at(-1)).toBe("Sure.")
+  expect(pieces.slice(0, -1).join(" ")).toBe(long)
+  for (const piece of pieces.slice(0, -1)) expect(piece.length).toBeLessThanOrEqual(LONG_PIECE)
+  const noCommas = "word ".repeat(40).trim()
+  expect(kokoroPieces([noCommas])).toEqual([noCommas])
+  // A comma near the start never leaves a tiny piece.
+  expect(kokoroPieces([`Yes, ${"and then more words ".repeat(8).trim()}.`])).toHaveLength(1)
+})
+
 test("scriptLanguage: English and other Latin text is null, Greek and others are named", () => {
   expect(scriptLanguage("The tests pass.")).toBeNull()
   expect(scriptLanguage("Τα τεστ περνάνε. PR #12")).toBe("el")
@@ -68,8 +81,9 @@ test("speak prefs: defaults, and bad values fall back", () => {
   expect(parseSpeakPrefs(null)).toEqual(DEFAULT_SPEAK)
   expect(DEFAULT_SPEAK.allowOnline).toBe(false)
   expect(parseSpeakPrefs("{bad")).toEqual(DEFAULT_SPEAK)
-  expect(parseSpeakPrefs(JSON.stringify({ kokoroVoice: "am_michael", browserVoice: "Zira", allowOnline: true }))).toEqual({ kokoroVoice: "am_michael", browserVoice: "Zira", allowOnline: true })
-  expect(parseSpeakPrefs(JSON.stringify({ kokoroVoice: "nope", browserVoice: "", allowOnline: "yes" }))).toEqual(DEFAULT_SPEAK)
+  expect(DEFAULT_SPEAK.kokoroAnyway).toBe(false)
+  expect(parseSpeakPrefs(JSON.stringify({ kokoroVoice: "am_michael", browserVoice: "Zira", allowOnline: true, kokoroAnyway: true }))).toEqual({ kokoroVoice: "am_michael", browserVoice: "Zira", allowOnline: true, kokoroAnyway: true })
+  expect(parseSpeakPrefs(JSON.stringify({ kokoroVoice: "nope", browserVoice: "", allowOnline: "yes", kokoroAnyway: 1 }))).toEqual(DEFAULT_SPEAK)
 })
 
 test("tts worker messages are checked on arrival", () => {
