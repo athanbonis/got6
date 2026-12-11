@@ -4,11 +4,11 @@ import { agentCard, type AskLimiter } from "./agentCards.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { AddDecision, NewDecision } from "../lead/leadDesk.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
+import { ATTACH_REPO_TOOL } from "../engine/toolNames.js"
 
 // attach_repo for an agent: asks the owner to add a GitHub org/repo to its own space's Extra repos. It only raises a
 // card; nothing is cloned or changed until the owner picks "Add" (the card's action does it). Agent-neutral.
 
-export const ATTACH_REPO_TOOL = "attach_repo"
 
 export interface AttachRepoToolDeps {
   paneId: string

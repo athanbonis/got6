@@ -4,6 +4,7 @@ import type { Message } from "../../shared/types.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { AddDecision, NewDecision } from "../lead/leadDesk.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
+import { ASK_OWNER_TOOL } from "../engine/toolNames.js"
 
 // Lead desk: agents put cards with options on the owner's Decisions list themselves, with ask_owner. A question with
 // no options (ask_owner without options, or, for kinds without Got6's tools, an open question in a reply)
@@ -11,7 +12,6 @@ import type { McpTool } from "../permissions/permissionMcp.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
-export const ASK_OWNER_TOOL = "ask_owner"
 
 // ask_owner calls per agent in the window, in memory.
 export interface AskLimiter {

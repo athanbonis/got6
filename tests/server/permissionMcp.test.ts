@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
-import { handleMcpMessage, mcpToolName, PERMISSION_MCP_SERVER, type McpTool } from "../../src/server/permissions/permissionMcp.js"
+import { handleMcpMessage, type McpTool } from "../../src/server/permissions/permissionMcp.js"
+import { mcpToolName, PERMISSION_MCP_SERVER } from "../../src/server/engine/toolNames.js"
 
 test("the server is got6 and its tools are named mcp__got6__*", () => {
   expect(PERMISSION_MCP_SERVER).toBe("got6")

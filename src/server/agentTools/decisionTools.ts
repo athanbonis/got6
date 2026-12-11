@@ -2,13 +2,13 @@ import { isRecord } from "../../shared/guards.js"
 import { MAX_ANSWER, MAX_QUESTION, MAX_REASON } from "../spaces/decisionLog.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
+import { RECORD_DECISION_TOOL } from "../engine/toolNames.js"
 
 // record_decision: the lead (any space) or an agent (its own space) adds a decision made in chat to the space's
 // decisions file. Agent-neutral.
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
-export const RECORD_DECISION_TOOL = "record_decision"
 export const RECORDS_PER_AGENT = 30
 export const RECORD_WINDOW_MS = 60 * 60_000
 

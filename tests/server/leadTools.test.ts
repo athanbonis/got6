@@ -5,7 +5,8 @@ import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
 import { newStatusMemory, DIGEST_MEMORY_MS, MAX_DIGEST_TEXT } from "../../src/server/lead/statusDigest.js"
 import { REPLY_INSTRUCTION } from "../../src/shared/types.js"
-import { findAgent, LEAD_FRAMING, LEAD_TOOL_NAMES, leadIntroText, leadMcpTools, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
+import { findAgent, LEAD_FRAMING, leadIntroText, leadMcpTools, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
+import { LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [
