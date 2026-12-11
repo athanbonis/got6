@@ -206,3 +206,13 @@ Files touched per step = moved + server importers + test/web/script files, plus 
 5. Clean `dist/server/` before `build:server`, so old flat files don't linger in local builds and checkout updates? That is a build change, so its own PR.
 6. Fix the 37 breaking imports before the moves, after them, or only as they get in the way? This plan says after, as listed exceptions.
 7. `leadHeader.ts` and `tokens.ts` land in `core/` because routes in many folders use them. OK, or a small `http/auth/` folder below everything else?
+
+## Decisions (owner, 2026-12-11)
+
+1. Routes: each feature's routes go in that feature's folder, not one `http/routes/` folder.
+2. Tiny folders: merge `setup/`, `people/` and `reports/` into nearby folders. Each agent product keeps its own folder, even with one file.
+3. Hook routes and `compactHook.ts` are Claude-specific: `engine/claude/`.
+4. Batch steps 1 to 8 into about 3 PRs, about 22 PRs in all.
+5. Clean `dist/server/` before `build:server`.
+6. Fix the 37 layer-breaking imports after the moves, one small PR each.
+7. `leadHeader.ts` and `tokens.ts` stay in `core/`.
