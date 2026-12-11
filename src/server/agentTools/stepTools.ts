@@ -1,11 +1,11 @@
 import { isRecord } from "../../shared/guards.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
+import { REPORT_STEPS_TOOL } from "../engine/toolNames.js"
 
 // report_steps: an agent reports its step list and marks steps done; it feeds the Progress view (OpenSteps).
 // No list, no bar. Agent-neutral.
 
-export const REPORT_STEPS_TOOL = "report_steps"
 export const MAX_STEPS = 30
 export const MAX_STEP_TEXT = 120
 export const STEP_CALLS = 60

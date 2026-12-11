@@ -1,0 +1,49 @@
+// The names of Got6's MCP server and its tools. Here, low down, so the engine can allow them for a run without
+// importing the tools themselves. Agent-neutral.
+
+// The server's name in the agent's MCP config.
+export const PERMISSION_MCP_SERVER = "got6"
+
+// A tool of this server as Claude names it.
+export function mcpToolName(tool: string): string {
+  return `mcp__${PERMISSION_MCP_SERVER}__${tool}`
+}
+
+// Permission asks (permissions/permissionMcp.ts) and the worktree ask for folder agents.
+export const PERMISSION_MCP_TOOL = "approve"
+export const WORKTREE_MCP_TOOL = "worktree"
+
+// Every agent's tools (agentTools/).
+export const ASK_OWNER_TOOL = "ask_owner"
+export const ATTACH_REPO_TOOL = "attach_repo"
+export const RECORD_DECISION_TOOL = "record_decision"
+export const REPORT_STEPS_TOOL = "report_steps"
+
+// The lead's tools (lead/leadTools.ts).
+export const LEAD_STATUS_TOOL = "status"
+export const LEAD_READ_REPLY_TOOL = "read_reply"
+export const LEAD_DECIDE_TOOL = "decide"
+export const LEAD_WITHDRAW_TOOL = "withdraw"
+export const LEAD_SEND_TASK_TOOL = "send_task"
+export const LEAD_ASK_REVIEW_TOOL = "ask_review"
+export const LEAD_CANCEL_QUEUED_TOOL = "cancel_queued"
+export const LEAD_START_AGENT_TOOL = "start_agent"
+export const LEAD_END_AGENT_TOOL = "end_agent"
+export const LEAD_READ_CONVERSATION_TOOL = "read_conversation"
+export const LEAD_ANNOTATE_TOOL = "annotate"
+export const LEAD_CREATE_SPACE_TOOL = "create_space"
+export const LEAD_RENAME_TOOL = "rename"
+export const LEAD_SET_SPACE_ABOUT_TOOL = "set_space_about"
+export const LEAD_GROUP_TOOL = "group"
+export const LEAD_AGENT_SETTING_TOOL = "agent_setting"
+export const LEAD_ACKNOWLEDGE_TOOL = "acknowledge"
+export const LEAD_ATTACH_REPO_TOOL = "attach_repo"
+export const LEAD_DETACH_REPO_TOOL = "detach_repo"
+export const LEAD_DRAFT_BUG_TOOL = "draft_bug_report"
+export const LEAD_SPACE_LINK_TOOL = "space_link"
+export const LEAD_DELETE_SPACE_TOOL = "delete_space"
+export const LEAD_SCHEDULE_TOOL = "schedule_job"
+export const LEAD_MAKE_THEME_TOOL = "make_theme"
+export const LEAD_NOTE_STYLE_TOOL = "note_style"
+export const LEAD_WRITE_NOTE_TOOL = "write_note"
+export const LEAD_TOOL_NAMES: readonly string[] = [LEAD_STATUS_TOOL, LEAD_READ_REPLY_TOOL, LEAD_DECIDE_TOOL, LEAD_WITHDRAW_TOOL, LEAD_ANNOTATE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_START_AGENT_TOOL, LEAD_END_AGENT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_RENAME_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_GROUP_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ACKNOWLEDGE_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_SCHEDULE_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_WRITE_NOTE_TOOL]

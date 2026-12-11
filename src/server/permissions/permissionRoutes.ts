@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import type { PermissionEndpoint } from "./permissionHost.js"
-import { handleMcpMessage, PERMISSION_MCP_ROUTE, PERMISSION_MCP_TOOL, type McpTool } from "./permissionMcp.js"
+import { handleMcpMessage, PERMISSION_MCP_ROUTE, type McpTool } from "./permissionMcp.js"
+import { PERMISSION_MCP_TOOL } from "../engine/toolNames.js"
 import { parseDecision, type PermissionRequests } from "./permissions.js"
 import { fromLead } from "../core/leadHeader.js"
 

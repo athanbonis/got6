@@ -1,19 +1,11 @@
 import { isRecord } from "../../shared/guards.js"
+import { PERMISSION_MCP_SERVER } from "../engine/toolNames.js"
 
 // The smallest MCP server Got6 needs: a tool an agent calls to ask for permission, and for an agent in a plain space
 // folder (Spaces as folders beta) a second one that asks for a worktree.
 // Streamable HTTP, JSON responses only: https://modelcontextprotocol.io/specification/2025-06-18/basic/transports
 
 export const PERMISSION_MCP_ROUTE = "/api/engine/permission-mcp"
-// The server's name in the agent's MCP config, and its tools.
-export const PERMISSION_MCP_SERVER = "got6"
-export const PERMISSION_MCP_TOOL = "approve"
-export const WORKTREE_MCP_TOOL = "worktree"
-
-// A tool of this server as Claude names it.
-export function mcpToolName(tool: string): string {
-  return `mcp__${PERMISSION_MCP_SERVER}__${tool}`
-}
 
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 const LATEST_VERSION = "2025-06-18"

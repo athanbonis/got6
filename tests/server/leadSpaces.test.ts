@@ -5,7 +5,8 @@ import type { SpaceGroup } from "../../src/shared/spaceGroups.js"
 import { createLeadSpaces } from "../../src/server/lead/leadSpaces.js"
 import { createStructural, createStructuralLimiter, LEAD_TOOL_TIERS, STRUCTURAL_PER_HOUR, STRUCTURAL_WINDOW_MS } from "../../src/server/lead/leadStructural.js"
 import { createSendLimiter } from "../../src/server/lead/leadTasks.js"
-import { findAgent, LEAD_TOOL_NAMES } from "../../src/server/lead/leadTools.js"
+import { findAgent } from "../../src/server/lead/leadTools.js"
+import { LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [
