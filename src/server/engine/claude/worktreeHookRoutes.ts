@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify"
-import { isRecord } from "../shared/guards.js"
-import type { DeferredWorktrees } from "./worktrees/deferredWorktree.js"
-import { hasHookToken } from "./tokens.js"
-import type { GuardAction } from "./worktrees/writeGuard.js"
+import { isRecord } from "../../../shared/guards.js"
+import type { DeferredWorktrees } from "../../worktrees/deferredWorktree.js"
+import { hasHookToken } from "../../tokens.js"
+import type { GuardAction } from "../../worktrees/writeGuard.js"
 
 export const GUARD_HOOK_ROUTE = "/api/hook/guard"
 export const WORKTREE_HOOK_ROUTE = "/api/hook/worktree"

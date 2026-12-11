@@ -39,7 +39,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose [--re
 - Each message is one stream-json user line on stdin, written once, never retried. Every message carries Got6's short reply instruction in its text; a bare `/command` goes exactly as typed. `/model`, `/effort`, `/rename` and `/clear` never go: Got6 does them itself (the switch, its rename, and `/clear` ends the session and starts a new run without `--resume`, in the agent's worktree when it has one).
 - Stdout is read line by line (a line over 8 MB is skipped; unknown types are ignored). `system/init` gives the session id (stored in `engine-sessions.json` for `--resume`) and model; main-conversation `assistant` text and its `usage` (context in use); `result` ends the turn: its text becomes the reply (stored once, by the result's `uuid`), `total_cost_usd` and `modelUsage[model].contextWindow` go to the usage tracker, and status goes back to idle.
 - Sub-agents come from the task events: `system/task_started` with `task_type: "local_agent"` starts one, named by the `description` of the Agent call; it ends on `task_notification`, a `task_updated` with status `completed`/`failed`/`killed`, or the `tool_result` of a foreground call. A reply written while sub-agents still run is marked interim.
-- `rate_limit_event` leaves one note when its `status` turns `allowed_warning` or `rejected`. The 5-hour and weekly windows come from the plan usage poller (`src/server/claudePlanUsage.ts`).
+- `rate_limit_event` leaves one note when its `status` turns `allowed_warning` or `rejected`. The 5-hour and weekly windows come from the plan usage poller (`src/server/engine/claude/claudePlanUsage.ts`).
 - Ending an agent closes stdin and kills the process tree (`taskkill /T /F` on Windows, the process group elsewhere). A process that ends on its own leaves a note; the agent stays listed (status unknown) and its next message resumes its session in a new process.
 - When Got6 exits, every agent process it started is stopped with its tree. Sessions and chat stay; after the next start a message resumes each with `--resume`. A hard kill of Got6 itself can still leave them running.
 - Up to 6 agents run at once (`MAX_RUNNING`). A seventh start or resume is refused with a note.
@@ -49,7 +49,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose [--re
 
 ## Antigravity (beta)
 
-Built from Google's docs (read 2026-11-29); not yet run against the real CLI. Code: `src/server/antigravityHeadless.ts`, `src/server/antigravityProgram.ts`, the `antigravity` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-agy.mjs`.
+Built from Google's docs (read 2026-11-29); not yet run against the real CLI. Code: `src/server/engine/antigravity/antigravityHeadless.ts`, `src/server/engine/antigravity/antigravityProgram.ts`, the `antigravity` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-agy.mjs`.
 
 ```
 agy --input-format stream-json --output-format stream-json --disable-slash-commands [--conversation <id>]
@@ -81,7 +81,7 @@ To check on a real install:
 
 ## Codex (beta)
 
-Built from OpenAI's docs and the `codex` source (read 2026-11-29); not yet run against the real CLI. Code: `src/server/codexAppServer.ts` (arguments and the protocol session), `src/server/codexCommands.ts` (skills as `/` commands), `src/server/codexPlanUsage.ts` (sign-in and plan windows), `src/server/codexSessions.ts` (history from its own session file), the `codex` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-codex.mjs`.
+Built from OpenAI's docs and the `codex` source (read 2026-11-29); not yet run against the real CLI. Code: `src/server/engine/codex/codexAppServer.ts` (arguments and the protocol session), `src/server/engine/codex/codexCommands.ts` (skills as `/` commands), `src/server/engine/codex/codexPlanUsage.ts` (sign-in and plan windows), `src/server/engine/codex/codexSessions.ts` (history from its own session file), the `codex` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-codex.mjs`.
 
 ```
 codex -c sandbox_mode="<sandbox>" -c approval_policy="<policy>" [-c model="<id>"] [-c model_reasoning_effort="<level>"]
@@ -146,7 +146,7 @@ To check on a real install:
 
 ## Kimi Code (beta)
 
-Built from the docs (read 2026-12-05); not tried on a real install, and `kimi` was never started while building it. Code: `src/server/kimiAcp.ts` (arguments and the protocol session), the `kimi` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-kimi.mjs`.
+Built from the docs (read 2026-12-05); not tried on a real install, and `kimi` was never started while building it. Code: `src/server/engine/kimi/kimiAcp.ts` (arguments and the protocol session), the `kimi` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-kimi.mjs`.
 
 ```
 kimi acp
@@ -198,7 +198,7 @@ To check on a real install:
 
 ## Grok (beta, read-only)
 
-Built from xAI's docs (read 2026-12-05); not yet run against the real CLI. Got6 only runs Grok read-only (owner decision): it shows replies and what Grok read, gives it no write or shell permission, and shows no Allow / Deny card. Code: `src/server/grokAcp.ts`, the `grok` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-grok.mjs`. Shown in New agent only when `grok` is found on PATH.
+Built from xAI's docs (read 2026-12-05); not yet run against the real CLI. Got6 only runs Grok read-only (owner decision): it shows replies and what Grok read, gives it no write or shell permission, and shows no Allow / Deny card. Code: `src/server/engine/grok/grokAcp.ts`, the `grok` entry in `src/server/adapters.ts`. Tests use `tests/fixtures/fake-grok.mjs`. Shown in New agent only when `grok` is found on PATH.
 
 ```
 grok agent stdio
@@ -270,7 +270,7 @@ Each kind's `headless` entry in `src/server/adapters.ts` (a `HeadlessAgent`, `sr
 
 ## Code and tests
 
-`src/server/processEngine.ts` (engine), `src/server/headless.ts` (agent-neutral run state, sessions and line splitter), `src/server/claudeHeadless.ts` (Claude's args, stream parser and permission tool format, the `headless` entry of the Claude adapter), `src/server/ownedProcess.ts` (the real spawner), `src/server/processes/treeKill.ts`, `src/server/permissions/permissions.ts`, `src/server/permissions/permissionHost.ts`, `src/server/permissions/permissionMcp.ts`, `src/server/permissions/permissionRoutes.ts`, `src/server/engineEvents.ts` and `src/server/engineReplies.ts`.
+`src/server/processEngine.ts` (engine), `src/server/headless.ts` (agent-neutral run state, sessions and line splitter), `src/server/engine/claude/claudeHeadless.ts` (Claude's args, stream parser and permission tool format, the `headless` entry of the Claude adapter), `src/server/ownedProcess.ts` (the real spawner), `src/server/processes/treeKill.ts`, `src/server/permissions/permissions.ts`, `src/server/permissions/permissionHost.ts`, `src/server/permissions/permissionMcp.ts`, `src/server/permissions/permissionRoutes.ts`, `src/server/engineEvents.ts` and `src/server/engineReplies.ts`.
 
 Tests never start the real `claude`. They use the fake engine in `tests/server/fakes.ts`, a fake process fed with hand-written lines (`tests/fixtures/claude-stream.jsonl`) and a fake `claude` script (`tests/fixtures/fake-claude.mjs`) that speaks stream-json and calls the permission tool.
 
@@ -302,7 +302,7 @@ So Got6 uses the headless CLI, not the SDK, and keeps the login entirely inside 
 
 ## API providers (beta)
 
-Not tried on a real install. Claude agents can run on OpenRouter, Amazon Bedrock or a custom Anthropic-compatible address. It is the same `claude -p` run with different environment variables, not a new agent kind. Code: `src/server/claudeProviders.ts` (pure env and checks), `providersStore.ts`, `providerRoutes.ts`.
+Not tried on a real install. Claude agents can run on OpenRouter, Amazon Bedrock or a custom Anthropic-compatible address. It is the same `claude -p` run with different environment variables, not a new agent kind. Code: `src/server/engine/claude/claudeProviders.ts` (pure env and checks), `providersStore.ts`, `providerRoutes.ts`.
 
 - **Off by default.** Each provider is turned on in Settings. A space, or a new agent, picks one; the default is the normal Claude login. The lead always uses the normal login.
 - **Pinned on the first run.** An agent keeps what it started on, also on resume. An agent that started on the normal login stays on it. A pinned provider that is later turned off refuses to start; it never falls back to the owner's login.

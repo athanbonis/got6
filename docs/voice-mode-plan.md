@@ -17,7 +17,7 @@ Design only. Nothing here is built yet. Numbers marked "est." are estimates to c
 
 **How a lead reply reaches the page**: whole, not streamed.
 
-- The lead is a `claude -p --input-format stream-json --output-format stream-json` run that lives across turns (`src/server/claudeHeadless.ts`, `processEngine.ts`). Got6 does not pass `--include-partial-messages`.
+- The lead is a `claude -p --input-format stream-json --output-format stream-json` run that lives across turns (`src/server/engine/claude/claudeHeadless.ts`, `processEngine.ts`). Got6 does not pass `--include-partial-messages`.
 - The reply is the `result` line's text at turn end (`turnEnd`), stored as one message (`src/server/engineReplies.ts`). Interim assistant text only sets `lastText` and status "working" (`src/server/headless.ts`).
 - The page polls `/api/state` every 2 s (`web/src/useServerState.ts`). So a reply shows 0 to 2 s after the turn ends.
 

@@ -1,10 +1,10 @@
 import { stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { COMMAND_NAME, commandParts, type AgentCommand, type Got6Action } from "../shared/agentCommand.js"
-import { cleanHint, cleanText, createTimedCache, findFiles, firstLine, mergeCommands, parseFrontmatter, readHead, realOrNull } from "./agentCommands.js"
-import { parseSkillMeta } from "./gates/gateDetect.js"
-import { findSkill, listSkillFiles, type InstalledSkill } from "./skillFinder.js"
+import { COMMAND_NAME, commandParts, type AgentCommand, type Got6Action } from "../../../shared/agentCommand.js"
+import { cleanHint, cleanText, createTimedCache, findFiles, firstLine, mergeCommands, parseFrontmatter, readHead, realOrNull } from "../../agentCommands.js"
+import { parseSkillMeta } from "../../gates/gateDetect.js"
+import { findSkill, listSkillFiles, type InstalledSkill } from "../../skillFinder.js"
 
 // OpenAI Codex's skills as Got6's "/" commands (beta, untested with the real CLI). Read only, never run.
 // https://learn.chatgpt.com/docs/skills: skills live in .agents/skills in the working folder and each folder above it up to

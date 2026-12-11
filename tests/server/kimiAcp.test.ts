@@ -2,7 +2,7 @@ import path from "node:path"
 import { expect, test } from "vitest"
 import { adapterFor } from "../../src/server/adapters.js"
 import type { HeadlessIo, HeadlessLine } from "../../src/server/headless.js"
-import { createKimiSession, KIMI_HEADLESS, kimiArgs, kimiIntegrationArgs, kimiModeProblem, NO_ALLOW_NOTE, permissionAnswer, permissionAsk, SIGN_IN_NOTE } from "../../src/server/kimiAcp.js"
+import { createKimiSession, KIMI_HEADLESS, kimiArgs, kimiIntegrationArgs, kimiModeProblem, NO_ALLOW_NOTE, permissionAnswer, permissionAsk, SIGN_IN_NOTE } from "../../src/server/engine/kimi/kimiAcp.js"
 
 // Lines below follow the ACP pages at agentclientprotocol.com (initialization, session-setup, prompt-turn, tool-calls).
 

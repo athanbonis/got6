@@ -1,6 +1,6 @@
 import path from "node:path"
 import { afterEach, expect, test, vi } from "vitest"
-import { CLAUDE_PLAN_USAGE, CLAUDE_USAGE_URL, claudeCredentialsPath, claudeSignedIn, parseClaudeLogin, parseClaudeUsage } from "../../src/server/claudePlanUsage.js"
+import { CLAUDE_PLAN_USAGE, CLAUDE_USAGE_URL, claudeCredentialsPath, claudeSignedIn, parseClaudeLogin, parseClaudeUsage } from "../../src/server/engine/claude/claudePlanUsage.js"
 import type { PlanUsageDeps } from "../../src/server/planUsage.js"
 import { createUsageTracker } from "../../src/server/usage/usage.js"
 

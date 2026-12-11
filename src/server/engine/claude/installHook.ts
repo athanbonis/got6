@@ -63,7 +63,7 @@ export function setupItemLabel(item: SetupItem): string {
 }
 
 function hookScript(name: string): string {
-  return fileURLToPath(new URL(`../../src/hook/${name}`, import.meta.url))
+  return fileURLToPath(new URL(`../../../../src/hook/${name}`, import.meta.url))
 }
 
 export const DEFAULT_HOOK_SCRIPTS: SetupScripts = {

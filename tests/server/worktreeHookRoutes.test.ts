@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { DeferredWorktrees } from "../../src/server/worktrees/deferredWorktree.js"
-import { parseGuardAction, registerWorktreeHookRoutes } from "../../src/server/worktreeHookRoutes.js"
+import { parseGuardAction, registerWorktreeHookRoutes } from "../../src/server/engine/claude/worktreeHookRoutes.js"
 
 let app: FastifyInstance
 let calls: unknown[][]

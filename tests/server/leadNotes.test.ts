@@ -7,7 +7,7 @@ import type { EngineSnapshot } from "../../src/server/engine.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
 import { checkNoteInput, checkNotePath, checkNoteText, leadWriteNote, MAX_NOTE_FILE, MAX_NOTE_TEXT, writeSpaceNote, type NoteInput } from "../../src/server/lead/leadNotes.js"
 import { LEAD_TOOL_NAMES, LEAD_WRITE_NOTE_TOOL, leadIntroText, leadMcpTools } from "../../src/server/lead/leadTools.js"
-import { claudeLeadArgs, claudeReadOnlyArgs } from "../../src/server/claudeHeadless.js"
+import { claudeLeadArgs, claudeReadOnlyArgs } from "../../src/server/engine/claude/claudeHeadless.js"
 
 let root: string
 let home: string

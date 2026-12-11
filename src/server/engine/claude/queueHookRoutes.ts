@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify"
-import { isRecord } from "../shared/guards.js"
-import { QUEUE_REFUSED, type CommandQueue } from "./gates/commandQueue.js"
-import { heavySegment } from "./gates/heavyCommand.js"
-import { hasHookToken } from "./tokens.js"
+import { isRecord } from "../../../shared/guards.js"
+import { QUEUE_REFUSED, type CommandQueue } from "../../gates/commandQueue.js"
+import { heavySegment } from "../../gates/heavyCommand.js"
+import { hasHookToken } from "../../tokens.js"
 
 export const QUEUE_HOOK_ROUTE = "/api/hook/queue"
 export const QUEUE_CANCEL_ROUTE = "/api/agents/:paneId/queue/cancel"
