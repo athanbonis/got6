@@ -1,4 +1,4 @@
-import type { GitRunner } from "./git.js"
+import type { GitRunner } from "../git.js"
 import { NO_WORKTREE_NOTE, SETUP_STARTED_NOTE, setupDoneNote, type RunSetup } from "./setupCommand.js"
 import { linkedWorktreePath } from "./worktreeCleanup.js"
 

@@ -3,7 +3,7 @@ import { parseRepoSpec, remoteRepoSpec, sameRepo } from "../../shared/repoSpec.j
 import type { GitRunner } from "../git.js"
 import { parseWorktreeList } from "./projectsDedupe.js"
 import type { RepoRecord } from "./repoRecords.js"
-import { isRepoTop } from "../worktreeFiles.js"
+import { isRepoTop } from "../worktrees/worktreeFiles.js"
 
 // Health of a shared clone and the rules for removing it. Reads local git only: no fetch, no network. Agent-neutral.
 

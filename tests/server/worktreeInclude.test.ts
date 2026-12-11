@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { BLOCK_END, BLOCK_START, readInclude, withExcludeLine, withGot6Block } from "../../src/server/worktreeInclude.js"
+import { BLOCK_END, BLOCK_START, readInclude, withExcludeLine, withGot6Block } from "../../src/server/worktrees/worktreeInclude.js"
 
 test("reads Got6's block apart from the owner's lines", () => {
   const text = `node_modules\r\n${BLOCK_START}\n/.env\n/apps/web/.env\n*.bad\n${BLOCK_END}\n.env.*\n`

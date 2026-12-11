@@ -19,13 +19,13 @@ import { parseReadUpdates, type ReadStateStore, unreadPoint } from "./messages/r
 import { queryLimit, queryText } from "./requestParams.js"
 import type { SpaceGroups } from "./spaceGroups.js"
 import type { HomeResolver } from "./spaceHomes.js"
-import type { FolderAgentRecord, FolderAgents } from "./folderAgents.js"
+import type { FolderAgentRecord, FolderAgents } from "./worktrees/folderAgents.js"
 import { repoLabel, type RepoRecords } from "./repos/repoRecords.js"
 import type { Store } from "./messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
 import type { UsageTracker } from "./usage/usage.js"
-import { agentRepos } from "./extraWorktrees.js"
-import type { WorktreeRecords } from "./worktreeRecords.js"
+import { agentRepos } from "./worktrees/extraWorktrees.js"
+import type { WorktreeRecords } from "./worktrees/worktreeRecords.js"
 
 const PROFILE_BODY_LIMIT = 4096
 const READ_STATE_BODY_LIMIT = 64 * 1024

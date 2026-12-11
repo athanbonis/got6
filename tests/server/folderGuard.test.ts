@@ -1,8 +1,8 @@
 import { mkdir, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { folderGuardDecision, realAction, realPlace, type FolderPlace } from "../../src/server/folderGuard.js"
-import type { GuardAction } from "../../src/server/writeGuard.js"
+import { folderGuardDecision, realAction, realPlace, type FolderPlace } from "../../src/server/worktrees/folderGuard.js"
+import type { GuardAction } from "../../src/server/worktrees/writeGuard.js"
 import { makeTempDir } from "./tempDir.js"
 
 // POSIX and Windows paths are both checked on any OS: the decision takes the platform as data.

@@ -13,9 +13,9 @@ import {
   makeExtraWorktrees,
   removeExtraWorktrees,
   type MakeExtrasDeps,
-} from "../../src/server/extraWorktrees.js"
+} from "../../src/server/worktrees/extraWorktrees.js"
 import { runGit } from "../../src/server/git.js"
-import { createWorktreeCleaner } from "../../src/server/worktreeCleanup.js"
+import { createWorktreeCleaner } from "../../src/server/worktrees/worktreeCleanup.js"
 import { makeTempDir } from "./tempDir.js"
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })

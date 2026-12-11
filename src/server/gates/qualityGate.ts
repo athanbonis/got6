@@ -3,7 +3,7 @@ import { buildPrCard, gateDoneLine, healthBadge, type CardBrief, type Health, ty
 import { remoteRepoSpec, type RepoSpec } from "../../shared/repoSpec.js"
 import type { AgentPr } from "../../shared/types.js"
 import { isGateSlot, isInterrupted, planGate, prSize, type Found, type GateSlot, type SlotPlan, type SlotResult, type SlotSettings, type SlotSource } from "../../shared/qualityGate.js"
-import type { ChangesReader } from "../changesReader.js"
+import type { ChangesReader } from "../worktrees/changesReader.js"
 import type { EngineSnapshot } from "../engine.js"
 import { MAX_SUMMARY, type GateReport } from "./gateTools.js"
 import { visualResult } from "../../shared/visualGate.js"
@@ -17,7 +17,7 @@ import type { GateStore } from "./gateStore.js"
 import type { GhRunner } from "../gh.js"
 import type { NewDecision } from "../leadDesk.js"
 import type { SendOutcome } from "../sendPath.js"
-import type { WorktreeRecords } from "../worktreeRecords.js"
+import type { WorktreeRecords } from "../worktrees/worktreeRecords.js"
 
 // Quality gate: reads what the repo already has (skills, CI, workflows), plans the five slots, and, only on the owner's
 // action, asks the agent once per commit for the empty ones. Never runs a check itself; never opens a PR.

@@ -3,8 +3,8 @@ import { rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { runGit, type GitRunner } from "../../src/server/git.js"
-import { createWorktreeCleaner, linkedWorktreePath } from "../../src/server/worktreeCleanup.js"
-import type { WorktreeRecord } from "../../src/server/worktreeRecords.js"
+import { createWorktreeCleaner, linkedWorktreePath } from "../../src/server/worktrees/worktreeCleanup.js"
+import type { WorktreeRecord } from "../../src/server/worktrees/worktreeRecords.js"
 import { makeTempDir } from "./tempDir.js"
 
 // Real git on Windows is slow; each test makes a few repos.

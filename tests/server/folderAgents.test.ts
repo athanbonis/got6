@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { cleanupRecords, createMemoryFolderAgents, type FolderWorktree } from "../../src/server/folderAgents.js"
+import { cleanupRecords, createMemoryFolderAgents, type FolderWorktree } from "../../src/server/worktrees/folderAgents.js"
 
 const WT: FolderWorktree = { repoId: "r-000000000001", repo: "/f/acme/api", folder: "/f/acme/api/.claude/worktrees/fixer", branch: "feat/x", base: "main" }
 

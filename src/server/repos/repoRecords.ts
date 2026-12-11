@@ -7,7 +7,7 @@ import { checkExtraRepoPath } from "../../shared/extraRepos.js"
 import { parseRepoSpec } from "../../shared/repoSpec.js"
 import { checkSetupCommand } from "../../shared/worktreeSetup.js"
 import { readOptional, writeAtomically } from "../folders.js"
-import { isInside } from "../worktreeCleanup.js"
+import { isInside } from "../worktrees/worktreeCleanup.js"
 
 // Spaces as folders (beta): repos as records of their own (repos.json), and which plain-folder spaces they are attached to.
 // A repo is the top of a main checkout: a clone Got6 made or a local clone. One repo may be attached to several spaces.
