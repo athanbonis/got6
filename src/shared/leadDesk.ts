@@ -131,6 +131,10 @@ export interface Decision extends DecisionEvidence {
   leadTold?: string
 }
 
+// A card to add, without what the desk fills in itself; the desk's answer to adding one.
+export type NewDecision = Omit<Decision, "id" | "at" | "answer" | "bumpedAt" | "closed">
+export type AddDecision = { ok: true; decision: Decision; bumped: boolean } | { ok: false; error: "too_many" | "too_many_for_agent" }
+
 export function isOpenDecision(decision: Pick<Decision, "answer" | "closed">): boolean {
   return decision.answer === null && decision.closed === undefined
 }

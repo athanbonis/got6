@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
-import { checkEvidence, checkPr, DECISION_PRIORITIES, DELIVERY_STATES, isOpenDecision, MAX_HELD_JOBS, pickIndex, waitsForLead, type Decision, type DecisionAbout, type DecisionAnswer, type DecisionClosed, type DecisionDelivery, type DecisionRaiser, type DeliveryState, type HeldJob } from "../../shared/leadDesk.js"
+import { checkEvidence, checkPr, DECISION_PRIORITIES, DELIVERY_STATES, isOpenDecision, MAX_HELD_JOBS, pickIndex, waitsForLead, type Decision, type DecisionAbout, type DecisionAnswer, type DecisionClosed, type DecisionDelivery, type DecisionRaiser, type DeliveryState, type HeldJob, type NewDecision, type AddDecision } from "../../shared/leadDesk.js"
 import { parseApplied, parseCardAction, type ApplyResult } from "../../shared/cardActions.js"
 import { MAX_CARD_CONTEXT } from "../../shared/openQuestion.js"
 import { readOptional, writeAtomically } from "../core/folders.js"
@@ -36,8 +36,6 @@ export interface LeadDeskData {
   held: HeldJob[]
 }
 
-export type NewDecision = Omit<Decision, "id" | "at" | "answer" | "bumpedAt" | "closed">
-export type AddDecision = { ok: true; decision: Decision; bumped: boolean } | { ok: false; error: "too_many" | "too_many_for_agent" }
 export type AnswerDecision = { ok: true; decision: Decision } | { ok: false; error: "not_found" | "answered" | "closed" | "bad_option" | "changed" }
 export type CloseDecision = { ok: true; decision: Decision } | { ok: false; error: "not_found" | "answered" | "closed" }
 export type AnnotateDecision = { ok: true; decision: Decision } | { ok: false; error: "not_found" | "answered" | "closed" | "not_agent_card" | "bad_pick" }

@@ -1,10 +1,9 @@
 import { expect, test } from "vitest"
-import { ASKS_PER_AGENT, MAX_OPEN_PER_AGENT } from "../../src/shared/leadDesk.js"
+import { ASKS_PER_AGENT, MAX_OPEN_PER_AGENT, type AddDecision, type NewDecision } from "../../src/shared/leadDesk.js"
 import { createAskLimiter } from "../../src/server/agentTools/agentCards.js"
 import { attachRepoTool } from "../../src/server/agentTools/attachRepoTool.js"
 import { ATTACH_REPO_TOOL } from "../../src/server/engine/toolNames.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
-import type { AddDecision, NewDecision } from "../../src/server/lead/leadDesk.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [{ id: "w1", label: "api" }, { id: "desk", label: "Lead desk" }],
