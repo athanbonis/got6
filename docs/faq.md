@@ -144,6 +144,10 @@ Not through the browser: requests need the session cookie, the app's own origin 
 
 The session key changes on every start. Run `got6 open` (or `got6` if it isn't running), then reload.
 
+### How do I use Got6 over SSH, with no browser on that machine?
+
+Got6 listens on 127.0.0.1 only, so forward its port: `ssh -L 4517:127.0.0.1:4517 you@host` (4517 is the default; use the port Got6 prints). Start it in that SSH session with `got6 --no-open`: it prints a one-time sign-in link, good for a minute. Open it in your local browser. After a restart, start it the same way. `got6 open` can't print a link: agents can run it too, so it never hands out a sign-in key.
+
 ### An agent won't start: "at most 6 agents at once".
 
 Wait for one to finish or end one, then try again.
