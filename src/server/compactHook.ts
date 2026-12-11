@@ -1,6 +1,6 @@
 import type { NoteHandover } from "../shared/types.js"
 import { isRecord } from "../shared/guards.js"
-import { notebookFromReply } from "./handoverText.js"
+import { notebookFromReply } from "./handover/handoverText.js"
 
 // Claude Code compacts on its own; Got6 turns that into a safe handover. PreCompact steers the summary to be a notebook,
 // PostCompact saves the summary as the notebook, SessionStart(compact) hands the notebook back. All best effort.

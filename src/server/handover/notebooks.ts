@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
-import { readOptional, writeAtomically } from "./folders.js"
+import { readOptional, writeAtomically } from "../folders.js"
 
 // One notebook per agent: notebooks/<agent id>.md in the data folder. Deleting the folder returns Got6 to how it was.
 export interface Notebooks {

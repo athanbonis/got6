@@ -9,7 +9,7 @@ import type { FormerNames } from "./formerNames.js"
 import type { EngineSnapshot } from "./engine.js"
 import { stringParam } from "./requestParams.js"
 import type { SendPath } from "./sendPath.js"
-import type { HeldMessage } from "./handover.js"
+import type { HeldMessage } from "./handover/handover.js"
 import type { Store } from "./store.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]

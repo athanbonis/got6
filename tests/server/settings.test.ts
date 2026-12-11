@@ -11,7 +11,7 @@ import { createMemorySettingsStore, openSettingsStore, parseStoredSettings } fro
 import { CLAUDE_HEADLESS, parseClaudePermission } from "../../src/server/claudeHeadless.js"
 import { createPermissionHost } from "../../src/server/permissions/permissionHost.js"
 import { createPermissionRequests } from "../../src/server/permissions/permissions.js"
-import { autoHandoverPercent } from "../../src/server/autoHandover.js"
+import { autoHandoverPercent } from "../../src/server/handover/autoHandover.js"
 
 let dir: string
 beforeEach(async () => {

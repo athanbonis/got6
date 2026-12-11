@@ -1,13 +1,13 @@
 import { spawnSync } from "node:child_process"
 import Fastify from "fastify"
 import { expect, test } from "vitest"
-import { autoHandoverPercent, shouldAutoHandover, type AutoHandoverFacts } from "../../src/server/autoHandover.js"
+import { autoHandoverPercent, shouldAutoHandover, type AutoHandoverFacts } from "../../src/server/handover/autoHandover.js"
 import { claudeCompactionPoint, claudeMergeArgs, claudeCompactHookArgs, claudeWorktreeHookArgs, mergeInlineSettings } from "../../src/server/claudeHeadless.js"
 import { compactContext, compactInstructions, createCompactHook, MAX_COMPACT_INSTRUCTIONS, parseCompactBody } from "../../src/server/compactHook.js"
 import { registerCompactHookRoutes } from "../../src/server/compactHookRoutes.js"
 import { compactHookSettings, COMPACT_HOOK_SCRIPT } from "../../src/server/installHook.js"
-import { NOTEBOOK_ASK } from "../../src/server/handoverText.js"
-import { memoryNotebooks } from "../../src/server/notebooks.js"
+import { NOTEBOOK_ASK } from "../../src/server/handover/handoverText.js"
+import { memoryNotebooks } from "../../src/server/handover/notebooks.js"
 
 const AGENT = { workspaceId: "w1", paneId: "w1:p1", name: "Ada" }
 

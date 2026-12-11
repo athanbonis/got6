@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { handoverFirstMessage, MAX_NOTEBOOK_LENGTH, NOTEBOOK_ASK, notebookAsk, notebookFromReply, sessionStartedAt, TAKEOVER_LINE } from "../../src/server/handoverText.js"
+import { handoverFirstMessage, MAX_NOTEBOOK_LENGTH, NOTEBOOK_ASK, notebookAsk, notebookFromReply, sessionStartedAt, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
 import type { Message } from "../../src/shared/types.js"
 
 test("the ask names the decisions file when there is one", () => {
