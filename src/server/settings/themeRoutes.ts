@@ -1,9 +1,9 @@
 import type { FastifyInstance, FastifyReply } from "fastify"
-import { checkCustomTheme, checkThemeName, isCustomThemeId, THEME_BODY_LIMIT, type CustomCheck } from "../shared/customThemes.js"
-import { isRecord } from "../shared/guards.js"
-import type { ThemeTokens } from "../shared/themes.js"
+import { checkCustomTheme, checkThemeName, isCustomThemeId, THEME_BODY_LIMIT, type CustomCheck } from "../../shared/customThemes.js"
+import { isRecord } from "../../shared/guards.js"
+import type { ThemeTokens } from "../../shared/themes.js"
 import type { CustomThemes } from "./customThemes.js"
-import { fromLead } from "./leadHeader.js"
+import { fromLead } from "../leadHeader.js"
 
 const FULL_TEXT = { full: "You have 20 themes. Delete one first.", drafts_full: "Too many drafts. Keep or delete some first." } as const
 

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, test } from "vitest"
 import { MAX_CUSTOM_THEMES, MAX_DRAFTS } from "../../src/shared/customThemes.js"
 import { themeById, type ThemeTokens } from "../../src/shared/themes.js"
-import { createMemoryCustomThemes, type CustomThemes } from "../../src/server/customThemes.js"
+import { createMemoryCustomThemes, type CustomThemes } from "../../src/server/settings/customThemes.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import { createMemoryLeadDesk } from "../../src/server/leadDesk.js"
 import { LEAD_MAKE_THEME_TOOL, LEAD_TOOL_NAMES, leadMcpTools } from "../../src/server/leadTools.js"
-import { draftTheme } from "../../src/server/themeDraft.js"
+import { draftTheme } from "../../src/server/settings/themeDraft.js"
 import { LEAD_TOOL_TIERS } from "../../src/server/leadStructural.js"
 
 function tokens(): ThemeTokens {

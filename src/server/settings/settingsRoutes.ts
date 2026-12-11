@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
-import { checkSettingValue, isSettingId } from "../shared/got6Settings.js"
-import { isRecord } from "../shared/guards.js"
-import { fromLead } from "./leadHeader.js"
+import { checkSettingValue, isSettingId } from "../../shared/got6Settings.js"
+import { isRecord } from "../../shared/guards.js"
+import { fromLead } from "../leadHeader.js"
 import type { SettingsService } from "./settingsService.js"
 
 const BODY_LIMIT = 1024

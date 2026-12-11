@@ -8,7 +8,7 @@ import { createBugReports, createRateLimit } from "../../src/server/core/bugRepo
 import type { GhResult, GhRunner } from "../../src/server/gh.js"
 import { LEAD_HEADER } from "../../src/server/leadHeader.js"
 import { createPoller } from "../../src/server/poller.js"
-import { openProfile } from "../../src/server/profile.js"
+import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
 import { openStore } from "../../src/server/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"

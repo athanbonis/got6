@@ -1,5 +1,5 @@
 import { createEngineCommandList, type EngineCommandList } from "../../src/server/engineCommandList.js"
-import { createConnectionsStore, type ConnectionsStore } from "../../src/server/connectionsStore.js"
+import { createConnectionsStore, type ConnectionsStore } from "../../src/server/settings/connectionsStore.js"
 import { LEAD_TOOL_NAMES } from "../../src/server/leadTools.js"
 import { readFileSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"

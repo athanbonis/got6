@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify"
-import { connectionMatrix, type ConnectionsFacts, type Gh, type Matrix } from "../shared/connections.js"
+import { connectionMatrix, type ConnectionsFacts, type Gh, type Matrix } from "../../shared/connections.js"
 import type { ConnectionsStore } from "./connectionsStore.js"
-import type { GhResult, GhRunner } from "./gh.js"
-import { GH_CHECK_TIMEOUT_MS, withTimeout } from "./settings/setupChecks.js"
+import type { GhResult, GhRunner } from "../gh.js"
+import { GH_CHECK_TIMEOUT_MS, withTimeout } from "./setupChecks.js"
 
 // Settings > Connections. Read only: gh's own sign-in state and what running agents reported. No timer; the page asks when it opens
 // and on "Check again". Nothing here starts an agent or reads an agent's settings.

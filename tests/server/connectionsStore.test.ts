@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createConnectionsStore } from "../../src/server/connectionsStore.js"
+import { createConnectionsStore } from "../../src/server/settings/connectionsStore.js"
 
 test("nothing is known before a run reports", () => {
   expect(createConnectionsStore().get("any", false)).toBeNull()

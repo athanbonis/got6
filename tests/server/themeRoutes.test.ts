@@ -2,9 +2,9 @@ import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { MAX_CUSTOM_THEMES } from "../../src/shared/customThemes.js"
 import { themeById, type ThemeTokens } from "../../src/shared/themes.js"
-import { createMemoryCustomThemes, type CustomThemes } from "../../src/server/customThemes.js"
+import { createMemoryCustomThemes, type CustomThemes } from "../../src/server/settings/customThemes.js"
 import { LEAD_HEADER } from "../../src/server/leadHeader.js"
-import { registerThemeRoutes } from "../../src/server/themeRoutes.js"
+import { registerThemeRoutes } from "../../src/server/settings/themeRoutes.js"
 
 function tokens(): ThemeTokens {
   const found = themeById("ocean")

@@ -4,7 +4,7 @@ import path from "node:path"
 import { afterEach, describe, expect, test } from "vitest"
 import { MAX_CUSTOM_THEMES, MAX_DRAFTS, type CustomTheme } from "../../src/shared/customThemes.js"
 import { themeById, type ThemeTokens } from "../../src/shared/themes.js"
-import { createMemoryCustomThemes, openCustomThemes } from "../../src/server/customThemes.js"
+import { createMemoryCustomThemes, openCustomThemes } from "../../src/server/settings/customThemes.js"
 
 function tokens(): ThemeTokens {
   const found = themeById("forest")

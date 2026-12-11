@@ -16,7 +16,7 @@ import { PERMISSION_MCP_ROUTE } from "../../src/server/permissions/permissionMcp
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createPoller } from "../../src/server/poller.js"
 import { createProcessEngine } from "../../src/server/processEngine.js"
-import { openProfile } from "../../src/server/profile.js"
+import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
 import { openStore } from "../../src/server/store.js"
 import { createSubagentTracker } from "../../src/server/subagents.js"

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
-import { isAvatarChoice } from "../shared/avatars.js"
-import { checkDisplayName } from "../shared/displayName.js"
-import { isRecord } from "../shared/guards.js"
+import { isAvatarChoice } from "../../shared/avatars.js"
+import { checkDisplayName } from "../../shared/displayName.js"
+import { isRecord } from "../../shared/guards.js"
 import type { Profile } from "./profile.js"
 
 const PROFILE_BODY_LIMIT = 4096

@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
-import { isRecord } from "../shared/guards.js"
-import { checkThemeName, isCustomThemeId, MAX_CUSTOM_THEMES, MAX_DRAFTS, type CustomTheme } from "../shared/customThemes.js"
-import { validateTokens, type ThemeTokens } from "../shared/themes.js"
-import { readOptional, writeAtomically } from "./folders.js"
+import { isRecord } from "../../shared/guards.js"
+import { checkThemeName, isCustomThemeId, MAX_CUSTOM_THEMES, MAX_DRAFTS, type CustomTheme } from "../../shared/customThemes.js"
+import { validateTokens, type ThemeTokens } from "../../shared/themes.js"
+import { readOptional, writeAtomically } from "../folders.js"
 
 // The owner's own themes, kept as tokens in themes.json in the data folder. Tokens were checked by the caller (checkCustomTheme).
 
