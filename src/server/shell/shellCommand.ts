@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process"
 import path from "node:path"
 import { findProgram } from "./programPath.js"
-import { killTreeSync } from "./processes/treeKill.js"
+import { killTreeSync } from "../processes/treeKill.js"
 
 // "!command" in the message box: one non-interactive shell command, the owner's own text, run with an argument array.
 

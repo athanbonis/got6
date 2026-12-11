@@ -1,7 +1,7 @@
 import type { SpaceAbout } from "../../shared/spaceAbout.js"
 import { isLocalPagePath } from "../../shared/spaceAbout.js"
 import { checkPreviewPath } from "./htmlPreview.js"
-import type { PathKind } from "../openPath.js"
+import type { PathKind } from "../shell/openPath.js"
 
 // The index of the first new local page link that fails the preview rules, or null when all pass.
 // Links already stored are kept as they are (a moved file must not block other edits); opening one checks it again.

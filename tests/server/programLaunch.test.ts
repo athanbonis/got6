@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { findNodeTool, type LaunchEnv } from "../../src/server/programLaunch.js"
+import { findNodeTool, type LaunchEnv } from "../../src/server/shell/programLaunch.js"
 import { doneMessage } from "../../src/server/updates/update.js"
 
 const NODE = "C:\\Program Files\\nodejs\\node.exe"

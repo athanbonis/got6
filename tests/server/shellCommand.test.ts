@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { createOutputKeeper, realShellLaunch, shellEnv, shellLaunch, spawnShell, type ShellProcess } from "../../src/server/shellCommand.js"
+import { createOutputKeeper, realShellLaunch, shellEnv, shellLaunch, spawnShell, type ShellProcess } from "../../src/server/shell/shellCommand.js"
 import { makeTempDir } from "./tempDir.js"
 
 vi.setConfig({ testTimeout: 30_000 })

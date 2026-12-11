@@ -3,7 +3,7 @@ import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import type { EngineSnapshot } from "../engine.js"
 import { checkPreviewPath, readTitle, type PreviewError } from "./htmlPreview.js"
-import type { PathKind } from "../openPath.js"
+import type { PathKind } from "../shell/openPath.js"
 import type { PreviewServer, PreviewTokens } from "./previewServer.js"
 
 const BODY_LIMIT = 4096

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
-import type { PathKind } from "../../src/server/openPath.js"
-import { findEditor, vsCodeCandidates } from "../../src/server/vsCode.js"
+import type { PathKind } from "../../src/server/shell/openPath.js"
+import { findEditor, vsCodeCandidates } from "../../src/server/shell/vsCode.js"
 
 const none: PathKind = async () => null
 
