@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { GitResult, GitRunner } from "../../src/server/git.js"
-import { cloneErrorOf, ensureRepo, isInsideRoot, isReallyInsideAnyRoot, repoTarget, resolveManagedRoot, reuseDecision, usesWorktree } from "../../src/server/managedRepo.js"
+import { cloneErrorOf, ensureRepo, isInsideRoot, isReallyInsideAnyRoot, repoTarget, resolveManagedRoot, reuseDecision, usesWorktree } from "../../src/server/repos/managedRepo.js"
 
 const SPEC = { org: "acme", repo: "shop" }
 const OK: GitResult = { code: 0, stdout: "", stderr: "" }

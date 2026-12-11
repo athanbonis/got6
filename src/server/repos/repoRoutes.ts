@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
-import { isRecord } from "../shared/guards.js"
-import { parseRepoSpec, type RepoSpec } from "../shared/repoSpec.js"
-import type { GitRunner } from "./git.js"
+import { isRecord } from "../../shared/guards.js"
+import { parseRepoSpec, type RepoSpec } from "../../shared/repoSpec.js"
+import type { GitRunner } from "../git.js"
 import { ensureRepo, repoTarget, type CloneError, type EnsureResult } from "./managedRepo.js"
 import type { CloneSources } from "./repoTrustPolicy.js"
 

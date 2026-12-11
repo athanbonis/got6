@@ -1,11 +1,11 @@
 import { expect, test, vi } from "vitest"
-import { createCloneJobs } from "../../src/server/cloneJobs.js"
+import { createCloneJobs } from "../../src/server/repos/cloneJobs.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import { createLeadSpaces } from "../../src/server/leadSpaces.js"
 import { createStructural, createStructuralLimiter } from "../../src/server/leadStructural.js"
 import { createSendLimiter } from "../../src/server/leadTasks.js"
 import { findAgent } from "../../src/server/leadTools.js"
-import type { CloneResult } from "../../src/server/repoRoutes.js"
+import type { CloneResult } from "../../src/server/repos/repoRoutes.js"
 import type { NewDoneEntry } from "../../src/shared/leadDone.js"
 
 const SNAP: EngineSnapshot = {

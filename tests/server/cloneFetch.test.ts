@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createCloneFetcher, FETCH_STALE_MS } from "../../src/server/cloneFetch.js"
+import { createCloneFetcher, FETCH_STALE_MS } from "../../src/server/repos/cloneFetch.js"
 
 const repo = { id: "r-000000000001", path: "/work/api" }
 

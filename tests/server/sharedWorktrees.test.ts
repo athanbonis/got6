@@ -5,7 +5,7 @@ import type { EngineSnapshot } from "../../src/server/engine.js"
 import { createMemoryFolderAgents, type FolderAgents } from "../../src/server/folderAgents.js"
 import { createFolderWorktrees, type FolderWorktreeDeps } from "../../src/server/folderWorktrees.js"
 import { runGit } from "../../src/server/git.js"
-import { createMemoryRepoRecords, type RepoRecord, type RepoRecords } from "../../src/server/repoRecords.js"
+import { createMemoryRepoRecords, type RepoRecord, type RepoRecords } from "../../src/server/repos/repoRecords.js"
 import { createSetupGate } from "../../src/server/worktreeSetupRun.js"
 import { makeTempDir } from "./tempDir.js"
 

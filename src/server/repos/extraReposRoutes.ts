@@ -1,14 +1,14 @@
 import type { FastifyInstance } from "fastify"
-import { checkExtraRepos, isRepoSpecEntry, type ExtraReposView } from "../shared/extraRepos.js"
-import { parseRepoSpec } from "../shared/repoSpec.js"
-import type { EngineSnapshot } from "./engine.js"
-import { extraRepoProblem } from "./extraWorktrees.js"
-import type { WithFreshSnapshot } from "./freshGuard.js"
-import type { GitRunner } from "./git.js"
+import { checkExtraRepos, isRepoSpecEntry, type ExtraReposView } from "../../shared/extraRepos.js"
+import { parseRepoSpec } from "../../shared/repoSpec.js"
+import type { EngineSnapshot } from "../engine.js"
+import { extraRepoProblem } from "../extraWorktrees.js"
+import type { WithFreshSnapshot } from "../freshGuard.js"
+import type { GitRunner } from "../git.js"
 import type { NewRepoTrust } from "./repoTrustPolicy.js"
 import { CLONE_STATUS, type CloneResult, type Cloner } from "./repoRoutes.js"
-import { stringParam } from "./requestParams.js"
-import type { HomeResolver, SpaceHomes } from "./spaceHomes.js"
+import { stringParam } from "../requestParams.js"
+import type { HomeResolver, SpaceHomes } from "../spaceHomes.js"
 
 export interface ExtraReposRouteDeps {
   poller: { current(): EngineSnapshot | null }

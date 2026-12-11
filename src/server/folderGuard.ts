@@ -4,7 +4,7 @@ import { MAIN_CHECKOUT_DENIED, realish, TOO_LONG_DENIED } from "./deferredWorktr
 import type { EngineSnapshot } from "./engine.js"
 import type { FolderAgentRecord, FolderAgents } from "./folderAgents.js"
 import { SPACE_FILE } from "./folderSpaces.js"
-import { repoLabel, type RepoRecord, type RepoRecords } from "./repoRecords.js"
+import { repoLabel, type RepoRecord, type RepoRecords } from "./repos/repoRecords.js"
 import { isInsideFolder, isReadOnlyCommand, type GuardAction } from "./writeGuard.js"
 
 // Spaces as folders: the write guard for an agent working in a plain space folder with N attached repos.

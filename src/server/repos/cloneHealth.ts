@@ -1,9 +1,9 @@
-import { plural, workAtRisk, type CloneHealth } from "../shared/cloneHealth.js"
-import { parseRepoSpec, remoteRepoSpec, sameRepo } from "../shared/repoSpec.js"
-import type { GitRunner } from "./git.js"
+import { plural, workAtRisk, type CloneHealth } from "../../shared/cloneHealth.js"
+import { parseRepoSpec, remoteRepoSpec, sameRepo } from "../../shared/repoSpec.js"
+import type { GitRunner } from "../git.js"
 import { parseWorktreeList } from "./projectsDedupe.js"
 import type { RepoRecord } from "./repoRecords.js"
-import { isRepoTop } from "./worktreeFiles.js"
+import { isRepoTop } from "../worktreeFiles.js"
 
 // Health of a shared clone and the rules for removing it. Reads local git only: no fetch, no network. Agent-neutral.
 

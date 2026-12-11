@@ -1,6 +1,6 @@
 import path from "node:path"
 import { expect, test } from "vitest"
-import { createMemoryRepoRecords, parseRepoFile } from "../../src/server/repoRecords.js"
+import { createMemoryRepoRecords, parseRepoFile } from "../../src/server/repos/repoRecords.js"
 
 const ROOT = path.resolve("/work")
 const API = path.join(ROOT, "api")

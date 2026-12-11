@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { CardAction } from "../../src/shared/cardActions.js"
 import { MAX_EXTRA_REPOS } from "../../src/shared/extraRepos.js"
-import { attachNoticeText, createExtraAttacher, type AttachOutcome } from "../../src/server/attachExtraRepo.js"
+import { attachNoticeText, createExtraAttacher, type AttachOutcome } from "../../src/server/repos/attachExtraRepo.js"
 import { applyCardAction } from "../../src/server/cardActionApply.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import { resolveCardAction } from "../../src/server/leadTools.js"

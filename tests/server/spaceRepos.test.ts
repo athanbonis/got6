@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createReposOf } from "../../src/server/spaceRepos.js"
+import { createReposOf } from "../../src/server/repos/spaceRepos.js"
 
 const SPACE = { id: "w1", label: "garden" }
 function homes(folder: string | null, source: string | null, extra: string[] = []) {

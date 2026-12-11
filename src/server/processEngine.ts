@@ -12,7 +12,7 @@ import type { PermissionChannel, PermissionHost } from "./permissions/permission
 import { runAll } from "./processes/treeKill.js"
 import { redactSecrets } from "./redactText.js"
 import { readableImagesFolder } from "./messages/images.js"
-import { repoTrustArgs } from "./repoTrust.js"
+import { repoTrustArgs } from "./repos/repoTrust.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
 import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../shared/agentGuidance.js"

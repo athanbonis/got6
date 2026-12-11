@@ -1,9 +1,9 @@
 import Fastify from "fastify"
 import { expect, test } from "vitest"
 import type { GitRunner } from "../../src/server/git.js"
-import { createMemoryRepoRecords } from "../../src/server/repoRecords.js"
-import { listNames } from "../../src/server/repoNames.js"
-import { registerRepoNamesRoutes } from "../../src/server/repoNamesRoutes.js"
+import { createMemoryRepoRecords } from "../../src/server/repos/repoRecords.js"
+import { listNames } from "../../src/server/repos/repoNames.js"
+import { registerRepoNamesRoutes } from "../../src/server/repos/repoNamesRoutes.js"
 
 const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" })
 

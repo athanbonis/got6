@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { classifyCloneFailure, cloneFailureText, createCloneJobs } from "../../src/server/cloneJobs.js"
+import { classifyCloneFailure, cloneFailureText, createCloneJobs } from "../../src/server/repos/cloneJobs.js"
 
 test("one clone per repo at a time, any letter case; finish frees it", () => {
   const jobs = createCloneJobs()
