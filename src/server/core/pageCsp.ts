@@ -1,6 +1,7 @@
 // The app page loads only its own files; images can be blobs of attachments; previews come from the
 // preview server on another loopback address (see defaultPreviewHosts). Styles may be inline (the signed-out page).
-// Only while voice input is on (a Got6 setting, off by default) the speech runtime gets wasm-unsafe-eval.
+// Only while voice input is on, or the lead's replies are read with the Kokoro voice (Got6 settings, off by default),
+// the speech runtime gets wasm-unsafe-eval (see speechRuntimeOn).
 // The model and runtime files are served by this app, so nothing is fetched from elsewhere. No audio is ever sent.
 export function pageCsp(voice: boolean): string {
   return [

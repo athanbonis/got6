@@ -1,0 +1,314 @@
+import { useSyncExternalStore } from "react"
+import { SAMPLE_RATE } from "../../src/shared/kokoroTokens.js"
+import { kokoroModelIdFor, type KokoroVoice } from "../../src/shared/voiceManifest.js"
+import { engineFor, kokoroDtype, kokoroFastEnough, pickBrowserVoice, type GpuInfo, type KokoroState } from "./speechChoice.js"
+import { replySentences, scriptLanguage } from "./speechText.js"
+import { readSpeakPrefs } from "./speakPrefs.js"
+import { parseTtsReply, type TtsRequest } from "./ttsProtocol.js"
+import { fetchDownloadStatus } from "./voiceDownload.js"
+import { readVoiceServer, runtimeAllowed } from "./voiceServer.js"
+
+// Reads the lead's replies aloud: the browser's voice (speechSynthesis), or Kokoro in a worker (ttsWorker.ts) played
+// through Web Audio. Nothing here runs until the owner turns on "Speak the lead's replies"; the worker starts only
+// for Kokoro. Text and audio stay in this page unless the owner allowed an online browser voice.
+export interface SpeechStatus {
+  // The message being read, or null.
+  speakingId: string | null
+  kokoro: KokoroState
+  // Set when a reply could not be read: no voice on this computer for its language.
+  problem: string | null
+}
+
+const IDLE: SpeechStatus = { speakingId: null, kokoro: { phase: "idle" }, problem: null }
+let status: SpeechStatus = IDLE
+const listeners = new Set<() => void>()
+
+function setStatus(next: Partial<SpeechStatus>): void {
+  status = { ...status, ...next }
+  for (const listener of listeners) listener()
+  watchEscape(status.speakingId !== null)
+}
+
+export function useSpeechStatus(): SpeechStatus {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    () => status,
+    () => IDLE,
+  )
+}
+
+// Esc stops speech only; it never stops the lead's turn and is passed on to whatever else uses it.
+let escapeOn = false
+function onEscape(event: KeyboardEvent): void {
+  if (event.key === "Escape") stopSpeech()
+}
+function watchEscape(on: boolean): void {
+  if (on === escapeOn || typeof window === "undefined") return
+  escapeOn = on
+  if (on) window.addEventListener("keydown", onEscape)
+  else window.removeEventListener("keydown", onEscape)
+}
+
+// ---- Kokoro worker
+
+let worker: Worker | null = null
+let nextId = 1
+const waiting = new Map<number, { audio: (samples: Float32Array, ms: number) => void; done: () => void; fail: (error: string) => void }>()
+let loading: Promise<void> | null = null
+let loadedVoice: KokoroVoice | null = null
+// Bumped by stopKokoro, so a load that was running then does not touch the status.
+let epoch = 0
+
+function startWorker(): Worker {
+  if (worker !== null) return worker
+  const created = new Worker(new URL("./ttsWorker.ts", import.meta.url), { type: "module" })
+  created.addEventListener("message", (event: MessageEvent<unknown>) => {
+    const reply = parseTtsReply(event.data)
+    const entry = reply === null ? undefined : waiting.get(reply.id)
+    if (reply === null || entry === undefined) return
+    waiting.delete(reply.id)
+    if (reply.type === "audio") entry.audio(reply.samples, reply.ms)
+    else if (reply.type === "done") entry.done()
+    else entry.fail(reply.error)
+  })
+  created.addEventListener("error", () => {
+    worker = null
+    for (const entry of waiting.values()) entry.fail("worker error")
+    waiting.clear()
+  })
+  worker = created
+  return created
+}
+
+function ask(build: (id: number) => TtsRequest): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const id = nextId++
+    waiting.set(id, { audio: () => resolve(), done: resolve, fail: (error) => reject(new Error(error)) })
+    startWorker().postMessage(build(id))
+  })
+}
+
+function make(text: string): Promise<{ samples: Float32Array; ms: number }> {
+  return new Promise((resolve, reject) => {
+    const id = nextId++
+    waiting.set(id, { audio: (samples, ms) => resolve({ samples, ms }), done: () => reject(new Error("no audio")), fail: (error) => reject(new Error(error)) })
+    startWorker().postMessage({ type: "speak", id, text } satisfies TtsRequest)
+  })
+}
+
+export async function gpuInfo(): Promise<GpuInfo> {
+  try {
+    const adapter = navigator.gpu === undefined ? null : await navigator.gpu.requestAdapter()
+    return adapter === null ? { webgpu: false, shaderF16: false } : { webgpu: true, shaderF16: adapter.features.has("shader-f16") }
+  } catch {
+    return { webgpu: false, shaderF16: false }
+  }
+}
+
+// Said after loading and never played: the first run compiles the GPU shaders (once took 11 s in phase 0).
+const WARM_UP = "Hello there."
+// Timed, to decide whether Kokoro keeps up with speech on this computer: sentences as long as a typical reply's, since
+// very short ones cost more per second of speech.
+const SPEED_CHECK = [
+  "I started two agents on the login bug, and the first one already found the cause in the session code.",
+  "The fix is one line, the tests pass on this computer, and I can open a pull request whenever you want.",
+]
+
+async function measure(): Promise<number> {
+  await make(WARM_UP)
+  let ms = 0
+  let seconds = 0
+  for (const sentence of SPEED_CHECK) {
+    const made = await make(sentence)
+    ms += made.ms
+    seconds += made.samples.length / SAMPLE_RATE
+  }
+  return seconds > 0 ? ms / 1000 / seconds : Number.POSITIVE_INFINITY
+}
+
+// Loads Kokoro when it is the chosen voice, downloaded, and this browser has WebGPU; then warms it up and checks its
+// speed. Safe to call often: it loads once.
+export function ensureKokoro(): Promise<void> {
+  const server = readVoiceServer()
+  if (!server.speakOn || server.speakEngine !== "kokoro" || !runtimeAllowed(server)) return Promise.resolve()
+  if (loading !== null) return loading
+  // Loaded, too slow, broken or impossible here: Settings' "Check again" calls stopKokoro first.
+  if (["ready", "slow", "failed", "no-webgpu"].includes(status.kokoro.phase)) return Promise.resolve()
+  const mine = epoch
+  const still = (): boolean => mine === epoch
+  loading = (async () => {
+    const dtype = kokoroDtype(await gpuInfo())
+    if (!still()) return
+    if (dtype === null) return setStatus({ kokoro: { phase: "no-webgpu" } })
+    if ((await fetchDownloadStatus(kokoroModelIdFor(dtype)))?.phase !== "ready") {
+      if (still()) setStatus({ kokoro: { phase: "not-downloaded" } })
+      return
+    }
+    if (!still()) return
+    setStatus({ kokoro: { phase: "loading" } })
+    try {
+      const voice = readSpeakPrefs().kokoroVoice
+      await ask((id) => ({ type: "load", id, dtype, voice }))
+      loadedVoice = voice
+      const rtf = await measure()
+      if (still()) setStatus({ kokoro: kokoroFastEnough(rtf) ? { phase: "ready", rtf } : { phase: "slow", rtf } })
+    } catch {
+      if (still()) setStatus({ kokoro: { phase: "failed" } })
+    }
+  })().finally(() => {
+    if (still()) loading = null
+  })
+  return loading
+}
+
+// Stops the worker and frees the model (and its GPU memory). The next ensureKokoro loads it again.
+export function stopKokoro(): void {
+  epoch++
+  worker?.terminate()
+  worker = null
+  for (const entry of waiting.values()) entry.fail("stopped")
+  waiting.clear()
+  loading = null
+  loadedVoice = null
+  setStatus({ kokoro: { phase: "idle" } })
+}
+
+// ---- Playback
+
+let audio: AudioContext | null = null
+let source: AudioBufferSourceNode | null = null
+// Bumped by every new reply and by stop: a reading that is no longer current ends quietly.
+let reading = 0
+
+function playSamples(samples: Float32Array, mine: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (mine !== reading) return resolve()
+    audio ??= new AudioContext({ sampleRate: SAMPLE_RATE })
+    void audio.resume().catch(() => undefined)
+    const buffer = audio.createBuffer(1, samples.length, SAMPLE_RATE)
+    buffer.copyToChannel(new Float32Array(samples), 0)
+    const node = audio.createBufferSource()
+    node.buffer = buffer
+    node.connect(audio.destination)
+    node.onended = () => {
+      if (source === node) source = null
+      resolve()
+    }
+    source = node
+    node.start()
+  })
+}
+
+// Sentence n plays while sentence n + 1 is made.
+async function readWithKokoro(sentences: readonly string[], mine: number): Promise<number> {
+  const voice = readSpeakPrefs().kokoroVoice
+  if (voice !== loadedVoice) {
+    await ask((id) => ({ type: "voice", id, voice }))
+    loadedVoice = voice
+  }
+  let next = sentences.length > 0 ? make(sentences[0]) : null
+  for (let index = 0; index < sentences.length && next !== null; index++) {
+    const made = await next
+    if (mine !== reading) return index
+    next = index + 1 < sentences.length ? make(sentences[index + 1]) : null
+    // A failed next sentence is noticed when it is awaited, not while this one plays.
+    next?.catch(() => undefined)
+    await playSamples(made.samples, mine)
+  }
+  return sentences.length
+}
+
+async function browserVoices(): Promise<SpeechSynthesisVoice[]> {
+  const now = speechSynthesis.getVoices()
+  if (now.length > 0) return now
+  // Chrome fills the list a moment after the first call.
+  await new Promise<void>((resolve) => {
+    const done = (): void => {
+      speechSynthesis.removeEventListener("voiceschanged", done)
+      resolve()
+    }
+    speechSynthesis.addEventListener("voiceschanged", done)
+    setTimeout(done, 1500)
+  })
+  return speechSynthesis.getVoices()
+}
+
+export async function chooseBrowserVoice(language: string): Promise<SpeechSynthesisVoice | null> {
+  if (typeof speechSynthesis === "undefined") return null
+  const voices = await browserVoices()
+  const prefs = readSpeakPrefs()
+  const picked = pickBrowserVoice(voices, { allowOnline: prefs.allowOnline, preferred: prefs.browserVoice, language, region: navigator.language })
+  return voices.find((voice) => voice.voiceURI === picked?.voiceURI) ?? null
+}
+
+async function readWithBrowser(sentences: readonly string[], language: string, mine: number): Promise<boolean> {
+  const voice = await chooseBrowserVoice(language)
+  if (voice === null) return false
+  for (const sentence of sentences) {
+    if (mine !== reading) return true
+    await new Promise<void>((resolve) => {
+      const utterance = new SpeechSynthesisUtterance(sentence)
+      utterance.voice = voice
+      utterance.lang = voice.lang
+      utterance.onend = () => resolve()
+      utterance.onerror = () => resolve()
+      speechSynthesis.speak(utterance)
+    })
+  }
+  return true
+}
+
+const NO_VOICE = "No voice on this computer reads this language. Allow online voices in Settings > Voice, or install one."
+
+// Reads one reply aloud, stopping whatever was being read. Resolves when it is done or stopped.
+export async function speakReply(messageId: string, text: string): Promise<void> {
+  stopSpeech()
+  const mine = reading
+  const sentences = replySentences(text)
+  if (sentences.length === 0) return
+  setStatus({ speakingId: messageId, problem: null })
+  const language = scriptLanguage(text)
+  try {
+    let engine = engineFor(readVoiceServer().speakEngine, status.kokoro, language)
+    if (engine === "wait") {
+      await ensureKokoro()
+      engine = engineFor(readVoiceServer().speakEngine, status.kokoro, language)
+    }
+    let from = 0
+    if (engine === "kokoro") {
+      try {
+        from = await readWithKokoro(sentences, mine)
+      } catch {
+        // Kokoro broke mid-reply: the browser voice reads the rest, and Settings says so.
+        stopKokoro()
+        setStatus({ kokoro: { phase: "failed" } })
+      }
+    }
+    if (mine === reading && from < sentences.length && !(await readWithBrowser(sentences.slice(from), language ?? "en", mine)) && mine === reading) setStatus({ problem: NO_VOICE })
+  } finally {
+    if (mine === reading) setStatus({ speakingId: null })
+  }
+}
+
+// Stops speech only: never the lead's turn.
+export function stopSpeech(): void {
+  reading++
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel()
+  try {
+    source?.stop()
+  } catch {
+    // Already ended.
+  }
+  source = null
+  if (status.speakingId !== null) setStatus({ speakingId: null })
+}
+
+// Speaking turned off: stop, and free Kokoro.
+export function stopAllSpeech(): void {
+  stopSpeech()
+  stopKokoro()
+  setStatus({ problem: null })
+}

@@ -2,8 +2,17 @@
 
 ## Unreleased
 
+### New
+
+- Got6 can read the lead's replies aloud: Settings > Voice, "Speak the lead's replies" (off by default). Each new reply is read as it arrives, and the lead's replies get a Read aloud button. Esc or Stop ends the speech only; the lead keeps working.
+- By default the voice is one of your computer's own voices, so the text stays on your computer. Online browser voices (Google's in Chrome, Microsoft's in Edge) are offered only after you turn on "Allow online voices", which says they send the text to Google or Microsoft.
+- A more natural voice, Kokoro, is offered when your browser has WebGPU: one download (about 164 MB, or 327 MB on GPUs without half-precision), English only, two voices. Got6 checks its speed after loading; if it can't keep up with speech on your computer, the computer's voice reads instead and Settings says why.
+- Tool words such as git, npm, pnpm, PR, CI, repo, Claude Code, Codex and Kubernetes are pronounced as people say them.
+
 ### Changed
 
+- Settings' "Voice input" section is now "Voice", with reading aloud next to voice input.
+- The package is about 1.6 MB larger to download (about 6 MB unpacked): it now includes the English pronunciation dictionaries for the Kokoro voice (misaki, Apache-2.0) and the code that runs it.
 - The "Latest" update channel is now called Preview. On an npm install it gets preview builds of the next release (`npm i -g @got6/cli@preview`); Stable gets only releases. Before, both channels followed the newest npm version.
 - An npm update installs the exact version it found, and never an older one than is running.
 - The space panel's "What agents are told" is now "What Got6 adds for agents", and says agents also read the repo's own instruction files and their settings.

@@ -20,7 +20,7 @@ export const SECTION_DEFS: readonly SectionDef[] = [
   { id: "people", title: "People", lede: "Who you share spaces with.", icon: "accounts", rows: [] },
   { id: "extensions", title: "Extensions (beta)", lede: "Add-ons that run on this computer.", icon: "agents", rows: [] },
   { id: "phone", title: "Phone and other devices", lede: "Reach your Lead from a phone on your own network. Off by default.", icon: "privacy", rows: [] },
-  { id: "voice", title: "Voice input", lede: "Talk instead of type. Off by default.", icon: "notify", rows: [] },
+  { id: "voice", title: "Voice", lede: "Talk instead of type, and hear the lead's replies. Off by default.", icon: "notify", rows: [] },
   { id: "spend", title: "Spending", lede: "A heads-up when agents use a lot of tokens.", icon: "spend", rows: ["spendingOn", "spendingAgentTokens", "spendingSpaceTokens"] },
   { id: "look", title: "Appearance", lede: "How Got6 looks.", icon: "look", rows: ["theme", "liveBackground", "liveOnBattery"] },
   { id: "gate", title: "Quality gate", lede: "Which checks fill each slot of a PR.", icon: "privacy", rows: [] },

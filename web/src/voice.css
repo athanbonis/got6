@@ -77,3 +77,8 @@
   height: 6px;
   margin-top: 8px;
 }
+
+/* Settings > Voice: the Speak card under the Voice input card. */
+#settings-row-speakOn {
+  margin-top: 12px;
+}

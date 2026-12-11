@@ -11,6 +11,7 @@ import type { AgentSwitches, MenuItem } from "./menuTypes.js"
 import { ActionIcon } from "./ActionIcon.js"
 import { Avatar } from "./Avatar.js"
 import { copyText } from "./clipboard.js"
+import { SpeakButton } from "./SpeakButton.js"
 import { useContextMenu } from "./ContextMenu.js"
 import { collapsedText, dotState, hasDetails, type Receipt, type ReplyMessage } from "./derive.js"
 import { formatClock, formatFull } from "./format.js"
@@ -224,6 +225,7 @@ function ReplyBody({ message, agent, usable, myName, waiting, latest, reactions,
           <ActionIcon name="reply" />
           Reply
         </button>
+        {agent?.deskLead === true && <SpeakButton id={message.id} text={message.text} />}
         {hasDetails(message) && (
           <button type="button" className="act" onClick={() => onDetails(message)}>
             <ActionIcon name="details" />

@@ -100,7 +100,7 @@ test("GET shows the view; PUT checks the value, saves and answers the new view; 
   const policy = service({ user: {}, policy: { cacheTtl: "5m" } }).service
   const app = await build(policy)
   try {
-    expect((await app.inject({ method: "GET", url: "/api/settings" })).json().settings).toHaveLength(31)
+    expect((await app.inject({ method: "GET", url: "/api/settings" })).json().settings).toHaveLength(33)
     const put = (payload: unknown, headers: Record<string, string> = {}) => app.inject({ method: "PUT", url: "/api/settings", payload: payload as object, headers })
     const done = await put({ id: "helperCap", value: 6 })
     expect(done.statusCode).toBe(200)

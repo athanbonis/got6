@@ -1,4 +1,4 @@
-// The speech models Got6 downloads for voice input, pinned to one Hugging Face commit with a checksum per file.
+// The speech models Got6 downloads (Whisper for voice input, Kokoro for reading replies aloud), pinned to one Hugging Face commit with a checksum per file.
 // Nothing outside this list is ever downloaded or served. Sizes and sha256 come from the HF tree API at that commit.
 export interface VoiceFile {
   path: string
@@ -8,6 +8,8 @@ export interface VoiceFile {
 
 export interface VoiceModelEntry {
   id: string
+  // listen: Whisper, needs voice input on. speak: Kokoro, needs "Speak the lead's replies" with the Kokoro voice.
+  use: "listen" | "speak"
   repo: string
   revision: string
   files: readonly VoiceFile[]
@@ -36,6 +38,7 @@ const TINY_COMMON: readonly VoiceFile[] = [
 export const VOICE_MODELS: readonly VoiceModelEntry[] = [
   {
     id: "base-webgpu",
+    use: "listen",
     repo: "onnx-community/whisper-base",
     revision: BASE_REVISION,
     files: [
@@ -46,6 +49,7 @@ export const VOICE_MODELS: readonly VoiceModelEntry[] = [
   },
   {
     id: "base-wasm",
+    use: "listen",
     repo: "onnx-community/whisper-base",
     revision: BASE_REVISION,
     files: [
@@ -56,6 +60,7 @@ export const VOICE_MODELS: readonly VoiceModelEntry[] = [
   },
   {
     id: "tiny-webgpu",
+    use: "listen",
     repo: "onnx-community/whisper-tiny",
     revision: TINY_REVISION,
     files: [
@@ -66,6 +71,7 @@ export const VOICE_MODELS: readonly VoiceModelEntry[] = [
   },
   {
     id: "tiny-wasm",
+    use: "listen",
     repo: "onnx-community/whisper-tiny",
     revision: TINY_REVISION,
     files: [
@@ -76,8 +82,53 @@ export const VOICE_MODELS: readonly VoiceModelEntry[] = [
   },
 ]
 
+// Kokoro-82M v1.0 (Apache-2.0), English. WebGPU only: fp16 when the GPU has shader-f16, else fp32 (see
+// docs/voice-mode-plan.md, Phase 0 results). WASM was too slow, and q8f16 is broken on WebGPU, so neither is here.
+export const KOKORO_REPO = "onnx-community/Kokoro-82M-v1.0-ONNX"
+const KOKORO_REVISION = "1939ad2a8e416c0acfeecc08a694d14ef25f2231"
+export const KOKORO_VOICES = ["af_heart", "am_michael"] as const
+export type KokoroVoice = (typeof KOKORO_VOICES)[number]
+
+const KOKORO_COMMON: readonly VoiceFile[] = [
+  { path: "config.json", sha256: "df34b4f930b23447cd4dc410fabfb42eb3f24e803e6c3f97d618fb359380a36f", size: 44 },
+  { path: "tokenizer.json", sha256: "77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34", size: 3497 },
+  { path: "tokenizer_config.json", sha256: "be1cb066d6ef6b074b3f15e6a6dd21ac88ff3cdaedf325f0aaed686c70f75d20", size: 113 },
+  { path: "voices/af_heart.bin", sha256: "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b", size: 522240 },
+  { path: "voices/am_michael.bin", sha256: "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1", size: 522240 },
+]
+
+export const KOKORO_MODELS: readonly VoiceModelEntry[] = [
+  {
+    id: "kokoro-fp16",
+    use: "speak",
+    repo: KOKORO_REPO,
+    revision: KOKORO_REVISION,
+    files: [...KOKORO_COMMON, { path: "onnx/model_fp16.onnx", sha256: "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a", size: 163234740 }],
+  },
+  {
+    id: "kokoro-fp32",
+    use: "speak",
+    repo: KOKORO_REPO,
+    revision: KOKORO_REVISION,
+    files: [...KOKORO_COMMON, { path: "onnx/model.onnx", sha256: "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb", size: 325532232 }],
+  },
+]
+
+export const ALL_VOICE_MODELS: readonly VoiceModelEntry[] = [...VOICE_MODELS, ...KOKORO_MODELS]
+
+// misaki's US dictionaries for Kokoro's English phonemes: shipped in the package (web/public/voice/, compacted by
+// scripts/misakiData.ts, Apache-2.0), never downloaded. The page fetches them from Got6 only when Kokoro loads.
+export const MISAKI_FILES = [
+  { url: "/voice/us_gold.json", sha256: "acce8d48062d5d9ddbb95abf1e9a5fe3a61716c70f9cbcb514cd48d406a5388d", size: 2627718 },
+  { url: "/voice/us_silver.json", sha256: "7f90a125388084b9081108f0ca0dc64c8f448b849a8397b31ed752753663bbf8", size: 2726072 },
+] as const
+
+export function kokoroModelIdFor(dtype: "fp16" | "fp32"): string {
+  return `kokoro-${dtype}`
+}
+
 export function voiceModelById(id: string): VoiceModelEntry | null {
-  return VOICE_MODELS.find((model) => model.id === id) ?? null
+  return ALL_VOICE_MODELS.find((model) => model.id === id) ?? null
 }
 
 export function voiceModelBytes(model: VoiceModelEntry): number {

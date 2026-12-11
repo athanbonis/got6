@@ -15,6 +15,7 @@ import { GateSettings } from "./GateSettings.js"
 import { ThemeMaker } from "./ThemeMaker.js"
 import { PhoneSettings } from "./PhoneSettings.js"
 import { VoiceSettings } from "./VoiceSettings.js"
+import { SpeakSettings } from "./SpeakSettings.js"
 import { StyleNotesPanel } from "./StyleNotesPanel.js"
 import { ProvidersSettings } from "./ProvidersSettings.js"
 import { SettingsIcon } from "./SettingsIcons.js"
@@ -338,6 +339,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
               {active.def.id === "extensions" && <ExtensionsSection onOpen={profile.onOpenExtensions} />}
               {active.def.id === "gate" && <GateSettings />}
               {active.def.id === "voice" && <VoiceSettings />}
+              {active.def.id === "voice" && <SpeakSettings />}
               {active.def.id === "phone" && <PhoneSettings />}
               {active.def.id === "lead" && leadMode !== undefined && <ModesPicker value={leadMode.value} disabled={leadMode.locked || state.saving !== null} save={state.save} />}
               {active.def.id === "lead" && <StyleNotesPanel />}

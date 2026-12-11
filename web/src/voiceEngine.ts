@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react"
 import { chooseModel, deleteVoiceCache, type VoiceModel } from "./voiceModel.js"
+import { VOICE_MODELS } from "../../src/shared/voiceManifest.js"
 import { deleteDownload, fetchDownloadStatus } from "./voiceDownload.js"
 import { parseReply, type WorkerRequest } from "./voiceProtocol.js"
 import type { VoicePrefs } from "./voicePrefs.js"
@@ -126,9 +127,10 @@ export function stopVoice(): void {
   setStatus(IDLE)
 }
 
-// Voice off and the user said yes: delete the model files Got6 downloaded, and any older copy in this browser.
+// Voice off and the user said yes: delete the speech model files Got6 downloaded (not the Kokoro voice for reading
+// replies), and any older copy in this browser.
 export async function removeVoiceModel(): Promise<boolean> {
   stopVoice()
   void deleteVoiceCache(typeof caches === "undefined" ? undefined : caches)
-  return deleteDownload(null)
+  return (await Promise.all(VOICE_MODELS.map((model) => deleteDownload(model.id)))).every(Boolean)
 }

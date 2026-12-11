@@ -93,7 +93,7 @@ import { registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
 import { registerSpaceLimitsRoutes } from "../spaces/spaceLimitsRoutes.js"
 import { registerSpendLimitRoutes } from "../usage/spendLimitRoutes.js"
-import { SETTING_DEFAULTS } from "../../shared/got6Settings.js"
+import { SETTING_DEFAULTS, speechRuntimeOn } from "../../shared/got6Settings.js"
 import { registerExtraReposRoutes } from "../repos/extraReposRoutes.js"
 import { attachExtraRepo, createExtraAttacher, type AttachDeps } from "../repos/attachExtraRepo.js"
 import { extraWorktreesText } from "../worktrees/extraWorktrees.js"
@@ -668,7 +668,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", stored: (message) => void autoLinks.replyStored(message) })
   }
 
-  registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => deps.got6Settings?.value("voiceOn") === true, device: deviceGate })
+  registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)), device: deviceGate })
   registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, people: jobs ? { personOf: jobs.view } : undefined, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
       if (wait === null) return null

@@ -1,0 +1,4 @@
+us_gold.json and us_silver.json are the US English dictionaries of misaki (https://github.com/hexgrad/misaki,
+commit fba1236595f2d2bf21d414ba6e57d25256afada3, misaki/data/), by hexgrad, under the Apache License, Version 2.0
+(see misaki-LICENSE.txt). Changed: whitespace removed (one line each); the entries are unchanged.
+Got6 uses them to read the lead's replies aloud with the Kokoro voice.
