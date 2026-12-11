@@ -73,7 +73,7 @@ Elsewhere:
 - `src/shared/`: pure types and logic used by both server and page (`types.ts`, `digest.ts`, `agentGuidance.ts`, `wakeDecision.ts`, `permissionMode.ts`, ...).
 - `src/hook/`: Claude Code hook scripts, Node built-ins only. Live: `guard-hook.mjs`, `worktree-hook.mjs`, `queue-hook.mjs`, `compact-hook.mjs`. The others are no-ops kept for old settings.
 - `web/src/`: the React page (`main.tsx`, `App.tsx`, `PhoneApp.tsx`); it polls `/api/state` (`useServerState.ts`) and calls `/api/*` (`api.ts`).
-- `scripts/`: `release.ts` / `releaseLogic.ts` (`pnpm release`, releases and preview builds), `publishPlan.ts` (the npm version and tag for the publish workflow) and `screenshots/` (README shots from the demo).
+- `scripts/`: `release.ts` / `releaseLogic.ts` (`pnpm release`, releases and preview builds), `publishPlan.ts` (the npm version and tag for the publish workflow), `screenshots/` (README shots from the demo) and `kokoroSpike/` (dev only, voice mode phase 0: downloads Kokoro into a folder outside the repo and measures it on `web/dev/kokoro-spike.html`, which the app never loads; the pure parts are `src/shared/kokoro*.ts` and `spokenText.ts`).
 
 ## Processes
 

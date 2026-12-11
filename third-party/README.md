@@ -9,4 +9,9 @@ Got6's themes use colour values from these projects. Only the colour values are 
 - Rosé Pine palette (github.com/rose-pine/rose-pine-palette): MIT License, Copyright (c) mvllow. See `rose-pine-palette-LICENSE.txt`.
 - Kanagawa (github.com/rebelot/kanagawa.nvim): MIT License, Copyright (c) 2021 Tommaso Laurenzi. See `kanagawa.nvim-LICENSE.txt`.
 
+The Kokoro voice code (voice mode, #20) is ported from these projects:
+
+- kokoro-js 1.2.1 (github.com/hexgrad/kokoro, folder `kokoro.js`, by hexgrad and Xenova): Apache License, Version 2.0. See `kokoro-js-LICENSE.txt`. Text clean-up in `src/shared/kokoroText.ts` and the phoneme-to-id and voice style steps in `src/shared/kokoroTokens.ts` are ported and changed (no eSpeak NG). The project has no NOTICE file.
+- misaki (github.com/hexgrad/misaki, commit fba1236): Apache License, Version 2.0. See `misaki-LICENSE.txt`. `src/shared/kokoroG2p.ts` ports the English lexicon code from `misaki/en.py`. Its US dictionaries (`us_gold.json`, `us_silver.json`) are downloaded on use, not shipped. The project has no NOTICE file.
+
 Not included: Gruvbox (github.com/morhetz/gruvbox). Its README says MIT/X11 but the repo ships no licence text or copyright line.
