@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { got6Fields, got6Notes, isGot6Note, noteLabel, ownerMessages } from "../../src/shared/got6Notes.js"
-import { createMessageSearch } from "../../src/server/messageSearch.js"
+import { createMessageSearch } from "../../src/server/messages/messageSearch.js"
 import { isMessage } from "../../src/shared/guards.js"
 import type { Message } from "../../src/shared/types.js"
 

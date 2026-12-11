@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { isMessage, isRecord, isStoredNote, isStoredReaction } from "../shared/guards.js"
-import type { Message, Note, Reaction, ReactionEmoji, StoredReaction } from "../shared/types.js"
+import { isMessage, isRecord, isStoredNote, isStoredReaction } from "../../shared/guards.js"
+import type { Message, Note, Reaction, ReactionEmoji, StoredReaction } from "../../shared/types.js"
 
 // Who a message came from, copied from the live agent so it outlives the pane.
 export function messageSource(

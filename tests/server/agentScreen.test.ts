@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { screenPage } from "../../src/server/agentScreen.js"
+import { screenPage } from "../../src/server/messages/agentScreen.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
 import type { Message } from "../../src/shared/types.js"
 

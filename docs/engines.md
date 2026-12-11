@@ -254,7 +254,7 @@ Each reply has a "What it did" action that opens its steps.
 - Stored in `<data folder>/activity/<agent>.jsonl`, append-only, mode 0600. Got6's own secrets and any `Bearer` token are replaced with `[hidden]` before writing, and again when read.
 - `GET /api/messages/<id>/activity?from=N`, behind the session gate, 100 steps (or about 1 MB) a page.
 - Kept 30 days, or until the agent's branch is merged, whichever is later.
-- Code: `src/shared/activity.ts`, `src/server/activityLog.ts`, `src/server/activityRetention.ts`, `src/server/activityRoutes.ts`, `web/src/activityTimeline.ts`, `web/src/WhatItDid.tsx`.
+- Code: `src/shared/activity.ts`, `src/server/messages/activityLog.ts`, `src/server/messages/activityRetention.ts`, `src/server/messages/activityRoutes.ts`, `web/src/activityTimeline.ts`, `web/src/WhatItDid.tsx`.
 
 ## Other agent kinds
 

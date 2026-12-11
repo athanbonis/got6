@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import type { ActivityPlace, ActivitySummary } from "../../src/server/activityLog.js"
-import { ACTIVITY_KEEP_MS, checkoutPlace, createActivityCleanup, ghMergeCheck, shouldRemove, type MergeCheck } from "../../src/server/activityRetention.js"
+import type { ActivityPlace, ActivitySummary } from "../../src/server/messages/activityLog.js"
+import { ACTIVITY_KEEP_MS, checkoutPlace, createActivityCleanup, ghMergeCheck, shouldRemove, type MergeCheck } from "../../src/server/messages/activityRetention.js"
 import type { GhResult } from "../../src/server/gh.js"
 
 const DAY = 24 * 60 * 60_000

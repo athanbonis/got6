@@ -8,7 +8,7 @@ import { createHeldPrompts, type HeldPrompts } from "../../src/server/updates/he
 import { LEAD_HEADER } from "../../src/server/leadHeader.js"
 import { createPoller, type Poller } from "../../src/server/poller.js"
 import type { ApplyResult } from "../../src/server/updates/selfUpdate.js"
-import { openStore, type Store } from "../../src/server/store.js"
+import { openStore, type Store } from "../../src/server/messages/store.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { sessionHeaders } from "./session.js"

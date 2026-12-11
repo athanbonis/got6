@@ -1,5 +1,5 @@
-import type { HistoryStarts, Message, MessagePage } from "../shared/types.js"
-import { isUnreadMessage, seenFor, type ReadState } from "../shared/unread.js"
+import type { HistoryStarts, Message, MessagePage } from "../../shared/types.js"
+import { isUnreadMessage, seenFor, type ReadState } from "../../shared/unread.js"
 
 export const RECENT_IN_STATE = 200
 export const UNREAD_IN_STATE = 200

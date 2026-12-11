@@ -1,8 +1,8 @@
-import type { ActivityStep } from "../shared/activity.js"
-import type { ScreenCursor, ScreenItem, ScreenPage } from "../shared/screen.js"
-import type { Message } from "../shared/types.js"
+import type { ActivityStep } from "../../shared/activity.js"
+import type { ScreenCursor, ScreenItem, ScreenPage } from "../../shared/screen.js"
+import type { Message } from "../../shared/types.js"
 import { PAGE_CHARS, PAGE_ENTRIES, stepOfLine } from "./activityLog.js"
-import { visibleText } from "./permissions/permissions.js"
+import { visibleText } from "../permissions/permissions.js"
 
 // "See my screen": one agent's log lines and its messages, merged by time and read a page at a time.
 // Both are append-only, so a cursor (how many of each come before) stays valid as the agent works.

@@ -9,7 +9,7 @@ import { createStandupLimiter, STANDUP_REPEAT_MS } from "../../src/server/standu
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
-import { openStore, type Store } from "../../src/server/store.js"
+import { openStore, type Store } from "../../src/server/messages/store.js"
 import { isMessage } from "../../src/shared/guards.js"
 import { STANDUP_PROMPT } from "../../src/shared/types.js"
 import { pageHeaders, sessionHeaders, TEST_HOST } from "./session.js"

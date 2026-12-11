@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { redactSecrets } from "../../src/server/activityLog.js"
+import { redactSecrets } from "../../src/server/messages/activityLog.js"
 import { redactKeyShapes } from "../../src/server/keyShapes.js"
 
 // Fake keys, built here so no real-looking key sits in the source.

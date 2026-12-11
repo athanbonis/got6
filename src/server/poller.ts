@@ -1,7 +1,7 @@
 import type { AgentStatus } from "../shared/types.js"
 import type { Engine, EngineSnapshot } from "./engine.js"
 import { createReadGrace } from "./readGrace.js"
-import { messageSource, type Store } from "./store.js"
+import { messageSource, type Store } from "./messages/store.js"
 
 export interface Poller {
   tick(): Promise<EngineSnapshot | null>

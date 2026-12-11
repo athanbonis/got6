@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { messagePage, messageWindow, readCutoff } from "../../src/server/messageWindow.js"
+import { messagePage, messageWindow, readCutoff } from "../../src/server/messages/messageWindow.js"
 import type { Message } from "../../src/shared/types.js"
 
 const BASE = Date.UTC(2026, 0, 1)

@@ -7,7 +7,7 @@ import { buildApp } from "../../src/server/app.js"
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
-import { openStore } from "../../src/server/store.js"
+import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 
 // The compact hook posts the way src/hook/compact-hook.mjs does: the hook token only, no Origin, no app header, no

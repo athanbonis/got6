@@ -4,7 +4,7 @@ import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { AgentStatus } from "../../src/shared/types.js"
 import { createPoller } from "../../src/server/poller.js"
-import { openStore, type Store } from "../../src/server/store.js"
+import { openStore, type Store } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot, withStatus } from "./fakes.js"
 
 let dir: string

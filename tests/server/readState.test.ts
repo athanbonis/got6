@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
-import { mergeRead, moveBack, openReadState, parseReadUpdates, unreadPoint } from "../../src/server/readState.js"
+import { mergeRead, moveBack, openReadState, parseReadUpdates, unreadPoint } from "../../src/server/messages/readState.js"
 import type { Message } from "../../src/shared/types.js"
 
 const T1 = "2026-01-01T10:00:00.000Z"

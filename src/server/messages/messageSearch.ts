@@ -1,6 +1,6 @@
-import { isGot6Note } from "../shared/got6Notes.js"
-import { fold, matchesAll, normalizeSpaces } from "../shared/searchText.js"
-import type { Message } from "../shared/types.js"
+import { isGot6Note } from "../../shared/got6Notes.js"
+import { fold, matchesAll, normalizeSpaces } from "../../shared/searchText.js"
+import type { Message } from "../../shared/types.js"
 
 export const SEARCH_LIMIT = 50
 export const MAX_SEARCH_LIMIT = 100

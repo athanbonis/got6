@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { ActivityStep } from "../../src/shared/activity.js"
-import { openActivityLog, pageOfLines, redactSecrets, summaryOfLines, type ActivityLog, type ActivityPlace } from "../../src/server/activityLog.js"
+import { openActivityLog, pageOfLines, redactSecrets, summaryOfLines, type ActivityLog, type ActivityPlace } from "../../src/server/messages/activityLog.js"
 
 const PLACE: ActivityPlace = { org: "acme", repo: "garden", branch: "feat/beds" }
 const TOKEN = "a".repeat(64)

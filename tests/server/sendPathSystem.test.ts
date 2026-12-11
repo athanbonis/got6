@@ -4,7 +4,7 @@ import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createSendPath } from "../../src/server/sendPath.js"
 import { createStartContext } from "../../src/server/spaceContext.js"
-import { openStore, type Store } from "../../src/server/store.js"
+import { openStore, type Store } from "../../src/server/messages/store.js"
 import { createSubagentTracker } from "../../src/server/subagents.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 
