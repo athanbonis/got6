@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 import { agentViews, isSameProcess, isTracked, keepRecord, keyOf, markOrphans, mergeFound, noticeText, planStops, updateIdle, without, type Found, type Tracked } from "./leftoverState.js"
 import type { ProcInfo, ProcessTools } from "./processList.js"
 import { descendantsOf, leftoversOf, topLevel, treeOf } from "./processTree.js"

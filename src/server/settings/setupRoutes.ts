@@ -3,7 +3,7 @@ import { CHECK_IDS, finished, isCheckId, SETUP_STEPS, shouldShowSetup, skippedAl
 import { isRecord } from "../../shared/guards.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { FirstRunStore } from "./firstRunStore.js"
-import { stringParam } from "../requestParams.js"
+import { stringParam } from "../core/requestParams.js"
 
 export interface SetupDeps {
   firstRun: FirstRunStore

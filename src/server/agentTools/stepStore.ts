@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
 import type { AgentSteps } from "../../shared/types.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 import type { StepList } from "./stepTools.js"
 
 // Step lists kept on disk (agent-steps.json in the data folder), so a restart or a new session keeps the last list. Agent-neutral.

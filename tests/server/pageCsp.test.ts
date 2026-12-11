@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { PAGE_CSP, pageCsp } from "../../src/server/pageCsp.js"
+import { PAGE_CSP, pageCsp } from "../../src/server/core/pageCsp.js"
 
 function directive(csp: string, name: string): string[] {
   const found = csp.split("; ").find((part) => part.startsWith(`${name} `))

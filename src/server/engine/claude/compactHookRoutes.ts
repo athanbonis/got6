@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
 import { isRecord } from "../../../shared/guards.js"
 import { parseCompactBody, type CompactHook } from "./compactHook.js"
-import { hasHookToken } from "../../tokens.js"
+import { hasHookToken } from "../../core/tokens.js"
 
 export const COMPACT_HOOK_ROUTE = "/api/hook/compact"
 

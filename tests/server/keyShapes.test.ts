@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { redactSecrets } from "../../src/server/messages/activityLog.js"
-import { redactKeyShapes } from "../../src/server/keyShapes.js"
+import { redactKeyShapes } from "../../src/server/core/keyShapes.js"
 
 // Fake keys, built here so no real-looking key sits in the source.
 const fill = (n: number): string => "x1".repeat(n).slice(0, n)

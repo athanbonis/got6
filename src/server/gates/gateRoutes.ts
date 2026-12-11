@@ -4,9 +4,9 @@ import { leadSummary, type CardBrief } from "../../shared/prCard.js"
 import { parseSlotSettings } from "../../shared/qualityGate.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
-import { fromLead } from "../leadHeader.js"
+import { fromLead } from "../core/leadHeader.js"
 import { raiseCardWhenDone, type GateDeps, type QualityGate } from "./qualityGate.js"
-import { stringField, stringParam } from "../requestParams.js"
+import { stringField, stringParam } from "../core/requestParams.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 

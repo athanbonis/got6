@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { buildReport, bugRepoOf, createBugReports, createRateLimit, DEFAULT_BUG_REPO, fileIssue, lastLines, LIMIT_MESSAGE, type TempBody } from "../../src/server/core/bugReport.js"
 import { logFilePath, readFileEnd } from "../../src/server/core/errorLog.js"
-import type { GhResult, GhRunner } from "../../src/server/gh.js"
+import type { GhResult, GhRunner } from "../../src/server/core/gh.js"
 
 const FAKE = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4"
 const FACTS = { version: "v0.3.2", channel: "stable", os: "win32 10.0", logTail: "" }

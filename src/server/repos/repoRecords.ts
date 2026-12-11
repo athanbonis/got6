@@ -6,7 +6,7 @@ import { checkPrefix } from "../../shared/branchPrefix.js"
 import { checkExtraRepoPath } from "../../shared/extraRepos.js"
 import { parseRepoSpec } from "../../shared/repoSpec.js"
 import { checkSetupCommand } from "../../shared/worktreeSetup.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 import { isInside } from "../worktrees/worktreeCleanup.js"
 
 // Spaces as folders (beta): repos as records of their own (repos.json), and which plain-folder spaces they are attached to.

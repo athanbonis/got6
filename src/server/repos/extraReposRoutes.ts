@@ -4,10 +4,10 @@ import { parseRepoSpec } from "../../shared/repoSpec.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import { extraRepoProblem } from "../worktrees/extraWorktrees.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
-import type { GitRunner } from "../git.js"
+import type { GitRunner } from "../core/git.js"
 import type { NewRepoTrust } from "./repoTrustPolicy.js"
 import { CLONE_STATUS, type CloneResult, type Cloner } from "./repoRoutes.js"
-import { stringParam } from "../requestParams.js"
+import { stringParam } from "../core/requestParams.js"
 import type { HomeResolver, SpaceHomes } from "../spaces/spaceHomes.js"
 
 export interface ExtraReposRouteDeps {

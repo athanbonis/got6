@@ -4,7 +4,7 @@ import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
 import { checkPersonInput, MAX_PEOPLE, type Person, type PersonInput, type SpaceAccess } from "../../shared/people.js"
 import { isPermissionMode, type PermissionMode } from "../../shared/permissionMode.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 
 // People: people.json (people and their live jobs; an old `enabled` field is ignored), people/<id>/memory.md and people/<id>/jobs/<date>.md in the data folder.
 // Nothing else reads these files; deleting them returns Got6 to how it was.

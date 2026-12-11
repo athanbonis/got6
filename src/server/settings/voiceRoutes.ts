@@ -1,6 +1,6 @@
 import { createReadStream } from "node:fs"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
-import { fromLead } from "../leadHeader.js"
+import { fromLead } from "../core/leadHeader.js"
 import type { VoiceModels } from "./voiceModels.js"
 
 // Where transformers.js reads the model from (env.localModelPath): /voice-models/<repo>/<file>.

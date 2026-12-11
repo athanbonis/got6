@@ -1,5 +1,5 @@
 import { fork } from "node:child_process"
-import { readEnv } from "./env.js"
+import { readEnv } from "./core/env.js"
 
 // `got6 start` from a terminal: a tiny parent that runs the server as a child in the same console and starts it
 // again when it exits with RESTART_EXIT_CODE (after an update). Any other exit ends the parent with that code.

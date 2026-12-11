@@ -1,7 +1,7 @@
 import { readdir } from "node:fs/promises"
 import path from "node:path"
 import type { Found, GateSlot } from "../../shared/qualityGate.js"
-import { isRemotePath, readBoundedFile } from "../folders.js"
+import { isRemotePath, readBoundedFile } from "../core/folders.js"
 import type { SkillFinder } from "./gateSources.js"
 
 // Quality gate: the repo's own checks beyond CI names: its skills, git hooks and the tools its workflow steps run. Read

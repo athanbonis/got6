@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import type { HooksView } from "../shared/firstRun.js"
 import { oldEntries, setupItemLabel, undoSetup, type SetupItem, type SetupScripts } from "./engine/claude/installHook.js"
-import { parseServerInfo } from "./instance.js"
+import { parseServerInfo } from "./core/instance.js"
 
 export type Command =
   | { kind: "start"; open: boolean; setup: boolean; exitWithStdin: boolean }

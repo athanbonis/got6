@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest"
 import { checkCloneHealth, decideRemoval } from "../../src/server/repos/cloneHealth.js"
 import type { CloneHealth } from "../../src/shared/cloneHealth.js"
 import { workAtRisk } from "../../src/shared/cloneHealth.js"
-import { runGit } from "../../src/server/git.js"
+import { runGit } from "../../src/server/core/git.js"
 import { makeTempDir } from "./tempDir.js"
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })

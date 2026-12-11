@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createOpenLinks, MAX_OPEN_LINKS, OPEN_LINK_TTL_MS } from "../../src/server/openLinks.js"
+import { createOpenLinks, MAX_OPEN_LINKS, OPEN_LINK_TTL_MS } from "../../src/server/core/openLinks.js"
 
 function altered(key: string): string {
   return `${key.slice(0, -1)}${key.endsWith("0") ? "1" : "0"}`

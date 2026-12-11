@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isAvatarChoice, type AvatarChoice } from "../../shared/avatars.js"
 import { isRecord } from "../../shared/guards.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 
 // Pane ids are reused, so a setting counts only while the agent name still matches.
 export interface AgentKey {

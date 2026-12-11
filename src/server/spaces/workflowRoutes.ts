@@ -3,8 +3,8 @@ import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidan
 import { isRecord } from "../../shared/guards.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
-import { fromLead } from "../leadHeader.js"
-import { stringParam } from "../requestParams.js"
+import { fromLead } from "../core/leadHeader.js"
+import { stringParam } from "../core/requestParams.js"
 import type { SpaceHomes } from "./spaceHomes.js"
 
 // An agent kind as the prompt view shows it.

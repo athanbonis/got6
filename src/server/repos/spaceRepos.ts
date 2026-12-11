@@ -1,5 +1,5 @@
 import { repoKeyOf } from "../../shared/autoLinks.js"
-import { isRemotePath } from "../folders.js"
+import { isRemotePath } from "../core/folders.js"
 import type { EngineSpace } from "../engine/engine.js"
 import type { SpaceHomes } from "../spaces/spaceHomes.js"
 

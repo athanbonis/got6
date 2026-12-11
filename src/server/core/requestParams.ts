@@ -1,5 +1,5 @@
 import type { FastifyRequest } from "fastify"
-import { isRecord } from "../shared/guards.js"
+import { isRecord } from "../../shared/guards.js"
 
 export function stringParam(request: FastifyRequest, name: string): string {
   const params = request.params

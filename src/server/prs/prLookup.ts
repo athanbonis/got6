@@ -3,7 +3,7 @@ import { isRecord } from "../../shared/guards.js"
 import { prUrl } from "../../shared/prUrl.js"
 import type { RepoSpec } from "../../shared/repoSpec.js"
 import type { AgentPr } from "../../shared/types.js"
-import type { GhResult } from "../gh.js"
+import type { GhResult } from "../core/gh.js"
 
 const SECTION = /^\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]/
 const ENTRY = /^([A-Za-z][A-Za-z0-9-]*)\s*=\s*(.*)$/

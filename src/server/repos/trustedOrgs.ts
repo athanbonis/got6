@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
 import { checkOwnerName, sameOwner } from "../../shared/repoSpec.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 
 // GitHub orgs whose repos start trusted in a new space (repoTrustPolicy.ts). trusted-orgs.json in the data folder. Agent-neutral.
 

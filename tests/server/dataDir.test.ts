@@ -1,6 +1,6 @@
 import path from "node:path"
 import { expect, test } from "vitest"
-import { resolveDataDir } from "../../src/server/dataDir.js"
+import { resolveDataDir } from "../../src/server/core/dataDir.js"
 
 const HOME = path.join("X:", "profile")
 

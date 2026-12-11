@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { parseRepoSpec } from "../../shared/repoSpec.js"
-import type { GhRunner } from "../gh.js"
+import type { GhRunner } from "./gh.js"
 import { redactReportText } from "./reportRedact.js"
 
 // In-app bug reports: built and redacted here, filed with the reporter's own gh login. Agent-neutral.

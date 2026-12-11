@@ -5,7 +5,7 @@ import path from "node:path"
 import { createInterface } from "node:readline"
 import { isActivityStep, type ActivityEntry, type ActivityPage, type ActivityStep } from "../../shared/activity.js"
 import { isRecord } from "../../shared/guards.js"
-import { HIDDEN, redactKeyShapes } from "../keyShapes.js"
+import { HIDDEN, redactKeyShapes } from "../core/keyShapes.js"
 
 // The "What it did" log of agents Got6 runs itself: one append-only JSON-lines file per agent in <data folder>/activity.
 // Lines: a step of a turn, where the agent worked (repo and branch, for retention), a turn's end, and which reply message a turn became.

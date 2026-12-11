@@ -4,7 +4,7 @@ import path from "node:path"
 import { isAvatarChoice, type AvatarChoice } from "../../shared/avatars.js"
 import { checkDisplayName } from "../../shared/displayName.js"
 import { isRecord } from "../../shared/guards.js"
-import { isRemotePath, readBoundedFile, readOptional, writeAtomically } from "../folders.js"
+import { isRemotePath, readBoundedFile, readOptional, writeAtomically } from "../core/folders.js"
 
 export interface Me {
   displayName: string

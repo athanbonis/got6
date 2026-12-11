@@ -1,4 +1,4 @@
-import type { GitRunner } from "../git.js"
+import type { GitRunner } from "../core/git.js"
 
 // Names (never contents) from a space's attached repos, for the browser's autocomplete index.
 

@@ -1,4 +1,4 @@
-import type { ImageKind } from "../shared/imageId.js"
+import type { ImageKind } from "../../shared/imageId.js"
 
 function hasAt(bytes: Uint8Array, signature: readonly number[], offset = 0): boolean {
   return bytes.length >= offset + signature.length && signature.every((byte, index) => bytes[offset + index] === byte)

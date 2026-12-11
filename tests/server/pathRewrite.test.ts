@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { isAtOrUnder, movedPath, referencedFolders, rewriteJsonPaths } from "../../src/server/pathRewrite.js"
+import { isAtOrUnder, movedPath, referencedFolders, rewriteJsonPaths } from "../../src/server/core/pathRewrite.js"
 
 const moves = [{ from: "C:\\Users\\me\\Projects\\acme\\shop", to: "C:\\Users\\me\\Got6\\acme\\shop" }]
 

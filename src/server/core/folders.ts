@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { open, readFile, rename, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { cleanPastedPath } from "../shared/pastedPath.js"
+import { cleanPastedPath } from "../../shared/pastedPath.js"
 
 export interface FolderInfo {
   path: string

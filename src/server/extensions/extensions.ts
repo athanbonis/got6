@@ -23,7 +23,7 @@ import {
   type SetupResult,
 } from "../../shared/extensions.js"
 import { resolveCommand, runCommand, type CommandResult, type RunOptions } from "./extensionRunner.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 import { findProgram, type Launch } from "../shell/programPath.js"
 import { MAX_REPLY_CHARS, parseStartedAgent, type StartedAgent } from "./startedAgent.js"
 

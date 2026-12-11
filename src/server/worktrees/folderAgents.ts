@@ -1,8 +1,8 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
-import { readOptional, writeAtomically } from "../folders.js"
-import { movedPath, type Move } from "../pathRewrite.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
+import { movedPath, type Move } from "../core/pathRewrite.js"
 import type { WorktreeRecord } from "./worktreeRecords.js"
 
 // Spaces as folders: agents that start in a plain space folder, and the worktrees Got6 made for them on request, one per repo.

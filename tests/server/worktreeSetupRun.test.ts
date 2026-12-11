@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import type { GitRunner } from "../../src/server/git.js"
+import type { GitRunner } from "../../src/server/core/git.js"
 import { NO_WORKTREE_NOTE, SETUP_STARTED_NOTE } from "../../src/server/worktrees/setupCommand.js"
 import { createSetupGate, runSetupJob, waitForWorktree } from "../../src/server/worktrees/worktreeSetupRun.js"
 

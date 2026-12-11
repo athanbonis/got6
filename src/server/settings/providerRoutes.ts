@@ -2,9 +2,9 @@ import type { FastifyInstance } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import { isProviderId } from "../engine/claude/claudeProviders.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
-import { fromLead } from "../leadHeader.js"
+import { fromLead } from "../core/leadHeader.js"
 import type { ProvidersStore } from "./providersStore.js"
-import { stringParam } from "../requestParams.js"
+import { stringParam } from "../core/requestParams.js"
 import type { StartRouteDeps } from "../spaces/startRoutes.js"
 
 export interface ProviderRouteDeps {

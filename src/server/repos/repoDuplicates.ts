@@ -1,8 +1,8 @@
 import path from "node:path"
 import { remoteRepoSpec } from "../../shared/repoSpec.js"
-import type { GitRunner } from "../git.js"
+import type { GitRunner } from "../core/git.js"
 import { checkDedupe, mergeInto, parseWorktreeList, type MergeDeps, type MergeWorktree } from "./projectsDedupe.js"
-import { isAtOrUnder, type Move } from "../pathRewrite.js"
+import { isAtOrUnder, type Move } from "../core/pathRewrite.js"
 import type { RepoRecord, RepoRecords } from "./repoRecords.js"
 import type { FolderAgents } from "../worktrees/folderAgents.js"
 

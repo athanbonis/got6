@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createReadGrace } from "../../src/server/readGrace.js"
+import { createReadGrace } from "../../src/server/core/readGrace.js"
 
 test("shows nothing before any good read", () => {
   const grace = createReadGrace<string>(3)

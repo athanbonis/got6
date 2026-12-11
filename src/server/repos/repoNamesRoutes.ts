@@ -1,9 +1,9 @@
 import type { FastifyInstance } from "fastify"
 import type { EngineSnapshot } from "../engine/engine.js"
-import type { GitRunner } from "../git.js"
+import type { GitRunner } from "../core/git.js"
 import { repoLabel, type RepoRecords } from "./repoRecords.js"
 import { createNamesCache, listNames, NAME_LIMITS, namesKey, type NameLimits } from "./repoNames.js"
-import { stringParam } from "../requestParams.js"
+import { stringParam } from "../core/requestParams.js"
 
 // Names of files in a space's attached repos (main checkouts only, never worktrees), for autocomplete. Read-only, like
 // the repos list next to it: unknown space is 404.

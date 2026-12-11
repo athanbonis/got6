@@ -3,8 +3,8 @@ import { accountOwnerLabel, isAccountId, type Account } from "../../shared/accou
 import { isRecord } from "../../shared/guards.js"
 import type { AccountsStore } from "./accountsStore.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
-import { fromLead } from "../leadHeader.js"
-import { stringParam } from "../requestParams.js"
+import { fromLead } from "../core/leadHeader.js"
+import { stringParam } from "../core/requestParams.js"
 
 export interface AccountRouteDeps {
   store: AccountsStore

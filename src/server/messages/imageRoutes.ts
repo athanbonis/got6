@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
 import { IMAGE_MIME, MAX_IMAGE_BYTES, imageKindOf } from "../../shared/imageId.js"
 import type { ImageStore } from "./images.js"
-import { stringParam } from "../requestParams.js"
+import { stringParam } from "../core/requestParams.js"
 
 const UPLOAD_TYPE = "application/octet-stream"
 

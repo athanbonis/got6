@@ -5,7 +5,7 @@ import { STANDUP_PROMPT } from "../../shared/types.js"
 import { adapterFor } from "../engine/adapters.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import type { EngineSnapshot } from "../engine/engine.js"
-import { stringParam } from "../requestParams.js"
+import { stringParam } from "../core/requestParams.js"
 
 // A second standup this soon in one space would ask the same agents the same thing again.
 export const STANDUP_REPEAT_MS = 60_000

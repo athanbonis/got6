@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { alreadyRunningMessage, releaseServerFile, runningPort } from "../../src/server/instance.js"
+import { alreadyRunningMessage, releaseServerFile, runningPort } from "../../src/server/core/instance.js"
 
 let dir: string
 let serverFile: string

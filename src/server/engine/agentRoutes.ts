@@ -7,8 +7,8 @@ import { setMineOn } from "../spaces/cardActionApply.js"
 import type { WithFreshSnapshot } from "./freshGuard.js"
 import type { ChangeResult, EngineSnapshot } from "./engine.js"
 import { freshNoteText } from "../handover/freshStart.js"
-import { stringField, stringParam } from "../requestParams.js"
-import { fromLead, MINE_BODY } from "../leadHeader.js"
+import { stringField, stringParam } from "../core/requestParams.js"
+import { fromLead, MINE_BODY } from "../core/leadHeader.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 

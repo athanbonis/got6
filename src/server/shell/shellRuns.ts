@@ -3,7 +3,7 @@ import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
 import type { ShellEnd, ShellRun } from "../../shared/shellRun.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 import { createOutputKeeper, MAX_SHELL_OUTPUT, type OutputKeeper, type ShellLaunch, type ShellProcess, type SpawnShell } from "./shellCommand.js"
 import { runAll } from "../processes/treeKill.js"
 

@@ -1,6 +1,6 @@
 import Fastify from "fastify"
 import { expect, test } from "vitest"
-import { LEAD_HEADER } from "../../src/server/leadHeader.js"
+import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { createSelfUpdate } from "../../src/server/updates/selfUpdate.js"
 import { registerUpdateRoutes } from "../../src/server/updates/updateRoutes.js"
 import type { UpdateMode } from "../../src/shared/update.js"

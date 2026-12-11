@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { isSameOrigin, type RequestOrigin } from "../../src/server/sameOrigin.js"
+import { isSameOrigin, type RequestOrigin } from "../../src/server/core/sameOrigin.js"
 
 const HOST = "127.0.0.1:4517"
 const OWN = `http://${HOST}`

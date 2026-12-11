@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify"
 import { isRecord } from "../../shared/guards.js"
-import { fromLead } from "../leadHeader.js"
+import { fromLead } from "../core/leadHeader.js"
 import type { StyleNotes } from "./styleNotes.js"
 
 const BODY_LIMIT = 16 * 1024

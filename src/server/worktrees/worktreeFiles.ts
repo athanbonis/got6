@@ -2,7 +2,7 @@ import { constants } from "node:fs"
 import { copyFile, lstat, mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { checkSetupPath } from "../../shared/worktreeSetup.js"
-import type { GitResult, GitRunner } from "../git.js"
+import type { GitResult, GitRunner } from "../core/git.js"
 import { isInside } from "./worktreeCleanup.js"
 import { withExcludeLine, withGot6Block } from "./worktreeInclude.js"
 

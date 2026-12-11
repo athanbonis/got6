@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { ActivityPlace, ActivitySummary } from "../../src/server/messages/activityLog.js"
 import { ACTIVITY_KEEP_MS, checkoutPlace, createActivityCleanup, ghMergeCheck, shouldRemove, type MergeCheck } from "../../src/server/messages/activityRetention.js"
-import type { GhResult } from "../../src/server/gh.js"
+import type { GhResult } from "../../src/server/core/gh.js"
 
 const DAY = 24 * 60 * 60_000
 const NOW = Date.UTC(2026, 10, 27)

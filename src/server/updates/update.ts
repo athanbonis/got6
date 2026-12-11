@@ -1,5 +1,5 @@
 import path from "node:path"
-import { readEnv } from "../env.js"
+import { readEnv } from "../core/env.js"
 import { isReleaseTag, newestReleaseTag, NPM_UPDATE_COMMAND, type UpdateChannel, type UpdateSource } from "../../shared/update.js"
 
 // `got6 update`: moves the checkout the running binary lives in to the newest release (stable) or main's tip
