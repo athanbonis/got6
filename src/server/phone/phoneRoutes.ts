@@ -6,11 +6,11 @@ import type { DeviceGate } from "./deviceGate.js"
 import { PAIR_ROUTE, PHONE_LEAD_ROUTE, PHONE_ME_ROUTE } from "./deviceGate.js"
 import type { DeviceListener } from "./deviceListener.js"
 import { DEVICE_IDLE_MS, DEVICE_MAX_AGE_MS, type DeviceView, type PhoneStore } from "./deviceStore.js"
-import { fromLead } from "../leadHeader.js"
+import { fromLead } from "../core/leadHeader.js"
 import type { Pairing } from "./pairing.js"
 import { CODE_WRONG_MAX } from "./pairing.js"
 import { addressChoices, isAllowedAddress } from "./privateAddress.js"
-import { stringParam } from "../requestParams.js"
+import { stringParam } from "../core/requestParams.js"
 
 const SMALL_BODY = 1024
 // Sessions are checked on the server; the cookie only lasts as long as the longest session could.

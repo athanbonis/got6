@@ -4,7 +4,7 @@ import { parseRepoSpec } from "../../shared/repoSpec.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import { extraRepoProblem, type ExtraRepoProblem } from "../worktrees/extraWorktrees.js"
 import type { RunFresh } from "../engine/freshGuard.js"
-import type { GitRunner } from "../git.js"
+import type { GitRunner } from "../core/git.js"
 import type { CloneResult, Cloner } from "./repoRoutes.js"
 import type { HomeResolver, SpaceHomes } from "../spaces/spaceHomes.js"
 

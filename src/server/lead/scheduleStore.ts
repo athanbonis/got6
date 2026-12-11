@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { MAX_HISTORY, MAX_JOBS, type Job, type MissedRun, type RunRecord, type Schedule } from "../../shared/schedule.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 import type { ScheduleData } from "./scheduler.js"
 
 // Scheduler: the jobs file, schedule.json in this desk's data folder (one file per desk). Written by Got6 only.

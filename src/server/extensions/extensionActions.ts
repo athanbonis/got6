@@ -6,7 +6,7 @@ import { isRecord } from "../../shared/guards.js"
 import { parseRepoSpec, remoteRepoSpec, sameRepo, type RepoSpec } from "../../shared/repoSpec.js"
 import { checkSpaceName } from "../../shared/spaceName.js"
 import type { Extensions } from "./extensions.js"
-import type { GitRunner } from "../git.js"
+import type { GitRunner } from "../core/git.js"
 import { sameFolder, type IntegrationGrants } from "./integrationGrants.js"
 import { isInsideRoot } from "../repos/managedRepo.js"
 

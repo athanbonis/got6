@@ -1,4 +1,4 @@
-import type { OpenLinks } from "./openLinks.js"
+import type { OpenLinks } from "./core/openLinks.js"
 
 // The start's console line: the URL holds a kept one-time key, never the session key or the hook token.
 export function runningLine(host: string, port: number, links: OpenLinks): { url: string; line: string } {

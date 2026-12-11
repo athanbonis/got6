@@ -1,6 +1,6 @@
 import { plural, workAtRisk, type CloneHealth } from "../../shared/cloneHealth.js"
 import { parseRepoSpec, remoteRepoSpec, sameRepo } from "../../shared/repoSpec.js"
-import type { GitRunner } from "../git.js"
+import type { GitRunner } from "../core/git.js"
 import { parseWorktreeList } from "./projectsDedupe.js"
 import type { RepoRecord } from "./repoRecords.js"
 import { isRepoTop } from "../worktrees/worktreeFiles.js"

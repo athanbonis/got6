@@ -16,7 +16,7 @@ import { MAX_PAGE_SIZE, messagePage, PAGE_SIZE, readCutoff } from "./messages/me
 import type { PermissionRequests } from "./permissions/permissions.js"
 import type { Profile } from "./settings/profile.js"
 import { parseReadUpdates, type ReadStateStore, unreadPoint } from "./messages/readState.js"
-import { queryLimit, queryText } from "./requestParams.js"
+import { queryLimit, queryText } from "./core/requestParams.js"
 import type { SpaceGroups } from "./spaces/spaceGroups.js"
 import type { HomeResolver } from "./spaces/spaceHomes.js"
 import type { FolderAgentRecord, FolderAgents } from "./worktrees/folderAgents.js"

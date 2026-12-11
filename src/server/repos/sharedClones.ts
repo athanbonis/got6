@@ -1,5 +1,5 @@
 import { remoteRepoSpec, sameRepo, type RepoSpec } from "../../shared/repoSpec.js"
-import type { GitRunner } from "../git.js"
+import type { GitRunner } from "../core/git.js"
 import { isRepoTop } from "../worktrees/worktreeFiles.js"
 
 // Shared clones: one clone per GitHub repo in Got6's folder. Pure decisions and one small git check. Agent-neutral.

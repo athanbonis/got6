@@ -2,7 +2,7 @@ import { existsSync } from "node:fs"
 import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { runGit } from "../../src/server/git.js"
+import { runGit } from "../../src/server/core/git.js"
 import { BLOCK_END, BLOCK_START } from "../../src/server/worktrees/worktreeInclude.js"
 import {
   addWorktree,

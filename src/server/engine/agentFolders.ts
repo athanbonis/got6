@@ -1,6 +1,6 @@
 import path from "node:path"
 import type { AgentFolder } from "../../shared/types.js"
-import { describeFolder, gitDirTarget, isRemotePath, lastSegment, readBoundedFile, type ReadSmall } from "../folders.js"
+import { describeFolder, gitDirTarget, isRemotePath, lastSegment, readBoundedFile, type ReadSmall } from "../core/folders.js"
 
 export interface AgentFolders {
   // Looks up every folder not looked up within the ttl; never rejects.

@@ -1,9 +1,9 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { beforeEach, expect, test, vi } from "vitest"
-import { runGit } from "../../src/server/git.js"
+import { runGit } from "../../src/server/core/git.js"
 import { createImageStore } from "../../src/server/messages/images.js"
-import { excludeLocally } from "../../src/server/localExclude.js"
+import { excludeLocally } from "../../src/server/core/localExclude.js"
 import { makeTempDir } from "./tempDir.js"
 
 vi.setConfig({ testTimeout: 60_000 })

@@ -1,4 +1,4 @@
-import type { ChangeCommit, ChangedFile, ChangeStatus } from "../shared/changes.js"
+import type { ChangeCommit, ChangedFile, ChangeStatus } from "../../shared/changes.js"
 
 // Pure readers of git's -z output for the Changes view.
 

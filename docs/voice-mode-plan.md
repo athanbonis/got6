@@ -10,7 +10,7 @@ Design only. Nothing here is built yet. Numbers marked "est." are estimates to c
 - "One copy of the runtime": `vite.config.ts` (`ortAssets`) serves the two `ort-wasm-simd-threaded.asyncify.*` files from `/ort/` and deletes the hashed copy onnxruntime-web bundles as a fallback. The worker points `env.backends.onnx.wasm.wasmPaths` at `/ort/`.
 - Model: Whisper base or tiny (`onnx-community/whisper-*`), four variants pinned to a Hugging Face commit with sha256 and size per file (`src/shared/voiceManifest.ts`).
 - Download: on first use, by the **server** into `<data>/voice-models/<repo>/<revision>/`, checked, then served only as exact manifest entries at `/voice-models/...` (`src/server/settings/voiceModels.ts`, `src/server/settings/voiceRoutes.ts`). The worker sets `allowRemoteModels = false`, so the page never fetches from the network. Owner-only routes refuse the lead.
-- Page policy: `'wasm-unsafe-eval'` only while `voiceOn` is set (`src/server/pageCsp.ts`). `connect-src 'self'`, no `media-src`.
+- Page policy: `'wasm-unsafe-eval'` only while `voiceOn` is set (`src/server/core/pageCsp.ts`). `connect-src 'self'`, no `media-src`.
 - Recording: press or click the mic, `MediaRecorder`, decode to 16 kHz mono (`web/src/voiceRecorder.ts`). Transcript goes into the box, never sent (`web/src/useVoice.ts`). No pause detection.
 - Prefs: on/off is the Got6 setting `voiceOn`; model and language are per browser in localStorage (`web/src/voicePrefs.ts`).
 - The phone page has no voice (`web/src/PhoneApp.tsx`).

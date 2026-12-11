@@ -1,6 +1,6 @@
 import Fastify from "fastify"
 import { expect, test } from "vitest"
-import type { GitRunner } from "../../src/server/git.js"
+import type { GitRunner } from "../../src/server/core/git.js"
 import { createMemoryRepoRecords } from "../../src/server/repos/repoRecords.js"
 import { listNames } from "../../src/server/repos/repoNames.js"
 import { registerRepoNamesRoutes } from "../../src/server/repos/repoNamesRoutes.js"

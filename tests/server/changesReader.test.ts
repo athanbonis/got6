@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "vitest"
 import { createChangesReader } from "../../src/server/worktrees/changesReader.js"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
-import type { BoundedGitRunner } from "../../src/server/git.js"
+import type { BoundedGitRunner } from "../../src/server/core/git.js"
 
 // Absolute on every platform: "C:/..." is not absolute on Mac or Linux.
 const ALPHA = path.resolve("/work/alpha")

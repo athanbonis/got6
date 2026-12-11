@@ -1,6 +1,6 @@
 import { open } from "node:fs/promises"
 import path from "node:path"
-import { readEnv } from "../env.js"
+import { readEnv } from "./env.js"
 
 // A log file to read for bug reports: only the one named in GOT6_LOG_FILE. A terminal run has none by default.
 

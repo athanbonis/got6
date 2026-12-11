@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { baseCandidates, countText, cutDiff, mergeChanges, newFileDiff, parseLog, parseNameStatus, parseNumstat, parseUntracked } from "../../src/server/gitChanges.js"
+import { baseCandidates, countText, cutDiff, mergeChanges, newFileDiff, parseLog, parseNameStatus, parseNumstat, parseUntracked } from "../../src/server/core/gitChanges.js"
 
 test("reads name-status with renames, copies and type changes", () => {
   const z = "M\0src/a.ts\0A\0new.txt\0D\0gone.md\0R087\0old/b.ts\0new/b.ts\0T\0link\0C100\0x.ts\0y.ts\0U\0conflict.ts\0"

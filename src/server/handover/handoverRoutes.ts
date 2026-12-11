@@ -5,8 +5,8 @@ import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import type { Handovers } from "./handover.js"
 import type { Notebooks } from "./notebooks.js"
 import type { SpaceHomes } from "../spaces/spaceHomes.js"
-import { stringField, stringParam } from "../requestParams.js"
-import { fromLead, MINE_BODY } from "../leadHeader.js"
+import { stringField, stringParam } from "../core/requestParams.js"
+import { fromLead, MINE_BODY } from "../core/leadHeader.js"
 
 export interface HandoverRouteDeps {
   poller: { current(): EngineSnapshot | null }

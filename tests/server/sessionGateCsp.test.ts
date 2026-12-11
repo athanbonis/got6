@@ -1,7 +1,7 @@
 import Fastify from "fastify"
 import { expect, test } from "vitest"
-import { createOpenLinks } from "../../src/server/openLinks.js"
-import { pageCsp } from "../../src/server/pageCsp.js"
+import { createOpenLinks } from "../../src/server/core/openLinks.js"
+import { pageCsp } from "../../src/server/core/pageCsp.js"
 import { registerSessionGate } from "../../src/server/sessionGate.js"
 
 async function pageHeader(voiceOn?: () => boolean): Promise<string> {

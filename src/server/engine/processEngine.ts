@@ -10,7 +10,7 @@ import { createLineSplitter, exitNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunSt
 import type { OwnedProcess, SpawnProcess } from "./ownedProcess.js"
 import type { PermissionChannel, PermissionHost } from "../permissions/permissionHost.js"
 import { runAll } from "../processes/treeKill.js"
-import { redactSecrets } from "../redactText.js"
+import { redactSecrets } from "../core/redactText.js"
 import { readableImagesFolder } from "../messages/images.js"
 import { repoTrustArgs } from "../repos/repoTrust.js"
 import type { EngineCommandList } from "./engineCommandList.js"

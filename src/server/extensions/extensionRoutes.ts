@@ -3,7 +3,7 @@ import { isActionInput, isExtensionName, MAX_CONFIRMED, type ActionError, type E
 import { isRecord } from "../../shared/guards.js"
 import { prepareAction, type ActionDeps } from "./extensionActions.js"
 import type { Extensions } from "./extensions.js"
-import { stringField, stringParam } from "../requestParams.js"
+import { stringField, stringParam } from "../core/requestParams.js"
 
 import { fileURLToPath } from "node:url"
 import { splitBuiltIn, switchBuiltIn } from "./builtInExtensions.js"

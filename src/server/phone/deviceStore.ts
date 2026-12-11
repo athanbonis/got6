@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
-import { writeAtomically } from "../folders.js"
+import { writeAtomically } from "../core/folders.js"
 
 // Phone access: the setting, paired devices and their log, in phone-access.json in the data folder.
 // Device tokens are kept only as SHA-256 hashes; codes and tokens are never logged.

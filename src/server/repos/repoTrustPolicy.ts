@@ -1,7 +1,7 @@
 import path from "node:path"
 import { checkOwnerName, parseRepoSpec, remoteRepoSpec, sameOwner, type RepoSpec } from "../../shared/repoSpec.js"
-import type { GhResult, GhRunner } from "../gh.js"
-import type { GitRunner } from "../git.js"
+import type { GhResult, GhRunner } from "../core/gh.js"
+import type { GitRunner } from "../core/git.js"
 import { GH_CHECK_TIMEOUT_MS, withTimeout } from "../settings/setupChecks.js"
 import type { TrustedOrgs } from "./trustedOrgs.js"
 

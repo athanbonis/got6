@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { candidateName, projectSlug } from "../../src/server/projectFolder.js"
+import { candidateName, projectSlug } from "../../src/server/core/projectFolder.js"
 
 test("projectSlug: lower case, dashes for anything else, never empty or a Windows device name", () => {
   expect(projectSlug("Shop Front")).toBe("shop-front")

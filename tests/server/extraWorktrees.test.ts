@@ -14,7 +14,7 @@ import {
   removeExtraWorktrees,
   type MakeExtrasDeps,
 } from "../../src/server/worktrees/extraWorktrees.js"
-import { runGit } from "../../src/server/git.js"
+import { runGit } from "../../src/server/core/git.js"
 import { createWorktreeCleaner } from "../../src/server/worktrees/worktreeCleanup.js"
 import { makeTempDir } from "./tempDir.js"
 

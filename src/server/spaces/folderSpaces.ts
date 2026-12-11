@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { isGitCheckout } from "../folders.js"
-import { claimFolder, projectSlug, removeProjectFolder, type ProjectResult } from "../projectFolder.js"
+import { isGitCheckout } from "../core/folders.js"
+import { claimFolder, projectSlug, removeProjectFolder, type ProjectResult } from "../core/projectFolder.js"
 
 // Spaces as folders: a space with no repo is a plain folder, <root>/spaces/<slug>, with SPACE.md. No git.
 // The old beta switch file (folder-spaces.json) is ignored.

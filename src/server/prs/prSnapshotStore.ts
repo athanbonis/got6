@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 import type { PrSnapshot } from "./prEvents.js"
 
 // The last look at each PR, pr-snapshots.json in the data folder, so a change made while Got6 was down is told once. Agent-neutral.

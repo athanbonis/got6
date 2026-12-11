@@ -2,7 +2,7 @@ import Fastify from "fastify"
 import { expect, test } from "vitest"
 import { registerConnectionsRoutes } from "../../src/server/settings/connectionsRoutes.js"
 import { createConnectionsStore } from "../../src/server/settings/connectionsStore.js"
-import type { GhRunner } from "../../src/server/gh.js"
+import type { GhRunner } from "../../src/server/core/gh.js"
 import type { ConnectionsFacts, Matrix } from "../../src/shared/connections.js"
 
 const reporter: ConnectionsFacts = { label: "Rep", learns: "reported", enable: (source) => `enable ${source}`, startHint: "start", viaProvider: { enable: () => "p" } }

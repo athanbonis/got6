@@ -3,10 +3,10 @@ import path from "node:path"
 import type { Found, GateSlot, SlotResult } from "../../shared/qualityGate.js"
 import { isRecord } from "../../shared/guards.js"
 import type { RepoSpec } from "../../shared/repoSpec.js"
-import { isRemotePath, readBoundedFile } from "../folders.js"
+import { isRemotePath, readBoundedFile } from "../core/folders.js"
 import { skillSlots, stepSlots } from "./gateDetect.js"
 import type { InstalledSkill } from "../engine/skillFinder.js"
-import type { GhRunner } from "../gh.js"
+import type { GhRunner } from "../core/gh.js"
 
 // Quality gate: what the repo already has. CI is read, never re-run; skills are listed by the agent kind and filled by what they declare
 // (agent-neutral here). Repo hooks are read as text only and never run; Claude Code settings files are never read.

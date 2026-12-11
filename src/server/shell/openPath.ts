@@ -2,7 +2,7 @@ import { spawn } from "node:child_process"
 import { stat } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
-import { isRemotePath, normaliseFolder } from "../folders.js"
+import { isRemotePath, normaliseFolder } from "../core/folders.js"
 import type { Editor, EditorFinder } from "./vsCode.js"
 
 export type OpenPathError = "bad_path" | "not_found"

@@ -1,6 +1,6 @@
 import type { AgentStatus } from "../../shared/types.js"
 import type { Engine, EngineSnapshot } from "./engine.js"
-import { createReadGrace } from "../readGrace.js"
+import { createReadGrace } from "../core/readGrace.js"
 import { messageSource, type Store } from "../messages/store.js"
 
 export interface Poller {

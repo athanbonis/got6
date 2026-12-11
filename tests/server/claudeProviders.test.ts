@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { checkEndpointUrl, checkEnvName, checkProviderConfig, EMPTY_PROVIDER, providerStartEnv, type ProviderConfig } from "../../src/server/engine/claude/claudeProviders.js"
-import { redactSecrets } from "../../src/server/redactText.js"
+import { redactSecrets } from "../../src/server/core/redactText.js"
 
 const KEY = "sk-test-0123456789abcdef"
 const cfg = (patch: Partial<ProviderConfig>): ProviderConfig => ({ ...EMPTY_PROVIDER, enabled: true, ...patch })

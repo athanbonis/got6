@@ -4,7 +4,7 @@ import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
 import type { EngineSnapshot, PromptResult } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 
 // Prompts held while an update waits and runs. On disk, so they survive the restart; each is typed once:
 // taken off the file before it is typed. Agent-neutral.

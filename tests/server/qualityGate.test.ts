@@ -10,7 +10,7 @@ import { classifyCheck, ciResults, parseChecks, readCi, workflowFound } from "..
 import { openGateStore } from "../../src/server/gates/gateStore.js"
 import { checkGateReport } from "../../src/server/gates/gateTools.js"
 import { createQualityGate, raiseCardWhenDone, type GateDeps } from "../../src/server/gates/qualityGate.js"
-import type { GhRunner } from "../../src/server/gh.js"
+import type { GhRunner } from "../../src/server/core/gh.js"
 import type { NewDecision } from "../../src/server/lead/leadDesk.js"
 import { sampleSnapshot } from "./fakes.js"
 

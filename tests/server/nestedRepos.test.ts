@@ -1,6 +1,6 @@
 import path from "node:path"
 import { expect, test } from "vitest"
-import type { GitResult, GitRunner } from "../../src/server/git.js"
+import type { GitResult, GitRunner } from "../../src/server/core/git.js"
 import { inspectNested, nestedPhrase, nestedState, parseStatus, untrackedFolders } from "../../src/server/worktrees/nestedRepos.js"
 
 const ok = (stdout = ""): GitResult => ({ code: 0, stdout, stderr: "" })

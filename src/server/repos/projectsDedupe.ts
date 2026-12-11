@@ -1,6 +1,6 @@
 import path from "node:path"
-import type { GitRunner } from "../git.js"
-import { isAtOrUnder, type Move } from "../pathRewrite.js"
+import type { GitRunner } from "../core/git.js"
+import { isAtOrUnder, type Move } from "../core/pathRewrite.js"
 import { remoteRepoSpec, sameRepo } from "../../shared/repoSpec.js"
 
 // A repo in the old projects folder that is cloned in the new one already: when the old copy holds nothing that is

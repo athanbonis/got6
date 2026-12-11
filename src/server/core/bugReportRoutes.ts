@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import { checkInput, MAX_FIELD, type BugReports, type FileResult, type ReportInput } from "./bugReport.js"
-import { fromLead } from "../leadHeader.js"
+import { fromLead } from "./leadHeader.js"
 
 const BODY_LIMIT = 8 * MAX_FIELD + 1024
 

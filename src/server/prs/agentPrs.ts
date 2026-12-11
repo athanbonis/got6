@@ -2,8 +2,8 @@ import { stat } from "node:fs/promises"
 import path from "node:path"
 import { remoteRepoSpec, type RepoSpec } from "../../shared/repoSpec.js"
 import type { AgentPr } from "../../shared/types.js"
-import { gitDirTarget, isRemotePath, readBoundedFile } from "../folders.js"
-import type { GhRunner } from "../gh.js"
+import { gitDirTarget, isRemotePath, readBoundedFile } from "../core/folders.js"
+import type { GhRunner } from "../core/gh.js"
 import { ghOutcome, ghPrArgs, isLookupBranch, isStale, originUrlOf } from "./prLookup.js"
 
 export interface PrCheckout {

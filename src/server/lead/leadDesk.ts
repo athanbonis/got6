@@ -5,7 +5,7 @@ import { isRecord } from "../../shared/guards.js"
 import { checkEvidence, checkPr, DECISION_PRIORITIES, DELIVERY_STATES, isOpenDecision, MAX_HELD_JOBS, pickIndex, waitsForLead, type Decision, type DecisionAbout, type DecisionAnswer, type DecisionClosed, type DecisionDelivery, type DecisionRaiser, type DeliveryState, type HeldJob } from "../../shared/leadDesk.js"
 import { parseApplied, parseCardAction, type ApplyResult } from "../../shared/cardActions.js"
 import { MAX_CARD_CONTEXT } from "../../shared/openQuestion.js"
-import { readOptional, writeAtomically } from "../folders.js"
+import { readOptional, writeAtomically } from "../core/folders.js"
 
 // Lead desk: lead-desk.json in the data folder (the desk, the lead and its Decision cards). An old `enabled: false` with a lead loads as paused.
 // Nothing else reads it; deleting it returns Got6 to how it was.

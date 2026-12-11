@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:f
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { describeFolder, isGitCheckout, normaliseFolder, writeAtomically } from "../../src/server/folders.js"
+import { describeFolder, isGitCheckout, normaliseFolder, writeAtomically } from "../../src/server/core/folders.js"
 
 const HASH = "0123456789abcdef0123456789abcdef01234567"
 

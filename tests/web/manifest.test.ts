@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { isRecord } from "../../src/shared/guards.js"
-import { PUBLIC_FILES } from "../../src/server/publicFiles.js"
+import { PUBLIC_FILES } from "../../src/server/core/publicFiles.js"
 
 const PUBLIC_DIR = path.resolve("web/public")
 
