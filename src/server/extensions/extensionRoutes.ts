@@ -1,15 +1,15 @@
 import type { FastifyInstance, FastifyReply } from "fastify"
-import { isActionInput, isExtensionName, MAX_CONFIRMED, type ActionError, type ExtensionsView, type PanelsView, type SetupError } from "../shared/extensions.js"
-import { isRecord } from "../shared/guards.js"
+import { isActionInput, isExtensionName, MAX_CONFIRMED, type ActionError, type ExtensionsView, type PanelsView, type SetupError } from "../../shared/extensions.js"
+import { isRecord } from "../../shared/guards.js"
 import { prepareAction, type ActionDeps } from "./extensionActions.js"
 import type { Extensions } from "./extensions.js"
-import { stringField, stringParam } from "./requestParams.js"
+import { stringField, stringParam } from "../requestParams.js"
 
 import { fileURLToPath } from "node:url"
 import { splitBuiltIn, switchBuiltIn } from "./builtInExtensions.js"
 
-// The folder holding extensions/ (and dist/): two up from src/server and from dist/server.
-export const APP_ROOT = fileURLToPath(new URL("../../", import.meta.url))
+// The folder holding extensions/ (and dist/): three up from src/server/extensions and from dist/server/extensions.
+export const APP_ROOT = fileURLToPath(new URL("../../../", import.meta.url))
 const BODY_LIMIT = 8 * 1024
 const MAX_FOLDER_LENGTH = 1024
 

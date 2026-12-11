@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify"
 import { checkMdPath, readMdText, type MdError } from "./mdPreview.js"
-import type { PathKind } from "./openPath.js"
+import type { PathKind } from "../openPath.js"
 
 const BODY_LIMIT = 4096
 const STATUS: Record<MdError, number> = { not_found: 404, not_allowed: 403, too_large: 413 }

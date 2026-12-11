@@ -1,5 +1,5 @@
 import path from "node:path"
-import type { BuiltInExtension, InstalledExtension } from "../shared/extensions.js"
+import type { BuiltInExtension, InstalledExtension } from "../../shared/extensions.js"
 import type { Extensions } from "./extensions.js"
 
 // Extensions that ship with Got6 (extensions/<name> next to dist). Shown as one on/off switch; turning one on links and

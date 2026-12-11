@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { listDesignPages, MAX_DESIGN_PAGES } from "../../src/server/designPages.js"
+import { listDesignPages, MAX_DESIGN_PAGES } from "../../src/server/previews/designPages.js"
 
 let dir: string
 let space: string

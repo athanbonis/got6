@@ -1,5 +1,5 @@
 import { open, realpath, stat } from "node:fs/promises"
-import { checkOpenPath, type PathKind } from "./openPath.js"
+import { checkOpenPath, type PathKind } from "../openPath.js"
 import { hasStreamName, isBelow } from "./htmlPreview.js"
 
 export type MdError = "not_found" | "not_allowed" | "too_large"

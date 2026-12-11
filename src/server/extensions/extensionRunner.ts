@@ -1,8 +1,8 @@
 import { execFile, spawn } from "node:child_process"
 import { realpathSync } from "node:fs"
 import path from "node:path"
-import type { PanelError } from "../shared/extensions.js"
-import { findProgram, isRunnableFile, type Launch } from "./programPath.js"
+import type { PanelError } from "../../shared/extensions.js"
+import { findProgram, isRunnableFile, type Launch } from "../programPath.js"
 
 // Extensions (beta): runs one extension command out of process. Argument arrays, never a shell;
 // one JSON object in on stdin, one out on stdout; time and size capped.

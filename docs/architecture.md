@@ -23,10 +23,10 @@ How Got6's code fits together. Written from the code; update it in the same PR w
 - **Shell and launching**: `shellCommand.ts` (`!command`), `shellRoutes.ts`, `shellRuns.ts`, `shellFolders.ts`, `openPath.ts`, `vsCode.ts`, `programPath.ts`, `programLaunch.ts`.
 - **Updates**: `updateCheck.ts`, `update.ts` (checkout), `npmUpdate.ts` (`npm i -g` install), `selfUpdate.ts` (update when idle), `updateRunner.ts`, `updateRoutes.ts`, `distBackup.ts`, `heldPrompts.ts`.
 - **Setup**: `settings/setupChecks.ts`, `settings/miseShim.ts` (mise shims with no tool installed), `settings/setupRoutes.ts`, `settings/firstRunStore.ts`, `installHook.ts` (removes old hook entries), `claudeSettingsRead.ts` (read only).
-- **Extensions (beta)**: `extensions.ts`, `extensionRoutes.ts`, `extensionRunner.ts`, `extensionActions.ts`, `builtInExtensions.ts`, `integrationGrants.ts`, `startedAgent.ts`.
-- **Phone**: `deviceListener.ts`, `deviceGate.ts`, `deviceStore.ts`, `pairing.ts`, `phoneRoutes.ts`, `privateAddress.ts`.
+- **Extensions (beta)**: `extensions/extensions.ts`, `extensions/extensionRoutes.ts`, `extensions/extensionRunner.ts`, `extensions/extensionActions.ts`, `extensions/builtInExtensions.ts`, `extensions/integrationGrants.ts`, `extensions/startedAgent.ts`.
+- **Phone**: `phone/deviceListener.ts`, `phone/deviceGate.ts`, `phone/deviceStore.ts`, `phone/pairing.ts`, `phone/phoneRoutes.ts`, `phone/privateAddress.ts`.
 - **People**: `lead/people.ts`, `lead/peopleRoutes.ts`, `lead/personJob.ts`.
-- **Previews**: `previewServer.ts`, `htmlPreview.ts`, `mdPreview.ts`, `designPages.ts`.
+- **Previews**: `previews/previewServer.ts`, `previews/htmlPreview.ts`, `previews/mdPreview.ts`, `previews/designPages.ts`, `previews/aboutLinkPaths.ts`, `previews/htmlPreviewRoutes.ts`, `previews/mdPreviewRoutes.ts`, `previews/designPageRoutes.ts`.
 - **Settings and look**: `settingsStore.ts`, `settingsService.ts`, `profile.ts`, `customThemes.ts`, `themeDraft.ts`, `styleNotes.ts`, `providersStore.ts`, `connectionsStore.ts`, `voiceModels.ts`.
 - **Redaction and reports**: `redactText.ts`, `keyShapes.ts`, `core/reportRedact.ts`, `core/bugReport.ts`, `core/bugReportRoutes.ts`, `core/errorLog.ts`.
 
@@ -67,7 +67,7 @@ Elsewhere:
 - **Browser and session gate** (`sessionGate.ts`): every request needs Host `127.0.0.1`/`localhost`, same origin, the `x-standup` header on `/api/*`, and the session cookie. The key comes from a one-time link (60 s) printed to the starting terminal or opened by `got6 open`. Settings, permissions, updates, trust and providers refuse the lead's in-process calls (`leadHeader.ts`).
 - **Hook token**: random per start, in `server.json` (agents can read it). It only opens `/api/hook/*` and `/api/open-request`, which never return a key.
 - **Permission MCP** (`permissionMcp.ts`, `permissionHost.ts`): a token per run, in memory and that run's environment only; the config file in `engine-runs/` holds a `${GOT6_MCP_TOKEN}` reference. The pane comes from the token, so an agent can only ask for itself. A request with an `Origin` header is refused.
-- **Phone listener** (`deviceListener.ts`, `deviceGate.ts`): opt-in second server on a private address only. A request counts as a phone's by the socket it arrived on. Before pairing only the page and the pair call; after, a short allow-list (messages to the lead, jobs, Decision answers). Device tokens are stored as SHA-256 hashes.
+- **Phone listener** (`phone/deviceListener.ts`, `phone/deviceGate.ts`): opt-in second server on a private address only. A request counts as a phone's by the socket it arrived on. Before pairing only the page and the pair call; after, a short allow-list (messages to the lead, jobs, Decision answers). Device tokens are stored as SHA-256 hashes.
 
 See `docs/security.md` for the threat model and `docs/engines.md` for each engine.
 

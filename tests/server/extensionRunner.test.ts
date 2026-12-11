@@ -1,7 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { commandResult, killTree, resolveCommand, runCommand } from "../../src/server/extensionRunner.js"
+import { commandResult, killTree, resolveCommand, runCommand } from "../../src/server/extensions/extensionRunner.js"
 import { findProgram } from "../../src/server/programPath.js"
 import { makeTempDir, removeTempDir } from "./tempDir.js"
 

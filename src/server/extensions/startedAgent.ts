@@ -1,5 +1,5 @@
-import { isRecord } from "../shared/guards.js"
-import type { Message } from "../shared/types.js"
+import { isRecord } from "../../shared/guards.js"
+import type { Message } from "../../shared/types.js"
 
 // The agent an extension action started. Pane ids get reused, so a reply counts only from this same agent, after at.
 export interface StartedAgent {

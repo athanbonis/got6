@@ -5,8 +5,8 @@ import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { buildApp } from "../../src/server/app.js"
-import { checkPreviewPath, designFolderIn, hasStreamName, isBelow, MAX_PREVIEW_BYTES, plainPreviewPath, titleFromHtml } from "../../src/server/htmlPreview.js"
-import { got6Origins, previewRootsOf } from "../../src/server/htmlPreviewRoutes.js"
+import { checkPreviewPath, designFolderIn, hasStreamName, isBelow, MAX_PREVIEW_BYTES, plainPreviewPath, titleFromHtml } from "../../src/server/previews/htmlPreview.js"
+import { got6Origins, previewRootsOf } from "../../src/server/previews/htmlPreviewRoutes.js"
 import {
   assetSegments,
   createPreviewServer,
@@ -17,7 +17,7 @@ import {
   PREVIEW_TOKEN_TTL_MS,
   type PreviewServer,
   type PreviewTokens,
-} from "../../src/server/previewServer.js"
+} from "../../src/server/previews/previewServer.js"
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/profile.js"
 import { openSpaceHomes } from "../../src/server/spaceHomes.js"
