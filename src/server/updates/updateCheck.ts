@@ -1,4 +1,4 @@
-import { compareNpmVersions, compareVersions, newestReleaseTag, NPM_PACKAGE, npmTarget, parseDistTags, parseNpmVersion, parseVersion, type UpdateChannel, type UpdateSource } from "../shared/update.js"
+import { compareNpmVersions, compareVersions, newestReleaseTag, NPM_PACKAGE, npmTarget, parseDistTags, parseNpmVersion, parseVersion, type UpdateChannel, type UpdateSource } from "../../shared/update.js"
 import type { UpdateRunner } from "./update.js"
 
 // Is there a newer Got6? A checkout asks git: fetch the tags, then compare. No AI, no GitHub API; works with a private

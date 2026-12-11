@@ -3,7 +3,7 @@ import { existsSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { diskDistBackup } from "../../src/server/distBackup.js"
+import { diskDistBackup } from "../../src/server/updates/distBackup.js"
 
 test("a failed build gets the old dist back; a good one drops the copy", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "got6-dist-"))

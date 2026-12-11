@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import { checkForUpdate } from "../../src/server/updateCheck.js"
-import type { UpdateResult } from "../../src/server/update.js"
+import { checkForUpdate } from "../../src/server/updates/updateCheck.js"
+import type { UpdateResult } from "../../src/server/updates/update.js"
 
 function fake(script: Record<string, UpdateResult>, packageVersion = "0.0.0") {
   const calls: string[] = []

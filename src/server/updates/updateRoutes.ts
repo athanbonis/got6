@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify"
-import { fromLead } from "./leadHeader.js"
+import { fromLead } from "../leadHeader.js"
 import type { SelfUpdate } from "./selfUpdate.js"
 
 const STATUS = { not_supported: 409, none: 409, busy: 409 } as const

@@ -1,6 +1,6 @@
 import path from "node:path"
-import { readEnv } from "./env.js"
-import { isReleaseTag, newestReleaseTag, NPM_UPDATE_COMMAND, type UpdateChannel, type UpdateSource } from "../shared/update.js"
+import { readEnv } from "../env.js"
+import { isReleaseTag, newestReleaseTag, NPM_UPDATE_COMMAND, type UpdateChannel, type UpdateSource } from "../../shared/update.js"
 
 // `got6 update`: moves the checkout the running binary lives in to the newest release (stable) or main's tip
 // (latest), then installs and builds. The same steps run in the app for an update when idle.

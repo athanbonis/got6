@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
-import { hardenedArgs } from "./git.js"
-import { findNodeTool, type Launch } from "./programLaunch.js"
+import { hardenedArgs } from "../git.js"
+import { findNodeTool, type Launch } from "../programLaunch.js"
 import { type UpdateProgram, type UpdateResult, type UpdateRunner } from "./update.js"
 
 const STEP_TIMEOUT_MS = 15 * 60_000

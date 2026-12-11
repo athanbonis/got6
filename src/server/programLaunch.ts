@@ -1,5 +1,5 @@
 import path from "node:path"
-import { shimEntry } from "./update.js"
+import { shimEntry } from "./updates/update.js"
 
 export type Launch = { file: string; prefix: string[] } | { error: string }
 

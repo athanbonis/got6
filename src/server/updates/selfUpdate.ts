@@ -1,5 +1,5 @@
-import type { UpdateChannel, UpdateMode, UpdatePhase, UpdateSource, UpdateView } from "../shared/update.js"
-import type { EngineSnapshot } from "./engine.js"
+import type { UpdateChannel, UpdateMode, UpdatePhase, UpdateSource, UpdateView } from "../../shared/update.js"
+import type { EngineSnapshot } from "../engine.js"
 import type { UpdateFound } from "./updateCheck.js"
 
 // Update when idle: wait until no agent or helper runs, hold new prompts meanwhile, update, then restart.
