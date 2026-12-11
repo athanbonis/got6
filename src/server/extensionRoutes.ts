@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 import { splitBuiltIn, switchBuiltIn } from "./builtInExtensions.js"
 
 // The folder holding extensions/ (and dist/): two up from src/server and from dist/server.
-const APP_ROOT = fileURLToPath(new URL("../../", import.meta.url))
+export const APP_ROOT = fileURLToPath(new URL("../../", import.meta.url))
 const BODY_LIMIT = 8 * 1024
 const MAX_FOLDER_LENGTH = 1024
 

@@ -33,7 +33,7 @@
   "scripts": {
     "prepack": "pnpm build",
     "build": "pnpm build:server && pnpm build:web",
-    "build:server": "tsc -p tsconfig.build.json",
+    "build:server": "node -e \"require('node:fs').rmSync('dist/server',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "build:web": "vite build",
     "dev:demo": "pnpm build:web && tsx src/server/demo.ts",
     "test": "vitest run",
