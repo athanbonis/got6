@@ -59,6 +59,7 @@ import { exitOnSignals, exitSignals, runOnExit } from "./exitSignals.js"
 import { createPoller, type Poller } from "./poller.js"
 import { openProfile } from "./profile.js"
 import { openFirstRun } from "./firstRunStore.js"
+import { miseDeps, shimNotInstalled } from "./miseShim.js"
 import { findOnPath, isFile, runCheck } from "./setupChecks.js"
 import { describeAgy, findAgy } from "./antigravityProgram.js"
 import type { SetupDeps } from "./setupRoutes.js"
@@ -197,6 +198,7 @@ async function setupDeps(dir: string): Promise<SetupDeps> {
         {
           find: (name) => findOnPath(name, process.env, process.platform),
           gh: runGh,
+          shimNotInstalled: (name, file) => shimNotInstalled(name, file, miseDeps(process.env, process.platform)),
           codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,
           agy: async () => describeAgy(findAgy(process.env, process.platform, os.homedir()) !== null, process.platform, process.env),
           claudeSignedIn: async () => (await adapterFor("claude")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? null,

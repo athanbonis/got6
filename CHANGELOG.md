@@ -7,6 +7,10 @@
 - The "Latest" update channel is now called Preview. On an npm install it gets preview builds of the next release (`npm i -g @got6/cli@preview`); Stable gets only releases. Before, both channels followed the newest npm version.
 - An npm update installs the exact version it found, and never an older one than is running.
 
+### Fixed
+
+- Setup says "not installed" for a `codex` mise shim whose tool is not installed, instead of "not signed in". It asks `mise which` and never runs the shim.
+
 ## v0.5.6
 
 ### Changed

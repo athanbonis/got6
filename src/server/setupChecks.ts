@@ -47,6 +47,8 @@ export interface CheckDeps {
   agy?: () => Promise<Omit<SetupCheck, "id">>
   // The same for codex (beta); only whether its login file exists.
   codexSignedIn?: () => Promise<boolean | null>
+  // Whether the file found on PATH is a shim (mise) whose tool is not installed; never runs the shim.
+  shimNotInstalled?: (name: string, file: string) => Promise<boolean>
   // Override for tests; the default keeps a stuck gh from holding up setup.
   ghTimeoutMs?: number
 }
@@ -90,9 +92,10 @@ export async function runCheck(id: CheckId, deps: CheckDeps, platform: NodeJS.Pl
     return describeClaude(found, platform, signedIn)
   }
   if (id === "codex") {
-    const found = (await deps.find("codex")) !== null
-    const signedIn = found && deps.codexSignedIn ? await deps.codexSignedIn().catch(() => null) : null
-    return describeCodex(found, signedIn)
+    const file = await deps.find("codex")
+    if (file !== null && deps.shimNotInstalled && (await deps.shimNotInstalled("codex", file).catch(() => false))) return CODEX_NOT_INSTALLED
+    const signedIn = file !== null && deps.codexSignedIn ? await deps.codexSignedIn().catch(() => null) : null
+    return describeCodex(file !== null, signedIn)
   }
   return describeGit((await deps.find("git")) !== null, platform)
 }
@@ -119,6 +122,8 @@ function describeClaude(found: boolean, platform: NodeJS.Platform, signedIn: boo
   if (signedIn === false) return { id: "claude", ok: false, text: "claude is not signed in.", fix: "Run claude in a terminal and sign in.", command: "claude" }
   return { id: "claude", text: signedIn === true ? "claude is signed in." : "claude found on PATH.", ...OK }
 }
+
+const CODEX_NOT_INSTALLED: SetupCheck = { id: "codex", ok: true, text: "codex is on PATH (mise) but not installed. Optional: it adds Codex agents (beta).", fix: "Install it with mise, then open a new terminal.", command: "mise install" }
 
 // Optional: Codex agents (beta) are offered only when codex is on PATH.
 function describeCodex(found: boolean, signedIn: boolean | null): SetupCheck {
