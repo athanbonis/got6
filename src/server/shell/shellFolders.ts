@@ -1,8 +1,5 @@
 import { realpath, stat } from "node:fs/promises"
 import path from "node:path"
-import type { EngineSnapshot, EngineSpace } from "../engine/engine.js"
-
-type SnapshotAgent = EngineSnapshot["agents"][number]
 
 // The folder an existing absolute directory really is; null otherwise.
 export async function realDirectory(folder: string): Promise<string | null> {
@@ -15,17 +12,19 @@ export async function realDirectory(folder: string): Promise<string | null> {
   }
 }
 
-export interface ShellFolderDeps {
+// Space and Agent are the engine's space and snapshot agent (engine/engine.ts); shell/ sits below the engine, so they
+// are type parameters here.
+export interface ShellFolderDeps<Space, Agent extends { cwd: string }> {
   // The space's folder, checked now.
-  homeFolder: (space: EngineSpace, agents: readonly SnapshotAgent[]) => Promise<string | null>
+  homeFolder: (space: Space, agents: readonly Agent[]) => Promise<string | null>
   // The agent's own worktree on disk, from Got6's records; null when it has none.
-  ownWorktree: (agent: SnapshotAgent) => Promise<string | null>
+  ownWorktree: (agent: Agent) => Promise<string | null>
 }
 
-export type ShellFolderOf = (space: EngineSpace, agent: SnapshotAgent | null, snapshot: EngineSnapshot) => Promise<string | null>
+export type ShellFolderOf<Space, Agent> = (space: Space, agent: Agent | null, snapshot: { agents: readonly Agent[] }) => Promise<string | null>
 
 // Only folders Got6 knows: the agent's own worktree, else its folder; the space's folder without an agent. Never a path from the page.
-export function createShellFolders(deps: ShellFolderDeps): ShellFolderOf {
+export function createShellFolders<Space, Agent extends { cwd: string }>(deps: ShellFolderDeps<Space, Agent>): ShellFolderOf<Space, Agent> {
   return async (space, agent, snapshot) => {
     if (agent === null) {
       const home = await deps.homeFolder(space, snapshot.agents).catch(() => null)

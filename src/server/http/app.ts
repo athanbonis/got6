@@ -14,7 +14,7 @@ import { createMemoryAgentSettings, type AgentSettings } from "../engine/agentSe
 import { instructionFor } from "../engine/instructions.js"
 import { createAgentFolders, type AgentFolders } from "../engine/agentFolders.js"
 import { ghMergeCheck, noAgentPrs, readOriginUrl, type AgentPrs } from "../prs/agentPrs.js"
-import type { Engine, EngineSnapshot } from "../engine/engine.js"
+import type { Engine, EngineSnapshot, EngineSpace } from "../engine/engine.js"
 import type { Profile } from "../settings/profile.js"
 import { createFormerNames, type FormerNames } from "../messages/formerNames.js"
 import { createStandupLimiter, registerStandupRoute, type StandupLimiter } from "../lead/standup.js"
@@ -911,7 +911,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerSpendLimitRoutes(app, { poller, withFreshSnapshot, spaceHomes, globalTokens: () => Number(deps.got6Settings?.value("spendingSpaceTokens") ?? SETTING_DEFAULTS.spendingSpaceTokens) })
   if (deps.shellRuns) {
     const shellRuns = deps.shellRuns
-    const folderOf = createShellFolders({
+    const folderOf = createShellFolders<EngineSpace, SnapshotAgent>({
       homeFolder: (space, agents) => homes.currentHomeFolder(space, agents),
       ownWorktree: async (agent) => (await freshFolderOf(agent)) ?? onlyWorktree(folderAgents.find(agent)),
     })

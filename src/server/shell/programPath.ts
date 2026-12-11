@@ -1,6 +1,12 @@
 import { accessSync, constants, readFileSync, statSync } from "node:fs"
 import path from "node:path"
-import { shimEntry } from "../updates/update.js"
+
+// The JS entry a Windows cmd-shim runs with node (npm, pnpm and corepack shims all have one), or null.
+export function shimEntry(shimText: string, shimDir: string): string | null {
+  const match = /"(%~dp0|%dp0%)\\?([^"%]*\.(?:c|m)?js)"/i.exec(shimText)
+  if (!match) return null
+  return path.win32.join(shimDir, match[2])
+}
 
 // How to start a program without a shell: the file and the arguments before the program's own.
 export interface Launch {
