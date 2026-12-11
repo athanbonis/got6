@@ -20,7 +20,7 @@ import type { WorktreeRecord, WorktreeRecords } from "./worktreeRecords.js"
 import type { WorktreeInfo } from "../shared/types.js"
 import { extraChoice, extraRecords } from "./extraWorktrees.js"
 import { cleanupRecords, type FolderAgents } from "./folderAgents.js"
-import type { RepoRecords } from "./repoRecords.js"
+import type { RepoRecords } from "./repos/repoRecords.js"
 
 type EndedAgent = { paneId: string; workspaceId: string; name: string }
 const KEEP: CleanupChoice = { remove: false, anyway: false }

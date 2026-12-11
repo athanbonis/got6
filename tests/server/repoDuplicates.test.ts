@@ -4,8 +4,8 @@ import path from "node:path"
 import { beforeEach, expect, test, vi } from "vitest"
 import { createMemoryFolderAgents, type FolderAgents } from "../../src/server/folderAgents.js"
 import { runGit } from "../../src/server/git.js"
-import { applyMerge, chooseKeep, findClones, groupDuplicates, planMerge, reminderDue, REMIND_AFTER_MS, type DupFacts } from "../../src/server/repoDuplicates.js"
-import { createMemoryRepoRecords, parseRepoFile, type RepoRecords } from "../../src/server/repoRecords.js"
+import { applyMerge, chooseKeep, findClones, groupDuplicates, planMerge, reminderDue, REMIND_AFTER_MS, type DupFacts } from "../../src/server/repos/repoDuplicates.js"
+import { createMemoryRepoRecords, parseRepoFile, type RepoRecords } from "../../src/server/repos/repoRecords.js"
 import { makeTempDir } from "./tempDir.js"
 
 // Duplicate clones of one repo, merged into one. Temp repos only; no network, no agent.

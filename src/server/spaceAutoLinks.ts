@@ -3,7 +3,7 @@ import { findMadeLinks } from "../shared/replyLinks.js"
 import type { Message } from "../shared/types.js"
 import type { EngineSpace } from "./engine.js"
 import type { SpaceHomes } from "./spaceHomes.js"
-import type { ReposOf } from "./spaceRepos.js"
+import type { ReposOf } from "./repos/spaceRepos.js"
 
 type Reply = Extract<Message, { kind: "reply" }>
 type Source = { workspaceId: string; paneId: string; name: string }

@@ -13,7 +13,7 @@ import { PERMISSION_MCP_ROUTE } from "../../src/server/permissions/permissionMcp
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createPoller } from "../../src/server/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
-import { createMemoryRepoRecords, type RepoRecords } from "../../src/server/repoRecords.js"
+import { createMemoryRepoRecords, type RepoRecords } from "../../src/server/repos/repoRecords.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { createMemoryWorktreeRecords } from "../../src/server/worktreeRecords.js"

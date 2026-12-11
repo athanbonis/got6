@@ -1,7 +1,7 @@
 import path from "node:path"
-import type { GitRunner } from "./git.js"
-import { isAtOrUnder, type Move } from "./pathRewrite.js"
-import { remoteRepoSpec, sameRepo } from "../shared/repoSpec.js"
+import type { GitRunner } from "../git.js"
+import { isAtOrUnder, type Move } from "../pathRewrite.js"
+import { remoteRepoSpec, sameRepo } from "../../shared/repoSpec.js"
 
 // A repo in the old projects folder that is cloned in the new one already: when the old copy holds nothing that is
 // not on GitHub, the data moves to the kept clone and each old worktree is made again there. The old copy stays.

@@ -8,7 +8,7 @@ import { checkSpaceName } from "../../shared/spaceName.js"
 import type { Extensions } from "./extensions.js"
 import type { GitRunner } from "../git.js"
 import { sameFolder, type IntegrationGrants } from "./integrationGrants.js"
-import { isInsideRoot } from "../managedRepo.js"
+import { isInsideRoot } from "../repos/managedRepo.js"
 
 // Extensions (beta): an action's command prepares a folder; Got6 checks it, grants it for a short while, and the page then makes
 // or reuses the space, starts the agent and sends the prompt once (the normal routes, each under the shared guard).

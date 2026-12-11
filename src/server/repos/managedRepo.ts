@@ -1,9 +1,9 @@
 import { mkdir, readdir, realpath, rename, rm, rmdir, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { readEnv } from "./env.js"
-import { cloneUrl, remoteRepoSpec, sameRepo, type RepoSpec } from "../shared/repoSpec.js"
-import type { GitRunner } from "./git.js"
+import { readEnv } from "../env.js"
+import { cloneUrl, remoteRepoSpec, sameRepo, type RepoSpec } from "../../shared/repoSpec.js"
+import type { GitRunner } from "../git.js"
 
 export type CloneError = "other_remote" | "auth" | "clone_failed"
 // stderr: git's output for a failed clone, so a caller can say why.

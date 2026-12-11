@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { decidePreview, sharedWithText } from "../../src/server/sharedClones.js"
+import { decidePreview, sharedWithText } from "../../src/server/repos/sharedClones.js"
 
 test("a repo Got6 already has is shared: no clone card", () => {
   expect(decidePreview({ recordPath: "/g/acme/api", others: 2, target: "reuse", targetPath: "/g/acme/api" })).toEqual({ kind: "shared", path: "/g/acme/api", others: 2 })

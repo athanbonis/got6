@@ -7,7 +7,7 @@ import { createMemoryFolderAgents, type FolderAgents } from "../../src/server/fo
 import { createFolderWorktrees, findRepo, type FolderWorktreeDeps } from "../../src/server/folderWorktrees.js"
 import type { OneAtATime } from "../../src/server/freshGuard.js"
 import { runGit, type GitRunner } from "../../src/server/git.js"
-import { createMemoryRepoRecords, type RepoRecord, type RepoRecords } from "../../src/server/repoRecords.js"
+import { createMemoryRepoRecords, type RepoRecord, type RepoRecords } from "../../src/server/repos/repoRecords.js"
 import { createSetupGate } from "../../src/server/worktreeSetupRun.js"
 import { makeTempDir } from "./tempDir.js"
 
