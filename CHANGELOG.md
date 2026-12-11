@@ -6,6 +6,7 @@
 
 - The "Latest" update channel is now called Preview. On an npm install it gets preview builds of the next release (`npm i -g @got6/cli@preview`); Stable gets only releases. Before, both channels followed the newest npm version.
 - An npm update installs the exact version it found, and never an older one than is running.
+- The space panel's "What agents are told" is now "What Got6 adds for agents", and says agents also read the repo's own instruction files and their settings.
 
 ## v0.5.6
 

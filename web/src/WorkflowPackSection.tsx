@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react"
 import { fetchGuidance, guidanceKindName, guidanceSourceText, saveWorkflowPack, WORKFLOW_PACK_LABEL, WORKFLOW_PACK_NOTE, type GuidanceView } from "./workflowPackApi.js"
 
-// The space's workflow pack switch and a read-only "What agents are told", collapsed.
+// The space's workflow pack switch and a read-only "What Got6 adds for agents", collapsed.
 export function WorkflowPackSection({ spaceId, disabled }: { spaceId: string; disabled: boolean }) {
   const id = useId()
   const [view, setView] = useState<GuidanceView | null>(null)
@@ -40,7 +40,8 @@ export function WorkflowPackSection({ spaceId, disabled }: { spaceId: string; di
         {source === null ? "" : ` ${source}`}
       </p>
       <details className="small">
-        <summary>What agents are told</summary>
+        <summary>What Got6 adds for agents</summary>
+        <p className="muted">Only Got6's part. Agents also read the repo's own instruction files (such as CLAUDE.md or AGENTS.md) and their own settings.</p>
         {view.perEngine.map((entry) => (
           <div key={entry.kind}>
             <p className="muted">
