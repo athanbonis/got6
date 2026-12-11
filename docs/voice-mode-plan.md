@@ -134,3 +134,13 @@ A hibernated lead (60 idle minutes) adds a process start and resume, est. 2-5 s.
 ## Sources
 
 npm metadata for kokoro-js, phonemizer, @huggingface/transformers, onnxruntime-web; Hugging Face API for `onnx-community/Kokoro-82M-v1.0-ONNX` (license, file sizes) and `Supertone/supertonic`; GitHub `hexgrad/misaki` (license, data sizes); HeadTTS README (latency, no-GPL G2P): https://unpkg.com/@met4citizen/headtts@0.2.0/README.md ; eSpeak NG GPL discussion: https://huggingface.co/hexgrad/Kokoro-82M/discussions/50 .
+
+## Decisions (owner, 2026-12-11)
+
+1. Kokoro is English-only for now (misaki dictionaries, no eSpeak NG). Other languages use browser voices.
+2. Before Kokoro is downloaded, a local browser voice speaks. Cloud voices only behind a switch.
+3. Haiku for talk turns: decide after phase 0 measures it.
+4. Stop ends speech and listening only, not the lead's turn.
+5. Talk replies are also shown as text in the chat. The lead may still use lookup tools in talk; agent tools are refused.
+6. "Turn this into a plan" replies in the chat and offers to save it as a note.
+7. Phone voice comes after 0.6.0.
