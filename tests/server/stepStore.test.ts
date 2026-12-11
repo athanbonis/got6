@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { MAX_SAVED_PANES, parseStepsFile, serializeSteps } from "../../src/server/stepStore.js"
+import { MAX_SAVED_PANES, parseStepsFile, serializeSteps } from "../../src/server/agentTools/stepStore.js"
 
 const list = { steps: [{ text: "Plan", done: true }, { text: "Build", done: false }], current: 1 }
 

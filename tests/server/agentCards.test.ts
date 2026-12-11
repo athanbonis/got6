@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import { ASKS_PER_AGENT, checkAnnotateInput, checkAskOwnerInput, cleanAnswerText, MAX_ANSWER_TEXT, type Decision } from "../../src/shared/leadDesk.js"
 import type { Message } from "../../src/shared/types.js"
-import { agentCard, createAskLimiter, questionCardChanges } from "../../src/server/agentCards.js"
+import { agentCard, createAskLimiter, questionCardChanges } from "../../src/server/agentTools/agentCards.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 import { createMemoryLeadDesk, parseLeadDesk } from "../../src/server/leadDesk.js"
 

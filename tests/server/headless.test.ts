@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { TOOL_CALLS_BEFORE_NUDGE } from "../../src/server/stepNudge.js"
+import { TOOL_CALLS_BEFORE_NUDGE } from "../../src/server/agentTools/stepNudge.js"
 import { createLineSplitter, exitNote, MAX_HELPERS, newRunState, RATE_REJECTED_NOTE, RATE_WARNING_NOTE, stepRun, type RunInput, type RunOutput, type RunState } from "../../src/server/headless.js"
 
 function run(inputs: RunInput[], state: RunState = newRunState()): { state: RunState; out: RunOutput[] } {

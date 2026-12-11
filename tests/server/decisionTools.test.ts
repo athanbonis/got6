@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { checkRecordInput, createRecordLimiter, recordDecisionTool, RECORDS_PER_AGENT, type RecordedEntry } from "../../src/server/decisionTools.js"
+import { checkRecordInput, createRecordLimiter, recordDecisionTool, RECORDS_PER_AGENT, type RecordedEntry } from "../../src/server/agentTools/decisionTools.js"
 import type { EngineSnapshot } from "../../src/server/engine.js"
 
 const snapshot: EngineSnapshot = {
