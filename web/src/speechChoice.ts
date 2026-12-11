@@ -30,17 +30,19 @@ export type KokoroState =
 
 export type EngineChoice = "browser" | "kokoro"
 
-// Kokoro when it is chosen, loaded and fast enough, and the reply is in English; else the browser voice.
-// "wait" while Kokoro still loads, so the first reply after a page load is not read by the other voice.
-export function engineFor(choice: EngineChoice, kokoro: KokoroState, language: string | null): "browser" | "kokoro" | "wait" {
+// Kokoro when it is chosen, loaded and fast enough (or the owner chose "Use Kokoro anyway" after a slow check), and
+// the reply is in English; else the browser voice. "wait" while Kokoro still loads, so the first reply after a page
+// load is not read by the other voice.
+export function engineFor(choice: EngineChoice, kokoro: KokoroState, language: string | null, anyway = false): "browser" | "kokoro" | "wait" {
   if (choice !== "kokoro" || language !== null) return "browser"
-  if (kokoro.phase === "ready") return "kokoro"
+  if (kokoro.phase === "ready" || (kokoro.phase === "slow" && anyway)) return "kokoro"
   if (kokoro.phase === "loading" || kokoro.phase === "idle") return "wait"
   return "browser"
 }
 
 // One line for Settings on why the browser voice reads instead of Kokoro, or what Kokoro is doing.
-export function kokoroNote(kokoro: KokoroState): string | null {
+export function kokoroNote(kokoro: KokoroState, anyway = false): string | null {
+  if (kokoro.phase === "slow" && anyway) return `Using Kokoro anyway, though it is slower than speech on this computer (${kokoro.rtf.toFixed(2)} seconds of work per second of speech). It may pause between sentences.`
   switch (kokoro.phase) {
     case "no-webgpu":
       return "This browser has no WebGPU, which the Kokoro voice needs. The browser voice reads instead."

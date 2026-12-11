@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react"
 import { SAMPLE_RATE } from "../../src/shared/kokoroTokens.js"
 import { kokoroModelIdFor, type KokoroVoice } from "../../src/shared/voiceManifest.js"
 import { engineFor, kokoroDtype, kokoroFastEnough, pickBrowserVoice, type GpuInfo, type KokoroState } from "./speechChoice.js"
-import { replySentences, scriptLanguage } from "./speechText.js"
+import { kokoroPieces, replySentences, scriptLanguage } from "./speechText.js"
 import { readSpeakPrefs } from "./speakPrefs.js"
 import { parseTtsReply, type TtsRequest } from "./ttsProtocol.js"
 import { fetchDownloadStatus } from "./voiceDownload.js"
@@ -209,13 +209,23 @@ async function readWithKokoro(sentences: readonly string[], mine: number): Promi
     await ask((id) => ({ type: "voice", id, voice }))
     loadedVoice = voice
   }
-  let next = sentences.length > 0 ? make(sentences[0]) : null
-  for (let index = 0; index < sentences.length && next !== null; index++) {
-    const made = await next
+  // Two pieces are made ahead, so the worker never waits for playback; on a slow GPU that shortens the pauses.
+  const ahead: Promise<{ samples: Float32Array; ms: number }>[] = []
+  const request = (index: number): void => {
+    if (index >= sentences.length) return
+    const job = make(sentences[index])
+    // A failed piece is noticed when it is awaited, not while another one plays.
+    job.catch(() => undefined)
+    ahead.push(job)
+  }
+  request(0)
+  request(1)
+  for (let index = 0; index < sentences.length; index++) {
+    const job = ahead.shift()
+    if (job === undefined) break
+    const made = await job
     if (mine !== reading) return index
-    next = index + 1 < sentences.length ? make(sentences[index + 1]) : null
-    // A failed next sentence is noticed when it is awaited, not while this one plays.
-    next?.catch(() => undefined)
+    request(index + 2)
     await playSamples(made.samples, mine)
   }
   return sentences.length
@@ -267,20 +277,23 @@ const NO_VOICE = "No voice on this computer reads this language. Allow online vo
 export async function speakReply(messageId: string, text: string): Promise<void> {
   stopSpeech()
   const mine = reading
-  const sentences = replySentences(text)
+  let sentences = replySentences(text)
   if (sentences.length === 0) return
   setStatus({ speakingId: messageId, problem: null })
   const language = scriptLanguage(text)
   try {
-    let engine = engineFor(readVoiceServer().speakEngine, status.kokoro, language)
+    let engine = engineFor(readVoiceServer().speakEngine, status.kokoro, language, readSpeakPrefs().kokoroAnyway)
     if (engine === "wait") {
       await ensureKokoro()
-      engine = engineFor(readVoiceServer().speakEngine, status.kokoro, language)
+      engine = engineFor(readVoiceServer().speakEngine, status.kokoro, language, readSpeakPrefs().kokoroAnyway)
     }
     let from = 0
     if (engine === "kokoro") {
       try {
-        from = await readWithKokoro(sentences, mine)
+        const pieces = kokoroPieces(sentences)
+        from = await readWithKokoro(pieces, mine)
+        // From here on the browser voice reads the pieces Kokoro did not.
+        sentences = pieces
       } catch {
         // Kokoro broke mid-reply: the browser voice reads the rest, and Settings says so.
         stopKokoro()
