@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.5.5
+## v0.5.6
 
 ### Changed
 
@@ -11,8 +11,13 @@
 
 ### Fixed
 
-- Compaction help reaches the agent again: the session gate refused the compact hook (403), so before a compaction the agent never got Got6's instructions and decisions, and after it never got the notebook pointer.
 - When Got6 stops, every `!command` run is ended even if ending one of them fails.
+
+## v0.5.5
+
+### Fixed
+
+- Compaction help reaches the agent again: the session gate refused the compact hook (403), so before a compaction the agent never got Got6's instructions and decisions, and after it never got the notebook pointer.
 
 ## v0.5.4
 
