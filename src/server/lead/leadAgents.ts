@@ -2,6 +2,7 @@ import { isRecord } from "../../shared/guards.js"
 import { agentTarget, type NewDoneEntry } from "../../shared/leadDone.js"
 import { dispatchName } from "../../shared/jobName.js"
 import { LEAD_DEFAULT_NAME, MAX_NAME_ARG } from "../../shared/leadDesk.js"
+import { effortLists, effortOption, modelLists, modelOption } from "../engine/adapters.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
 import type { LeadStarted } from "./leadDesk.js"
@@ -21,6 +22,10 @@ export interface StartAgentInput {
   task: string
   name: string | null
   kind: string | null
+  // A model and effort for this task, as the kind names them; null keeps the agent's own default. Chosen at the start,
+  // since switching later starts the run without its prompt cache.
+  model?: string | null
+  effort?: string | null
 }
 
 type Check<T> = { ok: true; input: T } | { ok: false; error: string }
@@ -42,7 +47,26 @@ export function checkStartAgentInput(args: unknown): Check<StartAgentInput> {
   if (name === undefined) return { ok: false, error: `name: at most ${MAX_NAME_ARG} characters.` }
   const kind = shortName(args.kind)
   if (kind === undefined) return { ok: false, error: "kind: an agent kind, like claude." }
-  return { ok: true, input: { space, task, name, kind } }
+  const model = shortName(args.model)
+  if (model === undefined) return { ok: false, error: "model: a model name, like sonnet." }
+  const effort = shortName(args.effort)
+  if (effort === undefined) return { ok: false, error: "effort: an effort level, like medium." }
+  return { ok: true, input: { space, task, name, kind, model, effort } }
+}
+
+// The model and effort asked for, as the kind's own ids; refused with the kind's choices when it doesn't have them.
+export function pickRun(kind: string, model: string | null, effort: string | null): { ok: true; model: string | null; effort: string | null } | { ok: false; error: string } {
+  const chosenModel = model === null ? null : modelOption(kind, model)
+  if (model !== null && chosenModel === null) {
+    const list = modelLists()[kind] ?? []
+    return { ok: false, error: list.length === 0 ? `${kind} agents take no model choice; leave model out.` : `Model "${model}" isn't one ${kind} has. Models: ${list.map((option) => option.id).join(", ")}.` }
+  }
+  const chosenEffort = effort === null ? null : effortOption(kind, effort)
+  if (effort !== null && chosenEffort === null) {
+    const list = effortLists()[kind] ?? []
+    return { ok: false, error: list.length === 0 ? `${kind} agents take no effort level; leave effort out.` : `Effort "${effort}" isn't one ${kind} has. Levels: ${list.map((option) => option.id).join(", ")}.` }
+  }
+  return { ok: true, model: chosenModel?.id ?? null, effort: chosenEffort?.id ?? null }
 }
 
 // Still listed, in the same space: pane ids can be reused, so a record is dropped once its pane is gone.
@@ -88,6 +112,11 @@ export function startErrorText(code: string, name: string, reason?: string): str
   if (known) return known(name)
   const why = reason !== undefined && reason !== "" ? reason : (START_ERROR_MORE[code] ?? "")
   return `It did not start (${code}${why === "" ? "" : `: ${why}`}). Don't retry at once; tell the owner.`
+}
+
+// "claude", or "claude, claude-sonnet-5-5, effort low" when a model or effort was chosen.
+function runLabel(kind: string, run: { model: string | null; effort: string | null }): string {
+  return [kind, ...(run.model === null ? [] : [run.model]), ...(run.effort === null ? [] : [`effort ${run.effort}`])].join(", ")
 }
 
 export type RouteCall = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body: unknown) => Promise<{ status: number; body: unknown }>
@@ -161,28 +190,32 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     const inSpace = snapshot.agents.filter((agent) => agent.workspaceId === space.id)
     const kind = pickKind(input.kind, inSpace.map((agent) => agent.agentType), deps.startable())
     if (!kind.ok) return kind
+    const run = pickRun(kind.kind, input.model ?? null, input.effort ?? null)
+    if (!run.ok) return run
+    // Only what was asked for: the start route keeps the kind's defaults otherwise.
+    const runBody = { ...(run.model === null ? {} : { model: run.model }), ...(run.effort === null ? {} : { effort: run.effort }) }
     const name = input.name ?? dispatchName(input.task === "" ? "job" : input.task, inSpace.map((agent) => agent.name))
     const url = `/api/spaces/${encodeURIComponent(space.id)}/agents`
     // Counted until it is recorded as started, so a second start can't slip in between.
     starting++
     let paneId: string | null
     try {
-      let made = await deps.route("POST", url, { name, kind: kind.kind, worktree: true })
+      let made = await deps.route("POST", url, { name, kind: kind.kind, worktree: true, ...runBody })
       // No repo there: it starts in the space's folder, as $new would.
       const code = errorCode(made.body)
-      if (made.status !== 201 && (code === "not_a_repo" || code === "no_worktree_support")) made = await deps.route("POST", url, { name, kind: kind.kind, worktree: false })
+      if (made.status !== 201 && (code === "not_a_repo" || code === "no_worktree_support")) made = await deps.route("POST", url, { name, kind: kind.kind, worktree: false, ...runBody })
       if (made.status !== 201) return { ok: false, error: startErrorText(errorCode(made.body), name, errorReason(made.body)) }
       paneId = isRecord(made.body) && typeof made.body.paneId === "string" ? made.body.paneId : null
       if (paneId === null) return { ok: false, error: "It may have started; call status before trying again." }
       await deps.addStarted({ paneId, workspaceId: space.id, name, at: new Date(deps.now()).toISOString() }).catch(() => undefined)
-      await deps.done?.({ tool: "start_agent", targets: [agentTarget({ paneId, name, workspaceId: space.id })], summary: `Started ${name} in ${space.label} (${kind.kind})${input.task === "" ? "" : `: ${input.task}`}`, result: "started", undo: `end_agent ${name}` })
+      await deps.done?.({ tool: "start_agent", targets: [agentTarget({ paneId, name, workspaceId: space.id })], summary: `Started ${name} in ${space.label} (${runLabel(kind.kind, run)})${input.task === "" ? "" : `: ${input.task}`}`, result: "started", undo: `end_agent ${name}` })
     } finally {
       starting--
     }
     deps.limiter.record(paneId)
     await deskNote(snapshot, `Started ${name} in ${space.label}.`)
     await deps.note({ workspaceId: space.id, paneId, name }, `${leadName(snapshot)} (lead) started ${name}.`).catch(() => undefined)
-    const head = `Started ${name} [${paneId}] in ${space.label} (${kind.kind}). ${live.length + 1} of ${LEAD_AGENT_CAP} agents you started.`
+    const head = `Started ${name} [${paneId}] in ${space.label} (${runLabel(kind.kind, run)}). ${live.length + 1} of ${LEAD_AGENT_CAP} agents you started.`
     if (input.task === "") return { ok: true, text: `${head} Give it a task with send_task.` }
     if (!deps.sendTask) return { ok: true, text: `${head} The task was not sent; sending is not available here.` }
     const sent = await deps.sendTask({ agent: paneId, space: null, text: input.task })
