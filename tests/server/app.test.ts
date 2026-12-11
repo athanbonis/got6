@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { adapterFor } from "../../src/server/engine/adapters.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
-import { buildApp } from "../../src/server/app.js"
+import { buildApp } from "../../src/server/http/app.js"
 import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.js"
 import { createOpenLinks, OPEN_LINK_TTL_MS } from "../../src/server/core/openLinks.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
@@ -2138,7 +2138,7 @@ test("state has no PRs and no hint without a PR lookup", async () => {
 })
 
 test("a second instance's cookie does not sign the first out: the name is per data folder", async () => {
-  const { cookieNameFor } = await import("../../src/server/sessionGate.js")
+  const { cookieNameFor } = await import("../../src/server/http/sessionGate.js")
   expect(cookieNameFor("C:/Users/x/.got6-old")).not.toBe(cookieNameFor("C:/Users/x/.got6-process-try"))
   expect(cookieNameFor("C:/Users/x/.got6-old")).toBe(cookieNameFor("C:/Users/x/.got6-old"))
   expect(cookieNameFor("C:/Users/x/.got6-old")).toMatch(/^hc_key_[0-9a-f]{10}$/)

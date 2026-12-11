@@ -1,7 +1,7 @@
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { buildApp } from "../../src/server/app.js"
+import { buildApp } from "../../src/server/http/app.js"
 import { createBugReports, createRateLimit } from "../../src/server/core/bugReport.js"
 import { CLAUDE_HEADLESS } from "../../src/server/engine/claude/claudeHeadless.js"
 import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.js"

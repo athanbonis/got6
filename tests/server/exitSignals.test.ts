@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "vitest"
-import { exitOnSignals, exitSignals, runOnExit, type ExitProcess } from "../../src/server/exitSignals.js"
+import { exitOnSignals, exitSignals, runOnExit, type ExitProcess } from "../../src/server/cli/exitSignals.js"
 
 // A process stand-in: exit(code) runs the "exit" listeners, as Node does.
 function fakeProcess() {

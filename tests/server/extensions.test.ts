@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promis
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { buildApp } from "../../src/server/app.js"
+import { buildApp } from "../../src/server/http/app.js"
 import type { CommandResult } from "../../src/server/extensions/extensionRunner.js"
 import { openExtensions, type CommandRun, type Extensions } from "../../src/server/extensions/extensions.js"
 import { createPoller } from "../../src/server/engine/poller.js"
