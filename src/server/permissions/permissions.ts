@@ -111,9 +111,6 @@ export function createPermissionRequests(options: PermissionRequestOptions = {})
   }
 }
 
-// Card text shows hidden characters as [U+XXXX] (shared/hiddenText.ts), so the owner sees what Allow runs.
-export { visibleText }
-
 export function parseDecision(body: unknown): PermissionDecision | null {
   if (!isRecord(body)) return null
   return body.decision === "allow" || body.decision === "deny" ? body.decision : null

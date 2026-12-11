@@ -4,7 +4,10 @@ import { remoteRepoSpec, type RepoSpec } from "../../shared/repoSpec.js"
 import type { AgentPr } from "../../shared/types.js"
 import { gitDirTarget, isRemotePath, readBoundedFile } from "../core/folders.js"
 import type { GhRunner } from "../core/gh.js"
-import { ghOutcome, ghPrArgs, isLookupBranch, isStale, originUrlOf } from "./prLookup.js"
+import { ghMergedArgs, ghOutcome, ghPrArgs, isLookupBranch, isStale, mergedOutcome, originUrlOf } from "./prLookup.js"
+import { describeAgentFolder } from "../engine/agentFolders.js"
+import type { ActivityPlace } from "../messages/activityLog.js"
+import type { MergeCheck } from "../messages/activityRetention.js"
 
 export interface PrCheckout {
   cwd: string
@@ -54,6 +57,30 @@ export async function readOriginUrl(cwd: string, read: ReadSmall = readBoundedFi
     return config === null ? null : originUrlOf(config)
   } catch {
     return null
+  }
+}
+
+// For the activity log's cleanup (messages/activityRetention.ts): the checkout's GitHub repo and branch, read from
+// its git files; runs no git.
+export async function checkoutPlace(cwd: string, readOrigin: ReadOrigin = readOriginUrl, describe: (cwd: string) => Promise<{ branch: string | null } | null> = describeAgentFolder): Promise<ActivityPlace | null> {
+  const folder = await describe(cwd).catch(() => null)
+  const branch = folder?.branch ?? null
+  if (!isLookupBranch(branch)) return null
+  const url = await readOrigin(cwd).catch(() => null)
+  const spec = url === null ? null : remoteRepoSpec(url)
+  return spec === null ? null : { org: spec.org, repo: spec.repo, branch }
+}
+
+// Whether a place's branch is merged, asked with gh.
+export function ghMergeCheck(run: GhRunner): MergeCheck {
+  return async (place) => {
+    if (!isLookupBranch(place.branch)) return null
+    const spec = { org: place.org, repo: place.repo }
+    try {
+      return mergedOutcome(await run(ghMergedArgs(spec, place.branch)), spec)
+    } catch {
+      return null
+    }
   }
 }
 
