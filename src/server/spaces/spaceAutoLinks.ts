@@ -3,10 +3,12 @@ import { findMadeLinks } from "../../shared/replyLinks.js"
 import type { Message } from "../../shared/types.js"
 import type { EngineSpace } from "../engine/engine.js"
 import type { SpaceHomes } from "./spaceHomes.js"
-import type { ReposOf } from "../repos/spaceRepos.js"
 
 type Reply = Extract<Message, { kind: "reply" }>
 type Source = { workspaceId: string; paneId: string; name: string }
+
+// The GitHub repos a space uses, "owner/name" in lowercase; null when not known (repos/spaceRepos.ts makes it).
+export type ReposOf = (space: EngineSpace) => Promise<string[] | null>
 
 export interface SpaceAutoLinksDeps {
   spaceHomes: Pick<SpaceHomes, "editAutoLinks">

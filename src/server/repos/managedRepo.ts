@@ -4,6 +4,7 @@ import path from "node:path"
 import { readEnv } from "../core/env.js"
 import { cloneUrl, remoteRepoSpec, sameRepo, type RepoSpec } from "../../shared/repoSpec.js"
 import type { GitRunner } from "../core/git.js"
+import { isInsideRoot } from "../core/folders.js"
 
 export type CloneError = "other_remote" | "auth" | "clone_failed"
 // stderr: git's output for a failed clone, so a caller can say why.
@@ -20,11 +21,6 @@ export function resolveManagedRoot(env: NodeJS.ProcessEnv = process.env, home: s
 
 export function repoTarget(root: string, spec: RepoSpec): string {
   return path.join(root, spec.org, spec.repo)
-}
-
-export function isInsideRoot(root: string, folder: string): boolean {
-  const relative = path.relative(root, folder)
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
 }
 
 // Follows links and junctions, so a folder that only looks inside the root is refused.

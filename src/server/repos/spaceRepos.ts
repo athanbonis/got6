@@ -2,8 +2,7 @@ import { repoKeyOf } from "../../shared/autoLinks.js"
 import { isRemotePath } from "../core/folders.js"
 import type { EngineSpace } from "../engine/engine.js"
 import type { SpaceHomes } from "../spaces/spaceHomes.js"
-
-export type ReposOf = (space: EngineSpace) => Promise<string[] | null>
+import type { ReposOf } from "../spaces/spaceAutoLinks.js"
 
 // The GitHub repos a space uses, "owner/name" in lowercase: its main repo (clone source or the folder's origin) plus each
 // extra repo. null when there is no known main repo, or an extra repo's origin cannot be read (so nothing is judged).
