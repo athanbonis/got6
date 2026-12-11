@@ -2,9 +2,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import type { IncomingMessage } from "node:http"
 import type { DeviceListener } from "./deviceListener.js"
 import type { DeviceView, PhoneStore } from "./deviceStore.js"
-import { pageCsp } from "./pageCsp.js"
-import { PUBLIC_FILES } from "./publicFiles.js"
-import { isSameOrigin } from "./sameOrigin.js"
+import { pageCsp } from "../pageCsp.js"
+import { PUBLIC_FILES } from "../publicFiles.js"
+import { isSameOrigin } from "../sameOrigin.js"
 
 // The rules for requests that arrived on the phone listener. Desktop (loopback) rules are not touched here.
 

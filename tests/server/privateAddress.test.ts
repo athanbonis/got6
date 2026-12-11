@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { addressChoices, addressKind, hostFor, isAllowedAddress } from "../../src/server/privateAddress.js"
+import { addressChoices, addressKind, hostFor, isAllowedAddress } from "../../src/server/phone/privateAddress.js"
 
 test("private, CGNAT and ULA addresses are allowed", () => {
   for (const address of ["10.0.0.5", "172.16.0.1", "172.31.255.254", "192.168.1.5", "100.64.0.1", "100.127.255.254", "fd12:3456::1", "fc00::1"]) {
