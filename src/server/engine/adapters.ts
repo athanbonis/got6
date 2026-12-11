@@ -115,16 +115,13 @@ export interface AgentAdapter {
   folderMoved?: (from: string, to: string) => Promise<void>
 }
 
-// https://code.claude.com/docs/en/model-config: native 1M windows compact at about 967K tokens by default.
-const CLAUDE_1M_WINDOW = 1_000_000
-const CLAUDE_1M_COMPACT_AT = 967_000
-
 // used_percentage is Claude's own number (input tokens of the last reply against the full window, per
-// https://code.claude.com/docs/en/statusline). The compaction point is CLAUDE_CODE_AUTO_COMPACT_WINDOW, capped at the window,
-// else the documented 1M default; settings and /autocompact are not visible here, so it stays approximate.
+// https://code.claude.com/docs/en/statusline). The compaction point is the run's known one (CLAUDE_CODE_AUTO_COMPACT_WINDOW
+// or Got6's --autocompact, less the margin), capped at the window; otherwise none is shown. Claude's own default is not
+// guessed: since Claude Code 2.1.334 (changelog, 2026-12-01) it moved from about 967K to near 400K on most 1M models,
+// rolling out in stages (https://code.claude.com/docs/en/model-config), and settings and /autocompact are not visible here.
 export function claudeContextMeter(reading: ContextReading): ContextMeter {
-  const { size, usedPercentage, compactWindow } = reading
-  const compactAt = compactWindow ?? (size !== null && size >= CLAUDE_1M_WINDOW ? CLAUDE_1M_COMPACT_AT : null)
+  const { size, usedPercentage, compactWindow: compactAt } = reading
   const compactAtPercent = size === null || compactAt === null || compactAt >= size ? null : (compactAt / size) * 100
   return { percent: usedPercentage, compactAtPercent }
 }

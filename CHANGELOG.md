@@ -8,6 +8,7 @@
 - An npm update installs the exact version it found, and never an older one than is running.
 - The space panel's "What agents are told" is now "What Got6 adds for agents", and says agents also read the repo's own instruction files and their settings.
 - The lead hands over to a fresh session once its context reaches your Handover mark of the Handover threshold (120k tokens by default), instead of at 85% of its window. On a large window this used to be over 800k tokens, re-read on every wake.
+- The lead's context meter no longer shows a guessed compaction mark.
 - The lead can pick a model and effort level when it starts an agent (`start_agent`), for example a cheaper model for small work. Without one the agent starts on its usual default, as before.
 - Removed the "Lead relay model" setting. It only took effect when the lead's run started after a pause, then kept the cheaper model for your own messages too, and each switch lost the lead's prompt cache.
 

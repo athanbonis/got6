@@ -123,9 +123,9 @@ test("the claude compaction point: the auto-compact window, capped at the model'
   expect(meter({ ...READING, size: 200_000, compactWindow: 500_000 }).compactAtPercent).toBeNull()
 })
 
-test("the claude compaction point defaults to about 967k on a 1M window, else unknown", () => {
+test("the claude compaction point is not guessed: an unknown point shows no mark, on any window", () => {
   const meter = adapterFor("claude")!.contextMeter!
-  expect(meter(READING).compactAtPercent).toBeCloseTo(96.7)
+  expect(meter(READING).compactAtPercent).toBeNull()
   expect(meter({ ...READING, size: 200_000 }).compactAtPercent).toBeNull()
   expect(meter({ ...READING, size: null, compactWindow: 800_000 }).compactAtPercent).toBeNull()
 })
