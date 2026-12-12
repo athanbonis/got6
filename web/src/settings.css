@@ -222,3 +222,31 @@
 .settings-page .account-list { list-style: none; margin: 8px 0; padding: 0; }
 .settings-page .account-row { padding: 4px 0; }
 .settings-page .account-signin { overflow-x: auto; padding: 6px 8px; font-size: 12px; user-select: all; }
+.settings-page .style-notes {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.settings-page .style-notes p {
+  margin: 0;
+}
+.settings-page .style-notes textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  line-height: 1.45;
+  border-color: var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+.settings-page .ctl input[type="text"] {
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  font: inherit;
+  color: inherit;
+  min-width: 200px;
+}
+.settings-page .ctl input[type="text"][aria-invalid="true"] {
+  border-color: var(--error);
+}
