@@ -143,11 +143,12 @@ A talk message is stored with the owner's words; only the wire carries the talk 
 - `server/headless.test.ts`: "Talk: a draft grows within a message, starts over with the next, and goes on send, turn end and exit; it says nothing"
 - `server/fakeClaude.test.ts`: "Talk on: the lead's run streams its reply as it writes it, and the reply is still stored once, whole"
 
-Talk reads aloud only the answer to the talk message just sent: when the lead was busy with an earlier message, that turn's draft and reply are never read.
+Talk reads aloud only the answer to the talk message just sent: when the lead was busy with an earlier message, or folded the message into a running turn, it never reads another message's draft or reply. When it cannot tell, it reads nothing.
 
-- `server/headless.test.ts`: "Talk: a send while the lead is busy is answered by a later turn; the busy turn's draft and reply are never its"
+- `server/headless.test.ts`: "Talk, counted: a send while the lead is busy is answered by a later turn; the busy turn's draft and reply are never its"; "Talk, counted: a send folded into the running turn never gets a later message's reply; quiet after the turn settles the count"; "Talk, by id: each message gets the reply of the turn that answered it, folded or queued; never another's"
 - `server/talkMode.test.ts`: "the talk poll: a busy lead's earlier answer is never read; only the turn that answers the talk message"
 - `server/fakeClaude.test.ts`: "Talk on, lead busy: a message sent mid-turn waits for its own turn; the earlier turn's draft and reply are never its"
+- `server/fakeClaude.test.ts`: "Talk, lead folds a message into its running turn: by message id, that message gets that turn's answer and the next message its own"; "Talk, lead folds a message into its running turn, counted (no ids): it says nothing for it, never a later reply, and the count heals"
 
 ## Proposed tests
 

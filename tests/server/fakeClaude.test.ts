@@ -40,11 +40,14 @@ let subagents: ReturnType<typeof createSubagentTracker>
 let leads: Set<string>
 let draftsOn: boolean
 let spawned: string[][]
+// Talk mode: the run counts turns instead of reading message ids (as for an agent kind without them).
+let counted: boolean
 
 beforeEach(async () => {
   leads = new Set()
   draftsOn = false
   spawned = []
+  counted = false
   dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-claude-"))
   const store = await openStore(dir)
   const events = createMemoryEngineEvents()
@@ -64,7 +67,7 @@ beforeEach(async () => {
     exits.push(new Promise((resolve) => proc.onExit(() => resolve())))
     return proc
   }
-  engine = createProcessEngine({ sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? FAKE_HEADLESS : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn })
+  engine = createProcessEngine({ sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, settleMs: 1500 })
   const poller = createPoller(engine, store)
   app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile: await openProfile(dir), sessionKey: KEY, hookToken: "hook-token-e2e", webRoot: null, subagents, permissions: { endpoint: host, requests } })
   await app.listen({ host: "127.0.0.1", port: 0 })
@@ -143,7 +146,7 @@ test("Talk on: the lead's run streams its reply as it writes it, and the reply i
   const said = "Sure. I will check the login bug now, and tell you what I find."
   const sent = await engine.prompt(paneId, `say ${said}\n\nTalk mode, from Got6: answer in 1-3 short spoken sentences.`)
   expect(sent).toMatchObject({ ok: true, turn: { turn: 1 } })
-  const ticket = sent.ok && sent.turn ? sent.turn : { run: 0, turn: 0 }
+  const ticket = sent.ok && sent.turn ? sent.turn : { run: 0, sent: 0, turn: 0 }
   const draftOf = (t = ticket) => engine.turnSaid?.(paneId, t).draft ?? null
   // Mid-turn: a growing start of the reply, the helper's text left out, and no reply stored yet.
   const seen: string[] = []
@@ -178,7 +181,7 @@ test("Talk on, lead busy: a message sent mid-turn waits for its own turn; the ea
   await vi.waitFor(() => expect(first.ok && first.turn ? engine.turnSaid?.(paneId, first.turn).draft?.length ?? 0 : 0).toBeGreaterThan(6), { timeout: 10_000, interval: 20 })
   const talk = await engine.prompt(paneId, "say Two PRs are open.")
   expect(talk).toMatchObject({ ok: true, turn: { turn: 2 } })
-  const ticket = talk.ok && talk.turn ? talk.turn : { run: 0, turn: 0 }
+  const ticket = talk.ok && talk.turn ? talk.turn : { run: 0, sent: 0, turn: 0 }
   // Until the earlier turn ends, nothing of it is this message's.
   const seen: { draft: string | null; reply: string | null; done: boolean }[] = []
   await vi.waitFor(
@@ -196,6 +199,60 @@ test("Talk on, lead busy: a message sent mid-turn waits for its own turn; the ea
   expect(seen.at(-1)).toEqual({ draft: null, reply: "Two PRs are open.", done: true })
   expect(seen.some((said) => said.draft !== null)).toBe(true)
 }, 30_000)
+
+// Follows one message's turn as Talk's poll does, until it is done; returns everything it saw.
+async function follow(paneId: string, sent: Awaited<ReturnType<Engine["prompt"]>>) {
+  const ticket = sent.ok && sent.turn ? sent.turn : { run: 0, sent: 0, turn: 0 }
+  const seen: { draft: string | null; reply: string | null; done: boolean }[] = []
+  await vi.waitFor(
+    () => {
+      const said = engine.turnSaid?.(paneId, ticket)
+      if (said) seen.push(said)
+      expect(said?.done).toBe(true)
+    },
+    { timeout: 15_000, interval: 20 },
+  )
+  return seen
+}
+const texts = (seen: { draft: string | null; reply: string | null }[]) => seen.flatMap((said) => [said.draft, said.reply]).filter((text) => text !== null)
+
+test("Talk, lead folds a message into its running turn: by message id, that message gets that turn's answer and the next message its own", async () => {
+  draftsOn = true
+  const paneId = await startAgent("lead", true)
+  await engine.prompt(paneId, "work Checking the logs.")
+  await vi.waitFor(() => expect(pushed.some((event) => event.kind === "status" && event.paneId === paneId && event.status === "working")).toBe(true), { timeout: 10_000 })
+  // Sent while the turn works; the fake picks it up between tool calls instead of giving it a turn of its own.
+  const folded = await engine.prompt(paneId, "say Two PRs are open.")
+  const seen = await follow(paneId, folded)
+  expect(seen.at(-1)).toEqual({ draft: null, reply: "Two PRs are open.", done: true })
+  // What the turn wrote before it picked the message up was never this message's.
+  for (const text of texts(seen)) expect("Two PRs are open.".startsWith(text)).toBe(true)
+  // The next message gets its own reply, not one turn off.
+  const next = await engine.prompt(paneId, "say All green.")
+  const after = await follow(paneId, next)
+  expect(after.at(-1)).toEqual({ draft: null, reply: "All green.", done: true })
+  expect(replies(paneId)).toEqual(["Two PRs are open.", "All green."])
+}, 40_000)
+
+test("Talk, lead folds a message into its running turn, counted (no ids): it says nothing for it, never a later reply, and the count heals", async () => {
+  counted = true
+  draftsOn = true
+  const paneId = await startAgent("lead", true)
+  await engine.prompt(paneId, "work Checking the logs.")
+  await vi.waitFor(() => expect(pushed.some((event) => event.kind === "status" && event.paneId === paneId && event.status === "working")).toBe(true), { timeout: 10_000 })
+  const folded = await engine.prompt(paneId, "say Two PRs are open.")
+  expect(folded).toMatchObject({ ok: true, turn: { turn: 2 } })
+  // The turn that ended answered it, but counted it looks like an earlier message's turn: Talk waits, then the run
+  // settles (quiet after the turn) and Talk says nothing for it.
+  const seen = await follow(paneId, folded)
+  expect(seen.at(-1)).toEqual({ draft: null, reply: null, done: true })
+  expect(texts(seen)).toEqual([])
+  // The next message gets its own reply; the folded one still gets nothing, never that reply.
+  const next = await engine.prompt(paneId, "say All green.")
+  expect(next).toMatchObject({ ok: true, turn: { turn: 2 } })
+  expect((await follow(paneId, next)).at(-1)).toEqual({ draft: null, reply: "All green.", done: true })
+  expect(engine.turnSaid?.(paneId, folded.ok && folded.turn ? folded.turn : { run: 0, sent: 0, turn: 0 })).toEqual({ draft: null, reply: null, done: true })
+}, 40_000)
 
 test("Talk off, or not the lead: no partial messages are asked for and there is never a draft", async () => {
   draftsOn = true

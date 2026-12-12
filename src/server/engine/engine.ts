@@ -8,8 +8,9 @@ export type EngineSpace = Pick<Space, "id" | "label">
 export type EngineAgent = Omit<Agent, "managed" | "gone" | "subagents" | "usage" | "delegate" | "model" | "avatar">
 export interface EngineSnapshot { spaces: EngineSpace[]; agents: EngineAgent[] }
 
-// A turn of one run of an agent: run is the engine's own count of runs started.
-export interface TurnTicket { run: number; turn: number }
+// The turn that answers one message, in one run of an agent: run is the engine's count of runs started; sent, turn and
+// id say which turn (see markOfSend in headless.ts).
+export interface TurnTicket { run: number; sent: number; turn: number; id?: string }
 // What that turn has said so far (Talk mode); done when it ended or its run is gone.
 export interface TurnSaid { draft: string | null; reply: string | null; done: boolean }
 

@@ -35,6 +35,8 @@ export type HeadlessEvent =
   | { kind: "limits"; limits: RunLimits }
   // Something the owner should read, said by the agent outside its conversation (such as a sign-in error).
   | { kind: "notice"; text: string }
+  // The running turn answers these messages from now on (ids Got6 gave them; answersById agents only).
+  | { kind: "answering"; ids: string[] }
   | {
       kind: "turnEnd"
       replyId: string | null
@@ -48,6 +50,8 @@ export type HeadlessEvent =
       spentTokens?: number | null
       // Context window size by model id, when reported.
       contextWindows: Record<string, number>
+      // The message ids this turn answered, when the agent reports them (answersById).
+      answered?: string[]
     }
 
 // What Got6 shows for a permission request: the tool and a short description of the call.
@@ -147,7 +151,7 @@ export interface HeadlessIo {
 // requests to Got6), in place of userLine and readLine. Made once per process, right after it starts.
 export interface HeadlessSession {
   // Sends the owner's message once, now or when the agent is ready for it; false when it cannot be taken.
-  send(text: string): boolean
+  send(text: string, messageId?: string): boolean
   // One line of the agent's output; may write answers through HeadlessIo.
   readLine(line: string): HeadlessLine
 }
@@ -204,6 +208,9 @@ export interface HeadlessAgent {
   // Start arguments that make the run also report its reply text while it writes it (draft events), for Talk mode.
   // Output only: what the model is sent stays the same. Absent means the text comes at turn end only.
   draftArgs?(): string[]
+  // userLine takes a message id and the agent reports which ids each turn answers (answering events, turnEnd.answered),
+  // so Talk mode follows the right turn even when the agent folds a message into a running turn. Absent: counted.
+  answersById?: boolean
   // Token-saving start arguments and environment for a run (the lead or another agent); absent means none. The environment
   // is a default: the owner's own value for a name wins.
   // guidance: what Got6 tells this run (src/shared/agentGuidance.ts); "" for the lead.
@@ -223,7 +230,7 @@ export interface HeadlessAgent {
   // The whole start argument list, with flags the agent takes once (given by several sources) merged; absent keeps it as is.
   mergeArgs?(args: readonly string[]): string[]
   // A line-based agent: one line for its input that sends text as the user's message, and its output lines.
-  userLine?(text: string): string
+  userLine?(text: string, messageId?: string): string
   parseLine?(line: string): HeadlessEvent[]
   // One line the agent wrote to stderr; absent means stderr is not read.
   parseErrorLine?(line: string): HeadlessEvent[]
@@ -240,7 +247,7 @@ export interface HeadlessAgent {
 // A line-based agent as a session: each message is one userLine, each output line is read on its own.
 export function lineSession(agent: HeadlessAgent, io: Pick<HeadlessIo, "write">): HeadlessSession {
   return {
-    send: (text) => (agent.userLine ? io.write(agent.userLine(text)) : false),
+    send: (text, messageId) => (agent.userLine ? io.write(agent.userLine(text, messageId)) : false),
     readLine: (line) => (agent.readLine ? agent.readLine(line) : { events: agent.parseLine?.(line) ?? [], steps: [] }),
   }
 }
@@ -290,37 +297,101 @@ export interface RunState {
   draft: string | null
   // A turn is running (a send, or the agent's own output since the last turn end).
   open: boolean
-  // Turns still to end for what was sent, counting the one running now: send n is answered by turn turns + waiting.
+  // Messages sent in this run, and how many had been sent when it last settled (see "settled").
+  sends: number
+  settledSends: number
+  // Turns ended when it last settled: a counted send from before then, for a later turn, will get no turn of its own.
+  settledTurns: number
+  // Counted (agents without message ids): turns still to end for what was sent, counting the one running now; send n
+  // is answered by turn turns + waiting.
   waiting: number
-  // The last ended turn's reply, by turn number; null when that turn wrote none.
-  lastReply: { turn: number; text: string } | null
+  // By message id (answersById): "yes" once the agent has reported an id; "no" when a turn ended without one while
+  // ids were waiting (an older version); until then, counted.
+  byId: "unknown" | "yes" | "no"
+  // The ids the running turn answers now, and ids sent and not answered yet.
+  answering: readonly string[]
+  unanswered: readonly string[]
+  // The last few ended turns: number, the ids they answered, and their reply (null when they wrote none).
+  ended: readonly EndedTurn[]
 }
 
-// Which turn answers a send: the turn number in one run (see RunState.waiting).
-export function turnOfSend(state: RunState): number {
-  return state.turns + state.waiting
+export interface EndedTurn {
+  turn: number
+  ids: readonly string[]
+  reply: string | null
 }
 
-// What one turn has said: its draft while it runs, then its reply. done: it ended (with or without a reply).
+// Ended turns kept per run, so a slow poll still finds its reply after the next turn ends.
+export const KEPT_TURNS = 5
+// Ids kept waiting per run.
+const MAX_UNANSWERED = 64
+
+// The turn that answers a send: in one run, its count (sent), the turn number counted, and its id when it has one.
+export interface SendMark {
+  sent: number
+  turn: number
+  id?: string
+}
+
+export function markOfSend(state: RunState, id?: string): SendMark {
+  return { sent: state.sends, turn: state.turns + state.waiting, ...(id === undefined ? {} : { id }) }
+}
+
+// What the turn that answers a send has said: its draft while it runs, then its reply. done: that turn ended, or it
+// is known that none will (the agent settled without it). Never an earlier turn's draft or reply: better nothing than
+// the wrong answer.
 export interface TurnView {
   draft: string | null
   reply: string | null
   done: boolean
 }
 
-export function turnView(state: RunState, turn: number): TurnView {
-  if (state.turns >= turn) return { draft: null, reply: state.lastReply?.turn === turn ? state.lastReply.text : null, done: true }
+const NOTHING_MORE: TurnView = { draft: null, reply: null, done: true }
+const NOT_YET: TurnView = { draft: null, reply: null, done: false }
+
+export function turnView(state: RunState, mark: SendMark): TurnView {
+  const given = mark.sent <= state.settledSends
+  if (mark.id !== undefined && state.byId === "yes") {
+    const id = mark.id
+    const ended = state.ended.find((entry) => entry.ids.includes(id))
+    if (ended) return { draft: null, reply: ended.reply, done: true }
+    if (state.answering.includes(id)) return { draft: state.draft, reply: null, done: false }
+    return given ? NOTHING_MORE : NOT_YET
+  }
+  // Counted: settled before its turn came, so the count for it was off (folded or dropped). Never a later turn's reply.
+  if (given && mark.turn > state.settledTurns) return NOTHING_MORE
+  if (state.turns >= mark.turn) {
+    const ended = state.ended.find((entry) => entry.turn === mark.turn)
+    // Gone from the kept turns: say nothing rather than guess.
+    return { draft: null, reply: ended?.reply ?? null, done: true }
+  }
   // An earlier turn is still running: what it writes is not this turn's.
-  return { draft: state.turns + 1 === turn ? state.draft : null, reply: null, done: false }
+  return { draft: state.turns + 1 === mark.turn ? state.draft : null, reply: null, done: false }
 }
 
-export type RunInput = HeadlessEvent | { kind: "sent" } | { kind: "exited" }
+// After a turn ends, how long the agent may stay quiet while something sent still waits before Got6 takes it that
+// nothing more comes for it (the agent folded it into the turn that ended, or dropped it). Counted, a send folded
+// into a running turn would otherwise shift every later count by one. By id a late answer still has its id, so the
+// wait is long; it only ends a wait that would never end.
+export const SETTLE_MS = 8_000
+export const SETTLE_BY_ID_MS = 60_000
+
+// Whether the run should settle after quiet, and how long to wait: null when nothing waits.
+export function settleAfter(state: RunState): number | null {
+  if (state.open) return null
+  // By id only the ids count (the turn count may be off by folded sends, and is not used).
+  if (state.byId === "yes") return state.unanswered.length > 0 ? SETTLE_BY_ID_MS : null
+  return state.waiting > 0 ? SETTLE_MS : null
+}
+
+// sent: id when the message went with one. settled: the agent stayed quiet after a turn (see SETTLE_MS).
+export type RunInput = HeadlessEvent | { kind: "sent"; id?: string } | { kind: "exited" } | { kind: "settled" }
 
 // Helpers kept per run; the oldest go first.
 export const MAX_HELPERS = 50
 
 export function newRunState(sessionId: string | null = null, askHost = false): RunState {
-  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", limits: null, draft: null, open: false, waiting: 0, lastReply: null }
+  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", limits: null, draft: null, open: false, sends: 0, settledSends: 0, settledTurns: 0, waiting: 0, byId: "unknown", answering: [], unanswered: [], ended: [] }
 }
 
 // A draft longer than this stops growing; Talk mode only needs its first sentences.
@@ -382,8 +453,17 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
     case "sent": {
       // Sent while a turn runs: that turn (and any sent before) ends first, and its draft stays its own.
       const ahead = state.waiting > 0 ? state.waiting : state.open ? 1 : 0
-      return { state: { ...state, toolCalls: 0, draft: ahead > 0 ? state.draft : null, open: true, waiting: ahead + 1 }, out: [{ kind: "status", status: "working" }] }
+      const unanswered = input.id === undefined ? state.unanswered : [...state.unanswered, input.id].slice(-MAX_UNANSWERED)
+      return { state: { ...state, toolCalls: 0, draft: ahead > 0 ? state.draft : null, open: true, sends: state.sends + 1, waiting: ahead + 1, unanswered }, out: [{ kind: "status", status: "working" }] }
     }
+    case "answering": {
+      // A new message being answered: what was written before was for another one.
+      const same = input.ids.length === state.answering.length && input.ids.every((id) => state.answering.includes(id))
+      return { state: { ...state, answering: input.ids, byId: "yes", draft: same ? state.draft : null, open: true }, out: [] }
+    }
+    case "settled":
+      // Quiet after a turn: nothing more comes for what still waited.
+      return state.open ? { state, out: [] } : { state: { ...state, waiting: 0, unanswered: [], settledSends: state.sends, settledTurns: state.turns }, out: [] }
     case "session": {
       const next = { ...state, sessionId: input.sessionId, model: input.model ?? state.model }
       return { state: next, out: input.sessionId === state.sessionId ? [] : [{ kind: "session", sessionId: input.sessionId }] }
@@ -417,7 +497,7 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
     }
     case "exited": {
       const ended = endHelpers(state, [...state.helpers.keys()])
-      return { state: { ...ended.state, draft: null, open: false, waiting: 0 }, out: ended.out }
+      return { state: { ...ended.state, draft: null, open: false, waiting: 0, answering: [], unanswered: [], settledSends: state.sends, settledTurns: state.turns }, out: ended.out }
     }
     case "notice":
       return { state, out: [{ kind: "note", text: input.text }] }
@@ -457,8 +537,12 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
         ...(state.limits === null ? {} : { limits: state.limits }),
       })
       out.push({ kind: "status", status: denied.size > 0 && !state.askHost ? "blocked" : "idle" })
-      const lastReply = text.trim() ? { turn: turns, text } : null
-      return { state: { ...left.state, sessionId, lastText: null, denied: new Map(), turns, draft: null, open: false, waiting: Math.max(0, state.waiting - 1), lastReply }, out }
+      // The ids it answered: from the turn's end, else from its replies; none when the agent reports none.
+      const ids = input.answered && input.answered.length > 0 ? input.answered : state.answering
+      const byId = ids.length > 0 ? "yes" : state.byId === "unknown" && state.unanswered.length > 0 ? "no" : state.byId
+      const ended = [...state.ended, { turn: turns, ids, reply: text.trim() ? text : null }].slice(-KEPT_TURNS)
+      const unanswered = state.unanswered.filter((id) => !ids.includes(id))
+      return { state: { ...left.state, sessionId, lastText: null, denied: new Map(), turns, draft: null, open: false, waiting: Math.max(0, state.waiting - 1), byId, answering: [], unanswered, ended }, out }
     }
   }
 }

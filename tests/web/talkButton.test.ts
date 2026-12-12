@@ -52,6 +52,25 @@ test("Talk off (the default): no button, no mic, no request, no worker, no audio
   for (const touched of [fetches, getUserMedia, workers, audio, speech.speak, speech.cancel, onKeep, onStart]) expect(touched).not.toHaveBeenCalled()
 })
 
+// On the empty Lead page with no lead yet: pressing Talk starts the lead (the app passes onStart only then), and
+// Talk starts at once; its first send goes to the lead once it runs.
+test("no lead yet: pressing Talk starts the lead", async () => {
+  const getUserMedia = vi.fn(() => new Promise(() => undefined))
+  vi.stubGlobal("navigator", { language: "en-US", mediaDevices: { getUserMedia } })
+  vi.stubGlobal("window", new EventTarget())
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)))
+  const { useTalk } = await import("../../web/src/useTalk.js")
+  const onStart = vi.fn()
+  let talk: Talk | null = null
+  const Page = () => {
+    talk = useTalk({ paneId: null, leadName: "Got6", onKeep: () => undefined, onStart })
+    return null
+  }
+  renderToStaticMarkup(createElement(Page))
+  ;(talk as Talk | null)?.toggle()
+  expect(onStart).toHaveBeenCalledTimes(1)
+})
+
 const talkOf = (over: Partial<Talk> = {}): Talk => ({ shown: true, phase: "off", problem: null, heard: null, toggle: () => undefined, ...over })
 
 test("Talk on: the button shows, says what it does, and shows what was heard while it runs", async () => {
