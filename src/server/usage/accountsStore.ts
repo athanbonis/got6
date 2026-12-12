@@ -1,13 +1,17 @@
 import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { mkdir, rm } from "node:fs/promises"
+import { mkdir, rm, stat } from "node:fs/promises"
+import os from "node:os"
 import path from "node:path"
 import { checkAccountLabel, fallbackNote, fullWindow, isAccountId, MAX_ACCOUNTS_PER_KIND, pickAccount, resolveAccountId, type Account, type AccountReading } from "../../shared/accounts.js"
 import { isRecord } from "../../shared/guards.js"
 import { writeAtomically } from "../core/folders.js"
+import { checkAccountFolder, type FolderRefusal } from "./accountFolder.js"
 
 // Multiple accounts (beta). accounts.json in the data folder; a login folder per account under accounts/<kind>/<id>.
 // Got6 only makes and deletes these folders. The agent writes its own login there; Got6 never opens it.
+// An account added from an existing folder (account.folder) points at the owner's own folder instead: Got6 only checks
+// it is a folder, never reads inside it and never deletes it. Removing such an account only forgets it.
 // While the setting is off nothing here reads or writes the file or the folders.
 
 export interface KindAccounts {
@@ -22,9 +26,11 @@ export interface AccountsStore {
   enabled(): boolean
   kind(kind: string): KindAccounts
   add(kind: string, label: string): Promise<Account | null>
+  // An existing login folder by absolute path; it must be a folder already.
+  addFolder(kind: string, label: string, folder: unknown): Promise<Account | { error: "bad_label" | "no_folder" | FolderRefusal }>
   // Keeps the login folder.
   remove(kind: string, id: string): Promise<boolean>
-  // Deletes the login folder of a removed account. False when it is not a removed account.
+  // Deletes the login folder of a removed account (an added existing folder is only forgotten). False when it is not a removed account.
   deleteLoginData(kind: string, id: string): Promise<boolean>
   setFallback(kind: string, on: boolean): Promise<void>
   // The login folder, or null for the default account and for an id the kind does not have.
@@ -66,9 +72,15 @@ const FILE = "accounts.json"
 const MAX_BYTES = 256 * 1024
 const MAX_AGENTS = 500
 
+// An account's folder field: absent (Got6's own folder) or an absolute path. Anything else drops the account.
+const okFolder = (value: unknown): boolean => value === undefined || (typeof value === "string" && value.length <= 1024 && (path.win32.isAbsolute(value) || path.posix.isAbsolute(value)))
+
 function parseAccounts(value: unknown): Account[] {
   if (!Array.isArray(value)) return []
-  return value.filter((a): a is Account => isRecord(a) && isAccountId(a.id) && typeof a.label === "string" && a.label.length > 0 && a.label.length <= 80).slice(0, 32)
+  return value
+    .filter((a): a is Account => isRecord(a) && isAccountId(a.id) && typeof a.label === "string" && a.label.length > 0 && a.label.length <= 80 && okFolder(a.folder))
+    .slice(0, 32)
+    .map((a) => (a.folder === undefined ? { id: a.id, label: a.label } : { id: a.id, label: a.label, folder: a.folder }))
 }
 
 export function parseAccountsFile(raw: string | null): Data {
@@ -102,6 +114,20 @@ export interface AccountsDeps {
   // The plan windows of the kind's accounts (id null is the default), for fallback; unknown readings may be left out.
   readings?: (kind: string, accounts: readonly { id: string | null; label: string }[]) => AccountReading[]
   now?: () => number
+  // The kind's default login folder (its main account), refused as an added folder; null when not known.
+  defaultFolder?: (kind: string) => string | null
+  // True when the path is a folder (follows links); never reads inside it.
+  isFolder?: (folder: string) => Promise<boolean>
+  platform?: NodeJS.Platform
+  homedir?: string
+}
+
+const realIsFolder = async (folder: string): Promise<boolean> => {
+  try {
+    return (await stat(folder)).isDirectory()
+  } catch {
+    return false
+  }
 }
 
 // settled: resolves once every queued write is done (for a clean stop and for tests).
@@ -133,7 +159,12 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
   const emptyKind = (): KindAccounts => ({ accounts: [], kept: [], fallback: true })
   const kindOf = (d: Data, kind: string): KindAccounts => d.kinds[kind] ?? emptyKind()
   const withKind = (d: Data, kind: string, next: KindAccounts): Data => ({ ...d, kinds: { ...d.kinds, [kind]: next } })
-  const folder = (kind: string, id: string): string => path.join(deps.dir, "accounts", kind, id)
+  const ownFolder = (kind: string, id: string): string => path.join(deps.dir, "accounts", kind, id)
+  const find = (kind: string, id: string): Account | undefined => {
+    const k = kindOf(load(), kind)
+    return k.accounts.find((a) => a.id === id) ?? k.kept.find((a) => a.id === id)
+  }
+  const folder = (kind: string, id: string): string => find(kind, id)?.folder ?? ownFolder(kind, id)
   const known = (kind: string, id: string): boolean => {
     const k = kindOf(load(), kind)
     return k.accounts.some((a) => a.id === id) || k.kept.some((a) => a.id === id)
@@ -153,7 +184,21 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       if (clean === null || k.accounts.length >= MAX_ACCOUNTS_PER_KIND) return null
       const account = { id: newId(), label: clean }
       if (!isAccountId(account.id)) return null
-      await mkdir(folder(kind, account.id), { recursive: true })
+      await mkdir(ownFolder(kind, account.id), { recursive: true })
+      await save(withKind(load(), kind, { ...kindOf(load(), kind), accounts: [...kindOf(load(), kind).accounts, account] }))
+      return account
+    },
+    async addFolder(kind, label, raw) {
+      if (!deps.enabled() || noKind(kind)) return { error: "bad_label" }
+      const k = kindOf(load(), kind)
+      const clean = checkAccountLabel(label, k.accounts.map((a) => a.label))
+      if (clean === null || k.accounts.length >= MAX_ACCOUNTS_PER_KIND) return { error: "bad_label" }
+      const taken = [...k.accounts, ...k.kept].map((a) => folder(kind, a.id))
+      const checked = checkAccountFolder(raw, { platform: deps.platform ?? process.platform, homedir: deps.homedir ?? os.homedir(), defaultFolder: deps.defaultFolder?.(kind) ?? null, dataDir: deps.dir, taken })
+      if ("error" in checked) return checked
+      if (!(await (deps.isFolder ?? realIsFolder)(checked.folder))) return { error: "no_folder" }
+      const account: Account = { id: newId(), label: clean, folder: checked.folder }
+      if (!isAccountId(account.id)) return { error: "bad_label" }
       await save(withKind(load(), kind, { ...kindOf(load(), kind), accounts: [...kindOf(load(), kind).accounts, account] }))
       return account
     },
@@ -169,7 +214,8 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       if (!deps.enabled()) return false
       const k = kindOf(load(), kind)
       if (!isAccountId(id) || !k.kept.some((a) => a.id === id)) return false
-      await rm(folder(kind, id), { recursive: true, force: true })
+      // An added existing folder is the owner's: only forgotten, never deleted.
+      if (k.kept.find((a) => a.id === id)?.folder === undefined) await rm(ownFolder(kind, id), { recursive: true, force: true })
       const d = load()
       await save({ ...withKind(d, kind, { ...k, kept: k.kept.filter((a) => a.id !== id) }), agents: d.agents.filter((a) => !(a.kind === kind && a.id === id)), spaces: d.spaces.filter((s) => !(s.kind === kind && s.accountId === id)) })
       return true

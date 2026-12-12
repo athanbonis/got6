@@ -441,6 +441,11 @@ export function accountSignIn(kind: string, folder: string): { command: string; 
   return adapter?.headless && env ? { command: adapter.headless.command, env } : null
 }
 
+// The kind's default login folder (its main account), so it is not added again as an account; null when not known.
+export function accountDefaultFolder(kind: string): string | null {
+  return adapterFor(kind)?.headless?.defaultAccountFolder?.(process.env, os.homedir()) ?? null
+}
+
 // The agents that declare connections facts, in list order, for Settings > Connections.
 export function connectionAdapters(): { kind: string; facts: ConnectionsFacts; canProvider: boolean }[] {
   return SUPPORTED_AGENT_TYPES.flatMap((kind) => {

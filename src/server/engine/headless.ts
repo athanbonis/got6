@@ -222,6 +222,8 @@ export interface HeadlessAgent {
   apiProviders?: true
   // Environment that points a run at one account's own login folder; absent means the kind has one account only.
   accountEnv?(folder: string): Record<string, string>
+  // The login folder the kind uses without accountEnv (its default account); absent when not known.
+  defaultAccountFolder?(env: Readonly<Record<string, string | undefined>>, homedir: string): string
   // The context size, in tokens, at which the run compacts on its own; null when it does not or is not known.
   compactionPoint?(run: { lead: boolean; settings?: TokenSettings }): number | null
   // Start arguments that let a run read one folder (Got6's attachments) without asking: read only, nothing else.

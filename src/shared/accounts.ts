@@ -3,6 +3,9 @@
 export interface Account {
   id: string
   label: string
+  // An existing login folder the owner added by path (absolute). Absent: Got6's own folder under its data folder.
+  // Got6 never reads inside it and never deletes it; removing the account only forgets it.
+  folder?: string
 }
 
 export const MAX_ACCOUNT_LABEL = 40
@@ -71,4 +74,26 @@ export function fallbackNote(to: string, from: string, window: { name: string; r
   const at = new Date(window.resetsAt)
   const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
   return `Started on ${to}. ${from} hit its ${window.name} limit (resets ${time}).`
+}
+
+// The sign-in line the owner types in a terminal: the account's env, then the agent's command. PowerShell on Windows,
+// sh-style elsewhere. Values are quoted for that shell; names that are not plain variable names are left out.
+export type SignInShell = "powershell" | "posix"
+
+export function signInShell(platform: string): SignInShell {
+  return platform === "win32" ? "powershell" : "posix"
+}
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+// Double quotes when nothing in the value is special there, else single quotes (nothing is special inside).
+function quoteFor(shell: SignInShell, value: string): string {
+  if (shell === "powershell") return /[$`"\u201C\u201D\u201E]/.test(value) ? `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'` : `"${value}"`
+  return /[$`"\\!]/.test(value) ? `'${value.replace(/'/g, "'\\''")}'` : `"${value}"`
+}
+
+export function signInLine(signIn: { command: string; env: Readonly<Record<string, string>> }, shell: SignInShell): string {
+  const env = Object.entries(signIn.env).filter(([name]) => ENV_NAME.test(name))
+  if (shell === "powershell") return [...env.map(([name, value]) => `$env:${name}=${quoteFor(shell, value)}`), signIn.command].join("; ")
+  return [...env.map(([name, value]) => `${name}=${quoteFor(shell, value)}`), signIn.command].join(" ")
 }

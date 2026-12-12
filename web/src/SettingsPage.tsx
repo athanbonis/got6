@@ -323,6 +323,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
                 <div className="card">
                   {active.def.id === "notify" && <NotificationsRow on={profile.notifications} note={profile.notificationsNote} onToggle={profile.onToggleNotifications} />}
                   {active.rows.filter((row) => row.kind === "link" || row.id !== "leadMode").map(rowView)}
+                  {active.def.id === "accounts" && <AccountsSection usage={usage} />}
                   {active.def.id === "general" && (
                     <div className="row">
                       <div>
@@ -356,7 +357,6 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
                 </>
               )}
               {active.def.id === "agents" && <ConnectionsSection />}
-              {active.def.id === "accounts" &&<AccountsSection usage={usage} />}
               {active.def.id === "look" && <Licences />}
             </section>
           )}

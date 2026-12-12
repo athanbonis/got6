@@ -150,3 +150,39 @@ test("a fresh session decides the account again; started account and users are r
   expect(store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: true }).folder).toBeNull()
   expect(store.startedAccount(agent(), "claude")).toBeNull()
 })
+
+test("an existing login folder: checked to be a folder, used as is, never deleted, only forgotten", async () => {
+  const own = await mkdtemp(path.join(os.tmpdir(), "got6-own-login-"))
+  try {
+    await writeFile(path.join(own, "marker"), "mine")
+    const store = track(openAccountsStore({ dir, enabled: () => on, newId: () => `acc${String(++n).padStart(4, "0")}`, defaultFolder: () => path.join(os.homedir(), ".claude") }))
+    expect(await store.addFolder("claude", "Side", "relative/path")).toEqual({ error: "bad_folder" })
+    expect(await store.addFolder("claude", "Side", path.join(own, "missing"))).toEqual({ error: "no_folder" })
+    expect(await store.addFolder("claude", "Side", path.join(own, "marker"))).toEqual({ error: "no_folder" })
+    expect(await store.addFolder("claude", "Side", path.join(os.homedir(), ".claude"))).toEqual({ error: "default_folder" })
+    expect(await store.addFolder("claude", "", own)).toEqual({ error: "bad_label" })
+    const side = await store.addFolder("claude", "Side", own)
+    expect(side).toEqual({ id: "acc0001", label: "Side", folder: path.resolve(own) })
+    if ("error" in side) throw new Error("not added")
+    expect(await store.addFolder("claude", "Again", own)).toEqual({ error: "folder_taken" })
+    // Nothing was made under the data folder for it.
+    expect(existsSync(path.join(dir, "accounts", "claude", side.id))).toBe(false)
+    expect(store.folderOf("claude", side.id)).toBe(path.resolve(own))
+    await store.setSpace(SPACE, "claude", side.id)
+    expect(store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: false }).folder).toBe(path.resolve(own))
+    // It survives a reload.
+    await store.settled()
+    expect(open().folderOf("claude", side.id)).toBe(path.resolve(own))
+    expect(await store.remove("claude", side.id)).toBe(true)
+    expect(await store.deleteLoginData("claude", side.id)).toBe(true)
+    expect(store.kind("claude").kept).toEqual([])
+    expect(readFileSync(path.join(own, "marker"), "utf8")).toBe("mine")
+  } finally {
+    await removeTempDir(own, [])
+  }
+})
+
+test("old records without a folder keep working; a bad folder drops only that account", () => {
+  const parsed = parseAccountsFile(JSON.stringify({ kinds: { claude: { accounts: [{ id: "abcdef", label: "old" }, { id: "bcdefa", label: "rel", folder: "relative" }, { id: "cdefab", label: "mine", folder: "/home/me/.claude-smt", extra: 1 }], kept: [] } } }))
+  expect(parsed.kinds.claude?.accounts).toEqual([{ id: "abcdef", label: "old" }, { id: "cdefab", label: "mine", folder: "/home/me/.claude-smt" }])
+})

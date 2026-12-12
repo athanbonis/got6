@@ -85,6 +85,8 @@ import { registerWorktreeSetupRoutes } from "../worktrees/worktreeSetupRoutes.js
 import { registerPermissionModeRoutes } from "../permissions/permissionModeRoutes.js"
 import { registerSettingsRoutes } from "../settings/settingsRoutes.js"
 import { registerAccountRoutes } from "../usage/accountRoutes.js"
+import { signInShell } from "../../shared/accounts.js"
+import type { TerminalResult } from "../shell/terminalWindow.js"
 import type { AccountsStore } from "../usage/accountsStore.js"
 import { registerProviderRoutes, startProvider } from "../settings/providerRoutes.js"
 import type { ProvidersStore } from "../settings/providersStore.js"
@@ -293,6 +295,8 @@ export interface AppDeps {
   // Multiple accounts (beta); without it, those routes do not exist.
   accounts?: AccountsStore
   accountsChanged?: () => void
+  // Multiple accounts' "Sign in": opens a terminal window on this computer. Absent: the page only shows the line to copy.
+  openTerminal?: (run: { command: string; env: Record<string, string> }) => Promise<TerminalResult>
   // API providers (beta); without it, those routes do not exist.
   providers?: ProvidersStore
   // Report a bug (and the lead's bug-report draft); without it those routes and tools do not exist.
@@ -851,7 +855,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerWorktreeSetupRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, includeFile: worktreeIncludeFile() })
   registerPermissionModeRoutes(app, { poller, withFreshSnapshot, spaceHomes })
   if (deps.got6Settings) registerSettingsRoutes(app, deps.got6Settings)
-  if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, signIn: accountSignIn })
+  if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
   if (updates) registerUpdateRoutes(app, updates)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })

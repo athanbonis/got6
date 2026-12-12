@@ -150,6 +150,15 @@ Talk reads aloud only the answer to the talk message just sent: when the lead wa
 - `server/fakeClaude.test.ts`: "Talk on, lead busy: a message sent mid-turn waits for its own turn; the earlier turn's draft and reply are never its"
 - `server/fakeClaude.test.ts`: "Talk, lead folds a message into its running turn: by message id, that message gets that turn's answer and the next message its own"; "Talk, lead folds a message into its running turn, counted (no ids): it says nothing for it, never a later reply, and the count heals"
 
+## 17. Account sign-in stays the owner's
+
+Settings > Accounts' "Sign in" opens a terminal on this computer running the agent's own command with the account's env; Got6 never sees the login. Only the owner's desktop page can ask (not the lead, not a phone), the folder comes only from Got6's account records, and the env goes in the child's environment on Windows and Linux, never into a command line (macOS: a one-time script, single-quoted). The window is the owner's and is not stopped with Got6. A login folder added by path is never read inside, never deleted, and its usage is not read; removing it only forgets it.
+
+- `server/accountRoutes.test.ts`: "the list carries this computer's sign-in line; Sign in opens a window with the folder from the records only"; "Sign in is refused for the lead, unknown or removed accounts, and while the setting is off"
+- `server/terminalWindow.test.ts`: "Windows: a new PowerShell window through cmd's start, full paths, the folder only in the child's env"; "macOS: Terminal opens a one-time script that sets the env single-quoted and removes itself"; "a command that is not a plain program name, or an odd env name, opens nothing"
+- `server/accountsStore.test.ts`: "an existing login folder: checked to be a folder, used as is, never deleted, only forgotten"
+- `server/accountUsage.test.ts`: "an account in the owner's own folder is never read: Got6 does not open files inside it"
+
 ## Proposed tests
 
 None open.

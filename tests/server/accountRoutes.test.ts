@@ -2,11 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
-import { afterEach, beforeEach, expect, test } from "vitest"
+import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { registerAccountRoutes } from "../../src/server/usage/accountRoutes.js"
 import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
+import { deviceRule } from "../../src/server/phone/deviceGate.js"
+import type { TerminalResult } from "../../src/server/shell/terminalWindow.js"
 
 const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "Garden" }], agents: [{ paneId: "m1", tabId: "t1", workspaceId: "w1", name: "fixer", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x" }] }
 
@@ -71,4 +73,76 @@ test("a space's account and an agent's account are checked on the fresh snapshot
   expect((await call("PUT", "/api/spaces/w1/account", { kind: "claude", accountId: "abcdef" })).statusCode).toBe(404)
   expect((await call("PUT", "/api/agents/m1/account", { accountId: id })).statusCode).toBe(204)
   expect((await call("PUT", "/api/agents/m9/account", { accountId: id })).statusCode).toBe(404)
+})
+
+describe("sign in and existing folders", () => {
+  let signApp: FastifyInstance
+  let opened: { command: string; env: Record<string, string> }[]
+  let result: TerminalResult
+  let now: number
+  let own: string
+  beforeEach(async () => {
+    opened = []
+    result = { ok: true }
+    now = 1_000_000
+    own = await mkdtemp(path.join(os.tmpdir(), "got6-own-route-"))
+    signApp = Fastify()
+    registerAccountRoutes(signApp, {
+      store: openAccountsStore({ dir, enabled: () => on }),
+      kinds: () => ["claude"],
+      withFreshSnapshot: (_reply, change) => change(SNAPSHOT),
+      signIn: (_kind, folder) => ({ command: "claude", env: { CLAUDE_CONFIG_DIR: folder } }),
+      shell: "powershell",
+      openSignIn: async (run) => (opened.push(run), result),
+      now: () => now,
+    })
+    await signApp.ready()
+  })
+  afterEach(async () => {
+    await signApp.close()
+    await rm(own, { recursive: true, force: true })
+  })
+  const send = (method: "GET" | "POST" | "DELETE", url: string, payload?: object, headers?: Record<string, string>) => signApp.inject({ method, url, payload, headers })
+
+  test("the list carries this computer's sign-in line; Sign in opens a window with the folder from the records only", async () => {
+    const id = (await send("POST", "/api/accounts/claude", { label: "Work" })).json().id as string
+    const folder = path.join(dir, "accounts", "claude", id)
+    expect((await send("GET", "/api/accounts")).json().kinds[0].accounts[0].signIn).toEqual({ command: "claude", env: { CLAUDE_CONFIG_DIR: folder }, folder, line: `$env:CLAUDE_CONFIG_DIR="${folder}"; claude`, shell: "powershell", window: true })
+    expect((await send("POST", `/api/accounts/claude/${id}/sign-in`, { folder: "C:/evil", env: { X: "y" }, command: "calc" })).statusCode).toBe(204)
+    expect(opened).toEqual([{ command: "claude", env: { CLAUDE_CONFIG_DIR: folder } }])
+    // A double click opens one window.
+    expect((await send("POST", `/api/accounts/claude/${id}/sign-in`)).json()).toEqual({ error: "busy" })
+    now += 5000
+    result = { ok: false, error: "no_terminal" }
+    const failed = await send("POST", `/api/accounts/claude/${id}/sign-in`)
+    expect([failed.statusCode, failed.json()]).toEqual([409, { error: "no_terminal" }])
+  })
+
+  test("Sign in is refused for the lead, unknown or removed accounts, and while the setting is off", async () => {
+    const id = (await send("POST", "/api/accounts/claude", { label: "Work" })).json().id as string
+    expect((await send("POST", `/api/accounts/claude/${id}/sign-in`, {}, { [LEAD_HEADER]: "1" })).statusCode).toBe(403)
+    expect((await send("POST", "/api/accounts/claude/abcdef/sign-in")).statusCode).toBe(404)
+    expect((await send("POST", "/api/accounts/claude/..%2F..%2Fx/sign-in")).statusCode).toBe(404)
+    await send("DELETE", `/api/accounts/claude/${id}`)
+    expect((await send("POST", `/api/accounts/claude/${id}/sign-in`)).statusCode).toBe(404)
+    on = false
+    expect((await send("POST", `/api/accounts/claude/${id}/sign-in`)).statusCode).toBe(409)
+    expect(opened).toEqual([])
+    // Not reachable from a paired phone: the phone listener's allow-list does not name it.
+    expect(deviceRule("POST", "/api/accounts/:kind/:id/sign-in")).toBeNull()
+    expect(deviceRule("POST", "/api/accounts/:kind/folder")).toBeNull()
+  })
+
+  test("an existing folder is added by path and checked; the lead cannot add one", async () => {
+    expect((await send("POST", "/api/accounts/claude/folder", { label: "Side", folder: "relative" })).json()).toEqual({ error: "bad_folder" })
+    expect((await send("POST", "/api/accounts/claude/folder", { label: "Side", folder: path.join(own, "nope") })).json()).toEqual({ error: "no_folder" })
+    expect((await send("POST", "/api/accounts/claude/folder", { label: "Side", folder: own }, { [LEAD_HEADER]: "1" })).statusCode).toBe(403)
+    const added = await send("POST", "/api/accounts/claude/folder", { label: "Side", folder: own })
+    expect(added.statusCode).toBe(201)
+    const id = added.json().id as string
+    const listed = (await send("GET", "/api/accounts")).json().kinds[0].accounts[0]
+    expect(listed).toMatchObject({ id, label: "Side", folder: path.resolve(own), signIn: { folder: path.resolve(own) } })
+    await send("POST", `/api/accounts/claude/${id}/sign-in`)
+    expect(opened).toEqual([{ command: "claude", env: { CLAUDE_CONFIG_DIR: path.resolve(own) } }])
+  })
 })
