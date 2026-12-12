@@ -96,7 +96,7 @@ When it is on:
 - The channel is Got6's own Settings > Update channel, read (read only) from `settings.json` in Got6's data folder (`GOT6_HOME`, else `~/.got6`), the file the server keeps; Stable when there is none. The app can't use the server's API for it: the app holds no session (the sign-in key goes to the window).
   - Stable: `https://github.com/athanbonis/got6/releases/latest/download/latest.json` (GitHub's latest release, never a prerelease).
   - Preview: GitHub's release list (`https://api.github.com/repos/athanbonis/got6/releases?per_page=20`, no token), the newest release or preview build by version that has a `latest.json`, as on npm (Preview follows the newer of the two). Drafts and other prereleases are skipped.
-- The workflow signs the update bundles when the `TAURI_SIGNING_PRIVATE_KEY` secret is set (`src-tauri/updater-artifacts.json` turns on `bundle.createUpdaterArtifacts`). Without it the build still succeeds, the log says "No update bundles", and the release gets no `latest.json`.
+- The workflow signs the update bundles when the `TAURI_SIGNING_PRIVATE_KEY` secret is set and `plugins.updater.pubkey` is the real key (`src-tauri/updater-artifacts.json` turns on `bundle.createUpdaterArtifacts`; `tauri build` checks the signatures against the public key, so it needs both). Without either the build still succeeds, the log says "No update bundles" and why, and the release gets no `latest.json`.
 
 ### Owner steps: the signing key (once)
 

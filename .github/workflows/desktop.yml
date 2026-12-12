@@ -107,21 +107,26 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           put() { printf '%s<<GOT6_ENV_END\n%s\nGOT6_ENV_END\n' "$1" "$2" >> "$GITHUB_ENV"; }
-          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+          # tauri build checks the bundles against the public key, so both must be set.
+          pubkey="$(node -p 'require("./desktop/src-tauri/tauri.conf.json").plugins.updater.pubkey')"
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "No update bundles: TAURI_SIGNING_PRIVATE_KEY is not set, so this release gets no latest.json."
+          elif [[ "$pubkey" == SET-AT-RELEASE* ]]; then
+            echo "No update bundles: plugins.updater.pubkey in tauri.conf.json is still the placeholder, so this release gets no latest.json."
+          else
             echo "Signing update bundles."
             put TAURI_SIGNING_PRIVATE_KEY "$TAURI_SIGNING_PRIVATE_KEY"
             put TAURI_SIGNING_PRIVATE_KEY_PASSWORD "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
             put UPDATER_CONFIG "$GITHUB_WORKSPACE/desktop/src-tauri/updater-artifacts.json"
-          else
-            echo "No update bundles: TAURI_SIGNING_PRIVATE_KEY is not set, so this release gets no latest.json."
           fi
-      # TEMPORARY, removed before merge: a throwaway key to test the signed update bundles and latest.json.
+      # TEMPORARY, removed before merge: a throwaway key pair to test the signed update bundles and latest.json.
       - name: TEMPORARY throwaway updater key
         if: github.event_name == 'push'
         working-directory: desktop
         run: |
           npm run tauri -- signer generate --ci -p throwaway -w "$RUNNER_TEMP/throwaway.key"
-          { echo "TAURI_SIGNING_PRIVATE_KEY<<GOT6_ENV_END"; cat "$RUNNER_TEMP/throwaway.key"; echo; echo "GOT6_ENV_END"; echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=throwaway"; echo "UPDATER_CONFIG=$GITHUB_WORKSPACE/desktop/src-tauri/updater-artifacts.json"; } >> "$GITHUB_ENV"
+          node -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:fs.readFileSync(process.argv[1],"utf8").trim()}}}))' "$RUNNER_TEMP/throwaway.key.pub" "$RUNNER_TEMP/throwaway-config.json"
+          { echo "TAURI_SIGNING_PRIVATE_KEY<<GOT6_ENV_END"; cat "$RUNNER_TEMP/throwaway.key"; echo; echo "GOT6_ENV_END"; echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=throwaway"; echo "UPDATER_CONFIG=$RUNNER_TEMP/throwaway-config.json"; } >> "$GITHUB_ENV"
       # Runs prepare-resources first (beforeBuildCommand): the bundled Node and the Got6 build.
       - name: Build
         working-directory: desktop
