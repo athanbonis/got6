@@ -1,10 +1,11 @@
 import { talkLabel } from "./talkLoop.js"
-import { useTalk } from "./useTalk.js"
+import type { Talk } from "./useTalk.js"
 
-// Talk mode (beta) on the Lead page: one button by the mic. Nothing at all unless Talk mode and voice input are on in
-// Settings > Voice. A tap (or Esc) stops speech and listening; words not sent yet go into the box.
-export function TalkButton(props: { paneId: string | null; leadName: string; onKeep: (text: string) => void; onAnswer?: () => void }) {
-  const talk = useTalk(props)
+// Talk mode (beta) on the Lead page: one button by the mic, in the chat's box and on the empty Lead page. Nothing at
+// all unless Talk mode and voice input are on in Settings > Voice. A tap (or Esc) stops speech and listening; words not
+// sent yet go into the box. The app keeps one Talk session (useTalk) for the page, so it goes on when the first
+// message turns the empty page into the chat.
+export function TalkButton({ talk }: { talk: Talk }) {
   if (!talk.shown) return null
   const on = talk.phase !== "off"
   return (

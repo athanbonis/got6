@@ -76,7 +76,7 @@ const replies = (paneId: string): string[] => pushed.flatMap((event) => (event.k
 test("a message starts a thread and comes back as one reply with usage and the plan's windows", async () => {
   const paneId = await startAgent("fixer", ["-c", 'model="gpt-6.2-sol"'])
   // Sent before the thread exists: it waits and goes once.
-  expect(await engine.prompt(paneId, "hello")).toEqual({ ok: true })
+  expect(await engine.prompt(paneId, "hello")).toMatchObject({ ok: true })
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: hello"]), { timeout: 10_000 })
   const usage = pushed.find((event) => event.kind === "usage")
   expect(usage).toMatchObject({ modelId: "gpt-fake", costUsd: null, context: { size: 10000, inputTokens: 1000, outputTokens: 200 }, limits: { fiveHour: { usedPercentage: 42, resetsAt: 1900000000 }, sevenDay: { usedPercentage: 7, resetsAt: 1900500000 } } })
@@ -160,7 +160,7 @@ test("another writable root, or writable temp folders, stops the run before the 
   for (const flag of ["FAKE_CODEX_WIDE", "FAKE_CODEX_TMP"]) {
     runEnv[flag] = "1"
     const paneId = await startAgent(`fixer-${flag.slice(-4).toLowerCase()}`)
-    expect(await engine.prompt(paneId, "hello")).toEqual({ ok: true })
+    expect(await engine.prompt(paneId, "hello")).toMatchObject({ ok: true })
     await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: expect.stringMatching(/^Codex did not take the space's permission mode \((writable folders beyond|temp folders writable)/) })), { timeout: 10_000 })
     expect(replies(paneId)).toEqual([])
     delete runEnv[flag]
@@ -185,7 +185,7 @@ test("a thread that is gone starts a fresh one and the chat says so once; the me
 test("a thread that runs looser than the space's mode is stopped before the message goes", async () => {
   runEnv.FAKE_CODEX_LOOSE = "1"
   const paneId = await startAgent("fixer")
-  expect(await engine.prompt(paneId, "hello")).toEqual({ ok: true })
+  expect(await engine.prompt(paneId, "hello")).toMatchObject({ ok: true })
   await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: expect.stringMatching(/^Codex did not take the space's permission mode \(sandbox dangerFullAccess/) })), { timeout: 10_000 })
   expect(replies(paneId)).toEqual([])
   // Stopped on purpose: no "process stopped" note follows.

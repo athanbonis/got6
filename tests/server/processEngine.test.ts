@@ -145,7 +145,7 @@ test("a prompt is written once as a user line; the recorded stream becomes statu
   const env = setup()
   const { paneId } = await startOne(env)
   const [proc] = env.spawned
-  expect(await env.engine.prompt(paneId, "What grows?")).toEqual({ ok: true })
+  expect(await env.engine.prompt(paneId, "What grows?")).toMatchObject({ ok: true })
   expect(proc.written).toEqual([CLAUDE_HEADLESS.userLine("What grows?")])
   expect(env.events.status(paneId)).toBe("working")
   // Split mid-line to check the stream is read line by line.
@@ -213,7 +213,7 @@ test("a crash leaves a note and the agent listed as not running; a message resum
   env.spawned[0].end(3, null)
   expect(env.pushed.find((event) => event.kind === "note")).toMatchObject({ text: expect.stringMatching(/exit code 3/) })
   expect((await env.engine.snapshot())?.agents).toMatchObject([{ paneId, status: "unknown", sessionId: "sess-0001" }])
-  expect(await env.engine.prompt(paneId, "hello?")).toEqual({ ok: true })
+  expect(await env.engine.prompt(paneId, "hello?")).toMatchObject({ ok: true })
   expect(env.spawned).toHaveLength(2)
   expect(env.spawned[1].args).toContain("--resume")
   expect(env.spawned[1].args).toContain("sess-0001")
@@ -241,7 +241,7 @@ test("when Got6 exits every running agent stops at once; waits are denied, sessi
   const { host, opened } = fakePermissionHost()
   const env = setup([SESSION], host)
   const { paneId } = await startOne(env)
-  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   await env.engine.prompt(paneId, "working on it")
   expect(env.events.status(paneId)).toBe("working")
   env.engine.stopAll()
@@ -256,7 +256,7 @@ test("when Got6 exits every running agent stops at once; waits are denied, sessi
   // Nothing left to stop; a new message starts a fresh process that resumes the session.
   env.engine.stopAll()
   expect(env.spawned.filter((proc) => proc.killedNow)).toHaveLength(2)
-  expect(await env.engine.prompt("m1", "again")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "again")).toMatchObject({ ok: true })
   expect(env.spawned[2].args).toContain("--resume")
 })
 
@@ -292,7 +292,7 @@ test("several agents run at once, each its own process; past the limit a start o
   // One crash frees a place and touches no other agent.
   env.spawned[2].end(1, null)
   expect(env.spawned.filter((proc) => proc.killed || proc.inputClosed)).toEqual([env.spawned[2]])
-  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(env.spawned).toHaveLength(MAX_RUNNING + 1)
 })
 
@@ -314,7 +314,7 @@ test("after a restart a message resumes the stored session; one with no session 
   const env = setup([SESSION, OTHER])
   expect((await env.engine.snapshot())?.agents.map((agent) => agent.status)).toEqual(["unknown", "unknown"])
   expect(await env.engine.prompt("m2", "hi")).toMatchObject({ ok: false, error: "not_found" })
-  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1"])
   expect(env.spawned[0].cwd).toBe("C:/work/garden")
   expect(env.spawned[0].written).toHaveLength(1)
@@ -326,7 +326,7 @@ test("a resume passes the agent's chosen model again; a first start keeps its ow
     asked.push(agent)
     return ["--model", "haiku"]
   })
-  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1", "--model", "haiku"])
   expect(asked).toEqual([{ paneId: "m1", name: SESSION.name, kind: "claude" }])
   await startOne(env)
@@ -345,7 +345,7 @@ test("a fresh start ends the run and starts a new session with no resume, with i
   expect(env.spawned[1].cwd).toBe("C:/work/garden/.claude/worktrees/fixer")
   expect(env.sessions.list()[0].sessionId).toBeNull()
   expect(env.sessions.list()[0].shifts).toEqual([{ sessionId: "s1", endedAt: expect.any(Number) }])
-  expect(await env.engine.prompt("m1", "new task")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "new task")).toMatchObject({ ok: true })
   expect(env.spawned).toHaveLength(2)
   expect(env.spawned[1].written).toHaveLength(1)
   expect(env.pushed.filter((event) => event.kind === "note")).toEqual([])
@@ -360,7 +360,7 @@ test("stopRun ends an agent's process but keeps it listed; its next message resu
   expect((await env.engine.snapshot())?.agents.map((agent) => agent.paneId)).toEqual(["m1"])
   expect(env.pushed.filter((event) => event.kind === "note")).toEqual([])
   await env.engine.stopRun("m1")
-  expect(await env.engine.prompt("m1", "again")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "again")).toMatchObject({ ok: true })
   expect(env.spawned).toHaveLength(2)
   expect(env.spawned[1].args).toContain("--resume")
 })
@@ -485,7 +485,7 @@ test("with a log, the stream's steps are recorded per turn, the reply carries th
     headlessFor: () => PLAIN_CLAUDE,
     activity,
   })
-  expect(await engine.prompt("m1", "What grows?")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "What grows?")).toMatchObject({ ok: true })
   spawned[0]?.emit(FIXTURE)
   expect(recorded).toEqual([
     { paneId: "m1", cwd: "C:/work/garden", kind: "tool" },
@@ -507,7 +507,7 @@ test("the space's permission mode is passed on start and on resume, read each ti
   await startOne(env)
   expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--model", "sonnet"])
   modes.set("w1", "ask")
-  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(env.spawned[1].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1", "--permission-mode", "default"])
   expect(asked[1]).toEqual({ id: "w1", label: "Garden" })
 })
@@ -516,7 +516,7 @@ test("a person's job uses its own mode over the space's, and read-only takes the
   const env = setup([SESSION], undefined, () => "auto", undefined, (paneId) => (paneId === "m1" ? { mode: "ask", readOnly: true } : null))
   await startOne(env)
   expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--model", "sonnet"])
-  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(env.spawned[1].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1", "--permission-mode", "default", "--disallowedTools", "Edit,Write,NotebookEdit"])
 })
 
@@ -528,7 +528,7 @@ test("on resume the agent gets its extra folders again; a first start takes them
   })
   await startOne(env)
   expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", "sonnet"])
-  expect(await env.engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(env.spawned[1].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1", "--add-dir", "C:/api/.claude/worktrees/fixer"])
   expect(asked).toEqual([{ paneId: "m1", name: "fixer" }])
 })
@@ -545,7 +545,7 @@ test("on resume the agent gets its space's integration limits again; refused lim
     headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
     integrationArgsOf: (space, kind) => (asked.push([space.id, kind]), ["--setting-sources", "user"]),
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(asked).toEqual([[SESSION.workspaceId, "claude"]])
   expect(spawned[0]?.slice(-4)).toEqual(["--resume", "s1", "--setting-sources", "user"])
   const refused = createProcessEngine({
@@ -607,11 +607,11 @@ test("the queue hook is added to a run only while the queue switch is on at its 
     headlessFor: (kind) => (kind === "claude" ? { ...PLAIN_CLAUDE, queueHookArgs: () => ["--settings", '{"hooks":{"PreToolUse":[]}}'] } : null),
     queueHookOn: () => on,
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(seen[0]).not.toContain("--settings")
   await engine.stopRun?.("m1")
   on = true
-  expect(await engine.prompt("m1", "again")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "again")).toMatchObject({ ok: true })
   expect(seen[1]).toContain("--settings")
 })
 
@@ -630,7 +630,7 @@ test("a person's job that starts in the main checkout gets both its limits and t
     jobLimitsOf: () => ({ mode: "ask", readOnly: true }),
     worktreeHooksFor: () => true,
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   const args = seen[0]
   expect(args.slice(0, 13)).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1", "--permission-mode", "default", "--disallowedTools", "Edit,Write,NotebookEdit", "--settings"])
   expect(Object.keys(JSON.parse(args[13]).hooks)).toEqual(["PreToolUse", "PostToolUse"])
@@ -658,7 +658,7 @@ test("an agent in a plain space folder gets its repos, the guard hooks, the work
   await engine.startAgent("plain", "claude", tab.paneId)
   // A repo attached since the start reaches the agent on its next turn.
   dirs.push("C:/work/web")
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   const [plain, folder] = seen
   expect(plain?.args).not.toContain("--settings")
   expect(plain?.env?.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD).toBeUndefined()
@@ -687,13 +687,13 @@ test("a folder agent's tool and a space limit share one --allowedTools; a read-o
     jobLimitsOf: () => (readOnly ? { mode: "ask", readOnly: true } : null),
     folderSpaceOf: () => ({ dirs: [] }),
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   const merged = seen[0] ?? []
   expect(merged.filter((arg) => arg === "--allowedTools")).toHaveLength(1)
   expect(merged[merged.indexOf("--allowedTools") + 1]).toBe("mcp__got6__worktree,Read")
   await engine.stopRun("m1")
   readOnly = true
-  expect(await engine.prompt("m1", "again")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "again")).toMatchObject({ ok: true })
   const limited = seen[1] ?? []
   expect(limited[limited.indexOf("--allowedTools") + 1]).toBe("Read")
 })
@@ -718,13 +718,13 @@ test("only the lead's runs get its tools pre-allowed, beside a read-only job's l
     jobLimitsOf: (paneId) => (paneId === lead ? { mode: "ask", readOnly: true } : null),
     leadOf: (paneId) => paneId === lead,
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   const args = seen[0] ?? []
   expect(args[args.indexOf("--allowedTools") + 1]).toBe(LEAD_TOOL_NAMES.flatMap((name) => [`mcp__got6__${name}`]).join(","))
   expect(args).toContain("--disallowedTools")
   lead = "none"
   await engine.stopRun("m1")
-  expect(await engine.prompt("m1", "again")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "again")).toMatchObject({ ok: true })
   expect(seen[1]).not.toContain("--allowedTools")
 })
 
@@ -742,7 +742,7 @@ test("the lead's tools are never pre-allowed unless its job is read-only", async
     jobLimitsOf: () => ({ mode: "auto", readOnly: false }),
     leadOf: () => true,
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(seen[0]).not.toContain("--allowedTools")
 })
 
@@ -761,7 +761,7 @@ test("every Claude run may read Got6's images folder, read only, merged into one
     leadOf: () => true,
     readFolder: "C:\\Users\\Ann Lee\\.got6\\images",
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   const args = seen[0] ?? []
   expect(args.filter((arg) => arg === "--allowedTools")).toHaveLength(1)
   expect(args[args.indexOf("--allowedTools") + 1]?.split(",").at(-1)).toBe("Read(//c/Users/Ann Lee/.got6/images/**)")
@@ -784,7 +784,7 @@ test("any other Claude run may read only its own images folder, made before it s
     readFolder: "C:\\Users\\Ann Lee\\.got6\\images",
     ensureFolder: (folder) => made.push(folder),
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   const key = Buffer.from(SESSION.paneId).toString("hex")
   const rules = (seen[0] ?? []).flatMap((arg, index, all) => (all[index - 1] === "--allowedTools" ? arg.split(",") : [])).filter((rule) => rule.startsWith("Read("))
   expect(rules).toEqual([`Read(//c/Users/Ann Lee/.got6/images/agents/${key}/**)`])
@@ -814,7 +814,7 @@ test("the run's guidance follows the space's pack, holds Got6's tools only when 
     const at = args.indexOf("--append-system-prompt")
     return at < 0 ? null : (args[at + 1] ?? null)
   }
-  for (const paneId of ["m1", "m2", "m3"]) expect(await engine.prompt(paneId, "hi")).toEqual({ ok: true })
+  for (const paneId of ["m1", "m2", "m3"]) expect(await engine.prompt(paneId, "hi")).toMatchObject({ ok: true })
   // Pack on: today's text, tools and all.
   expect(told("m1")).toBe(agentGuidance({ lead: false, pack: true, tools: ["report_steps", "attach_repo"] }).text)
   expect(told("m1")).toContain(".superpowers/design/reports")
@@ -840,7 +840,7 @@ test("without a reachable Got6 endpoint the guidance names no Got6 tool", async 
     },
     headlessFor: () => CLAUDE_HEADLESS,
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   const args = seen[0] ?? []
   const text = args[args.indexOf("--append-system-prompt") + 1] ?? ""
   expect(text).toBe(agentGuidance({ lead: false, pack: false, tools: [] }).text)
@@ -861,8 +861,8 @@ test("a run gets the token-saving flags and environment, the lead without the au
     leadOf: (paneId) => paneId === "m2",
     env: { CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "5" },
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
-  expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(await engine.prompt("m2", "hi")).toMatchObject({ ok: true })
   expect(seen[0]?.args).toEqual(expect.arrayContaining(["--autocompact", "200000", "--append-system-prompt"]))
   expect(seen[1]?.args).not.toContain("--autocompact")
   expect(seen[1]?.args).not.toContain("--append-system-prompt")
@@ -888,8 +888,8 @@ test("Settings are read at each run start: token env and autocompact, and the le
     tokenSettingsOf: () => settings,
     leadModeOf: () => leadMode,
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
-  expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(await engine.prompt("m2", "hi")).toMatchObject({ ok: true })
   expect(seen[0]?.env).toMatchObject({ CLAUDE_CODE_SUBAGENT_MODEL: "haiku", CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "4", CLAUDE_CODE_PROMPT_CACHE_TTL: "5m", CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: "5m" })
   expect(seen[0]?.args).toEqual(expect.arrayContaining(["--autocompact", "150000", "--permission-mode", "acceptEdits"]))
   expect(seen[1]?.args).toEqual(expect.arrayContaining(["--permission-mode", "default"]))
@@ -898,14 +898,14 @@ test("Settings are read at each run start: token env and autocompact, and the le
   leadMode = "auto"
   await engine.stopRun("m1")
   await engine.stopRun("m2")
-  expect(await engine.prompt("m1", "again")).toEqual({ ok: true })
-  expect(await engine.prompt("m2", "again")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "again")).toMatchObject({ ok: true })
+  expect(await engine.prompt("m2", "again")).toMatchObject({ ok: true })
   expect(seen[2]?.env).toMatchObject({ CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "7" })
   // The lead's Auto never loosens a stricter space.
   expect(seen[3]?.args).toEqual(expect.arrayContaining(["--permission-mode", "acceptEdits"]))
   spaceMode = "auto"
   await engine.stopRun("m2")
-  expect(await engine.prompt("m2", "third")).toEqual({ ok: true })
+  expect(await engine.prompt("m2", "third")).toMatchObject({ ok: true })
   expect(seen[4]?.args).toEqual(expect.arrayContaining(["--permission-mode", "auto"]))
 })
 
@@ -924,8 +924,8 @@ test("the lead's mode setting replaces its job's mode", async () => {
     jobLimitsOf: () => ({ mode: "ask", readOnly: false }),
     leadModeOf: () => "auto",
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
-  expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(await engine.prompt("m2", "hi")).toMatchObject({ ok: true })
   // Another agent keeps its job's Ask; the lead follows its own Auto setting.
   expect(seen[0]).toEqual(expect.arrayContaining(["--permission-mode", "default"]))
   expect(seen[1]).toEqual(expect.arrayContaining(["--permission-mode", "auto"]))
@@ -945,8 +945,8 @@ test("an agent on an added account gets its login folder in its own run environm
     headlessFor: () => CLAUDE_HEADLESS,
     accountOf: (run) => ({ folder: run.agent.paneId === "m1" ? "C:/data/accounts/claude/aaaaaa" : null }),
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
-  expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(await engine.prompt("m2", "hi")).toMatchObject({ ok: true })
   expect(seen[0]?.env?.CLAUDE_CONFIG_DIR).toBe("C:/data/accounts/claude/aaaaaa")
   expect(seen[1]?.env?.CLAUDE_CONFIG_DIR).toBeUndefined()
   expect(process.env.CLAUDE_CONFIG_DIR).toBe(before)
@@ -978,8 +978,8 @@ function providerEngine(providerOf: NonNullable<Parameters<typeof createProcessE
 
 test("a provider's env goes only in the late slot of that run's spawn, never the shared env; other agents get none", async () => {
   const { engine, seen } = providerEngine((run) => (run.agent.paneId === "m1" ? { ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter" } : null))
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
-  expect(await engine.prompt("m2", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(await engine.prompt("m2", "hi")).toMatchObject({ ok: true })
   expect(seen[0]?.late).toEqual({ ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY })
   expect(JSON.stringify(seen[0]?.env)).not.toContain(PROVIDER_KEY)
   expect(JSON.stringify(seen[0]?.proc.args)).not.toContain(PROVIDER_KEY)
@@ -1046,7 +1046,7 @@ test("hibernate: a memory reading that fails or throws is recorded as unknown, a
 test("hibernate: wake resumes the same session and types the message exactly once", async () => {
   const env = await idleAgent(async () => 1)
   await env.engine.hibernate?.("m1", "sess-0001")
-  expect(await env.engine.prompt("m1", "wake up")).toEqual({ ok: true })
+  expect(await env.engine.prompt("m1", "wake up")).toMatchObject({ ok: true })
   expect(env.spawned).toHaveLength(2)
   expect(env.spawned[1].args).toEqual(expect.arrayContaining(["--resume", "sess-0001"]))
   expect(env.spawned[1].written).toHaveLength(1)
@@ -1075,7 +1075,7 @@ test("hibernate: a second message while it is waking goes to the same process; n
   const env = await idleAgent()
   await env.engine.hibernate?.("m1", "sess-0001")
   const both = await Promise.all([env.engine.prompt("m1", "first"), env.engine.prompt("m1", "second")])
-  expect(both).toEqual([{ ok: true }, { ok: true }])
+  expect(both).toMatchObject([{ ok: true }, { ok: true }])
   expect(env.spawned).toHaveLength(2)
   expect(env.spawned[1].written.map((line) => (line.includes("first") ? "first" : line.includes("second") ? "second" : "?"))).toEqual(["first", "second"])
 })

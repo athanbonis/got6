@@ -98,7 +98,7 @@ const replies = (paneId: string): string[] => pushed.flatMap((event) => (event.k
 
 test("Allow from the page lets the call run; Deny tells the agent why; the config file goes with the run", async () => {
   const paneId = await startAgent("fixer")
-  expect(await engine.prompt(paneId, "ask npm test")).toEqual({ ok: true })
+  expect(await engine.prompt(paneId, "ask npm test")).toMatchObject({ ok: true })
   await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
   expect(requests.pending()[0]).toMatchObject({ paneId, toolName: "Bash", description: "npm test" })
   await vi.waitFor(async () => expect((await engine.snapshot())?.agents[0].status).toBe("blocked"))
@@ -141,12 +141,15 @@ test("Talk on: the lead's run streams its reply as it writes it, and the reply i
   const paneId = await startAgent("lead", true)
   expect(spawned.at(-1)).toContain(PARTIAL)
   const said = "Sure. I will check the login bug now, and tell you what I find."
-  expect(await engine.prompt(paneId, `say ${said}\n\nTalk mode, from Got6: answer in 1-3 short spoken sentences.`)).toEqual({ ok: true })
+  const sent = await engine.prompt(paneId, `say ${said}\n\nTalk mode, from Got6: answer in 1-3 short spoken sentences.`)
+  expect(sent).toMatchObject({ ok: true, turn: { turn: 1 } })
+  const ticket = sent.ok && sent.turn ? sent.turn : { run: 0, turn: 0 }
+  const draftOf = (t = ticket) => engine.turnSaid?.(paneId, t).draft ?? null
   // Mid-turn: a growing start of the reply, the helper's text left out, and no reply stored yet.
   const seen: string[] = []
   await vi.waitFor(
     () => {
-      const draft = engine.draft?.(paneId) ?? null
+      const draft = draftOf()
       if (draft !== null) seen.push(draft)
       expect(draft?.length ?? 0).toBeGreaterThan(12)
     },
@@ -161,10 +164,37 @@ test("Talk on: the lead's run streams its reply as it writes it, and the reply i
   // The turn ended as before: one usage report, idle, and the draft gone.
   expect(pushed.filter((event) => event.kind === "usage" && event.paneId === paneId)).toHaveLength(1)
   expect(pushed.filter((event) => event.kind === "status" && event.paneId === paneId).at(-1)).toMatchObject({ status: "idle" })
-  expect(engine.draft?.(paneId)).toBeNull()
+  expect(engine.turnSaid?.(paneId, ticket)).toEqual({ draft: null, reply: said, done: true })
   // A second turn: a fresh draft, again one reply.
   await engine.prompt(paneId, "say Done.")
   await vi.waitFor(() => expect(replies(paneId)).toEqual([said, "Done."]), { timeout: 10_000 })
+}, 30_000)
+
+test("Talk on, lead busy: a message sent mid-turn waits for its own turn; the earlier turn's draft and reply are never its", async () => {
+  draftsOn = true
+  const paneId = await startAgent("lead", true)
+  const earlier = "The release notes are drafted and the tests pass on main."
+  const first = await engine.prompt(paneId, `say ${earlier}`)
+  await vi.waitFor(() => expect(first.ok && first.turn ? engine.turnSaid?.(paneId, first.turn).draft?.length ?? 0 : 0).toBeGreaterThan(6), { timeout: 10_000, interval: 20 })
+  const talk = await engine.prompt(paneId, "say Two PRs are open.")
+  expect(talk).toMatchObject({ ok: true, turn: { turn: 2 } })
+  const ticket = talk.ok && talk.turn ? talk.turn : { run: 0, turn: 0 }
+  // Until the earlier turn ends, nothing of it is this message's.
+  const seen: { draft: string | null; reply: string | null; done: boolean }[] = []
+  await vi.waitFor(
+    () => {
+      const said = engine.turnSaid?.(paneId, ticket)
+      if (said) seen.push(said)
+      expect(said?.done).toBe(true)
+    },
+    { timeout: 15_000, interval: 20 },
+  )
+  expect(replies(paneId)).toEqual([earlier, "Two PRs are open."])
+  for (const said of seen) {
+    for (const text of [said.draft, said.reply]) if (text !== null) expect("Two PRs are open.".startsWith(text)).toBe(true)
+  }
+  expect(seen.at(-1)).toEqual({ draft: null, reply: "Two PRs are open.", done: true })
+  expect(seen.some((said) => said.draft !== null)).toBe(true)
 }, 30_000)
 
 test("Talk off, or not the lead: no partial messages are asked for and there is never a draft", async () => {
@@ -174,12 +204,16 @@ test("Talk off, or not the lead: no partial messages are asked for and there is 
   draftsOn = false
   const lead = await startAgent("lead", true)
   expect(spawned.at(-1)).not.toContain(PARTIAL)
-  await engine.prompt(lead, "say Hello there, all good.")
-  await engine.prompt(other, "say Fine.")
-  await vi.waitFor(() => expect(replies(lead)).toEqual(["Hello there, all good."]), { timeout: 10_000 })
-  await vi.waitFor(() => expect(replies(other)).toEqual(["Fine."]), { timeout: 10_000 })
-  expect(engine.draft?.(lead)).toBeNull()
-  expect(engine.draft?.(other)).toBeNull()
+  const toLead = await engine.prompt(lead, "say Hello there, all good.")
+  const toOther = await engine.prompt(other, "say Fine.")
+  const drafts: (string | null)[] = []
+  const look = () => {
+    for (const [pane, sent] of [[lead, toLead], [other, toOther]] as const) if (sent.ok && sent.turn) drafts.push(engine.turnSaid?.(pane, sent.turn).draft ?? null)
+  }
+  await vi.waitFor(() => (look(), expect(replies(lead)).toEqual(["Hello there, all good."])), { timeout: 10_000, interval: 20 })
+  await vi.waitFor(() => (look(), expect(replies(other)).toEqual(["Fine."])), { timeout: 10_000, interval: 20 })
+  expect(drafts.length).toBeGreaterThan(0)
+  expect(drafts.every((draft) => draft === null)).toBe(true)
 }, 30_000)
 
 test("stopping an agent while a request waits denies it and removes its config file", async () => {

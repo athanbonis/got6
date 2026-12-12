@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { TOOL_CALLS_BEFORE_NUDGE } from "../../src/server/engine/stepNudge.js"
-import { createLineSplitter, exitNote, MAX_DRAFT, MAX_HELPERS, newRunState, RATE_REJECTED_NOTE, RATE_WARNING_NOTE, stepRun, type RunInput, type RunOutput, type RunState } from "../../src/server/engine/headless.js"
+import { createLineSplitter, exitNote, MAX_DRAFT, MAX_HELPERS, newRunState, RATE_REJECTED_NOTE, RATE_WARNING_NOTE, stepRun, turnOfSend, turnView, type RunInput, type RunOutput, type RunState } from "../../src/server/engine/headless.js"
 
 function run(inputs: RunInput[], state: RunState = newRunState()): { state: RunState; out: RunOutput[] } {
   const out: RunOutput[] = []
@@ -136,9 +136,40 @@ test("Talk: a draft grows within a message, starts over with the next, and goes 
   const ended = run([{ ...END, replyId: "r1", sessionId: "s1", text: "Sure. Done." }], next.state)
   expect(ended.state.draft).toBeNull()
   expect(ended.out.filter((out) => out.kind === "reply")).toEqual([{ kind: "reply", replyId: "r1", text: "Sure. Done.", sessionId: "s1" }])
-  expect(run([{ kind: "sent" }], next.state).state.draft).toBeNull()
+  // A send while the turn runs keeps that turn's draft; after the turn ends a send starts with none.
+  expect(run([{ kind: "sent" }], next.state).state.draft).toBe("Sure.")
+  expect(run([{ kind: "sent" }], ended.state).state.draft).toBeNull()
   expect(run([{ kind: "exited" }], next.state).state.draft).toBeNull()
   // Bounded.
   const long = run([{ kind: "draft", text: "x".repeat(MAX_DRAFT + 10), fresh: true }, { kind: "draft", text: "more", fresh: false }])
   expect(long.state.draft).toHaveLength(MAX_DRAFT)
+})
+
+test("Talk: a send while the lead is busy is answered by a later turn; the busy turn's draft and reply are never its", () => {
+  const draft = (text: string, fresh = false): RunInput => ({ kind: "draft", text, fresh })
+  // Idle: the next turn answers it.
+  expect(turnOfSend(run([{ kind: "sent" }]).state)).toBe(1)
+  // Busy on an earlier message, which has written some of its answer.
+  const busy = run([{ kind: "sent" }, draft("", true), draft("Earlier answer")])
+  const sent = run([{ kind: "sent" }], busy.state).state
+  const talk = turnOfSend(sent)
+  expect(talk).toBe(2)
+  expect(turnView(sent, talk)).toEqual({ draft: null, reply: null, done: false })
+  expect(turnView(sent, 1).draft).toBe("Earlier answer")
+  // The earlier turn ends first: its reply is not this one's.
+  const earlier = run([draft(" is done."), { ...END, text: "Earlier answer is done." }], sent).state
+  expect(turnView(earlier, talk)).toEqual({ draft: null, reply: null, done: false })
+  expect(turnView(earlier, 1)).toEqual({ draft: null, reply: "Earlier answer is done.", done: true })
+  // Then the turn that answers it: its draft, then its reply.
+  const writing = run([draft("", true), draft("Sure. Two")], earlier).state
+  expect(turnView(writing, talk)).toEqual({ draft: "Sure. Two", reply: null, done: false })
+  const answered = run([{ ...END, text: "Sure. Two PRs are open." }], writing).state
+  expect(turnView(answered, talk)).toEqual({ draft: null, reply: "Sure. Two PRs are open.", done: true })
+  // A turn that wrote nothing ends with no reply.
+  expect(turnView(run([{ kind: "sent" }, { ...END, text: "" }]).state, 1)).toEqual({ draft: null, reply: null, done: true })
+  // Sent behind two others, or while the agent is on a turn of its own.
+  expect(turnOfSend(run([{ kind: "sent" }, { kind: "sent" }, { kind: "sent" }]).state)).toBe(3)
+  expect(turnOfSend(run([{ kind: "text", text: "A helper finished." }, { kind: "sent" }]).state)).toBe(2)
+  // An exit forgets what was waiting.
+  expect(run([{ kind: "sent" }, { kind: "exited" }]).state.waiting).toBe(0)
 })

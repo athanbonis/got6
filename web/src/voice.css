@@ -121,3 +121,15 @@
     animation: none;
   }
 }
+
+/* Talk on the empty Lead page, under the big box. */
+.lead-talk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.lead-talk:empty {
+  display: none;
+}

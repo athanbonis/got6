@@ -76,7 +76,7 @@ const notes = (paneId: string): string[] => pushed.flatMap((event) => (event.kin
 
 test("a message starts a session and comes back as one reply from joined chunks", async () => {
   const paneId = await startAgent("fixer")
-  expect(await engine.prompt(paneId, "hello")).toEqual({ ok: true })
+  expect(await engine.prompt(paneId, "hello")).toMatchObject({ ok: true })
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: hello"]), { timeout: 10_000 })
   expect(sessions.list()[0].sessionId).toMatch(/^kimi-/)
   expect(pushed.at(-1)).toMatchObject({ kind: "status", status: "idle" })
@@ -124,7 +124,7 @@ test("stopping an agent while a request waits denies it", async () => {
 test("a session that stays in a looser mode is stopped before the message goes", async () => {
   runEnv.FAKE_KIMI_LOOSE = "1"
   const paneId = await startAgent("fixer")
-  expect(await engine.prompt(paneId, "hello")).toEqual({ ok: true })
+  expect(await engine.prompt(paneId, "hello")).toMatchObject({ ok: true })
   await vi.waitFor(() => expect(notes(paneId).some((text) => /^Kimi did not take Got6's safe mode \(/.test(text))).toBe(true), { timeout: 10_000 })
   expect(replies(paneId)).toEqual([])
   await Promise.all(exits)

@@ -70,7 +70,7 @@ async function runArgs(trusted: boolean, limits: string[] = []): Promise<readonl
     trustedOf: () => trusted,
     integrationArgsOf: () => limits,
   })
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: true })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   return seen[0] ?? []
 }
 

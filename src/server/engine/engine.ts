@@ -8,7 +8,13 @@ export type EngineSpace = Pick<Space, "id" | "label">
 export type EngineAgent = Omit<Agent, "managed" | "gone" | "subagents" | "usage" | "delegate" | "model" | "avatar">
 export interface EngineSnapshot { spaces: EngineSpace[]; agents: EngineAgent[] }
 
-export type PromptResult = { ok: true } | { ok: false; error: "agent_blocked" | "not_found" | "failed"; detail: string }
+// A turn of one run of an agent: run is the engine's own count of runs started.
+export interface TurnTicket { run: number; turn: number }
+// What that turn has said so far (Talk mode); done when it ended or its run is gone.
+export interface TurnSaid { draft: string | null; reply: string | null; done: boolean }
+
+// turn: which turn of which run answers it, where the engine can tell (Talk mode follows it).
+export type PromptResult = { ok: true; turn?: TurnTicket } | { ok: false; error: "agent_blocked" | "not_found" | "failed"; detail: string }
 export type CreateTabResult = { ok: true; tabId: string; paneId: string } | { ok: false; detail: string }
 export type CreateWorkspaceResult = { ok: true; workspaceId: string } | { ok: false; detail: string }
 export type StartAgentResult = { ok: true } | { ok: false; detail: string }
@@ -28,9 +34,9 @@ export interface Engine {
   // Hibernate: ends the agent's process like stopRun and marks it sleeping; its next prompt resumes the same session first, then types
   // the text once. Refuses unless it runs, is idle, is on this session and its kind resumes. Absent when the engine cannot.
   hibernate?(paneId: string, sessionId: string, afterMinutes?: number): Promise<{ ok: true; savedBytes: number | null } | { ok: false }>
-  // The reply text the agent's running turn has written so far, for Talk mode; null when none (or the kind gives its
-  // reply at turn end only). Absent when the engine cannot tell.
-  draft?(paneId: string): string | null
+  // For Talk mode: what the turn a prompt returned has said: its text so far while it runs (null when none, or when the
+  // kind gives its reply at turn end only), then its reply. Never an earlier turn's. Absent when the engine cannot tell.
+  turnSaid?(paneId: string, ticket: TurnTicket): TurnSaid
   // Ends the agent's session and starts a new one for it, with no resume, in cwd when given; absent when the engine cannot.
   startFresh?(paneId: string, cwd: string | null): Promise<ChangeResult>
   createTab(workspaceId: string, cwd: string, label: string): Promise<CreateTabResult>

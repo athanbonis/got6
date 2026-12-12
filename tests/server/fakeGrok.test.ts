@@ -76,7 +76,7 @@ test("grok is not found in an empty PATH", () => {
 
 test("a message starts the session in ask mode and comes back as one reply", async () => {
   const paneId = await startAgent("reader")
-  expect(await engine.prompt(paneId, "hello")).toEqual({ ok: true })
+  expect(await engine.prompt(paneId, "hello")).toMatchObject({ ok: true })
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: hello"]), { timeout: 10_000 })
   expect(sessions.list()[0].sessionId).toBe("grk-1")
   await engine.prompt(paneId, "args")

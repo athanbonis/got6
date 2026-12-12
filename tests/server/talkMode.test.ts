@@ -6,7 +6,7 @@ import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.j
 import { runGit } from "../../src/server/core/git.js"
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
-import { talkReplyAfter } from "../../src/server/lead/talkRoutes.js"
+import { stepRun, turnView, newRunState, type RunInput, type RunState } from "../../src/server/engine/headless.js"
 import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { createPoller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
@@ -15,8 +15,7 @@ import { createMemorySettingsStore } from "../../src/server/settings/settingsSto
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { memorySpaceDecisions } from "../../src/server/spaces/spaceDecisions.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
-import { TALK_NOTE, type TalkPoll } from "../../src/shared/talk.js"
-import type { Message } from "../../src/shared/types.js"
+import { TALK_NOTE } from "../../src/shared/talk.js"
 import { fakeEngine, sampleSnapshot, type FakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
 import { makeTempDir } from "./tempDir.js"
@@ -88,33 +87,59 @@ test("Talk on: the note goes on the wire only, the stored message keeps the owne
   expect((await send(lead, "x", "yes")).statusCode).toBe(400)
 })
 
-test("the talk poll: the lead's draft while it writes, then its first reply after the talk message", async () => {
+// The lead's run, stepped by hand through the real run state; the fake engine answers the poll from it.
+function leadRun(paneId: () => string) {
+  let state: RunState = newRunState()
+  const step = (...inputs: RunInput[]) => {
+    for (const input of inputs) state = stepRun(state, input).state
+  }
+  engine.turnSaid = (pane, ticket) => (pane === paneId() && ticket.run === 1 ? turnView(state, ticket.turn) : { draft: null, reply: null, done: true })
+  return {
+    step,
+    // Like the process engine: the send is a step, and it returns the turn that answers it.
+    sent() {
+      step({ kind: "sent" })
+      engine.promptResult = { ok: true, turn: { run: 1, turn: state.turns + state.waiting } }
+    },
+  }
+}
+const END = (text: string): RunInput => ({ kind: "turnEnd", replyId: null, sessionId: "s-lead", ok: true, text, denied: [], costUsd: null, contextWindows: {} })
+const draft = (text: string, fresh = false): RunInput => ({ kind: "draft", text, fresh })
+
+test("the talk poll: a busy lead's earlier answer is never read; only the turn that answers the talk message", async () => {
   await settings.change("talkOn", true)
-  const sent = await send(lead, "Where are we?", true)
-  const id: string = sent.json().id
-  const first = (await poll(id)).json() as TalkPoll
-  expect(first).toEqual({ draft: null, reply: null, busy: false })
-  engine.draft = (paneId) => (paneId === lead ? "Two PRs are" : null)
-  expect(((await poll(id)).json() as TalkPoll).draft).toBe("Two PRs are")
-  const workspaceId = store.get(id)?.workspaceId ?? ""
-  const reply = await store.add({ kind: "reply", workspaceId, paneId: lead, agentName: "Got6", agentType: "claude", text: "Two PRs are open. One needs you.", transcriptPath: "" })
-  expect((await poll(id)).json()).toEqual({ draft: null, reply: { id: reply.id, text: "Two PRs are open. One needs you." }, busy: false })
-  expect((await poll("nope")).json()).toMatchObject({ reply: null })
-  expect((await app.inject({ method: "GET", url: "/api/lead/talk", headers: COOKIE })).statusCode).toBe(400)
-  // Needs the page's session like any other route.
-  expect((await app.inject({ method: "GET", url: `/api/lead/talk?after=${id}` })).statusCode).not.toBe(200)
+  const run = leadRun(() => lead)
+  // The lead is busy answering a typed message.
+  run.sent()
+  await send(lead, "Check the release.")
+  run.step(draft("", true), draft("The release is"))
+  // The talk message goes while it works.
+  run.sent()
+  const id: string = (await send(lead, "What is left?", true)).json().id
+  expect((await poll(id)).json()).toEqual({ draft: null, reply: null, done: false })
+  // The earlier turn ends first: its reply is not spoken, and Talk keeps waiting.
+  run.step(draft(" ready."), END("The release is ready."))
+  expect((await poll(id)).json()).toEqual({ draft: null, reply: null, done: false })
+  // Then the turn that answers the talk message.
+  run.step(draft("", true), draft("Two PRs. One"))
+  expect((await poll(id)).json()).toEqual({ draft: "Two PRs. One", reply: null, done: false })
+  run.step(END("Two PRs. One needs you."))
+  expect((await poll(id)).json()).toEqual({ draft: null, reply: "Two PRs. One needs you.", done: true })
 })
 
-test("talkReplyAfter: only the lead's reply after that message, and only for a message in the lead's pane", () => {
-  const base = { workspaceId: "w", agentName: "a", agentType: "claude", at: "" }
-  const messages: Message[] = [
-    { ...base, id: "1", paneId: "lead", kind: "reply", text: "old", transcriptPath: "" },
-    { ...base, id: "2", paneId: "lead", kind: "prompt", text: "hi", queued: false },
-    { ...base, id: "3", paneId: "other", kind: "reply", text: "not me", transcriptPath: "" },
-    { ...base, id: "4", paneId: "lead", kind: "reply", text: "new", transcriptPath: "" },
-  ]
-  expect(talkReplyAfter(messages, "2", "lead")).toEqual({ id: "4", text: "new" })
-  expect(talkReplyAfter(messages, "3", "lead")).toBeNull()
-  expect(talkReplyAfter(messages, "4", "lead")).toBeNull()
-  expect(talkReplyAfter(messages, "9", "lead")).toBeNull()
+test("the talk poll: nothing to wait for on an unknown message, a plain message, or a bad request", async () => {
+  await settings.change("talkOn", true)
+  const run = leadRun(() => lead)
+  run.sent()
+  const plain: string = (await send(lead, "And the PR?")).json().id
+  expect((await poll(plain)).json()).toEqual({ draft: null, reply: null, done: true })
+  expect((await poll("nope")).json()).toEqual({ draft: null, reply: null, done: true })
+  expect((await app.inject({ method: "GET", url: "/api/lead/talk", headers: COOKIE })).statusCode).toBe(400)
+  // The lead's run restarted: its turns are not this message's.
+  run.sent()
+  const id: string = (await send(lead, "Where are we?", true)).json().id
+  engine.turnSaid = () => ({ draft: null, reply: null, done: true })
+  expect((await poll(id)).json()).toMatchObject({ done: true, reply: null })
+  // Needs the page's session like any other route.
+  expect((await app.inject({ method: "GET", url: `/api/lead/talk?after=${id}` })).statusCode).not.toBe(200)
 })

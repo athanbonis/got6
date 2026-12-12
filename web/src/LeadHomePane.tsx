@@ -87,6 +87,8 @@ interface LeadHomeProps {
   renderChat: (slot: LeadChatSlot) => ReactNode
   // While no lead runs: the same message box, sending through the job route (which starts the lead).
   renderAsk: (prefill: { text: string; n: number } | null) => ReactNode
+  // Talk mode's button (nothing unless it is on), on the empty page too, so a first conversation can start by talking.
+  talkButton?: ReactNode
   // The Live graph for a place on Lead; left out where there is no state to draw.
   renderGraph?: RenderGraph
   // The top bar's graph button: the full graph in place of the chat.
@@ -194,7 +196,7 @@ function AskNote({ note, id }: { note: { text: string; error: boolean } | null; 
   )
 }
 
-function FirstRun({ props, onSent }: { props: LeadHomeProps; onSent: () => void }) {
+export function FirstRun({ props, onSent }: { props: LeadHomeProps; onSent: () => void }) {
   const { busy, note, submit } = useAsk(props, onSent)
   const input = useRef<HTMLInputElement>(null)
   const voice = useInputVoice(input, props.onText)
@@ -225,6 +227,7 @@ function FirstRun({ props, onSent }: { props: LeadHomeProps; onSent: () => void 
         </button>
       </form>
       <VoiceNote voice={voice} />
+      {props.talkButton !== undefined && <div className="lead-talk">{props.talkButton}</div>}
       <AskNote note={note} id={`${id}-note`} />
       <div className="lead-examples">
         {FIRST_RUN_EXAMPLES.map((example) => (
