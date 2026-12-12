@@ -36,6 +36,8 @@ import { inviteByName } from "./people.js"
 import { fetchPeople, startJob } from "./peopleApi.js"
 import { LiveGraph, type GraphVariant } from "./LiveGraph.js"
 import { LeadHome, type AskResult, type ConversationTarget, type LeadChatSlot } from "./LeadHomePane.js"
+import { TalkButton } from "./TalkButton.js"
+import { appendTranscript } from "./voiceInsert.js"
 import { cardMessageId, homeCounts, homeSections, leadTabBadge, leadTabOpen } from "./leadHome.js"
 import { readOwnWorktree, worktreeMode } from "./worktree.js"
 import { boardCards } from "./boardCards.js"
@@ -444,6 +446,8 @@ export function App() {
   // The owner writes a long message to the lead: the Decisions deck folds to one line.
   const [leadTypingLong, setLeadTypingLong] = useState(false)
   const [deskPrefill, setDeskPrefill] = useState<{ text: string; n: number } | null>(null)
+  // Talk mode's unsent words for the lead's box.
+  const [talkInsert, setTalkInsert] = useState<{ text: string; n: number } | null>(null)
   // The last line from a send through the job route, beside Send.
   const [askNote, setAskNote] = useState<string | null>(null)
   const [leadError, setLeadError] = useState<string | null>(null)
@@ -694,6 +698,11 @@ export function App() {
     const drawerReplyId = replyTargets[space.id]
     const original = drawerReplyId === undefined ? undefined : paneMessages.find((message) => message.id === drawerReplyId)
     const focusBox = (): void => setLeadFocus((count) => count + 1)
+    // Talk mode's words that were not sent: into the stored draft (for a box mounted later) and the open box.
+    const keepTalk = (text: string): void => {
+      saveDraft(draftKey, appendTranscript(drafts.draftOf(draftKey), text))
+      setTalkInsert((last) => ({ text, n: (last?.n ?? 0) + 1 }))
+    }
     return (
         <Channel
           key={agent.paneId}
@@ -760,6 +769,8 @@ export function App() {
           permissions={(state?.permissions ?? NO_PERMISSIONS).filter((ask) => ask.paneId === agent.paneId)}
           extraLines={lead.extraLines}
           prefill={lead.prefill}
+          composerBeside={<TalkButton paneId={agent.paneId} leadName={agent.name} onKeep={keepTalk} onAnswer={() => void refresh()} />}
+          composerInsert={talkInsert}
           onStatus={lead.onStatus}
           aboveComposer={lead.deck}
           statusAside={lead.statusAside}

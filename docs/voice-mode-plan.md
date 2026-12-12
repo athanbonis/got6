@@ -1,6 +1,6 @@
 # Voice mode for the lead: plan (#20, 0.6.0)
 
-Numbers marked "est." are estimates to check in phase 0. Phase 0 (a spike, no UI) and phase 1 (read replies aloud) are done: see "Phase 0 results" and "Phase 1 notes" at the end. Later phases are not built.
+Numbers marked "est." are estimates to check in phase 0. Phase 0 (a spike, no UI), phase 1 (read replies aloud) and phase 2 (Talk, beta) are done: see "Phase 0 results", "Phase 1 notes" and "Phase 2 notes" at the end. Later phases are not built.
 
 ## What Got6 has today
 
@@ -85,7 +85,7 @@ A hibernated lead (60 idle minutes) adds a process start and resume, est. 2-5 s.
 
 0. **Spike, no UI** (S, 2-3 days). Port the Kokoro glue onto transformers.js 4.3.2 in a dev-only page; misaki G2P; measure RTF and first-audio time on WebGPU and WASM, on Windows and macOS. Confirm that `claude -p` accepts `set_model`. Output: numbers in this doc and a go/no-go for Kokoro on WASM.
 1. **Read replies aloud** (M, ~1 week). Done, see "Phase 1 notes". A Read aloud button on each lead reply; Settings > Voice picks the voice. Kokoro download in the manifest; `ttsWorker.ts`; `spokenText()`, `splitSentences()`; browser voice fallback with local-only filter. Docs: architecture (worker, files in `voice-models/`), invariants (audio and text stay on the computer unless an online voice is chosen).
-2. **Talk loop** (M, ~1 week). "Talk" button on the Lead page; `talkLoop.ts` state machine; energy pause detection; half-duplex; tap/Esc stop; faster polling while waiting. Reading each new reply aloud by itself belongs here, in Talk mode (phase 1 had an auto-speak switch; the owner removed it). Messages sent this way are normal lead messages (stored, searchable).
+2. **Talk loop** (M, ~1 week). Done as a beta, see "Phase 2 notes". "Talk" button on the Lead page; `talkLoop.ts` state machine; energy pause detection; half-duplex; tap/Esc stop; faster polling while waiting. Reading each new reply aloud by itself belongs here, in Talk mode (phase 1 had an auto-speak switch; the owner removed it). Messages sent this way are normal lead messages (stored, searchable).
 3. **Think it through** (S-M, 3-5 days). `talk: true` on sends; the wire note; server refusal of agent tools during talk; "Turn this into a plan" button and phrase. Tests on the send path and lead tools.
 4. **Faster talk** (S-M, est.). Setting "Talk model: same as lead / Haiku" (Claude leads only), via the live model switch if phase 0 confirms it; back to the lead's model on the first non-talk turn.
 5. **Later**: barge-in (interrupt speech by talking), Silero VAD, streamed replies (`--include-partial-messages`, Claude only), phone voice.

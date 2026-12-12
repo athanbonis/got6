@@ -4,6 +4,7 @@ import { kokoroModelIdFor, type KokoroVoice } from "../../src/shared/voiceManife
 import { engineFor, kokoroDtype, kokoroFastEnough, pickBrowserVoice, type GpuInfo, type KokoroState } from "./speechChoice.js"
 import { kokoroPieces, replySentences, scriptLanguage } from "./speechText.js"
 import { readSpeakPrefs } from "./speakPrefs.js"
+import { sentenceFeed, type SentenceFeed } from "./sentenceFeed.js"
 import { parseTtsReply, type TtsRequest } from "./ttsProtocol.js"
 import { fetchDownloadStatus } from "./voiceDownload.js"
 import { readVoiceServer, runtimeAllowed, voiceServerNow } from "./voiceServer.js"
@@ -202,33 +203,57 @@ function playSamples(samples: Float32Array, mine: number): Promise<void> {
   })
 }
 
-// Sentence n plays while sentence n + 1 is made.
-async function readWithKokoro(sentences: readonly string[], mine: number): Promise<number> {
+// Pieces play in order while the next two are made, so the worker never waits for playback; on a slow GPU that
+// shortens the pauses. Long sentences are cut into pieces as they are taken from the feed. If Kokoro breaks, the
+// pieces not played yet go back to the front of the feed and the error is thrown.
+async function readWithKokoro(feed: SentenceFeed, mine: number, started: () => void): Promise<void> {
   const voice = readSpeakPrefs().kokoroVoice
   if (voice !== loadedVoice) {
     await ask((id) => ({ type: "voice", id, voice }))
     loadedVoice = voice
   }
-  // Two pieces are made ahead, so the worker never waits for playback; on a slow GPU that shortens the pauses.
-  const ahead: Promise<{ samples: Float32Array; ms: number }>[] = []
-  const request = (index: number): void => {
-    if (index >= sentences.length) return
-    const job = make(sentences[index])
+  const ahead: { text: string; job: Promise<{ samples: Float32Array; ms: number }> }[] = []
+  const pieces: string[] = []
+  const request = (text: string): void => {
+    const job = make(text)
     // A failed piece is noticed when it is awaited, not while another one plays.
     job.catch(() => undefined)
-    ahead.push(job)
+    ahead.push({ text, job })
   }
-  request(0)
-  request(1)
-  for (let index = 0; index < sentences.length; index++) {
-    const job = ahead.shift()
-    if (job === undefined) break
-    const made = await job
-    if (mine !== reading) return index
-    request(index + 2)
-    await playSamples(made.samples, mine)
+  // Asks for what is there now, without waiting for more.
+  const topUp = (): void => {
+    while (ahead.length < 2) {
+      if (pieces.length === 0) {
+        const sentence = feed.take()
+        if (typeof sentence !== "string") return
+        pieces.push(...kokoroPieces([sentence]))
+      }
+      const piece = pieces.shift()
+      if (piece !== undefined) request(piece)
+    }
   }
-  return sentences.length
+  try {
+    for (;;) {
+      topUp()
+      const first = ahead[0]
+      if (first === undefined) {
+        const sentence = await feed.next()
+        if (sentence === null || mine !== reading) return
+        pieces.push(...kokoroPieces([sentence]))
+        continue
+      }
+      const made = await first.job
+      ahead.shift()
+      if (mine !== reading) return
+      topUp()
+      started()
+      await playSamples(made.samples, mine)
+      if (mine !== reading) return
+    }
+  } catch (error) {
+    feed.unshift([...ahead.map((item) => item.text), ...pieces])
+    throw error
+  }
 }
 
 async function browserVoices(): Promise<SpeechSynthesisVoice[]> {
@@ -254,33 +279,50 @@ export async function chooseBrowserVoice(language: string): Promise<SpeechSynthe
   return voices.find((voice) => voice.voiceURI === picked?.voiceURI) ?? null
 }
 
-async function readWithBrowser(sentences: readonly string[], language: string, mine: number): Promise<boolean> {
+async function readWithBrowser(feed: SentenceFeed, language: string, mine: number, started: () => void): Promise<boolean> {
   const voice = await chooseBrowserVoice(language)
   if (voice === null) return false
-  for (const sentence of sentences) {
-    if (mine !== reading) return true
+  for (;;) {
+    const sentence = await feed.next()
+    if (sentence === null || mine !== reading) return true
     await new Promise<void>((resolve) => {
       const utterance = new SpeechSynthesisUtterance(sentence)
       utterance.voice = voice
       utterance.lang = voice.lang
+      utterance.onstart = () => started()
       utterance.onend = () => resolve()
       utterance.onerror = () => resolve()
       speechSynthesis.speak(utterance)
     })
   }
-  return true
 }
 
 const NO_VOICE = "No voice on this computer reads this language. Allow online voices in Settings > Voice, or install one."
 
-// Reads one reply aloud, stopping whatever was being read. Resolves when it is done or stopped.
-export async function speakReply(messageId: string, text: string): Promise<void> {
+// The feed being read now; stopping speech ends it, so a reader waiting for more lets go.
+let activeFeed: SentenceFeed | null = null
+
+export interface SpeakOptions {
+  // The language of the text, or null for English (see scriptLanguage).
+  language?: string | null
+  // Called once, when the first sound plays.
+  onAudio?: () => void
+}
+
+// Reads sentences aloud as the feed gives them, stopping whatever was being read. Resolves when the feed is done and
+// said, or when it is stopped.
+export async function speakFeed(messageId: string, feed: SentenceFeed, options: SpeakOptions = {}): Promise<void> {
   stopSpeech()
   const mine = reading
-  let sentences = replySentences(text)
-  if (sentences.length === 0) return
+  activeFeed = feed
+  const language = options.language ?? null
+  let heard = false
+  const started = (): void => {
+    if (heard || mine !== reading) return
+    heard = true
+    options.onAudio?.()
+  }
   setStatus({ speakingId: messageId, problem: null })
-  const language = scriptLanguage(text)
   try {
     // The page usually knows the chosen voice already; if not, it asks now, on the click.
     await voiceServerNow()
@@ -290,28 +332,37 @@ export async function speakReply(messageId: string, text: string): Promise<void>
       await ensureKokoro()
       engine = engineFor(readVoiceServer().speakEngine, status.kokoro, language, readSpeakPrefs().kokoroAnyway)
     }
-    let from = 0
     if (engine === "kokoro") {
       try {
-        const pieces = kokoroPieces(sentences)
-        from = await readWithKokoro(pieces, mine)
-        // From here on the browser voice reads the pieces Kokoro did not.
-        sentences = pieces
+        await readWithKokoro(feed, mine, started)
       } catch {
         // Kokoro broke mid-reply: the browser voice reads the rest, and Settings says so.
         stopKokoro()
         setStatus({ kokoro: { phase: "failed" } })
       }
     }
-    if (mine === reading && from < sentences.length && !(await readWithBrowser(sentences.slice(from), language ?? "en", mine)) && mine === reading) setStatus({ problem: NO_VOICE })
+    if (mine === reading && !feed.done() && !(await readWithBrowser(feed, language ?? "en", mine, started)) && mine === reading) setStatus({ problem: NO_VOICE })
   } finally {
     if (mine === reading) setStatus({ speakingId: null })
+    if (activeFeed === feed) activeFeed = null
   }
+}
+
+// Reads one reply aloud, stopping whatever was being read. Resolves when it is done or stopped.
+export async function speakReply(messageId: string, text: string): Promise<void> {
+  const sentences = replySentences(text)
+  if (sentences.length === 0) {
+    stopSpeech()
+    return
+  }
+  await speakFeed(messageId, sentenceFeed(sentences, true), { language: scriptLanguage(text) })
 }
 
 // Stops speech only: never the lead's turn.
 export function stopSpeech(): void {
   reading++
+  activeFeed?.end()
+  activeFeed = null
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel()
   try {
     source?.stop()

@@ -72,6 +72,13 @@ export function claudeLeadArgs(): string[] {
   return ["--allowedTools", LEAD_TOOL_NAMES.map(mcpToolName).join(",")]
 }
 
+// Talk mode: stream_event lines with the reply's text as it is written (https://code.claude.com/docs/en/headless,
+// "Stream responses in real-time"). Output only: the full assistant and result lines still come, and nothing sent to
+// the model changes.
+export function claudeDraftArgs(): string[] {
+  return ["--include-partial-messages"]
+}
+
 // A Read rule for one folder and everything under it, as Claude's permission rules write it
 // (https://code.claude.com/docs/en/permissions, Read and Edit): gitignore syntax, "//" for an absolute path, and on
 // Windows the POSIX form with the drive in lower case (C:\Users\a becomes //c/Users/a). Read only: no Edit, no --add-dir.
@@ -427,6 +434,18 @@ function rateLimitEvents(line: Record<string, unknown>): HeadlessEvent[] {
   return []
 }
 
+// Partial messages (--include-partial-messages): the API's stream events, main conversation only. A new message starts
+// a fresh draft; text deltas add to it; a later text block in the same message starts on a new line, as the whole
+// assistant message joins them. Everything else (tool input, thinking, stops) gives none.
+function draftEvents(line: Record<string, unknown>): HeadlessEvent[] {
+  if ((line.parent_tool_use_id !== null && line.parent_tool_use_id !== undefined) || !isRecord(line.event)) return []
+  const event = line.event
+  if (event.type === "message_start") return [{ kind: "draft", text: "", fresh: true }]
+  if (event.type === "content_block_start" && isRecord(event.content_block) && event.content_block.type === "text" && typeof event.index === "number" && event.index > 0) return [{ kind: "draft", text: "\n", fresh: false }]
+  if (event.type !== "content_block_delta" || !isRecord(event.delta) || event.delta.type !== "text_delta" || typeof event.delta.text !== "string") return []
+  return event.delta.text === "" ? [] : [{ kind: "draft", text: event.delta.text, fresh: false }]
+}
+
 // One stdout line to events; anything unknown or malformed gives none.
 export function parseClaudeLine(raw: string): HeadlessEvent[] {
   return readClaudeLine(raw).events
@@ -451,6 +470,7 @@ function lineEvents(line: Record<string, unknown>): HeadlessEvent[] {
   if (line.type === "rate_limit_event") return rateLimitEvents(line)
   if (line.type === "user") return userEvents(line)
   if (line.type === "assistant") return assistantEvents(line)
+  if (line.type === "stream_event") return draftEvents(line)
   if (line.type === "result") {
     const sessionId = typeof line.session_id === "string" && SESSION_ID.test(line.session_id) ? line.session_id : null
     return [
@@ -664,6 +684,7 @@ export const CLAUDE_HEADLESS = {
   folderSpaceArgs: claudeFolderSpaceArgs,
   folderSpaceEnv: CLAUDE_FOLDER_SPACE_ENV,
   leadArgs: claudeLeadArgs,
+  draftArgs: claudeDraftArgs,
   compactHookArgs: claudeCompactHookArgs,
   queueHookArgs: claudeQueueHookArgs,
   compactionPoint: claudeCompactionPoint,

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- Talk mode (beta), off by default: turn it on in Settings > Voice (voice input must be on too). A Talk button on the Lead page listens; when you pause, it sends what you said to the lead and reads the answer aloud with your chosen voice, then listens again. English only. Tap Talk or press Esc to stop; words not sent yet stay in the message box.
+- Talk messages are normal lead messages: stored, searchable, shown as text with a small "Talk" mark. They ask the lead for a short spoken answer (1-3 sentences, no lists, code or links).
+- With a Claude lead, Talk starts speaking the first sentence while the lead is still writing. This starts with the lead's next run (after it rests, or when Got6 restarts). Other leads are read when their answer is done.
+- Settings > Voice shows how fast your last 10 talk turns were, from the end of your speech to the first sound (median and p90). Kept in your browser only.
+
 ## v0.6.0
 
 ### New

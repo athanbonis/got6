@@ -78,7 +78,46 @@
   margin-top: 8px;
 }
 
-/* Settings > Voice: the Speak card under the Voice input card. */
-#settings-row-speak {
+/* Settings > Voice: the Speak and Talk cards under the Voice input card. */
+#settings-row-speak,
+#settings-row-talk {
   margin-top: 12px;
+}
+
+/* Talk mode (beta): a pill by the mic on the Lead page; it pulses while Talk runs. */
+.talk-btn {
+  align-self: flex-end;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.talk-btn.on {
+  background: var(--needs);
+  border-color: var(--needs);
+  color: var(--needs-ink);
+  animation: mic-pulse 1.2s infinite;
+}
+
+.talk-note {
+  max-width: 28em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-mark {
+  margin-left: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .talk-btn.on {
+    animation: none;
+  }
 }

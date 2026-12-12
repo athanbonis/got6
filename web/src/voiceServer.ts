@@ -9,14 +9,21 @@ export interface VoiceServer {
   known: boolean
   voiceOn: boolean
   speakEngine: "browser" | "kokoro"
+  // Talk mode (beta).
+  talkOn: boolean
 }
 
-export const VOICE_SERVER_OFF: VoiceServer = { known: false, voiceOn: false, speakEngine: "browser" }
+export const VOICE_SERVER_OFF: VoiceServer = { known: false, voiceOn: false, speakEngine: "browser", talkOn: false }
 
 export function voiceServerFrom(view: SettingsView | null): VoiceServer {
   if (view === null) return VOICE_SERVER_OFF
   const value = (id: SettingId): SettingValue | undefined => view.settings.find((setting) => setting.id === id)?.value
-  return { known: true, voiceOn: value("voiceOn") === true, speakEngine: value("speakEngine") === "kokoro" ? "kokoro" : "browser" }
+  return { known: true, voiceOn: value("voiceOn") === true, speakEngine: value("speakEngine") === "kokoro" ? "kokoro" : "browser", talkOn: value("talkOn") === true }
+}
+
+// The Talk button shows only with Talk mode on and voice input on (it listens through voice input's model).
+export function talkShown(server: VoiceServer): boolean {
+  return server.known && server.talkOn && server.voiceOn
 }
 
 // The page policy this page was served with allows the speech runtime (see pageCsp on the server).
@@ -39,7 +46,7 @@ function learn(view: SettingsView | null): void {
   const found = voiceServerFrom(view)
   if (!found.known) return
   atLoad ??= found
-  const same = current.known && current.voiceOn === found.voiceOn && current.speakEngine === found.speakEngine
+  const same = current.known && current.voiceOn === found.voiceOn && current.speakEngine === found.speakEngine && current.talkOn === found.talkOn
   if (!same) set(found)
 }
 
@@ -76,7 +83,7 @@ export function useVoiceServer(): VoiceServer {
   return useSyncExternalStore(subscribeVoiceServer, readVoiceServer, () => VOICE_SERVER_OFF)
 }
 
-type VoiceSettingId = "voiceOn" | "speakEngine"
+type VoiceSettingId = "voiceOn" | "speakEngine" | "talkOn"
 
 // Saves one setting. Reloads the page when the new value needs the looser page policy this page was not served with.
 export async function saveVoiceServer(id: VoiceSettingId, value: boolean | "browser" | "kokoro"): Promise<boolean> {
