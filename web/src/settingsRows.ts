@@ -248,4 +248,4 @@ export function saveFailureText(failure: SaveFailure): string {
 }
 
 // Settings shown by their own panel instead of a row: the Voice panel owns its switches (it also offers the downloads).
-export const PANEL_SETTING_IDS: readonly SettingId[] = ["voiceOn", "speakOn", "speakEngine"]
+export const PANEL_SETTING_IDS: readonly SettingId[] = ["voiceOn", "speakEngine"]

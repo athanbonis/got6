@@ -1,54 +1,29 @@
 import { expect, test } from "vitest"
-import { SETTING_DEFAULTS, kokoroSpeaking, speechRuntimeOn, type SettingId } from "../../src/shared/got6Settings.js"
-import type { Message } from "../../src/shared/types.js"
-import { claimReply, replyToSpeak } from "../../web/src/autoSpeak.js"
+import { SETTING_DEFAULTS, isSettingId, kokoroChosen, speechRuntimeOn, type SettingId } from "../../src/shared/got6Settings.js"
 import { DEFAULT_SPEAK, parseSpeakPrefs } from "../../web/src/speakPrefs.js"
 import { LONG_PIECE, kokoroPieces, replySentences, scriptLanguage } from "../../web/src/speechText.js"
 import { parseTtsReply, parseTtsRequest } from "../../web/src/ttsProtocol.js"
 import { VOICE_SERVER_OFF, runtimeAllowed, voiceServerFrom } from "../../web/src/voiceServer.js"
 
-const reply = (id: string, paneId: string, at: string, text = "Done."): Message => ({ id, kind: "reply", paneId, at, text, transcriptPath: "" }) as unknown as Message
-const prompt = (id: string, paneId: string, at: string): Message => ({ id, kind: "prompt", paneId, at, text: "hi", queued: false }) as unknown as Message
-
-test("with the setting off (the default) nothing about speech is on and the page policy is unchanged", () => {
-  expect(SETTING_DEFAULTS.speakOn).toBe(false)
+test("by default reading aloud uses the browser voice and the page policy is unchanged; only Kokoro loosens it", () => {
   expect(SETTING_DEFAULTS.speakEngine).toBe("browser")
+  // The phase 1 "Speak the lead's replies" switch is gone; a stored value is skipped as unknown.
+  expect(isSettingId("speakOn")).toBe(false)
   const defaults = (id: SettingId) => SETTING_DEFAULTS[id]
   expect(speechRuntimeOn(defaults)).toBe(false)
-  expect(kokoroSpeaking(defaults)).toBe(false)
-  // Kokoro chosen earlier but speaking off: still no looser policy.
-  expect(speechRuntimeOn((id) => (id === "speakEngine" ? "kokoro" : SETTING_DEFAULTS[id]))).toBe(false)
-  expect(speechRuntimeOn((id) => (id === "speakEngine" ? "kokoro" : id === "speakOn" ? true : SETTING_DEFAULTS[id]))).toBe(true)
-  expect(speechRuntimeOn((id) => (id === "speakOn" ? true : SETTING_DEFAULTS[id]))).toBe(false)
+  expect(kokoroChosen(defaults)).toBe(false)
+  expect(speechRuntimeOn((id) => (id === "speakEngine" ? "kokoro" : SETTING_DEFAULTS[id]))).toBe(true)
   expect(speechRuntimeOn((id) => (id === "voiceOn" ? true : SETTING_DEFAULTS[id]))).toBe(true)
-  // Until the page knows the settings, it treats speaking as off.
-  expect(VOICE_SERVER_OFF.speakOn).toBe(false)
+  // Until the page knows the settings: the browser voice, strict policy.
+  expect(VOICE_SERVER_OFF.speakEngine).toBe("browser")
   expect(runtimeAllowed(VOICE_SERVER_OFF)).toBe(false)
   expect(voiceServerFrom(null)).toBe(VOICE_SERVER_OFF)
 })
 
-test("voiceServerFrom reads the three voice settings", () => {
-  const view = { settings: [{ id: "speakOn", value: true }, { id: "speakEngine", value: "kokoro" }, { id: "voiceOn", value: false }], tokensToday: null } as unknown as Parameters<typeof voiceServerFrom>[0]
-  expect(voiceServerFrom(view)).toEqual({ known: true, voiceOn: false, speakOn: true, speakEngine: "kokoro" })
+test("voiceServerFrom reads the two voice settings", () => {
+  const view = { settings: [{ id: "speakEngine", value: "kokoro" }, { id: "voiceOn", value: false }], tokensToday: null } as unknown as Parameters<typeof voiceServerFrom>[0]
+  expect(voiceServerFrom(view)).toEqual({ known: true, voiceOn: false, speakEngine: "kokoro" })
   expect(runtimeAllowed(voiceServerFrom(view))).toBe(true)
-})
-
-test("replyToSpeak: the newest new lead reply, never history or other agents", () => {
-  const seen = new Set(["old"])
-  const messages = [reply("old", "lead", "2026-12-11T10:00:00Z"), prompt("p", "lead", "2026-12-11T10:01:00Z"), reply("other", "agent-1", "2026-12-11T10:02:00Z"), reply("a", "lead", "2026-12-11T10:03:00Z"), reply("b", "lead", "2026-12-11T10:04:00Z")]
-  expect(replyToSpeak(messages, seen, "lead", "2026-12-11T10:00:00Z")?.id).toBe("b")
-  expect(replyToSpeak(messages, new Set(["old", "a", "b"]), "lead", null)).toBeNull()
-  expect(replyToSpeak(messages, seen, null, null)).toBeNull()
-  expect(replyToSpeak(messages, seen, "lead", "2026-12-11T10:05:00Z")).toBeNull()
-})
-
-test("claimReply: one tab reads a reply", () => {
-  const data = new Map<string, string>()
-  const store = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value) }
-  expect(claimReply("m1", store)).toBe(true)
-  expect(claimReply("m1", store)).toBe(false)
-  expect(claimReply("m2", store)).toBe(true)
-  expect(claimReply("m3", null)).toBe(true)
 })
 
 test("replySentences: markdown, code, emoji and tool words as they are said", () => {

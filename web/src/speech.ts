@@ -6,11 +6,11 @@ import { kokoroPieces, replySentences, scriptLanguage } from "./speechText.js"
 import { readSpeakPrefs } from "./speakPrefs.js"
 import { parseTtsReply, type TtsRequest } from "./ttsProtocol.js"
 import { fetchDownloadStatus } from "./voiceDownload.js"
-import { readVoiceServer, runtimeAllowed } from "./voiceServer.js"
+import { readVoiceServer, runtimeAllowed, voiceServerNow } from "./voiceServer.js"
 
 // Reads the lead's replies aloud: the browser's voice (speechSynthesis), or Kokoro in a worker (ttsWorker.ts) played
-// through Web Audio. Nothing here runs until the owner turns on "Speak the lead's replies"; the worker starts only
-// for Kokoro. Text and audio stay in this page unless the owner allowed an online browser voice.
+// through Web Audio. Nothing here runs until a Read aloud button (or the Settings sample) is clicked; the worker
+// starts only for Kokoro. Text and audio stay in this page unless the owner allowed an online browser voice.
 export interface SpeechStatus {
   // The message being read, or null.
   speakingId: string | null
@@ -130,10 +130,10 @@ async function measure(): Promise<number> {
 }
 
 // Loads Kokoro when it is the chosen voice, downloaded, and this browser has WebGPU; then warms it up and checks its
-// speed. Safe to call often: it loads once.
+// speed. Safe to call often: it loads once. Called on the first Read aloud click, never on page load.
 export function ensureKokoro(): Promise<void> {
   const server = readVoiceServer()
-  if (!server.speakOn || server.speakEngine !== "kokoro" || !runtimeAllowed(server)) return Promise.resolve()
+  if (server.speakEngine !== "kokoro" || !runtimeAllowed(server)) return Promise.resolve()
   if (loading !== null) return loading
   // Loaded, too slow, broken or impossible here: Settings' "Check again" calls stopKokoro first.
   if (["ready", "slow", "failed", "no-webgpu"].includes(status.kokoro.phase)) return Promise.resolve()
@@ -282,6 +282,9 @@ export async function speakReply(messageId: string, text: string): Promise<void>
   setStatus({ speakingId: messageId, problem: null })
   const language = scriptLanguage(text)
   try {
+    // The page usually knows the chosen voice already; if not, it asks now, on the click.
+    await voiceServerNow()
+    if (mine !== reading) return
     let engine = engineFor(readVoiceServer().speakEngine, status.kokoro, language, readSpeakPrefs().kokoroAnyway)
     if (engine === "wait") {
       await ensureKokoro()
@@ -317,11 +320,4 @@ export function stopSpeech(): void {
   }
   source = null
   if (status.speakingId !== null) setStatus({ speakingId: null })
-}
-
-// Speaking turned off: stop, and free Kokoro.
-export function stopAllSpeech(): void {
-  stopSpeech()
-  stopKokoro()
-  setStatus({ problem: null })
 }

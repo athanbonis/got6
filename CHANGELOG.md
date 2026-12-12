@@ -4,7 +4,7 @@
 
 ### New
 
-- Got6 can read the lead's replies aloud: Settings > Voice, "Speak the lead's replies" (off by default). Each new reply is read as it arrives, and the lead's replies get a Read aloud button. Esc or Stop ends the speech only; the lead keeps working.
+- Each lead reply has a Read aloud button. It reads that reply with the voice chosen in Settings > Voice; Stop or Esc ends the speech only, and the lead keeps working. Nothing loads or plays until you click it. (Preview 3's "Speak the lead's replies" switch, which read every new reply, is gone; reading replies by itself comes later with Talk mode.)
 - By default the voice is one of your computer's own voices, so the text stays on your computer. Online browser voices (Google's in Chrome, Microsoft's in Edge) are offered only after you turn on "Allow online voices", which says they send the text to Google or Microsoft.
 - A more natural voice, Kokoro, is offered when your browser has WebGPU: one download (about 164 MB, or 327 MB on GPUs without half-precision), English only, two voices. Got6 checks its speed after loading; if it can't keep up with speech on your computer, the computer's voice reads instead and Settings says why. "Use Kokoro anyway" keeps Kokoro on that browser all the same (it may pause between sentences); "Check again" or switching voices undoes it.
 - Tool words such as git, npm, pnpm, PR, CI, repo, Claude Code, Codex and Kubernetes are pronounced as people say them.
