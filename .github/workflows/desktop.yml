@@ -7,9 +7,6 @@ on:
   workflow_dispatch:
   release:
     types: [published]
-  # TEMPORARY, removed before merge: workflow_dispatch only works once the file is on main.
-  push:
-    branches: [desktop-app]
 
 permissions:
   contents: read
@@ -119,14 +116,6 @@ jobs:
             put TAURI_SIGNING_PRIVATE_KEY_PASSWORD "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
             put UPDATER_CONFIG "$GITHUB_WORKSPACE/desktop/src-tauri/updater-artifacts.json"
           fi
-      # TEMPORARY, removed before merge: a throwaway key pair to test the signed update bundles and latest.json.
-      - name: TEMPORARY throwaway updater key
-        if: github.event_name == 'push'
-        working-directory: desktop
-        run: |
-          npm run tauri -- signer generate --ci -p throwaway -w "$RUNNER_TEMP/throwaway.key"
-          node -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:fs.readFileSync(process.argv[1],"utf8").trim()}}}))' "$RUNNER_TEMP/throwaway.key.pub" "$RUNNER_TEMP/throwaway-config.json"
-          { echo "TAURI_SIGNING_PRIVATE_KEY<<GOT6_ENV_END"; cat "$RUNNER_TEMP/throwaway.key"; echo; echo "GOT6_ENV_END"; echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=throwaway"; echo "UPDATER_CONFIG=$RUNNER_TEMP/throwaway-config.json"; } >> "$GITHUB_ENV"
       # Runs prepare-resources first (beforeBuildCommand): the bundled Node and the Got6 build.
       - name: Build
         working-directory: desktop
