@@ -2,7 +2,7 @@
 
 A Tauri v2 app: Got6 in a window of its own, with a tray icon. It ships its own Node and Got6 build, so it needs neither Node nor the `got6` command.
 
-Beta: not code-signed yet (unless the signing secrets below are set), and it does not update itself.
+Beta: not code-signed yet (unless the signing secrets below are set). It updates itself once the updater key is set up (see Updates); until then, install a newer one over it.
 
 ## Install
 
@@ -12,7 +12,7 @@ Each GitHub release (and preview build) has the installers attached, under Asset
 - macOS (Apple Silicon): `Got6_<version>_aarch64.dmg`. Unsigned, macOS refuses it the first time: open System Settings > Privacy & Security and press Open Anyway. The `.app.tar.gz` is the same app without the disk image.
 - Linux (x64): the `.AppImage` (`chmod +x`, then run it), or the `.deb` / `.rpm`.
 
-To update, install the newer one over it.
+To update by hand, install the newer one over it.
 
 ## What it does
 
@@ -24,6 +24,7 @@ To update, install the newer one over it.
 - Logs: `got6.log` in the app's log folder (sign-in keys are hidden). Tray > Open logs.
 - If `claude` is not on PATH, a notice says how to install it, once.
 - A second launch focuses the open window.
+- Updates: on start and from Check for updates, on Got6's own update channel (see Updates).
 - `GOT6_BUNDLED=1` makes the server's install source "other": it neither checks for nor runs updates, and `got6 update` says to update the way it was installed. The server takes the variable out of its environment, so agents don't inherit it.
 
 On macOS and Linux the server gets your login shell's PATH, so `claude`, `git` and `gh` are found as in a terminal.
@@ -41,7 +42,8 @@ One version for the app and the npm package: `src-tauri/tauri.conf.json` reads i
 `.github/workflows/desktop.yml` builds Windows (NSIS `-setup.exe`, per user), macOS on Apple Silicon (`.dmg`, and the `.app` as `.app.tar.gz`) and Linux x64 (`.AppImage`, `.deb`, `.rpm`), then runs the Rust tests.
 
 - By hand: Actions > Desktop > Run workflow (any branch). The installers are artifacts on the run's page: `got6-desktop-windows-x64`, `got6-desktop-macos-arm64`, `got6-desktop-linux-x64`.
-- On a published release or preview build (the same ones the npm publish takes): the same build, then a separate job, the only one with write access, attaches the installers to that release.
+- On a published release or preview build (the same ones the npm publish takes): the same build, then a read-only job writes `latest.json` (when the update bundles are signed), and a separate job, the only one with write access, attaches the installers, their `.sig` files and `latest.json` to that release.
+- A run by hand also writes `latest.json` (artifact `got6-desktop-latest-json`, for the version in `package.json`) when the key is set, to check it; it is never attached.
 
 ## Signing
 
@@ -82,14 +84,30 @@ The Windows installer is NSIS, per user (no admin). It downloads WebView2 if it 
 
 The icons in `src-tauri/icons` come from `web/public/icon-512.png` (`npm run tauri icon ../web/public/icon-512.png`).
 
-## Updates (off)
+## Updates
 
-The app has the Tauri updater wired, but it is off: `UPDATE_ENDPOINT` in `src-tauri/src/updates.rs` is a placeholder, so the updater plugin is not even loaded, and Check for updates says to get a newer installer. To turn it on in a later release:
+The app uses the Tauri updater with a signed `latest.json` on each GitHub release. It is off while `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` is the `SET-AT-RELEASE` placeholder: the updater plugin is not loaded, and Check for updates says to get a newer installer. So a build without the key is safe.
 
-1. Make a key pair once: `npm run tauri -- signer generate -w ~/.tauri/got6.key`. Keep the private key and its password secret (CI secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`); never commit it.
-2. Put the public key in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
-3. Set `UPDATE_ENDPOINT` in `src-tauri/src/updates.rs` to the release's `latest.json` URL, and have the workflow publish that file.
-4. Set `bundle.createUpdaterArtifacts` to `true`, so builds sign their bundles.
-5. Update the Rust test `updates_are_off_until_a_release_sets_them_up`.
+When it is on:
 
-Losing the private key means installed apps cannot update to builds signed with a new one.
+- It checks on start (quietly: only a found update speaks; failures go to the log) and from the tray (every outcome gets an answer).
+- It asks first: the new version, the running one and a link to the release notes, then Install and restart or Later. Installing stops the app's Got6 server, runs the installer and restarts the app.
+- It never goes back: an update must be newer than the running version.
+- The channel is Got6's own Settings > Update channel, read (read only) from `settings.json` in Got6's data folder (`GOT6_HOME`, else `~/.got6`), the file the server keeps; Stable when there is none. The app can't use the server's API for it: the app holds no session (the sign-in key goes to the window).
+  - Stable: `https://github.com/athanbonis/got6/releases/latest/download/latest.json` (GitHub's latest release, never a prerelease).
+  - Preview: GitHub's release list (`https://api.github.com/repos/athanbonis/got6/releases?per_page=20`, no token), the newest release or preview build by version that has a `latest.json`, as on npm (Preview follows the newer of the two). Drafts and other prereleases are skipped.
+- The workflow signs the update bundles when the `TAURI_SIGNING_PRIVATE_KEY` secret is set (`src-tauri/updater-artifacts.json` turns on `bundle.createUpdaterArtifacts`). Without it the build still succeeds, the log says "No update bundles", and the release gets no `latest.json`.
+
+### Owner steps: the signing key (once)
+
+1. Make the key pair on your own computer, in a Command Prompt (cmd, where `%USERPROFILE%` works):
+
+       mkdir %USERPROFILE%\.tauri
+       npx @tauri-apps/cli signer generate -w %USERPROFILE%\.tauri\got6.key
+
+   Give it a password when asked. This writes `got6.key` (private) and `got6.key.pub` (public).
+2. Back up `got6.key` and its password somewhere safe (a password manager). Losing either means installed apps can never update to builds signed with a new key; they would need a reinstall.
+3. Add two repository secrets (Settings > Secrets and variables > Actions): `TAURI_SIGNING_PRIVATE_KEY` with the whole contents of `got6.key`, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` with its password.
+4. Send the contents of `got6.key.pub` (the public key only) to go into `plugins.updater.pubkey`. Never commit or send `got6.key`.
+
+The first release built with both in place is the first one that can update; earlier installs (without the key) need one manual install of it.

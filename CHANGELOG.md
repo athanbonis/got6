@@ -4,7 +4,7 @@
 
 ### New
 
-- Desktop app, beta: Got6 in its own window with a tray icon, bundling its own Node, so it needs neither Node nor npm. Installers for Windows, macOS (Apple Silicon) and Linux come with each release. Not code-signed yet, so Windows and macOS warn about an unknown publisher; it does not update itself yet, so get a newer installer from the release page.
+- Desktop app, beta: Got6 in its own window with a tray icon, bundling its own Node, so it needs neither Node nor npm. Installers for Windows, macOS (Apple Silicon) and Linux come with each release. Not code-signed yet, so Windows and macOS warn about an unknown publisher; it updates itself, on the channel chosen in Settings, once its update signing is set up; until then, get a newer installer from the release page.
 
 ## v0.6.0
 

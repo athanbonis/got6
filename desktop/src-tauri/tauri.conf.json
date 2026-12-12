@@ -36,7 +36,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "SET-AT-RELEASE: the public key from `tauri signer generate`",
+      "pubkey": "SET-AT-RELEASE: replace with the contents of got6.key.pub (desktop/README.md, Updates). Updates stay off until then.",
       "endpoints": [],
       "windows": { "installMode": "passive" }
     }

@@ -97,37 +97,100 @@ jobs:
           fi
       # Windows signing goes here once there is a certificate (say, SignPath Foundation's free signing for open
       # source): sign the installer in a step after the build, or set bundle.windows.signCommand. Unsigned for now.
+      # Signed update bundles (.sig files, for latest.json) only when the updater key is set (desktop/README.md).
+      - name: Updater signing
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          put() { printf '%s<<GOT6_ENV_END\n%s\nGOT6_ENV_END\n' "$1" "$2" >> "$GITHUB_ENV"; }
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "Signing update bundles."
+            put TAURI_SIGNING_PRIVATE_KEY "$TAURI_SIGNING_PRIVATE_KEY"
+            put TAURI_SIGNING_PRIVATE_KEY_PASSWORD "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
+            put UPDATER_CONFIG "$GITHUB_WORKSPACE/desktop/src-tauri/updater-artifacts.json"
+          else
+            echo "No update bundles: TAURI_SIGNING_PRIVATE_KEY is not set, so this release gets no latest.json."
+          fi
       # Runs prepare-resources first (beforeBuildCommand): the bundled Node and the Got6 build.
       - name: Build
         working-directory: desktop
-        run: npm run tauri -- build
+        run: |
+          if [ -n "${UPDATER_CONFIG:-}" ]; then
+            npm run tauri -- build --config "$UPDATER_CONFIG"
+          else
+            npm run tauri -- build
+          fi
       # After the build, which put the resources the Rust build checks for in place.
       - name: Rust tests
         working-directory: desktop
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      # The installers, and each update bundle's .sig when there is one (Windows: the setup.exe, macOS: the
+      # .app.tar.gz, Linux: the AppImage).
       - name: Collect the installers
         working-directory: desktop/src-tauri/target/release/bundle
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/out"
+          out="$GITHUB_WORKSPACE/out"
+          mkdir -p "$out"
+          shopt -s nullglob
           case "$RUNNER_OS" in
-            Windows) cp nsis/*-setup.exe "$GITHUB_WORKSPACE/out/" ;;
+            Windows) cp nsis/*-setup.exe nsis/*-setup.exe.sig "$out/" ;;
             macOS)
-              cp dmg/*.dmg "$GITHUB_WORKSPACE/out/"
-              dmg="$(basename dmg/*.dmg .dmg)"
-              tar -czf "$GITHUB_WORKSPACE/out/$dmg.app.tar.gz" -C macos Got6.app ;;
-            Linux) cp appimage/*.AppImage deb/*.deb rpm/*.rpm "$GITHUB_WORKSPACE/out/" ;;
+              cp dmg/*.dmg "$out/"
+              name="$(basename dmg/*.dmg .dmg).app.tar.gz"
+              if [ -f macos/Got6.app.tar.gz.sig ]; then
+                cp macos/Got6.app.tar.gz "$out/$name"
+                cp macos/Got6.app.tar.gz.sig "$out/$name.sig"
+              else
+                tar -czf "$out/$name" -C macos Got6.app
+              fi ;;
+            Linux) cp appimage/*.AppImage appimage/*.AppImage.sig deb/*.deb rpm/*.rpm "$out/" ;;
           esac
-          ls -l "$GITHUB_WORKSPACE/out"
+          ls -l "$out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: got6-desktop-${{ matrix.name }}
           path: out/*
           if-no-files-found: error
 
-  # Only this job can write: it attaches the installers to the release that started the run.
+  # latest.json for the app's updater, from the signed update bundles. Read-only; attach uploads it.
+  manifest:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.21.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: got6-desktop-*
+          path: out
+          merge-multiple: true
+      # A run by hand names the version in package.json, so its latest.json can be checked but is never attached.
+      - name: Write latest.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tag="${TAG:-v$(node -p 'require("./package.json").version')}"
+          pnpm exec tsx scripts/writeUpdaterManifest.ts out "$tag"
+          if [ -f out/latest.json ]; then cat out/latest.json; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: got6-desktop-latest-json
+          path: out/latest.json
+          if-no-files-found: ignore
+
+  # Only this job can write: it attaches the installers and latest.json to the release that started the run.
   attach:
     if: ${{ github.event_name == 'release' }}
-    needs: build
+    needs: manifest
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

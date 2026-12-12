@@ -284,7 +284,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init());
-    // Off until a release sets an endpoint and a real public key (desktop/README.md), so the placeholders are never read.
+    // Off while plugins.updater.pubkey is the placeholder (desktop/README.md), so a build without the key is safe.
     if updates::configured() {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
