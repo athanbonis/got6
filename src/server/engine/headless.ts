@@ -14,6 +14,9 @@ export type HeadlessEvent =
   | { kind: "connectors"; all: Found[]; own: Found[] }
   // Text the agent wrote in its main conversation (not a helper's).
   | { kind: "text"; text: string }
+  // Reply text while it is being written (only from a run started with draftArgs): fresh starts a new message, text is
+  // added to the end. Read only by Talk mode; the stored reply still comes whole at turnEnd.
+  | { kind: "draft"; text: string; fresh: boolean }
   // Tokens the latest model call read and wrote: how full the context is now.
   | { kind: "context"; inputTokens: number; outputTokens: number }
   // A tool call the agent was not allowed to make, and nobody could approve.
@@ -198,6 +201,9 @@ export interface HeadlessAgent {
   folderSpaceEnv?: Readonly<Record<string, string>>
   // For the Lead desk's lead (beta): start arguments that pre-allow its tools on Got6's MCP server. Absent means the kind can't lead.
   leadArgs?(): string[]
+  // Start arguments that make the run also report its reply text while it writes it (draft events), for Talk mode.
+  // Output only: what the model is sent stays the same. Absent means the text comes at turn end only.
+  draftArgs?(): string[]
   // Token-saving start arguments and environment for a run (the lead or another agent); absent means none. The environment
   // is a default: the owner's own value for a name wins.
   // guidance: what Got6 tells this run (src/shared/agentGuidance.ts); "" for the lead.
@@ -279,6 +285,8 @@ export interface RunState {
   rateLimit: "allowed" | "warning" | "rejected"
   // The plan's windows the agent last reported; null when it reports none.
   limits: RunLimits | null
+  // The reply text written so far in this turn's latest message (draft events); null when none.
+  draft: string | null
 }
 
 export type RunInput = HeadlessEvent | { kind: "sent" } | { kind: "exited" }
@@ -287,7 +295,15 @@ export type RunInput = HeadlessEvent | { kind: "sent" } | { kind: "exited" }
 export const MAX_HELPERS = 50
 
 export function newRunState(sessionId: string | null = null, askHost = false): RunState {
-  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", limits: null }
+  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", limits: null, draft: null }
+}
+
+// A draft longer than this stops growing; Talk mode only needs its first sentences.
+export const MAX_DRAFT = 20_000
+
+function grownDraft(draft: string | null, input: Extract<HeadlessEvent, { kind: "draft" }>): string {
+  const base = input.fresh ? "" : (draft ?? "")
+  return base.length >= MAX_DRAFT ? base : (base + input.text).slice(0, MAX_DRAFT)
 }
 
 function contextWindowOf(windows: Record<string, number>, model: string | null): number | null {
@@ -339,7 +355,7 @@ function updateHelper(state: RunState, input: Extract<HeadlessEvent, { kind: "he
 export function stepRun(state: RunState, input: RunInput): { state: RunState; out: RunOutput[] } {
   switch (input.kind) {
     case "sent":
-      return { state: { ...state, toolCalls: 0 }, out: [{ kind: "status", status: "working" }] }
+      return { state: { ...state, toolCalls: 0, draft: null }, out: [{ kind: "status", status: "working" }] }
     case "session": {
       const next = { ...state, sessionId: input.sessionId, model: input.model ?? state.model }
       return { state: next, out: input.sessionId === state.sessionId ? [] : [{ kind: "session", sessionId: input.sessionId }] }
@@ -350,6 +366,8 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       return { state, out: [{ kind: "connectors", all: input.all, own: input.own }] }
     case "text":
       return { state: { ...state, lastText: input.text }, out: [{ kind: "status", status: "working" }] }
+    case "draft":
+      return { state: { ...state, draft: grownDraft(state.draft, input) }, out: [] }
     case "context":
       return { state: { ...state, context: { inputTokens: input.inputTokens, outputTokens: input.outputTokens } }, out: [] }
     case "denied": {
@@ -369,8 +387,10 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       const crossed = state.toolCalls < TOOL_CALLS_BEFORE_NUDGE && toolCalls >= TOOL_CALLS_BEFORE_NUDGE
       return { state: { ...ended.state, toolCalls }, out: crossed ? [...ended.out, { kind: "toolCalls", count: toolCalls }] : ended.out }
     }
-    case "exited":
-      return endHelpers(state, [...state.helpers.keys()])
+    case "exited": {
+      const ended = endHelpers(state, [...state.helpers.keys()])
+      return { state: { ...ended.state, draft: null }, out: ended.out }
+    }
     case "notice":
       return { state, out: [{ kind: "note", text: input.text }] }
     case "rateLimit": {
@@ -409,7 +429,7 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
         ...(state.limits === null ? {} : { limits: state.limits }),
       })
       out.push({ kind: "status", status: denied.size > 0 && !state.askHost ? "blocked" : "idle" })
-      return { state: { ...left.state, sessionId, lastText: null, denied: new Map(), turns }, out }
+      return { state: { ...left.state, sessionId, lastText: null, denied: new Map(), turns, draft: null }, out }
     }
   }
 }
