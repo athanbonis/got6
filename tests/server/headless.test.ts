@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { TOOL_CALLS_BEFORE_NUDGE } from "../../src/server/engine/stepNudge.js"
-import { createLineSplitter, exitNote, MAX_HELPERS, newRunState, RATE_REJECTED_NOTE, RATE_WARNING_NOTE, stepRun, type RunInput, type RunOutput, type RunState } from "../../src/server/engine/headless.js"
+import { createLineSplitter, exitNote, MAX_DRAFT, MAX_HELPERS, newRunState, RATE_REJECTED_NOTE, RATE_WARNING_NOTE, stepRun, type RunInput, type RunOutput, type RunState } from "../../src/server/engine/headless.js"
 
 function run(inputs: RunInput[], state: RunState = newRunState()): { state: RunState; out: RunOutput[] } {
   const out: RunOutput[] = []
@@ -123,4 +123,22 @@ test("when Got6 answers permission prompts, a denial is a plain note and the age
   const { out } = run([{ ...END, text: null, denied: [{ toolUseId: "t1", toolName: "Bash" }] }], newRunState(null, true))
   expect(out).toContainEqual({ kind: "note", text: "Denied: a tool call (Bash)." })
   expect(out.at(-1)).toEqual({ kind: "status", status: "idle" })
+})
+
+test("Talk: a draft grows within a message, starts over with the next, and goes on send, turn end and exit; it says nothing", () => {
+  const grown = run([{ kind: "sent" }, { kind: "draft", text: "", fresh: true }, { kind: "draft", text: "Let me ", fresh: false }, { kind: "draft", text: "check.", fresh: false }])
+  expect(grown.state.draft).toBe("Let me check.")
+  expect(grown.out).toEqual([{ kind: "status", status: "working" }])
+  const next = run([{ kind: "draft", text: "", fresh: true }, { kind: "draft", text: "Sure.", fresh: false }], grown.state)
+  expect(next.state.draft).toBe("Sure.")
+  expect(next.out).toEqual([])
+  // The reply is the turn's own text, as before; the draft never becomes a reply.
+  const ended = run([{ ...END, replyId: "r1", sessionId: "s1", text: "Sure. Done." }], next.state)
+  expect(ended.state.draft).toBeNull()
+  expect(ended.out.filter((out) => out.kind === "reply")).toEqual([{ kind: "reply", replyId: "r1", text: "Sure. Done.", sessionId: "s1" }])
+  expect(run([{ kind: "sent" }], next.state).state.draft).toBeNull()
+  expect(run([{ kind: "exited" }], next.state).state.draft).toBeNull()
+  // Bounded.
+  const long = run([{ kind: "draft", text: "x".repeat(MAX_DRAFT + 10), fresh: true }, { kind: "draft", text: "more", fresh: false }])
+  expect(long.state.draft).toHaveLength(MAX_DRAFT)
 })

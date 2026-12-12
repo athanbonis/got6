@@ -3,6 +3,8 @@
 //   "ask <command>"  asks the MCP permission tool from --mcp-config about a Bash call, then reports the answer
 //   "helper"         starts a foreground helper (subagent), which finishes within the turn
 //   "crash"          exits with code 3
+//   "say <words>"    replies with the words of its first line; with --include-partial-messages it streams them first,
+//                    a few characters every 100 ms, as stream_event lines (a helper's text in between, which must not count)
 //   anything else    replies "echo: <text>" with usage, cost and a rate-limit warning
 import { readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
@@ -15,10 +17,28 @@ const flag = (name) => {
 const sessionId = flag("--resume") ?? `fake-${process.pid}`
 const promptTool = flag("--permission-prompt-tool")
 const configFile = flag("--mcp-config")
+const partial = args.includes("--include-partial-messages")
 const model = "claude-fake-1"
 let turn = 0
 
 const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
+const streamEvent = (event, parent = null) => emit({ type: "stream_event", uuid: `s-${turn}-${Math.random()}`, session_id: sessionId, parent_tool_use_id: parent, event })
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// The API's stream events for one text message, a few characters at a time.
+async function streamText(text) {
+  streamEvent({ type: "message_start", message: { id: `msg-${turn}`, type: "message", role: "assistant", model, content: [], usage: { input_tokens: 100, output_tokens: 1 } } })
+  streamEvent({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } })
+  for (let at = 0; at < text.length; at += 6) {
+    streamEvent({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: text.slice(at, at + 6) } })
+    // A helper writing at the same time: its text is not the reply.
+    if (at === 6) streamEvent({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "HELPER" } }, "agent-call-9")
+    await pause(100)
+  }
+  streamEvent({ type: "content_block_stop", index: 0 })
+  streamEvent({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 20 } })
+  streamEvent({ type: "message_stop" })
+}
 const assistant = (text, parent = null) =>
   emit({ type: "assistant", uuid: `a-${turn}-${Math.random()}`, session_id: sessionId, parent_tool_use_id: parent, message: { role: "assistant", model, content: [{ type: "text", text }], usage: { input_tokens: 100, cache_read_input_tokens: 900, output_tokens: 20 } } })
 const result = (text) =>
@@ -60,7 +80,15 @@ async function handle(text) {
     result("The helper checked the beds.")
     return
   }
+  if (text.startsWith("say ")) {
+    const words = text.slice(4).split("\n")[0]
+    if (partial) await streamText(words)
+    assistant(words)
+    result(words)
+    return
+  }
   emit({ type: "rate_limit_event", rate_limit_info: { status: "allowed_warning" }, uuid: `rl-${turn}`, session_id: sessionId })
+  if (partial) await streamText(`echo: ${text}`)
   assistant(`echo: ${text}`)
   result(`echo: ${text}`)
 }

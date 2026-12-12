@@ -71,6 +71,8 @@ A failed send puts the text back in its box, in front of anything typed since; a
 - `server/appUpdate.test.ts`: "held while waiting; after a failed update they are typed once and the error shows"
 - `server/hibernateApp.test.ts`: "a wake that cannot start answers an error and stores nothing, so the composer keeps the text; the retry delivers it once"
 - `server/leadQueue.test.ts`: "at most 10 held per agent; more is refused and nothing is lost"
+- `web/talkLoop.test.ts` (Talk mode): "words that come after a stop go into the box once, never sent"; "stop from each phase: everything stops, and only what runs there is stopped"
+- `web/talkPieces.test.ts`: "unsent talk words go after what is in the box, never in place of it"
 
 ## 9. A send or change to an agent is decided once, fresh, under the shared guard
 
@@ -120,7 +122,7 @@ A failed pull stops before install; a failed build puts the kept `dist/` back; G
 
 ## 15. Voice audio and text stay on the computer
 
-Voice input and reading replies aloud run in the page, on files Got6 serves itself: the speech models it downloaded and checked (exact manifest entries only), the misaki dictionaries shipped in the package, and the runtime under `/ort/`. Audio is never sent anywhere. Reply text leaves the computer only if the owner turns on "Allow online voices" and picks one of the browser's online voices (Google's, Microsoft's); that switch is off by default. With voice input off and the browser voice chosen (the defaults), the page policy runs no wasm; until a Read aloud button is clicked no speech worker starts, nothing is downloaded and nothing plays.
+Voice input and reading replies aloud run in the page, on files Got6 serves itself: the speech models it downloaded and checked (exact manifest entries only), the misaki dictionaries shipped in the package, and the runtime under `/ort/`. Audio is never sent anywhere. Reply text leaves the computer only if the owner turns on "Allow online voices" and picks one of the browser's online voices (Google's, Microsoft's); that switch is off by default. With voice input off and the browser voice chosen (the defaults), the page policy runs no wasm; until a Read aloud button is clicked no speech worker starts, nothing is downloaded and nothing plays. Talk mode (beta) is off by default: then there is no Talk button, nothing listens, no talk note is sent and the lead's runs start as before. Talk turn times stay in the browser.
 
 - `server/pageCsp.test.ts`: "voice off (the default): the page loads only its own files and runs no wasm"; "voice on: the model may come from Hugging Face only, and nothing else opens up"
 - `server/voiceModels.test.ts`: "every model pins a 40-char revision and checksums, with safe plain paths"; "a Kokoro download needs the Kokoro voice chosen, not voice input"
@@ -128,6 +130,18 @@ Voice input and reading replies aloud run in the page, on files Got6 serves itse
 - `web/playButton.test.ts`: "the Read aloud button is always there, and nothing starts until it is clicked"; "clicking play reads with the chosen voice (browser by default), and Esc stops it"
 - `web/speechChoice.test.ts`: "online voices are hidden unless allowed, and say where the text goes"; "pickBrowserVoice: the owner's pick, else a local voice in the language, never online unless allowed"
 - `shared/voiceWords.test.ts`: "the shipped dictionaries are the pinned, compacted misaki files"
+- `web/talkButton.test.ts`: "Talk off (the default): no button, no mic, no request, no worker, no audio; the page policy is unchanged"
+- `server/talkMode.test.ts`: "Talk off (the default): a talk message is a plain message, and there is nothing to poll"
+- `server/fakeClaude.test.ts`: "Talk off, or not the lead: no partial messages are asked for and there is never a draft"
+
+## 16. Talk mode changes what the lead is told only by its note
+
+A talk message is stored with the owner's words; only the wire carries the talk note. Streaming the lead's text as it is written (Claude: `--include-partial-messages`) is output only: the stored reply, its usage and the "What it did" log are the same as without it.
+
+- `server/talkMode.test.ts`: "Talk on: the note goes on the wire only, the stored message keeps the owner's words and is marked talk"
+- `server/claudeHeadless.test.ts`: "Talk: partial messages add drafts only; the recorded turn's events, steps and reply stay as they were"
+- `server/headless.test.ts`: "Talk: a draft grows within a message, starts over with the next, and goes on send, turn end and exit; it says nothing"
+- `server/fakeClaude.test.ts`: "Talk on: the lead's run streams its reply as it writes it, and the reply is still stored once, whole"
 
 ## Proposed tests
 

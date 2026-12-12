@@ -20,9 +20,9 @@ test("by default reading aloud uses the browser voice and the page policy is unc
   expect(voiceServerFrom(null)).toBe(VOICE_SERVER_OFF)
 })
 
-test("voiceServerFrom reads the two voice settings", () => {
-  const view = { settings: [{ id: "speakEngine", value: "kokoro" }, { id: "voiceOn", value: false }], tokensToday: null } as unknown as Parameters<typeof voiceServerFrom>[0]
-  expect(voiceServerFrom(view)).toEqual({ known: true, voiceOn: false, speakEngine: "kokoro" })
+test("voiceServerFrom reads the voice settings", () => {
+  const view = { settings: [{ id: "speakEngine", value: "kokoro" }, { id: "voiceOn", value: false }, { id: "talkOn", value: true }], tokensToday: null } as unknown as Parameters<typeof voiceServerFrom>[0]
+  expect(voiceServerFrom(view)).toEqual({ known: true, voiceOn: false, speakEngine: "kokoro", talkOn: true })
   expect(runtimeAllowed(voiceServerFrom(view))).toBe(true)
 })
 

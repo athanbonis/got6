@@ -74,6 +74,9 @@ export interface ProcessEngineDeps {
   leadOf?: (paneId: string) => boolean
   // The owner's Settings for a run's token use, read at each run start.
   tokenSettingsOf?: () => TokenSettings
+  // Talk mode (beta) is on: the lead's runs also report their reply text while they write it, where the kind can
+  // (draftArgs). Read at each start and resume; without it, off.
+  leadDraftsOn?: () => boolean
   // The lead's own permission mode (Settings); when given it replaces the space's for the lead's runs.
   leadModeOf?: () => PermissionMode
   // Got6's own attachments folder (the data folder's images). Where the kind can, the lead may read all of it without
@@ -303,6 +306,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV) : []
     // Only a read-only lead: its tools are pre-allowed, so it must not also be able to edit without asking.
     const leadArgs = deps.leadOf?.(session.paneId) === true && job?.readOnly === true && headless.leadArgs ? headless.leadArgs() : []
+    // Talk mode: the lead's reply text as it is written. Kinds without it give their reply at turn end.
+    const draftArgs = isLead && deps.leadDraftsOn?.() === true && headless.draftArgs ? headless.draftArgs() : []
     // Read only: the lead the whole images folder, any other agent only its own folder, so reading an image sent to it
     // never needs an Allow / Deny. The folder exists before the run starts (the rule is fixed then).
     const readFolder = deps.readFolder === undefined ? null : readableImagesFolder(deps.readFolder, session.paneId, deps.leadOf?.(session.paneId) === true)
@@ -327,7 +332,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       // A provider that cannot start refuses: never a quiet fall back to the owner's login.
       if (provider && !provider.ok) throw new Error(provider.note)
       const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
-      const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgs, ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
+      const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgs, ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
       const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
       proc = deps.spawn(launch.file, [...launch.prefix, ...args], cwd, env, provider ? provider.env : undefined)
       providerSecrets = provider?.secret ? [provider.secret] : []
@@ -515,6 +520,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     stopAll,
     runPids: () => [...runs.values()].flatMap((run) => (run.proc.pid === undefined ? [] : [{ paneId: run.paneId, pid: run.proc.pid }])),
     guidanceSent: (paneId) => guidanceSent.get(paneId) ?? null,
+    draft: (paneId) => runs.get(paneId)?.state.draft ?? null,
     async renameWorkspace(workspaceId, label) {
       if (!spaceKnown(workspaceId)) return { ok: false, error: "not_found", detail: "No such space." }
       await spaces.add({ id: workspaceId, label })

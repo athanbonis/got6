@@ -28,6 +28,9 @@ export interface Engine {
   // Hibernate: ends the agent's process like stopRun and marks it sleeping; its next prompt resumes the same session first, then types
   // the text once. Refuses unless it runs, is idle, is on this session and its kind resumes. Absent when the engine cannot.
   hibernate?(paneId: string, sessionId: string, afterMinutes?: number): Promise<{ ok: true; savedBytes: number | null } | { ok: false }>
+  // The reply text the agent's running turn has written so far, for Talk mode; null when none (or the kind gives its
+  // reply at turn end only). Absent when the engine cannot tell.
+  draft?(paneId: string): string | null
   // Ends the agent's session and starts a new one for it, with no resume, in cwd when given; absent when the engine cannot.
   startFresh?(paneId: string, cwd: string | null): Promise<ChangeResult>
   createTab(workspaceId: string, cwd: string, label: string): Promise<CreateTabResult>

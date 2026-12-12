@@ -43,6 +43,7 @@ import type { BugReports } from "../core/bugReport.js"
 import { createSharedGuard } from "../engine/sharedGuard.js"
 import { runFreshUnderGuard } from "../engine/freshGuard.js"
 import { registerLeadMessagesRoutes } from "../lead/leadMessagesRoutes.js"
+import { registerTalkRoutes } from "../lead/talkRoutes.js"
 import { registerRepoTrustRoutes } from "../repos/repoTrustRoutes.js"
 import { createCloneApprovals } from "../repos/repoTrust.js"
 import { createCloneSources, createGhLogin, gitRemoteOf, createNewRepoTrust } from "../repos/repoTrustPolicy.js"
@@ -680,7 +681,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.bugReports) registerBugReportRoutes(app, deps.bugReports)
   registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })
   registerConnectionsRoutes(app, { store: deps.connections ?? createConnectionsStore(), gh: deps.prStatusGh ?? null, adapters: connectionAdapters })
-  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, leadOnly: deviceGate ? (request) => deviceGate.isDevice(request.raw) : undefined })
+  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, leadOnly: deviceGate ? (request) => deviceGate.isDevice(request.raw) : undefined, talkOn: () => deps.got6Settings?.value("talkOn") === true })
   const setup = {
     gate: setupGate,
     run: deps.runSetup ?? createSetupRunner(),
@@ -706,6 +707,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
   registerStartInMainRoutes(app, { poller, withFreshSnapshot, spaceHomes, ready: anyKindReady })
   registerLeadMessagesRoutes(app, { poller, withFreshSnapshot, spaceHomes })
+  registerTalkRoutes(app, { engine, store, poller, leadPane: () => deps.leadDesk?.data().paneId ?? null, talkOn: () => deps.got6Settings?.value("talkOn") === true })
   registerRepoTrustRoutes(app, { poller, withFreshSnapshot, spaceHomes, orgs: deps.trustedOrgs })
   const deferred = createDeferredWorktrees({
     ...setup,

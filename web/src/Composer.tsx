@@ -1,4 +1,4 @@
-import { Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react"
+import { Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { ENGINE_DOWN_TEXT } from "./bannerText.js"
 import type { Agent } from "../../src/shared/types.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
@@ -37,6 +37,7 @@ import { useChatAutocomplete, type AutocompleteSource } from "./useChatAutocompl
 import { useAutocomplete } from "./autocompletePref.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useVoice } from "./useVoice.js"
+import { appendTranscript } from "./voiceInsert.js"
 import { ghostKey } from "./autocompleteSuggest.js"
 import type { LinkItem } from "./autocompleteLinks.js"
 
@@ -99,6 +100,10 @@ interface ComposerProps {
   onSendText?: (text: string) => Promise<string | null>
   // What autocomplete learns names from; without it the box never suggests.
   autocomplete?: AutocompleteSource
+  // Shown by the mic, such as the lead's Talk button.
+  beside?: ReactNode
+  // Added at the end of the text, unsent (Talk mode's words when it stopped before sending); a new n adds again.
+  insert?: { text: string; n: number } | null
 }
 
 // Measured on a hidden copy, so the real box never collapses and the list above keeps its scroll.
@@ -360,6 +365,15 @@ export function Composer(props: ComposerProps) {
     setError(null)
     window.requestAnimationFrame(() => focusAtEnd(input.current))
   }, [props.prefill?.n, firstPrefill])
+
+  // Words kept from Talk mode go after the text, never in place of it; one taken before this box mounted is in its draft already.
+  const [firstInsert] = useState(props.insert?.n ?? null)
+  useEffect(() => {
+    const insert = props.insert
+    if (!insert || insert.n === firstInsert) return
+    setText((draft) => appendTranscript(draft, insert.text))
+    window.requestAnimationFrame(() => focusAtEnd(input.current))
+  }, [props.insert?.n, firstInsert])
 
   // The text stays until the rename is done, so a failure keeps it.
   const rename = async (typed: string): Promise<void> => {
@@ -887,6 +901,7 @@ export function Composer(props: ComposerProps) {
         </button>
         <MicButton voice={voice} disabled={disabled} />
         <VoiceNote voice={voice} />
+        {props.beside}
         {ac.ghost !== null && ac.picker === null && (
           <span className="muted small composer-hint" aria-live="polite">
             <kbd>Tab</kbd> {ac.ghost.replace ? "replace" : "accept"} <kbd>Esc</kbd> hide

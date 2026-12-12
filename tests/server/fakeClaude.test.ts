@@ -36,8 +36,15 @@ let requests: PermissionRequests
 let pushed: EngineEvent[]
 let exits: Promise<void>[]
 let subagents: ReturnType<typeof createSubagentTracker>
+// Talk mode: which panes are the lead, whether Talk is on, and each run's start arguments.
+let leads: Set<string>
+let draftsOn: boolean
+let spawned: string[][]
 
 beforeEach(async () => {
+  leads = new Set()
+  draftsOn = false
+  spawned = []
   dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-claude-"))
   const store = await openStore(dir)
   const events = createMemoryEngineEvents()
@@ -53,10 +60,11 @@ beforeEach(async () => {
   exits = []
   const spawn = (command: string, args: readonly string[], cwd: string, env?: Readonly<Record<string, string>>): OwnedProcess => {
     const proc = spawnOwnedProcess(command, args, cwd, env)
+    spawned.push([...args])
     exits.push(new Promise((resolve) => proc.onExit(() => resolve())))
     return proc
   }
-  engine = createProcessEngine({ sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? FAKE_HEADLESS : null), permissions: host })
+  engine = createProcessEngine({ sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? FAKE_HEADLESS : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn })
   const poller = createPoller(engine, store)
   app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile: await openProfile(dir), sessionKey: KEY, hookToken: "hook-token-e2e", webRoot: null, subagents, permissions: { endpoint: host, requests } })
   await app.listen({ host: "127.0.0.1", port: 0 })
@@ -76,11 +84,12 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-async function startAgent(name: string): Promise<string> {
+async function startAgent(name: string, lead = false): Promise<string> {
   const space = await engine.createWorkspace("Garden", dir)
   if (!space.ok) throw new Error("no space")
   const tab = await engine.createTab(space.workspaceId, dir, name)
   if (!tab.ok) throw new Error("no tab")
+  if (lead) leads.add(tab.paneId)
   expect(await engine.startAgent(name, "claude", tab.paneId)).toEqual({ ok: true })
   return tab.paneId
 }
@@ -123,6 +132,54 @@ test("two agents at once: a helper shows while it works, usage and a rate-limit 
   // The crashed one resumes its own session in a new process.
   await engine.prompt(first, "back")
   await vi.waitFor(() => expect(replies(first)).toContain("echo: back"), { timeout: 10_000 })
+}, 30_000)
+
+const PARTIAL = "--include-partial-messages"
+
+test("Talk on: the lead's run streams its reply as it writes it, and the reply is still stored once, whole", async () => {
+  draftsOn = true
+  const paneId = await startAgent("lead", true)
+  expect(spawned.at(-1)).toContain(PARTIAL)
+  const said = "Sure. I will check the login bug now, and tell you what I find."
+  expect(await engine.prompt(paneId, `say ${said}\n\nTalk mode, from Got6: answer in 1-3 short spoken sentences.`)).toEqual({ ok: true })
+  // Mid-turn: a growing start of the reply, the helper's text left out, and no reply stored yet.
+  const seen: string[] = []
+  await vi.waitFor(
+    () => {
+      const draft = engine.draft?.(paneId) ?? null
+      if (draft !== null) seen.push(draft)
+      expect(draft?.length ?? 0).toBeGreaterThan(12)
+    },
+    { timeout: 10_000, interval: 20 },
+  )
+  expect(replies(paneId)).toEqual([])
+  for (const draft of seen) {
+    expect(said.startsWith(draft)).toBe(true)
+    expect(draft).not.toContain("HELPER")
+  }
+  await vi.waitFor(() => expect(replies(paneId)).toEqual([said]), { timeout: 10_000 })
+  // The turn ended as before: one usage report, idle, and the draft gone.
+  expect(pushed.filter((event) => event.kind === "usage" && event.paneId === paneId)).toHaveLength(1)
+  expect(pushed.filter((event) => event.kind === "status" && event.paneId === paneId).at(-1)).toMatchObject({ status: "idle" })
+  expect(engine.draft?.(paneId)).toBeNull()
+  // A second turn: a fresh draft, again one reply.
+  await engine.prompt(paneId, "say Done.")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual([said, "Done."]), { timeout: 10_000 })
+}, 30_000)
+
+test("Talk off, or not the lead: no partial messages are asked for and there is never a draft", async () => {
+  draftsOn = true
+  const other = await startAgent("tester")
+  expect(spawned.at(-1)).not.toContain(PARTIAL)
+  draftsOn = false
+  const lead = await startAgent("lead", true)
+  expect(spawned.at(-1)).not.toContain(PARTIAL)
+  await engine.prompt(lead, "say Hello there, all good.")
+  await engine.prompt(other, "say Fine.")
+  await vi.waitFor(() => expect(replies(lead)).toEqual(["Hello there, all good."]), { timeout: 10_000 })
+  await vi.waitFor(() => expect(replies(other)).toEqual(["Fine."]), { timeout: 10_000 })
+  expect(engine.draft?.(lead)).toBeNull()
+  expect(engine.draft?.(other)).toBeNull()
 }, 30_000)
 
 test("stopping an agent while a request waits denies it and removes its config file", async () => {

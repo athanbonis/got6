@@ -122,6 +122,9 @@ interface ChannelProps {
   placeholder?: string
   composerHint?: string
   prefill?: { text: string; n: number } | null
+  // Lead's chat: the Talk button by the mic, and Talk's unsent words for the box.
+  composerBeside?: ReactNode
+  composerInsert?: { text: string; n: number } | null
   // Lead's chat: "/status" in the box asks the lead where we stand.
   onStatus?: () => Promise<{ ok: boolean } | null>
   emptyText?: string
@@ -671,6 +674,8 @@ export function Channel(props: ChannelProps) {
           placeholder={props.placeholder ?? (props.inDrawer && members.length === 1 ? replyPlaceholder(members[0].name) : undefined)}
           hint={props.composerHint}
           prefill={props.prefill}
+          beside={props.composerBeside}
+          insert={props.composerInsert}
           onStatus={props.onStatus}
           agents={members}
           disabled={!engineUp}

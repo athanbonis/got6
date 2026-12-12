@@ -18,13 +18,14 @@ export const MAX_TEXT_LENGTH = 20_000
 const GO_AHEAD_TEXT = "Yes, go ahead."
 
 // Text may be empty only when images go with it.
-function parseMessageBody(body: unknown): { paneId: string; text: string; replyTo: unknown; images: string[]; pastes: PastedRange[] } | null {
+function parseMessageBody(body: unknown): { paneId: string; text: string; replyTo: unknown; images: string[]; pastes: PastedRange[]; talk: boolean } | null {
   if (!isRecord(body) || typeof body.paneId !== "string" || typeof body.text !== "string") return null
   const images = parseImageIds(body.images)
   const pastes = parsePastedRanges(body.pastes, body.text.length)
   if (images === null || pastes === null || body.text.length > MAX_TEXT_LENGTH) return null
   if (!body.text.trim() && images.length === 0) return null
-  return { paneId: body.paneId, text: body.text, replyTo: body.replyTo, images, pastes }
+  if (body.talk !== undefined && typeof body.talk !== "boolean") return null
+  return { paneId: body.paneId, text: body.text, replyTo: body.replyTo, images, pastes, talk: body.talk === true }
 }
 
 function isReply(message: Message | undefined): message is Extract<Message, { kind: "reply" }> {
@@ -50,6 +51,8 @@ export interface MessageRouteDeps {
   isLead?: (agent: SnapshotAgent) => boolean
   // A phone's request: it may message the lead only.
   leadOnly?: (request: FastifyRequest) => boolean
+  // Talk mode (beta) is on in Settings; without it, off. A talk message counts only to the lead while it is on.
+  talkOn?: () => boolean
 }
 
 // Sending a message, the 👍 go-ahead and a reply's transcript.
@@ -86,7 +89,9 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     }
     // Typed during a handover: it waits and goes to the new session after the first message.
     if (await deps.holdForHandover?.(agent, { text, replyTo, images, pastes })) return reply.code(202).send({ held: true })
-    const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes)
+    // Talk mode: only to the lead and only while the switch is on; otherwise it is a plain message.
+    const talk = body.talk && deps.isLead?.(agent) === true && deps.talkOn?.() === true
+    const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes, undefined, false, talk)
     return sent.ok ? sent.message : reply.code(sent.status).send({ error: sent.error })
   })
 

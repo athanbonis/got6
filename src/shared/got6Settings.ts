@@ -40,6 +40,7 @@ export type SettingId =
   | "spendingOn"
   | "voiceOn"
   | "speakEngine"
+  | "talkOn"
   | "spendingAgentTokens"
   | "spendingSpaceTokens"
 
@@ -97,6 +98,9 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   // The voice a lead reply's Read aloud button uses: the browser's own, or Kokoro (a download, WebGPU only). Kokoro
   // also loosens the page policy. A stored "speakOn" from v0.6.0-preview.3 is an unknown id now and is skipped.
   speakEngine: "browser",
+  // Talk mode (beta): a Talk button on the Lead page (needs voice input). Also makes the lead's Claude runs report
+  // their reply text as it is written, read at the run's next start. Off by default.
+  talkOn: false,
   spendingAgentTokens: 2_000_000,
   spendingSpaceTokens: 5_000_000,
 }

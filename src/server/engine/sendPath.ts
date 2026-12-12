@@ -1,6 +1,7 @@
 import { canRestart, takesMessage } from "../../shared/agentIdle.js"
 import { got6Fields, type Got6Tag } from "../../shared/got6Notes.js"
 import type { PastedRange } from "../../shared/pastedText.js"
+import { TALK_NOTE } from "../../shared/talk.js"
 import type { Message } from "../../shared/types.js"
 import { adapterFor } from "./adapters.js"
 import type { Engine, EngineSnapshot } from "./engine.js"
@@ -40,6 +41,8 @@ export type SendPrompt = (
   note?: Got6Tag,
   // Text the app wrote itself (a nudge, a handover ask, a gate check): stored marked, so it never changes who the agent answers to.
   system?: boolean,
+  // Said in Talk mode (beta): the talk note goes with it on the wire, and the stored prompt is marked talk.
+  talk?: boolean,
 ) => Promise<SendOutcome>
 
 export interface SendPathDeps {
@@ -114,6 +117,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     pastes: readonly PastedRange[] = [],
     note?: Got6Tag,
     system = false,
+    talk = false,
   ): Promise<SendOutcome> => {
     const adapter = adapterFor(agent.agentType)
     if (!adapter) return { ok: false, status: 422, error: "unsupported_agent" }
@@ -125,12 +129,12 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     if (deps.handingOver?.(agent.paneId) === true) return { ok: false, status: 409, error: "handover_pending" }
     const done = paneBusy(agent.paneId)
     try {
-      return await promptAndStore(agent, text, replyTo, onAccepted, standup, images, bare, lead, pastes, note, system)
+      return await promptAndStore(agent, text, replyTo, onAccepted, standup, images, bare, lead, pastes, note, system, talk)
     } finally {
       done()
     }
   }
-  const promptAndStore = async (agent: SnapshotAgent, text: string, replyTo: string | undefined, onAccepted: () => void, standup: boolean, images: readonly AttachedImage[], bare: boolean, lead: string | undefined, pastes: readonly PastedRange[], note: Got6Tag | undefined, system: boolean): Promise<SendOutcome> => {
+  const promptAndStore = async (agent: SnapshotAgent, text: string, replyTo: string | undefined, onAccepted: () => void, standup: boolean, images: readonly AttachedImage[], bare: boolean, lead: string | undefined, pastes: readonly PastedRange[], note: Got6Tag | undefined, system: boolean, talk: boolean): Promise<SendOutcome> => {
     // Every prompt but a bare command carries the reply instruction in the text itself.
     const inline = !bare
     const withImages = adapterFor(agent.agentType)?.withImages
@@ -143,7 +147,8 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     // A new agent's first prompt carries the space's topic and links once, in the same typed text.
     const firstPrompt = !command && startContext.take(agent)
     const reminded = command ? null : (deps.reminder?.take(agent) ?? null)
-    const extra = command ? [] : [firstPrompt ? spaceContextOf(agent) : null, reminded, inline ? instructionOf(agent) : null].filter((part) => part !== null)
+    const talking = talk && !command
+    const extra = command ? [] : [firstPrompt ? spaceContextOf(agent) : null, reminded, inline ? instructionOf(agent) : null, talking ? TALK_NOTE : null].filter((part) => part !== null)
     const promptText = command ? text : toPromptText(typed, extra.length > 0 ? extra.join("\n\n") : null)
     const held = deps.hold?.on() === true
     if (held) {
@@ -180,6 +185,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
       ...(lead === undefined ? {} : { lead }),
       ...(pastes.length > 0 ? { pastes: [...pastes] } : {}),
       ...(system ? { system } : {}),
+      ...(talking ? { talk: true } : {}),
       ...got6Fields(note),
     })
     return { ok: true, message }

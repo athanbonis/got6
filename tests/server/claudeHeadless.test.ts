@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
-import { claudeAddDirArgs, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeTokenArgs, claudeTokenEnv, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
+import { claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeTokenArgs, claudeTokenEnv, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
 
 const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8").split("\n").filter((line) => line !== "")
 
@@ -52,6 +52,39 @@ test("a recorded turn reads as session, main-conversation text and context, then
       contextWindows: { "claude-sonnet-9-9": 200000 },
     },
   ])
+})
+
+const streamLine = (event: Record<string, unknown>, parent: string | null = null) => JSON.stringify({ type: "stream_event", uuid: "s-1", session_id: "sess-0001", parent_tool_use_id: parent, event })
+
+test("Talk: partial messages add drafts only; the recorded turn's events, steps and reply stay as they were", () => {
+  expect(claudeDraftArgs()).toEqual(["--include-partial-messages"])
+  const partial = [
+    streamLine({ type: "message_start", message: { id: "m1", role: "assistant", content: [], usage: { input_tokens: 5, output_tokens: 1 } } }),
+    streamLine({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
+    streamLine({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Two beds" } }),
+    streamLine({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "secret" } }, "tool-9"),
+    streamLine({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: ": tomatoes." } }),
+    streamLine({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "t", name: "Bash", input: {} } }),
+    streamLine({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: "{\"command\":" } }),
+    streamLine({ type: "content_block_start", index: 2, content_block: { type: "text", text: "" } }),
+    streamLine({ type: "content_block_delta", index: 2, delta: { type: "thinking_delta", thinking: "hmm" } }),
+    streamLine({ type: "content_block_delta", index: 2, delta: { type: "text_delta", text: "" } }),
+    streamLine({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 9 } }),
+    streamLine({ type: "message_stop" }),
+    '{"type":"stream_event","event":"junk"}',
+  ]
+  expect(partial.flatMap(parseClaudeLine)).toEqual([
+    { kind: "draft", text: "", fresh: true },
+    { kind: "draft", text: "Two beds", fresh: false },
+    { kind: "draft", text: ": tomatoes.", fresh: false },
+    { kind: "draft", text: "\n", fresh: false },
+  ])
+  // No steps for the "What it did" log, so the log is the same with and without them.
+  expect(partial.flatMap((line) => readClaudeLine(line).steps)).toEqual([])
+  // Interleaved with a recorded turn, everything else reads exactly as before.
+  const mixed = FIXTURE.flatMap((line) => [...partial, line])
+  expect(mixed.flatMap(parseClaudeLine).filter((event) => event.kind !== "draft")).toEqual(FIXTURE.flatMap(parseClaudeLine))
+  expect(mixed.flatMap((line) => readClaudeLine(line).steps)).toEqual(FIXTURE.flatMap((line) => readClaudeLine(line).steps))
 })
 
 test("denials come from the stream event and the result", () => {

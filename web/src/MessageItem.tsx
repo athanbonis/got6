@@ -301,6 +301,11 @@ function Body(props: MessageItemProps & { usable: boolean }) {
             )}
           </div>
           {message.images !== undefined && message.images.length > 0 && <MessageImages ids={message.images} />}
+          {message.talk === true && (
+            <span className="muted small talk-mark" title="Said in Talk mode">
+              Talk
+            </span>
+          )}
           {receipt && <TickMark receipt={receipt} />}
         </>
       )
