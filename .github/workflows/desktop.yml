@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
   release:
     types: [published]
+  # TEMPORARY, removed before merge: workflow_dispatch only works once the file is on main.
+  push:
+    branches: [desktop-app]
 
 permissions:
   contents: read
@@ -112,6 +115,13 @@ jobs:
           else
             echo "No update bundles: TAURI_SIGNING_PRIVATE_KEY is not set, so this release gets no latest.json."
           fi
+      # TEMPORARY, removed before merge: a throwaway key to test the signed update bundles and latest.json.
+      - name: TEMPORARY throwaway updater key
+        if: github.event_name == 'push'
+        working-directory: desktop
+        run: |
+          npm run tauri -- signer generate --ci -p throwaway -w "$RUNNER_TEMP/throwaway.key"
+          { echo "TAURI_SIGNING_PRIVATE_KEY<<GOT6_ENV_END"; cat "$RUNNER_TEMP/throwaway.key"; echo; echo "GOT6_ENV_END"; echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=throwaway"; echo "UPDATER_CONFIG=$GITHUB_WORKSPACE/desktop/src-tauri/updater-artifacts.json"; } >> "$GITHUB_ENV"
       # Runs prepare-resources first (beforeBuildCommand): the bundled Node and the Got6 build.
       - name: Build
         working-directory: desktop
