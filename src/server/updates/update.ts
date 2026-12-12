@@ -50,9 +50,21 @@ const TAIL_LINES = 20
 export const NPM_INSTALL_MESSAGE = `Got6 was installed with npm. Update it with \`${NPM_UPDATE_COMMAND}\`.`
 export const OTHER_INSTALL_MESSAGE = "Not updating: this Got6 is not a git checkout or an npm install. Update it the way you installed it."
 
-// A .git folder next to dist/ is a checkout; a package inside node_modules came from npm (any global install puts
-// it there). Anything else, such as a desktop app that bundles Got6, updates its own way.
-export function installSource(root: string, exists: (file: string) => boolean): UpdateSource {
+// Set to 1 by the desktop app (desktop/) for the server it bundles and starts.
+export const BUNDLED_ENV = "GOT6_BUNDLED"
+
+// Whether the desktop app started this server. Takes the variable out of env, so agents and the commands they run
+// (say, a got6 from a checkout) don't inherit it.
+export function takeBundled(env: NodeJS.ProcessEnv): boolean {
+  const bundled = readEnv(env, BUNDLED_ENV) === "1"
+  delete env[BUNDLED_ENV]
+  return bundled
+}
+
+// The desktop app's server is "other", wherever it is. Otherwise a .git folder next to dist/ is a checkout and a
+// package inside node_modules came from npm (any global install puts it there). Anything else updates its own way.
+export function installSource(root: string, exists: (file: string) => boolean, bundled = false): UpdateSource {
+  if (bundled) return "other"
   if (exists(path.join(root, ".git"))) return "checkout"
   return root.split(/[\\/]/).includes("node_modules") ? "npm" : "other"
 }

@@ -1,0 +1,8 @@
+body { font-family: system-ui, sans-serif; display: grid; place-items: center; height: 100vh; margin: 0; color: #333; background: #fafafa; }
+@media (prefers-color-scheme: dark) { body { color: #ddd; background: #1e1e1e; } }
+main { text-align: center; }
+h1 { font-size: 1.3rem; font-weight: 600; margin: 0 0 0.5rem; }
+h1[hidden] { display: none; }
+p { max-width: 36rem; white-space: pre-wrap; }
+a.button { display: inline-block; padding: 0.4rem 1.2rem; border: 1px solid currentColor; border-radius: 6px; color: inherit; text-decoration: none; }
+a.button[hidden] { display: none; }
