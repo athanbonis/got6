@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { TOOL_CALLS_BEFORE_NUDGE } from "../../src/server/engine/stepNudge.js"
-import { createLineSplitter, exitNote, MAX_DRAFT, MAX_HELPERS, newRunState, RATE_REJECTED_NOTE, RATE_WARNING_NOTE, stepRun, turnOfSend, turnView, type RunInput, type RunOutput, type RunState } from "../../src/server/engine/headless.js"
+import { createLineSplitter, exitNote, MAX_DRAFT, MAX_HELPERS, newRunState, RATE_REJECTED_NOTE, RATE_WARNING_NOTE, KEPT_TURNS, markOfSend, settleAfter, SETTLE_BY_ID_MS, SETTLE_MS, stepRun, turnView, type RunInput, type RunOutput, type RunState } from "../../src/server/engine/headless.js"
 
 function run(inputs: RunInput[], state: RunState = newRunState()): { state: RunState; out: RunOutput[] } {
   const out: RunOutput[] = []
@@ -145,31 +145,141 @@ test("Talk: a draft grows within a message, starts over with the next, and goes 
   expect(long.state.draft).toHaveLength(MAX_DRAFT)
 })
 
-test("Talk: a send while the lead is busy is answered by a later turn; the busy turn's draft and reply are never its", () => {
-  const draft = (text: string, fresh = false): RunInput => ({ kind: "draft", text, fresh })
-  // Idle: the next turn answers it.
-  expect(turnOfSend(run([{ kind: "sent" }]).state)).toBe(1)
-  // Busy on an earlier message, which has written some of its answer.
-  const busy = run([{ kind: "sent" }, draft("", true), draft("Earlier answer")])
-  const sent = run([{ kind: "sent" }], busy.state).state
-  const talk = turnOfSend(sent)
-  expect(talk).toBe(2)
-  expect(turnView(sent, talk)).toEqual({ draft: null, reply: null, done: false })
-  expect(turnView(sent, 1).draft).toBe("Earlier answer")
+// Talk mode: which turn answers a message. Steps a run and keeps the mark each send returns, as the engine does.
+function talkRun(state: RunState = newRunState()) {
+  return {
+    get state() {
+      return state
+    },
+    step(...inputs: RunInput[]) {
+      state = run(inputs, state).state
+    },
+    send(id?: string) {
+      state = run([{ kind: "sent", ...(id === undefined ? {} : { id }) }], state).state
+      return markOfSend(state, id)
+    },
+    view: (mark: ReturnType<typeof markOfSend>) => turnView(state, mark),
+  }
+}
+const draft = (text: string, fresh = false): RunInput => ({ kind: "draft", text, fresh })
+const ends = (text: string, answered?: string[]): RunInput => ({ ...END, text, ...(answered ? { answered } : {}) })
+const NOT_YET = { draft: null, reply: null, done: false }
+const NOTHING = { draft: null, reply: null, done: true }
+
+test("Talk, counted: a send while the lead is busy is answered by a later turn; the busy turn's draft and reply are never its", () => {
+  expect(talkRun().send().turn).toBe(1)
+  const lead = talkRun()
+  const earlier = lead.send()
+  lead.step(draft("", true), draft("Earlier answer"))
+  const talk = lead.send()
+  expect(talk.turn).toBe(2)
+  expect(lead.view(talk)).toEqual(NOT_YET)
+  expect(lead.view(earlier).draft).toBe("Earlier answer")
   // The earlier turn ends first: its reply is not this one's.
-  const earlier = run([draft(" is done."), { ...END, text: "Earlier answer is done." }], sent).state
-  expect(turnView(earlier, talk)).toEqual({ draft: null, reply: null, done: false })
-  expect(turnView(earlier, 1)).toEqual({ draft: null, reply: "Earlier answer is done.", done: true })
+  lead.step(draft(" is done."), ends("Earlier answer is done."))
+  expect(lead.view(talk)).toEqual(NOT_YET)
+  expect(lead.view(earlier)).toEqual({ draft: null, reply: "Earlier answer is done.", done: true })
   // Then the turn that answers it: its draft, then its reply.
-  const writing = run([draft("", true), draft("Sure. Two")], earlier).state
-  expect(turnView(writing, talk)).toEqual({ draft: "Sure. Two", reply: null, done: false })
-  const answered = run([{ ...END, text: "Sure. Two PRs are open." }], writing).state
-  expect(turnView(answered, talk)).toEqual({ draft: null, reply: "Sure. Two PRs are open.", done: true })
-  // A turn that wrote nothing ends with no reply.
-  expect(turnView(run([{ kind: "sent" }, { ...END, text: "" }]).state, 1)).toEqual({ draft: null, reply: null, done: true })
-  // Sent behind two others, or while the agent is on a turn of its own.
-  expect(turnOfSend(run([{ kind: "sent" }, { kind: "sent" }, { kind: "sent" }]).state)).toBe(3)
-  expect(turnOfSend(run([{ kind: "text", text: "A helper finished." }, { kind: "sent" }]).state)).toBe(2)
-  // An exit forgets what was waiting.
+  lead.step(draft("", true), draft("Sure. Two"))
+  expect(lead.view(talk)).toEqual({ draft: "Sure. Two", reply: null, done: false })
+  lead.step(ends("Sure. Two PRs are open."))
+  expect(lead.view(talk)).toEqual({ draft: null, reply: "Sure. Two PRs are open.", done: true })
+  // A turn that wrote nothing ends with no reply; sent behind two others; sent while the agent is on a turn of its own.
+  const quiet = talkRun()
+  const mark = quiet.send()
+  quiet.step(ends(""))
+  expect(quiet.view(mark)).toEqual(NOTHING)
+  const queued = talkRun()
+  queued.send()
+  queued.send()
+  expect(queued.send().turn).toBe(3)
+  expect(talkRun(run([{ kind: "text", text: "A helper finished." }]).state).send().turn).toBe(2)
+})
+
+test("Talk, counted: a send folded into the running turn never gets a later message's reply; quiet after the turn settles the count", () => {
+  const lead = talkRun()
+  lead.send()
+  lead.step(draft("", true), draft("Checking"))
+  // Sent mid-turn; the agent folds it into the running turn, so one turn ends for two sends.
+  const folded = lead.send()
+  lead.step(ends("Checked both."))
+  expect(lead.state.waiting).toBe(1)
+  expect(settleAfter(lead.state)).toBe(SETTLE_MS)
+  expect(lead.view(folded)).toEqual(NOT_YET)
+  // Quiet: nothing more comes for it. Talk says nothing for it rather than guess.
+  lead.step({ kind: "settled" })
+  expect(lead.state.waiting).toBe(0)
+  expect(settleAfter(lead.state)).toBeNull()
+  expect(lead.view(folded)).toEqual(NOTHING)
+  // The count is right again: the next message gets its own reply, and the folded one never gets it.
+  const next = lead.send()
+  lead.step(draft("", true), draft("Next answer."), ends("Next answer."))
+  expect(lead.view(next)).toEqual({ draft: null, reply: "Next answer.", done: true })
+  expect(lead.view(folded)).toEqual(NOTHING)
+  // Settling waits while a turn runs.
+  const busy = talkRun()
+  busy.send()
+  busy.step({ kind: "settled" })
+  expect(busy.state.waiting).toBe(1)
+  expect(settleAfter(busy.state)).toBeNull()
+})
+
+test("Talk, by id: each message gets the reply of the turn that answered it, folded or queued; never another's", () => {
+  const lead = talkRun()
+  const first = lead.send("a")
+  // Before the agent reports any id, it is counted; the first frame with an id switches to ids.
+  expect(lead.state.byId).toBe("unknown")
+  lead.step({ kind: "answering", ids: ["a"] }, draft("", true), draft("Looking"))
+  expect(lead.state.byId).toBe("yes")
+  const folded = lead.send("b")
+  expect(lead.view(folded)).toEqual(NOT_YET)
+  expect(lead.view(first).draft).toBe("Looking")
+  // Picked up between tool calls: the turn answers b from now on; what it wrote before was for a.
+  lead.step({ kind: "answering", ids: ["b"] })
+  expect(lead.view(folded)).toEqual(NOT_YET)
+  lead.step(draft("", true), draft("Both done. B"))
+  expect(lead.view(folded).draft).toBe("Both done. B")
+  // One turn ends for both: each finds the reply, and nothing waits.
+  lead.step(ends("Both done. B is fixed.", ["a", "b"]))
+  expect(lead.view(folded)).toEqual({ draft: null, reply: "Both done. B is fixed.", done: true })
+  expect(lead.view(first)).toEqual({ draft: null, reply: "Both done. B is fixed.", done: true })
+  expect(settleAfter(lead.state)).toBeNull()
+  // Queued behind a busy turn: only its own turn counts, even when it ends after another.
+  const busy = lead.send("c")
+  lead.step({ kind: "answering", ids: ["c"] }, draft("", true), draft("C is"))
+  const talk = lead.send("d")
+  expect(lead.view(talk)).toEqual(NOT_YET)
+  lead.step(ends("C is done.", ["c"]))
+  expect(lead.view(talk)).toEqual(NOT_YET)
+  expect(settleAfter(lead.state)).toBe(SETTLE_BY_ID_MS)
+  lead.step({ kind: "answering", ids: ["d"] }, draft("", true), draft("D."), ends("D.", ["d"]))
+  expect(lead.view(talk)).toEqual({ draft: null, reply: "D.", done: true })
+  expect(lead.view(busy).reply).toBe("C is done.")
+  // A message that never gets an answer (the agent dropped it): settling ends the wait with nothing.
+  const dropped = lead.send("e")
+  lead.step(ends("", []))
+  lead.step({ kind: "settled" })
+  expect(lead.view(dropped)).toEqual(NOTHING)
+})
+
+test("Talk: an agent that takes ids but reports none is counted; the last few turns' replies are kept", () => {
+  const old = talkRun()
+  const mark = old.send("a")
+  old.step(ends("Fine."))
+  expect(old.state.byId).toBe("no")
+  expect(old.view(mark)).toEqual({ draft: null, reply: "Fine.", done: true })
+  // A poll that comes late still finds its reply after the next turns ended.
+  const lead = talkRun()
+  const marks = Array.from({ length: KEPT_TURNS }, (_, index) => {
+    const sent = lead.send()
+    lead.step(ends(`Reply ${index + 1}.`))
+    return sent
+  })
+  expect(lead.view(marks[0])).toEqual({ draft: null, reply: "Reply 1.", done: true })
+  lead.send()
+  lead.step(ends("One more."))
+  expect(lead.view(marks[0])).toEqual(NOTHING)
+  expect(lead.view(marks[1]).reply).toBe("Reply 2.")
+  // An exit ends every wait.
   expect(run([{ kind: "sent" }, { kind: "exited" }]).state.waiting).toBe(0)
 })

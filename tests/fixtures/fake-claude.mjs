@@ -3,6 +3,8 @@
 //   "ask <command>"  asks the MCP permission tool from --mcp-config about a Bash call, then reports the answer
 //   "helper"         starts a foreground helper (subagent), which finishes within the turn
 //   "crash"          exits with code 3
+//   "work <words>"   a turn with a tool call; a message that comes meanwhile is picked up into it (folded), and the turn
+//                    replies with that message's "say" words. Each message's uuid is echoed as Claude Code does
 //   "say <words>"    replies with the words of its first line; with --include-partial-messages it streams them first,
 //                    a few characters every 100 ms, as stream_event lines (a helper's text in between, which must not count)
 //   anything else    replies "echo: <text>" with usage, cost and a rate-limit warning
@@ -22,7 +24,21 @@ const model = "claude-fake-1"
 let turn = 0
 
 const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
-const streamEvent = (event, parent = null) => emit({ type: "stream_event", uuid: `s-${turn}-${Math.random()}`, session_id: sessionId, parent_tool_use_id: parent, event })
+// Like Claude Code with a uuid on each message: the turn's first reply frame, the first one after it picks up another
+// message, and its result name the messages it answers (user_message_uuid, user_message_uuids).
+let answered = []
+let echoNext = { stream: false, assistant: false }
+const echo = () => (answered.length === 0 ? {} : { user_message_uuid: answered.at(-1), user_message_uuids: answered })
+function answer(uuid) {
+  if (!uuid) return
+  answered = [...answered, uuid]
+  echoNext = { stream: true, assistant: true }
+}
+function streamEvent(event, parent = null) {
+  const echoed = parent === null && echoNext.stream ? echo() : {}
+  if (parent === null) echoNext.stream = false
+  emit({ type: "stream_event", uuid: `s-${turn}-${Math.random()}`, session_id: sessionId, parent_tool_use_id: parent, event, ...echoed })
+}
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // The API's stream events for one text message, a few characters at a time.
@@ -39,10 +55,15 @@ async function streamText(text) {
   streamEvent({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 20 } })
   streamEvent({ type: "message_stop" })
 }
-const assistant = (text, parent = null) =>
-  emit({ type: "assistant", uuid: `a-${turn}-${Math.random()}`, session_id: sessionId, parent_tool_use_id: parent, message: { role: "assistant", model, content: [{ type: "text", text }], usage: { input_tokens: 100, cache_read_input_tokens: 900, output_tokens: 20 } } })
-const result = (text) =>
-  emit({ type: "result", subtype: "success", uuid: `r-${process.pid}-${turn}`, session_id: sessionId, is_error: false, result: text, total_cost_usd: 0.01 * turn, usage: { input_tokens: 100, output_tokens: 20 }, modelUsage: { [model]: { inputTokens: 100, outputTokens: 20, contextWindow: 10000 } }, permission_denials: [] })
+function assistant(text, parent = null) {
+  const echoed = parent === null && echoNext.assistant ? echo() : {}
+  if (parent === null) echoNext = { stream: false, assistant: false }
+  emit({ type: "assistant", uuid: `a-${turn}-${Math.random()}`, session_id: sessionId, parent_tool_use_id: parent, message: { role: "assistant", model, content: [{ type: "text", text }], usage: { input_tokens: 100, cache_read_input_tokens: 900, output_tokens: 20 } }, ...echoed })
+}
+function result(text) {
+  emit({ type: "result", subtype: "success", uuid: `r-${process.pid}-${turn}`, session_id: sessionId, is_error: false, result: text, total_cost_usd: 0.01 * turn, usage: { input_tokens: 100, output_tokens: 20 }, modelUsage: { [model]: { inputTokens: 100, outputTokens: 20, contextWindow: 10000 } }, permission_denials: [], ...echo() })
+  answered = []
+}
 
 async function askPermission(command) {
   if (promptTool === null || configFile === null) return { behavior: "deny", message: "no permission tool" }
@@ -59,9 +80,26 @@ async function askPermission(command) {
   return JSON.parse(answer.result.content[0].text)
 }
 
-async function handle(text) {
+async function handle(text, uuid) {
   turn += 1
+  answer(uuid)
   if (text === "crash") process.exit(3)
+  if (text.startsWith("work ")) {
+    // Works a while (a tool call); a message that came meanwhile is picked up into this turn, as Claude Code does
+    // between tool calls, and the turn answers it from then on. No turn of its own follows for it.
+    const words = text.slice(5).split("\n")[0]
+    if (partial) await streamText(words)
+    emit({ type: "assistant", uuid: `a-${turn}-tool`, session_id: sessionId, parent_tool_use_id: null, message: { role: "assistant", model, content: [{ type: "tool_use", id: `tool-w${turn}`, name: "Bash", input: { command: "true" } }] } })
+    await pause(800)
+    emit({ type: "user", uuid: `u-${turn}`, session_id: sessionId, parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `tool-w${turn}`, content: "ok" }] } })
+    const picked = pending.shift()
+    const said = picked ? picked.text.replace(/^say /, "").split("\n")[0] : words
+    if (picked) answer(picked.uuid)
+    if (partial) await streamText(said)
+    assistant(said)
+    result(said)
+    return
+  }
   if (text.startsWith("ask ")) {
     const answer = await askPermission(text.slice(4))
     const said = answer.behavior === "allow" ? "Ran it." : `Not allowed: ${answer.message}`
@@ -94,7 +132,18 @@ async function handle(text) {
 }
 
 emit({ type: "system", subtype: "init", uuid: "init", session_id: sessionId, model, cwd: process.cwd(), tools: ["Bash"], mcp_servers: [], slash_commands: ["compact", "cost", "config", "btw", "review"] })
-let queue = Promise.resolve()
+// Messages wait here in order; each starts its own turn unless a "work" turn picks it up.
+const pending = []
+let running = null
+const runPending = async () => {
+  for (let next = pending.shift(); next; next = pending.shift()) await handle(next.text, next.uuid)
+}
+const kick = () => {
+  running ??= runPending().finally(() => {
+    running = null
+    if (pending.length > 0) kick()
+  })
+}
 const lines = createInterface({ input: process.stdin })
 lines.on("line", (line) => {
   let message
@@ -103,7 +152,10 @@ lines.on("line", (line) => {
   } catch {
     return
   }
-  const text = message?.message?.content?.[0]?.text ?? ""
-  queue = queue.then(() => handle(text))
+  pending.push({ text: message?.message?.content?.[0]?.text ?? "", uuid: typeof message?.uuid === "string" ? message.uuid : null })
+  kick()
 })
-lines.on("close", () => queue.then(() => process.exit(0)))
+lines.on("close", async () => {
+  while (running) await running
+  process.exit(0)
+})

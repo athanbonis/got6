@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
-import { claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeTokenArgs, claudeTokenEnv, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeTokenArgs, claudeTokenEnv, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
 
 const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8").split("\n").filter((line) => line !== "")
 
@@ -28,6 +28,21 @@ test("a user message is one JSON line, newlines and all", () => {
   expect(line.endsWith("\n")).toBe(true)
   expect(line.slice(0, -1)).not.toContain("\n")
   expect(JSON.parse(line)).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: 'Fix "it"\nthen stop' }] }, parent_tool_use_id: null })
+})
+
+test("Talk: a message goes with its id, and the frames that name the messages a turn answers give their ids", () => {
+  expect(JSON.parse(claudeUserLine("hi", "6f1c0c1e-0000-4000-8000-000000000001"))).toMatchObject({ type: "user", uuid: "6f1c0c1e-0000-4000-8000-000000000001" })
+  expect(CLAUDE_HEADLESS.answersById).toBe(true)
+  const start = { type: "stream_event", session_id: "s", parent_tool_use_id: null, event: { type: "message_start", message: { id: "m" } } }
+  expect(parseClaudeLine(JSON.stringify({ ...start, user_message_uuid: "b", user_message_uuids: ["a", "b"] }))[0]).toEqual({ kind: "answering", ids: ["a", "b"] })
+  expect(parseClaudeLine(JSON.stringify({ ...start, user_message_uuid: "a" }))[0]).toEqual({ kind: "answering", ids: ["a"] })
+  expect(parseClaudeLine(JSON.stringify(start)).some((event) => event.kind === "answering")).toBe(false)
+  // A helper's frames never say what the main turn answers.
+  const helper = { type: "assistant", session_id: "s", parent_tool_use_id: "call-1", user_message_uuid: "x", message: { role: "assistant", content: [{ type: "text", text: "hi" }] } }
+  expect(parseClaudeLine(JSON.stringify(helper)).some((event) => event.kind === "answering")).toBe(false)
+  const result = { type: "result", subtype: "success", session_id: "s", is_error: false, result: "Done.", user_message_uuid: "b", user_message_uuids: ["a", "b"] }
+  expect(parseClaudeLine(JSON.stringify(result))[0]).toMatchObject({ kind: "turnEnd", text: "Done.", answered: ["a", "b"] })
+  expect(parseClaudeLine(JSON.stringify({ ...result, user_message_uuid: undefined, user_message_uuids: undefined }))[0]).not.toHaveProperty("answered")
 })
 
 test("a recorded turn reads as session, main-conversation text and context, then the turn's end", () => {

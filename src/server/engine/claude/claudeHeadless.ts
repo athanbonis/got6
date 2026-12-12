@@ -231,8 +231,24 @@ export function claudeTokenEnv(run: { lead?: boolean; settings?: TokenSettings }
 // https://code.claude.com/docs/en/memory: with this set, CLAUDE.md files in --add-dir folders load too.
 export const CLAUDE_FOLDER_SPACE_ENV: Readonly<Record<string, string>> = { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" }
 
-export function claudeUserLine(text: string): string {
-  return `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text }] }, parent_tool_use_id: null })}\n`
+// messageId: the message's uuid. Claude Code echoes it as user_message_uuid(s) on the turn that answers it (its first
+// reply, the reply after a message picked up mid-turn, and the result), so Got6 can tell which turn answers which
+// message (https://code.claude.com/docs/en/agent-sdk/typescript#user_message_uuid). Older versions echo nothing.
+export function claudeUserLine(text: string, messageId?: string): string {
+  return `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text }] }, parent_tool_use_id: null, ...(messageId === undefined ? {} : { uuid: messageId }) })}\n`
+}
+
+// The message ids a main-conversation frame says its turn answers: user_message_uuids, else user_message_uuid.
+export function answeredIds(line: Record<string, unknown>): string[] | null {
+  if (line.parent_tool_use_id !== null && line.parent_tool_use_id !== undefined) return null
+  const many = Array.isArray(line.user_message_uuids) ? line.user_message_uuids.filter((id): id is string => typeof id === "string") : []
+  if (many.length > 0) return many.slice(0, 64)
+  return typeof line.user_message_uuid === "string" ? [line.user_message_uuid] : null
+}
+
+function answeringEvents(line: Record<string, unknown>): HeadlessEvent[] {
+  const ids = answeredIds(line)
+  return ids === null ? [] : [{ kind: "answering", ids }]
 }
 
 function count(value: unknown): number {
@@ -469,10 +485,11 @@ function lineEvents(line: Record<string, unknown>): HeadlessEvent[] {
   if (line.type === "system") return taskEvents(line)
   if (line.type === "rate_limit_event") return rateLimitEvents(line)
   if (line.type === "user") return userEvents(line)
-  if (line.type === "assistant") return assistantEvents(line)
-  if (line.type === "stream_event") return draftEvents(line)
+  if (line.type === "assistant") return [...answeringEvents(line), ...assistantEvents(line)]
+  if (line.type === "stream_event") return [...answeringEvents(line), ...draftEvents(line)]
   if (line.type === "result") {
     const sessionId = typeof line.session_id === "string" && SESSION_ID.test(line.session_id) ? line.session_id : null
+    const answered = answeredIds(line)
     return [
       {
         kind: "turnEnd",
@@ -484,6 +501,7 @@ function lineEvents(line: Record<string, unknown>): HeadlessEvent[] {
         costUsd: costOf(line.total_cost_usd),
         spentTokens: spentTokens(line.usage),
         contextWindows: contextWindows(line.modelUsage),
+        ...(answered === null ? {} : { answered }),
       },
     ]
   }
@@ -685,6 +703,7 @@ export const CLAUDE_HEADLESS = {
   folderSpaceEnv: CLAUDE_FOLDER_SPACE_ENV,
   leadArgs: claudeLeadArgs,
   draftArgs: claudeDraftArgs,
+  answersById: true,
   compactHookArgs: claudeCompactHookArgs,
   queueHookArgs: claudeQueueHookArgs,
   compactionPoint: claudeCompactionPoint,

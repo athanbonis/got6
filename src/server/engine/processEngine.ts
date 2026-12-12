@@ -1,11 +1,11 @@
-import { randomBytes } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import { stricterMode, type PermissionMode } from "../../shared/permissionMode.js"
 import type { ActivityRecorder } from "../messages/activityLog.js"
 import type { ChangeResult, Engine, EngineAgent, EngineSnapshot, EngineSpace, PromptResult } from "./engine.js"
 import type { EngineEvents } from "./engineEvents.js"
 import type { EngineSession, EngineSessions, EngineSpaces } from "./engineSessions.js"
 import { freshSession } from "./engineSessions.js"
-import { createLineSplitter, exitNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, stepRun, turnOfSend, turnView, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
+import { createLineSplitter, exitNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, markOfSend, settleAfter, stepRun, turnView, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
 import type { OwnedProcess, SpawnProcess } from "./ownedProcess.js"
 import { runAll } from "../processes/treeKill.js"
 import { redactSecrets } from "../core/redactText.js"
@@ -77,6 +77,8 @@ export interface ProcessEngineDeps {
   // Talk mode (beta) is on: the lead's runs also report their reply text while they write it, where the kind can
   // (draftArgs). Read at each start and resume; without it, off.
   leadDraftsOn?: () => boolean
+  // Tests: how long a run stays quiet before it settles, in place of SETTLE_MS / SETTLE_BY_ID_MS.
+  settleMs?: number
   // The lead's own permission mode (Settings); when given it replaces the space's for the lead's runs.
   leadModeOf?: () => PermissionMode
   // Got6's own attachments folder (the data folder's images). Where the kind can, the lead may read all of it without
@@ -121,6 +123,8 @@ interface Run {
   viaProvider: boolean
   // Keys to remove from what the run writes.
   secrets: readonly string[]
+  // Ends a wait for a turn that will not come (see SETTLE_MS in headless.ts).
+  settleTimer: ReturnType<typeof setTimeout> | null
 }
 
 // Said on a deny when Got6 has no way to ask the owner for this run.
@@ -224,6 +228,16 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const next = stepRun(run.state, input)
     run.state = next.state
     for (const out of next.out) apply(run, out, turnId)
+    // Anything the run does puts off settling; quiet with something still waiting settles it.
+    if (run.settleTimer !== null) clearTimeout(run.settleTimer)
+    run.settleTimer = null
+    const wait = settleAfter(run.state)
+    if (wait === null || run.settled) return
+    run.settleTimer = setTimeout(() => {
+      run.settleTimer = null
+      if (!run.settled) step(run, { kind: "settled" })
+    }, deps.settleMs ?? wait)
+    run.settleTimer.unref?.()
   }
 
   // Steps first: a turn's last steps (its usage) come on the line that ends it.
@@ -346,7 +360,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, secrets: providerSecrets }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, secrets: providerSecrets, settleTimer: null }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base }, ioFor(run))
@@ -455,9 +469,11 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       }
     }
     // Written once and never retried, so a message is never typed twice.
-    if (!run.session.send(text)) return { ok: false, error: "not_found", detail: "The agent's input is closed." }
-    step(run, { kind: "sent" })
-    return { ok: true, turn: { run: run.id, turn: turnOfSend(run.state) } }
+    // An id, where the agent reports which ids each turn answers, so Talk follows the right turn.
+    const id = run.headless.answersById ? randomUUID() : undefined
+    if (!run.session.send(text, id)) return { ok: false, error: "not_found", detail: "The agent's input is closed." }
+    step(run, { kind: "sent", ...(id === undefined ? {} : { id }) })
+    return { ok: true, turn: { run: run.id, ...markOfSend(run.state, id) } }
   }
 
   return {
@@ -526,7 +542,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     turnSaid: (paneId, ticket) => {
       const run = runs.get(paneId)
       // A run that ended or restarted will not end this turn.
-      return run?.id === ticket.run ? turnView(run.state, ticket.turn) : { draft: null, reply: null, done: true }
+      return run?.id === ticket.run ? turnView(run.state, ticket) : { draft: null, reply: null, done: true }
     },
     async renameWorkspace(workspaceId, label) {
       if (!spaceKnown(workspaceId)) return { ok: false, error: "not_found", detail: "No such space." }

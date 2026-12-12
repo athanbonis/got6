@@ -145,8 +145,12 @@ test("a prompt is written once as a user line; the recorded stream becomes statu
   const env = setup()
   const { paneId } = await startOne(env)
   const [proc] = env.spawned
-  expect(await env.engine.prompt(paneId, "What grows?")).toMatchObject({ ok: true })
-  expect(proc.written).toEqual([CLAUDE_HEADLESS.userLine("What grows?")])
+  const sent = await env.engine.prompt(paneId, "What grows?")
+  expect(sent).toMatchObject({ ok: true, turn: { turn: 1 } })
+  // With the id Claude Code echoes on the turn that answers it (Talk mode).
+  const id = sent.ok ? sent.turn?.id : undefined
+  expect(id).toMatch(/^[0-9a-f-]{36}$/)
+  expect(proc.written).toEqual([CLAUDE_HEADLESS.userLine("What grows?", id)])
   expect(env.events.status(paneId)).toBe("working")
   // Split mid-line to check the stream is read line by line.
   proc.emit(FIXTURE.slice(0, 50))

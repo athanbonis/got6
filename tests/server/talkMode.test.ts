@@ -6,7 +6,7 @@ import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.j
 import { runGit } from "../../src/server/core/git.js"
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
-import { stepRun, turnView, newRunState, type RunInput, type RunState } from "../../src/server/engine/headless.js"
+import { markOfSend, stepRun, turnView, newRunState, type RunInput, type RunState } from "../../src/server/engine/headless.js"
 import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { createPoller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
@@ -93,13 +93,13 @@ function leadRun(paneId: () => string) {
   const step = (...inputs: RunInput[]) => {
     for (const input of inputs) state = stepRun(state, input).state
   }
-  engine.turnSaid = (pane, ticket) => (pane === paneId() && ticket.run === 1 ? turnView(state, ticket.turn) : { draft: null, reply: null, done: true })
+  engine.turnSaid = (pane, ticket) => (pane === paneId() && ticket.run === 1 ? turnView(state, ticket) : { draft: null, reply: null, done: true })
   return {
     step,
     // Like the process engine: the send is a step, and it returns the turn that answers it.
     sent() {
       step({ kind: "sent" })
-      engine.promptResult = { ok: true, turn: { run: 1, turn: state.turns + state.waiting } }
+      engine.promptResult = { ok: true, turn: { run: 1, ...markOfSend(state) } }
     },
   }
 }
