@@ -120,12 +120,12 @@ A failed pull stops before install; a failed build puts the kept `dist/` back; G
 
 ## 15. Voice audio and text stay on the computer
 
-Voice input and reading replies aloud run in the page, on files Got6 serves itself: the speech models it downloaded and checked (exact manifest entries only), the misaki dictionaries shipped in the package, and the runtime under `/ort/`. Audio is never sent anywhere. Reply text leaves the computer only if the owner turns on "Allow online voices" and picks one of the browser's online voices (Google's, Microsoft's); that switch is off by default. With voice input and "Speak the lead's replies" off (the defaults), the page policy runs no wasm, no speaker button shows and no speech worker starts.
+Voice input and reading replies aloud run in the page, on files Got6 serves itself: the speech models it downloaded and checked (exact manifest entries only), the misaki dictionaries shipped in the package, and the runtime under `/ort/`. Audio is never sent anywhere. Reply text leaves the computer only if the owner turns on "Allow online voices" and picks one of the browser's online voices (Google's, Microsoft's); that switch is off by default. With voice input off and the browser voice chosen (the defaults), the page policy runs no wasm; until a Read aloud button is clicked no speech worker starts, nothing is downloaded and nothing plays.
 
 - `server/pageCsp.test.ts`: "voice off (the default): the page loads only its own files and runs no wasm"; "voice on: the model may come from Hugging Face only, and nothing else opens up"
-- `server/voiceModels.test.ts`: "every model pins a 40-char revision and checksums, with safe plain paths"; "a Kokoro download needs the speak switch, not voice input"
-- `web/speakReplies.test.ts`: "with the setting off (the default) nothing about speech is on and the page policy is unchanged"
-- `web/speakOff.test.ts`: "with speaking off, the reply has no speaker button and nothing starts"
+- `server/voiceModels.test.ts`: "every model pins a 40-char revision and checksums, with safe plain paths"; "a Kokoro download needs the Kokoro voice chosen, not voice input"
+- `web/speakReplies.test.ts`: "by default reading aloud uses the browser voice and the page policy is unchanged; only Kokoro loosens it"
+- `web/playButton.test.ts`: "the Read aloud button is always there, and nothing starts until it is clicked"; "clicking play reads with the chosen voice (browser by default), and Esc stops it"
 - `web/speechChoice.test.ts`: "online voices are hidden unless allowed, and say where the text goes"; "pickBrowserVoice: the owner's pick, else a local voice in the language, never online unless allowed"
 - `shared/voiceWords.test.ts`: "the shipped dictionaries are the pinned, compacted misaki files"
 

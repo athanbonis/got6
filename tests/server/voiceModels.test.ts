@@ -86,15 +86,15 @@ describe("Kokoro entries", () => {
     expect(VOICE_MODELS.every((model) => model.use === "listen")).toBe(true)
   })
 
-  test("a Kokoro download needs the speak switch, not voice input", async () => {
+  test("a Kokoro download needs the Kokoro voice chosen, not voice input", async () => {
     const kokoro: VoiceModelEntry = { ...MODEL, id: "speak-model", use: "speak" }
     let speak = false
-    const both = createVoiceModels({ root, fetch: fakeFetch, voiceOn: () => true, speakOn: () => speak, models: [kokoro] })
+    const both = createVoiceModels({ root, fetch: fakeFetch, voiceOn: () => true, kokoroOn: () => speak, models: [kokoro] })
     expect(await both.start("speak-model")).toEqual({ ok: false, error: "voice_off" })
     expect(urls).toEqual([])
     speak = true
     on = false
-    const onlySpeak = createVoiceModels({ root, fetch: fakeFetch, voiceOn: () => on, speakOn: () => speak, models: [kokoro, MODEL] })
+    const onlySpeak = createVoiceModels({ root, fetch: fakeFetch, voiceOn: () => on, kokoroOn: () => speak, models: [kokoro, MODEL] })
     expect(await onlySpeak.start("speak-model")).toEqual({ ok: true })
     expect(await onlySpeak.start("test-model")).toEqual({ ok: false, error: "voice_off" })
     await onlySpeak.idle()

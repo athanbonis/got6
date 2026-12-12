@@ -8,7 +8,7 @@ export interface VoiceFile {
 
 export interface VoiceModelEntry {
   id: string
-  // listen: Whisper, needs voice input on. speak: Kokoro, needs "Speak the lead's replies" with the Kokoro voice.
+  // listen: Whisper, needs voice input on. speak: Kokoro, needs the Kokoro voice chosen in Settings > Voice.
   use: "listen" | "speak"
   repo: string
   revision: string

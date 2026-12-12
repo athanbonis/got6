@@ -2,7 +2,6 @@ import { useCallback } from "react"
 import type { AppState, UsageAlert } from "../../src/shared/types.js"
 import type { Route } from "./route.js"
 import { useNotifications, type Notifications } from "./useNotifications.js"
-import { useSpeakReplies } from "./useSpeakReplies.js"
 import { useUsageAlertNotifications } from "./UsageMeters.js"
 
 export interface AppNotifications {
@@ -11,7 +10,7 @@ export interface AppNotifications {
   openFromNotification: (spaceId: string) => void
 }
 
-// Message and usage alert notifications, where clicking one goes, and lead replies read aloud when that is on.
+// Message and usage alert notifications, where clicking one goes.
 export function useAppNotifications(state: AppState | null, currentSpaceId: string | null, onActivity: boolean, navigateTo: (next: Route) => void, requestFocus: () => void, onLead = false): AppNotifications {
   const openFromNotification = useCallback(
     (spaceId: string) => {
@@ -22,7 +21,6 @@ export function useAppNotifications(state: AppState | null, currentSpaceId: stri
   )
 
   const notifications = useNotifications(state, currentSpaceId, openFromNotification, onLead)
-  useSpeakReplies(state)
 
   const alerts = state?.alerts ?? []
   const alertSpaceLabel = useCallback((id: string) => state?.spaces.find((space) => space.id === id)?.label ?? id, [state])

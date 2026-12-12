@@ -35,9 +35,9 @@ export interface VoiceModels {
 export interface VoiceModelsDeps {
   root: string
   fetch: VoiceFetch
-  // Whisper downloads only while voice input is on; Kokoro only while replies are read aloud with the Kokoro voice.
+  // Whisper downloads only while voice input is on; Kokoro only while it is the chosen voice for reading aloud.
   voiceOn: () => boolean
-  speakOn?: () => boolean
+  kokoroOn?: () => boolean
   models?: readonly VoiceModelEntry[]
 }
 
@@ -88,7 +88,7 @@ interface Job {
 
 export function createVoiceModels(deps: VoiceModelsDeps): VoiceModels {
   const models = deps.models ?? ALL_VOICE_MODELS
-  const allowed = (model: VoiceModelEntry): boolean => (model.use === "speak" ? deps.speakOn?.() === true : deps.voiceOn())
+  const allowed = (model: VoiceModelEntry): boolean => (model.use === "speak" ? deps.kokoroOn?.() === true : deps.voiceOn())
   const jobs = new Map<string, Job>()
   const failed = new Map<string, VoiceStatus>()
   const served = new Map<string, { file: VoiceFile; model: VoiceModelEntry }>()

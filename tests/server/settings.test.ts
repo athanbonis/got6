@@ -33,6 +33,8 @@ test("the store keeps changed values on disk and drops bad ones when loading", a
   expect(again.get("autocomplete")).toBe(true)
   expect(JSON.parse(await readFile(path.join(dir, "settings.json"), "utf8"))).toEqual({ helperCap: 5, autocomplete: true })
   expect(parseStoredSettings(JSON.stringify({ helperCap: 99, theme: "dark", nope: 1, autocomplete: "yes" }))).toEqual({ theme: "dark" })
+  // The phase 1 "Speak the lead's replies" switch is gone: a saved value is skipped.
+  expect(parseStoredSettings(JSON.stringify({ speakOn: true, speakEngine: "kokoro" }))).toEqual({ speakEngine: "kokoro" })
   expect(parseStoredSettings("not json")).toEqual({})
 })
 
@@ -100,7 +102,7 @@ test("GET shows the view; PUT checks the value, saves and answers the new view; 
   const policy = service({ user: {}, policy: { cacheTtl: "5m" } }).service
   const app = await build(policy)
   try {
-    expect((await app.inject({ method: "GET", url: "/api/settings" })).json().settings).toHaveLength(33)
+    expect((await app.inject({ method: "GET", url: "/api/settings" })).json().settings).toHaveLength(32)
     const put = (payload: unknown, headers: Record<string, string> = {}) => app.inject({ method: "PUT", url: "/api/settings", payload: payload as object, headers })
     const done = await put({ id: "helperCap", value: 6 })
     expect(done.statusCode).toBe(200)
