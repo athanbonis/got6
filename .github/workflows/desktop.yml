@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
   release:
     types: [published]
+  # TEMPORARY, removed before merge: workflow_dispatch only works once the file is on main.
+  push:
+    branches: [desktop-app]
 
 permissions:
   contents: read
