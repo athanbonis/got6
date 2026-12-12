@@ -25,6 +25,3 @@ export function replyToSay(reply: string, said: readonly string[]): string[] {
   const all = replySentences(reply)
   return startsWith(all, said) ? all.slice(said.length) : all
 }
-
-// The page gives up waiting when the lead is idle with no reply for this long (a turn that ended without one).
-export const IDLE_GIVE_UP_MS = 4000

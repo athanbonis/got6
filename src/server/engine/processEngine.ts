@@ -5,7 +5,7 @@ import type { ChangeResult, Engine, EngineAgent, EngineSnapshot, EngineSpace, Pr
 import type { EngineEvents } from "./engineEvents.js"
 import type { EngineSession, EngineSessions, EngineSpaces } from "./engineSessions.js"
 import { freshSession } from "./engineSessions.js"
-import { createLineSplitter, exitNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, stepRun, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
+import { createLineSplitter, exitNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, stepRun, turnOfSend, turnView, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
 import type { OwnedProcess, SpawnProcess } from "./ownedProcess.js"
 import { runAll } from "../processes/treeKill.js"
 import { redactSecrets } from "../core/redactText.js"
@@ -102,6 +102,8 @@ export interface ProcessEngineDeps {
 type Slot = Omit<EngineSession, "agentType" | "sessionId">
 
 interface Run {
+  // This engine's count of runs started, so a turn number is never read against another run.
+  id: number
   paneId: string
   fallback: EngineSession
   proc: OwnedProcess
@@ -167,6 +169,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const tooMany = tooManyRunning(maxRunning)
   const slots = new Map<string, Slot>()
   const runs = new Map<string, Run>()
+  let runsStarted = 0
   // The guidance each agent's last run start was told, for the prompt view.
   const guidanceSent = new Map<string, string>()
   // Agents whose process was stopped for idling: the session they will resume, and the memory the process held.
@@ -343,7 +346,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, secrets: providerSecrets }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, secrets: providerSecrets }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base }, ioFor(run))
@@ -454,7 +457,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     // Written once and never retried, so a message is never typed twice.
     if (!run.session.send(text)) return { ok: false, error: "not_found", detail: "The agent's input is closed." }
     step(run, { kind: "sent" })
-    return { ok: true }
+    return { ok: true, turn: { run: run.id, turn: turnOfSend(run.state) } }
   }
 
   return {
@@ -520,7 +523,11 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     stopAll,
     runPids: () => [...runs.values()].flatMap((run) => (run.proc.pid === undefined ? [] : [{ paneId: run.paneId, pid: run.proc.pid }])),
     guidanceSent: (paneId) => guidanceSent.get(paneId) ?? null,
-    draft: (paneId) => runs.get(paneId)?.state.draft ?? null,
+    turnSaid: (paneId, ticket) => {
+      const run = runs.get(paneId)
+      // A run that ended or restarted will not end this turn.
+      return run?.id === ticket.run ? turnView(run.state, ticket.turn) : { draft: null, reply: null, done: true }
+    },
     async renameWorkspace(workspaceId, label) {
       if (!spaceKnown(workspaceId)) return { ok: false, error: "not_found", detail: "No such space." }
       await spaces.add({ id: workspaceId, label })

@@ -37,6 +37,7 @@ import { fetchPeople, startJob } from "./peopleApi.js"
 import { LiveGraph, type GraphVariant } from "./LiveGraph.js"
 import { LeadHome, type AskResult, type ConversationTarget, type LeadChatSlot } from "./LeadHomePane.js"
 import { TalkButton } from "./TalkButton.js"
+import { useTalk } from "./useTalk.js"
 import { appendTranscript } from "./voiceInsert.js"
 import { cardMessageId, homeCounts, homeSections, leadTabBadge, leadTabOpen } from "./leadHome.js"
 import { readOwnWorktree, worktreeMode } from "./worktree.js"
@@ -65,7 +66,7 @@ import { acknowledgedIds, latestPerPane, reactionChips, replyStripText } from ".
 import { isActivityPage, isOldHomeHash, replaceRoute, routeKey, useRoute, type Route } from "./route.js"
 import { ShellNav, SpacesToggle } from "./ShellNav.js"
 import { Composer } from "./Composer.js"
-import { leadChatNotes, otherPrefix } from "./leadChat.js"
+import { isFirstRun, leadChatNotes, otherPrefix } from "./leadChat.js"
 import { neighbourTab, readSpacesCollapsed, shellList, tabOf, writeSpacesCollapsed, type ShellTab } from "./shellTabs.js"
 import type { SearchItem } from "./search.js"
 import { sendErrorText } from "./sendErrors.js"
@@ -461,6 +462,22 @@ export function App() {
     if (!started.ok) return setLeadError(leadDeskErrorText(started.error))
     if (!stay) navigateTo({ view: "space", id: started.workspaceId })
   }
+  const leadMessages = lead && desk ? shownInSpace(history, desk.id).filter((message) => message.paneId === lead.paneId) : NO_MESSAGES
+  // Talk mode (beta): one session for the Lead page, so it goes on when the first message turns the empty page into
+  // the chat. Words not sent go into the box on show: the empty page's, or the chat's (stored too, for a box mounted later).
+  const talk = useTalk({
+    paneId: lead?.paneId ?? null,
+    leadName: lead?.name ?? "Got6",
+    here: leadOpen,
+    onStart: lead === undefined ? () => void onStartLead(true) : undefined,
+    onAnswer: () => void refresh(),
+    onKeep: (text) => {
+      if (lead === undefined || desk === undefined || isFirstRun(spaces, desk.id, leadMessages.length, false, engineUp)) return setJobText((current) => appendTranscript(current, text))
+      const key = drawerDraftKey(lead.paneId)
+      saveDraft(key, appendTranscript(drafts.draftOf(key), text))
+      setTalkInsert((last) => ({ text, n: (last?.n ?? 0) + 1 }))
+    },
+  })
   const toggleLeadPause = async (): Promise<void> => {
     if (!leadDeskView) return
     setLeadError(null)
@@ -698,11 +715,6 @@ export function App() {
     const drawerReplyId = replyTargets[space.id]
     const original = drawerReplyId === undefined ? undefined : paneMessages.find((message) => message.id === drawerReplyId)
     const focusBox = (): void => setLeadFocus((count) => count + 1)
-    // Talk mode's words that were not sent: into the stored draft (for a box mounted later) and the open box.
-    const keepTalk = (text: string): void => {
-      saveDraft(draftKey, appendTranscript(drafts.draftOf(draftKey), text))
-      setTalkInsert((last) => ({ text, n: (last?.n ?? 0) + 1 }))
-    }
     return (
         <Channel
           key={agent.paneId}
@@ -769,7 +781,7 @@ export function App() {
           permissions={(state?.permissions ?? NO_PERMISSIONS).filter((ask) => ask.paneId === agent.paneId)}
           extraLines={lead.extraLines}
           prefill={lead.prefill}
-          composerBeside={<TalkButton paneId={agent.paneId} leadName={agent.name} onKeep={keepTalk} onAnswer={() => void refresh()} />}
+          composerBeside={<TalkButton talk={talk} />}
           composerInsert={talkInsert}
           onStatus={lead.onStatus}
           aboveComposer={lead.deck}
@@ -958,7 +970,8 @@ export function App() {
               spaces={spaces}
               asks={state?.permissions ?? NO_PERMISSIONS}
               messages={messages}
-              leadMessages={lead && desk ? shownInSpace(history, desk.id).filter((message) => message.paneId === lead.paneId) : NO_MESSAGES}
+              leadMessages={leadMessages}
+              talkButton={<TalkButton talk={talk} />}
               typingLong={leadTypingLong}
               chatReady={lead !== undefined && desk !== undefined && !lead.gone}
               onSendLead={onSendLead}

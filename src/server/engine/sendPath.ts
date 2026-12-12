@@ -4,7 +4,7 @@ import type { PastedRange } from "../../shared/pastedText.js"
 import { TALK_NOTE } from "../../shared/talk.js"
 import type { Message } from "../../shared/types.js"
 import { adapterFor } from "./adapters.js"
-import type { Engine, EngineSnapshot } from "./engine.js"
+import type { Engine, EngineSnapshot, TurnTicket } from "./engine.js"
 import type { ImageStore } from "../messages/images.js"
 import { messageSource, type Store } from "../messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
@@ -23,7 +23,8 @@ export interface StartContext {
   giveBack(agent: { paneId: string; workspaceId: string }): void
 }
 
-export type SendOutcome ={ ok: true; message: Message } | { ok: false; status: number; error: string }
+// turn: the engine's turn that answers it, when it can tell (not for a held send).
+export type SendOutcome = { ok: true; message: Message; turn?: TurnTicket } | { ok: false; status: number; error: string }
 
 export type SendPrompt = (
   agent: SnapshotAgent,
@@ -188,7 +189,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
       ...(talking ? { talk: true } : {}),
       ...got6Fields(note),
     })
-    return { ok: true, message }
+    return { ok: true, message, ...(!held && "turn" in result && result.turn !== undefined ? { turn: result.turn } : {}) }
   }
   // Every id must name a saved image; null when one is missing.
   const attachedImages = async (ids: readonly string[]): Promise<AttachedImage[] | null> => {

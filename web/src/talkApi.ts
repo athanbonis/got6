@@ -20,10 +20,8 @@ export async function sendTalk(paneId: string, text: string): Promise<TalkSendRe
 }
 
 export function parseTalkPoll(body: unknown): TalkPoll | null {
-  if (!isRecord(body) || typeof body.busy !== "boolean") return null
-  const draft = typeof body.draft === "string" ? body.draft : null
-  const reply = isRecord(body.reply) && typeof body.reply.id === "string" && typeof body.reply.text === "string" ? { id: body.reply.id, text: body.reply.text } : null
-  return { draft, reply, busy: body.busy }
+  if (!isRecord(body) || typeof body.done !== "boolean") return null
+  return { draft: typeof body.draft === "string" ? body.draft : null, reply: typeof body.reply === "string" ? body.reply : null, done: body.done }
 }
 
 // null when it could not be read (try again on the next tick).

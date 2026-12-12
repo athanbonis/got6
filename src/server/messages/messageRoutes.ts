@@ -6,7 +6,7 @@ import { leadMessageText } from "../../shared/replyTemplate.js"
 import type { Message, Reaction, ReactionEmoji } from "../../shared/types.js"
 import { adapterFor } from "../engine/adapters.js"
 import type { FormerNames } from "./formerNames.js"
-import type { EngineSnapshot } from "../engine/engine.js"
+import type { EngineSnapshot, TurnTicket } from "../engine/engine.js"
 import { stringParam } from "../core/requestParams.js"
 import type { SendPath } from "../engine/sendPath.js"
 import type { HeldMessage } from "../handover/handover.js"
@@ -53,6 +53,8 @@ export interface MessageRouteDeps {
   leadOnly?: (request: FastifyRequest) => boolean
   // Talk mode (beta) is on in Settings; without it, off. A talk message counts only to the lead while it is on.
   talkOn?: () => boolean
+  // A talk message went to the lead: the turn that answers it, for Talk's poll.
+  talkSent?: (messageId: string, paneId: string, turn: TurnTicket | null) => void
 }
 
 // Sending a message, the 👍 go-ahead and a reply's transcript.
@@ -92,6 +94,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     // Talk mode: only to the lead and only while the switch is on; otherwise it is a plain message.
     const talk = body.talk && deps.isLead?.(agent) === true && deps.talkOn?.() === true
     const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes, undefined, false, talk)
+    if (sent.ok && talk) deps.talkSent?.(sent.message.id, agent.paneId, sent.turn ?? null)
     return sent.ok ? sent.message : reply.code(sent.status).send({ error: sent.error })
   })
 

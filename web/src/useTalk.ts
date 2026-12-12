@@ -23,7 +23,6 @@ const FOLLOW: FollowDeps = {
     const timer = window.setTimeout(run, ms)
     return () => window.clearTimeout(timer)
   },
-  now: () => performance.now(),
 }
 
 export interface Talk {
@@ -43,7 +42,18 @@ interface Marks {
   early: boolean
 }
 
-export function useTalk(options: { paneId: string | null; leadName: string; onKeep: (text: string) => void; onAnswer?: () => void }): Talk {
+export interface TalkOptions {
+  // The lead to talk to; null while none runs (onStart starts it, and it is read again at each send).
+  paneId: string | null
+  leadName: string
+  onKeep: (text: string) => void
+  onAnswer?: () => void
+  onStart?: () => void
+  // The Lead page is open; leaving it stops Talk.
+  here?: boolean
+}
+
+export function useTalk(options: TalkOptions): Talk {
   const server = useVoiceServer()
   const [state, setState] = useState<TalkState>(TALK_OFF)
   const [problem, setProblem] = useState<string | null>(null)
@@ -187,11 +197,16 @@ export function useTalk(options: { paneId: string | null; leadName: string; onKe
   }, [active])
   // Leaving the page stops it too; a transcript still on its way is kept in the box.
   useEffect(() => () => dispatch.current({ kind: "stop" }), [])
+  const here = options.here !== false
+  useEffect(() => {
+    if (!here) dispatch.current({ kind: "stop" })
+  }, [here])
 
   const toggle = useCallback((): void => {
     if (stateRef.current.phase === "off") {
       setProblem(null)
       setHeard(null)
+      latest.current.onStart?.()
       dispatch.current({ kind: "start" })
     } else dispatch.current({ kind: "stop" })
   }, [])

@@ -6,6 +6,7 @@ import { SETTING_DEFAULTS, speechRuntimeOn } from "../../src/shared/got6Settings
 import { sentenceFeed } from "../../web/src/sentenceFeed.js"
 import { followAnswer, TALK_POLL_MS } from "../../web/src/talkAnswer.js"
 import { talkShown, voiceServerFrom, VOICE_SERVER_OFF } from "../../web/src/voiceServer.js"
+import type { Talk } from "../../web/src/useTalk.js"
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -14,6 +15,7 @@ afterEach(() => {
 
 // A .tsx file: the root tsconfig (which checks tests) has no JSX, so it is imported by path.
 const TALK_BUTTON = "../../web/src/TalkButton.js"
+const LEAD_HOME = "../../web/src/LeadHomePane.js"
 
 const view = (values: Record<string, unknown>) => ({ settings: Object.entries(values).map(([id, value]) => ({ id, value, source: "got6", locked: false, lockedWhy: null })), tokensToday: null }) as unknown as Parameters<typeof voiceServerFrom>[0]
 
@@ -40,10 +42,42 @@ test("Talk off (the default): no button, no mic, no request, no worker, no audio
   vi.stubGlobal("AudioContext", audio)
   vi.stubGlobal("speechSynthesis", speech)
   vi.stubGlobal("window", new EventTarget())
-  const { TalkButton } = (await import(TALK_BUTTON)) as { TalkButton: FunctionComponent<{ paneId: string | null; leadName: string; onKeep: (text: string) => void }> }
+  const { TalkButton } = (await import(TALK_BUTTON)) as { TalkButton: FunctionComponent<{ talk: Talk }> }
+  const { useTalk } = await import("../../web/src/useTalk.js")
   const onKeep = vi.fn()
-  expect(renderToStaticMarkup(createElement(TalkButton, { paneId: "p1", leadName: "Got6", onKeep }))).toBe("")
-  for (const touched of [fetches, getUserMedia, workers, audio, speech.speak, speech.cancel, onKeep]) expect(touched).not.toHaveBeenCalled()
+  const onStart = vi.fn()
+  // As the app has it: one Talk session for the Lead page, its button in the chat's box and on the empty page.
+  const Page = () => createElement(TalkButton, { talk: useTalk({ paneId: null, leadName: "Got6", onKeep, onStart }) })
+  expect(renderToStaticMarkup(createElement(Page))).toBe("")
+  for (const touched of [fetches, getUserMedia, workers, audio, speech.speak, speech.cancel, onKeep, onStart]) expect(touched).not.toHaveBeenCalled()
+})
+
+const talkOf = (over: Partial<Talk> = {}): Talk => ({ shown: true, phase: "off", problem: null, heard: null, toggle: () => undefined, ...over })
+
+test("Talk on: the button shows, says what it does, and shows what was heard while it runs", async () => {
+  const { TalkButton } = (await import(TALK_BUTTON)) as { TalkButton: FunctionComponent<{ talk: Talk }> }
+  const off = renderToStaticMarkup(createElement(TalkButton, { talk: talkOf() }))
+  expect(off).toContain(">Talk</button>")
+  expect(off).toContain('aria-pressed="false"')
+  const on = renderToStaticMarkup(createElement(TalkButton, { talk: talkOf({ phase: "listening", heard: "What is left?" }) }))
+  expect(on).toContain("Listening · Stop")
+  expect(on).toContain("What is left?")
+  expect(renderToStaticMarkup(createElement(TalkButton, { talk: talkOf({ shown: false }) }))).toBe("")
+})
+
+// Before any message, the Lead page is the big "What should we get done?" box: Talk is there too, so a first
+// conversation can start by talking.
+test("the empty Lead page: the Talk button is there when Talk is on, and nothing is when it is off", async () => {
+  vi.stubGlobal("window", new EventTarget())
+  vi.stubGlobal("navigator", { language: "en-US" })
+  const { TalkButton } = (await import(TALK_BUTTON)) as { TalkButton: FunctionComponent<{ talk: Talk }> }
+  const { FirstRun } = (await import(LEAD_HOME)) as { FirstRun: FunctionComponent<{ props: unknown; onSent: () => void }> }
+  const props = (talk: Talk) => ({ text: "", onText: () => undefined, onAsk: async () => ({ ok: true, note: null }), engineUp: true, talkButton: createElement(TalkButton, { talk }) })
+  const on = renderToStaticMarkup(createElement(FirstRun, { props: props(talkOf()), onSent: () => undefined }))
+  expect(on).toContain("What should we get done?")
+  expect(on).toContain('<div class="lead-talk"><button type="button" class="talk-btn"')
+  const off = renderToStaticMarkup(createElement(FirstRun, { props: props(talkOf({ shown: false })), onSent: () => undefined }))
+  expect(off).not.toContain("talk-btn")
 })
 
 // A fake clock: scheduled polls run when the test says.
@@ -53,7 +87,6 @@ function fakeTimers() {
   return {
     deps: (poll: (after: string) => Promise<TalkPoll | null>) => ({
       poll,
-      now: () => now,
       schedule: (run: () => void, ms: number) => {
         const entry = { at: now + ms, run }
         due.push(entry)
@@ -74,11 +107,11 @@ function fakeTimers() {
 
 test("following the answer: finished draft sentences go to the voice early, once each, then the rest of the reply", async () => {
   const polls: TalkPoll[] = [
-    { draft: null, reply: null, busy: true },
-    { draft: "Sure. Two bugs", reply: null, busy: true },
-    { draft: "Sure. Two bugs are open. One", reply: null, busy: true },
-    { draft: "Sure. Two bugs are open. One", reply: null, busy: true },
-    { draft: null, reply: { id: "r1", text: "Sure. Two bugs are open. One needs you." }, busy: false },
+    { draft: null, reply: null, done: false },
+    { draft: "Sure. Two bugs", reply: null, done: false },
+    { draft: "Sure. Two bugs are open. One", reply: null, done: false },
+    { draft: "Sure. Two bugs are open. One", reply: null, done: false },
+    { draft: null, reply: "Sure. Two bugs are open. One needs you.", done: true },
   ]
   const asked: string[] = []
   const timers = fakeTimers()
@@ -101,16 +134,16 @@ test("following the answer: finished draft sentences go to the voice early, once
   expect(timers.pending()).toBe(0)
 })
 
-test("following the answer: a lead that goes idle without a reply ends it; stop ends it at once; a held send has nothing to follow", async () => {
+test("following the answer: a turn that ends without a reply ends it; stop ends it at once; a held send has nothing to follow", async () => {
   const timers = fakeTimers()
   const idle = sentenceFeed()
-  followAnswer("m1", idle, timers.deps(async () => ({ draft: null, reply: null, busy: false })))
+  followAnswer("m1", idle, timers.deps(async () => ({ draft: null, reply: null, done: true })))
   await timers.tick(0)
   for (let index = 0; index < 20 && !idle.done(); index++) await timers.tick()
   expect(idle.done()).toBe(true)
 
   const stopped = sentenceFeed()
-  const stop = followAnswer("m2", stopped, timers.deps(async () => ({ draft: "Sure. Two", reply: null, busy: true })))
+  const stop = followAnswer("m2", stopped, timers.deps(async () => ({ draft: "Sure. Two", reply: null, done: false })))
   await timers.tick(0)
   stop()
   expect(timers.pending()).toBe(0)

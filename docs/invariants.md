@@ -143,6 +143,12 @@ A talk message is stored with the owner's words; only the wire carries the talk 
 - `server/headless.test.ts`: "Talk: a draft grows within a message, starts over with the next, and goes on send, turn end and exit; it says nothing"
 - `server/fakeClaude.test.ts`: "Talk on: the lead's run streams its reply as it writes it, and the reply is still stored once, whole"
 
+Talk reads aloud only the answer to the talk message just sent: when the lead was busy with an earlier message, that turn's draft and reply are never read.
+
+- `server/headless.test.ts`: "Talk: a send while the lead is busy is answered by a later turn; the busy turn's draft and reply are never its"
+- `server/talkMode.test.ts`: "the talk poll: a busy lead's earlier answer is never read; only the turn that answers the talk message"
+- `server/fakeClaude.test.ts`: "Talk on, lead busy: a message sent mid-turn waits for its own turn; the earlier turn's draft and reply are never its"
+
 ## Proposed tests
 
 None open.
