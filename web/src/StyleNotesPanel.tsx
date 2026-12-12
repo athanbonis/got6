@@ -32,27 +32,27 @@ export function StyleNotesPanel() {
 
   if (saved === null) return failed === null ? <p className="muted">Loading…</p> : <p className="inline-error small">{failed}</p>
   return (
-    <div className="card">
+    <div className="card style-notes">
       <p className="muted small">
         Short notes your lead keeps on how you like it written, from your corrections. Stored here only and used only in the lead's own prompt. One note per line, up to {MAX_NOTE_LINES} lines of {MAX_NOTE_LENGTH} characters. A new lead session reads them.
       </p>
-      <textarea className="input" rows={6} aria-label="Style notes" value={draft} disabled={busy} placeholder="Nothing yet." onChange={(event) => setDraft(event.target.value)} />
+      <textarea className="field" rows={6} aria-label="Style notes" value={draft} disabled={busy} placeholder="Nothing yet." onChange={(event) => setDraft(event.target.value)} />
       <div className="ctl">
-        <button type="button" disabled={busy || draft === saved} onClick={() => void run(() => saveStyleNotes(draft))}>
+        <button type="button" className="btn primary" disabled={busy || draft === saved} onClick={() => void run(() => saveStyleNotes(draft))}>
           Save
         </button>
         {confirming ? (
           <>
             <span className="muted small">Clear all style notes?</span>
-            <button type="button" disabled={busy} onClick={() => void run(resetStyleNotes)}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void run(resetStyleNotes)}>
               Yes, reset
             </button>
-            <button type="button" disabled={busy} onClick={() => setConfirming(false)}>
+            <button type="button" className="btn" disabled={busy} onClick={() => setConfirming(false)}>
               Cancel
             </button>
           </>
         ) : (
-          <button type="button" disabled={busy || saved === ""} onClick={() => setConfirming(true)}>
+          <button type="button" className="btn" disabled={busy || saved === ""} onClick={() => setConfirming(true)}>
             Reset
           </button>
         )}
