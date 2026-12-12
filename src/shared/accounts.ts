@@ -4,7 +4,7 @@ export interface Account {
   id: string
   label: string
   // An existing login folder the owner added by path (absolute). Absent: Got6's own folder under its data folder.
-  // Got6 never reads inside it and never deletes it; removing the account only forgets it.
+  // Got6 reads only its login file, read-only, for plan usage; it never writes or deletes there. Removing only forgets it.
   folder?: string
 }
 

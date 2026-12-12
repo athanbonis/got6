@@ -9,9 +9,10 @@ import { writeAtomically } from "../core/folders.js"
 import { checkAccountFolder, type FolderRefusal } from "./accountFolder.js"
 
 // Multiple accounts (beta). accounts.json in the data folder; a login folder per account under accounts/<kind>/<id>.
-// Got6 only makes and deletes these folders. The agent writes its own login there; Got6 never opens it.
-// An account added from an existing folder (account.folder) points at the owner's own folder instead: Got6 only checks
-// it is a folder, never reads inside it and never deletes it. Removing such an account only forgets it.
+// Got6 only makes and deletes these folders. The agent writes its own login there; Got6 reads only that login file,
+// read-only, for plan usage (accountUsage.ts). An account added from an existing folder (account.folder) points at the
+// owner's own folder instead: this store only checks it is a folder and never deletes it; removing it only forgets it.
+// Plan usage reads its login file the same read-only way and never writes there.
 // While the setting is off nothing here reads or writes the file or the folders.
 
 export interface KindAccounts {
