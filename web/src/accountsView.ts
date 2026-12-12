@@ -7,6 +7,11 @@ export interface SignIn {
   command: string
   env: Record<string, string>
   folder: string
+  // The whole line for this computer's shell (PowerShell on Windows), built by the server.
+  line: string
+  shell: "powershell" | "posix"
+  // Got6 can open a terminal window with it.
+  window: boolean
 }
 
 export interface AccountItem {
@@ -15,6 +20,8 @@ export interface AccountItem {
   owner: string
   users: string[]
   signIn: SignIn | null
+  // An existing folder the owner added by path: Got6 never deletes it, removing only forgets it.
+  folder?: string
 }
 
 export interface KindAccounts {
@@ -33,11 +40,11 @@ export interface AccountsList {
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string")
 
 function isSignIn(value: unknown): value is SignIn {
-  return isRecord(value) && typeof value.command === "string" && typeof value.folder === "string" && isRecord(value.env) && Object.values(value.env).every((v) => typeof v === "string")
+  return isRecord(value) && typeof value.command === "string" && typeof value.folder === "string" && typeof value.line === "string" && (value.shell === "powershell" || value.shell === "posix") && typeof value.window === "boolean" && isRecord(value.env) && Object.values(value.env).every((v) => typeof v === "string")
 }
 
 function isItem(value: unknown): value is AccountItem {
-  return isRecord(value) && typeof value.id === "string" && typeof value.label === "string" && typeof value.owner === "string" && strings(value.users) && (value.signIn === null || isSignIn(value.signIn))
+  return isRecord(value) && typeof value.id === "string" && typeof value.label === "string" && typeof value.owner === "string" && strings(value.users) && (value.signIn === null || isSignIn(value.signIn)) && (value.folder === undefined || typeof value.folder === "string")
 }
 
 function isKind(value: unknown): value is KindAccounts {
@@ -53,18 +60,19 @@ export function pickableKinds(list: AccountsList | null): KindAccounts[] {
   return list?.enabled === true ? list.kinds.filter((kind) => kind.accounts.length > 0) : []
 }
 
-// What the owner types in a terminal to sign in into the account's own folder (the folder is quoted). Got6 never handles the login.
-export function signInCommand(signIn: SignIn): string {
-  const set = Object.entries(signIn.env).map(([name, value]) => `${name}="${value}"`)
-  return [...set, signIn.command].join(" ")
+// Where to type the sign-in line, for the hint.
+export function signInWhere(signIn: SignIn): string {
+  return signIn.shell === "powershell" ? "Open PowerShell and run the line below" : "Open a terminal and run the line below"
 }
 
-export function removeConfirmText(label: string, agents: readonly string[]): string {
+export function removeConfirmText(label: string, agents: readonly string[], ownFolder = false): string {
   const names = agents.join(", ")
+  if (ownFolder) return agents.length === 0 ? `Remove ${label}? Got6 only forgets it. Your folder is never deleted.` : `${names} ${agents.length === 1 ? "is" : "are"} still on ${label}. Remove it anyway? Got6 only forgets it. Your folder is never deleted.`
   return agents.length === 0 ? `Remove ${label}? Its login folder stays on disk.` : `${names} ${agents.length === 1 ? "is" : "are"} still on ${label} and can only resume while its login folder stays. Remove it anyway? The folder is kept.`
 }
 
 export const DELETE_LOGIN_TEXT = "Delete the login data of this account? You will have to sign in again to use it. This cannot be undone."
+export const FORGET_TEXT = "Forget this account? Got6 drops it from the list. Your folder and the login in it stay as they are."
 
 // The account's limits, matched by owner label; null when none are known yet.
 export function accountUsageFor(owner: string, accounts: readonly AccountUsage[]): AccountUsage | null {
@@ -90,6 +98,18 @@ export function accountErrorText(error: string): string {
       return "Use a short name that no other account of this agent has."
     case "off":
       return "Multiple accounts is off. Turn it on in Settings."
+    case "bad_folder":
+      return "Use a full folder path, like C:\\Users\\you\\.claude-work or ~/.claude-work."
+    case "no_folder":
+      return "That folder does not exist. Make it first, or sign in once with it."
+    case "default_folder":
+      return "That is the default login folder, already listed as Default."
+    case "folder_taken":
+      return "Another account already uses that folder."
+    case "no_terminal":
+      return "Could not open a terminal here. Copy the line below and run it yourself."
+    case "busy":
+      return "A sign-in window was just opened."
     case "started":
       return "This agent has already started, so it keeps its account."
     case "network":

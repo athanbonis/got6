@@ -4,7 +4,8 @@ import type { AccountsStore } from "./accountsStore.js"
 import { createPlanUsagePoller, type PlanAccount, type PlanUsageDeps, type PlanUsagePoller, type PlanUsageSource } from "../engine/planUsage.js"
 
 // Multiple accounts (beta): plan usage per added account, read with the existing read-only source pointed at the
-// account's login folder (the kind's own env name). Off: nothing runs.
+// account's login folder (the kind's own env name). Off: nothing runs. An account added from an existing folder is
+// never read: Got6 does not open files inside the owner's own folder, so its limits stay unknown.
 
 export interface KindFacts {
   kind: string
@@ -22,6 +23,7 @@ export function addedPlanAccounts(store: AccountsStore, kinds: readonly KindFact
   if (!store.enabled()) return []
   return kinds.flatMap((facts) =>
     store.kind(facts.kind).accounts.flatMap((account) => {
+      if (account.folder !== undefined) return []
       const folder = store.folderOf(facts.kind, account.id)
       return folder === null ? [] : [{ accountLabel: accountOwnerLabel(facts.label, account.label), kind: facts.kind, source: sourceInFolder(facts.source, facts.accountEnv(folder)) }]
     }),

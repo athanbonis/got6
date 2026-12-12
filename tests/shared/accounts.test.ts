@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { checkAccountLabel, isAccountId, pickAccount, resolveAccountId } from "../../src/shared/accounts.js"
+import { checkAccountLabel, isAccountId, pickAccount, resolveAccountId, signInLine, signInShell } from "../../src/shared/accounts.js"
 
 const NOW = 1000
 const full = (id: string | null) => ({ id, windows: [{ percent: 100, resetsAt: NOW + 5 }, null] })
@@ -52,5 +52,23 @@ describe("pickAccount", () => {
   })
   it("all full: the chosen one", () => {
     expect(pickAccount("aaaaaa", order, [full(null), full("aaaaaa"), full("bbbbbb")], NOW)).toEqual({ id: "aaaaaa", moved: false })
+  })
+})
+
+describe("signInLine", () => {
+  const run = { command: "claude", env: { CLAUDE_CONFIG_DIR: "C:\\Users\\me\\.got6\\accounts\\claude\\abc123" } }
+  it("PowerShell on Windows, sh-style elsewhere", () => {
+    expect(signInShell("win32")).toBe("powershell")
+    expect(signInShell("darwin")).toBe("posix")
+    expect(signInShell("linux")).toBe("posix")
+    expect(signInLine(run, "powershell")).toBe('$env:CLAUDE_CONFIG_DIR="C:\\Users\\me\\.got6\\accounts\\claude\\abc123"; claude')
+    expect(signInLine({ command: "claude", env: { CLAUDE_CONFIG_DIR: "/home/me/.got6/accounts/claude/abc123" } }, "posix")).toBe('CLAUDE_CONFIG_DIR="/home/me/.got6/accounts/claude/abc123" claude')
+  })
+  it("a value with characters special in double quotes is single-quoted, so nothing in it runs", () => {
+    expect(signInLine({ command: "claude", env: { X: "C:\\a$b`c'd" } }, "powershell")).toBe("$env:X='C:\\a$b`c''d'; claude")
+    expect(signInLine({ command: "claude", env: { X: "/a/$(rm -rf ~)/it's" } }, "posix")).toBe("X='/a/$(rm -rf ~)/it'\\''s' claude")
+  })
+  it("names that are not plain variable names are left out", () => {
+    expect(signInLine({ command: "claude", env: { "A;B": "x", OK: "y" } }, "posix")).toBe('OK="y" claude')
   })
 })

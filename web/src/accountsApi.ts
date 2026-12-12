@@ -41,6 +41,8 @@ export async function fetchAccounts(): Promise<AccountsList | null> {
 const kindUrl = (kind: string): string => `/api/accounts/${encodeURIComponent(kind)}`
 
 export const addAccount = (kind: string, label: string): Promise<AccountResult> => change(kindUrl(kind), "POST", { label })
+export const addFolderAccount = (kind: string, label: string, folder: string): Promise<AccountResult> => change(`${kindUrl(kind)}/folder`, "POST", { label, folder })
+export const openSignIn = (kind: string, id: string): Promise<AccountResult> => change(`${kindUrl(kind)}/${encodeURIComponent(id)}/sign-in`, "POST", {})
 export const removeAccount = (kind: string, id: string, confirm: boolean): Promise<AccountResult> => change(`${kindUrl(kind)}/${encodeURIComponent(id)}`, "DELETE", confirm ? { confirm: true } : {})
 export const deleteLoginData = (kind: string, id: string): Promise<AccountResult> => change(`${kindUrl(kind)}/${encodeURIComponent(id)}/delete-login-data`, "POST", { confirm: true })
 export const setAccountFallback = (kind: string, on: boolean): Promise<AccountResult> => change(`${kindUrl(kind)}/fallback`, "PUT", { on })

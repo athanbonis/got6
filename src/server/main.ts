@@ -73,6 +73,7 @@ import { openTrustedOrgs } from "./repos/trustedOrgs.js"
 import { openStore, type Store } from "./messages/store.js"
 import { startedReply } from "./extensions/startedAgent.js"
 import { realShellLaunch, shellEnv, spawnShell } from "./shell/shellCommand.js"
+import { openTerminalWindow, realTerminalDeps } from "./shell/terminalWindow.js"
 import { openShellRuns } from "./shell/shellRuns.js"
 import { CHECK_MS, createLeftovers, killTree } from "./processes/leftovers.js"
 import { createResources, realResourceSample } from "./usage/resources.js"
@@ -106,7 +107,7 @@ import { openStyleNotes } from "./settings/styleNotes.js"
 import { openFolderAgents, type FolderAgents } from "./worktrees/folderAgents.js"
 import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
-import { accountKindFacts, accountOwner, adapterFor, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
+import { accountDefaultFolder, accountKindFacts, accountOwner, adapterFor, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
 import { createActivityCleanup, scheduleActivitySweep } from "./messages/activityRetention.js"
@@ -344,7 +345,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   })
   // Multiple accounts (beta): accounts.json is only touched while this setting is on.
   let accountsChanged: () => void = () => undefined
-  const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list) })
+  const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list), defaultFolder: accountDefaultFolder })
   // API providers (beta): providers.json holds names only; keys are read from the environment at each run start.
   const providers = openProvidersStore({ dir })
   const limitsFile = openLimitsFile(dir)
@@ -408,7 +409,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   })
   // Phone access (opt-in): its setting, paired devices (token hashes only) and log.
   const phoneStore = await openPhoneStore(dir, (line) => console.log(`Phone access: ${line}`))
-  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => (await runUpdateStep("git", ["fetch", "origin"], folder)).code === 0, agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), subagents, permissions, setup, activity, replies, people, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, got6Settings, trustedOrgs, accounts, providers, accountsChanged: () => accountsChanged(), leadDone, leadWakeState, stepStore, schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true, kokoroOn: () => kokoroChosen((id) => got6Settings.value(id)) }) })
+  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => (await runUpdateStep("git", ["fetch", "origin"], folder)).code === 0, agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), subagents, permissions, setup, activity, replies, people, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, got6Settings, trustedOrgs, accounts, providers, accountsChanged: () => accountsChanged(), openTerminal: (run) => openTerminalWindow(run, realTerminalDeps(shellEnv(process.env, [sessionKey, hookToken]))), leadDone, leadWakeState, stepStore, schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true, kokoroOn: () => kokoroChosen((id) => got6Settings.value(id)) }) })
   const port = await listenOnFreePort(app, hello?.port ?? null)
   tell(process.send?.bind(process), { kind: "listening", port })
   listening(port)

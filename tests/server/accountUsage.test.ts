@@ -36,3 +36,19 @@ test("readings match the tracker's accounts by label; unknown ones are left out"
   const usage = [{ owner: "Claude Code - Work", fiveHour: { percent: 100, resetsAt: 9 }, sevenDay: null, at: 1, problem: null }]
   expect(readingsFrom(usage, "Claude Code", [{ id: null, label: "Default" }, { id: "acc0001", label: "Work" }])).toEqual([{ id: "acc0001", windows: [{ percent: 100, resetsAt: 9 }, null] }])
 })
+
+test("an account in the owner's own folder is never read: Got6 does not open files inside it", async () => {
+  const own = await mkdtemp(path.join(os.tmpdir(), "got6-own-usage-"))
+  try {
+    const source: PlanUsageSource = { signInNote: "x", read: async () => ({ status: "failed" }) }
+    let n = 0
+    const store = openAccountsStore({ dir, enabled: () => true, newId: () => `acc000${++n}` })
+    await store.add("claude", "Work")
+    await store.addFolder("claude", "Side", own)
+    const accounts = addedPlanAccounts(store, [{ kind: "claude", label: "Claude Code", source, accountEnv: (folder: string) => ({ CLAUDE_CONFIG_DIR: folder }) }])
+    expect(accounts.map((a) => a.accountLabel)).toEqual(["Claude Code - Work"])
+    await store.settled()
+  } finally {
+    await rm(own, { recursive: true, force: true })
+  }
+})

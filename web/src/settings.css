@@ -219,9 +219,26 @@
 .settings-page .fact-val { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 2px 10px; background: var(--bg); }
 .settings-page .tag.beta { color: var(--warn-text); }
 
-.settings-page .account-list { list-style: none; margin: 8px 0; padding: 0; }
-.settings-page .account-row { padding: 4px 0; }
-.settings-page .account-signin { overflow-x: auto; padding: 6px 8px; font-size: 12px; user-select: all; }
+/* Settings > Accounts: one row per agent kind in the same card as the switch; list and forms take the full width. */
+.settings-page .account-kind > .account-list,
+.settings-page .account-kind > .account-add,
+.settings-page .account-kind > .account-existing,
+.settings-page .account-kind > .desc,
+.settings-page .account-note > .desc { grid-column: 1 / -1; }
+.settings-page .account-list { list-style: none; margin: 4px 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.settings-page .account-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 10px; border-top: 1px solid var(--border); }
+.settings-page .account-row:first-child { border-top: 0; }
+.settings-page .account-info { flex: 1 1 auto; min-width: 0; }
+.settings-page .account-folder { overflow-wrap: anywhere; }
+.settings-page .account-actions { display: flex; gap: 10px; align-items: center; margin-left: auto; }
+.settings-page .account-hint { flex-basis: 100%; }
+.settings-page .account-hint p { margin: 6px 0; }
+.settings-page .account-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.settings-page .account-add .field { min-width: 180px; }
+.settings-page .account-add .account-path { flex: 1 1 260px; }
+.settings-page .account-existing summary { cursor: pointer; color: var(--link); }
+.settings-page .account-existing p { margin: 6px 0; }
+.settings-page .account-signin { overflow-x: auto; padding: 6px 8px; font-size: 12px; user-select: all; margin: 0; }
 .settings-page .style-notes {
   display: grid;
   gap: 10px;

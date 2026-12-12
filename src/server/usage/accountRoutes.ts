@@ -1,10 +1,11 @@
 import type { FastifyInstance } from "fastify"
-import { accountOwnerLabel, isAccountId, type Account } from "../../shared/accounts.js"
+import { accountOwnerLabel, isAccountId, signInLine, type Account, type SignInShell } from "../../shared/accounts.js"
 import { isRecord } from "../../shared/guards.js"
 import type { AccountsStore } from "./accountsStore.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { fromLead } from "../core/leadHeader.js"
 import { stringParam } from "../core/requestParams.js"
+import type { TerminalResult } from "../shell/terminalWindow.js"
 
 export interface AccountRouteDeps {
   store: AccountsStore
@@ -17,6 +18,11 @@ export interface AccountRouteDeps {
   kindLabel?: (kind: string) => string
   // Where the owner signs in: the command to run with this folder, for the kind; absent when not known.
   signIn?: (kind: string, folder: string) => { command: string; env: Record<string, string> } | null
+  // The shell the sign-in line is written for: this computer's (PowerShell on Windows).
+  shell?: SignInShell
+  // Opens a terminal window on this computer running the sign-in command with the account's env. Absent: copy only.
+  openSignIn?: (run: { command: string; env: Record<string, string> }) => Promise<TerminalResult>
+  now?: () => number
 }
 
 export interface AccountView extends Account {
@@ -25,7 +31,8 @@ export interface AccountView extends Account {
   // Names of the agents using it.
   users: string[]
   // How to sign in into its folder; the owner runs it in a terminal. Got6 never handles the login.
-  signIn: { command: string; env: Record<string, string>; folder: string } | null
+  // line: the whole line for shell (this computer's); window: Got6 can open a terminal with it.
+  signIn: { command: string; env: Record<string, string>; folder: string; line: string; shell: SignInShell; window: boolean } | null
 }
 
 export interface AccountsView {
@@ -34,11 +41,16 @@ export interface AccountsView {
 }
 
 const BODY_LIMIT = 1024
+const FOLDER_BODY_LIMIT = 4096
+// One sign-in window per account in this time, so a double click opens one.
+const WINDOW_GAP_MS = 3000
 
 // Multiple accounts (beta). Owner only, never the lead's calls. Off: nothing is read or written, every change is refused.
 export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDeps): void {
   const { store, withFreshSnapshot } = deps
   const known = (kind: string): boolean => deps.kinds().includes(kind)
+  const shell = deps.shell ?? "posix"
+  const opened = new Map<string, number>()
 
   app.get("/api/accounts", async () => {
     if (!store.enabled()) return { enabled: false, kinds: [] } satisfies AccountsView
@@ -47,7 +59,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       const one = (account: Account): AccountView => {
         const folder = store.folderOf(kind, account.id)
         const hint = folder === null ? null : (deps.signIn?.(kind, folder) ?? null)
-        return { ...account, owner: accountOwnerLabel(label, account.label), users: store.users(kind, account.id), signIn: hint === null || folder === null ? null : { ...hint, folder } }
+        return { ...account, owner: accountOwnerLabel(label, account.label), users: store.users(kind, account.id), signIn: hint === null || folder === null ? null : { ...hint, folder, line: signInLine(hint, shell), shell, window: deps.openSignIn !== undefined } }
       }
       const found = store.kind(kind)
       return { kind, label, fallback: found.fallback, accounts: found.accounts.map(one), kept: found.kept.map(one) }
@@ -74,6 +86,45 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     } catch {
       return reply.code(500).send({ error: "save_failed" })
     }
+  })
+
+  // An existing login folder, by absolute path (e.g. one the owner already uses with its own env). Got6 only checks it
+  // is a folder; it never reads inside and never deletes it.
+  app.post("/api/accounts/:kind/folder", { bodyLimit: FOLDER_BODY_LIMIT }, async (request, reply) => {
+    const kind = stringParam(request, "kind")
+    const refused = guard(request, kind)
+    if (refused) return reply.code(refused.code).send({ error: refused.error })
+    const body = isRecord(request.body) ? request.body : {}
+    try {
+      const result = await store.addFolder(kind, typeof body.label === "string" ? body.label : "", body.folder)
+      if ("error" in result) return reply.code(400).send({ error: result.error })
+      deps.changed?.()
+      return reply.code(201).send(result)
+    } catch {
+      return reply.code(500).send({ error: "save_failed" })
+    }
+  })
+
+  // Opens a terminal on this computer with the account's env, running the agent's sign-in command. The folder comes
+  // only from the account records, never from the request. The owner signs in there; Got6 never sees it.
+  app.post("/api/accounts/:kind/:id/sign-in", { bodyLimit: BODY_LIMIT }, async (request, reply) => {
+    const kind = stringParam(request, "kind")
+    const refused = guard(request, kind)
+    if (refused) return reply.code(refused.code).send({ error: refused.error })
+    const id = stringParam(request, "id")
+    if (!deps.openSignIn) return reply.code(409).send({ error: "no_terminal" })
+    if (!isAccountId(id) || !store.kind(kind).accounts.some((a) => a.id === id)) return reply.code(404).send({ error: "not_found" })
+    const folder = store.folderOf(kind, id)
+    const run = folder === null ? null : (deps.signIn?.(kind, folder) ?? null)
+    if (run === null) return reply.code(409).send({ error: "no_sign_in" })
+    const now = (deps.now ?? Date.now)()
+    const key = `${kind}/${id}`
+    if (now - (opened.get(key) ?? -Infinity) < WINDOW_GAP_MS) return reply.code(429).send({ error: "busy" })
+    opened.set(key, now)
+    const result = await deps.openSignIn(run)
+    if (result.ok) return reply.code(204).send()
+    opened.delete(key)
+    return reply.code(result.error === "failed" ? 500 : 409).send({ error: result.error })
   })
 
   // Remove keeps the login folder, so the account's agents can still resume.
