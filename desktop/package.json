@@ -1,0 +1,12 @@
+{
+  "name": "got6-desktop",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "tauri": "tauri",
+    "prepare-resources": "node scripts/prepare-resources.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

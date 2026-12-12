@@ -45,7 +45,7 @@ import { exitWhenClosed } from "./cli/stdinLifetime.js"
 import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "./cli/cli.js"
 import { DEFAULT_HOOK_SCRIPTS, DEFAULT_SETTINGS_PATH, setupItemLabel, type SetupItem } from "./engine/claude/installHook.js"
 import { cookieNameFor } from "./http/sessionGate.js"
-import { installSource, runUpdate, updateCheckout, type UpdateDeps } from "./updates/update.js"
+import { installSource, runUpdate, takeBundled, updateCheckout, type UpdateDeps } from "./updates/update.js"
 import { updateNpm, type NpmUpdateDeps } from "./updates/npmUpdate.js"
 import { checkForUpdate } from "./updates/updateCheck.js"
 import { diskDistBackup } from "./updates/distBackup.js"
@@ -117,6 +117,8 @@ const PORT_ATTEMPTS = 50
 const POLL_INTERVAL_MS = 2000
 const PROJECT_ROOT = fileURLToPath(new URL("../../", import.meta.url))
 const WEB_ROOT = path.join(PROJECT_ROOT, "dist", "web")
+// Started by the desktop app, which updates itself: Got6 neither checks nor runs updates.
+const BUNDLED = takeBundled(process.env)
 
 function newSecret(): string {
   return randomBytes(32).toString("hex")
@@ -505,7 +507,7 @@ function checkoutDeps(root: string, channel: UpdateChannel, print: (line: string
     markBuilt: (commit) => writeFileSync(path.join(root, "dist", BUILT_FROM_FILE), `${commit}\n`),
     print,
     distBackup: diskDistBackup(root),
-    source: installSource(root, existsSync),
+    source: installSource(root, existsSync, BUNDLED),
   }
 }
 
@@ -539,7 +541,7 @@ function npmDeps(root: string, print: (line: string) => void, runningPort: () =>
 
 async function update(): Promise<number> {
   const root = path.resolve(PROJECT_ROOT)
-  if (installSource(root, existsSync) === "npm") return (await updateNpm(root, npmDeps(root, (line) => console.log(line), anyRunningPort, false, await updateChannel()))).ok ? 0 : 1
+  if (installSource(root, existsSync, BUNDLED) === "npm") return (await updateNpm(root, npmDeps(root, (line) => console.log(line), anyRunningPort, false, await updateChannel()))).ok ? 0 : 1
   return runUpdate(root, {
     ...checkoutDeps(root, await updateChannel(), (line) => console.log(line)),
     runningPort: anyRunningPort,
@@ -563,7 +565,7 @@ function packageVersion(root: string): string {
 // closed and `got6 update` run, or npm for an npm install.
 async function updateWiring(dir: string, supervised: boolean, settings: SettingsService, note?: string): Promise<NonNullable<AppDeps["updates"]>> {
   const root = path.resolve(PROJECT_ROOT)
-  const source = installSource(root, existsSync)
+  const source = installSource(root, existsSync, BUNDLED)
   const mode: UpdateMode = supervised && (source === "checkout" || source === "npm") ? "app" : "manual"
   const channel = (): UpdateChannel => {
     const value = settings.value("updateChannel")

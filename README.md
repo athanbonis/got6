@@ -16,7 +16,7 @@ You talk to one lead agent. It sets up spaces (one per project), starts agents i
 
 Got6 is early and changing fast. Expect rough edges.
 
-Desktop app coming soon.
+Desktop app (beta, unsigned): installers for Windows, macOS (Apple Silicon) and Linux are attached to each [release](https://github.com/athanbonis/got6/releases) from the next one on. They are not code-signed yet, so Windows and macOS warn about an unknown publisher. It updates by installing a newer one. See [desktop/README.md](desktop/README.md).
 
 ## What you need
 

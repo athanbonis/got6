@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import path from "node:path"
-import { doneMessage, installSource, outputTail, refuseReason, runUpdate, updateCheckout, upToDate, type UpdateDeps, type UpdateResult } from "../../src/server/updates/update.js"
+import { doneMessage, installSource, outputTail, refuseReason, runUpdate, takeBundled, updateCheckout, upToDate, type UpdateDeps, type UpdateResult } from "../../src/server/updates/update.js"
 import { shimEntry } from "../../src/server/shell/programPath.js"
 
 const clean = { isRepo: true, atTop: true, branch: "main", changes: "", runningPort: null }
@@ -238,6 +238,23 @@ test("a .git folder is a checkout, a package under node_modules an npm install, 
   expect(installSource("C:\\Program Files\\Got6\\resources\\app", () => false)).toBe("other")
   expect(installSource("/Applications/Got6.app/Contents/Resources/app", () => false)).toBe("other")
   expect(installSource("/home/a/my_node_modules_backup/got6", () => false)).toBe("other")
+})
+
+test("the desktop app's server is other, even where it would look like a checkout or npm", () => {
+  expect(installSource("/repo", () => true, true)).toBe("other")
+  expect(installSource("/usr/local/lib/node_modules/@got6/cli", () => false, true)).toBe("other")
+})
+
+test("GOT6_BUNDLED=1 marks the desktop app's server and is taken out of env", () => {
+  const env: NodeJS.ProcessEnv = { GOT6_BUNDLED: "1", PATH: "/bin" }
+  expect(takeBundled(env)).toBe(true)
+  expect(env).toEqual({ PATH: "/bin" })
+  expect(takeBundled(env)).toBe(false)
+  for (const value of ["0", "", " ", "true"]) {
+    const other: NodeJS.ProcessEnv = { GOT6_BUNDLED: value }
+    expect(takeBundled(other)).toBe(false)
+    expect(other).toEqual({})
+  }
 })
 
 test("an install that is neither a checkout nor npm is not updated here and runs nothing", async () => {

@@ -1,0 +1,23 @@
+# Reviewed OSV ignores for the desktop app (lead, 7 Dec 2026).
+# The desktop app is now built in CI as an unsigned beta (Dec 2026); these still have no fixed version upstream.
+# Review by the date below; anything new still fails the scan.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-03-07
+reason = "chrono 0.4.45: no fixed version yet; desktop app not built or shipped"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+ignoreUntil = 2027-03-07
+reason = "zbus_names (via Tauri, Linux D-Bus): no fixed version yet; desktop app not built or shipped"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+ignoreUntil = 2027-03-07
+reason = "zvariant (via Tauri, Linux D-Bus): no fixed version yet; desktop app not built or shipped"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+ignoreUntil = 2027-03-07
+reason = "zvariant_derive (via Tauri, Linux D-Bus): no fixed version yet; desktop app not built or shipped"
