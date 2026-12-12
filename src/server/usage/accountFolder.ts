@@ -1,7 +1,7 @@
 import path from "node:path"
 
 // Multiple accounts (beta): an existing login folder the owner adds by path (e.g. ~/.claude-smt). Pure, so it is tested.
-// Got6 only checks the folder itself is a folder; it never reads what is inside.
+// This only checks the folder itself is a folder; it reads nothing inside (plan usage reads only the login file, read-only).
 
 export type FolderRefusal = "bad_folder" | "default_folder" | "folder_taken"
 

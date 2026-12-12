@@ -19,7 +19,7 @@ function AccountRow({ account, kind, usage, kept, busy, hint, onRemove, onDelete
         {rings !== null && <span className="muted small" title="Plan limits used"> · {rings}</span>}
         {account.users.length > 0 && <span className="muted small"> · used by {account.users.join(", ")}</span>}
         {own && (
-          <span className="muted small account-folder" title="Your own folder. Got6 never reads inside it or deletes it.">
+          <span className="muted small account-folder" title="Your own folder. Got6 reads only its login file, to show plan usage, and never writes or deletes anything there.">
             {" "}
             · {account.folder}
           </span>
@@ -45,7 +45,7 @@ function AccountRow({ account, kind, usage, kept, busy, hint, onRemove, onDelete
         <details className="small account-hint" open={hint || undefined}>
           <summary>{signIn.window ? "Or sign in by hand" : "How to sign in"}</summary>
           <p className="muted">
-            {signInWhere(signIn)}, then sign in as asked. The agent keeps its login in {own ? "your folder" : "this account's folder"}. Got6 never reads or copies it.
+            {signInWhere(signIn)}, then sign in as asked. The agent keeps its login in {own ? "your folder" : "this account's folder"}. Got6 reads it only to show plan usage, and never copies or changes it.
           </p>
           <CodeBlock text={signIn.line} className="account-signin" />
         </details>
@@ -159,7 +159,7 @@ function KindAccountsView({ entry, usage, reload }: { entry: KindAccounts; usage
       </form>
       <details className="account-existing small">
         <summary>Add an existing login folder</summary>
-        <p className="muted">For a login you already keep in its own folder (its own config folder variable). Give the full path. Got6 never reads inside it, and removing the account only forgets it: the folder is never deleted.</p>
+        <p className="muted">For a login you already keep in its own folder (its own config folder variable). Give the full path. Got6 reads only its login file, to show plan usage, and never writes there; removing the account only forgets it: the folder is never deleted.</p>
         <form className="account-add" onSubmit={(event) => void addFolder(event)}>
           <input className="field" value={folderLabel} maxLength={40} placeholder="Name, e.g. Side" aria-label={`Existing ${entry.label} account name`} disabled={busy} onChange={(event) => setFolderLabel(event.target.value)} />
           <input className="field account-path" value={folder} maxLength={1024} placeholder="Full path, e.g. ~/.claude-side" aria-label={`Existing ${entry.label} login folder`} spellCheck={false} disabled={busy} onChange={(event) => setFolder(event.target.value)} />

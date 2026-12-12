@@ -10,7 +10,7 @@
 - With a Claude lead, Talk starts speaking the first sentence while the lead is still writing. This starts with the lead's next run (after it rests, or when Got6 restarts). Other leads are read when their answer is done.
 - Settings > Voice shows how fast your last 10 talk turns were, from the end of your speech to the first sound (median and p90). Kept in your browser only.
 - Settings > Accounts (beta): a Sign in button per account opens a terminal on this computer (PowerShell on Windows, Terminal on macOS, your terminal on Linux) with the account's folder set, running the agent's own login. Got6 never sees the login. When no terminal can be opened, the line to copy shows instead.
-- Settings > Accounts: "Add an existing login folder" adds a login you already keep in its own folder (for example `~/.claude-work`, used with its own `CLAUDE_CONFIG_DIR`). Give a name and the full path. Got6 never reads inside it or deletes it; removing the account only forgets it. Its plan limits are not shown.
+- Settings > Accounts: "Add an existing login folder" adds a login you already keep in its own folder (for example `~/.claude-work`, used with its own `CLAUDE_CONFIG_DIR`). Give a name and the full path. Its plan usage shows like other accounts', and it takes part in fallback. Got6 reads only its login file, read-only, for that; it never writes, refreshes or deletes anything in the folder, and removing the account only forgets it.
 
 ### Changed
 
