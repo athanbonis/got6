@@ -84,7 +84,10 @@ import { createSetupGate } from "../worktrees/worktreeSetupRun.js"
 import { registerWorktreeSetupRoutes } from "../worktrees/worktreeSetupRoutes.js"
 import { registerPermissionModeRoutes } from "../permissions/permissionModeRoutes.js"
 import { registerSettingsRoutes } from "../settings/settingsRoutes.js"
-import { registerAccountRoutes } from "../usage/accountRoutes.js"
+import { registerAccountRoutes, type AccountTools } from "../usage/accountRoutes.js"
+import type { AccountProcesses } from "../usage/accountLogin.js"
+import { withUsageNote } from "../usage/accountStatus.js"
+import { pickFoundFolders, type HomeEntry } from "../usage/foundFolders.js"
 import { signInShell } from "../../shared/accounts.js"
 import type { TerminalResult } from "../shell/terminalWindow.js"
 import type { AccountsStore } from "../usage/accountsStore.js"
@@ -140,7 +143,7 @@ import { takesLeadMessage } from "../../shared/agentIdle.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
 import { registerDecisionLogRoutes } from "../spaces/decisionLogRoutes.js"
 import type { ManageApi, RouteCall } from "../lead/leadAgents.js"
-import { accountKinds, accountSignIn, hasGot6Tools, leadKind } from "../engine/adapters.js"
+import { accountDefaultFolder, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools, leadKind } from "../engine/adapters.js"
 import { acknowledgedIds } from "../../shared/needsYou.js"
 import { createHandovers } from "../handover/handover.js"
 import { createHibernator, hibernateDelay, HIBERNATE_DEFAULT_MINUTES } from "../engine/hibernate.js"
@@ -297,6 +300,16 @@ export interface AppDeps {
   accountsChanged?: () => void
   // Multiple accounts' "Sign in": opens a terminal window on this computer. Absent: the page only shows the line to copy.
   openTerminal?: (run: { command: string; env: Record<string, string> }) => Promise<TerminalResult>
+  // Multiple accounts' browser sign-in, who is signed in, and found login folders. Absent: none of them.
+  accountTools?: {
+    processes: AccountProcesses
+    // The plan-usage source's read-only "signed in?" check with this env; null when it cannot tell (macOS Keychain).
+    usageSignedIn?: (kind: string, env: Record<string, string>) => Promise<boolean | null>
+    homeEntries: () => Promise<HomeEntry[]>
+    dataDir: string
+    homedir: string
+    platform: NodeJS.Platform
+  }
   // API providers (beta); without it, those routes do not exist.
   providers?: ProvidersStore
   // Report a bug (and the lead's bug-report draft); without it those routes and tools do not exist.
@@ -855,7 +868,19 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerWorktreeSetupRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, includeFile: worktreeIncludeFile() })
   registerPermissionModeRoutes(app, { poller, withFreshSnapshot, spaceHomes })
   if (deps.got6Settings) registerSettingsRoutes(app, deps.got6Settings)
-  if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}) })
+  const accountTools = deps.accountTools
+  const tools: AccountTools | undefined = accountTools && {
+    processes: accountTools.processes,
+    login: accountLoginRun,
+    status: async (kind, folder) => {
+      const run = accountStatusRun(kind, folder)
+      if (run === null) return null
+      const usageSignedIn = accountTools.usageSignedIn
+      return withUsageNote(await accountTools.processes.runOnce(run, run.parse), accountTools.platform, usageSignedIn && (() => usageSignedIn(kind, run.env)))
+    },
+    found: async (kind, taken) => pickFoundFolders(await accountTools.homeEntries(), { platform: accountTools.platform, homedir: accountTools.homedir, defaultFolder: accountDefaultFolder(kind), dataDir: accountTools.dataDir, taken, labelOf: (name) => accountFolderLabel(kind, name) }),
+  }
+  if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}), ...(tools ? { tools } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
   if (updates) registerUpdateRoutes(app, updates)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })

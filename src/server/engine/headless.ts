@@ -2,6 +2,7 @@ import type { ActivityStep } from "../../shared/activity.js"
 import type { PermissionMode } from "../../shared/permissionMode.js"
 import type { AgentStatus } from "../../shared/types.js"
 import type { Found } from "../../shared/connections.js"
+import type { AccountStatus } from "../../shared/accounts.js"
 import { TOOL_CALLS_BEFORE_NUDGE } from "./stepNudge.js"
 
 // What an agent run without a terminal reports, read from its own output. Agent-neutral; each agent's adapter maps its stream to this.
@@ -224,6 +225,16 @@ export interface HeadlessAgent {
   accountEnv?(folder: string): Record<string, string>
   // The login folder the kind uses without accountEnv (its default account); absent when not known.
   defaultAccountFolder?(env: Readonly<Record<string, string | undefined>>, homedir: string): string
+  // Browser sign-in into an account's folder (with accountEnv): the agent's own login command, run with no window and
+  // its input closed. It prints a sign-in page link, opens the browser itself, and exits 0 once signed in.
+  // hosts: the only hosts a printed link may point at (https only). Absent: sign-in is in a terminal only.
+  login?: { command: string; args: readonly string[]; hosts: readonly string[] }
+  // Who is signed in to a folder: the agent's own read-only status command, and a parser that keeps only
+  // AccountStatus's fields (null when the output is not understood). Absent: not shown.
+  authStatus?: { command: string; args: readonly string[]; parse(output: string): AccountStatus | null }
+  // For a home folder entry's name: the account name it suggests when it looks like one of the kind's login folders
+  // (".claude-smt" gives "smt"), else null. Only names are looked at. Absent: nothing is suggested.
+  accountFolderLabel?(name: string): string | null
   // The context size, in tokens, at which the run compacts on its own; null when it does not or is not known.
   compactionPoint?(run: { lead: boolean; settings?: TokenSettings }): number | null
   // Start arguments that let a run read one folder (Got6's attachments) without asking: read only, nothing else.

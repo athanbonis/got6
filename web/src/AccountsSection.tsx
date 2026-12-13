@@ -1,21 +1,60 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import type { AccountStatus, FoundFolder } from "../../src/shared/accounts.js"
 import type { AccountUsage } from "../../src/shared/types.js"
-import { addAccount, addFolderAccount, deleteLoginData, fetchAccounts, openSignIn, removeAccount, setAccountFallback, type AccountResult } from "./accountsApi.js"
-import { accountErrorText, accountUsageFor, DELETE_LOGIN_TEXT, FORGET_TEXT, removeConfirmText, ringsText, signInWhere, type AccountItem, type AccountsList, type KindAccounts } from "./accountsView.js"
+import { addAccount, addFolderAccount, deleteLoginData, fetchAccounts, fetchAccountStatuses, fetchBrowserSignIn, fetchFoundFolders, fetchFoundStatus, openSignIn, removeAccount, setAccountFallback, startBrowserSignIn, type AccountResult, type LoginState } from "./accountsApi.js"
+import { accountErrorText, accountUsageFor, DELETE_LOGIN_TEXT, foundFolderText, FORGET_TEXT, removeConfirmText, ringsText, safeSignInLink, sameLoginNotes, signInWhere, statusText, usageNoteFor, type AccountItem, type AccountsList, type KindAccounts, type KindStatuses } from "./accountsView.js"
 import { CodeBlock } from "./CodeBlock.js"
 import { Dialog } from "./Dialog.js"
 
 type Ask = { kind: string; account: AccountItem; action: "remove" | "delete"; agents: string[] }
+// A browser sign-in the page started: the link is kept only here, for "Open the sign-in page again".
+type Login = { state: LoginState; url: string | null; error?: string }
 
-function AccountRow({ account, kind, usage, kept, busy, hint, onRemove, onDelete, onSignIn }: { account: AccountItem; kind: string; usage: readonly AccountUsage[]; kept: boolean; busy: boolean; hint: boolean; onRemove: () => void; onDelete: () => void; onSignIn: () => void }) {
-  const rings = ringsText(accountUsageFor(account.owner, usage))
+const LOGIN_POLL_MS = 2000
+const STATUS_POLL_MS = 60_000
+
+function LoginLine({ login, terminal, onTerminal }: { login: Login | undefined; terminal: boolean; onTerminal: () => void }) {
+  if (login === undefined || login.state === "none") return null
+  if (login.state === "done") return <p className="small account-login">Signed in.</p>
+  if (login.state === "waiting") {
+    const link = safeSignInLink(login.url)
+    return (
+      <p className="small muted account-login" role="status">
+        Waiting for you in the browser…{" "}
+        {link !== null && (
+          <a href={link} target="_blank" rel="noopener noreferrer">
+            Open the sign-in page again
+          </a>
+        )}
+      </p>
+    )
+  }
+  return (
+    <p className="small account-login" role="alert">
+      {accountErrorText(login.error === "timeout" ? "timeout" : "login_failed")}{" "}
+      {terminal && (
+        <button type="button" className="reset" onClick={onTerminal}>
+          Sign in in a terminal
+        </button>
+      )}
+    </p>
+  )
+}
+
+function AccountRow({ account, kind, usage, kept, busy, hint, status, login, onRemove, onDelete, onSignIn, onBrowserSignIn }: { account: AccountItem; kind: string; usage: readonly AccountUsage[]; kept: boolean; busy: boolean; hint: boolean; status?: AccountStatus | null; login?: Login; onRemove: () => void; onDelete: () => void; onSignIn: () => void; onBrowserSignIn: () => void }) {
+  const usageNote = usageNoteFor(status)
+  const rings = usageNote ?? ringsText(accountUsageFor(account.owner, usage))
   const own = account.folder !== undefined
   const signIn = account.signIn
+  const who = kept ? null : statusText(status)
+  const browser = signIn?.browser === true
+  const waiting = login?.state === "waiting"
   return (
     <li className="account-row">
       <span className="account-info">
         <span className="name">{account.label}</span>
         {kept && <span className="muted small"> {own ? "removed, your folder is left as is" : "removed, login folder kept"}</span>}
+        {who !== null && <span className="muted small"> · {who}</span>}
         {rings !== null && <span className="muted small" title="Plan limits used"> · {rings}</span>}
         {account.users.length > 0 && <span className="muted small"> · used by {account.users.join(", ")}</span>}
         {own && (
@@ -26,9 +65,14 @@ function AccountRow({ account, kind, usage, kept, busy, hint, onRemove, onDelete
         )}
       </span>
       <span className="account-actions">
-        {!kept && signIn?.window === true && (
-          <button type="button" className="btn" disabled={busy} onClick={onSignIn} aria-label={`Sign in to ${account.label} (${kind})`}>
+        {!kept && browser && (
+          <button type="button" className="btn" disabled={busy || waiting} onClick={onBrowserSignIn} aria-label={`Sign in to ${account.label} (${kind}) in the browser`}>
             Sign in
+          </button>
+        )}
+        {!kept && signIn?.window === true && (
+          <button type="button" className={browser ? "reset" : "btn"} disabled={busy} onClick={onSignIn} aria-label={`Sign in to ${account.label} (${kind}) in a terminal`}>
+            {browser ? "Sign in in a terminal" : "Sign in"}
           </button>
         )}
         {kept ? (
@@ -41,6 +85,7 @@ function AccountRow({ account, kind, usage, kept, busy, hint, onRemove, onDelete
           </button>
         )}
       </span>
+      {!kept && <LoginLine login={login} terminal={signIn?.window === true} onTerminal={onSignIn} />}
       {!kept && signIn !== null && (
         <details className="small account-hint" open={hint || undefined}>
           <summary>{signIn.window ? "Or sign in by hand" : "How to sign in"}</summary>
@@ -54,7 +99,7 @@ function AccountRow({ account, kind, usage, kept, busy, hint, onRemove, onDelete
   )
 }
 
-function KindAccountsView({ entry, usage, reload }: { entry: KindAccounts; usage: readonly AccountUsage[]; reload: () => Promise<void> }) {
+function KindAccountsView({ entry, usage, reload, statuses, reloadStatuses }: { entry: KindAccounts; usage: readonly AccountUsage[]; reload: () => Promise<void>; statuses: KindStatuses | undefined; reloadStatuses: () => Promise<void> }) {
   const [label, setLabel] = useState("")
   const [folderLabel, setFolderLabel] = useState("")
   const [folder, setFolder] = useState("")
@@ -63,6 +108,56 @@ function KindAccountsView({ entry, usage, reload }: { entry: KindAccounts; usage
   const [ask, setAsk] = useState<Ask | null>(null)
   // The account whose copy-the-line hint is opened after a window could not open.
   const [hint, setHint] = useState<string | null>(null)
+  const [logins, setLogins] = useState<Record<string, Login>>({})
+  const [found, setFound] = useState<FoundFolder[] | null>(null)
+  const [foundStatus, setFoundStatus] = useState<Record<string, AccountStatus | null>>({})
+  const nameField = useRef<HTMLInputElement>(null)
+  const setLogin = (id: string, login: Login): void => setLogins((all) => ({ ...all, [id]: login }))
+
+  // While a browser sign-in waits, its state is asked for every 2 seconds; a finished one refreshes who is signed in.
+  const waitingIds = Object.entries(logins)
+    .filter(([, login]) => login.state === "waiting")
+    .map(([id]) => id)
+    .join(",")
+  useEffect(() => {
+    if (waitingIds === "") return
+    const timer = setInterval(() => {
+      for (const id of waitingIds.split(",")) {
+        void fetchBrowserSignIn(entry.kind, id).then((found) => {
+          if (found === null || found.state === "waiting") return
+          setLogins((all) => (all[id] === undefined ? all : { ...all, [id]: { ...all[id], state: found.state, url: null, ...(found.error === undefined ? {} : { error: found.error }) } }))
+          if (found.state === "done") void reloadStatuses()
+        })
+      }
+    }, LOGIN_POLL_MS)
+    return () => clearInterval(timer)
+  }, [waitingIds, entry.kind, reloadStatuses])
+
+  const browserSignIn = async (account: AccountItem): Promise<void> => {
+    setError(null)
+    setLogin(account.id, { state: "waiting", url: null })
+    const result = await startBrowserSignIn(entry.kind, account.id)
+    if (!result.ok) {
+      if (result.error === "busy") return
+      setLogin(account.id, { state: "failed", url: null, error: result.error })
+      setError(accountErrorText(result.error))
+      return
+    }
+    setLogin(account.id, { state: result.state, url: result.url })
+    if (result.state === "done") void reloadStatuses()
+  }
+
+  // Found login folders, listed by name when the owner opens "Add an existing login folder".
+  const loadFound = async (): Promise<void> => {
+    const list = await fetchFoundFolders(entry.kind)
+    setFound(list)
+    for (const one of list) void fetchFoundStatus(entry.kind, one.name).then((status) => setFoundStatus((all) => ({ ...all, [one.name]: status })))
+  }
+  const pickFound = (one: FoundFolder): void => {
+    setFolderLabel(one.label)
+    setFolder(one.folder)
+    nameField.current?.focus()
+  }
 
   const finish = async (result: AccountResult): Promise<boolean> => {
     setBusy(false)
@@ -89,6 +184,8 @@ function KindAccountsView({ entry, usage, reload }: { entry: KindAccounts; usage
     if (await finish(await addFolderAccount(entry.kind, folderLabel.trim(), folder.trim()))) {
       setFolderLabel("")
       setFolder("")
+      void loadFound()
+      void reloadStatuses()
     }
   }
 
@@ -125,7 +222,10 @@ function KindAccountsView({ entry, usage, reload }: { entry: KindAccounts; usage
   const own = ask?.account.folder !== undefined
   const askText = ask === null ? "" : ask.action === "remove" ? removeConfirmText(ask.account.label, ask.agents, own) : own ? FORGET_TEXT : DELETE_LOGIN_TEXT
   const askButton = ask?.action === "remove" ? "Remove" : own ? "Forget" : "Delete login data"
-  const defaultRings = ringsText(accountUsageFor(entry.label, usage))
+  const defaultNote = usageNoteFor(statuses?.default)
+  const defaultRings = defaultNote ?? ringsText(accountUsageFor(entry.label, usage))
+  const defaultWho = statusText(statuses?.default)
+  const sameNotes = sameLoginNotes([{ label: "Default", status: statuses?.default }, ...entry.accounts.map((a) => ({ label: a.label, status: statuses?.accounts[a.id] }))])
 
   return (
     <div className="row account-kind">
@@ -141,27 +241,52 @@ function KindAccountsView({ entry, usage, reload }: { entry: KindAccounts; usage
         <li className="account-row">
           <span className="account-info">
             <span className="name">Default</span>
-            <span className="muted small"> your usual login{defaultRings !== null ? ` · ${defaultRings}` : ""}</span>
+            <span className="muted small">
+              {" "}
+              your usual login{defaultWho !== null ? ` · ${defaultWho}` : ""}
+              {defaultRings !== null ? ` · ${defaultRings}` : ""}
+            </span>
           </span>
         </li>
         {entry.accounts.map((account) => (
-          <AccountRow key={account.id} account={account} kind={entry.kind} usage={usage} kept={false} busy={busy} hint={hint === account.id} onRemove={() => void remove(account, false)} onDelete={() => undefined} onSignIn={() => void signIn(account)} />
+          <AccountRow key={account.id} account={account} kind={entry.kind} usage={usage} kept={false} busy={busy} hint={hint === account.id} status={statuses?.accounts[account.id]} {...(logins[account.id] ? { login: logins[account.id] } : {})} onRemove={() => void remove(account, false)} onDelete={() => undefined} onSignIn={() => void signIn(account)} onBrowserSignIn={() => void browserSignIn(account)} />
         ))}
         {entry.kept.map((account) => (
-          <AccountRow key={account.id} account={account} kind={entry.kind} usage={usage} kept busy={busy} hint={false} onRemove={() => undefined} onDelete={() => setAsk({ kind: entry.kind, account, action: "delete", agents: [] })} onSignIn={() => undefined} />
+          <AccountRow key={account.id} account={account} kind={entry.kind} usage={usage} kept busy={busy} hint={false} onRemove={() => undefined} onDelete={() => setAsk({ kind: entry.kind, account, action: "delete", agents: [] })} onSignIn={() => undefined} onBrowserSignIn={() => undefined} />
         ))}
       </ul>
+      {sameNotes.map((note) => (
+        <div key={note} className="desc account-same">
+          {note}
+        </div>
+      ))}
       <form className="account-add" onSubmit={(event) => void add(event)}>
         <input className="field" value={label} maxLength={40} placeholder="Name, e.g. Work" aria-label={`New ${entry.label} account name`} disabled={busy} onChange={(event) => setLabel(event.target.value)} />
         <button type="submit" className="btn" disabled={busy || label.trim() === ""}>
           Add account
         </button>
       </form>
-      <details className="account-existing small">
+      <details className="account-existing small" onToggle={(event) => void ((event.currentTarget as HTMLDetailsElement).open && loadFound())}>
         <summary>Add an existing login folder</summary>
+        {found !== null && found.length > 0 && (
+          <ul className="account-found">
+            {found.map((one) => {
+              const who = statusText(foundStatus[one.name])
+              return (
+                <li key={one.name}>
+                  Found {foundFolderText(one)}
+                  {who !== null && <span className="muted"> · {who}</span>} ·{" "}
+                  <button type="button" className="reset" disabled={busy} onClick={() => pickFound(one)} aria-label={`Add ${foundFolderText(one)}`}>
+                    Add
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
         <p className="muted">For a login you already keep in its own folder (its own config folder variable). Give the full path. Got6 reads only its login file, to show plan usage, and never writes there; removing the account only forgets it: the folder is never deleted.</p>
         <form className="account-add" onSubmit={(event) => void addFolder(event)}>
-          <input className="field" value={folderLabel} maxLength={40} placeholder="Name, e.g. Side" aria-label={`Existing ${entry.label} account name`} disabled={busy} onChange={(event) => setFolderLabel(event.target.value)} />
+          <input ref={nameField} className="field" value={folderLabel} maxLength={40} placeholder="Name, e.g. Side" aria-label={`Existing ${entry.label} account name`} disabled={busy} onChange={(event) => setFolderLabel(event.target.value)} />
           <input className="field account-path" value={folder} maxLength={1024} placeholder="Full path, e.g. ~/.claude-side" aria-label={`Existing ${entry.label} login folder`} spellCheck={false} disabled={busy} onChange={(event) => setFolder(event.target.value)} />
           <button type="submit" className="btn" disabled={busy || folderLabel.trim() === "" || folder.trim() === ""}>
             Add folder
@@ -197,20 +322,32 @@ function KindAccountsView({ entry, usage, reload }: { entry: KindAccounts; usage
 // accounts and their limits, add, remove and sign-in. Nothing while the setting is off.
 export function AccountsSection({ usage }: { usage: readonly AccountUsage[] }) {
   const [list, setList] = useState<AccountsList | null>(null)
+  const [statuses, setStatuses] = useState<Record<string, KindStatuses>>({})
   const reload = useCallback(async () => {
     setList(await fetchAccounts())
+  }, [])
+  // Who is signed in: when the page opens and once a minute (the server reads each folder at most once a minute).
+  const reloadStatuses = useCallback(async () => {
+    setStatuses(await fetchAccountStatuses())
   }, [])
   useEffect(() => {
     void reload()
     const timer = setInterval(() => void reload(), 5000)
     return () => clearInterval(timer)
   }, [reload])
+  const enabled = list?.enabled === true
+  useEffect(() => {
+    if (!enabled) return
+    void reloadStatuses()
+    const timer = setInterval(() => void reloadStatuses(), STATUS_POLL_MS)
+    return () => clearInterval(timer)
+  }, [enabled, reloadStatuses])
 
   if (list === null || !list.enabled || list.kinds.length === 0) return null
   return (
     <>
       {list.kinds.map((entry) => (
-        <KindAccountsView key={entry.kind} entry={entry} usage={usage} reload={reload} />
+        <KindAccountsView key={entry.kind} entry={entry} usage={usage} reload={reload} statuses={statuses[entry.kind]} reloadStatuses={reloadStatuses} />
       ))}
       <div className="row account-note">
         <div className="desc">Each added account has its own login folder in Got6's data folder, or your own folder if you added one. Codex and Antigravity use one account.</div>

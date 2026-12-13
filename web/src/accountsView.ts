@@ -1,5 +1,6 @@
 import { isRecord } from "../../src/shared/guards.js"
 import type { AccountUsage } from "../../src/shared/types.js"
+import type { AccountStatus, FoundFolder } from "../../src/shared/accounts.js"
 
 // Multiple accounts (beta): the shapes the page reads and the short texts it shows. Pure, so they are tested.
 
@@ -12,6 +13,8 @@ export interface SignIn {
   shell: "powershell" | "posix"
   // Got6 can open a terminal window with it.
   window: boolean
+  // Got6 can run the agent's own login in the background, which opens the browser. Absent on an older server.
+  browser?: boolean
 }
 
 export interface AccountItem {
@@ -40,7 +43,7 @@ export interface AccountsList {
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string")
 
 function isSignIn(value: unknown): value is SignIn {
-  return isRecord(value) && typeof value.command === "string" && typeof value.folder === "string" && typeof value.line === "string" && (value.shell === "powershell" || value.shell === "posix") && typeof value.window === "boolean" && isRecord(value.env) && Object.values(value.env).every((v) => typeof v === "string")
+  return isRecord(value) && typeof value.command === "string" && typeof value.folder === "string" && typeof value.line === "string" && (value.shell === "powershell" || value.shell === "posix") && typeof value.window === "boolean" && (value.browser === undefined || typeof value.browser === "boolean") && isRecord(value.env) && Object.values(value.env).every((v) => typeof v === "string")
 }
 
 function isItem(value: unknown): value is AccountItem {
@@ -109,7 +112,13 @@ export function accountErrorText(error: string): string {
     case "no_terminal":
       return "Could not open a terminal here. Copy the line below and run it yourself."
     case "busy":
-      return "A sign-in window was just opened."
+      return "A sign-in is already running for this account."
+    case "no_browser":
+      return "Browser sign-in is not available here. Sign in in a terminal instead."
+    case "timeout":
+      return "The sign-in took too long and was stopped. Try again, or sign in in a terminal."
+    case "login_failed":
+      return "The sign-in did not finish. Try again, or sign in in a terminal."
     case "started":
       return "This agent has already started, so it keeps its account."
     case "network":
@@ -117,4 +126,91 @@ export function accountErrorText(error: string): string {
     default:
       return "Could not save. Try again."
   }
+}
+
+// Who is signed in, per kind: the default account and each added one (null: not known).
+export interface KindStatuses {
+  default: AccountStatus | null
+  accounts: Record<string, AccountStatus | null>
+}
+
+const nullable = <T>(value: unknown, check: (v: unknown) => v is T): value is T | null => value === null || check(value)
+
+export function isAccountStatus(value: unknown): value is AccountStatus {
+  return (
+    isRecord(value) &&
+    typeof value.loggedIn === "boolean" &&
+    nullable(value.email, (v): v is string => typeof v === "string") &&
+    nullable(value.plan, (v): v is string => typeof v === "string") &&
+    nullable(value.expiresAt, (v): v is number => typeof v === "number") &&
+    (value.usage === undefined || value.usage === "unavailable")
+  )
+}
+
+export function parseStatuses(value: unknown): Record<string, KindStatuses> {
+  if (!isRecord(value) || !isRecord(value.kinds)) return {}
+  const out: Record<string, KindStatuses> = {}
+  for (const [kind, entry] of Object.entries(value.kinds)) {
+    if (!isRecord(entry) || !isRecord(entry.accounts)) continue
+    const one = (v: unknown): AccountStatus | null => (isAccountStatus(v) ? v : null)
+    out[kind] = { default: one(entry.default), accounts: Object.fromEntries(Object.entries(entry.accounts).map(([id, v]) => [id, one(v)])) }
+  }
+  return out
+}
+
+export function isFoundFolder(value: unknown): value is FoundFolder {
+  return isRecord(value) && typeof value.name === "string" && typeof value.folder === "string" && typeof value.label === "string"
+}
+
+// "pro" reads "Pro", "max_5x" reads "Max 5x".
+export function planLabel(plan: string): string {
+  return plan
+    .split(/[_\s-]+/)
+    .filter((word) => word !== "")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ")
+}
+
+// "Signed in as x@y · Pro", "Not signed in", or null when not known.
+export function statusText(status: AccountStatus | null | undefined): string | null {
+  if (status === null || status === undefined) return null
+  if (!status.loggedIn) return "Not signed in"
+  const plan = status.plan === null ? "" : ` · ${planLabel(status.plan)}`
+  return status.email === null ? `Signed in${plan}` : `Signed in as ${status.email}${plan}`
+}
+
+export const USAGE_UNAVAILABLE_TEXT = "Usage not available on this Mac yet"
+
+// Shown instead of a signed-out usage line when the agent says it is signed in but usage cannot be read here.
+export function usageNoteFor(status: AccountStatus | null | undefined): string | null {
+  return status?.loggedIn === true && status.usage === "unavailable" ? USAGE_UNAVAILABLE_TEXT : null
+}
+
+// A gentle note when two or more accounts of a kind are signed in as the same email.
+export function sameLoginNotes(rows: readonly { label: string; status: AccountStatus | null | undefined }[]): string[] {
+  const byEmail = new Map<string, string[]>()
+  for (const row of rows) {
+    const email = row.status?.loggedIn === true ? row.status.email : null
+    if (email === null || email === undefined) continue
+    const key = email.toLowerCase()
+    byEmail.set(key, [...(byEmail.get(key) ?? []), row.label])
+  }
+  return [...byEmail.entries()]
+    .filter(([, labels]) => labels.length > 1)
+    .map(([email, labels]) => `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]} are the same login (${email}), so they share one plan.`)
+}
+
+// The sign-in page link, only when it is an https link.
+export function safeSignInLink(url: string | null | undefined): string | null {
+  if (typeof url !== "string") return null
+  try {
+    return new URL(url).protocol === "https:" ? url : null
+  } catch {
+    return null
+  }
+}
+
+// The found folder as the owner knows it: "~/.claude-smt".
+export function foundFolderText(found: FoundFolder): string {
+  return `~/${found.name}`
 }

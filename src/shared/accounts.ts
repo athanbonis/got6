@@ -97,3 +97,22 @@ export function signInLine(signIn: { command: string; env: Readonly<Record<strin
   if (shell === "powershell") return [...env.map(([name, value]) => `$env:${name}=${quoteFor(shell, value)}`), signIn.command].join("; ")
   return [...env.map(([name, value]) => `${name}=${quoteFor(shell, value)}`), signIn.command].join(" ")
 }
+
+// Who is signed in to one login folder, from the agent's own status command. Only these fields are kept: never the
+// organization, never the raw output. plan: the plan's short name ("pro"); expiresAt: ms, null when not known.
+// usage "unavailable": signed in, but plan usage cannot be read on this computer (macOS keeps the login in the Keychain).
+export interface AccountStatus {
+  loggedIn: boolean
+  email: string | null
+  plan: string | null
+  expiresAt: number | null
+  usage?: "unavailable"
+}
+
+// An existing login folder found in the home folder by its name (e.g. ".claude-smt"), not added yet.
+export interface FoundFolder {
+  name: string
+  folder: string
+  // The name to prefill, from the part after the prefix ("smt").
+  label: string
+}

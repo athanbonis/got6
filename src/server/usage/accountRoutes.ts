@@ -6,6 +6,20 @@ import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { fromLead } from "../core/leadHeader.js"
 import { stringParam } from "../core/requestParams.js"
 import type { TerminalResult } from "../shell/terminalWindow.js"
+import type { AccountStatus, FoundFolder } from "../../shared/accounts.js"
+import type { AccountProcesses, LoginRun } from "./accountLogin.js"
+import { createStatusCache, keepStatusFields } from "./accountStatus.js"
+
+// Browser sign-in, who is signed in, and login folders found in the home folder. Absent: none of these.
+export interface AccountTools {
+  processes: AccountProcesses
+  // The agent's own login command for this folder; null when the kind has none.
+  login: (kind: string, folder: string) => LoginRun | null
+  // Reads who is signed in to a folder (null: the default account), uncached; null when it cannot be told.
+  status: (kind: string, folder: string | null) => Promise<AccountStatus | null>
+  // Login folders in the home folder by name, without the taken ones.
+  found: (kind: string, taken: readonly string[]) => Promise<FoundFolder[]>
+}
 
 export interface AccountRouteDeps {
   store: AccountsStore
@@ -22,6 +36,7 @@ export interface AccountRouteDeps {
   shell?: SignInShell
   // Opens a terminal window on this computer running the sign-in command with the account's env. Absent: copy only.
   openSignIn?: (run: { command: string; env: Record<string, string> }) => Promise<TerminalResult>
+  tools?: AccountTools
   now?: () => number
 }
 
@@ -31,8 +46,9 @@ export interface AccountView extends Account {
   // Names of the agents using it.
   users: string[]
   // How to sign in into its folder; the owner runs it in a terminal. Got6 never handles the login.
-  // line: the whole line for shell (this computer's); window: Got6 can open a terminal with it.
-  signIn: { command: string; env: Record<string, string>; folder: string; line: string; shell: SignInShell; window: boolean } | null
+  // line: the whole line for shell (this computer's); window: Got6 can open a terminal with it; browser: Got6 can run
+  // the agent's own login in the background, which opens the browser.
+  signIn: { command: string; env: Record<string, string>; folder: string; line: string; shell: SignInShell; window: boolean; browser: boolean } | null
 }
 
 export interface AccountsView {
@@ -51,6 +67,18 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
   const known = (kind: string): boolean => deps.kinds().includes(kind)
   const shell = deps.shell ?? "posix"
   const opened = new Map<string, number>()
+  const statuses = createStatusCache(deps.now ?? Date.now)
+  const tools = deps.tools
+  const live = (kind: string, id: string): boolean => isAccountId(id) && store.kind(kind).accounts.some((a) => a.id === id)
+  const takenFolders = (kind: string): string[] => {
+    const found = store.kind(kind)
+    return [...found.accounts, ...found.kept].flatMap((a) => store.folderOf(kind, a.id) ?? [])
+  }
+  const readStatus = (key: string, kind: string, folder: string | null): Promise<AccountStatus | null> =>
+    tools ? statuses.get(key, async () => {
+      const found = await tools.status(kind, folder)
+      return found === null ? null : keepStatusFields(found)
+    }) : Promise.resolve(null)
 
   app.get("/api/accounts", async () => {
     if (!store.enabled()) return { enabled: false, kinds: [] } satisfies AccountsView
@@ -59,7 +87,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       const one = (account: Account): AccountView => {
         const folder = store.folderOf(kind, account.id)
         const hint = folder === null ? null : (deps.signIn?.(kind, folder) ?? null)
-        return { ...account, owner: accountOwnerLabel(label, account.label), users: store.users(kind, account.id), signIn: hint === null || folder === null ? null : { ...hint, folder, line: signInLine(hint, shell), shell, window: deps.openSignIn !== undefined } }
+        return { ...account, owner: accountOwnerLabel(label, account.label), users: store.users(kind, account.id), signIn: hint === null || folder === null ? null : { ...hint, folder, line: signInLine(hint, shell), shell, window: deps.openSignIn !== undefined, browser: deps.tools?.login(kind, folder) != null } }
       }
       const found = store.kind(kind)
       return { kind, label, fallback: found.fallback, accounts: found.accounts.map(one), kept: found.kept.map(one) }
@@ -127,6 +155,69 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     return reply.code(result.error === "failed" ? 500 : 409).send({ error: result.error })
   })
 
+  // Browser sign-in: runs the agent's own login command in the background, with no window, the account's env and its
+  // input closed. The folder comes only from the account records. Answers with the sign-in page link when it printed
+  // one (an https link on the kind's own hosts only); Got6 does not keep it. The page then asks for the state below.
+  app.post("/api/accounts/:kind/:id/browser-sign-in", { bodyLimit: BODY_LIMIT }, async (request, reply) => {
+    const kind = stringParam(request, "kind")
+    const refused = guard(request, kind)
+    if (refused) return reply.code(refused.code).send({ error: refused.error })
+    const id = stringParam(request, "id")
+    if (!live(kind, id)) return reply.code(404).send({ error: "not_found" })
+    const folder = store.folderOf(kind, id)
+    const run = tools && folder !== null ? tools.login(kind, folder) : null
+    if (!tools || run === null) return reply.code(409).send({ error: "no_browser" })
+    const key = `${kind}/${id}`
+    const started = await tools.processes.startLogin(key, run, () => statuses.forget(key))
+    if (!started.ok) return reply.code(429).send({ error: "busy" })
+    return reply.send({ state: started.state, url: started.url })
+  })
+
+  app.get("/api/accounts/:kind/:id/browser-sign-in", async (request, reply) => {
+    const kind = stringParam(request, "kind")
+    const refused = guard(request, kind)
+    if (refused) return reply.code(refused.code).send({ error: refused.error })
+    const id = stringParam(request, "id")
+    if (!tools || !live(kind, id)) return reply.code(404).send({ error: "not_found" })
+    return reply.send(tools.processes.loginState(`${kind}/${id}`))
+  })
+
+  // Who is signed in, per account and for the default; kept in memory, read again at most once a minute.
+  app.get("/api/accounts/status", async (request, reply) => {
+    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+    if (!store.enabled() || !tools) return reply.send({ kinds: {} })
+    const kinds: Record<string, { default: AccountStatus | null; accounts: Record<string, AccountStatus | null> }> = {}
+    await Promise.all(
+      deps.kinds().map(async (kind) => {
+        const accounts = store.kind(kind).accounts
+        const [first, ...rest] = await Promise.all([readStatus(`${kind}/default`, kind, null), ...accounts.map((a) => readStatus(`${kind}/${a.id}`, kind, store.folderOf(kind, a.id)))])
+        kinds[kind] = { default: first ?? null, accounts: Object.fromEntries(accounts.map((a, i) => [a.id, rest[i] ?? null])) }
+      }),
+    )
+    return reply.send({ kinds })
+  })
+
+  // Existing login folders in the home folder, found by name only; nothing inside them is opened.
+  app.get("/api/accounts/:kind/found", async (request, reply) => {
+    const kind = stringParam(request, "kind")
+    const refused = guard(request, kind)
+    if (refused) return reply.code(refused.code).send({ error: refused.error })
+    return reply.send({ found: tools ? await tools.found(kind, takenFolders(kind)) : [] })
+  })
+
+  // Who is signed in to a found folder, before adding it. The folder comes from the home folder's list by name, never
+  // a path from the request. Runs only the agent's read-only status command there.
+  app.post("/api/accounts/:kind/found-status", { bodyLimit: BODY_LIMIT }, async (request, reply) => {
+    const kind = stringParam(request, "kind")
+    const refused = guard(request, kind)
+    if (refused) return reply.code(refused.code).send({ error: refused.error })
+    const name = isRecord(request.body) ? request.body.name : undefined
+    if (!tools || typeof name !== "string") return reply.code(404).send({ error: "not_found" })
+    const found = (await tools.found(kind, takenFolders(kind))).find((f) => f.name === name)
+    if (!found) return reply.code(404).send({ error: "not_found" })
+    return reply.send({ status: await readStatus(`${kind}/found/${found.name}`, kind, found.folder) })
+  })
+
   // Remove keeps the login folder, so the account's agents can still resume.
   app.delete("/api/accounts/:kind/:id", { bodyLimit: BODY_LIMIT }, async (request, reply) => {
     const kind = stringParam(request, "kind")
@@ -138,7 +229,12 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     if (users.length > 0 && !(isRecord(request.body) && request.body.confirm === true)) return reply.code(409).send({ error: "in_use", agents: users })
     try {
       const done = await store.remove(kind, id)
-      if (done) deps.changed?.()
+      if (done) {
+        // A login still running for it is stopped.
+        tools?.processes.cancelLogin(`${kind}/${id}`)
+        statuses.forget(`${kind}/${id}`)
+        deps.changed?.()
+      }
       return done ? reply.code(204).send() : reply.code(404).send({ error: "not_found" })
     } catch {
       return reply.code(500).send({ error: "save_failed" })
