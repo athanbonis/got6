@@ -238,6 +238,9 @@
 .settings-page .account-add .account-path { flex: 1 1 260px; }
 .settings-page .account-existing summary { cursor: pointer; color: var(--link); }
 .settings-page .account-existing p { margin: 6px 0; }
+.settings-page .account-login { flex-basis: 100%; margin: 4px 0 0; }
+.settings-page .account-found { list-style: none; margin: 6px 0; padding: 0; }
+.settings-page .account-found li { margin: 2px 0; overflow-wrap: anywhere; }
 .settings-page .account-signin { overflow-x: auto; padding: 6px 8px; font-size: 12px; user-select: all; margin: 0; }
 .settings-page .style-notes {
   display: grid;
