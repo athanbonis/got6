@@ -18,6 +18,8 @@ export interface ChatRowOptions {
   folded?: ReadonlySet<string>
   // The Lead chat skips "blocked" notices: the owner already sees the card or ask that blocks it.
   skipBlocked?: boolean
+  // The Lead chat has no "worked for" lines.
+  noWorked?: boolean
 }
 
 function author(message: Message): string {
@@ -25,7 +27,7 @@ function author(message: Message): string {
   return `pane:${message.paneId}`
 }
 
-export function chatRows(messages: Message[], { dayOf, newId, hidden, folded, skipBlocked }: ChatRowOptions): ChatRow[] {
+export function chatRows(messages: Message[], { dayOf, newId, hidden, folded, skipBlocked, noWorked }: ChatRowOptions): ChatRow[] {
   const rows: ChatRow[] = []
   let previous: Message | null = null
   let previousDay: string | null = null
@@ -52,7 +54,7 @@ export function chatRows(messages: Message[], { dayOf, newId, hidden, folded, sk
     const promptAt = message.kind === "reply" ? unanswered.get(message.paneId) : undefined
     if (promptAt !== undefined) {
       unanswered.delete(message.paneId)
-      rows.push({ kind: "worked", message, ms: Date.parse(message.at) - Date.parse(promptAt) })
+      if (noWorked !== true) rows.push({ kind: "worked", message, ms: Date.parse(message.at) - Date.parse(promptAt) })
       breaks = true
     }
     if (previous !== null && (author(previous) !== author(message) || Date.parse(message.at) - Date.parse(previous.at) > GROUP_GAP_MS)) {

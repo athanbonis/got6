@@ -325,7 +325,7 @@ export function LeadHome(props: LeadHomeProps) {
         </span>
       )}
       <button type="button" className="link small ws-btn" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
-        Where we stand
+        Where we stand?
       </button>
     </>
   )
