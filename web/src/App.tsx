@@ -37,6 +37,7 @@ import { fetchPeople, startJob } from "./peopleApi.js"
 import { LiveGraph, type GraphVariant } from "./LiveGraph.js"
 import { LeadHome, type AskResult, type ConversationTarget, type LeadChatSlot } from "./LeadHomePane.js"
 import { TalkButton } from "./TalkButton.js"
+import { TalkOverlay } from "./TalkOverlay.js"
 import { useTalk } from "./useTalk.js"
 import { appendTranscript } from "./voiceInsert.js"
 import { cardMessageId, homeCounts, homeSections, leadTabBadge, leadTabOpen } from "./leadHome.js"
@@ -1076,6 +1077,7 @@ export function App() {
             <PanelsDrawer view={panels.view} onClose={() => setPanelsOpen(false)} onReload={panels.reload} run={onExtensionAction} engineUp={engineUp} onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })} onOpen={openFromLead} />
           )}
           {whatItDid && <WhatItDid key={whatItDid.id} message={whatItDid} agentName={nameNow(whatItDid)} onClose={closeWhatItDid} />}
+          <TalkOverlay talk={talk} />
           {details && <Details message={details} agentName={nameNow(details)} tag={detailsTagText(kindLabel(kinds, details.agentType), details, agentsByPane.get(details.paneId))} myName={myName} onClose={closeDetails} controls={<AgentSettingsPanel key={details.id} agent={settingsAgentFor(details, agentsByPane.get(details.paneId))} engineUp={engineUp} switches={agentSwitches} />} />}
         </div>
         {mode === "compact" && tabs("bottom")}

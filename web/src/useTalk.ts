@@ -6,6 +6,7 @@ import { speakFeed, stopSpeech } from "./speech.js"
 import { pollTalk, sendTalk } from "./talkApi.js"
 import { talkStep, TALK_OFF, type TalkAction, type TalkEvent, type TalkPhase, type TalkState } from "./talkLoop.js"
 import { followAnswer, type FollowDeps } from "./talkAnswer.js"
+import { withSaid } from "./talkOverlay.js"
 import { recordTalkTurn, turnTimes } from "./talkTimes.js"
 import { ensureVoiceModel, transcribe } from "./voiceEngine.js"
 import { readVoicePrefs } from "./voicePrefs.js"
@@ -30,8 +31,10 @@ export interface Talk {
   phase: TalkPhase
   // What went wrong last, until Talk starts again.
   problem: string | null
-  // What the owner said this turn, shown under the button.
+  // What the owner said this turn, shown under the button and in the overlay.
   heard: string | null
+  // The lead's answer to this turn so far, as handed to the voice.
+  reply: string | null
   toggle: () => void
 }
 
@@ -58,6 +61,7 @@ export function useTalk(options: TalkOptions): Talk {
   const [state, setState] = useState<TalkState>(TALK_OFF)
   const [problem, setProblem] = useState<string | null>(null)
   const [heard, setHeard] = useState<string | null>(null)
+  const [reply, setReply] = useState<string | null>(null)
   const stateRef = useRef<TalkState>(TALK_OFF)
   const latest = useRef(options)
   latest.current = options
@@ -122,6 +126,7 @@ export function useTalk(options: TalkOptions): Talk {
 
   const send = async (turn: number, text: string): Promise<void> => {
     setHeard(text)
+    setReply(null)
     const paneId = latest.current.paneId
     const result = paneId === null ? ({ ok: false, error: "gone" } as const) : await sendTalk(paneId, text)
     if (result.ok) sent.current.set(turn, result.id)
@@ -135,7 +140,8 @@ export function useTalk(options: TalkOptions): Talk {
     sent.current.delete(turn)
     const feed = sentenceFeed()
     const finish = followAnswer(after, feed, FOLLOW, {
-      said: (_, early) => {
+      said: (sentences, early) => {
+        setReply((last) => withSaid(last, sentences))
         if (marks.current.firstSentence === null) marks.current = { ...marks.current, firstSentence: performance.now(), early }
       },
       replied: () => latest.current.onAnswer?.(),
@@ -206,10 +212,11 @@ export function useTalk(options: TalkOptions): Talk {
     if (stateRef.current.phase === "off") {
       setProblem(null)
       setHeard(null)
+      setReply(null)
       latest.current.onStart?.()
       dispatch.current({ kind: "start" })
     } else dispatch.current({ kind: "stop" })
   }, [])
 
-  return { shown: talkShown(server), phase: state.phase, problem, heard: active ? heard : null, toggle }
+  return { shown: talkShown(server), phase: state.phase, problem, heard: active ? heard : null, reply: active ? reply : null, toggle }
 }
