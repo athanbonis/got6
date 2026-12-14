@@ -1,8 +1,8 @@
 import { expect, test } from "vitest"
-import { isAppState, isMessage, isMessagePage, isStoredNote, isStoredReaction } from "../../src/shared/guards.js"
+import { isAppState, isMessage, isMessagePage, isStoredLeadReaction, isStoredNote, isStoredReaction } from "../../src/shared/guards.js"
 
 function state(space: Record<string, unknown>) {
-  return { engineUp: true, spaces: [space], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
+  return { engineUp: true, spaces: [space], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
 }
 
 test("a space needs a home folder and label, each a string or null", () => {
@@ -39,12 +39,18 @@ test("app state carries unread counts, read state and where its history starts",
 })
 
 test("app state carries reactions with a known emoji", () => {
-  const ok = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [{ messageId: "m1", emoji: "👍", at: "t" }], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
+  const ok = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [{ messageId: "m1", emoji: "👍", at: "t" }], leadReactions: [{ messageId: "m2", emoji: "👀", at: "t" }], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
   expect(isAppState(ok)).toBe(true)
   expect(isAppState({ ...ok, reactions: [{ messageId: "m1", emoji: "🎉", at: "t" }] })).toBe(false)
   expect(isAppState({ ...ok, reactions: undefined })).toBe(false)
   expect(isStoredReaction({ kind: "reaction", id: "r", messageId: "m1", emoji: "✅", at: "t" })).toBe(true)
   expect(isStoredReaction({ kind: "reaction", id: "r", messageId: "m1", emoji: "x", at: "t" })).toBe(false)
+  // The lead's: its own emojis, its own line kind.
+  expect(isAppState({ ...ok, leadReactions: [{ messageId: "m2", emoji: "🎉", at: "t" }] })).toBe(false)
+  expect(isAppState({ ...ok, leadReactions: undefined })).toBe(false)
+  expect(isStoredLeadReaction({ kind: "lead_reaction", id: "r", messageId: "m1", emoji: "👀", at: "t" })).toBe(true)
+  expect(isStoredLeadReaction({ kind: "reaction", id: "r", messageId: "m1", emoji: "👀", at: "t" })).toBe(false)
+  expect(isStoredReaction({ kind: "lead_reaction", id: "r", messageId: "m1", emoji: "👍", at: "t" })).toBe(false)
 })
 
 test("app state carries my display name as a string", () => {
@@ -57,13 +63,13 @@ test("app state carries my display name as a string", () => {
 
 test("an agent with the usual fields is a valid state", () => {
   const agent = { paneId: "w1:p1", tabId: "w1:t1", workspaceId: "w1", name: "a", agentType: "claude", status: "idle", sessionId: null, cwd: "", managed: false, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null }
-  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
+  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
   expect(isAppState(ok)).toBe(true)
 })
 
 test("an agent's folder is left out, null or a repo with a nullable branch", () => {
   const agent = { paneId: "w1:p1", tabId: "w1:t1", workspaceId: "w1", name: "a", agentType: "claude", status: "idle", sessionId: null, cwd: "", managed: false, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null }
-  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
+  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
   const withFolder = (folder: unknown) => ({ ...ok, agents: [{ ...agent, folder }] })
   expect(isAppState(withFolder(null))).toBe(true)
   expect(isAppState(withFolder({ repo: "shop", branch: null, isWorktree: true }))).toBe(true)
@@ -73,7 +79,7 @@ test("an agent's folder is left out, null or a repo with a nullable branch", () 
 
 test("an agent's usage is null or numbers with nullable context fields", () => {
   const agent = { paneId: "w1:p1", tabId: "w1:t1", workspaceId: "w1", name: "a", agentType: "claude", status: "idle", sessionId: null, cwd: "", managed: false, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null }
-  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
+  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
   const withUsage = (usage: unknown) => ({ ...ok, agents: [{ ...agent, usage }] })
   expect(isAppState(ok)).toBe(true)
   const usage = { contextPercent: 62, contextSize: 200000, contextCompactAt: 80, at: 1 }
@@ -86,7 +92,7 @@ test("an agent's usage is null or numbers with nullable context fields", () => {
 })
 
 test("app state carries account usage and usage alerts", () => {
-  const ok = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
+  const ok = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
   const account = { fiveHour: { percent: 40, resetsAt: 2 }, sevenDay: null, at: 1, owner: "Claude", problem: null }
   const context = { id: "u1", kind: "context", paneId: "w1:p1", workspaceId: "w1", agentName: "a", threshold: 80, at: 1 }
   const limit = { id: "u2", kind: "limit", window: "sevenDay", threshold: 95, at: 1 }
@@ -117,7 +123,7 @@ test("a reply may be marked interim; older lines without the mark stay valid", (
 
 test("an agent carries its delegate switch", () => {
   const agent = { paneId: "w1:p1", tabId: "w1:t1", workspaceId: "w1", name: "a", agentType: "claude", status: "idle", sessionId: null, cwd: "", managed: false, gone: false, subagents: [], usage: null, delegate: true, model: null, avatar: null }
-  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
+  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
   expect(isAppState(ok)).toBe(true)
   expect(isAppState({ ...ok, agents: [{ ...agent, delegate: undefined }] })).toBe(false)
   expect(isAppState({ ...ok, agents: [{ ...agent, delegate: "on" }] })).toBe(false)
@@ -125,7 +131,7 @@ test("an agent carries its delegate switch", () => {
 
 test("app state carries model lists of ids and labels, and each agent a model or null", () => {
   const agent = { paneId: "w1:p1", tabId: "w1:t1", workspaceId: "w1", name: "a", agentType: "claude", status: "idle", sessionId: null, cwd: "", managed: false, gone: false, subagents: [], usage: null, delegate: false, model: "sonnet", avatar: null }
-  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: { claude: [{ id: "sonnet", label: "Sonnet" }] }, kinds: {}, notes: [], groups: [] }
+  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: { claude: [{ id: "sonnet", label: "Sonnet" }] }, kinds: {}, notes: [], groups: [] }
   expect(isAppState(ok)).toBe(true)
   expect(isAppState({ ...ok, agents: [{ ...agent, model: null }] })).toBe(true)
   expect(isAppState({ ...ok, agents: [{ ...agent, model: undefined }] })).toBe(false)
@@ -140,7 +146,7 @@ test("a stored note needs every field as a string", () => {
   expect(isStoredNote({ ...note, text: 5 })).toBe(false)
   expect(isStoredNote({ ...note, kind: "reply" })).toBe(false)
   expect(isMessage(note)).toBe(false)
-  const ok = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [note], groups: [] }
+  const ok = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [note], groups: [] }
   expect(isAppState(ok)).toBe(true)
   expect(isAppState({ ...ok, notes: [{ ...note, at: 1 }] })).toBe(false)
 })
@@ -148,7 +154,7 @@ test("a stored note needs every field as a string", () => {
 
 test("agent and me avatars are null or a known choice", () => {
   const agent = { paneId: "w1:p1", tabId: "w1:t1", workspaceId: "w1", name: "a", agentType: "claude", status: "idle", sessionId: null, cwd: "", managed: false, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: "owl" }
-  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: "initials" }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
+  const ok = { engineUp: true, spaces: [], agents: [agent], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: "initials" }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [], groups: [] }
   expect(isAppState(ok)).toBe(true)
   expect(isAppState({ ...ok, agents: [{ ...agent, avatar: "dragon" }] })).toBe(false)
   expect(isAppState({ ...ok, agents: [{ ...agent, avatar: undefined }] })).toBe(false)
@@ -156,7 +162,7 @@ test("agent and me avatars are null or a known choice", () => {
 })
 
 test("state carries a kind label per agent type, as strings", () => {
-  const ok = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: { claude: "Claude agent" }, notes: [], groups: [] }
+  const ok = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: { claude: "Claude agent" }, notes: [], groups: [] }
   expect(isAppState(ok)).toBe(true)
   expect(isAppState({ ...ok, kinds: { claude: 1 } })).toBe(false)
   expect(isAppState({ ...ok, kinds: undefined })).toBe(false)

@@ -33,6 +33,14 @@ test("quiet only when every prompt it answers is a wake, notice or question note
   expect(isQuietReplyTo("Alpha is done.", [wake("a")])).toBe(false)
 })
 
+test("the owner's message the lead reacted to may be answered quietly; one without a reaction may not", () => {
+  const reacted = new Set(["a"])
+  expect(isQuietReplyTo("(quiet)", [prompt("a")], reacted)).toBe(true)
+  expect(isQuietReplyTo("(quiet)", [prompt("a"), wake("bb")], reacted)).toBe(true)
+  expect(isQuietReplyTo("(quiet)", [prompt("a"), prompt("bb")], reacted)).toBe(false)
+  expect(isQuietReplyTo("Done, merged.", [prompt("a")], reacted)).toBe(false)
+})
+
 test("the prompts a reply answers are those since the pane's previous reply", () => {
   const messages: Message[] = [prompt("a"), reply("r1", "ok"), wake("bb"), prompt("ccc", { paneId: "other" }), wake("dddd")]
   expect(promptsSinceReply(messages, "lead").map((one) => one.id)).toEqual(["bb", "dddd"])

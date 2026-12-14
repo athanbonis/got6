@@ -235,6 +235,23 @@ export interface StoredReaction extends Reaction {
   id: string
 }
 
+// The lead's reaction on the owner's own message, instead of a reply that only says "got it" (src/shared/leadReact.ts).
+// Its own kind, so it can never count as the owner's 👍 go-ahead or ✅.
+export type LeadReactionEmoji = "👍" | "👀" | "✅"
+
+export const LEAD_REACTION_EMOJIS: readonly LeadReactionEmoji[] = ["👍", "👀", "✅"]
+
+export interface LeadReaction {
+  messageId: string
+  emoji: LeadReactionEmoji
+  at: string
+}
+
+export interface StoredLeadReaction extends LeadReaction {
+  kind: "lead_reaction"
+  id: string
+}
+
 // A quiet system line in a channel; never a message, so it is never unread, notified or waited on.
 export interface Note {
   kind: "note"
@@ -297,6 +314,8 @@ export interface AppState {
   readCutoff: string | null
   history: HistoryStarts
   reactions: Reaction[]
+  // The lead's reactions on the owner's messages.
+  leadReactions: LeadReaction[]
   me: { displayName: string; avatar: AvatarChoice | null }
   // The most recent report from any agent.
   // One entry per known account, in a stable order.

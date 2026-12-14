@@ -115,7 +115,7 @@ test("notes go between rows by time, like alerts", () => {
 
 test("notes in state never count as unread, activity or waiting", () => {
   const note = { kind: "note", id: "n1", workspaceId: "w1", paneId: "w1:p1", agentName: "fixer", text: "fixer switches to Sonnet from its next message.", at: "2026-01-01T00:00:00.000Z" }
-  const state = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [note], groups: [] }
+  const state = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [note], groups: [] }
   expect(isAppState(state)).toBe(true)
   expect(unreadCount("w1", state.messages, null)).toBe(0)
   expect(activityUnreadCount(state.messages, new Map())).toBe(0)

@@ -3,10 +3,12 @@ import { checkAgentName } from "../../shared/agentName.js"
 import type { AvatarChoice } from "../../shared/avatars.js"
 import type { Got6Tag } from "../../shared/got6Notes.js"
 import { withoutReplyTemplate } from "../../shared/replyTemplate.js"
-import { isRecord } from "../../shared/guards.js"
+import { isLeadReactionEmoji, isRecord } from "../../shared/guards.js"
+import { leadReactTarget } from "../../shared/leadReact.js"
+import { QUIET_MARKER } from "../../shared/quietReply.js"
 import { answerNoteText, answerText, answerWords, chosenText, cleanAnswerText, dismissText, leadQuestionLine, MAX_ANSWER_TEXT, LEAD_DEFAULT_NAME, LEAD_ROLE, LEAD_SPACE_LABEL, MAX_JOB_TEXT, MAX_OPEN_PER_AGENT, sortDecisions, tellsRaiser, toLeadText, waitsForLead, type Decision, type DecisionClosed, type DecisionDelivery, type HeldJob, type LeadDeskView } from "../../shared/leadDesk.js"
 import type { Person } from "../../shared/people.js"
-import type { Message, Note, NoteHandover, NoteJob } from "../../shared/types.js"
+import { LEAD_REACTION_EMOJIS, type LeadReactionEmoji, type Message, type Note, type NoteHandover, type NoteJob } from "../../shared/types.js"
 import type { Engine, EngineSnapshot, EngineSpace } from "../engine/engine.js"
 import { createSpaceFolder } from "../spaces/folderSpaces.js"
 import { busyBody, type OneAtATime, type RunFresh, type WithFreshSnapshot } from "../engine/freshGuard.js"
@@ -70,6 +72,8 @@ export interface LeadDeskRuntimeDeps {
   secrets?: () => readonly string[]
   // Replies the owner gave a ✅.
   acknowledged: () => ReadonlySet<string>
+  // The lead's reaction on the owner's message; false when that emoji is already there. Without it, no react tool.
+  addLeadReaction?: (messageId: string, emoji: LeadReactionEmoji) => Promise<boolean>
   // Allow / Deny cards waiting, with their pane.
   pending: () => readonly { paneId: string }[]
   // A quiet line in a space's chat.
@@ -393,6 +397,17 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     return { ok: true, text: `Scheduled "${job.name}" (${when}). Got6 will send you: ${job.message}` }
   }
 
+  // react: the owner's latest message to this lead gets the emoji; the lead's reply after it may then be quiet.
+  const reactFor = async (paneId: string, emoji: unknown): Promise<{ ok: true; text: string } | { ok: false; error: string }> => {
+    if (!isLeadReactionEmoji(emoji)) return { ok: false, error: `emoji: one of ${LEAD_REACTION_EMOJIS.join(" ")}.` }
+    const target = leadReactTarget(deps.messages(), paneId)
+    if (!target.ok) return target
+    const added = await deps.addLeadReaction?.(target.message.id, emoji)
+    if (added === undefined) return { ok: false, error: "Reactions are not available here." }
+    if (!added) return { ok: true, text: `${emoji} is already on that message.` }
+    return { ok: true, text: `Put ${emoji} on the owner's message. If nothing else needs saying, reply with just ${QUIET_MARKER}.` }
+  }
+
   const themeStore = deps.themes
   const styleNotes = deps.styleNotes
   const spaceNotes = deps.spaceNotes
@@ -450,6 +465,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
+      react: deps.addLeadReaction ? (emoji) => reactFor(paneId, emoji) : undefined,
       writeNote: spaceNotes ? (input, snapshot) => leadWriteNote({ ...spaceNotes, deskWorkspaceId: () => desk.data().workspaceId, done: record }, input, snapshot) : undefined,
     })
   }

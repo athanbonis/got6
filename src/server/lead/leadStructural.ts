@@ -45,6 +45,8 @@ export const LEAD_TOOL_TIERS: Readonly<Record<string, LeadTier>> = {
   note_style: "just_do",
   // Text files in a plain space's notes and docs folders only; logged on Done.
   write_note: "just_do",
+  // An emoji on the owner's own latest message; shown under it, changes nothing else.
+  react: "just_do",
 }
 
 export const STRUCTURAL_PER_HOUR = 10

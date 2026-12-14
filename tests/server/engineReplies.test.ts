@@ -119,3 +119,17 @@ test("the marker alone, answering only a Got6 note, is stored marked quiet; answ
   expect(store.all()[3]).not.toHaveProperty("quiet")
   expect(store.all()[3]).not.toHaveProperty("heard")
 })
+
+test("the marker alone after the lead reacted to the owner's message is stored quiet; without the reaction it is not", async () => {
+  await store.setManaged("m1")
+  const events = connect()
+  const asked = await store.add({ kind: "prompt", workspaceId: "w1", paneId: "m1", agentName: "fixer", agentType: "claude", text: "Thanks, B it is.", queued: false })
+  await store.addLeadReaction(asked.id, "👍")
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "(quiet)", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(2))
+  expect(store.all()[1]).toMatchObject({ kind: "reply", quiet: true })
+  await store.add({ kind: "prompt", workspaceId: "w1", paneId: "m1", agentName: "fixer", agentType: "claude", text: "And the other one?", queued: false })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r2", text: "(quiet)", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(4))
+  expect(store.all()[3]).not.toHaveProperty("quiet")
+})

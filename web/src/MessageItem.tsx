@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
-import type { Agent, Message, ReactionEmoji } from "../../src/shared/types.js"
+import type { Agent, LeadReactionEmoji, Message, ReactionEmoji } from "../../src/shared/types.js"
+import { LEAD_REACTION_LABEL } from "../../src/shared/leadReact.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import { avatarMenuItems } from "./agentMenu.js"
 import { BrandIcon } from "./BrandIcon.js"
@@ -62,6 +63,8 @@ interface MessageItemProps {
   selected: boolean
   highlighted: boolean
   reactions: readonly ReactionEmoji[]
+  // The lead's reactions on this message of mine.
+  leadReactions: readonly LeadReactionEmoji[]
   quote: Quote | null
   reactError: string | null
   onDetails: (message: ReplyMessage) => void
@@ -187,6 +190,23 @@ function ReactionChips({ reactions, myName }: { reactions: readonly ReactionEmoj
         <span key={emoji} className="reaction" title={`${myName}: ${REACTION_LABEL[emoji]}`}>
           <span aria-hidden="true">{emoji}</span>
           <span className="visually-hidden">You reacted: {REACTION_LABEL[emoji]}</span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+// The lead's answer to my message when a reply would only say "got it": small pills under my bubble.
+function LeadReactionChips({ reactions, leadName }: { reactions: readonly LeadReactionEmoji[]; leadName: string }) {
+  if (reactions.length === 0) return null
+  return (
+    <div className="reactions lead-reactions">
+      {reactions.map((emoji) => (
+        <span key={emoji} className="reaction" title={`${leadName}: ${LEAD_REACTION_LABEL[emoji]}`}>
+          <span aria-hidden="true">{emoji}</span>
+          <span className="visually-hidden">
+            {leadName} reacted: {LEAD_REACTION_LABEL[emoji]}
+          </span>
         </span>
       ))}
     </div>
@@ -336,7 +356,8 @@ export function MessageItem(props: MessageItemProps) {
   const agentName = shownAgentName(message, agent)
   const mine = message.kind === "prompt"
   // A prompt the lead sent shows the lead as its author, tagged.
-  const fromLead = shownLeadName(message, useContext(LeadNameContext))
+  const leadNameNow = useContext(LeadNameContext)
+  const fromLead = shownLeadName(message, leadNameNow)
   const who = fromLead ?? (mine ? myName : agentName)
   const [copyFailed, setCopyFailed] = useState(false)
   const [barAt, setBarAt] = useState<"above" | "inside">("above")
@@ -438,6 +459,7 @@ export function MessageItem(props: MessageItemProps) {
             <div className="msg-main msg-bubble">{content}</div>
             {!bubble.time && <Stamp at={message.at} visible={false} />}
           </div>
+          {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
           <PreviewChips id={message.id} text={textOf(message)} />
         </div>
       </li>

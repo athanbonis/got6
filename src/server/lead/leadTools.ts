@@ -14,7 +14,7 @@ import type { AnnotateDecision, CloseDecision, LeadStarted } from "./leadDesk.js
 import { MAX_QUEUED_PER_AGENT, queuedLines, type QueuedTask } from "./leadQueue.js"
 import { checkAgentTarget, checkAskReviewInput, checkSendTaskInput, MAX_REVIEW_NOTE, MAX_TASK_TEXT, SENDS_PER_AGENT, SENDS_PER_LEAD, type AskReviewInput, type SendTaskInput } from "./leadTasks.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
-import { LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_GROUP_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL } from "../engine/toolNames.js"
+import { LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_GROUP_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_REACT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL } from "../engine/toolNames.js"
 import { checkReplyRange, MAX_LAST_REPLIES, MAX_ONE_REPLY, REPLY_PREVIEW, repliesText, type ReplyTraffic } from "./leadReplies.js"
 import { memoryForPrompt } from "./personJob.js"
 import { cardTargets, type NewDoneEntry } from "../../shared/leadDone.js"
@@ -26,6 +26,8 @@ import { MAX_DIGEST_TEXT, newStatusMemory, startDigest, type StatusMemory } from
 import { toneParagraph } from "../../shared/leadModes.js"
 import { MAX_NOTE_LENGTH, styleNotesParagraph } from "../../shared/styleNotes.js"
 import { QUIET_MARKER } from "../../shared/quietReply.js"
+import { LEAD_REACTION_LABEL } from "../../shared/leadReact.js"
+import { LEAD_REACTION_EMOJIS } from "../../shared/types.js"
 import { checkNoteInput, MAX_NOTE_PATH, MAX_NOTE_TEXT, type NoteInput } from "./leadNotes.js"
 
 // Lead desk: the lead's tools on Got6's MCP server. Agent-neutral.
@@ -332,6 +334,8 @@ export interface LeadToolDeps {
   noteStyle?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // write_note: a checked input; finds the space's folder and writes. Without it the tool is not offered.
   writeNote?: (input: NoteInput, snapshot: EngineSnapshot) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
+  // react: one emoji on the owner's latest message to this lead; without it the tool is not offered.
+  react?: (emoji: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
 }
 
 const WITHDRAW_REFUSALS: Record<Exclude<CloseDecision, { ok: true }>["error"], (id: string) => string> = {
@@ -764,6 +768,25 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     ...themeTools(deps, guarded),
     ...styleTools(deps, guarded),
     ...noteTools(deps, guarded),
+    ...reactTools(deps, guarded),
+  ]
+}
+
+// react: a 👍, 👀 or ✅ on the owner's latest message, where a reply would only say "got it", "on it" or "done".
+function reactTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: EngineSnapshot) => Promise<ToolOut>) => (args: unknown) => Promise<ToolOut>): McpTool[] {
+  if (!deps.react) return []
+  const meanings = LEAD_REACTION_EMOJIS.map((emoji) => `${emoji} ${LEAD_REACTION_LABEL[emoji]}`).join(", ")
+  return [
+    {
+      name: LEAD_REACT_TOOL,
+      description: `Puts an emoji on the owner's latest message to you, shown under it: ${meanings}. Use it instead of a reply that would only acknowledge; then reply with just ${QUIET_MARKER}. Not for messages said in Talk mode.`,
+      inputSchema: { type: "object", properties: { emoji: { type: "string", enum: [...LEAD_REACTION_EMOJIS] } }, required: ["emoji"] },
+      call: guarded(async (args) => {
+        const done = await deps.react?.(isRecord(args) ? args.emoji : undefined)
+        if (!done) return refuse("Reactions are not available here.")
+        return done.ok ? { text: done.text, isError: false } : refuse(done.error)
+      }),
+    },
   ]
 }
 
@@ -925,6 +948,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
     `If a task or answer needs a connection that is missing (a tool, repo or account an agent can't reach), say so in your answer.`,
     `The owner's jobs come to you here: give each to an agent that fits, or start one.`,
     `Start of a job: before sending work out, ask every question whose answer changes what gets built, together in one short message. If you would have to guess how something should behave, ask; never build on an unconfirmed assumption about behaviour. If you go ahead on a safe assumption, say so in one short line first ("I'll keep the old URLs working; say if not.").`,
+    `When the owner's message only needs acknowledging (thanks, an ok, an answer you simply act on), ${LEAD_REACT_TOOL} with 👍 (or 👀 when you start on it) and reply with just ${QUIET_MARKER}; no "Got it" message.`,
     `While agents work: say nothing to the owner unless there is a blocker, a decision only they can make, an assumption to confirm, or something they asked to hear. No progress updates. When an agent you tasked replies, Got6 tells you; if nothing in it needs the owner, reply with just ${QUIET_MARKER}.`,
     `End: one short message when the owner's job is done: the outcome first, then any assumptions you made, one very short line each.`,
     `Cards: ask like a person. A plain question the owner gets at a glance (names and ids only when they help), one line of context if needed, ${MIN_OPTIONS} to ${MAX_OPTIONS} short options (a few words each), each with a reply in the owner's voice ("I'll merge it.", "Just checkout for now; the rest in a follow-up."), your pick, a why that says what you checked in a few words ("checked scripts/db-reset.ts", "read PR #57 diff") or "not checked", up to ${MAX_ASSUMED} "what I assumed" lines, priority blocking, today or whenever; evidence as up to ${MAX_CHIPS} chips and one https link. Never repeat that advice in a chat message. Name the agent it is about: Got6 sends the answer to it. ${LEAD_WITHDRAW_TOOL} a card once settled; ${LEAD_ANNOTATE_TOOL} agents' own cards with your pick. An agent's question without options comes to you, not the owner: answer it with send_task, or ask the owner with decide and real options.`,

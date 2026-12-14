@@ -452,6 +452,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           notes: () => store.notes(),
           secrets: () => [sessionKey, hookToken],
           acknowledged: () => acknowledgedIds(store.reactions()),
+          addLeadReaction: async (messageId, emoji) => (await store.addLeadReaction(messageId, emoji)) !== null,
           pending: () => deps.permissions?.requests.pending() ?? [],
           ...(deps.bugReports ? { bugReports: deps.bugReports } : {}),
           addNote,

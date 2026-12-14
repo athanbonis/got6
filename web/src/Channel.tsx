@@ -2,7 +2,7 @@ import type { SwitchPreset } from "./agentControls.js"
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { LeadChatContext } from "./leadMention.js"
 import type { AgentSwitches } from "./menuTypes.js"
-import type { Agent, Message, Note, PendingPermission, ReactionEmoji, Space, UsageAlert } from "../../src/shared/types.js"
+import type { Agent, LeadReactionEmoji, Message, Note, PendingPermission, ReactionEmoji, Space, UsageAlert } from "../../src/shared/types.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { AgentNotice } from "./AgentNotice.js"
@@ -43,6 +43,7 @@ import { ScheduleNoteActions } from "./ScheduleNoteActions.js"
 const HIGHLIGHT_MS = 1600
 const OLDER_NOTE_MS = 6000
 const NO_REACTIONS: readonly ReactionEmoji[] = []
+const NO_LEAD_REACTIONS: readonly LeadReactionEmoji[] = []
 
 // Older messages of the space, loaded when the feed is scrolled to its top.
 export interface OlderMessages {
@@ -76,6 +77,8 @@ interface ChannelProps {
   // Opens a reply's "What it did" log; only replies that have one offer it.
   onWhatItDid: (message: ReplyMessage) => void
   reactions: ReadonlyMap<string, readonly ReactionEmoji[]>
+  // The lead's reactions on my messages, by message id.
+  leadReactions: ReadonlyMap<string, readonly LeadReactionEmoji[]>
   acknowledged: ReadonlySet<string>
   // The message the next send replies to, with its strip text.
   replying: { messageId: string; text: string } | null
@@ -580,6 +583,7 @@ export function Channel(props: ChannelProps) {
             selected={row.message.id === selectedId}
             highlighted={row.message.id === highlighted}
             reactions={reactions.get(row.message.id) ?? NO_REACTIONS}
+            leadReactions={props.leadReactions.get(row.message.id) ?? NO_LEAD_REACTIONS}
             quote={quoteFor(row.message, previousOf.get(row.message.id), byId, myName, byPane)}
             reactError={reactError?.messageId === row.message.id ? reactError.text : null}
             onDetails={onDetails}
