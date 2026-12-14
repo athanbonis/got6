@@ -50,3 +50,10 @@ test("each pane has its own", () => {
   expect(reminder.take("a")).toBe("x")
   expect(reminder.take("b")).toBe("x")
 })
+
+test("the reminder tells a resumed lead how to react, as its old role text may not", () => {
+  const text = toneReminder("default", NOTES)
+  expect(text).toContain("call react with 👍")
+  expect(text).toContain("reply with just (quiet)")
+  expect(text).toContain("style notes about emojis don't rule it out")
+})
