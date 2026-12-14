@@ -83,6 +83,11 @@ test("chatRows puts a worked line before the first reply after a prompt only", (
   ])
 })
 
+test("chatRows: the Lead chat (noWorked) gets no worked line; the reply still starts a group", () => {
+  const messages = [prompt("a", "w1:p1", "2026-11-25T10:00:00Z"), reply("b", "w1:p1", "2026-11-25T10:02:00Z")]
+  expect(shape(chatRows(messages, { dayOf: utcDay, newId: null, noWorked: true }))).toEqual(["day 2026-11-25", "first a", "first b"])
+})
+
 test("chatRows: a new prompt gives the next reply its own worked line; another pane's prompt does not", () => {
   const messages = [
     prompt("a", "w1:p1", "2026-11-25T10:00:00Z"),

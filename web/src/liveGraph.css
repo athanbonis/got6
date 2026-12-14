@@ -102,6 +102,10 @@
 .lg-node.st-waiting { fill: var(--needs) }
 .lg-node.st-idle { fill: var(--bg); stroke: var(--idle); stroke-width: 2 }
 .lg-node-ring { fill: none; stroke: var(--needs); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: lg-ring 3.2s ease-in-out infinite }
+/* Working, on the small variants: a soft halo that breathes, so a busy agent reads as busy at a glance. */
+.lg-node-pulse { fill: var(--working); transform-box: fill-box; transform-origin: center; animation: lg-pulse 2.6s ease-in-out infinite }
+.lg-node-pulse.st-coordinating { fill: var(--lg-coord) }
+@keyframes lg-pulse { 0%, 100% { transform: scale(0.5); opacity: 0.35 } 50% { transform: scale(1); opacity: 0 } }
 @keyframes lg-ring { 0%, 100% { transform: scale(0.6); opacity: 0.55 } 50% { transform: scale(1.2); opacity: 0 } }
 .lg-hit { fill: transparent }
 .lg-node-hit { cursor: pointer }
@@ -124,9 +128,9 @@
 .lg-glow.live { animation: lg-drift var(--dur, 28s) ease-in-out var(--delay, 0s) infinite, lg-glow 6s ease-in-out var(--delay, 0s) infinite }
 @keyframes lg-drift {
   0%, 100% { transform: translate(0, 0) }
-  25% { transform: translate(var(--dx, 8px), calc(var(--dy, 8px) * -0.6)) }
-  50% { transform: translate(calc(var(--dx, 8px) * -0.5), var(--dy, 8px)) }
-  75% { transform: translate(calc(var(--dx, 8px) * -0.8), calc(var(--dy, 8px) * -0.4)) }
+  25% { transform: translate(calc(var(--dx, 8px) * var(--reach, 1)), calc(var(--dy, 8px) * var(--reach, 1) * -0.6)) }
+  50% { transform: translate(calc(var(--dx, 8px) * var(--reach, 1) * -0.5), calc(var(--dy, 8px) * var(--reach, 1))) }
+  75% { transform: translate(calc(var(--dx, 8px) * var(--reach, 1) * -0.8), calc(var(--dy, 8px) * var(--reach, 1) * -0.4)) }
 }
 @keyframes lg-glow { 0%, 100% { opacity: 0.7 } 50% { opacity: 1 } }
 @keyframes lg-spin { to { transform: rotate(360deg) } }
@@ -143,6 +147,10 @@
 .lg-background { position: absolute; inset: 0; background: none; opacity: 0.28; --mist: 0.4; pointer-events: none; -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 85%); mask-image: radial-gradient(ellipse at center, #000 30%, transparent 85%) }
 .lg-background .lg-spoke { stroke-width: 1.6 }
 .lg-background .lg-orbit, .lg-background .lg-ring { display: none }
+/* Behind the chat the clusters drift a little further and a little faster. */
+.lg-background { --reach: 2.2 }
+.lg-background .lg-drift, .lg-background .lg-glow.live { animation-duration: calc(var(--dur, 28s) * 0.6) }
+.lg-background .lg-dot { opacity: 0.9 }
 
 @media (prefers-reduced-motion: reduce) {
   .lg *, .lg *::before, .lg *::after { animation: none !important; transition: none !important }
