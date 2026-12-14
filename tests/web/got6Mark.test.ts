@@ -29,8 +29,10 @@ test("the unread favicon keeps its dot", () => {
   expect(unread).toContain('class="unread"')
 })
 
-test("the top bar still uses the plain mark", () => {
-  expect(top).toContain("<Got6Mark />")
+test("the top bar has no logo: the window title already names the app", () => {
+  expect(top).not.toContain("Got6Mark")
+  expect(top).not.toContain("topbar-brand")
+  expect(top.indexOf("{start}")).toBeLessThan(top.indexOf("{nav}"))
   expect(mark).toContain("size = 22")
   expect(mark).toContain('className="got6-mark"')
 })
