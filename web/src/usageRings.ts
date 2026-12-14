@@ -94,13 +94,15 @@ function ring(key: LimitWindowName, name: string, limit: LimitWindow, owner: str
   const who = owner === null ? "" : `${owner} · `
   if (msLeft <= 0) return { key, percent: 0, fill: 0, level: "quiet", label: null, meterLabel, valueText: "0% used, reset", title: `${who}${name} 0% used · reset` }
   const percent = Math.round(limit.percent)
+  const level = ringLevel(key, percent, msLeft)
   const when = `resets ${resetClock(limit.resetsAt, now)}, in ${timeLeftWords(limit.resetsAt, now)}`
   return {
     key,
     percent,
     fill: fillFraction(percent),
-    level: ringLevel(key, percent, msLeft),
-    label: ringLabel(key, limit, now),
+    level,
+    // The top bar stays bare until a limit is close: amber or red.
+    label: level === "quiet" ? null : ringLabel(key, limit, now),
     meterLabel,
     valueText: `${percent}% used, ${when}`,
     title: `${who}${name} ${percent}% used · ${when}`,

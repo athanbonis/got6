@@ -21,7 +21,7 @@ interface TopBarProps {
   start: ReactNode
   // The view tabs; null when they sit in the bottom bar.
   nav: ReactNode
-  // Right end: the profile.
+  // Right zone, after usage: the profile.
   end: ReactNode
 }
 
@@ -139,9 +139,15 @@ export function TopBar({ spaces, agents, focusRequest, onPick, onOpenChange, acc
   const expanded = open && items.length > 0
   return (
     <header className="topbar">
-      {start}
-      {nav}
+      <div className="topbar-start">
+        {start}
+        {nav}
+      </div>
       <div className="search" role="search" ref={wrap} onBlur={onBlur}>
+        <svg className="search-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+          <circle cx="9" cy="9" r="5.5" />
+          <path d="M13.2 13.2 17 17" />
+        </svg>
         <input
           ref={input}
           type="text"
@@ -184,10 +190,12 @@ export function TopBar({ spaces, agents, focusRequest, onPick, onOpenChange, acc
         )}
         {open && <SearchPanel id={listId} groups={groups} searching={result !== null && !result.complete} activeIndex={activeIndex} onPick={pick} onHover={setActive} />}
       </div>
-      <div className="topbar-usage">
-        <TopBarUsage accounts={accounts} />
+      <div className="topbar-end">
+        <div className="topbar-usage">
+          <TopBarUsage accounts={accounts} />
+        </div>
+        {end}
       </div>
-      {end}
     </header>
   )
 }
