@@ -64,7 +64,7 @@ A Claude Code agent's guard hook denies edits and writing commands in any main c
 
 ## 8. Typed text is never lost or duplicated
 
-A failed send puts the text back in its box, in front of anything typed since; a send that worked leaves no draft to send again. Prompts held during an update or a wake are saved first and typed once, in order.
+A failed send puts the text back in its box, in front of anything typed since; a send that worked leaves no draft to send again. Prompts held during an update or a wake are saved first and typed once, in order. On a device page, a sign-out or a scope change keeps unsent text for the tab: the pair page shows it to copy, and pairing again puts it back in its boxes.
 
 - `web/drafts.test.ts`: "success after switching away leaves no draft, so coming back cannot send it twice"; "failure keeps text typed meanwhile and puts the sent text back in front of new text"; "a failed send reopens the box with its draft only when that box was remounted"
 - `server/heldPrompts.test.ts`: "held prompts are saved before they count and typed once, in order"; "a refusal holds it again; any other failure never types it twice"; "held prompts survive a restart on disk; a broken file holds nothing"
@@ -73,6 +73,7 @@ A failed send puts the text back in its box, in front of anything typed since; a
 - `server/leadQueue.test.ts`: "at most 10 held per agent; more is refused and nothing is lost"
 - `web/talkLoop.test.ts` (Talk mode): "words that come after a stop go into the box once, never sent"; "stop from each phase: everything stops, and only what runs there is stopped"
 - `web/talkPieces.test.ts`: "unsent talk words go after what is in the box, never in place of it"
+- `web/keptText.test.ts`: "unsent text lists each text once and leaves blank boxes out"
 
 ## 9. A send or change to an agent is decided once, fresh, under the shared guard
 
