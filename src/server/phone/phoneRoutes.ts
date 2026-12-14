@@ -149,10 +149,11 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     if (!desktop(request)) return reply.code(403).send({ error: "forbidden" })
     const body = isRecord(request.body) ? request.body : {}
     if (typeof body.on !== "boolean") return reply.code(400).send({ error: "bad_body" })
+    // Saved first, then stopped in turn: a read in between never starts it again.
     if (!body.on) {
-      await listener.stop()
       pairing.cancel()
       await store.setConfig({ ...store.config(), on: false })
+      await sync()
       store.log("phone access turned off")
       note = null
       return view()
@@ -174,12 +175,14 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     const moved = before.mode !== next.mode || before.address !== next.address || before.hostName !== next.hostName
     // A code's link names the old place.
     if (moved) pairing.cancel()
-    const started = await sync(next)
+    // Saved before the start, so a read during it never goes back to the old setting.
+    await store.setConfig(next)
+    const started = await sync()
     if (!started.ok) {
-      await sync(before)
+      await store.setConfig(before)
+      await sync()
       return reply.code(started.error === "bad_address" ? 400 : 409).send({ error: started.error })
     }
-    await store.setConfig(next)
     note = null
     store.log(next.mode === "tailscale-serve" ? `device access on for https://${next.hostName} (127.0.0.1:${next.port})` : `phone access on at ${next.address}`)
     return view()
