@@ -199,6 +199,37 @@ test("a run's connector report goes to the connections store as sources", async 
   }
 })
 
+test("a trimmed lead's connector and command reports don't stand for its kind; an untrimmed lead's do", async () => {
+  const init = `${JSON.stringify({ type: "system", subtype: "init", session_id: "sess-0001", model: "m", mcp_servers: [], slash_commands: [] })}\n`
+  for (const leadTrimmed of [true, false]) {
+    const store = createConnectionsStore()
+    store.set("claude", false, { all: [{ source: "slack", state: "connected" }], own: [] })
+    const commands = createEngineCommandList()
+    commands.set("claude", "m", ["compact"])
+    const procs: FakeProcess[] = []
+    const engine = createProcessEngine({
+      sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+      spaces: createMemoryEngineSpaces(),
+      events: createMemoryEngineEvents(),
+      spawn: (command, args, cwd) => {
+        const proc = new FakeProcess(command, args, cwd)
+        procs.push(proc)
+        return proc
+      },
+      headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+      leadOf: () => true,
+      tokenSettingsOf: () => ({ subagentModel: "sonnet", helperCap: 3, cacheTtl: "1h", contextTokens: 200_000, leadTrimmed }),
+      connections: store,
+      commandList: commands,
+    })
+    expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+    procs[0]?.emit(init)
+    expect(store.leadTrimmed()).toBe(leadTrimmed)
+    expect(store.get("claude", false)).toEqual(leadTrimmed ? [{ source: "slack", state: "connected" }] : [])
+    expect(commands.get("claude", "m")).toEqual(leadTrimmed ? ["compact"] : [])
+  }
+})
+
 test("a denied call shows the agent blocked with a note", async () => {
   const env = setup()
   const { paneId, workspaceId } = await startOne(env)

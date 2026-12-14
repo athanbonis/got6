@@ -724,6 +724,7 @@ export const CLAUDE_HEADLESS = {
   tokenArgs: claudeTokenArgs,
   takesGuidance: true,
   tokenEnv: claudeTokenEnv,
+  trimsLead: true,
   accountEnv: claudeAccountEnv,
   defaultAccountFolder: claudeConfigDir,
   login: CLAUDE_LOGIN,
