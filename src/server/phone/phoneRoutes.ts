@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import type { DeviceScope, PhoneAccessView, PhoneLeadView } from "../../shared/phone.js"
 import type { DeviceGate } from "./deviceGate.js"
-import { PAIR_ROUTE, PHONE_LEAD_ROUTE, PHONE_ME_ROUTE } from "./deviceGate.js"
+import { deviceCookieValue, PAIR_ROUTE, PHONE_LEAD_ROUTE, PHONE_ME_ROUTE } from "./deviceGate.js"
 import type { DeviceListener } from "./deviceListener.js"
 import { scopeLabel, sessionEndsAt, sessionLimits, type PhoneStore } from "./deviceStore.js"
 import { fromLead } from "../core/leadHeader.js"
@@ -30,6 +30,10 @@ export interface PhoneAccessDeps {
   now: () => number
   // A device was removed or lowered to Lead only: end its live streams and its pages' presence now.
   cut?: (deviceId: string) => void
+}
+
+function deviceCookie(name: string, token: string, maxAgeMs: number): string {
+  return `${name}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(maxAgeMs / 1000)}`
 }
 
 // A scope from a request body; null when it is neither.
@@ -172,8 +176,8 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     const { device, token } = await store.add(typeof body.name === "string" ? body.name : "", ip, result.scope)
     store.log(`paired "${device.name}" with ${scopeLabel(device.scope)} from ${ip} on ${gate.listenerName()}`)
     // Sessions are checked on the server; the cookie lasts only as long as the scope's longest session could.
-    // A later change to Full access keeps the shorter cookie: pair again for the longer one.
-    reply.header("set-cookie", `${gate.cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionLimits(device.scope).maxAgeMs / 1000}`)
+    // A later scope change reaches the cookie at the device's next GET /api/phone/me.
+    reply.header("set-cookie", deviceCookie(gate.cookieName, token, sessionLimits(device.scope).maxAgeMs))
     return { name: device.name, scope: device.scope }
   })
 
@@ -181,6 +185,9 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     if (!onPhone(request, reply)) return reply
     const device = gate.deviceOf(request)
     if (device === null) return reply.code(401).send({ error: "signed_out" })
+    // The same token, kept as long as this scope's session can last from pairing.
+    const token = deviceCookieValue(request.headers.cookie, gate.cookieName)
+    if (token !== null) reply.header("set-cookie", deviceCookie(gate.cookieName, token, Math.max(0, device.pairedAt + sessionLimits(device.scope).maxAgeMs - deps.now())))
     return { name: device.name, scope: device.scope, pairedAt: device.pairedAt, endsAt: sessionEndsAt({ ...device, lastSeen: deps.now() }) }
   })
 

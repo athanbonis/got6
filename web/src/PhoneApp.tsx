@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { PhoneDecision, PhoneLeadView } from "../../src/shared/phone.js"
-import { setUnauthorizedHandler } from "./apiFetch.js"
+import { setRefusedHandler, setUnauthorizedHandler } from "./apiFetch.js"
 import { App } from "./App.js"
 import { Avatar } from "./Avatar.js"
 import { loadCustomThemes } from "./customThemesStore.js"
-import { afterUnauthorized, type DeviceScope, type DeviceScreen, deviceScreen, pairCodeFromLocation, pairedText, scopeOf, SIGNED_OUT_NOTE, signedInText } from "./deviceView.js"
+import { afterScopeCheck, afterUnauthorized, type DeviceScope, type DeviceScreen, deviceScreen, pairCodeFromLocation, pairedText, scopeOf, SIGNED_OUT_NOTE, signedInText } from "./deviceView.js"
 import { FormattedText } from "./FormattedText.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { leadDeskErrorText } from "./leadDesk.js"
@@ -24,11 +24,27 @@ export function PhoneApp() {
     const me = await fetchMe()
     setScreen(deviceScreen(me, Date.now()))
   }, [])
+  const shown = useRef(screen.kind)
+  shown.current = screen.kind
+  const checking = useRef(false)
   useEffect(() => {
     void decide()
     // Removed or timed out while in use: back to the pair screen, from any call.
     setUnauthorizedHandler(() => setScreen((current) => afterUnauthorized(current) ?? current))
-    return () => setUnauthorizedHandler(null)
+    // Refused in the whole app: ask once whether the computer took this device down to Lead only.
+    setRefusedHandler(() => {
+      if (shown.current !== "full" || checking.current) return
+      checking.current = true
+      void fetchMe()
+        .then((me) => setScreen((current) => afterScopeCheck(current, me) ?? current))
+        .finally(() => {
+          checking.current = false
+        })
+    })
+    return () => {
+      setUnauthorizedHandler(null)
+      setRefusedHandler(null)
+    }
   }, [decide])
   useEffect(() => {
     // Custom themes are the computer's; a Full access device shows them too.
