@@ -31,6 +31,7 @@
 
 - Gallery and custom themes now get their own light or dark colours everywhere; before, some colours followed your computer's light or dark setting instead.
 - A 👍 on the lead's last message works even after the lead quietly handled an agent's report.
+- Connectors that were still connecting when a Claude Code agent started now show as connected once they finish: Got6 asks the agent again after 15 seconds, up to 3 times. If Got6 was started with ENABLE_CLAUDEAI_MCP_SERVERS turned off, the lead is told why its agents have no claude.ai connectors.
 - Settings > Accounts: the accounts sit in one card under the Multiple accounts switch, and the add-account field has its own line below the list instead of floating beside it.
 
 ## v0.6.0
