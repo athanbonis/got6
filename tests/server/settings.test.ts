@@ -167,6 +167,14 @@ test("lead notes: on by default; an explicitly saved off is kept", async () => {
   expect((await openSettingsStore(dir)).get("leadNotesWithoutAsking")).toBe(false)
 })
 
+test("lead mode: Straight shooter when never picked; a saved Default is kept", async () => {
+  const fresh = createSettingsService({ store: await openSettingsStore(dir), sources: () => NONE })
+  expect(fresh.value("leadMode")).toBe("straight")
+  await fresh.change("leadMode", "default")
+  const reopened = createSettingsService({ store: await openSettingsStore(dir), sources: () => NONE })
+  expect(reopened.value("leadMode")).toBe("default")
+})
+
 test("sleep when idle: on by default, 60 minutes (the 1h cache), minutes within 1 to 240", async () => {
   const { SETTING_DEFAULTS, checkSettingValue } = await import("../../src/shared/got6Settings.js")
   expect(SETTING_DEFAULTS.hibernate).toBe(true)

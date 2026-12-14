@@ -91,7 +91,8 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   liveBackground: false,
   liveOnBattery: false,
   leadSound: true,
-  leadMode: "default",
+  // Straight shooter (owner, 14 Dec). Only a never-picked mode follows this; a saved pick, "default" too, stays.
+  leadMode: "straight",
   claudeInChrome: false,
   prSlopCheck: false,
   theme: "system",
