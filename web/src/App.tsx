@@ -7,7 +7,7 @@ import { LeadPauseContext, type LeadPause } from "./LeadPauseSection.js"
 import { HandoverOffContext } from "./UsageMeters.js"
 import { LeadDeskView, type LogRequest } from "./LeadDeskView.js"
 import { DecisionLogView } from "./DecisionLogView.js"
-import { SUPPORTED_AGENT_TYPES, type AccountUsage, type Agent, type KindFacts, type Message, type ModelOption, type Note, type PendingPermission, type ReactionEmoji, type Space } from "../../src/shared/types.js"
+import { LEAD_REACTION_EMOJIS, SUPPORTED_AGENT_TYPES, type AccountUsage, type Agent, type KindFacts, type Message, type ModelOption, type Note, type PendingPermission, type ReactionEmoji, type Space } from "../../src/shared/types.js"
 import type { SpaceGroup } from "../../src/shared/spaceGroups.js"
 import { agentRenameOutcome, sameSession, shownAgentName } from "./agentRename.js"
 import { setDelegate, setMine, startFresh, startHandover } from "./agentApi.js"
@@ -63,6 +63,7 @@ import { anyMenuOpen } from "./Menu.js"
 import { ProfileBar } from "./ProfileBar.js"
 import type { ProfileItemId } from "./profileMenu.js"
 import { acknowledgedIds, latestPerPane, reactionChips, replyStripText } from "./replies.js"
+import { leadReactionChips } from "../../src/shared/leadReact.js"
 import { isActivityPage, isOldHomeHash, replaceRoute, routeKey, useRoute, type Route } from "./route.js"
 import { ShellNav, SpacesToggle } from "./ShellNav.js"
 import { Composer } from "./Composer.js"
@@ -174,6 +175,7 @@ export function App() {
   // Every message loaded this visit, oldest first.
   const messages = history.messages
   const reactions = state?.reactions ?? []
+  const leadReactions = useMemo(() => leadReactionChips(state?.leadReactions ?? [], LEAD_REACTION_EMOJIS), [state?.leadReactions])
   const acknowledged = acknowledgedIds(reactions)
   const myName = state?.me.displayName ?? NAME_BEFORE_LOAD
   const myAvatar = state?.me.avatar ?? null
@@ -746,6 +748,7 @@ export function App() {
           onDetails={openDetails}
           onWhatItDid={openWhatItDid}
           reactions={reactionChips(reactions)}
+          leadReactions={leadReactions}
           acknowledged={acknowledged}
           replying={original ? { messageId: original.id, text: replyStripText(original, myName, agentsByPane) } : null}
           reactError={reactFailure}
@@ -1029,6 +1032,7 @@ export function App() {
               onDetails={openDetails}
           onWhatItDid={openWhatItDid}
               reactions={reactionChips(reactions)}
+              leadReactions={leadReactions}
               acknowledged={acknowledged}
               replying={replyOriginal ? { messageId: replyOriginal.id, text: replyStripText(replyOriginal, myName, agentsByPane) } : null}
               reactError={reactFailure}

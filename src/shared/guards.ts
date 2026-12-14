@@ -1,4 +1,4 @@
-import { REACTION_EMOJIS, type Agent, type AccountUsage, type AgentFolder, type AgentPr,type AgentStatus, type AgentUsage, type LimitWindow, type UsageAlert, type UsageLimits, type AppState, type HistoryStarts, type Message, type MessagePage, type ModelOption, type Note, type Reaction, type ReactionEmoji, type Space, type StoredReaction, type TranscriptItem } from "./types.js"
+import { LEAD_REACTION_EMOJIS, REACTION_EMOJIS, type LeadReaction, type LeadReactionEmoji, type StoredLeadReaction, type Agent, type AccountUsage, type AgentFolder, type AgentPr,type AgentStatus, type AgentUsage, type LimitWindow, type UsageAlert, type UsageLimits, type AppState, type HistoryStarts, type Message, type MessagePage, type ModelOption, type Note, type Reaction, type ReactionEmoji, type Space, type StoredReaction, type TranscriptItem } from "./types.js"
 import { isAvatarChoice } from "./avatars.js"
 import { isGot6NoteKind } from "./got6Notes.js"
 import { parseImageIds } from "./imageId.js"
@@ -45,6 +45,18 @@ export function isReactionEmoji(value: unknown): value is ReactionEmoji {
 
 function isReaction(value: unknown): value is Reaction {
   return isRecord(value) && allStrings(value, ["messageId", "at"]) && isReactionEmoji(value.emoji)
+}
+
+export function isLeadReactionEmoji(value: unknown): value is LeadReactionEmoji {
+  return LEAD_REACTION_EMOJIS.some((emoji) => emoji === value)
+}
+
+function isLeadReaction(value: unknown): value is LeadReaction {
+  return isRecord(value) && allStrings(value, ["messageId", "at"]) && isLeadReactionEmoji(value.emoji)
+}
+
+export function isStoredLeadReaction(value: unknown): value is StoredLeadReaction {
+  return isRecord(value) && value.kind === "lead_reaction" && typeof value.id === "string" && isLeadReaction(value)
 }
 
 export function isStoredReaction(value: unknown): value is StoredReaction {
@@ -200,6 +212,8 @@ export function isAppState(value: unknown): value is AppState {
     isHistoryStarts(value.history) &&
     Array.isArray(value.reactions) &&
     value.reactions.every(isReaction) &&
+    Array.isArray(value.leadReactions) &&
+    value.leadReactions.every(isLeadReaction) &&
     isRecord(value.me) &&
     typeof value.me.displayName === "string" &&
     (value.me.avatar === null || isAvatarChoice(value.me.avatar)) &&

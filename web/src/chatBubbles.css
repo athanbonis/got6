@@ -503,3 +503,16 @@
     --ask-line: var(--needs);
   }
 }
+
+/* The lead's reaction on my message: a pill under the bubble, at its outer edge. */
+.bubble-chat .lead-reactions {
+  margin-top: 4px;
+  padding: 0 4px;
+}
+
+.bubble-chat .lead-reactions .reaction {
+  font-size: 13px;
+  line-height: 22px;
+  padding: 0 8px;
+  border-radius: 12px;
+}

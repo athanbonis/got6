@@ -141,6 +141,21 @@ test("a repeated reaction is a no-op, also when added at the same time", async (
   expect((await openStore(dir)).reactions().map((reaction) => reaction.emoji)).toEqual(["👍", "✅"])
 })
 
+test("the lead's reactions round-trip apart from the owner's, once per emoji", async () => {
+  const store = await openStore(dir)
+  const results = await Promise.all([store.addLeadReaction("m1", "👍"), store.addLeadReaction("m1", "👍")])
+  expect(results.filter((result) => result !== null)).toHaveLength(1)
+  expect(results.find((result) => result !== null)).toMatchObject({ kind: "lead_reaction", messageId: "m1", emoji: "👍" })
+  await store.addLeadReaction("m1", "👀")
+  // Never the owner's 👍 go-ahead.
+  expect(store.hasReaction("m1", "👍")).toBe(false)
+  expect(store.reactions()).toEqual([])
+  const reopened = await openStore(dir)
+  expect(reopened.leadReactions().map((reaction) => reaction.emoji)).toEqual(["👍", "👀"])
+  expect(reopened.reactions()).toEqual([])
+  expect(reopened.all()).toEqual([])
+})
+
 test("replyTo is kept on prompts and replies, and old lines without it still load", async () => {
   const old = { ...SOURCE, id: "q1", at: "2026-11-20T09:00:00.000Z", kind: "prompt", text: "go", queued: false }
   const badReplyTo = { ...SOURCE, id: "q2", at: "2026-11-20T09:01:00.000Z", kind: "prompt", text: "go", queued: false, replyTo: 5 }

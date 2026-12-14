@@ -3,7 +3,8 @@ import type { Message } from "./types.js"
 
 // The lead's quiet turns: a reply to Got6's own note (wake, notice, question) that has nothing for the owner is the
 // marker alone. It is stored marked quiet and kept out of the owner's chat, unread, notifications, Talk and badges;
-// the Activity page shows it muted. A reply to the owner's own message is never quiet. Agent-neutral.
+// the Activity page shows it muted. A reply to the owner's own message is quiet only when the lead put a reaction on
+// that message first (src/shared/leadReact.ts): the reaction is the answer. Agent-neutral.
 
 export const QUIET_MARKER = "(quiet)"
 
@@ -30,12 +31,14 @@ function quietNote(prompt: Extract<Message, { kind: "prompt" }>): boolean {
   return prompt.source === "got6" && prompt.ownerText === undefined && prompt.noteKind !== undefined && QUIET_NOTES.includes(prompt.noteKind)
 }
 
-// Quiet only when the reply is the marker and it answers those notes alone: with anything else among them (the
-// owner's message, a held job, a card answer), the reply is stored and shown as written.
-export function isQuietReplyTo(text: string, answered: readonly Extract<Message, { kind: "prompt" }>[]): boolean {
+// Quiet only when the reply is the marker and it answers those notes, or owner's messages the lead reacted to, alone:
+// with anything else among them (an owner's message with no reaction, a held job, a card answer), the reply is stored
+// and shown as written.
+export function isQuietReplyTo(text: string, answered: readonly Extract<Message, { kind: "prompt" }>[], reacted: ReadonlySet<string> = new Set()): boolean {
   if (!isQuietText(text)) return false
-  if (!answered.some(quietNote)) return false
-  return answered.every((prompt) => quietNote(prompt) || prompt.system === true || prompt.command === true)
+  const settled = (prompt: Extract<Message, { kind: "prompt" }>): boolean => quietNote(prompt) || reacted.has(prompt.id)
+  if (!answered.some(settled)) return false
+  return answered.every((prompt) => settled(prompt) || prompt.system === true || prompt.command === true)
 }
 
 // What the lead heard in the notes it kept quiet about, kept with the quiet reply so the Activity page can show it.

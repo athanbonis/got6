@@ -2,13 +2,14 @@ import type { EngineSnapshot } from "./engine.js"
 import type { EngineEvents } from "./engineEvents.js"
 import type { Message } from "../../shared/types.js"
 import { isQuietReplyTo, promptsSinceReply, quietHeard } from "../../shared/quietReply.js"
+import { leadReactedIds } from "../../shared/leadReact.js"
 import { messageSource, type Store } from "../messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
 export interface EngineReplyDeps {
-  store: Pick<Store, "add" | "all" | "isManaged">
+  store: Pick<Store, "add" | "all" | "isManaged"> & Partial<Pick<Store, "leadReactions">>
   findAgent: (paneId: string) => SnapshotAgent | undefined
   // The reply was stored as this message; its turn's log is linked to it.
   linked?: (paneId: string, turnId: string, messageId: string) => void
@@ -44,9 +45,9 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
     const replyTo = answeredPrompt(all, agent.paneId)
     const sessionId = event.sessionId ?? agent.sessionId
     const interim = deps.interim?.(agent, sessionId) === true
-    // The lead's marker alone, answering only Got6's notes: kept, marked quiet, never shown in its chat.
+    // The lead's marker alone, answering only Got6's notes or owner's messages it reacted to: kept, marked quiet, never shown in its chat.
     const answered = promptsSinceReply(all, agent.paneId)
-    const quiet = isQuietReplyTo(event.text, answered)
+    const quiet = isQuietReplyTo(event.text, answered, leadReactedIds(deps.store.leadReactions?.() ?? []))
     const heard = quiet ? quietHeard(answered) : ""
     // While it is stored, a 👍 on the pane's older reply must not slip in.
     const done = deps.paneBusy?.(agent.paneId)

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { isMessage, isRecord, isStoredNote, isStoredReaction } from "../../shared/guards.js"
-import type { Message, Note, Reaction, ReactionEmoji, StoredReaction } from "../../shared/types.js"
+import { isMessage, isRecord, isStoredLeadReaction, isStoredNote, isStoredReaction } from "../../shared/guards.js"
+import type { LeadReaction, LeadReactionEmoji, Message, Note, Reaction, ReactionEmoji, StoredLeadReaction, StoredReaction } from "../../shared/types.js"
 
 // Who a message came from, copied from the live agent so it outlives the pane.
 export function messageSource(
@@ -22,6 +22,9 @@ export interface Store {
   addReaction(messageId: string, emoji: ReactionEmoji): Promise<StoredReaction | null>
   reactions(): Reaction[]
   hasReaction(messageId: string, emoji: ReactionEmoji): boolean
+  // The lead's reaction on the owner's message; null when the lead already gave that emoji there.
+  addLeadReaction(messageId: string, emoji: LeadReactionEmoji): Promise<StoredLeadReaction | null>
+  leadReactions(): LeadReaction[]
   isManaged(paneId: string): boolean
   setManaged(paneId: string): Promise<void>
   // at: epoch ms, now when not given.
@@ -56,17 +59,17 @@ function fromLegacy(value: unknown): Message | null {
   return isMessage(reply) ? reply : null
 }
 
-function parseLine(line: string): Message | StoredReaction | Note | null {
+function parseLine(line: string): Message | StoredReaction | StoredLeadReaction | Note | null {
   try {
     const parsed: unknown = JSON.parse(line)
-    if (isStoredReaction(parsed) || isStoredNote(parsed)) return parsed
+    if (isStoredReaction(parsed) || isStoredLeadReaction(parsed) || isStoredNote(parsed)) return parsed
     return isMessage(parsed) ? parsed : fromLegacy(parsed)
   } catch {
     return null
   }
 }
 
-function reactionKey(messageId: string, emoji: ReactionEmoji): string {
+function reactionKey(messageId: string, emoji: ReactionEmoji | LeadReactionEmoji): string {
   return `${emoji}:${messageId}`
 }
 
@@ -99,11 +102,17 @@ export async function openStore(dir: string): Promise<Store> {
   const reactions: Reaction[] = []
   const notes: Note[] = []
   const reacted = new Set<string>()
+  const leadReactions: LeadReaction[] = []
+  const leadReacted = new Set<string>()
   for (const line of rawMessages.split(/\r?\n/)) {
     const parsed = line.trim() ? parseLine(line) : null
     if (parsed === null) continue
     if (parsed.kind === "note") notes.push(parsed)
-    else if (parsed.kind !== "reaction") messages.push(parsed)
+    else if (parsed.kind === "lead_reaction") {
+      if (leadReacted.has(reactionKey(parsed.messageId, parsed.emoji))) continue
+      leadReacted.add(reactionKey(parsed.messageId, parsed.emoji))
+      leadReactions.push({ messageId: parsed.messageId, emoji: parsed.emoji, at: parsed.at })
+    } else if (parsed.kind !== "reaction") messages.push(parsed)
     else if (!reacted.has(reactionKey(parsed.messageId, parsed.emoji))) {
       reacted.add(reactionKey(parsed.messageId, parsed.emoji))
       reactions.push({ messageId: parsed.messageId, emoji: parsed.emoji, at: parsed.at })
@@ -120,7 +129,7 @@ export async function openStore(dir: string): Promise<Store> {
     return next
   }
 
-  const appendLine = async (value: Message | StoredReaction | Note): Promise<void> => {
+  const appendLine = async (value: Message | StoredReaction | StoredLeadReaction | Note): Promise<void> => {
     const prefix = needsNewline ? "\n" : ""
     await appendFile(messagesFile, `${prefix}${JSON.stringify(value)}\n`, "utf8")
     needsNewline = false
@@ -150,6 +159,18 @@ export async function openStore(dir: string): Promise<Store> {
     },
     reactions: () => [...reactions],
     hasReaction: (messageId, emoji) => reacted.has(reactionKey(messageId, emoji)),
+    addLeadReaction(messageId, emoji) {
+      return enqueue(async () => {
+        const key = reactionKey(messageId, emoji)
+        if (leadReacted.has(key)) return null
+        const reaction: StoredLeadReaction = { kind: "lead_reaction", id: randomUUID(), messageId, emoji, at: new Date().toISOString() }
+        await appendLine(reaction)
+        leadReacted.add(key)
+        leadReactions.push({ messageId, emoji, at: reaction.at })
+        return reaction
+      })
+    },
+    leadReactions: () => [...leadReactions],
     isManaged: (paneId) => managed.has(paneId),
     setManaged(paneId) {
       return enqueue(async () => {

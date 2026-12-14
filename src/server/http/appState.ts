@@ -54,6 +54,7 @@ export function buildState(snapshot: EngineSnapshot | null, spaces: Space[], sto
   const history = { unread: shown.unread, readState: { ...read.get() }, readCutoff: shown.readCutoff, history: shown.history }
   const stored = store.reactions()
   const reactions = [...stored, ...unsaved.filter((extra) => !stored.some((given) => given.messageId === extra.messageId && given.emoji === extra.emoji))]
+  const leadReactions = store.leadReactions()
   const accounts = usage.accounts()
   const alerts = usage.alerts()
   const models = modelLists()
@@ -63,7 +64,7 @@ export function buildState(snapshot: EngineSnapshot | null, spaces: Space[], sto
   const notes = store.notes().slice(-MAX_NOTES_IN_STATE)
   const beta = betaKinds()
   const facts = kindFacts()
-  if (!snapshot) return { engineUp: false, spaces: [], agents: [], messages, ...history, reactions, me, accounts, alerts, models, efforts, kinds, startKinds: canStart, betaKinds: beta, kindFacts: facts, notes }
+  if (!snapshot) return { engineUp: false, spaces: [], agents: [], messages, ...history, reactions, leadReactions, me, accounts, alerts, models, efforts, kinds, startKinds: canStart, betaKinds: beta, kindFacts: facts, notes }
   const now = Date.now()
   const agents: Agent[] = snapshot.agents.map((agent) => ({
     ...agent,
@@ -105,5 +106,5 @@ export function buildState(snapshot: EngineSnapshot | null, spaces: Space[], sto
       avatar: settings.avatar({ paneId: message.paneId, name: message.agentName }),
     })
   }
-  return { engineUp: true, spaces, agents, messages, ...history, reactions, me, accounts, alerts, models, efforts, kinds, startKinds: canStart, betaKinds: beta, kindFacts: facts, notes }
+  return { engineUp: true, spaces, agents, messages, ...history, reactions, leadReactions, me, accounts, alerts, models, efforts, kinds, startKinds: canStart, betaKinds: beta, kindFacts: facts, notes }
 }

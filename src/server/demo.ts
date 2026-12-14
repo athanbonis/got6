@@ -254,7 +254,7 @@ const LEAD_PANE = "w9:p1"
 
 // --lead-first-run: only the desk and its lead, nothing said yet.
 // --no-lead (with --lead-desk): the desk is saved but its lead is not in the snapshot, as right after a restart.
-async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstRun: boolean): Promise<{ people: People; leadDesk: LeadDesk; messages: Message[]; leadDone: LeadDone }> {
+async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstRun: boolean): Promise<{ people: People; leadDesk: LeadDesk; messages: Message[]; leadDone: LeadDone; reacted?: string }> {
   if (firstRun && snapshot) {
     snapshot.spaces = []
     snapshot.agents = []
@@ -291,11 +291,15 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
   await leadDesk.addDecision({ title: "Add acme/payments-sdk to payments's Extra repos?", options: ["Add acme/payments-sdk to payments's Extra repos", "No"], actions: [{ kind: "attach_repo", workspaceId: "w1", space: "payments", repo: "acme/payments-sdk" }, null], pick: 0, why: "api-refactor needs the SDK's retry types next.", assumed: [], priority: "whenever", about: { workspaceId: "w1", space: "payments", paneId: null, agent: null, sessionId: null, pr: null } })
   const at = (minutesAgo: number): string => new Date(now - minutesAgo * MINUTE_MS).toISOString()
   const from = { workspaceId: DESK_ID, paneId: LEAD_PANE, agentName: LEAD_DEFAULT_NAME, agentType: "claude" }
+  // The lead answered this one with a 👍 under it, not a reply.
+  const reacted = randomUUID()
   const messages: Message[] = [
     { ...from, id: randomUUID(), at: at(300), kind: "reply", transcriptPath: "", text: "Morning. Seven things moved overnight; three PRs are open." },
     { ...from, id: randomUUID(), at: at(130), kind: "prompt", text: "Ship the refund split this week. Docs after.", queued: false },
     { ...from, id: randomUUID(), at: at(128), kind: "reply", transcriptPath: "", text: "Got it. Moving **api-refactor** up, a reviewer after." },
     { ...from, id: randomUUID(), at: at(64), kind: "reply", transcriptPath: "", text: "ui-polish asked about the retry notice; you chose." },
+    { ...from, id: reacted, at: at(40), kind: "prompt", text: "Staff first was right, thanks.", queued: false },
+    { ...from, id: randomUUID(), at: at(39), kind: "reply", transcriptPath: "", text: "(quiet)", quiet: true },
     { ...from, id: randomUUID(), at: at(32), kind: "reply", transcriptPath: "", text: "PR #128 is ready for your call, and ui-polish has a question on the date picker." },
   ]
   // GOT6_DEMO_PREVIEW_ROOT: a folder with .superpowers/design/test.html, linked from the Lead chat.
@@ -324,7 +328,7 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
       done(50, "note", "done", "test-fixer found nothing new in PR #128", [agent("w1:p2", "test-fixer", "w1")]),
     ],
   })
-  return { people, leadDesk, messages, leadDone }
+  return { people, leadDesk, messages, leadDone, reacted }
 }
 
 // --lead-desk: a few logged decisions, one from a space that is gone (archived) and one line edited by hand afterwards.
@@ -362,6 +366,7 @@ async function run(): Promise<void> {
 
   const decisions = withLeadDesk ? await seedDecisions(dir, Date.now()) : undefined
   const store = await openStore(dir)
+  if (desk?.reacted !== undefined) await store.addLeadReaction(desk.reacted, "👍")
   const spaceHomes = await openSpaceHomes(dir)
   const profile = await openProfile(dir, { readGitConfig: async () => null, userName: () => "Sam Rivera" })
   const engine = fakeEngine(snapshot)
