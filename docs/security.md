@@ -17,7 +17,7 @@ On the phone listener the same waiver holds for a Full access device only: its d
 
 ## Presence and Talk
 
-The server keeps, in memory only, which pages are in use: the device name, a random tab id the page makes, last use and the agent it types to. Other pages see only device names and agent ids they can already see. Talk runs on one page at a time; another page gets 409 `talk_elsewhere` with the device name and may take it over. A removed or lowered device loses its pages and its hold on Talk.
+The server keeps, in memory only, which pages are in use: the device name, a random tab id the page makes, last use and the agent it types to. Other pages see only device names and agent ids they can already see. Only the desk's own signed-in calls and a Full access device's calls count; an unpaired phone call, a hook-token call or a Lead-only device never adds a page. Talk runs on one page at a time; another page gets 409 `talk_elsewhere` with the device name and may take it over. A removed or lowered device loses its pages and its hold on Talk.
 
 ## Per platform
 

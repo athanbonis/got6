@@ -35,7 +35,7 @@ import { createMemoryWorktreeRecords, type WorktreeRecords } from "../worktrees/
 import { createOpenLinks, type OpenLinks } from "../core/openLinks.js"
 import { registerOpenPathRoute, type Launcher } from "../shell/openPath.js"
 import type { EditorFinder } from "../shell/vsCode.js"
-import { COOKIE_NAME, FULL_DENIED_ROUTES, registerSessionGate, type SignIn } from "./sessionGate.js"
+import { COOKIE_NAME, FULL_DENIED_ROUTES, registerSessionGate, TOKEN_ROUTES, type SignIn } from "./sessionGate.js"
 import { registerStateRoutes } from "./stateRoutes.js"
 import { createChangeCheck, createStateEvents, DESK_OWNER } from "./stateEvents.js"
 import { createPresence } from "../core/presence.js"
@@ -706,7 +706,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const device = deviceGate?.deviceOf(request) ?? null
     return device === null ? { owner: DESK_OWNER, device: DESK_DEVICE_NAME } : { owner: device.id, device: device.name }
   }
-  const clientOf = (request: FastifyRequest) => presenceClient(request, whoAsks)
+  // Only signed-in pages count: the desk's session (never a token route) or a Full access device. An unpaired phone
+  // call, a hook-token call or a Lead-only device never adds a page, so none can push the owner's pages out.
+  const signedInPage = (request: FastifyRequest): boolean => {
+    const route = request.routeOptions.url
+    if (route === undefined || !route.startsWith("/api/")) return false
+    if (deviceGate?.isDevice(request.raw) === true) return deviceGate.deviceOf(request)?.scope === "full"
+    return !TOKEN_ROUTES.includes(route)
+  }
+  const clientOf = (request: FastifyRequest) => (signedInPage(request) ? presenceClient(request, whoAsks) : null)
   registerPresenceRoutes(app, { presence, clientOf })
   const talkOn = (): boolean => deps.got6Settings?.value("talkOn") === true
   const viewChanged = createChangeCheck()

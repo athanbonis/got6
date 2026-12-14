@@ -312,3 +312,17 @@ test("Talk runs on one page: another page is told where, and can take it", async
 test("Talk routes answer 404 while Talk is off", async () => {
   expect((await deskCall("POST", "/api/lead/talk/start")).statusCode).toBe(404)
 })
+
+test("only signed-in pages count: no unpaired phone call, Lead-only device or hook-token call adds a page", async () => {
+  expect((await deskCall("POST", "/api/presence", { typing: "w1:p1" }, "typer")).statusCode).toBe(204)
+  // Enough pages to push the typing page out, if they counted.
+  for (let index = 0; index < 205; index++) {
+    await phone("GET", "/", phoneHeaders({ "x-got6-tab": `stranger-${index}` }))
+    await app.inject({ method: "POST", url: "/api/open-request", headers: { host: "127.0.0.1:4517", "x-standup": "1", "x-got6-tab": `hook-${index}`, authorization: "Bearer hook-token" } })
+  }
+  const lead = await pair("Pixel 8", "lead")
+  await deviceCall(lead, "POST", "/api/lead-desk/job", { text: "hi" })
+  const shown = (await deskCall("GET", "/api/state")).json().presence
+  expect(shown.typing).toEqual([{ paneId: "w1:p1", device: "This PC" }])
+  expect(shown.devices).toEqual(["This PC"])
+})
