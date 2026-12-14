@@ -5,14 +5,17 @@ import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { buildApp } from "../../src/server/http/app.js"
 import { DEVICE_ROUTES, deviceRule, FAILS_PER_MINUTE, routesOf } from "../../src/server/phone/deviceGate.js"
+import { FULL_DENIED_ROUTES, fullDenied } from "../../src/server/http/sessionGate.js"
 import { createDeviceListener } from "../../src/server/phone/deviceListener.js"
-import { createPhoneStore, DEVICE_IDLE_MS, DEVICE_MAX_AGE_MS, type PhoneStore } from "../../src/server/phone/deviceStore.js"
+import { createPhoneStore, DEVICE_IDLE_MS, DEVICE_MAX_AGE_MS, FULL_MAX_AGE_MS, type PhoneStore } from "../../src/server/phone/deviceStore.js"
 import { runGit } from "../../src/server/core/git.js"
 import { createMemoryLeadDesk, type LeadDesk } from "../../src/server/lead/leadDesk.js"
 import { type NewDecision } from "../../src/shared/leadDesk.js"
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
 import { createOpenLinks, type OpenLinks } from "../../src/server/core/openLinks.js"
 import { CODE_WRONG_MAX, createPairing, PAIRING_TRIES, PAIRING_TTL_MS, type Pairing } from "../../src/server/phone/pairing.js"
+import { createPermissionRequests } from "../../src/server/permissions/permissions.js"
+import { createMemoryFirstRun } from "../../src/server/settings/firstRunStore.js"
 import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { createPoller, type Poller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
@@ -40,6 +43,8 @@ let openLinks: OpenLinks
 let time: number
 let desktopPort: number
 let leadDesk: LeadDesk
+// Removals from the Claude Code settings through the Setup page; never from a device.
+let hooksApplied: number
 
 interface Sent {
   status: number
@@ -63,7 +68,7 @@ function send(port: number, method: string, url: string, headers: Record<string,
   })
 }
 
-const desktop = (method: "GET" | "PUT" | "POST" | "DELETE", url: string, payload?: unknown) =>
+const desktop = (method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
   app.inject({ method, url, headers: sessionHeaders(KEY), ...(payload === undefined ? {} : { payload: payload as object }) })
 
 async function phoneOn(): Promise<number> {
@@ -80,8 +85,8 @@ const phoneHeaders = (extra: Record<string, string> = {}): Record<string, string
 const withDevice = (token: string, extra: Record<string, string> = {}) => phoneHeaders({ cookie: `${DEVICE_COOKIE}=${token}`, ...extra })
 const phone = (method: string, url: string, headers: Record<string, string>, body?: unknown) => send(phonePort, method, url, headers, body)
 
-async function newCode(): Promise<string> {
-  const res = await desktop("POST", "/api/phone/pairing")
+async function newCode(scope?: "lead" | "full"): Promise<string> {
+  const res = await desktop("POST", "/api/phone/pairing", scope === undefined ? undefined : { scope })
   expect(res.statusCode).toBe(200)
   return res.json().code
 }
@@ -93,8 +98,8 @@ function tokenFrom(res: Sent): string {
   return match[1]
 }
 
-async function pair(name = "Pixel 8"): Promise<string> {
-  const res = await phone("POST", "/api/phone/pair", phoneHeaders(), { code: await newCode(), name })
+async function pair(name = "Pixel 8", scope?: "lead" | "full"): Promise<string> {
+  const res = await phone("POST", "/api/phone/pair", phoneHeaders(), { code: await newCode(scope), name })
   expect(res.status).toBe(200)
   return tokenFrom(res)
 }
@@ -112,7 +117,9 @@ async function build(options: { allowLoopback: boolean }): Promise<void> {
   leadDesk = createMemoryLeadDesk()
   app = buildApp({
     engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "hook-token", webRoot: null, openLinks, people,
-    leadDesk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root: path.join(dir, "Got6"), git: runGit },
+    leadDesk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root: path.join(dir, "Got6"), git: runGit }, signIn: { deliver: () => undefined, used: () => undefined },
+    permissions: { endpoint: { find: () => null }, requests: createPermissionRequests() },
+    setup: { firstRun: createMemoryFirstRun(), check: async (id) => ({ id, ok: true, text: "", fix: null, command: null }), hooks: { state: async () => ({ state: "found", items: [] }), apply: async () => { hooksApplied++; return [] } } },
     schedule: { initial: null, save: () => undefined },
     phone: { store: phoneStore, pairing, interfaces: () => ({}), now: () => time, ...(options.allowLoopback ? { allowAddress: () => true, portFor: () => 0 } : {}) },
   })
@@ -125,6 +132,7 @@ beforeEach(async () => {
   dir = await makeTempDir("got6-phone-")
   store = await openStore(dir)
   time = 1_000_000
+  hooksApplied = 0
   await build({ allowLoopback: true })
   phonePort = await phoneOn()
 })
@@ -327,7 +335,7 @@ test("each device has its own token; revoke signs out only that one, at the next
   expect((await phone("GET", "/api/phone/lead", withDevice(b))).status).toBe(200)
   await desktop("DELETE", "/api/phone/devices")
   expect((await phone("GET", "/api/phone/lead", withDevice(b))).status).toBe(401)
-  expect(phoneStore.logs().map((entry) => entry.text)).toEqual(expect.arrayContaining(['paired "A" from 127.0.0.1 on ' + phoneHost(), 'removed "A"']))
+  expect(phoneStore.logs().map((entry) => entry.text)).toEqual(expect.arrayContaining(['paired "A" with Lead only from 127.0.0.1 on ' + phoneHost(), 'removed "A" (Lead only)']))
 })
 
 test("a session ends after four hours without use", async () => {
@@ -499,4 +507,102 @@ test("pairing codes and tokens never reach the log", async () => {
   expect(log).toContain("refused Host")
   expect(log).not.toContain(code)
   expect(log).not.toContain(token)
+})
+
+// --- Full access
+
+test("pairing answers the scope and a /pair link; the code's scope reaches the device", async () => {
+  const lead = await desktop("POST", "/api/phone/pairing")
+  expect(lead.json()).toMatchObject({ scope: "lead", pairUrl: `http://${phoneHost()}/pair#${lead.json().code}` })
+  expect((await desktop("POST", "/api/phone/pairing", { scope: "root" })).statusCode).toBe(400)
+  const full = await desktop("POST", "/api/phone/pairing", { scope: "full" })
+  expect(full.json()).toMatchObject({ scope: "full", expiresAt: expect.any(Number) })
+  const res = await phone("POST", "/api/phone/pair", phoneHeaders(), { code: full.json().code, name: "Laptop" })
+  expect(res.json()).toEqual({ name: "Laptop", scope: "full" })
+  expect(String(res.headers["set-cookie"])).toContain(`Max-Age=${FULL_MAX_AGE_MS / 1000}`)
+  expect((await phone("GET", "/api/phone/me", withDevice(tokenFrom(res)))).json()).toMatchObject({ name: "Laptop", scope: "full" })
+  expect((await desktop("GET", "/api/phone")).json().devices).toMatchObject([{ name: "Laptop", scope: "full" }])
+  // Not listening: no code.
+  await desktop("PUT", "/api/phone", { on: false })
+  expect((await desktop("POST", "/api/phone/pairing", { scope: "full" })).statusCode).toBe(409)
+})
+
+test("the /pair page opens on the phone listener without sign-in, and not on the desktop", async () => {
+  const res = await phone("GET", "/pair", phoneHeaders({ "sec-fetch-mode": "navigate" }))
+  expect(res.status).toBe(200)
+  expect(res.body).toContain('data-got6-mode="phone"')
+  expect((await desktop("GET", "/pair")).statusCode).toBe(404)
+})
+
+test("a Full access device reaches the whole app and messages any agent; a Lead-only one does not", async () => {
+  const full = await pair("Laptop", "full")
+  const lead = await pair("Pixel 8")
+  expect((await phone("GET", "/api/state", withDevice(full))).status).toBe(200)
+  expect((await phone("GET", "/api/state", withDevice(lead))).status).toBe(403)
+  expect((await phone("POST", "/api/messages", withDevice(lead), { paneId: "w1:p1", text: "hi" })).status).toBe(403)
+  expect(engine.prompts).toHaveLength(0)
+  expect((await phone("POST", "/api/messages", withDevice(full), { paneId: "w1:p1", text: "hi" })).status).toBe(200)
+  expect(engine.prompts.map(([pane]) => pane)).toEqual(["w1:p1"])
+  // Not signed in: still refused, and it counts as a failed sign-in.
+  expect((await phone("GET", "/api/state", phoneHeaders())).status).toBe(401)
+  // Origin and the app header are checked as before.
+  expect((await phone("GET", "/api/state", withDevice(full, { origin: "http://evil.example" }))).status).toBe(403)
+  expect((await phone("GET", "/api/state", { host: phoneHost(), origin: `http://${phoneHost()}`, "sec-fetch-site": "same-origin", cookie: `${DEVICE_COOKIE}=${full}` })).status).toBe(403)
+  // Agents' permission asks: a full device may answer (no such ask here), a Lead-only one may not.
+  expect((await phone("POST", "/api/permissions/nope", withDevice(full), { allow: true })).status).not.toBe(403)
+  expect((await phone("POST", "/api/permissions/nope", withDevice(lead), { allow: true })).status).toBe(403)
+  // A full device's job may name a space.
+  await startLead()
+  expect((await phone("POST", "/api/lead-desk/job", withDevice(full), { text: "Do x", workspaceId: "w1" })).status).not.toBe(403)
+})
+
+test("every deny-list route is 403 for a Full access device, and hook routes never answer on the phone listener", async () => {
+  const full = await pair("Laptop", "full")
+  const lead = await pair("Pixel 8")
+  const routes = routesOf(app)
+  const denied = routes.filter((route) => route.method !== "HEAD" && route.method !== "OPTIONS" && fullDenied(route.method, route.url))
+  // Every entry is a real route, so the list can't drift from the app.
+  for (const rule of FULL_DENIED_ROUTES) expect(routes.some((route) => route.url === rule.route && (rule.method === "*" || route.method === rule.method)), `${rule.method} ${rule.route}`).toBe(true)
+  expect(denied.length).toBeGreaterThanOrEqual(FULL_DENIED_ROUTES.length)
+  const hookOnes = ["/api/open-request", "/api/engine/permission-mcp", "/api/hook/guard", "/api/hook/worktree", "/api/hook/queue", "/api/hook/compact"]
+  for (const url of hookOnes) expect(routes.some((route) => route.url === url && fullDenied(route.method, route.url)), url).toBe(true)
+  for (const route of denied) {
+    const url = route.url.replace(/:[A-Za-z]+/g, "x")
+    const body = ["POST", "PUT", "PATCH", "DELETE"].includes(route.method) ? { on: false, scope: "full", confirm: true } : undefined
+    for (const headers of [withDevice(full), withDevice(lead), phoneHeaders()]) {
+      // The hook token doesn't help either.
+      const res = await phone(route.method, url, { ...headers, "x-hook-token": "hook-token" }, body)
+      expect(res.status, `${route.method} ${route.url}`).toBe(403)
+    }
+  }
+  expect((await desktop("GET", "/api/phone")).json()).toMatchObject({ on: true, pairing: null })
+  expect(phoneStore.devices().map((device) => device.scope).sort()).toEqual(["full", "lead"])
+  expect(hooksApplied).toBe(0)
+  // The same clean-up from the desktop works, so the refusal above is the gate's.
+  expect((await desktop("POST", "/api/setup/hooks", { confirm: true })).statusCode).toBe(200)
+  expect(hooksApplied).toBe(1)
+})
+
+test("scope changes from the desktop only; a full device lists and removes devices", async () => {
+  const full = await pair("Laptop", "full")
+  const lead = await pair("Pixel 8")
+  const leadId = phoneStore.devices().find((device) => device.name === "Pixel 8")?.id
+  for (const token of [full, lead]) expect((await phone("PATCH", `/api/phone/devices/${leadId}`, withDevice(token), { scope: "full" })).status).toBe(403)
+  expect((await app.inject({ method: "PATCH", url: `/api/phone/devices/${leadId}`, headers: { ...sessionHeaders(KEY), "x-got6-lead": "1" }, payload: { scope: "full" } })).statusCode).toBe(403)
+  expect((await desktop("PATCH", `/api/phone/devices/${leadId}`, { scope: "root" })).statusCode).toBe(400)
+  expect((await desktop("PATCH", "/api/phone/devices/nope", { scope: "full" })).statusCode).toBe(404)
+  const changed = await desktop("PATCH", `/api/phone/devices/${leadId}`, { scope: "full" })
+  expect(changed.json()).toEqual({ device: expect.objectContaining({ id: leadId, name: "Pixel 8", scope: "full" }) })
+  expect((await phone("GET", "/api/state", withDevice(lead))).status).toBe(200)
+  await desktop("PATCH", `/api/phone/devices/${leadId}`, { scope: "lead" })
+  expect((await phone("GET", "/api/state", withDevice(lead))).status).toBe(403)
+  // Lead only can't list or remove; Full access can.
+  expect((await phone("GET", "/api/phone", withDevice(lead))).status).toBe(403)
+  expect((await phone("DELETE", `/api/phone/devices/${leadId}`, withDevice(lead))).status).toBe(403)
+  const list = await phone("GET", "/api/phone", withDevice(full))
+  expect(list.status).toBe(200)
+  expect(list.json().devices.map((device: { name: string; scope: string }) => `${device.name}:${device.scope}`).sort()).toEqual(["Laptop:full", "Pixel 8:lead"])
+  expect((await phone("DELETE", `/api/phone/devices/${leadId}`, withDevice(full))).status).toBe(200)
+  expect((await phone("GET", "/api/phone/me", withDevice(lead))).status).toBe(401)
+  expect(phoneStore.logs().map((entry) => entry.text)).toEqual(expect.arrayContaining(['"Pixel 8" access changed to Full access', '"Pixel 8" access changed to Lead only', 'removed "Pixel 8" (Lead only)']))
 })

@@ -1,25 +1,46 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { PhoneDecision, PhoneLeadView } from "../../src/shared/phone.js"
+import { setUnauthorizedHandler } from "./apiFetch.js"
+import { App } from "./App.js"
 import { Avatar } from "./Avatar.js"
+import { loadCustomThemes } from "./customThemesStore.js"
+import { afterUnauthorized, type DeviceScope, type DeviceScreen, deviceScreen, pairCodeFromLocation, pairedText, scopeOf, SIGNED_OUT_NOTE, signedInText } from "./deviceView.js"
 import { FormattedText } from "./FormattedText.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { leadDeskErrorText } from "./leadDesk.js"
 import { answerCard, answerCardTyped, dismissCard, fetchMe, fetchPhoneLead, pairPhone, sendLeadJob, sendToLeadPane } from "./phoneApi.js"
-import { aboutPrefix, cleanCode, guessDeviceName, NO_VOICE_HINT, pairCodeFromHash, pairErrorText, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, sendRoute } from "./phoneView.js"
+import { aboutPrefix, cleanCode, guessDeviceName, NO_VOICE_HINT, pairErrorText, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, sendRoute } from "./phoneView.js"
 import { STAND_QUESTION } from "./standAsk.js"
 
 const POLL_MS = 3000
 
-type Screen = { kind: "loading" } | { kind: "pair"; note: string | null } | { kind: "lead" }
+type Screen = { kind: "loading" } | DeviceScreen | { kind: "paired"; name: string; scope: DeviceScope }
 
-// The phone page: pair once, then the Lead's chat, its open Decision cards and "Where we stand". No voice.
+// A device's page: pair once; then a Full access device gets the whole app, a Lead only one the Lead's chat, its open Decision cards and "Where we stand". No voice.
 export function PhoneApp() {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" })
   const [whyOpen, setWhyOpen] = useState(false)
-  useEffect(() => {
-    void fetchMe().then((me) => setScreen(me.ok ? { kind: "lead" } : { kind: "pair", note: me.error === "signed_out" ? null : pairErrorText(me.error, me, Date.now()) }))
+  const decide = useCallback(async (): Promise<void> => {
+    const me = await fetchMe()
+    setScreen(deviceScreen(me, Date.now()))
   }, [])
-  const signedOut = useCallback(() => setScreen({ kind: "pair", note: "You're signed out. Pair again from the computer." }), [])
+  useEffect(() => {
+    void decide()
+    // Removed or timed out while in use: back to the pair screen, from any call.
+    setUnauthorizedHandler(() => setScreen((current) => afterUnauthorized(current) ?? current))
+    return () => setUnauthorizedHandler(null)
+  }, [decide])
+  useEffect(() => {
+    // Custom themes are the computer's; a Full access device shows them too.
+    if (screen.kind === "full") void loadCustomThemes()
+  }, [screen.kind])
+  const signedOut = useCallback(() => setScreen({ kind: "pair", note: SIGNED_OUT_NOTE }), [])
+  const open = (): void => {
+    if (/\/pair\/?$/.test(window.location.pathname)) window.history.replaceState(null, "", "/")
+    setScreen({ kind: "loading" })
+    void decide()
+  }
+  if (screen.kind === "full") return <App />
   return (
     <div className="phone bubble-chat">
       <div className="banner phone-warn" role="note">
@@ -30,14 +51,15 @@ export function PhoneApp() {
         {whyOpen && <p>{PLAIN_HTTP_WARNING}</p>}
       </div>
       {screen.kind === "loading" && <p className="muted phone-loading">Loading…</p>}
-      {screen.kind === "pair" && <PairScreen note={screen.note} onPaired={() => setScreen({ kind: "lead" })} />}
+      {screen.kind === "pair" && <PairScreen note={screen.note} onPaired={(name, scope) => setScreen({ kind: "paired", name, scope })} />}
+      {screen.kind === "paired" && <PairedScreen name={screen.name} scope={screen.scope} onOpen={open} />}
       {screen.kind === "lead" && <LeadScreen onSignedOut={signedOut} />}
     </div>
   )
 }
 
-function PairScreen({ note, onPaired }: { note: string | null; onPaired: () => void }) {
-  const [code, setCode] = useState(() => pairCodeFromHash(window.location.hash) ?? "")
+function PairScreen({ note, onPaired }: { note: string | null; onPaired: (name: string, scope: DeviceScope) => void }) {
+  const [code, setCode] = useState(() => pairCodeFromLocation(window.location.pathname, window.location.hash) ?? "")
   const [name, setName] = useState(() => guessDeviceName(navigator.userAgent))
   const [error, setError] = useState<string | null>(note)
   const [busy, setBusy] = useState(false)
@@ -48,11 +70,18 @@ function PairScreen({ note, onPaired }: { note: string | null; onPaired: () => v
   const submit = async (): Promise<void> => {
     if (busy || code.length !== 8) return
     setBusy(true)
+    setError(null)
     const result = await pairPhone(code, name.trim())
+    if (!result.ok) {
+      setBusy(false)
+      setError(pairErrorText(result.error, result, Date.now()))
+      if (result.error !== "wrong_code") setCode("")
+      return
+    }
+    // The device's scope is the computer's choice; ask for it rather than guess.
+    const me = await fetchMe()
     setBusy(false)
-    if (result.ok) return onPaired()
-    setError(pairErrorText(result.error, result, Date.now()))
-    if (result.error !== "wrong_code") setCode("")
+    onPaired(me.ok ? me.value.name : result.value.name, me.ok ? scopeOf(me.value.scope) : "lead")
   }
   return (
     <form
@@ -64,7 +93,8 @@ function PairScreen({ note, onPaired }: { note: string | null; onPaired: () => v
     >
       <Avatar name="Got6" size="large" lead />
       <h1>Pair with Got6</h1>
-      <p className="muted">Type the code shown on your computer, or scan its QR code.</p>
+      <p className="muted small">{window.location.host}</p>
+      <p className="muted">Type the code shown on your computer under Settings, Devices.</p>
       <label className="phone-digits">
         <span className="visually-hidden">Code</span>
         <input value={code} onChange={(event) => setCode(cleanCode(event.target.value))} inputMode="text" autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false} maxLength={9} />
@@ -86,7 +116,26 @@ function PairScreen({ note, onPaired }: { note: string | null; onPaired: () => v
       <button type="submit" className="btn primary phone-big" disabled={busy || code.length !== 8}>
         {busy ? "Pairing…" : "Pair"}
       </button>
+      <p className="muted small">Scanned the QR code? The code fills in by itself.</p>
     </form>
+  )
+}
+
+function PairedScreen({ name, scope, onOpen }: { name: string; scope: DeviceScope; onOpen: () => void }) {
+  return (
+    <div className="phone-pair phone-paired">
+      <span className="phone-paired-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+      </span>
+      <h1>Paired</h1>
+      <p>{pairedText(name, scope)}</p>
+      <p className="muted small">{signedInText(scope)} Remove it any time from Settings, Devices on the computer.</p>
+      <button type="button" className="btn primary phone-big" onClick={onOpen}>
+        Open Got6
+      </button>
+    </div>
   )
 }
 

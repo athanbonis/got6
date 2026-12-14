@@ -35,7 +35,7 @@ import { createMemoryWorktreeRecords, type WorktreeRecords } from "../worktrees/
 import { createOpenLinks, type OpenLinks } from "../core/openLinks.js"
 import { registerOpenPathRoute, type Launcher } from "../shell/openPath.js"
 import type { EditorFinder } from "../shell/vsCode.js"
-import { COOKIE_NAME, registerSessionGate, type SignIn } from "./sessionGate.js"
+import { COOKIE_NAME, FULL_DENIED_ROUTES, registerSessionGate, type SignIn } from "./sessionGate.js"
 import { registerStateRoutes } from "./stateRoutes.js"
 import { registerProfileRoutes } from "../settings/profileRoutes.js"
 import { registerBugReportRoutes } from "../core/bugReportRoutes.js"
@@ -363,7 +363,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const phoneStore = deps.phone?.store
   const devicePreviews = (): DevicePreviewConfig => deps.devicePreviews?.() ?? NO_DEVICE_PREVIEWS
   const deviceListener = phoneStore ? createDeviceListener(() => app.routing) : null
-  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, frameSources: () => deviceFrameSources(devicePreviews()) }) : undefined
+  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES, frameSources: () => deviceFrameSources(devicePreviews()) }) : undefined
 
   const startContext = createStartContext(now)
   const notebooks = deps.notebooks ?? memoryNotebooks()
@@ -706,7 +706,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })
   registerConnectionsRoutes(app, { store: deps.connections ?? createConnectionsStore(), gh: deps.prStatusGh ?? null, adapters: connectionAdapters })
   const talkWaits = createTalkWaits()
-  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, leadOnly: deviceGate ? (request) => deviceGate.isDevice(request.raw) : undefined, talkOn: () => deps.got6Settings?.value("talkOn") === true, talkSent: talkWaits.add })
+  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined, talkOn: () => deps.got6Settings?.value("talkOn") === true, talkSent: talkWaits.add })
   const setup = {
     gate: setupGate,
     run: deps.runSetup ?? createSetupRunner(),
@@ -1018,7 +1018,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       leadNote: (source, text) => addNote(source, text, false, true),
       now,
       actions: { homes: spaceHomes, settings, clones: cloneApprovals, deletes: deleteApprovals, extras: extraAttacher, ...(deps.bugReports ? { bugs: deps.bugReports } : {}) },
-      fromDevice: deviceGate ? (request) => deviceGate.isDevice(request.raw) : undefined,
+      fromDevice: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined,
       answered: async (decision) => {
         const card = cardEntry(decision)
         if (card !== null) await recordDecision({ workspaceId: card.workspaceId, ...card.entry })

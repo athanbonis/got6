@@ -22,3 +22,22 @@ test("every api call carries the app header and keeps its own headers and option
   expect(calls[1].init?.body).toBe("{}")
   expect(calls.map((call) => call.url)).toEqual(["/api/state", "/api/messages", "/api/agents/w1%3Ap1/focus"])
 })
+
+test("a 401 calls the device page's handler; other replies do not", async () => {
+  const { setUnauthorizedHandler } = await import("../../web/src/apiFetch.js")
+  let calls = 0
+  setUnauthorizedHandler(() => calls++)
+  let status = 200
+  vi.stubGlobal("fetch", async () => new Response(null, { status }))
+  await apiFetch("/api/state")
+  status = 403
+  await apiFetch("/api/state")
+  expect(calls).toBe(0)
+  status = 401
+  const response = await apiFetch("/api/state")
+  expect(response.status).toBe(401)
+  expect(calls).toBe(1)
+  setUnauthorizedHandler(null)
+  await apiFetch("/api/state")
+  expect(calls).toBe(1)
+})
