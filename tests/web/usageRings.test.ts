@@ -75,3 +75,10 @@ test("a window past its reset shows an empty bare ring", () => {
   const { groups } = topBarRings([{ ...account(null, 80), fiveHour: { percent: 80, resetsAt: now - MIN } }], now)
   expect(groups[0].rings[0]).toMatchObject({ percent: 0, level: "quiet", label: null, title: "5-hour 0% used · reset" })
 })
+
+test("the top bar shows a ring's label only when its limit is close", () => {
+  const [calm] = topBarRings([account(null, 30)], now).groups[0].rings
+  expect(calm).toMatchObject({ level: "quiet", label: null, title: "5-hour 30% used · resets 19:00, in 2 h 10 min" })
+  const [close] = topBarRings([account(null, 75)], now).groups[0].rings
+  expect(close).toMatchObject({ level: "amber", label: { word: "resets", time: "19:00" } })
+})

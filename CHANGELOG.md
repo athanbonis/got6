@@ -18,6 +18,7 @@
 
 ### Changed
 
+- A lighter top bar: no line under it, the Lead and Spaces tabs are a pill switch, search sits in the middle, and a usage ring shows its reset time only when that limit is close (hover a ring for the figures).
 - The top bar no longer repeats the Got6 logo under the window title. On Spaces, the button that shows or hides the spaces list now sits at its left edge, above the list.
 - Chats have a softer look: messages sit in rounded glass bubbles on both sides, asks glow warm instead of carrying a hard bar, notes are quiet centred lines, and the message box floats. With reduced transparency turned on, bubbles are solid.
 - The lead stays quiet while its agents work. It asks what it needs at the start of a job, says in one line what it is assuming, and then writes only when something needs you or the job is done, with any assumptions in a short line each. Turns where it had nothing for you show on the Activity page as "Kept quiet"; click one to see what it heard.
