@@ -31,9 +31,9 @@ The long-lived session key is never printed, stored, logged or put in a URL (the
 
 ## 4. The desktop listener takes only local, same-origin requests
 
-A Host other than `127.0.0.1` / `localhost` is refused, even with a valid cookie. API calls need the session cookie and the app header. A state-changing request needs a matching Origin or `Sec-Fetch-Site: same-origin`; another local port or a same-site page is refused. (A GET with neither header is allowed, for first loads and reloads.)
+A Host other than `127.0.0.1` / `localhost` is refused, even with a valid cookie. API calls need the session cookie and the app header; only `GET /api/events` may come without the header, and then only with `Sec-Fetch-Site: same-origin`. A state-changing request needs a matching Origin or `Sec-Fetch-Site: same-origin`; another local port or a same-site page is refused. (A GET with neither header is allowed, for first loads and reloads.)
 
-- `server/app.test.ts`: "a non-local Host header is refused even with a valid cookie"; "a request from another local port is refused even with the right cookie"; "a state-changing request with neither Origin nor Sec-Fetch-Site is refused"; "api requests without the app header are refused"; "localhost and 127.0.0.1 both work when Origin matches the Host used"; "encoded, cased and doubled api paths never skip the session check"; "the page and static files can never be framed"
+- `server/app.test.ts`: "a non-local Host header is refused even with a valid cookie"; "a request from another local port is refused even with the right cookie"; "a state-changing request with neither Origin nor Sec-Fetch-Site is refused"; "api requests without the app header are refused"; `server/stateEvents.test.ts`: "the stream is refused without the cookie, on another Host, or from another site", "the header is waived for the stream only"; "localhost and 127.0.0.1 both work when Origin matches the Host used"; "encoded, cased and doubled api paths never skip the session check"; "the page and static files can never be framed"
 
 ## 5. The phone listener is opt-in, private and narrow
 

@@ -37,6 +37,7 @@ import { registerOpenPathRoute, type Launcher } from "../shell/openPath.js"
 import type { EditorFinder } from "../shell/vsCode.js"
 import { COOKIE_NAME, registerSessionGate, type SignIn } from "./sessionGate.js"
 import { registerStateRoutes } from "./stateRoutes.js"
+import { createChangeCheck, createStateEvents, DESK_OWNER } from "./stateEvents.js"
 import { registerProfileRoutes } from "../settings/profileRoutes.js"
 import { registerBugReportRoutes } from "../core/bugReportRoutes.js"
 import type { BugReports } from "../core/bugReport.js"
@@ -258,6 +259,8 @@ export interface AppDeps {
   worktreeHooksReady?: (kind: string) => Promise<boolean>
   // Extensions (beta); without it, those routes do not exist.
   extensions?: Extensions
+  // Live updates for open pages (GET /api/events); one is made when not given.
+  stateEvents?: ReturnType<typeof createStateEvents>
   // Repos attached to plain-folder spaces, and those spaces' agents with their worktrees; kept in memory only when not given.
   repoRecords?: RepoRecords
   folderAgents?: FolderAgents
@@ -690,6 +693,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   }
 
   registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)), device: deviceGate })
+  // One "state changed" signal: saved message writes, successful API calls (onResponse) and a changed engine view.
+  const stateEvents = deps.stateEvents ?? createStateEvents()
+  stateEvents.register(app, (request) => deviceGate?.deviceOf(request)?.id ?? DESK_OWNER)
+  store.onWrite?.(stateEvents.changed)
+  const viewChanged = createChangeCheck()
+  poller.onTick?.(async (snapshot) => {
+    if (viewChanged(JSON.stringify([snapshot, deps.permissions?.requests.pending().map((ask) => ask.id) ?? []]))) stateEvents.changed()
+  })
   registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, people: jobs ? { personOf: jobs.view } : undefined, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
       if (wait === null) return null

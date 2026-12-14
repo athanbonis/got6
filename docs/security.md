@@ -8,6 +8,10 @@
 4. The hook token (in `server.json`) and each run's MCP token only reach their own routes. Neither returns a key or a cookie, and Allow / Deny takes only the owner's page session (never those tokens, never the lead's in-process calls). Run tokens are never on disk: the engine-runs config file holds only a `${GOT6_MCP_TOKEN}` reference, and the token is in memory and the run's own environment. Residual: that agent's own commands inherit the variable (Codex excludes it), so it can read its own run's token, which cannot approve anything and dies with the run. Other Got6 secrets are never inherited.
 5. Not covered: a same-user process that works around the OS rather than Got6. It can read Got6's memory (Windows; Linux only with ptrace allowed), the browser's cookie store or a launched URL in the process list, read Got6's console (the terminal it runs in, `/proc/<pid>/fd` on Linux), drive the desktop UI, or edit Got6's own files. Only running agents as another OS user or in a sandbox closes that.
 
+## Live updates stream
+
+`GET /api/events` is the one `/api/` route that may come without the `x-standup` header, because a browser's EventSource cannot send custom headers. It still needs the session cookie and a local Host, and in place of the header it needs `Sec-Fetch-Site: same-origin`, which the browser sets and a page cannot forge; a request without it is refused. Another local port is `same-site`, so it is refused too. The stream is read-only and carries only a version number, never state.
+
 ## Per platform
 
 - Windows: same-user processes can open each other's memory and read command lines, and named-pipe ACLs can't tell two processes of one user apart. Nothing stronger than the above is practical without a separate user.
