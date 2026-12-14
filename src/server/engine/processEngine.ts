@@ -41,7 +41,7 @@ export interface ProcessEngineDeps {
   // Where each run's start-up command list is kept, per agent kind and model; without it, none is kept.
   commandList?: EngineCommandList
   // Where each run's connector report (sources only) is kept; without it, none is kept.
-  connections?: { set(kind: string, viaProvider: boolean, report: ConnectorReport): void; setLeadTrimmed?(trimmed: boolean): void }
+  connections?: { set(paneId: string, kind: string, viaProvider: boolean, report: ConnectorReport): void; setLeadOff?(off: boolean): void }
   // Where agents ask for permission; without it, a call that needs approval is denied.
   permissions?: PermissionHost
   // The "What it did" log; without it, nothing is logged.
@@ -123,7 +123,7 @@ interface Run {
   compactPoint: number | null
   // Started through an API provider.
   viaProvider: boolean
-  // A trimmed lead: started without the owner's own connectors and commands, so its reports don't stand for its kind.
+  // A trimmed lead: started without the owner's skills and commands, so its command list doesn't stand for its kind.
   trimmed: boolean
   // Fresh connector reports asked for while some were still connecting, and the wait for the next one.
   connectorChecks: number
@@ -204,8 +204,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         if (sessionOf(run.paneId)) void sessions.add({ ...session, sessionId: out.sessionId }).catch(() => undefined)
         return
       case "connectors":
-        if (run.trimmed) return
-        deps.connections?.set(session.agentType, run.viaProvider, out)
+        // Kept per agent: a run started without connectors only speaks for itself.
+        deps.connections?.set(run.paneId, session.agentType, run.viaProvider, out)
         checkConnectorsLater(run, out.all.some((found) => found.state === "connecting"))
         return
       case "commands":
@@ -402,7 +402,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       }
     }
     runs.set(session.paneId, run)
-    if (isLead) deps.connections?.setLeadTrimmed?.(trimmed)
+    if (isLead) deps.connections?.setLeadOff?.(trimmed && deps.tokenSettingsOf?.().leadConnectors === false)
     // A protocol session gets the base text; the system prompt gets base and pack.
     if (headless.takesGuidance) guidanceSent.set(session.paneId, headless.session ? guidance.base : guidance.text)
     else guidanceSent.delete(session.paneId)

@@ -70,8 +70,10 @@ export interface TokenSettings {
   cacheTtl: string
   // The context size, in tokens, an agent run hands over (and compacts) at.
   contextTokens: number
-  // The lead's runs leave out the owner's own plugins, skills and MCP servers (Settings, on by default); absent is on.
+  // The lead's runs leave out the owner's skills, commands and project settings (Settings, on by default); absent is on.
   leadTrimmed?: boolean
+  // A trimmed lead keeps the owner's claude.ai connectors and MCP servers (Settings, on by default); absent is on.
+  leadConnectors?: boolean
 }
 
 // A usage window as the agent reports it: percent used and the reset time in Unix seconds.
@@ -224,8 +226,8 @@ export interface HeadlessAgent {
   // A stdin line asking the agent for a fresh connector report (count: 1, 2, ...), answered on stdout as a connectors
   // event. Sent while a report still has sources connecting. Absent: only the start-up report counts.
   connectorCheckLine?(count: number): string
-  // tokenArgs and tokenEnv start the lead without the owner's own connectors and commands when TokenSettings.leadTrimmed
-  // is on; absent means the kind's lead always loads them.
+  // tokenArgs and tokenEnv trim the lead when TokenSettings.leadTrimmed is on (and drop its connectors when
+  // leadConnectors is off); absent means the kind's lead always loads everything.
   trimsLead?: true
   // The kind can run against an API provider by environment alone (API providers, beta); absent means it cannot.
   apiProviders?: true

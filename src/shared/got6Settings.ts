@@ -22,6 +22,7 @@ export type SettingId =
   | "commandQueueSlots"
   | "leadPermissionMode"
   | "leadTrimmed"
+  | "leadConnectors"
   | "leadNotesWithoutAsking"
   | "leadMessagesAutoAgents"
   | "repoTrustDefault"
@@ -76,9 +77,11 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   commandQueue: false,
   commandQueueSlots: 0,
   leadPermissionMode: "ask",
-  // The lead's runs leave out the owner's plugins, skills, MCP servers and claude.ai connectors: a smaller context on
-  // every turn. Read at the run's next start. On by default.
+  // The lead's runs leave out the owner's skills, commands and project settings: a smaller context on every turn.
+  // Read at the run's next start. On by default.
   leadTrimmed: true,
+  // A trimmed lead keeps the owner's claude.ai connectors and MCP servers. Off: it gets none, nor do its helpers.
+  leadConnectors: true,
   leadNotesWithoutAsking: true,
   leadMessagesAutoAgents: false,
   // "Trust all repos by default": off, new clones are trusted only for your own login or a trusted org (owner, 8 Dec).

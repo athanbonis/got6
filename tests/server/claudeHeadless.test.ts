@@ -232,18 +232,25 @@ test("token args: agents get the 200k autocompact mark and the run's guidance; t
   expect(claudeTokenArgs({ lead: false, guidance: "" })).toEqual(["--autocompact", "200000", "--settings", agent[5]])
 })
 
-test("a trimmed lead leaves out the owner's plugins, skills, MCP servers and claude.ai connectors; agents and an untrimmed lead keep them", () => {
+test("a trimmed lead leaves out skills, commands and project settings and keeps the owner's connectors unless they are turned off", () => {
   const settings = { subagentModel: "sonnet", helperCap: 3, cacheTtl: "1h", contextTokens: 200_000 }
-  expect(claudeTrimmedLeadArgs()).toEqual(["--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands"])
-  expect(claudeTokenArgs({ lead: true, settings: { ...settings, leadTrimmed: true } }).slice(2)).toEqual(claudeTrimmedLeadArgs())
-  expect(claudeTokenArgs({ lead: true, settings: { ...settings, leadTrimmed: false } })).not.toContain("--strict-mcp-config")
-  expect(claudeTokenArgs({ lead: false, settings: { ...settings, leadTrimmed: true } })).not.toContain("--strict-mcp-config")
-  expect(claudeTokenEnv({ lead: true, settings: { ...settings, leadTrimmed: true } })).toMatchObject({ ENABLE_CLAUDEAI_MCP_SERVERS: "false" })
-  expect(claudeTokenEnv({ lead: true })).toMatchObject({ ENABLE_CLAUDEAI_MCP_SERVERS: "false" })
-  expect(claudeTokenEnv({ lead: true, settings: { ...settings, leadTrimmed: false } })).not.toHaveProperty("ENABLE_CLAUDEAI_MCP_SERVERS")
-  expect(claudeTokenEnv({ lead: false, settings })).not.toHaveProperty("ENABLE_CLAUDEAI_MCP_SERVERS")
-  // Given once when an untrusted space asks for the same flags.
-  expect(claudeMergeArgs(["--setting-sources", "user", "--strict-mcp-config", ...claudeTrimmedLeadArgs()])).toEqual(["--setting-sources", "user", "--strict-mcp-config", "--disable-slash-commands"])
+  expect(claudeTrimmedLeadArgs()).toEqual(["--setting-sources", "user", "--disable-slash-commands"])
+  expect(claudeTrimmedLeadArgs(false)).toEqual(["--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands"])
+  const trimmed = { ...settings, leadTrimmed: true }
+  expect(claudeTokenArgs({ lead: true, settings: trimmed }).slice(2)).toEqual(claudeTrimmedLeadArgs())
+  expect(claudeTokenEnv({ lead: true, settings: trimmed })).not.toHaveProperty("ENABLE_CLAUDEAI_MCP_SERVERS")
+  expect(claudeTokenEnv({ lead: true })).not.toHaveProperty("ENABLE_CLAUDEAI_MCP_SERVERS")
+  const off = { ...trimmed, leadConnectors: false }
+  expect(claudeTokenArgs({ lead: true, settings: off }).slice(2)).toEqual(claudeTrimmedLeadArgs(false))
+  expect(claudeTokenEnv({ lead: true, settings: off })).toMatchObject({ ENABLE_CLAUDEAI_MCP_SERVERS: "false" })
+  // Untrimmed: nothing left out, whatever the connectors switch says.
+  expect(claudeTokenArgs({ lead: true, settings: { ...off, leadTrimmed: false } })).not.toContain("--setting-sources")
+  expect(claudeTokenEnv({ lead: true, settings: { ...off, leadTrimmed: false } })).not.toHaveProperty("ENABLE_CLAUDEAI_MCP_SERVERS")
+  // Agents are never trimmed.
+  expect(claudeTokenArgs({ lead: false, settings: off })).not.toContain("--strict-mcp-config")
+  expect(claudeTokenEnv({ lead: false, settings: off })).not.toHaveProperty("ENABLE_CLAUDEAI_MCP_SERVERS")
+  // Given once when an untrusted space asks for the same flag.
+  expect(claudeMergeArgs(["--setting-sources", "user", ...claudeTrimmedLeadArgs(false)])).toEqual(["--setting-sources", "user", "--strict-mcp-config", "--disable-slash-commands"])
 })
 
 test("a fresh connector report: Got6 asks with mcp_status and reads only the answer to its own ids", () => {

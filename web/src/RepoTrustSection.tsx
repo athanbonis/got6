@@ -3,7 +3,7 @@ import { fetchRepoTrust, saveRepoTrust } from "./agentApi.js"
 import { orgTrustConfirm, trustSpaceOrg, type RepoTrustView } from "./trustedOrgsApi.js"
 
 export const REPO_TRUST_LABEL = "Trust this repo's agent settings"
-export const REPO_TRUST_NOTE = "Off: Claude agents here skip the repo's own hooks, settings and MCP servers. Clones start off unless they are from your own GitHub account or a trusted org. Applies from each agent's next run."
+export const REPO_TRUST_NOTE = "Off: Claude agents here skip the repo's own hooks, settings and MCP servers; your own claude.ai connectors and MCP servers still work. Clones start off unless they are from your own GitHub account or a trusted org. Applies from each agent's next run."
 export const REPO_TRUST_CONFIRM = "Sure? The repo's hooks and MCP servers then run as you."
 
 type Asking = "repo" | "org" | null

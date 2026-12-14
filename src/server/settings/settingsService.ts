@@ -26,6 +26,7 @@ const LABELS: Readonly<Record<SettingId, string>> = {
   leadSound: "lead message sound",
   leadMode: "lead character mode",
   leadTrimmed: "trimmed lead",
+  leadConnectors: "lead uses my connectors",
   claudeInChrome: "Claude in Chrome",
   prSlopCheck: "PR slop check",
   theme: "theme",
@@ -102,6 +103,6 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
       }
       return { ok: true }
     },
-    tokenSettings: () => ({ subagentModel: text("subagentModel"), helperCap: number("helperCap"), cacheTtl: text("cacheTtl"), contextTokens: number("handoverTokens"), leadTrimmed: resolve("leadTrimmed").value === true }),
+    tokenSettings: () => ({ subagentModel: text("subagentModel"), helperCap: number("helperCap"), cacheTtl: text("cacheTtl"), contextTokens: number("handoverTokens"), leadTrimmed: resolve("leadTrimmed").value === true, leadConnectors: resolve("leadConnectors").value === true }),
   }
 }

@@ -1,31 +1,35 @@
 import { expect, test } from "vitest"
-import { connectorsLine } from "../../src/server/lead/leadConnectors.js"
-import type { ConnectionsFacts } from "../../src/shared/connections.js"
+import { agentConnectorsText, connectorsLine, foundText } from "../../src/server/lead/leadConnectors.js"
+import type { ConnectionsFacts, Found } from "../../src/shared/connections.js"
 
 const reported: ConnectionsFacts = { label: "Claude", learns: "reported" }
 const unknown: ConnectionsFacts = { label: "Codex", learns: "unknown" }
 const none: ConnectionsFacts = { label: "Kimi Code", learns: "none" }
 const blocked: ConnectionsFacts = { label: "Grok", learns: "reported", blocked: { sources: ["slack"], hint: "" } }
+const mixed: Found[] = [{ source: "slack", state: "connected" }, { source: "gmail", state: "connected" }, { source: "calendar", state: "connecting" }, { source: "jira", state: "needs_auth" }]
 
-test("a trimmed lead is told it has none and which agents have what", () => {
-  const line = connectorsLine({
-    leadTrimmed: true,
-    kinds: [
-      { facts: reported, found: [{ source: "slack", state: "connected" }, { source: "gmail", state: "connected" }, { source: "calendar", state: "connecting" }, { source: "jira", state: "needs_auth" }] },
-      { facts: unknown, found: null },
-      { facts: none, found: null },
-    ],
-  })
-  expect(line).toBe("Connectors: you have none (Trimmed lead is on in Settings), and neither do your own helpers (they share your setup), so hand connector work to a Got6 agent that has it. Agents: Claude: Slack, Gmail; still connecting: Calendar; needs sign-in: Jira · Codex: not known.")
+test("found text: ready first, then still connecting, then needs sign-in; none when nothing is ready", () => {
+  expect(foundText(mixed)).toBe("Slack, Gmail; still connecting: Calendar; needs sign-in: Jira")
+  expect(foundText([])).toBe("none")
+  expect(foundText([{ source: "slack", state: "connected" }], ["slack"])).toBe("none")
 })
 
-test("an untrimmed or unknown lead, kinds not reported yet, none at all, and blocked sources", () => {
-  expect(connectorsLine({ leadTrimmed: false, kinds: [{ facts: reported, found: null }] })).toBe("Connectors: you have the owner's own. Agents: Claude: not reported yet.")
-  expect(connectorsLine({ leadTrimmed: null, kinds: [{ facts: none, found: null }] })).toBe("Connectors: yours are not known. Agents: none known.")
-  expect(connectorsLine({ leadTrimmed: true, kinds: [{ facts: reported, found: [] }, { facts: blocked, found: [{ source: "slack", state: "connected" }] }] })).toMatch(/Agents: Claude: none · Grok: none\.$/)
+test("each agent's line shows its own connectors, or why they aren't known", () => {
+  expect(agentConnectorsText(reported, mixed)).toBe(" · connectors: Slack, Gmail; still connecting: Calendar; needs sign-in: Jira")
+  expect(agentConnectorsText(reported, null)).toBe(" · connectors: not reported yet")
+  expect(agentConnectorsText(unknown, null)).toBe(" · connectors: not known")
+  expect(agentConnectorsText(none, null)).toBe("")
+  expect(agentConnectorsText(null, mixed)).toBe("")
+  expect(agentConnectorsText(blocked, [{ source: "slack", state: "connected" }])).toBe(" · connectors: none")
+})
+
+test("the lead is told its own connectors, that its helpers share them, or that they are off", () => {
+  expect(connectorsLine({ lead: { off: false, found: mixed }, kinds: [{ facts: reported }] })).toBe("Connectors: yours: Slack, Gmail; still connecting: Calendar; needs sign-in: Jira; your own helpers share yours. Each agent's line shows its own.")
+  expect(connectorsLine({ lead: { off: null, found: null }, kinds: [] })).toBe("Connectors: yours are not reported yet; your own helpers share yours. Each agent's line shows its own.")
+  expect(connectorsLine({ lead: { off: true, found: [] }, kinds: [] })).toMatch(/^Connectors: you have none \(Lead uses my connectors is off in Settings\), and neither do your own helpers/)
 })
 
 test("a warning about Got6's own environment is passed on", () => {
   const warned: ConnectionsFacts = { ...reported, warning: () => "Turned off in Got6's environment." }
-  expect(connectorsLine({ leadTrimmed: true, kinds: [{ facts: warned, found: [] }] })).toMatch(/Agents: Claude: none; Turned off in Got6's environment\.\.$/)
+  expect(connectorsLine({ lead: { off: false, found: [] }, kinds: [{ facts: warned }, { facts: reported }] })).toMatch(/Each agent's line shows its own\. Turned off in Got6's environment\.$/)
 })

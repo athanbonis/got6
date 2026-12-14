@@ -88,7 +88,7 @@ test("defaults first; a change shows at once with an Activity line; policy beats
   expect(policy.service.view().settings.find((one) => one.id === "helperCap")?.lockedWhy).toEqual(expect.any(String))
   expect(await policy.service.change("helperCap", 5)).toEqual({ ok: false, error: "locked" })
   expect(policy.lines).toEqual([])
-  expect(policy.service.tokenSettings()).toEqual({ subagentModel: "sonnet", helperCap: 2, cacheTtl: "1h", contextTokens: 200_000, leadTrimmed: true })
+  expect(policy.service.tokenSettings()).toEqual({ subagentModel: "sonnet", helperCap: 2, cacheTtl: "1h", contextTokens: 200_000, leadTrimmed: true, leadConnectors: true })
 })
 
 async function build(settings: SettingsService): Promise<FastifyInstance> {
@@ -102,7 +102,7 @@ test("GET shows the view; PUT checks the value, saves and answers the new view; 
   const policy = service({ user: {}, policy: { cacheTtl: "5m" } }).service
   const app = await build(policy)
   try {
-    expect((await app.inject({ method: "GET", url: "/api/settings" })).json().settings).toHaveLength(34)
+    expect((await app.inject({ method: "GET", url: "/api/settings" })).json().settings).toHaveLength(35)
     const put = (payload: unknown, headers: Record<string, string> = {}) => app.inject({ method: "PUT", url: "/api/settings", payload: payload as object, headers })
     const done = await put({ id: "helperCap", value: 6 })
     expect(done.statusCode).toBe(200)

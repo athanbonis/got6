@@ -199,11 +199,11 @@ test("a run's connector report goes to the connections store as sources", async 
   }
 })
 
-test("a trimmed lead's connector and command reports don't stand for its kind; an untrimmed lead's do", async () => {
+test("a trimmed lead's command list doesn't stand for its kind; its connector report is its own and hides nobody else's", async () => {
   const init = `${JSON.stringify({ type: "system", subtype: "init", session_id: "sess-0001", model: "m", mcp_servers: [], slash_commands: [] })}\n`
-  for (const leadTrimmed of [true, false]) {
+  for (const [leadTrimmed, leadConnectors] of [[true, false], [true, true], [false, false]] as const) {
     const store = createConnectionsStore()
-    store.set("claude", false, { all: [{ source: "slack", state: "connected" }], own: [] })
+    store.set("other", "claude", false, { all: [{ source: "slack", state: "connected" }], own: [] })
     const commands = createEngineCommandList()
     commands.set("claude", "m", ["compact"])
     const procs: FakeProcess[] = []
@@ -218,14 +218,15 @@ test("a trimmed lead's connector and command reports don't stand for its kind; a
       },
       headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
       leadOf: () => true,
-      tokenSettingsOf: () => ({ subagentModel: "sonnet", helperCap: 3, cacheTtl: "1h", contextTokens: 200_000, leadTrimmed }),
+      tokenSettingsOf: () => ({ subagentModel: "sonnet", helperCap: 3, cacheTtl: "1h", contextTokens: 200_000, leadTrimmed, leadConnectors }),
       connections: store,
       commandList: commands,
     })
     expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
     procs[0]?.emit(init)
-    expect(store.leadTrimmed()).toBe(leadTrimmed)
-    expect(store.get("claude", false)).toEqual(leadTrimmed ? [{ source: "slack", state: "connected" }] : [])
+    expect(store.leadOff()).toBe(leadTrimmed && !leadConnectors)
+    expect(store.of("m1")).toEqual([])
+    expect(store.get("claude", false)).toEqual([{ source: "slack", state: "connected" }])
     expect(commands.get("claude", "m")).toEqual(leadTrimmed ? ["compact"] : [])
   }
 })
