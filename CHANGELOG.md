@@ -20,6 +20,7 @@
 
 ### Changed
 
+- The Lead and Spaces tabs in the top bar are plain words now: no icons, and a faint dot under the current one. The phone bottom bar keeps its icons.
 - A lighter top bar: no line under it, the Lead and Spaces tabs are a pill switch, search sits in the middle, and a usage ring shows its reset time only when that limit is close (hover a ring for the figures).
 - The top bar no longer repeats the Got6 logo under the window title. On Spaces, the button that shows or hides the spaces list now sits at its left edge, above the list.
 - Chats have a softer look: messages sit in rounded glass bubbles on both sides, asks glow warm instead of carrying a hard bar, notes are quiet centred lines, and the message box floats. With reduced transparency turned on, bubbles are solid.
