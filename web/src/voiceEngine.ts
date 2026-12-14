@@ -84,6 +84,11 @@ function request(build: (id: number) => WorkerRequest, transfer: Transferable[],
   })
 }
 
+// A model is loaded and can write down speech now (Talk's live words skip their pass until then).
+export function voiceReady(): boolean {
+  return status.phase === "ready"
+}
+
 // Loads the model for these settings from Got6. False when it is not downloaded yet (the Download button does that) or could not load.
 export function ensureVoiceModel(prefs: VoicePrefs): Promise<boolean> {
   if (loading !== null) return loading

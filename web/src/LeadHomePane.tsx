@@ -220,6 +220,7 @@ export function FirstRun({ props, onSent }: { props: LeadHomeProps; onSent: () =
           onChange={(event) => props.onText(event.target.value)}
         />
         <MicButton voice={voice} />
+        {props.talkButton}
         {/* aria-disabled while sending: disabling the pressed button would drop focus. */}
         <button type="submit" className="btn primary" disabled={!props.engineUp} aria-disabled={busy || undefined}>
           <LeadIcon name="send" />
@@ -227,7 +228,6 @@ export function FirstRun({ props, onSent }: { props: LeadHomeProps; onSent: () =
         </button>
       </form>
       <VoiceNote voice={voice} />
-      {props.talkButton !== undefined && <div className="lead-talk">{props.talkButton}</div>}
       <AskNote note={note} id={`${id}-note`} />
       <div className="lead-examples">
         {FIRST_RUN_EXAMPLES.map((example) => (

@@ -12,10 +12,10 @@ export interface OverlayView {
   hint: string
 }
 
-export function overlayView(phase: TalkPhase, heard: string | null, reply: string | null): OverlayView {
+export function overlayView(phase: TalkPhase, heard: string | null, reply: string | null, partial: string | null = null): OverlayView {
   switch (phase) {
     case "speaking":
-      return { label: "Speaking", orb: "speaking", text: reply ?? heard, who: reply === null ? (heard === null ? null : "you") : "lead", hint: "Esc or End stops it. Everything said stays in the chat as text." }
+      return { label: "Speaking", orb: "speaking", text: reply ?? heard, who: reply === null ? (heard === null ? null : "you") : "lead", hint: "Talk to interrupt. Esc or End stops it." }
     case "waiting":
     case "sending":
       return { label: "Thinking", orb: "busy", text: heard, who: heard === null ? null : "you", hint: "Sent to the lead." }
@@ -23,7 +23,7 @@ export function overlayView(phase: TalkPhase, heard: string | null, reply: strin
       return { label: "Writing it down", orb: "busy", text: heard, who: heard === null ? null : "you", hint: "" }
     case "listening":
     case "off":
-      return { label: "Listening", orb: "listening", text: null, who: null, hint: "Speak, then pause. It sends when you stop." }
+      return { label: "Listening", orb: "listening", text: partial, who: partial === null ? null : "you", hint: partial === null ? "Speak, then pause. It sends when you stop." : "Pause to send." }
   }
 }
 

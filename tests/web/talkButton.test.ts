@@ -71,16 +71,17 @@ test("no lead yet: pressing Talk starts the lead", async () => {
   expect(onStart).toHaveBeenCalledTimes(1)
 })
 
-const talkOf = (over: Partial<Talk> = {}): Talk => ({ shown: true, phase: "off", problem: null, heard: null, reply: null, toggle: () => undefined, ...over })
+const talkOf = (over: Partial<Talk> = {}): Talk => ({ shown: true, phase: "off", problem: null, heard: null, reply: null, partial: null, toggle: () => undefined, ...over })
 
-test("Talk on: the button shows, says what it does, and shows what was heard while it runs", async () => {
+test("Talk on: a round Talk button that says what it does, Stop while it runs, and the last problem", async () => {
   const { TalkButton } = (await import(TALK_BUTTON)) as { TalkButton: FunctionComponent<{ talk: Talk }> }
   const off = renderToStaticMarkup(createElement(TalkButton, { talk: talkOf() }))
-  expect(off).toContain(">Talk</button>")
+  expect(off).toContain('aria-label="Talk"')
   expect(off).toContain('aria-pressed="false"')
-  const on = renderToStaticMarkup(createElement(TalkButton, { talk: talkOf({ phase: "listening", heard: "What is left?" }) }))
-  expect(on).toContain("Listening · Stop")
-  expect(on).toContain("What is left?")
+  const on = renderToStaticMarkup(createElement(TalkButton, { talk: talkOf({ phase: "listening" }) }))
+  expect(on).toContain('aria-label="Stop talking"')
+  expect(on).toContain('aria-pressed="true"')
+  expect(renderToStaticMarkup(createElement(TalkButton, { talk: talkOf({ problem: "No mic." }) }))).toContain("No mic.")
   expect(renderToStaticMarkup(createElement(TalkButton, { talk: talkOf({ shown: false }) }))).toBe("")
 })
 
@@ -94,9 +95,9 @@ test("the empty Lead page: the Talk button is there when Talk is on, and nothing
   const props = (talk: Talk) => ({ text: "", onText: () => undefined, onAsk: async () => ({ ok: true, note: null }), engineUp: true, talkButton: createElement(TalkButton, { talk }) })
   const on = renderToStaticMarkup(createElement(FirstRun, { props: props(talkOf()), onSent: () => undefined }))
   expect(on).toContain("What should we get done?")
-  expect(on).toContain('<div class="lead-talk"><button type="button" class="talk-btn"')
+  expect(on).toMatch(/<button type="button" class="talk-round"[^>]*>.*<\/button><button type="submit"/)
   const off = renderToStaticMarkup(createElement(FirstRun, { props: props(talkOf({ shown: false })), onSent: () => undefined }))
-  expect(off).not.toContain("talk-btn")
+  expect(off).not.toContain("talk-round")
 })
 
 // A fake clock: scheduled polls run when the test says.

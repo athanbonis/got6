@@ -1,9 +1,12 @@
+import { downsample, joinChunks } from "./pcm.js"
 import { recordingProblem, type VoiceProblem } from "./voiceText.js"
 
 // Records from the mic and hands back 16 kHz mono samples. The audio stays in memory in this page.
 export interface Recorder {
   stop: () => Promise<Float32Array>
   cancel: () => void
+  // Talk mode, with keepSamples: what was heard so far as 16 kHz mono, for the live transcript. Empty otherwise.
+  peek: () => Float32Array
 }
 
 export interface RecordOptions {
@@ -11,6 +14,8 @@ export interface RecordOptions {
   echoCancellation?: boolean
   // Talk mode: the mic's loudness (RMS, 0 to 1) about every 50 ms while recording, from an AnalyserNode.
   onLevel?: (rms: number, at: number) => void
+  // Talk mode: keep the raw samples too, so peek() can show words while the owner still speaks. Needs onLevel.
+  keepSamples?: boolean
 }
 
 export class RecordingError extends Error {
@@ -25,12 +30,26 @@ function release(stream: MediaStream): void {
 
 const LEVEL_MS = 50
 
-// Reads the stream's loudness on a timer; returns the function that stops it.
-function watchLevel(stream: MediaStream, onLevel: (rms: number, at: number) => void): () => void {
+interface Watch {
+  stop: () => void
+  peek: () => Float32Array
+}
+
+// Reads the stream's loudness on a timer, and keeps its samples when asked.
+function watchLevel(stream: MediaStream, onLevel: (rms: number, at: number) => void, keep: boolean): Watch {
   const context = new AudioContext()
   const analyser = context.createAnalyser()
   analyser.fftSize = 2048
-  context.createMediaStreamSource(stream).connect(analyser)
+  const source = context.createMediaStreamSource(stream)
+  source.connect(analyser)
+  const chunks: Float32Array[] = []
+  // ScriptProcessorNode needs no module file, so the page policy stays as it is. Its output is silent.
+  const keeper = keep ? context.createScriptProcessor(4096, 1, 1) : null
+  if (keeper !== null) {
+    keeper.onaudioprocess = (event) => chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)))
+    source.connect(keeper)
+    keeper.connect(context.destination)
+  }
   const samples = new Float32Array(analyser.fftSize)
   const timer = setInterval(() => {
     analyser.getFloatTimeDomainData(samples)
@@ -38,11 +57,17 @@ function watchLevel(stream: MediaStream, onLevel: (rms: number, at: number) => v
     for (const sample of samples) sum += sample * sample
     onLevel(Math.sqrt(sum / samples.length), performance.now())
   }, LEVEL_MS)
-  return () => {
-    clearInterval(timer)
-    void context.close().catch(() => undefined)
+  return {
+    stop: () => {
+      clearInterval(timer)
+      if (keeper !== null) keeper.onaudioprocess = null
+      void context.close().catch(() => undefined)
+    },
+    peek: () => downsample(joinChunks(chunks), context.sampleRate),
   }
 }
+
+const NO_WATCH: Watch = { stop: () => undefined, peek: () => new Float32Array(0) }
 
 export async function startRecording(options: RecordOptions = {}): Promise<Recorder> {
   if (typeof MediaRecorder === "undefined" || navigator.mediaDevices === undefined) throw new RecordingError("unsupported")
@@ -56,7 +81,8 @@ export async function startRecording(options: RecordOptions = {}): Promise<Recor
   const chunks: Blob[] = []
   recorder.addEventListener("dataavailable", (event) => chunks.push(event.data))
   recorder.start()
-  const stopLevel = options.onLevel === undefined ? () => undefined : watchLevel(stream, options.onLevel)
+  const watch = options.onLevel === undefined ? NO_WATCH : watchLevel(stream, options.onLevel, options.keepSamples === true)
+  const stopLevel = watch.stop
   return {
     stop: () =>
       new Promise((resolve, reject) => {
@@ -84,5 +110,6 @@ export async function startRecording(options: RecordOptions = {}): Promise<Recor
       release(stream)
       if (recorder.state !== "inactive") recorder.stop()
     },
+    peek: watch.peek,
   }
 }
