@@ -785,7 +785,7 @@ export function App() {
           permissions={(state?.permissions ?? NO_PERMISSIONS).filter((ask) => ask.paneId === agent.paneId)}
           extraLines={lead.extraLines}
           prefill={lead.prefill}
-          composerBeside={<TalkButton talk={talk} />}
+          composerBesideSend={<TalkButton talk={talk} />}
           composerInsert={talkInsert}
           onStatus={lead.onStatus}
           aboveComposer={lead.deck}

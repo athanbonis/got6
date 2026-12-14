@@ -84,54 +84,45 @@
   margin-top: 12px;
 }
 
-/* Talk mode (beta): a pill by the mic on the Lead page; it pulses while Talk runs. */
-.talk-btn {
-  align-self: flex-end;
-  border: 1px solid var(--border, currentColor);
-  border-radius: 999px;
-  padding: 3px 10px;
+/* Talk mode: a round button just left of Send. */
+.talk-round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
   background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.85em;
+  color: var(--text);
   cursor: pointer;
-  white-space: nowrap;
 }
-
-.talk-btn.on {
+.lead-chat .talk-round {
+  width: 34px;
+  height: 34px;
+}
+.talk-round:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.talk-round.on {
   background: var(--needs);
   border-color: var(--needs);
   color: var(--needs-ink);
-  animation: mic-pulse 1.2s infinite;
 }
-
+.talk-round + .send-round,
+.talk-round + .btn.primary {
+  margin-left: 6px;
+}
 .talk-note {
   max-width: 28em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .talk-mark {
   margin-left: 6px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .talk-btn.on {
-    animation: none;
-  }
-}
-
-/* Talk on the empty Lead page, under the big box. */
-.lead-talk {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 10px;
-}
-.lead-talk:empty {
-  display: none;
 }
 
 /* Settings > Voice: everything but the Talk switch sits under Advanced. */

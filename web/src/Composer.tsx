@@ -100,8 +100,10 @@ interface ComposerProps {
   onSendText?: (text: string) => Promise<string | null>
   // What autocomplete learns names from; without it the box never suggests.
   autocomplete?: AutocompleteSource
-  // Shown by the mic, such as the lead's Talk button.
+  // Shown by the mic.
   beside?: ReactNode
+  // Shown just left of Send, such as the lead's Talk button.
+  besideSend?: ReactNode
   // Added at the end of the text, unsent (Talk mode's words when it stopped before sending); a new n adds again.
   insert?: { text: string; n: number } | null
 }
@@ -909,6 +911,7 @@ export function Composer(props: ComposerProps) {
           </span>
         )}
         {props.hint !== undefined && <span className="muted small composer-hint">{props.hint}</span>}
+        {props.besideSend}
         {/* Round paper plane at the bottom right; grey and off while the box is empty or a send is under way. */}
         <button type="button" className="send-round" aria-label="Send" title="Send (Enter)" disabled={disabled || sending || (!text.trim() && !hasImages)} onClick={() => void submit()}>
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
