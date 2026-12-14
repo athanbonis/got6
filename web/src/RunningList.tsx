@@ -47,13 +47,13 @@ export function RunningList() {
             ))}
           </ul>
           <div className="running-actions">
-            <button type="button" disabled={busy} onClick={() => void act(() => stopOrphans(list.orphans))}>
+            <button type="button" className="act" disabled={busy} onClick={() => void act(() => stopOrphans(list.orphans))}>
               Stop all
             </button>
-            <button type="button" disabled={busy || chosen.length === 0} onClick={() => void act(() => stopOrphans(chosen))}>
+            <button type="button" className="act" disabled={busy || chosen.length === 0} onClick={() => void act(() => stopOrphans(chosen))}>
               Stop selected
             </button>
-            <button type="button" disabled={busy} onClick={() => void act(() => leaveOrphans(list.orphans))}>
+            <button type="button" className="act" disabled={busy} onClick={() => void act(() => leaveOrphans(list.orphans))}>
               Leave them
             </button>
           </div>
@@ -61,7 +61,7 @@ export function RunningList() {
       )}
       {list.running.length > 1 && (
         <div className="running-actions">
-          <button type="button" disabled={busy} onClick={() => window.confirm(stopAllText(list.running)) && void act(() => stopAllLeftovers(list.running))}>
+          <button type="button" className="act" disabled={busy} onClick={() => window.confirm(stopAllText(list.running)) && void act(() => stopAllLeftovers(list.running))}>
             Stop all
           </button>
         </div>
@@ -90,11 +90,11 @@ function RunningRow({ item, now, busy, onAct }: { item: LeftoverItem; now: numbe
       </span>
       {item.notice !== null && <span className="muted">{item.notice}</span>}
       {item.notice !== null && item.keepable && (
-        <button type="button" disabled={busy} onClick={() => void onAct(() => keepLeftover(item))}>
+        <button type="button" className="act" disabled={busy} onClick={() => void onAct(() => keepLeftover(item))}>
           Keep
         </button>
       )}
-      <button type="button" disabled={busy} onClick={() => void onAct(() => stopLeftover(item))}>
+      <button type="button" className="act" disabled={busy} onClick={() => void onAct(() => stopLeftover(item))}>
         Stop
       </button>
     </li>

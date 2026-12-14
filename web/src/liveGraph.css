@@ -100,7 +100,8 @@
 .lg-node.st-working { fill: var(--working) }
 .lg-node.st-coordinating { fill: var(--lg-coord) }
 .lg-node.st-waiting { fill: var(--needs) }
-.lg-node.st-idle { fill: var(--bg); stroke: var(--idle); stroke-width: 2 }
+/* Idle: a soft grey dot, never a page-coloured hole in the mist. */
+.lg-node.st-idle { fill: color-mix(in srgb, var(--idle) 45%, transparent); stroke: var(--idle); stroke-width: 2 }
 .lg-node-ring { fill: none; stroke: var(--needs); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: lg-ring 3.2s ease-in-out infinite }
 /* Working, on the small variants: a soft halo that breathes, so a busy agent reads as busy at a glance. */
 .lg-node-pulse { fill: var(--working); transform-box: fill-box; transform-origin: center; animation: lg-pulse 2.6s ease-in-out infinite }

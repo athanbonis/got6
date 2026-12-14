@@ -1,43 +1,76 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
+import { ACTIVITY_TABS, tabName } from "./activityTabs.js"
+import { fetchSchedule } from "./schedulerApi.js"
+import { useVisible } from "./useVisible.js"
 import { doneBursts } from "./leadChat.js"
 import { EventRow, useDone } from "./LeadEvents.js"
 import { ResourcesReadout } from "./ResourcesReadout.js"
 import { TokenReadout } from "./TokenReadout.js"
 import { RunningList } from "./RunningList.js"
 import { SchedulerPanel } from "./SchedulerPanel.js"
+import "./activityTabs.css"
 import { readActivityMode, writeActivityMode, type ActivityMode } from "./liveGraphPref.js"
 
-// Live (the graph, the default) or List (what agents said, and beside it what the lead did, newest first).
+const MISSED_REFRESH_MS = 15_000
+
+// Missed scheduled runs, for the dot on the Jobs tab; checked while the page shows.
+function useMissedRuns(): number {
+  const visible = useVisible()
+  const [missed, setMissed] = useState(0)
+  useEffect(() => {
+    if (!visible) return
+    let alive = true
+    const load = (): void => {
+      void fetchSchedule().then((view) => alive && view !== null && setMissed(view.missed.length))
+    }
+    load()
+    const timer = window.setInterval(load, MISSED_REFRESH_MS)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [visible])
+  return missed
+}
+
+// Tabs: Live (the graph, the default), List (what agents said, and beside it what the lead did), Usage (tokens and resources) and Jobs (scheduled jobs and what agents left running).
 export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace }: { list: ReactNode; live?: ReactNode; leadName: string; onOpenAgent: (paneId: string) => void; onOpenSpace: (workspaceId: string) => void }) {
   const [mode, setMode] = useState<ActivityMode>(readActivityMode)
-  const show = live === undefined ? "list" : mode
+  const show = live === undefined && mode === "live" ? "list" : mode
   const choose = (next: ActivityMode): void => {
     writeActivityMode(next)
     setMode(next)
   }
+  const missed = useMissedRuns()
   const entries = useDone()
   const bursts = doneBursts(entries)
   return (
     <main className="channel activity-page" aria-label="Activity">
       <header className="channel-head">
         <h1>Activity</h1>
-        {live !== undefined && (
-          <div className="segmented activity-mode" role="radiogroup" aria-label="View">
-            {(["live", "list"] as const).map((option) => (
-              <button key={option} type="button" role="radio" aria-checked={show === option} onClick={() => choose(option)}>
-                {option === "live" ? "Live" : "List"}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="segmented activity-mode" role="radiogroup" aria-label="View">
+          {ACTIVITY_TABS.filter(([option]) => option !== "live" || live !== undefined).map(([option, label]) => (
+            <button key={option} type="button" role="radio" aria-checked={show === option} aria-label={tabName(option, label, missed)} onClick={() => choose(option)}>
+              {label}
+              {option === "jobs" && missed > 0 && <i className="activity-tab-dot" aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
       </header>
-      <TokenReadout />
-      <ResourcesReadout />
-      <RunningList />
-      <SchedulerPanel />
-      {show === "live" ? (
-        <div className="activity-live">{live}</div>
-      ) : (
+      {show === "usage" && (
+        <div className="activity-tab activity-usage">
+          <TokenReadout />
+          <ResourcesReadout />
+        </div>
+      )}
+      {show === "jobs" && (
+        <div className="activity-tab activity-jobs">
+          <SchedulerPanel />
+          <RunningList />
+        </div>
+      )}
+      {show === "live" && <div className="activity-live">{live}</div>}
+      {show === "list" && (
       <div className="activity-page-body">
         {list}
         <section className="activity-lead" aria-label={`What ${leadName} did`}>

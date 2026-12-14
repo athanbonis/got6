@@ -209,6 +209,10 @@ test("the preferences default to Live and background off, and survive blocked st
   writeActivityMode("list", store)
   expect(readLiveBackground(store)).toBe(true)
   expect(readActivityMode(store)).toBe("list")
+  writeActivityMode("jobs", store)
+  expect(readActivityMode(store)).toBe("jobs")
+  data.set("got6:activityMode", "nonsense")
+  expect(readActivityMode(store)).toBe("live")
   const boom = (): never => {
     throw new Error("blocked")
   }

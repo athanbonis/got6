@@ -645,6 +645,7 @@
 }
 
 .lead-st {
+  position: relative;
   display: inline-block;
   width: 7px;
   height: 7px;
@@ -657,6 +658,25 @@
 
 .lead-st.ok {
   background: var(--working);
+}
+
+/* Working: a soft halo grows and fades from the dot. */
+.lead-st.ok::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--working);
+  animation: lead-st-pulse 2.4s ease-out infinite;
+}
+
+@keyframes lead-st-pulse {
+  0% { transform: scale(1); opacity: 0.5 }
+  70%, 100% { transform: scale(2.6); opacity: 0 }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lead-st.ok::after { animation: none; opacity: 0 }
 }
 
 .lead-st.idle {

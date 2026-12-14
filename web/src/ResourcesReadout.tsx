@@ -1,5 +1,5 @@
 import { useResources } from "./resourceFeed.js"
-import { sleptText, usageText } from "./resourceView.js"
+import { memText, sleptText, usageText } from "./resourceView.js"
 import "./running.css"
 
 // Memory and CPU per agent, children included, and Got6's total.
@@ -7,13 +7,14 @@ export function ResourcesReadout() {
   const report = useResources()
   if (report === null) return null
   return (
-    <section className="running" aria-label="Resources">
-      <h2 className="side-heading">Resources</h2>
+    <section className="running resources" aria-label="Resources">
+      <div className="readout-head">
+        <h2 className="side-heading">Resources</h2>
+      </div>
+      <p className="readout-big">
+        {memText(report.total.memBytes)} <span className="muted">· {report.total.cpuPercent}% CPU · {report.total.processes} processes, Got6 in all</span>
+      </p>
       <ul className="running-list small">
-        <li>
-          <strong>Got6 in all</strong>
-          <span className="muted">{usageText(report.total)}</span>
-        </li>
         {sleptText(report.hibernated) !== null && (
           <li>
             <strong>Sleeping</strong>

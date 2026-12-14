@@ -32,6 +32,7 @@ export function TokenReadout() {
   const prLine = cost === null ? null : mergedPrLine(cost)
   return (
     <section className="running token-readout" aria-label="Tokens">
+      <div className="readout-head">
       <h2 className="side-heading">Tokens</h2>
       <div className="segmented" role="radiogroup" aria-label="Range">
         {(["today", "week"] as const).map((option) => (
@@ -40,13 +41,18 @@ export function TokenReadout() {
           </button>
         ))}
       </div>
+      </div>
       {period.total === 0 ? (
         <p className="muted small">No usage yet.</p>
       ) : (
         <>
-          {headline !== null && <p className="token-headline">{headline}</p>}
+          <p className="readout-big">
+            {tokens(period.total)} <span className="muted">tokens (input + output)</span>
+          </p>
           <p className="muted small">
-            {tokens(period.total)} tokens (input + output){money !== null && ` · ${money}`}
+            {headline}
+            {headline !== null && money !== null && " · "}
+            {money}
           </p>
           {turnLine !== null && <p className="muted small token-turn">{turnLine}</p>}
           {prLine !== null && <p className="muted small token-pr">{prLine}</p>}
@@ -58,9 +64,12 @@ export function TokenReadout() {
                   <span>
                     {agent.label} {leadPill(agent) && <span className="pill">lead</span>}
                   </span>
-                  <span className="muted">
-                    {tokens(agent.tokens)} · {agent.percent}%{cache !== null && <span title="Share of this agent's input read from the prompt cache"> · {cache}</span>}
+                  <span className="readout-num">{tokens(agent.tokens)}</span>
+                  <span className="readout-share" aria-hidden="true">
+                    <i style={{ width: `${agent.percent}%` }} />
                   </span>
+                  <span className="readout-num muted">{agent.percent}%</span>
+                  <span className="muted" title="Share of this agent's input read from the prompt cache">{cache ?? ""}</span>
                 </li>
               )
             })}
