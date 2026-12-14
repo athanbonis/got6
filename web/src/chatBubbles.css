@@ -103,11 +103,11 @@
   background: none;
 }
 
-/* The face sits level with the first bubble, below the name and time. */
+/* The face is centred on the bubble's first line: head (16px) + its gap (4px) + border and padding (11px) + half a line (10px) - half the face (11px). */
 .bubble-chat .bubble-theirs .msg-gutter {
   flex: none;
-  width: 28px;
-  padding-top: 16px;
+  width: 24px;
+  padding-top: 30px;
 }
 
 .bubble-chat .bubble-col {
@@ -122,9 +122,11 @@
   align-items: flex-end;
 }
 
+/* The name and time line up with the bubble's text (its 16px padding and 1px border), just above it. */
 .bubble-chat .bubble-col > .msg-head {
   height: 16px;
-  padding: 0 4px;
+  padding: 0 17px;
+  margin-bottom: 4px;
   line-height: 16px;
 }
 
