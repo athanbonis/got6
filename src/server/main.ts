@@ -18,8 +18,7 @@ import { openProvidersStore, type ProvidersStore } from "./settings/providersSto
 import { createAccountUsage, readingsFrom } from "./usage/accountUsage.js"
 import { createAccountProcesses } from "./usage/accountLogin.js"
 import { listHomeEntries } from "./usage/foundFolders.js"
-import { createDailyTokens } from "./usage/dailyTokens.js"
-import { createSpending, spendingAgents } from "./usage/spending.js"
+import { createSpending, spendingAgents, spentTodayFromLogs } from "./usage/spending.js"
 import { createSettingsService, type SettingsService } from "./settings/settingsService.js"
 import { buildApp, type AppDeps } from "./http/app.js"
 import { spawnLauncher } from "./shell/openPath.js"
@@ -337,10 +336,9 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   const leadDesk = await openLeadDesk(dir)
   // A settings change goes to the lead's Activity; nowhere when there is no lead yet.
   let logSetting: (text: string) => void = () => undefined
-  const dailyTokens = createDailyTokens()
   const spending = createSpending()
   const got6Settings = createSettingsService({
-    tokensToday: () => dailyTokens.today(Date.now()),
+    tokensToday: () => spending.today(Date.now()),
     store: await openSettingsStore(dir),
     sources: () => readClaudeSources({ readText: readTextFile, home: os.homedir(), platform: process.platform }),
     log: (text) => logSetting(text),
@@ -372,12 +370,12 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
     .seedWorkflow(hasWorkflowFolder, (space) => [...repoRecords.attached(space.id).map((repo) => repo.path), ...(known?.agents ?? []).filter((agent) => agent.workspaceId === space.id).map((agent) => agent.cwd)], known?.spaces ?? [])
     .catch(() => [])
   // Each turn's usage event comes once per turn end, so a resumed run's earlier turns are not counted again.
+  const countingFrom = Date.now()
   replies.events.subscribe((event) => {
-    if (event.kind === "usage" && event.spentTokens !== undefined) {
-      dailyTokens.add(event.spentTokens, Date.now())
-      spending.add(event.paneId, event.spentTokens, Date.now())
-    }
+    if (event.kind === "usage" && event.spentTokens !== undefined) spending.add(event.paneId, event.spentTokens, Date.now())
   })
+  // Today's tokens from before this start, so a restart neither resets them nor repeats a spending heads-up.
+  spending.seed(await spentTodayFromLogs(activity, countingFrom).catch(() => new Map<string, number>()), Date.now())
   logSetting = (text) => {
     const pane = leadDesk.data().paneId
     if (pane !== null) activity.record(pane, "", { kind: "tool", toolUseId: null, name: "Settings", category: "other", input: text, helper: null })

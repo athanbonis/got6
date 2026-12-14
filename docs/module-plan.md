@@ -66,7 +66,7 @@ Plan for issue #19. No files move in this PR. `src/server/` has 292 flat files t
 - **prs/**: agentPrs, prLookup, prStatus, prGraphql, prEvents, prRound, prSnapshotStore
 - **permissions/**: permissions, permissionHost, permissionMcp, notesAccess
 - **gates/**: qualityGate, gateDetect, gateSources, gatePrompt, gateStore, gateTools, visualEvidence, commandQueue, heavyCommand
-- **usage/**: usage, accountsStore, accountUsage, limitsFile, dailyTokens, spending, tokenReadout, costReadout, resources, resourceUsage
+- **usage/**: usage, accountsStore, accountUsage, limitsFile, spending, tokenReadout, costReadout, resources, resourceUsage
 - **processes/**: leftovers, leftoverState, processList, processTree, treeKill
 - **shell/**: shellCommand, shellRuns, shellFolders, openPath, vsCode, programPath, programLaunch
 - **updates/**: updateCheck, update, npmUpdate, selfUpdate, updateRunner, distBackup, heldPrompts
