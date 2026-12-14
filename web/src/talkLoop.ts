@@ -1,5 +1,5 @@
-// Talk mode (beta): the loop on the Lead page, as a pure state machine. The mic listens for the owner while
-// listening; the lead's answer is spoken, then it listens again. One tap or Esc stops everything; a transcript that
+// Talk mode (beta): the loop on the Lead page, as a pure state machine. It listens, sends at a pause, speaks the
+// lead's answer (the owner can talk over it to interrupt), then listens again. One tap or Esc stops everything; a transcript that
 // was not sent goes into the message box, never lost or sent twice. useTalk.ts carries out the actions.
 
 export type TalkPhase = "off" | "listening" | "transcribing" | "sending" | "waiting" | "speaking"
