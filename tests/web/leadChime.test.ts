@@ -38,3 +38,7 @@ test("the sound choice is on by default and survives blocked storage", () => {
 test("playing without Web Audio fails silently", () => {
   expect(() => playChime()).not.toThrow()
 })
+
+test("chime: never for the lead's quiet turn", () => {
+  expect(shouldChime(input({ message: { ...reply("w9:p9"), text: "(quiet)", quiet: true } as Message }))).toBe(false)
+})

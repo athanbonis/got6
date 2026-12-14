@@ -215,7 +215,8 @@ export type Message =
   // sessionId: the agent session that wrote it, when known; older lines have none.
   // interim: written while the agent still had helpers running.
   // activity: the turn id of its "What it did" log; only agents Got6 runs itself have one.
-  | (MessageBase & { kind: "reply"; text: string; transcriptPath: string; replyTo?: string; sessionId?: string; interim?: boolean; activity?: string })
+  // quiet: the lead's marker alone, answering only Got6's notes (src/shared/quietReply.ts): kept, never shown in chat. heard: what those notes said (quietHeard).
+  | (MessageBase & { kind: "reply"; text: string; transcriptPath: string; replyTo?: string; sessionId?: string; interim?: boolean; activity?: string; quiet?: boolean; heard?: string })
   | (MessageBase & { kind: "blocked" })
 
 export type ReactionEmoji = "👍" | "✅"

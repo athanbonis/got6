@@ -497,3 +497,11 @@ test("the box hint: one live agent needs no @name; several do", () => {
   expect(composerHint("api", [one, two])).toBe("Message api, @name to pick an agent")
   expect(composerHint("api", [])).toBe("Message api")
 })
+
+test("the lead's quiet turn shows on Activity but is never an unread row", () => {
+  const quiet = { ...reply("q", "w1:lead", "2026-11-25T11:00:00Z", "(quiet)"), quiet: true }
+  expect(activity([quiet]).map((m) => m.id)).toEqual(["q"])
+  expect(isUnreadRow(quiet, new Map())).toBe(false)
+  expect(activityUnreadCount([quiet], new Map())).toBe(0)
+  expect(unreadCount("w1", [quiet], null)).toBe(0)
+})

@@ -1,4 +1,5 @@
 import { isGot6Note } from "../../shared/got6Notes.js"
+import { isQuietReply } from "../../shared/quietReply.js"
 import { fold, matchesAll, normalizeSpaces } from "../../shared/searchText.js"
 import type { Message } from "../../shared/types.js"
 
@@ -29,7 +30,7 @@ export function createMessageSearch(): MessageSearch {
       for (let index = all.length - 1; index >= 0 && found.length < limit; index--) {
         const message = all[index]
         // Got6's own notes to the lead are not the owner's to find.
-        if (message.kind !== "blocked" && !isGot6Note(message) && matchesAll(foldedText(message), words)) found.push(message)
+        if (message.kind !== "blocked" && !isGot6Note(message) && !isQuietReply(message) && matchesAll(foldedText(message), words)) found.push(message)
       }
       return found
     },

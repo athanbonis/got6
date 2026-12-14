@@ -47,6 +47,8 @@ function ortAssets(): Plugin {
 export default defineConfig({
   root: `${repo}web`,
   plugins: [react(), ortAssets()],
-  build: { outDir: `${repo}dist/web`, emptyOutDir: true },
+  // Browsers with native light-dark(): older targets make the CSS step rewrite it to follow the OS setting only,
+  // so a theme's inline color-scheme (gallery and custom themes) would be ignored.
+  build: { outDir: `${repo}dist/web`, emptyOutDir: true, cssTarget: ["chrome123", "edge123", "firefox120", "safari17.5"] },
   worker: { format: "es" },
 })

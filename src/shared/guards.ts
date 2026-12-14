@@ -27,7 +27,7 @@ export function isMessage(value: unknown): value is Message {
     case "prompt":
       return typeof value.text === "string" && typeof value.queued === "boolean" && isOptionalId(value.replyTo) && (value.standup === undefined || typeof value.standup === "boolean") && (value.images === undefined || parseImageIds(value.images) !== null) && (value.command === undefined || typeof value.command === "boolean") && (value.lead === undefined || typeof value.lead === "string") && (value.pastes === undefined || parsePastedRanges(value.pastes, value.text.length) !== null) && (value.source === undefined || value.source === "got6") && (value.noteKind === undefined || isGot6NoteKind(value.noteKind)) && (value.ownerText === undefined || typeof value.ownerText === "string") && (value.talk === undefined || typeof value.talk === "boolean")
     case "reply":
-      return typeof value.text === "string" && typeof value.transcriptPath === "string" && isOptionalId(value.replyTo) && isOptionalId(value.sessionId) && (value.interim === undefined || typeof value.interim === "boolean") && isOptionalId(value.activity)
+      return typeof value.text === "string" && typeof value.transcriptPath === "string" && isOptionalId(value.replyTo) && isOptionalId(value.sessionId) && (value.interim === undefined || typeof value.interim === "boolean") && isOptionalId(value.activity) && (value.quiet === undefined || typeof value.quiet === "boolean") && (value.heard === undefined || typeof value.heard === "string")
     case "blocked":
       return true
     default:

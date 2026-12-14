@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify"
+import { latestForOwner } from "../../shared/quietReply.js"
 import { isReactionEmoji, isRecord } from "../../shared/guards.js"
 import { parseImageIds } from "../../shared/imageId.js"
 import { parsePastedRanges, type PastedRange } from "../../shared/pastedText.js"
@@ -34,7 +35,8 @@ function isReply(message: Message | undefined): message is Extract<Message, { ki
 
 // A go-ahead answers what the agent asks now, so nothing may have come from or gone to the pane since.
 function isLatestInPane(messages: Message[], message: Message): boolean {
-  return messages.findLast((candidate) => candidate.paneId === message.paneId)?.id === message.id
+  // The lead's quiet turns don't count: the reply the owner sees last is still the latest.
+  return latestForOwner(messages, message.paneId) === message.id
 }
 
 export interface MessageRouteDeps {

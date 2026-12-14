@@ -22,6 +22,8 @@ export interface NotifyInput {
 
 export function shouldNotify({ enabled, hidden, message, notified, acknowledged, after = null, onLead = false, leadPaneId = null }: NotifyInput): boolean {
   if (!enabled || notified.has(message.id) || !waitsForYou(message, acknowledged)) return false
+  // The lead's quiet turns never notify.
+  if (message.kind === "reply" && message.quiet === true) return false
   if (after !== null && message.at <= after) return false
   if (onLead && message.kind === "reply" && message.paneId !== leadPaneId) return false
   // While the Got6 window has focus the owner sees it in the app; a desktop notification would only interrupt.

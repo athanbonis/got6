@@ -1,6 +1,7 @@
 import type { Got6Tag } from "../../shared/got6Notes.js"
 import { digestText } from "../../shared/digest.js"
 import { leadQuestionsText } from "../../shared/leadDesk.js"
+import { QUIET_MARKER } from "../../shared/quietReply.js"
 import type { Message } from "../../shared/types.js"
 import { wakesLeadReply } from "../../shared/wakeDecision.js"
 import type { EngineSnapshot } from "../engine/engine.js"
@@ -40,6 +41,9 @@ export function replyExcerpt(text: string): string {
 // Who replied, and what the nudge shows of the reply; a bare name or a null excerpt (reply not at hand) is only named.
 export type Replier = string | { name: string; excerpt: string | null }
 
+// The last line of every nudge: the turn it starts says nothing to the owner unless it must.
+export const QUIET_LINE = `Tell the owner only what needs them or that their job is done; otherwise reply with just ${QUIET_MARKER}`
+
 export function nudgeText(repliers: readonly Replier[], notices: readonly string[] = [], questions: readonly string[] = []): string {
   const lines: string[] = []
   if (questions.length > 0) lines.push(leadQuestionsText(questions))
@@ -50,6 +54,7 @@ export function nudgeText(repliers: readonly Replier[], notices: readonly string
   if (named.length > 0) lines.push(`${named.join(", ")} replied; read_reply to see it.`)
   if (inline.length > 0) lines.push("read_reply only if you need a full reply.")
   lines.push(...notices)
+  lines.push(QUIET_LINE)
   return lines.join("\n")
 }
 
