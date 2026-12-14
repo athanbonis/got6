@@ -42,3 +42,9 @@ export function leadReactionChips(reactions: readonly LeadReaction[], order: rea
 }
 
 export const LEAD_REACTION_LABEL: Record<LeadReactionEmoji, string> = { "👍": "got it", "👀": "on it", "✅": "done" }
+
+// What the lead is told about reacting: in its role text, and again in the reminder a resumed lead gets, as a lead
+// started before the tool existed never saw the role text line.
+export function leadReactGuidance(tool: string, quietMarker: string): string {
+  return `When the owner's message only needs acknowledging (thanks, an ok, a choice, an answer you simply act on), call ${tool} with 👍 (👀 when you start on it, ✅ when it is done) and reply with just ${quietMarker}: the reaction is your answer, so no "Got it" message. A reaction is not an emoji in your text; style notes about emojis don't rule it out.`
+}

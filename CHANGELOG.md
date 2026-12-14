@@ -5,6 +5,7 @@
 ### New
 
 - The lead can react to your message instead of answering it: a 👍 (got it), 👀 (on it) or ✅ (done) shows as a small pill under your bubble. When the reaction says it all, the lead sends no "Got it" message. It never reacts to Talk messages, which get a spoken answer.
+- A lead that was already running before reactions existed now learns about them too: the reminder it gets after Got6 restarts says when to react. The role text also asks for a reaction, not a one-line reply, when you settle a choice in chat, and says style notes against emojis don't rule reactions out.
 
 - Talk mode (beta), off by default: turn it on in Settings > Voice (voice input must be on too). A Talk button on the Lead page listens; when you pause, it sends what you said to the lead and reads the answer aloud with your chosen voice, then listens again. English only. Tap Talk or press Esc to stop; words not sent yet stay in the message box.
 - Talk messages are normal lead messages: stored, searchable, shown as text with a small "Talk" mark. They ask the lead for a short spoken answer (1-3 sentences, no lists, code or links).
@@ -21,6 +22,7 @@
 ### Changed
 
 - The lead's character mode starts as Straight shooter (blunt, no padding). If you never picked a mode, your lead switches to it; a mode you picked, Default included, stays.
+- The Lead and Spaces switch in the top bar drops its icons; a small soft dot marks the current tab. The phone bottom bar keeps its icons.
 - A lighter top bar: no line under it, the Lead and Spaces tabs are a pill switch, search sits in the middle, and a usage ring shows its reset time only when that limit is close (hover a ring for the figures).
 - The top bar no longer repeats the Got6 logo under the window title. On Spaces, the button that shows or hides the spaces list now sits at its left edge, above the list.
 - Chats have a softer look: messages sit in rounded glass bubbles on both sides, asks glow warm instead of carrying a hard bar, notes are quiet centred lines, and the message box floats. With reduced transparency turned on, bubbles are solid.

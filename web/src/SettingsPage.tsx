@@ -21,7 +21,8 @@ import { StyleNotesPanel } from "./StyleNotesPanel.js"
 import { ProvidersSettings } from "./ProvidersSettings.js"
 import { SettingsIcon } from "./SettingsIcons.js"
 import { SettingsSearch } from "./SettingsSearch.js"
-import { buildSections, resolveSection, searchItems, type SearchItem } from "./settingsSections.js"
+import { buildSections, resolveSection, searchItems, SECTION_DEFS, type SearchItem } from "./settingsSections.js"
+import { readSettingsSection, writeSettingsSection } from "./settingsSection.js"
 import { ExtensionsSection, NotificationsRow, PeopleSection, ProfileSection, type ProfileSettingsProps } from "./ProfileSettings.js"
 import { TrustedOrgsSettings } from "./TrustedOrgsSettings.js"
 import "./settings.css"
@@ -242,7 +243,8 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
   const paused = useLivePausedNote()
   const sections = useMemo(() => buildSections(buildGroups(state.view)), [state.view])
   const kinds = buildKindSections(state.view, kindFacts)
-  const [current, setCurrent] = useState("general")
+  const [current, setCurrent] = useState(() => readSettingsSection(SECTION_DEFS.map((def) => def.id)))
+  useEffect(() => writeSettingsSection(current), [current])
   const [searching, setSearching] = useState(false)
   useEffect(() => {
     if (target === null) return

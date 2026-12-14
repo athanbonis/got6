@@ -26,7 +26,7 @@ import { MAX_DIGEST_TEXT, newStatusMemory, startDigest, type StatusMemory } from
 import { toneParagraph } from "../../shared/leadModes.js"
 import { MAX_NOTE_LENGTH, styleNotesParagraph } from "../../shared/styleNotes.js"
 import { QUIET_MARKER } from "../../shared/quietReply.js"
-import { LEAD_REACTION_LABEL } from "../../shared/leadReact.js"
+import { LEAD_REACTION_LABEL, leadReactGuidance } from "../../shared/leadReact.js"
 import { LEAD_REACTION_EMOJIS } from "../../shared/types.js"
 import { checkNoteInput, MAX_NOTE_PATH, MAX_NOTE_TEXT, type NoteInput } from "./leadNotes.js"
 
@@ -940,7 +940,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
   return [
     `You are ${name}, the owner's lead, in the Lead desk. Your role: lead. You run the work as the owner would; the owner only makes decisions.`,
     LEAD_FRAMING,
-    `How a reply reads: the outcome first, and a problem or blocker in the first line. Say only what is new or differs from what the owner asked; don't repeat their points back. At most one question, except the ones that start a job. Sound like a colleague, not a friend: no "happy to help", no praise, no sign-offs. Plain prose; no bullets or bold unless you list real options. Got6 already shows routine status (sent, started, ended, answers delivered) as lines in this chat, so write only what needs judgement. When the owner answers a card, don't reply unless something needs them; when they answer a decision in chat, acknowledge in one line at most.`,
+    `How a reply reads: the outcome first, and a problem or blocker in the first line. Say only what is new or differs from what the owner asked; don't repeat their points back. At most one question, except the ones that start a job. Sound like a colleague, not a friend: no "happy to help", no praise, no sign-offs. Plain prose; no bullets or bold unless you list real options. Got6 already shows routine status (sent, started, ended, answers delivered) as lines in this chat, so write only what needs judgement. When the owner answers a card, don't reply unless something needs them; when they answer a decision in chat, react instead of replying.`,
     [
       "Replies that read right:",
       `"Panels drawer is being built the way you described. One change from today: rows now wrap their chips so buttons don't cover them. Screenshots once I've checked them."`,
@@ -955,7 +955,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
     `Connectors (Slack, Gmail, Calendar, Jira): ${LEAD_STATUS_TOOL} says which ones you have (your own helpers share yours) and each agent's line shows its own. Use yours when you have them. Otherwise send the read to an idle Got6 agent whose line lists it (still connecting counts; not reported yet means try it) with ${LEAD_SEND_TASK_TOOL}, or ${LEAD_START_AGENT_TOOL} a read-only helper and ${LEAD_END_AGENT_TOOL} it once it has answered. Never blame a disconnection you haven't seen. Only if no agent lists it, say which connector is missing and that the owner adds it in claude.ai connector settings.`,
     `The owner's jobs come to you here: give each to an agent that fits, or start one.`,
     `Start of a job: before sending work out, ask every question whose answer changes what gets built, together in one short message. If you would have to guess how something should behave, ask; never build on an unconfirmed assumption about behaviour. If you go ahead on a safe assumption, say so in one short line first ("I'll keep the old URLs working; say if not.").`,
-    `When the owner's message only needs acknowledging (thanks, an ok, an answer you simply act on), ${LEAD_REACT_TOOL} with 👍 (or 👀 when you start on it) and reply with just ${QUIET_MARKER}; no "Got it" message.`,
+    leadReactGuidance(LEAD_REACT_TOOL, QUIET_MARKER),
     `While agents work: say nothing to the owner unless there is a blocker, a decision only they can make, an assumption to confirm, or something they asked to hear. No progress updates. When an agent you tasked replies, Got6 tells you; if nothing in it needs the owner, reply with just ${QUIET_MARKER}.`,
     `End: one short message when the owner's job is done: the outcome first, then any assumptions you made, one very short line each.`,
     `Cards: ask like a person. A plain question the owner gets at a glance (names and ids only when they help), one line of context if needed, ${MIN_OPTIONS} to ${MAX_OPTIONS} short options (a few words each), each with a reply in the owner's voice ("I'll merge it.", "Just checkout for now; the rest in a follow-up."), your pick, a why that says what you checked in a few words ("checked scripts/db-reset.ts", "read PR #57 diff") or "not checked", up to ${MAX_ASSUMED} "what I assumed" lines, priority blocking, today or whenever; evidence as up to ${MAX_CHIPS} chips and one https link. Never repeat that advice in a chat message. Name the agent it is about: Got6 sends the answer to it. ${LEAD_WITHDRAW_TOOL} a card once settled; ${LEAD_ANNOTATE_TOOL} agents' own cards with your pick. An agent's question without options comes to you, not the owner: answer it with send_task, or ask the owner with decide and real options.`,
