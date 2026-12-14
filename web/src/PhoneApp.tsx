@@ -196,7 +196,7 @@ function LeadScreen({ onSignedOut }: { onSignedOut: () => void }) {
       >
         <div className="phone-chips">
           <button type="button" className="btn small" disabled={sending} onClick={() => void send(STAND_QUESTION, false)}>
-            Where we stand
+            Where we stand?
           </button>
           {decisions.length > 0 && (
             <button type="button" className="btn small" onClick={() => cards.current?.scrollIntoView({ block: "start" })}>

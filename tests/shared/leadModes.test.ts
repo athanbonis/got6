@@ -3,8 +3,9 @@ import { checkSettingValue, SETTING_DEFAULTS } from "../../src/shared/got6Settin
 import { LEAD_MODES, modeId, toneChangeNote, toneParagraph } from "../../src/shared/leadModes.js"
 import { parseStoredSettings } from "../../src/server/settings/settingsStore.js"
 
-test("leadMode defaults to default; unknown falls back; chatty reads as relaxed", () => {
-  expect(SETTING_DEFAULTS.leadMode).toBe("default")
+test("leadMode defaults to straight; unknown falls back; chatty reads as relaxed", () => {
+  expect(SETTING_DEFAULTS.leadMode).toBe("straight")
+  expect(checkSettingValue("leadMode", "default")).toBe("default")
   expect(checkSettingValue("leadMode", "wingman")).toBe("wingman")
   expect(checkSettingValue("leadMode", "nonsense")).toBe("default")
   expect(checkSettingValue("leadMode", "chatty")).toBe("relaxed")

@@ -501,7 +501,7 @@ export function Channel(props: ChannelProps) {
     standups.members.get(leadId)?.map((member) => ({ name: shownAgentName(member, byPane.get(member.paneId)), receipt: receipt(member, messages, byPane.get(member.paneId)) })) ?? null
   const inLeadChat = useContext(LeadChatContext) !== null
   const deckHere = inLeadChat || props.asksInDeck === true
-  const rows = useMemo(() => chatRows(messages, { dayOf: localDay, newId, hidden: standups.hidden, folded: foldedReplyIds(props.notes), skipBlocked: deckHere }), [space.id, messages.length, lastId, newId, standups, deckHere, props.notes])
+  const rows = useMemo(() => chatRows(messages, { dayOf: localDay, newId, hidden: standups.hidden, folded: foldedReplyIds(props.notes), skipBlocked: deckHere, noWorked: inLeadChat }), [space.id, messages.length, lastId, newId, standups, deckHere, inLeadChat, props.notes])
   const showMessage = useCallback((id: string) => show(standups.leadOf.get(id) ?? id), [show, standups])
   const loadToJump = useOlderJump(
     messages,

@@ -4,7 +4,7 @@ import type { Agent, Message, PendingPermission, Space } from "../../src/shared/
 import { diffSnapshots, pillText, snapshotOf, startEvent, type Flow, type LiveEvent, type LiveSnapshot } from "./liveEvents.js"
 import { buildGraph, CENTRE, lastActivity, NODE_H, NODE_W, nodeDot, spokeAt, spokeKind, spokePath, STAGE_H, STAGE_W, summaryLine, type Graph, type GraphAgent, type NodeState } from "./liveGraphModel.js"
 import { clusterBox, detailsAt, fitBox, graphBox, isZoomed, labelScale, lerpView, limits, panBy, pinchStep, sameView, unionBox, wheelFactor, zoomAt, type Box, type Point, type View } from "./liveGraphZoom.js"
-import { ambientDue, AMBIENT_MS, clusterMotion, flowingPanes } from "./liveMotion.js"
+import { ambientDue, ambientPeriod, clusterMotion, flowingPanes } from "./liveMotion.js"
 import { Satellites } from "./Satellites.js"
 import { useVisible } from "./useVisible.js"
 import "./liveGraph.css"
@@ -18,6 +18,8 @@ const NS = "http://www.w3.org/2000/svg"
 const TONES = ["amber", "blue", "teal", "plum", "olive", "slate"] as const
 // A dot's trip along its spoke, in ms; "helpers" dots go outward from the agent's dot.
 const TRIP_MS = 1500
+// Moving dots, in stage units: the small variants are drawn at about a third, so their dots are larger to stay visible.
+const TRIP_DOT_R: Record<GraphVariant, number> = { full: 2.4, mini: 6, background: 7 }
 const HELPER_PX = 60
 // Where trips start: just outside the lead's small ring.
 const CENTRE_RADIUS = 12
@@ -270,7 +272,7 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
 
   // New flows join the queue; the first render's are not replayed.
   useEffect(() => {
-    if (reduced() || quiet) return
+    if (reduced()) return
     const now = performance.now()
     for (const { id, flow } of flows) {
       if (id <= seen.current) continue
@@ -280,19 +282,21 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
     }
     // At most a few dozen at once, however busy a poll was.
     if (queue.current.length > 48) queue.current.splice(0, queue.current.length - 48)
-  }, [flows, quiet])
+  }, [flows])
 
   // One frame loop, only while something is moving, the tab shows and motion is wanted.
   useEffect(() => {
     if (!moving || !visible || reduced()) return
     let handle = 0
+    const period = ambientPeriod(variant)
+    const dotR = String(TRIP_DOT_R[variant])
     const frame = (now: number): void => {
       const layer = dots.current
       const list = queue.current
       // A steady trickle along the lines of agents that are working; inward and outward by turns.
       const flowing = flowingPanes([...byPane.current].map(([paneId, node]) => ({ paneId, state: node.state })))
-      for (const paneId of ambientDue(flowing, lastAmbient.current, Date.now(), AMBIENT_MS)) {
-        if (list.length < 48) list.push({ paneId, kind: Math.floor(Date.now() / AMBIENT_MS) % 2 === 0 ? "out" : "in", t0: now, node: null })
+      for (const paneId of ambientDue(flowing, lastAmbient.current, Date.now(), period)) {
+        if (list.length < 48) list.push({ paneId, kind: Math.floor(Date.now() / period) % 2 === 0 ? "out" : "in", t0: now, node: null })
       }
       for (let i = list.length - 1; i >= 0; i--) {
         const dot = list[i]
@@ -305,7 +309,7 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
         }
         if (!dot.node) {
           dot.node = document.createElementNS(NS, "circle")
-          dot.node.setAttribute("r", "2.4")
+          dot.node.setAttribute("r", dotR)
           dot.node.setAttribute("class", `lg-dot tone-${to.tone}`)
           layer.append(dot.node)
         }
@@ -339,7 +343,7 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
     }
     handle = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(handle)
-  }, [moving, visible])
+  }, [moving, visible, variant])
 
   const toggleFull = (): void => {
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -411,6 +415,7 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
                   const dot = (
                     <>
                       {agent.state === "waiting" && <circle className="lg-node-ring" cx={at.x} cy={at.y} r={r * 2} />}
+                      {(agent.state === "working" || agent.state === "coordinating") && <circle className={`lg-node-pulse st-${agent.state}`} cx={at.x} cy={at.y} r={r * 2.2} />}
                       <circle className={`lg-node st-${agent.state}`} cx={at.x} cy={at.y} r={agent.state === "idle" ? r * 0.75 : r} />
                     </>
                   )

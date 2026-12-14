@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { AMBIENT_MS, ambientDue, clusterMotion, flowingPanes, motionRunning } from "../../web/src/liveMotion.js"
+import { AMBIENT_MS, AMBIENT_SMALL_MS, ambientDue, ambientPeriod, clusterMotion, flowingPanes, motionRunning } from "../../web/src/liveMotion.js"
 
 test("motion runs only when moving, shown and not reduced", () => {
   expect(motionRunning({ moving: true, hidden: false, reduceMotion: false })).toBe(true)
@@ -45,4 +45,11 @@ test("cluster drift is small, slow and stable per space", () => {
   expect(m.dy).toBeLessThanOrEqual(12)
   expect(m.delay).toBeLessThanOrEqual(0)
   expect(clusterMotion("space-2")).not.toEqual(m)
+})
+
+test("ambientPeriod: the small graphs trickle more often than the full one", () => {
+  expect(ambientPeriod("full")).toBe(AMBIENT_MS)
+  expect(ambientPeriod("background")).toBe(AMBIENT_SMALL_MS)
+  expect(ambientPeriod("mini")).toBe(AMBIENT_SMALL_MS)
+  expect(AMBIENT_SMALL_MS).toBeLessThan(AMBIENT_MS)
 })
