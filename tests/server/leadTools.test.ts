@@ -7,6 +7,7 @@ import { newStatusMemory, DIGEST_MEMORY_MS, MAX_DIGEST_TEXT } from "../../src/se
 import { REPLY_INSTRUCTION } from "../../src/shared/types.js"
 import { findAgent, LEAD_FRAMING, leadIntroText, leadMcpTools, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
 import { LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
+import { QUIET_MARKER } from "../../src/shared/quietReply.js"
 
 const SNAP: EngineSnapshot = {
   spaces: [
@@ -276,7 +277,7 @@ test("the intro frames replies as Slack messages, with examples, and names every
   expect(text).toContain(LEAD_FRAMING)
   expect(text.trimEnd().split("\n").at(-1)).toBe("Remember: each reply is the Slack message a teammate sends after stepping away to do the work.")
   expect(text).toContain("the outcome first, and a problem or blocker in the first line")
-  expect(text).toContain("At most one question.")
+  expect(text).toContain("At most one question, except the ones that start a job.")
   expect(text).toContain('no "happy to help"')
   expect(text).toContain("Replies that read right:")
   expect(text).toContain("Push it?")
@@ -288,6 +289,18 @@ test("the intro frames replies as Slack messages, with examples, and names every
   expect(text).toContain('"not checked"')
   expect(text).toContain("Never repeat that advice in a chat message.")
   for (const name of LEAD_TOOL_NAMES) expect(text, name).toContain(name)
+})
+
+test("the intro sets the manager pattern: questions first, quiet while agents work, one message at the end", () => {
+  const text = leadIntroText("Got6", "")
+  expect(text).toContain("Start of a job: before sending work out, ask every question whose answer changes what gets built, together in one short message.")
+  expect(text).toContain("never build on an unconfirmed assumption about behaviour")
+  expect(text).toContain("say so in one short line first")
+  expect(text).toContain("While agents work: say nothing to the owner unless there is a blocker")
+  expect(text).toContain("No progress updates.")
+  expect(text).toContain(`reply with just ${QUIET_MARKER}.`)
+  expect(text).toContain("End: one short message when the owner's job is done: the outcome first, then any assumptions you made")
+  expect(text).not.toContain("Got6 tells you in one line")
 })
 
 test("status shows each space's lead-messages switch when known", () => {

@@ -159,6 +159,16 @@ Settings > Accounts' "Sign in" opens a terminal on this computer running the age
 - `server/accountsStore.test.ts`: "an existing login folder: checked to be a folder, used as is, never deleted, only forgotten"
 - `server/accountUsage.test.ts`: "an existing login folder: usage reads only its login file, and nothing in the folder is written, also with an expired or refused token"; "an existing-folder account takes part in fallback like Got6's own"; "the plan-usage sources import no file-writing function"
 
+## 18. The lead's quiet turns are kept, never pushed at the owner
+
+A lead reply that is the marker `(quiet)` alone, answering only Got6's wake, notice or question notes, is stored marked quiet. It is never shown in the Lead chat or on the phone, never unread, notified, chimed, counted in a badge, found by search or read aloud; the Activity page shows it muted. A reply to anything the owner typed (their message, a held job, a card answer) is never quiet and shows as written.
+
+- `shared/quietReply.test.ts`: "quiet only when every prompt it answers is a wake, notice or question note"; "a quiet reply is kept out of the owner's chat and the phone, never unread and never waits on the owner"
+- `server/engineReplies.test.ts`: "the marker alone, answering only a Got6 note, is stored marked quiet; answering the owner, it is stored as is"
+- `web/notify.test.ts`: "shouldNotify: never for the lead's quiet turn, even on Lead"
+- `web/leadChime.test.ts`: "chime: never for the lead's quiet turn"
+- `web/derive.test.ts`: "the lead's quiet turn shows on Activity but is never an unread row"
+
 ## Proposed tests
 
 None open.

@@ -1,3 +1,4 @@
+import { isQuietReply } from "./quietReply.js"
 import type { Message } from "./types.js"
 
 // Got6's notes: text Got6 itself types into the lead (wake nudges, answer and dismiss notices, held-job wrappers,
@@ -29,10 +30,11 @@ export function got6Fields(tag: Got6Tag | undefined): Pick<Prompt, "source" | "n
   return { source: "got6", noteKind: tag.kind, ...(tag.ownerText === undefined ? {} : { ownerText: tag.ownerText }) }
 }
 
-// What the owner sees: Got6's notes dropped, but a held job shows as the owner's own text.
+// What the owner sees: Got6's notes and the lead's quiet replies dropped, but a held job shows as the owner's own text.
 export function ownerMessages(messages: readonly Message[]): Message[] {
   const out: Message[] = []
   for (const message of messages) {
+    if (isQuietReply(message)) continue
     if (!isGot6Note(message)) {
       out.push(message)
       continue

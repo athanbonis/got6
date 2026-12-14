@@ -43,6 +43,7 @@ export function activity(messages: Message[]): Message[] {
 }
 
 export function isUnreadRow(message: Message, lastSeen: ReadonlyMap<string, string>): boolean {
+  if (message.kind === "reply" && message.quiet === true) return false
   const seen = lastSeen.get(message.workspaceId)
   return seen === undefined || message.at > seen
 }

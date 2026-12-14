@@ -105,3 +105,16 @@ test("a reply with a log keeps its turn id, and the log learns the message id", 
   expect(without).not.toHaveProperty("activity")
   expect(linked).toEqual([["m1", "turn1", withLog?.id]])
 })
+
+test("the marker alone, answering only a Got6 note, is stored marked quiet; answering the owner, it is stored as is", async () => {
+  await store.setManaged("m1")
+  const events = connect()
+  await store.add({ kind: "prompt", workspaceId: "w1", paneId: "m1", agentName: "fixer", agentType: "claude", text: "alpha replied.", queued: false, source: "got6", noteKind: "wake" })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: " (Quiet) ", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(2))
+  expect(store.all()[1]).toMatchObject({ kind: "reply", text: " (Quiet) ", quiet: true })
+  await store.add({ kind: "prompt", workspaceId: "w1", paneId: "m1", agentName: "fixer", agentType: "claude", text: "How is it going?", queued: false })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r2", text: "(quiet)", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(4))
+  expect(store.all()[3]).not.toHaveProperty("quiet")
+})

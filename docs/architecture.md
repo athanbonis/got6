@@ -101,7 +101,7 @@ Elsewhere:
 4. A tool call that needs approval goes to the permission prompt tool; `permissions/permissions.ts` holds it and the page shows a card (`PermissionAsks.tsx`). Only the owner's page answers (`/api/permissions/:id`); timeout or a stopped agent means deny.
 5. At a milestone the agent ends its reply with a five-line `Digest:` block (asked for in `src/shared/agentGuidance.ts`, given to Claude runs with `--append-system-prompt`, parsed in `src/shared/digest.ts`). `engine/engineReplies.ts` stores the reply.
 6. On the next poll `lead/leadWake.ts` sees a reply to the lead's task and, when the lead is idle, types one nudge that carries each reply's digest inline (else the first 500 characters), so no `read_reply` is needed. At most one nudge a minute and 20 an hour.
-7. The lead answers the owner in its own chat.
+7. The lead answers the owner in its own chat only when something needs them or their job is done. A nudge ends by asking for the marker `(quiet)` otherwise; `engine/engineReplies.ts` stores such a reply marked `quiet` when every prompt it answers is a wake, notice or question note (`src/shared/quietReply.ts`). A quiet reply is left out of the Lead chat, unread, notifications, the phone and search; the Activity page shows it muted.
 
 ## Trust boundaries
 

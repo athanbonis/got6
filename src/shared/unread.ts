@@ -1,3 +1,4 @@
+import { isQuietReply } from "./quietReply.js"
 import type { Message } from "./types.js"
 
 export type ReadState = Readonly<Record<string, string>>
@@ -14,7 +15,7 @@ export function seenFor(read: ReadState, cutoff: string | null, workspaceId: str
   return Object.hasOwn(read, workspaceId) ? read[workspaceId] : cutoff
 }
 
-// The one rule for unread: an agent message newer than when its space was last seen.
+// The one rule for unread: an agent message newer than when its space was last seen. The lead's quiet replies never are.
 export function isUnreadMessage(message: Message, seen: string | null): boolean {
-  return message.kind !== "prompt" && (seen === null || message.at > seen)
+  return message.kind !== "prompt" && !isQuietReply(message) && (seen === null || message.at > seen)
 }

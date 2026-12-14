@@ -74,6 +74,7 @@ export function phoneMessages(all: readonly (Message | Note)[], workspaceId: str
   const rows: PhoneMessage[] = []
   for (const message of all) {
     if (message.workspaceId !== workspaceId) continue
+    if (message.kind === "reply" && message.quiet === true) continue
     if (message.kind === "reply") rows.push({ id: message.id, from: "lead", name: message.agentName, text: message.text, at: message.at })
     else if (message.kind === "note") rows.push({ id: message.id, from: "note", name: message.agentName, text: message.text, at: message.at })
     else if (message.kind === "prompt" && message.source === "got6") rows.push({ id: message.id, from: "note", name: "Got6", text: message.ownerText ?? message.text, at: message.at })

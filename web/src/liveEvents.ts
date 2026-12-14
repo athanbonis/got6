@@ -39,7 +39,7 @@ export function snapshotOf(agents: readonly Agent[], messages: readonly Message[
   const known = new Map(agents.map((agent) => [agent.paneId, { name: agent.name, status: agent.status, queued: agent.leadQueued !== undefined, helpers: agent.subagents.length }]))
   return {
     agents: known,
-    lastReply: newest(messages, (message) => message.kind === "reply"),
+    lastReply: newest(messages, (message) => message.kind === "reply" && message.quiet !== true),
     lastLead: newest(messages, (message) => message.kind === "prompt" && message.lead !== undefined),
     needs,
   }
@@ -85,7 +85,7 @@ export function startEvent(agents: readonly Agent[], messages: readonly Message[
   const names = new Map(agents.map((agent) => [agent.paneId, agent.name]))
   let best: Message | null = null
   for (const message of messages) {
-    if (message.kind !== "reply") continue
+    if (message.kind !== "reply" || message.quiet === true) continue
     if (best === null || message.at > best.at) best = message
   }
   if (best === null) return null

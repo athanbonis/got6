@@ -61,7 +61,8 @@ interface ActivityRowProps {
 function preview(message: Message): string[] {
   switch (message.kind) {
     case "reply":
-      return [plainPreviewFor(message.id, message.text)]
+      // The lead's quiet turn: kept here, muted, never in its chat.
+      return message.quiet === true ? ["Kept quiet"] : [plainPreviewFor(message.id, message.text)]
     case "blocked":
       return ["Blocked, waiting for you"]
     case "prompt":
@@ -83,7 +84,7 @@ function ActivityRow({ message, agentName, agentAvatar, folded, spaceLabel, unre
     <li ref={ref} className={selected ? "selected" : undefined} {...selectedProps(selected)}>
       <button
         type="button"
-        className={`activity-row${unread ? " unread" : ""}${opened ? " opened" : ""}${recent ? " recent" : ""}`}
+        className={`activity-row${unread ? " unread" : ""}${opened ? " opened" : ""}${recent ? " recent" : ""}${message.kind === "reply" && message.quiet === true ? " quiet" : ""}`}
         data-message={message.id}
         onClick={() => onOpen(message)}
         onContextMenu={menu.onContextMenu}

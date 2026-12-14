@@ -1,6 +1,6 @@
 import type { WithAlerts } from "./usage.js"
 
-type Row = { paneId: string; workspaceId: string; at: string }
+type Row = { paneId: string; workspaceId: string; at: string; quiet?: boolean }
 
 // Rows within this long of the one above, from the same agent in the same space, fold into it.
 export const GROUP_GAP_MS = 30 * 60_000
@@ -25,5 +25,6 @@ export function groupRows<R extends Row>(items: readonly WithAlerts<R>[], gapMs:
 
 function sameGroup(above: Row, row: Row, gapMs: number): boolean {
   const gap = Math.abs(Date.parse(above.at) - Date.parse(row.at))
-  return above.paneId === row.paneId && above.workspaceId === row.workspaceId && Number.isFinite(gap) && gap <= gapMs
+  // A quiet turn of the lead never folds a shown reply under it, or the other way round.
+  return above.paneId === row.paneId && above.workspaceId === row.workspaceId && (above.quiet === true) === (row.quiet === true) && Number.isFinite(gap) && gap <= gapMs
 }

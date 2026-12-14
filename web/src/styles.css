@@ -3479,3 +3479,12 @@ button.step-head:focus-visible {
 .rt-pre code {
   font-variant-ligatures: none;
 }
+
+/* The lead's quiet turn on the Activity page: kept, muted. */
+.activity-row.quiet {
+  opacity: 0.6;
+}
+
+.activity-row.quiet .preview {
+  font-style: italic;
+}
