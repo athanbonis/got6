@@ -189,10 +189,20 @@ function claudeCompactWindow(run: { settings?: TokenSettings }): number {
   return Math.max(MIN_AUTOCOMPACT, run.settings?.contextTokens ?? Number(SETTING_DEFAULTS.handoverTokens))
 }
 
+// A trimmed lead (Settings, on by default): https://code.claude.com/docs/en/cli-reference. --strict-mcp-config keeps only
+// the servers given with --mcp-config (Got6's own) and drops .mcp.json, ~/.claude.json and plugin servers;
+// --setting-sources user drops project and local settings; --disable-slash-commands drops all skills and commands.
+// claude.ai connectors need ENABLE_CLAUDEAI_MCP_SERVERS=false (https://code.claude.com/docs/en/mcp), in claudeTokenEnv.
+export function claudeTrimmedLeadArgs(): string[] {
+  return ["--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands"]
+}
+
+const trimmedLead = (run: { lead?: boolean; settings?: TokenSettings }): boolean => run.lead === true && run.settings?.leadTrimmed !== false
+
 export function claudeTokenArgs(run: { lead: boolean; settings?: TokenSettings; guidance?: string }): string[] {
   // idleCompaction false: no summary written while an agent is idle (it only applies to interactive sessions today; this is for later versions). Inline for this run, the owner's settings are not read.
   const guidance = run.lead ? "" : (run.guidance ?? "")
-  return [...(run.lead ? [] : ["--autocompact", String(claudeCompactWindow(run))]), ...(guidance === "" ? [] : ["--append-system-prompt", guidance]), "--settings", IDLE_COMPACTION_OFF]
+  return [...(run.lead ? [] : ["--autocompact", String(claudeCompactWindow(run))]), ...(guidance === "" ? [] : ["--append-system-prompt", guidance]), "--settings", IDLE_COMPACTION_OFF, ...(trimmedLead(run) ? claudeTrimmedLeadArgs() : [])]
 }
 
 // https://code.claude.com/docs/en/model-config: Claude compacts about 33k tokens below its window.
@@ -227,6 +237,8 @@ export function claudeTokenEnv(run: { lead?: boolean; settings?: TokenSettings }
     ...(ttl === "1h" ? { ENABLE_PROMPT_CACHING_1H: "1" } : {}),
     // https://code.claude.com/docs/en/env-vars: no reminders to check on background helpers (unset means none; this blanks an inherited schedule).
     CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE: "",
+    // A trimmed lead loads none of the owner's claude.ai connectors.
+    ...(trimmedLead(run) ? { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } : {}),
   }
 }
 
