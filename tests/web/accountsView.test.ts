@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { AccountUsage } from "../../src/shared/types.js"
-import { accountErrorText, accountUsageFor, isAccountsList, pickableKinds, FORGET_TEXT, removeConfirmText, ringsText, signInWhere, withAccountTag } from "../../web/src/accountsView.js"
+import { accountErrorText, accountUsageFor, foundFolderText, isAccountsList, parseStatuses, pickableKinds, FORGET_TEXT, removeConfirmText, ringsText, safeSignInLink, sameLoginNotes, signInWhere, statusText, usageNoteFor, withAccountTag } from "../../web/src/accountsView.js"
 
 const item = { id: "abc123", label: "Work", owner: "Claude Code - Work", users: [], signIn: { command: "claude", env: { CLAUDE_CONFIG_DIR: "C:/d/accounts/claude/abc123" }, folder: "C:/d/accounts/claude/abc123", line: '$env:CLAUDE_CONFIG_DIR="C:/d/accounts/claude/abc123"; claude', shell: "powershell" as const, window: true } }
 const list = { enabled: true, kinds: [{ kind: "claude", label: "Claude Code", fallback: true, accounts: [item], kept: [] }, { kind: "codex", label: "Codex", fallback: true, accounts: [], kept: [] }] }
@@ -41,4 +41,29 @@ test("an account in the owner's own folder is only forgotten, and the texts say 
   expect(removeConfirmText("Side", ["fixer"], true)).toMatch(/^fixer is still on Side/)
   expect(FORGET_TEXT).toMatch(/folder .* stay/)
   for (const code of ["bad_folder", "no_folder", "default_folder", "folder_taken", "no_terminal"]) expect(accountErrorText(code)).not.toBe(accountErrorText("other"))
+})
+
+test("who is signed in reads short; the same email twice gets a gentle note", () => {
+  const pro = { loggedIn: true, email: "me@example.com", plan: "pro", expiresAt: null }
+  expect(statusText(pro)).toBe("Signed in as me@example.com · Pro")
+  expect(statusText({ ...pro, plan: "max_5x" })).toBe("Signed in as me@example.com · Max 5x")
+  expect(statusText({ ...pro, email: null, plan: null })).toBe("Signed in")
+  expect(statusText({ loggedIn: false, email: null, plan: null, expiresAt: null })).toBe("Not signed in")
+  expect(statusText(null)).toBeNull()
+  expect(usageNoteFor({ ...pro, usage: "unavailable" })).toBe("Usage not available on this Mac yet")
+  expect(usageNoteFor(pro)).toBeNull()
+  expect(sameLoginNotes([{ label: "Default", status: pro }, { label: "Work", status: { ...pro, email: "ME@example.com" } }, { label: "Side", status: { ...pro, email: "b@x.y" } }])).toEqual(["Default and Work are the same login (me@example.com), so they share one plan."])
+  expect(sameLoginNotes([{ label: "Default", status: pro }, { label: "Work", status: null }])).toEqual([])
+})
+
+test("statuses and found folders are checked; only an https sign-in link is shown", () => {
+  expect(parseStatuses({ kinds: { claude: { default: { loggedIn: false, email: null, plan: null, expiresAt: null }, accounts: { abc123: { loggedIn: "yes" } } } } })).toEqual({ claude: { default: { loggedIn: false, email: null, plan: null, expiresAt: null }, accounts: { abc123: null } } })
+  expect(parseStatuses(null)).toEqual({})
+  expect(isAccountsList({ ...list, kinds: [{ ...list.kinds[0], accounts: [{ ...item, signIn: { ...item.signIn, browser: true } }] }] })).toBe(true)
+  expect(isAccountsList({ ...list, kinds: [{ ...list.kinds[0], accounts: [{ ...item, signIn: { ...item.signIn, browser: "yes" } }] }] })).toBe(false)
+  expect(safeSignInLink("https://claude.ai/oauth/authorize?x=1")).toBe("https://claude.ai/oauth/authorize?x=1")
+  expect(safeSignInLink("javascript:alert(1)")).toBeNull()
+  expect(safeSignInLink("http://claude.ai/")).toBeNull()
+  expect(safeSignInLink(null)).toBeNull()
+  expect(foundFolderText({ name: ".claude-smt", folder: "/home/me/.claude-smt", label: "smt" })).toBe("~/.claude-smt")
 })

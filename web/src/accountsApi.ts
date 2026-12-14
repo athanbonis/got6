@@ -1,6 +1,7 @@
 import { isRecord } from "../../src/shared/guards.js"
 import { apiFetch } from "./apiFetch.js"
-import { isAccountsList, type AccountsList } from "./accountsView.js"
+import { isAccountStatus, isAccountsList, isFoundFolder, parseStatuses, type AccountsList, type KindStatuses } from "./accountsView.js"
+import type { AccountStatus, FoundFolder } from "../../src/shared/accounts.js"
 
 // Multiple accounts (beta): the calls the Settings and space pages make. Errors are short codes.
 
@@ -57,6 +58,56 @@ export async function fetchSpaceAccounts(workspaceId: string): Promise<Record<st
     const found = await body(response)
     if (!isRecord(found) || !isRecord(found.choices)) return null
     return Object.fromEntries(Object.entries(found.choices).map(([kind, id]) => [kind, typeof id === "string" ? id : null]))
+  } catch {
+    return null
+  }
+}
+
+async function getJson(url: string): Promise<unknown> {
+  try {
+    const response = await apiFetch(url, { cache: "no-store" })
+    return response.ok ? await body(response) : null
+  } catch {
+    return null
+  }
+}
+
+export type LoginState = "none" | "waiting" | "done" | "failed"
+const LOGIN_STATES: readonly string[] = ["none", "waiting", "done", "failed"]
+
+// Browser sign-in: starts the agent's own login in the background. url: the sign-in page link, when it printed one.
+export async function startBrowserSignIn(kind: string, id: string): Promise<{ ok: true; state: LoginState; url: string | null } | { ok: false; error: string }> {
+  try {
+    const response = await apiFetch(`${kindUrl(kind)}/${encodeURIComponent(id)}/browser-sign-in`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
+    const found = await body(response)
+    if (!response.ok) return { ok: false, error: isRecord(found) && typeof found.error === "string" ? found.error : "failed" }
+    if (!isRecord(found) || typeof found.state !== "string" || !LOGIN_STATES.includes(found.state)) return { ok: false, error: "failed" }
+    return { ok: true, state: found.state as LoginState, url: typeof found.url === "string" ? found.url : null }
+  } catch {
+    return { ok: false, error: "network" }
+  }
+}
+
+export async function fetchBrowserSignIn(kind: string, id: string): Promise<{ state: LoginState; error?: string } | null> {
+  const found = await getJson(`${kindUrl(kind)}/${encodeURIComponent(id)}/browser-sign-in`)
+  if (!isRecord(found) || typeof found.state !== "string" || !LOGIN_STATES.includes(found.state)) return null
+  return typeof found.error === "string" ? { state: found.state as LoginState, error: found.error } : { state: found.state as LoginState }
+}
+
+export async function fetchAccountStatuses(): Promise<Record<string, KindStatuses>> {
+  return parseStatuses(await getJson("/api/accounts/status"))
+}
+
+export async function fetchFoundFolders(kind: string): Promise<FoundFolder[]> {
+  const found = await getJson(`${kindUrl(kind)}/found`)
+  return isRecord(found) && Array.isArray(found.found) ? found.found.filter(isFoundFolder) : []
+}
+
+export async function fetchFoundStatus(kind: string, name: string): Promise<AccountStatus | null> {
+  try {
+    const response = await apiFetch(`${kindUrl(kind)}/found-status`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) })
+    const found = response.ok ? await body(response) : null
+    return isRecord(found) && isAccountStatus(found.status) ? found.status : null
   } catch {
     return null
   }

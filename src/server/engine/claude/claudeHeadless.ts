@@ -7,6 +7,7 @@ import type { HeadlessAgent, HeadlessEvent, HeadlessLine, PermissionAsk, TokenSe
 import { helperName, plainLine } from "../helperName.js"
 import { SHELL_HELPER_TYPE } from "../subagents.js"
 import { claudeConfigDir } from "./claudeCommands.js"
+import { CLAUDE_AUTH_STATUS, CLAUDE_LOGIN, claudeAccountFolderLabel } from "./claudeAuth.js"
 import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
 import { ASK_OWNER_TOOL, ATTACH_REPO_TOOL, LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, RECORD_DECISION_TOOL, REPORT_STEPS_TOOL, WORKTREE_MCP_TOOL } from "../toolNames.js"
 
@@ -713,6 +714,9 @@ export const CLAUDE_HEADLESS = {
   tokenEnv: claudeTokenEnv,
   accountEnv: claudeAccountEnv,
   defaultAccountFolder: claudeConfigDir,
+  login: CLAUDE_LOGIN,
+  authStatus: CLAUDE_AUTH_STATUS,
+  accountFolderLabel: claudeAccountFolderLabel,
   apiProviders: true,
   readFolderArgs: claudeReadFolderArgs,
   mergeArgs: claudeMergeArgs,

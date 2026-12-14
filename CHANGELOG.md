@@ -10,6 +10,10 @@
 - With a Claude lead, Talk starts speaking the first sentence while the lead is still writing. This starts with the lead's next run (after it rests, or when Got6 restarts). Other leads are read when their answer is done.
 - Settings > Voice shows how fast your last 10 talk turns were, from the end of your speech to the first sound (median and p90). Kept in your browser only.
 - Settings > Accounts (beta): a Sign in button per account opens a terminal on this computer (PowerShell on Windows, Terminal on macOS, your terminal on Linux) with the account's folder set, running the agent's own login. Got6 never sees the login. When no terminal can be opened, the line to copy shows instead.
+- Settings > Accounts: Sign in now signs in through the browser. Got6 runs Claude Code's own `claude auth login` in the background for that account, and the page shows "Waiting for you in the browser…" with a link to open the sign-in page again. Got6 never types into it and keeps none of its output. If it fails or takes over 5 minutes, use "Sign in in a terminal".
+- Settings > Accounts shows who is signed in to each account, the default one too: "Signed in as you@example.com · Pro" or "Not signed in", from `claude auth status`. Only the email, plan and expiry are kept, in memory. Two accounts on the same email get a note that they are the same login.
+- Settings > Accounts: "Add an existing login folder" lists `~/.claude-*` folders in your home folder (found by name; nothing inside is opened), with a name filled in from the folder name.
+- On macOS, Claude Code may keep a login in the Keychain, where Got6 cannot read plan usage. Such an account shows "Usage not available on this Mac yet" instead of signed out.
 - Settings > Accounts: "Add an existing login folder" adds a login you already keep in its own folder (for example `~/.claude-work`, used with its own `CLAUDE_CONFIG_DIR`). Give a name and the full path. Its plan usage shows like other accounts', and it takes part in fallback. Got6 reads only its login file, read-only, for that; it never writes, refreshes or deletes anything in the folder, and removing the account only forgets it.
 
 ### Changed

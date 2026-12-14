@@ -4,7 +4,7 @@ import { SUPPORTED_AGENT_TYPES, type EffortOption, type KindFacts, type KindFeat
 import { SOURCE_LABELS, type ConnectionsFacts } from "../../shared/connections.js"
 import { CLAUDE_PLAN_USAGE } from "./claude/claudePlanUsage.js"
 import type { PlanAccount, PlanUsageSource } from "./planUsage.js"
-import { accountOwnerLabel } from "../../shared/accounts.js"
+import { accountOwnerLabel, type AccountStatus } from "../../shared/accounts.js"
 import { COMMAND_NAME, type AgentCommand, type Got6Action } from "../../shared/agentCommand.js"
 import type { ContextMeter, ContextReading } from "../../shared/contextMeter.js"
 import { claudeGot6Command, listClaudeCommands } from "./claude/claudeCommands.js"
@@ -439,6 +439,28 @@ export function accountSignIn(kind: string, folder: string): { command: string; 
   const adapter = adapterFor(kind)
   const env = adapter?.headless?.accountEnv?.(folder)
   return adapter?.headless && env ? { command: adapter.headless.command, env } : null
+}
+
+// Browser sign-in into an account's folder: the agent's own login command with the folder's env, and the hosts its
+// printed link may point at. null when the kind has none.
+export function accountLoginRun(kind: string, folder: string): { command: string; args: string[]; env: Record<string, string>; hosts: readonly string[] } | null {
+  const headless = adapterFor(kind)?.headless
+  const env = headless?.accountEnv?.(folder)
+  return headless?.login && env ? { command: headless.login.command, args: [...headless.login.args], env, hosts: headless.login.hosts } : null
+}
+
+// Who is signed in: the agent's read-only status command, with the folder's env (null folder: the default account).
+export function accountStatusRun(kind: string, folder: string | null): { command: string; args: string[]; env: Record<string, string>; parse: (output: string) => AccountStatus | null } | null {
+  const headless = adapterFor(kind)?.headless
+  const status = headless?.authStatus
+  if (!status) return null
+  const env = folder === null ? {} : headless.accountEnv?.(folder)
+  return env ? { command: status.command, args: [...status.args], env, parse: status.parse } : null
+}
+
+// The account name a home folder entry's name suggests for the kind (".claude-smt": "smt"); null when it is not one.
+export function accountFolderLabel(kind: string, name: string): string | null {
+  return adapterFor(kind)?.headless?.accountFolderLabel?.(name) ?? null
 }
 
 // The kind's default login folder (its main account), so it is not added again as an account; null when not known.
