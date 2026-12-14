@@ -25,6 +25,8 @@
 - Chats have a softer look: messages sit in rounded glass bubbles on both sides, asks glow warm instead of carrying a hard bar, notes are quiet centred lines, and the message box floats. With reduced transparency turned on, bubbles are solid.
 - The lead stays quiet while its agents work. It asks what it needs at the start of a job, says in one line what it is assuming, and then writes only when something needs you or the job is done, with any assumptions in a short line each. Turns where it had nothing for you show on the Activity page as "Kept quiet"; click one to see what it heard.
 - The Live graph is a calm constellation: agents are dots with a name and one status line, joined to the lead by fading hairlines, and each space is a soft mist of its colour. The faint graph behind the Lead chat shows a little more.
+- Trimmed lead (Settings, on by default): the lead starts without your skills, commands and project settings, so each turn costs less. A new setting, "Lead uses my connectors" (on by default), keeps your claude.ai connectors and MCP servers for it and its helpers; turn it off and the lead hands connector work to agents.
+- Agents in repos you haven't trusted now get your own claude.ai connectors and MCP servers. The repo's own hooks, settings and `.mcp.json` still stay out. Agents in Ask mode still ask before each connector action.
 - The sign-in line in Settings > Accounts is written for your computer's shell: `$env:CLAUDE_CONFIG_DIR="..."; claude` in PowerShell on Windows, `CLAUDE_CONFIG_DIR="..." claude` elsewhere. It has a copy button.
 
 ### Fixed
