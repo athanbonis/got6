@@ -1,4 +1,4 @@
-// Talk mode (beta): the loop on the Lead page, as a pure state machine. Half-duplex: the mic is only open while
+// Talk mode (beta): the loop on the Lead page, as a pure state machine. The mic listens for the owner while
 // listening; the lead's answer is spoken, then it listens again. One tap or Esc stops everything; a transcript that
 // was not sent goes into the message box, never lost or sent twice. useTalk.ts carries out the actions.
 
@@ -26,6 +26,8 @@ export type TalkEvent =
   | { kind: "spoken"; turn: number }
   // The mic, the speech model or the network failed.
   | { kind: "failed" }
+  // The owner talked over the lead's voice: it stops and Talk listens to them.
+  | { kind: "interrupt" }
 
 export type TalkAction =
   // Open the mic and listen for a pause.
@@ -89,6 +91,8 @@ export function talkStep(state: TalkState, event: TalkEvent): TalkStep {
       if (!current || state.phase !== "sending") return same(state)
       return { state: { ...state, phase: "waiting" }, actions: [{ kind: "answer", turn: state.turn }] }
     }
+    case "interrupt":
+      return state.phase === "speaking" ? { state: { ...state, phase: "listening" }, actions: [{ kind: "quiet" }, { kind: "listen" }] } : same(state)
     case "audio":
       return current && state.phase === "waiting" ? { state: { ...state, phase: "speaking" }, actions: [] } : same(state)
     case "spoken":

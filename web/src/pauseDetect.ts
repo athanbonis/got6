@@ -15,7 +15,7 @@ export interface PauseOptions {
   maxMs: number
 }
 
-export const PAUSE_OPTIONS: PauseOptions = { floor: 0.012, ratio: 3, minSpeechMs: 300, silenceMs: 900, maxMs: 30_000 }
+export const PAUSE_OPTIONS: PauseOptions = { floor: 0.012, ratio: 3, minSpeechMs: 300, silenceMs: 700, maxMs: 30_000 }
 
 export interface PauseState {
   // The room's noise level, followed while it is quiet.

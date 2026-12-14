@@ -11,7 +11,7 @@ export function TalkOverlay({ talk }: { talk: Talk }) {
     if (on) end.current?.focus()
   }, [on])
   if (!on) return null
-  const view = overlayView(talk.phase, talk.heard, talk.reply)
+  const view = overlayView(talk.phase, talk.heard, talk.reply, talk.partial)
   return (
     <div className="talk-overlay" role="dialog" aria-modal="true" aria-label="Talking with the lead">
       <div className="talk-top">
