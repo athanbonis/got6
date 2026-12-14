@@ -5,6 +5,7 @@
 ### New
 
 - The lead can react to your message instead of answering it: a 👍 (got it), 👀 (on it) or ✅ (done) shows as a small pill under your bubble. When the reaction says it all, the lead sends no "Got it" message. It never reacts to Talk messages, which get a spoken answer.
+- A lead that was already running before reactions existed now learns about them too: the reminder it gets after Got6 restarts says when to react. The role text also asks for a reaction, not a one-line reply, when you settle a choice in chat, and says style notes against emojis don't rule reactions out.
 
 - Talk mode (beta), off by default: turn it on in Settings > Voice (voice input must be on too). A Talk button on the Lead page listens; when you pause, it sends what you said to the lead and reads the answer aloud with your chosen voice, then listens again. English only. Tap Talk or press Esc to stop; words not sent yet stay in the message box.
 - Talk messages are normal lead messages: stored, searchable, shown as text with a small "Talk" mark. They ask the lead for a short spoken answer (1-3 sentences, no lists, code or links).
