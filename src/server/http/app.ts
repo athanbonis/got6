@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from "fastify"
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify"
 import { SUPPORTED_AGENT_TYPES, type NoteHandover, type NoteJob, type Reaction } from "../../shared/types.js"
 import { readingTokens } from "../../shared/handoverLine.js"
 import { registerAgentRoutes } from "../engine/agentRoutes.js"
@@ -38,6 +38,9 @@ import type { EditorFinder } from "../shell/vsCode.js"
 import { COOKIE_NAME, FULL_DENIED_ROUTES, registerSessionGate, type SignIn } from "./sessionGate.js"
 import { registerStateRoutes } from "./stateRoutes.js"
 import { createChangeCheck, createStateEvents, DESK_OWNER } from "./stateEvents.js"
+import { createPresence } from "../core/presence.js"
+import { presenceClient, registerPresenceRoutes } from "./presenceRoutes.js"
+import { DESK_DEVICE_NAME } from "../../shared/presence.js"
 import { registerProfileRoutes } from "../settings/profileRoutes.js"
 import { registerBugReportRoutes } from "../core/bugReportRoutes.js"
 import type { BugReports } from "../core/bugReport.js"
@@ -697,6 +700,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const stateEvents = deps.stateEvents ?? createStateEvents()
   stateEvents.register(app, (request) => deviceGate?.deviceOf(request)?.id ?? DESK_OWNER)
   store.onWrite?.(stateEvents.changed)
+  // Pages in use, who types where and where Talk is on; a change others see tells the stream.
+  const presence = createPresence(now, stateEvents.changed)
+  const whoAsks = (request: FastifyRequest): { owner: string; device: string } => {
+    const device = deviceGate?.deviceOf(request) ?? null
+    return device === null ? { owner: DESK_OWNER, device: DESK_DEVICE_NAME } : { owner: device.id, device: device.name }
+  }
+  const clientOf = (request: FastifyRequest) => presenceClient(request, whoAsks)
+  registerPresenceRoutes(app, { presence, clientOf })
+  const talkOn = (): boolean => deps.got6Settings?.value("talkOn") === true
   const viewChanged = createChangeCheck()
   poller.onTick?.(async (snapshot) => {
     if (viewChanged(JSON.stringify([snapshot, deps.permissions?.requests.pending().map((ask) => ask.id) ?? []]))) stateEvents.changed()
@@ -706,14 +718,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
       return { command: wait.label, at: new Date(wait.since).toISOString(), waitingFor: wait.holders.map((holder) => names.get(holder) ?? holder), busy: wait.busy, slots: wait.slots }
-    }, update: updates ? updates.view : undefined, stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor } : undefined })
+    }, update: updates ? updates.view : undefined, stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor } : undefined, presence: (request) => {
+      const view = presence.view(clientOf(request))
+      return talkOn() ? view : { ...view, talk: null }
+    } })
   if (deps.activity) registerActivityRoutes(app, { store, log: deps.activity, readout: { leadPaneId: () => deps.leadDesk?.data().paneId ?? null, names: () => new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name])), now, cost: { modelOf: (paneId) => { const agent = (poller.current()?.agents ?? []).find((one) => one.paneId === paneId); return agent === undefined ? null : (usage.reportedModel(agent.paneId, agent.sessionId) ?? settings.model(agent)) }, cacheTtl: () => (deps.got6Settings?.value("cacheTtl") === "5m" ? "5m" : "1h"), ...(deps.prStatusGh ? { merged: cachedMergeCheck(ghMergeCheck(deps.prStatusGh), now) } : {}) } } })
   registerProfileRoutes(app, { profile })
   if (deps.bugReports) registerBugReportRoutes(app, deps.bugReports)
   registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })
   registerConnectionsRoutes(app, { store: deps.connections ?? createConnectionsStore(), gh: deps.prStatusGh ?? null, adapters: connectionAdapters })
   const talkWaits = createTalkWaits()
-  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined, talkOn: () => deps.got6Settings?.value("talkOn") === true, talkSent: talkWaits.add })
+  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined, talkOn, talkSent: talkWaits.add, deviceName: deviceGate ? (request) => deviceGate.deviceOf(request)?.name : undefined })
   const setup = {
     gate: setupGate,
     run: deps.runSetup ?? createSetupRunner(),
@@ -739,7 +754,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
   registerStartInMainRoutes(app, { poller, withFreshSnapshot, spaceHomes, ready: anyKindReady })
   registerLeadMessagesRoutes(app, { poller, withFreshSnapshot, spaceHomes })
-  registerTalkRoutes(app, { engine, waits: talkWaits, leadPane: () => deps.leadDesk?.data().paneId ?? null, talkOn: () => deps.got6Settings?.value("talkOn") === true })
+  registerTalkRoutes(app, { engine, waits: talkWaits, leadPane: () => deps.leadDesk?.data().paneId ?? null, talkOn, owner: { presence, clientOf } })
   registerRepoTrustRoutes(app, { poller, withFreshSnapshot, spaceHomes, orgs: deps.trustedOrgs })
   const deferred = createDeferredWorktrees({
     ...setup,
@@ -1026,6 +1041,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       now,
       actions: { homes: spaceHomes, settings, clones: cloneApprovals, deletes: deleteApprovals, extras: extraAttacher, ...(deps.bugReports ? { bugs: deps.bugReports } : {}) },
       fromDevice: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined,
+      deviceName: (request) => whoAsks(request).device,
       answered: async (decision) => {
         const card = cardEntry(decision)
         if (card !== null) await recordDecision({ workspaceId: card.workspaceId, ...card.entry })
@@ -1048,7 +1064,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const address = app.server.address()
       return typeof address === "object" && address !== null ? address.port : null
     }
-    const phone = registerPhoneRoutes(app, { store: phoneStore, pairing: deps.phone.pairing ?? createPairing(deps.phone.now ?? now), listener: deviceListener, gate: deviceGate, interfaces: deps.phone.interfaces, port, allowAddress: deps.phone.allowAddress, portFor: deps.phone.portFor, lead: phoneLead, now: deps.phone.now ?? now })
+    const phone = registerPhoneRoutes(app, { store: phoneStore, pairing: deps.phone.pairing ?? createPairing(deps.phone.now ?? now), listener: deviceListener, gate: deviceGate, interfaces: deps.phone.interfaces, port, allowAddress: deps.phone.allowAddress, portFor: deps.phone.portFor, lead: phoneLead, now: deps.phone.now ?? now, cut: (deviceId) => {
+      // At once: its open streams end and its pages leave presence, in the same call as the removal or scope change.
+      stateEvents.closeOwner(deviceId)
+      presence.dropOwner(deviceId)
+    } })
     // Once the desktop listener has its port: the saved phone listener comes back, or turns off with a note.
     app.addHook("onListen", async () => {
       await phone.restore().catch(() => undefined)

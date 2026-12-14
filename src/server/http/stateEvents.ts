@@ -1,10 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from "fastify"
 import type { ServerResponse } from "node:http"
+import { EVENTS_ROUTE } from "../../shared/liveEvents.js"
+import { PRESENCE_ROUTE } from "./presenceRoutes.js"
 
 // Live updates: GET /api/events tells open pages that /api/state changed, so they fetch it at once instead of waiting
 // for the next poll. It carries only a version number, never state.
 
-export const EVENTS_ROUTE = "/api/events"
+export { EVENTS_ROUTE }
 export const MAX_STREAMS = 20
 export const HEARTBEAT_MS = 25_000
 // Changes this close together go out as one event.
@@ -48,8 +50,9 @@ export function createChangeCheck(): (key: string) => boolean {
 }
 
 // A request that may change state: any non-GET call to an /api/ route that succeeded.
+// Presence calls tell the stream themselves, only when what pages show changed.
 export function changesState(method: string, route: string | undefined, status: number): boolean {
-  return method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && route !== undefined && route.startsWith("/api/") && status < 400
+  return method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && route !== undefined && route.startsWith("/api/") && route !== PRESENCE_ROUTE && status < 400
 }
 
 export function eventText(version: number): string {

@@ -4,7 +4,7 @@ import { apiFetch } from "./apiFetch.js"
 import { type DeviceMe, type DeviceScope, scopeOf } from "./deviceView.js"
 
 // Settings > Phone on the desktop, and the phone page's own calls. Errors come back as the server's short code.
-export type PhoneResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number; until?: number }
+export type PhoneResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number; until?: number; device?: string }
 
 async function call<T>(url: string, method: string, body: unknown, read: (body: unknown) => T | null): Promise<PhoneResult<T>> {
   try {
@@ -17,6 +17,7 @@ async function call<T>(url: string, method: string, body: unknown, read: (body: 
         status: response.status,
         error: typeof record.error === "string" ? record.error : "unknown",
         ...(typeof record.until === "number" ? { until: record.until } : {}),
+        ...(typeof record.device === "string" ? { device: record.device } : {}),
       }
     }
     const value = read(parsed)

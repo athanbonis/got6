@@ -39,6 +39,7 @@ import { MicButton, VoiceNote } from "./MicButton.js"
 import { useVoice } from "./useVoice.js"
 import { appendTranscript } from "./voiceInsert.js"
 import { ghostKey } from "./autocompleteSuggest.js"
+import { useTypingPresence } from "./useTypingPresence.js"
 import type { LinkItem } from "./autocompleteLinks.js"
 
 const MAX_TEXT_LENGTH = 20_000
@@ -184,6 +185,7 @@ export function Composer(props: ComposerProps) {
   const attachments = useAttachments()
   const picker = useRef<HTMLInputElement>(null)
   const hasImages = attachments.items.length > 0
+  const typing = useTypingPresence(text, agents)
   // Joined so the list keeps its identity across polls and the highlight is not redone for nothing.
   const nameList = agents.map((agent) => agent.name).join("\n")
   const names = useMemo(() => (nameList === "" ? [] : nameList.split("\n")), [nameList])
@@ -681,6 +683,11 @@ export function Composer(props: ComposerProps) {
 
   return (
     <div className="composer">
+      {typing.line !== null && (
+        <p className="muted small composer-presence" role="status">
+          {typing.line}
+        </p>
+      )}
       {suggestions.length > 0 && (
         <ul className="mentions" id={listId} role="listbox" aria-label="Agents in this channel">
           {suggestions.map((agent, index) => (
@@ -865,6 +872,7 @@ export function Composer(props: ComposerProps) {
             }}
             onKeyDown={onKeyDown}
             onSelect={readSelection}
+            onBlur={typing.stopped}
             onPaste={(event) => {
               const images = pastedImages([...event.clipboardData.types], [...event.clipboardData.files])
               if (images.length > 0) {

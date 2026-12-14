@@ -628,6 +628,8 @@ export interface LeadDeskRouteDeps {
   answered?: (decision: Decision) => Promise<void>
   // A Lead-only device: it may act on the lead's cards and give the lead jobs, nothing else.
   fromDevice?: (request: FastifyRequest) => boolean
+  // The device a request came from, by name ("This PC" on this computer); kept on the answer.
+  deviceName?: (request: FastifyRequest) => string
 }
 
 const SMALL_BODY = 1024
@@ -868,8 +870,9 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
       const answers = runtime.answers
       const agent = card?.about.paneId ? fresh.agents.find((candidate) => candidate.paneId === card.about.paneId) : undefined
       const fate = card && card.about.paneId !== null && answers ? answers.fate(card.about, agent) : null
-      const answered = await desk.answer(id, option, at, shown, fate === null ? undefined : fateDelivery(fate, at))
-      if (!answered.ok) return reply.code(refusedStatus(answered.error)).send({ error: answered.error })
+      const answered = await desk.answer(id, option, at, shown, fate === null ? undefined : fateDelivery(fate, at), deps.deviceName?.(request))
+      // Answered already, maybe on another device: say where.
+      if (!answered.ok) return reply.code(refusedStatus(answered.error)).send({ error: answered.error, ...(answered.device === undefined ? {} : { device: answered.device }) })
       let { decision } = answered
       // The option's action, on this same fresh snapshot; a save that fails reopens the card before anything is typed.
       const action = option === null ? null : (decision.actions?.[option] ?? null)

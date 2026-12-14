@@ -283,7 +283,7 @@ function PhoneDecisionCard({ decision, onOther, onDone, onSignedOut }: { decisio
     if (!result.ok && result.status === 401) return onSignedOut()
     if (!result.ok) {
       setPicked(null)
-      return setError(leadDeskErrorText(result.error))
+      return setError(leadDeskErrorText(result.error, result.device))
     }
     if (clear) setTyped("")
     onDone()

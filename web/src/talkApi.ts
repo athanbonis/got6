@@ -34,3 +34,30 @@ export async function pollTalk(after: string): Promise<TalkPoll | null> {
     return null
   }
 }
+
+// Typing to an agent now, or stopped (null). Best effort: a lost call only leaves the line a few seconds.
+export function sendTyping(paneId: string | null): void {
+  void apiFetch("/api/presence", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ typing: paneId }) }).catch(() => undefined)
+}
+
+// Talk runs on one page at a time. n: this page's hold, to tell an older read of the state.
+export type TalkClaimResult = { ok: true; n: number | null } | { ok: false; device: string | null }
+
+async function talkCall(path: "start" | "take"): Promise<TalkClaimResult> {
+  try {
+    const response = await apiFetch(`/api/lead/talk/${path}`, { method: "POST" })
+    const body: unknown = await response.json().catch(() => null)
+    if (response.status === 409) return { ok: false, device: isRecord(body) && typeof body.device === "string" ? body.device : null }
+    // An older server without the hold: Talk just runs.
+    return { ok: true, n: response.ok && isRecord(body) && typeof body.n === "number" ? body.n : null }
+  } catch {
+    return { ok: true, n: null }
+  }
+}
+
+export const startTalkHere = (): Promise<TalkClaimResult> => talkCall("start")
+export const takeTalkHere = (): Promise<TalkClaimResult> => talkCall("take")
+
+export function endTalkHere(): void {
+  void apiFetch("/api/lead/talk/end", { method: "POST" }).catch(() => undefined)
+}

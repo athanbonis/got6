@@ -13,6 +13,12 @@
 
 `GET /api/events` is the one `/api/` route that may come without the `x-standup` header, because a browser's EventSource cannot send custom headers. It still needs the session cookie and a local Host, and in place of the header it needs `Sec-Fetch-Site: same-origin`, which the browser sets and a page cannot forge; a request without it is refused. Another local port is `same-site`, so it is refused too. The stream is read-only and carries only a version number, never state.
 
+On the phone listener the same waiver holds for a Full access device only: its device cookie, its own Host, and `Sec-Fetch-Site: same-origin`. A Lead-only device is refused and keeps polling its own route. Removing a device or lowering it to Lead only ends its open streams at once, in the same call.
+
+## Presence and Talk
+
+The server keeps, in memory only, which pages are in use: the device name, a random tab id the page makes, last use and the agent it types to. Other pages see only device names and agent ids they can already see. Talk runs on one page at a time; another page gets 409 `talk_elsewhere` with the device name and may take it over. A removed or lowered device loses its pages and its hold on Talk.
+
 ## Per platform
 
 - Windows: same-user processes can open each other's memory and read command lines, and named-pipe ACLs can't tell two processes of one user apart. Nothing stronger than the above is practical without a separate user.

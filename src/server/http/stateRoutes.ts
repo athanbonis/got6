@@ -1,4 +1,5 @@
-import type { FastifyInstance } from "fastify"
+import type { FastifyInstance, FastifyRequest } from "fastify"
+import type { PresenceView } from "../../shared/presence.js"
 import { isRecord } from "../../shared/guards.js"
 import type { LeadDeskView } from "../../shared/leadDesk.js"
 import { queryWords } from "../../shared/searchText.js"
@@ -68,6 +69,8 @@ export interface StateRouteDeps {
   handoverOf?: (paneId: string) => AgentHandover | undefined
   // The update notice: a newer version, update when idle, and the build id for a stale page.
   update?: () => UpdateView
+  // Other pages in use: who types where, the devices in use, and where Talk is on.
+  presence?: (request: FastifyRequest) => PresenceView
 }
 
 // The desk and its lead are marked.
@@ -107,7 +110,7 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
   const { poller, store, readState, subagents, unsavedReactions, profile, usage, settings, agentFolders, agentPrs, homes, groups } = deps
   const search = createMessageSearch()
 
-  app.get("/api/state", async () => {
+  app.get("/api/state", async (request) => {
     const snapshot = poller.shown?.() ?? poller.current()
     if (snapshot) {
       await agentFolders.refresh(snapshot.agents.map((agent) => agent.cwd))
@@ -138,7 +141,7 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const withLead = queuedFor ? withHandovers.map((agent) => withLeadQueued(agent, queuedFor(agent.paneId))) : withHandovers
     const slotQueue = deps.queuedOf
     const agents = slotQueue ? withLead.map((agent) => withSlotQueue(agent, slotQueue(agent.paneId))) : withLead
-    return { ...state, agents, ...hibernatedTotal(agents), ...(lead ? { leadDesk: lead } : {}), spaces: groups.order(desk.spaces), groups: groups.view(snapshot?.spaces ?? []), ...signIn, ...asks, ...(deps.update ? { update: deps.update() } : {}) }
+    return { ...state, agents, ...hibernatedTotal(agents), ...(lead ? { leadDesk: lead } : {}), spaces: groups.order(desk.spaces), groups: groups.view(snapshot?.spaces ?? []), ...signIn, ...asks, ...(deps.update ? { update: deps.update() } : {}), ...(deps.presence ? { presence: deps.presence(request) } : {}) }
   })
 
   // Older messages for scrolling back, in one space or across all of them.
