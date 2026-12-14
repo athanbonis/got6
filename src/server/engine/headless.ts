@@ -70,6 +70,8 @@ export interface TokenSettings {
   cacheTtl: string
   // The context size, in tokens, an agent run hands over (and compacts) at.
   contextTokens: number
+  // The lead's runs leave out the owner's own plugins, skills and MCP servers (Settings, on by default); absent is on.
+  leadTrimmed?: boolean
 }
 
 // A usage window as the agent reports it: percent used and the reset time in Unix seconds.

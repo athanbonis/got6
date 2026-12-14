@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
-import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeTokenArgs, claudeTokenEnv, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeMergeArgs, claudeTokenArgs, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
 
 const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8").split("\n").filter((line) => line !== "")
 
@@ -226,10 +226,24 @@ test("token args: agents get the 200k autocompact mark and the run's guidance; t
   expect(agent[3]).toMatch(/is a step, not the end.*Only end your turn when the batch is done.*never make a helper's report your final reply/s)
   expect(agent[3]).not.toMatch(/[\n"]/)
   // The lead: no system prompt from Got6, even when one is passed.
-  expect(claudeTokenArgs({ lead: true, guidance })).toEqual(["--settings", agent[5]])
-  expect(claudeTokenArgs({ lead: true })).toEqual(["--settings", agent[5]])
+  expect(claudeTokenArgs({ lead: true, guidance })).toEqual(["--settings", agent[5], ...claudeTrimmedLeadArgs()])
+  expect(claudeTokenArgs({ lead: true })).toEqual(["--settings", agent[5], ...claudeTrimmedLeadArgs()])
   // No guidance: no flag.
   expect(claudeTokenArgs({ lead: false, guidance: "" })).toEqual(["--autocompact", "200000", "--settings", agent[5]])
+})
+
+test("a trimmed lead leaves out the owner's plugins, skills, MCP servers and claude.ai connectors; agents and an untrimmed lead keep them", () => {
+  const settings = { subagentModel: "sonnet", helperCap: 3, cacheTtl: "1h", contextTokens: 200_000 }
+  expect(claudeTrimmedLeadArgs()).toEqual(["--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands"])
+  expect(claudeTokenArgs({ lead: true, settings: { ...settings, leadTrimmed: true } }).slice(2)).toEqual(claudeTrimmedLeadArgs())
+  expect(claudeTokenArgs({ lead: true, settings: { ...settings, leadTrimmed: false } })).not.toContain("--strict-mcp-config")
+  expect(claudeTokenArgs({ lead: false, settings: { ...settings, leadTrimmed: true } })).not.toContain("--strict-mcp-config")
+  expect(claudeTokenEnv({ lead: true, settings: { ...settings, leadTrimmed: true } })).toMatchObject({ ENABLE_CLAUDEAI_MCP_SERVERS: "false" })
+  expect(claudeTokenEnv({ lead: true })).toMatchObject({ ENABLE_CLAUDEAI_MCP_SERVERS: "false" })
+  expect(claudeTokenEnv({ lead: true, settings: { ...settings, leadTrimmed: false } })).not.toHaveProperty("ENABLE_CLAUDEAI_MCP_SERVERS")
+  expect(claudeTokenEnv({ lead: false, settings })).not.toHaveProperty("ENABLE_CLAUDEAI_MCP_SERVERS")
+  // Given once when an untrusted space asks for the same flags.
+  expect(claudeMergeArgs(["--setting-sources", "user", "--strict-mcp-config", ...claudeTrimmedLeadArgs()])).toEqual(["--setting-sources", "user", "--strict-mcp-config", "--disable-slash-commands"])
 })
 
 test("the start-up report's MCP servers become sources only, never names", () => {
