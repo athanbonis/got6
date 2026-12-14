@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, Space } from "../../src/shared/types.js"
 import { agoText, diffSnapshots, pillText, snapshotOf, startEvent } from "../../web/src/liveEvents.js"
-import { anchors, buildGraph, MAX_SPACES, CARD_H, CARD_W, labelY, lastActivity, lineLook, nodeState, pickSpaces, STAGE_H, STAGE_W, stateText, topicLine } from "../../web/src/liveGraphModel.js"
+import { anchors, buildGraph, CENTRE, DOT_COL, dotRect, textRect, labelY, lastActivity, MAX_SPACES, NODE_H, NODE_W, nodeDot, nodeState, pickSpaces, spokeAt, spokeKind, spokePath, STAGE_H, STAGE_W, stateText, summaryLine, textSide, topicLine } from "../../web/src/liveGraphModel.js"
 import { backgroundAllowed, backgroundMoving, BACK_AFTER_MS, landingGraphShown, pausedNote, TYPING_PAUSE_MS } from "../../web/src/liveCalm.js"
 import { readActivityMode, readLiveBackground, readLiveOnBattery, writeActivityMode, writeLiveBackground, writeLiveOnBattery } from "../../web/src/liveGraphPref.js"
 
@@ -72,16 +72,62 @@ test("the first eight spaces stay on the stage; every space with agents is shown
     for (const c of s.agents) {
       expect(c.x).toBeGreaterThanOrEqual(0)
       expect(c.y).toBeGreaterThanOrEqual(0)
-      expect(c.x + CARD_W).toBeLessThanOrEqual(STAGE_W)
-      expect(c.y + CARD_H).toBeLessThanOrEqual(STAGE_H)
+      expect(c.x + NODE_W).toBeLessThanOrEqual(STAGE_W)
+      expect(c.y + NODE_H).toBeLessThanOrEqual(STAGE_H)
     }
   }
   expect(graph.spaces.some((s) => s.hidden > 0)).toBe(true)
 })
 
-test("busier agents get firmer lines", () => {
-  expect(lineLook("coordinating", 3).width).toBeGreaterThan(lineLook("working", 0).width)
-  expect(lineLook("idle", 0).opacity).toBeLessThan(lineLook("working", 0).opacity)
+test("spokes: tinted when the agent needs the owner, dashed when idle", () => {
+  expect(spokeKind("waiting")).toBe("needs")
+  expect(spokeKind("idle")).toBe("idle")
+  expect(spokeKind("working")).toBe("live")
+  expect(spokeKind("coordinating")).toBe("live")
+})
+
+test("a spoke is a gentle curve from the lead to the agent's dot", () => {
+  const to = { x: 300, y: 210 }
+  expect(spokeAt(CENTRE, to, 0)).toEqual(CENTRE)
+  expect(spokeAt(CENTRE, to, 1)).toEqual(to)
+  const mid = spokeAt(CENTRE, to, 0.5)
+  // Off the straight line, but not far.
+  const straight = { x: (CENTRE.x + to.x) / 2, y: (CENTRE.y + to.y) / 2 }
+  const off = Math.hypot(mid.x - straight.x, mid.y - straight.y)
+  expect(off).toBeGreaterThan(5)
+  expect(off).toBeLessThan(Math.hypot(to.x - CENTRE.x, to.y - CENTRE.y) * 0.1)
+  expect(spokePath(CENTRE, to)).toMatch(/^M600 360 Q[\d.-]+ [\d.-]+ 300 210$/)
+})
+
+test("text sits away from the lead, and the dot keeps a hit column of at least 24px", () => {
+  expect(textSide({ x: 170 })).toBe("left")
+  expect(textSide({ x: 600 })).toBe("right")
+  expect(textSide({ x: 1030 })).toBe("right")
+  expect(DOT_COL).toBeGreaterThanOrEqual(24)
+  const right = nodeDot({ x: 100, y: 50, side: "right" })
+  const left = nodeDot({ x: 100, y: 50, side: "left" })
+  expect(right.x).toBe(100 + DOT_COL / 2)
+  expect(left.x).toBe(100 + NODE_W - DOT_COL / 2)
+  const spaces = Array.from({ length: 8 }, (_, i) => space(`w${i}`))
+  const graph = buildGraph({ ...empty, spaces, agents: spaces.map((s, i) => agent({ paneId: `p${i}`, workspaceId: s.id })) })
+  for (const s of graph.spaces) {
+    for (const a of s.agents) {
+      const dot = nodeDot(a)
+      // The dot is on the node's side nearer the lead.
+      if (a.side === "left") expect(dot.x).toBeGreaterThan(a.x + NODE_W / 2)
+      else expect(dot.x).toBeLessThan(a.x + NODE_W / 2)
+    }
+  }
+  expect(graph.spaces.some((s) => s.agents[0].side === "left")).toBe(true)
+})
+
+test("the line under the lead counts work and needs", () => {
+  const working = agent({ paneId: "a", status: "working" })
+  const graph = buildGraph({ spaces: [space("w1")], agents: [working, agent({ paneId: "b", status: "working" }), agent({ paneId: "c" })], asks: [{ id: "k", paneId: "c", toolName: "Bash", description: "", at: 1 }], decisions: [], deskId: null })
+  expect(summaryLine(graph)).toBe("2 working · 1 needs you")
+  expect(summaryLine({ spaces: [], needsOwner: 2 })).toBe("2 need you")
+  expect(summaryLine(buildGraph({ ...empty, spaces: [space("w1")], agents: [agent()] }))).toBe("all quiet")
+  expect(summaryLine({ spaces: [], needsOwner: 0 })).toBe("no agents")
 })
 
 const NOW = Date.parse("2026-12-02T12:00:00.000Z")
@@ -224,4 +270,15 @@ test("anchors: the first ring is as before; more spaces fill outer rings without
   const keys = new Set(many.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`))
   expect(keys.size).toBe(MAX_SPACES)
   expect(anchors(1)[0]).toEqual({ x: 600, y: 90 })
+})
+
+test("a node's dot square and text box sit side by side", () => {
+  for (const side of ["left", "right"] as const) {
+    const node = { x: 100, y: 50, side }
+    const dot = dotRect(node)
+    const text = textRect(node)
+    expect(dot.w).toBeGreaterThanOrEqual(24)
+    expect(dot.x + dot.w <= text.x || text.x + text.w <= dot.x).toBe(true)
+    expect(nodeDot(node).x).toBe(dot.x + dot.w / 2)
+  }
 })

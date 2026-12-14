@@ -8,17 +8,24 @@ import type { Agent, AgentHelper, PendingPermission, Space } from "../../src/sha
 export const STAGE_W = 1200
 export const STAGE_H = 760
 export const CENTRE = { x: 600, y: 360 }
-export const CARD_W = 200
-export const CARD_H = 72
-const GAP = 8
-// With zoom every space with agents is shown. The hard cap is for cost, not room: each agent is a card, a line, helper nodes and a
+// Each agent is a node: a small dot in a column at the node's inner edge, its name and status beside it. The whole node is the hit area.
+export const NODE_W = 196
+export const NODE_H = 46
+// The dot's column width (also the smallest hit area) and the dot's centre from the node's top.
+export const DOT_COL = 24
+export const DOT_Y = 12
+const COL_GAP = 20
+const ROW_GAP = 8
+// With zoom every space with agents is shown. The hard cap is for cost, not room: each agent is a node, a line, helper nodes and a
 // drifting cluster in the DOM, and 36 spaces fill the three rings below; past that a "+N more" chip points to the list view.
 export const MAX_SPACES = 36
-const MAX_CARDS = 6
+const MAX_NODES = 6
 // No red: red only means something needs the owner.
 const PALETTE = ["amber", "blue", "teal", "plum", "olive", "slate"] as const
 
 export type NodeState = "working" | "coordinating" | "waiting" | "idle"
+// Which side of its dot a node's text sits: away from the lead, so a spoke never crosses it.
+export type Side = "left" | "right"
 
 export interface GraphAgent {
   paneId: string
@@ -30,10 +37,12 @@ export interface GraphAgent {
   // Running helpers with their task and model, for the satellite nodes.
   helperList: AgentHelper[]
   text: string
-  // Steps done as a bar on the card, with the current step; null without a step list.
+  // Steps done as a hairline under the text, with the current step; null without a step list.
   progress: { percent: number; text: string } | null
+  // The node's top left.
   x: number
   y: number
+  side: Side
 }
 
 export interface GraphSpace {
@@ -94,7 +103,7 @@ function isOpen(decision: Decision): boolean {
   return decision.answer === null && decision.closed === undefined
 }
 
-// Where a block of n cards goes: one or two columns, centred on the anchor and kept inside the stage.
+// Where a block of n nodes goes: one or two columns, centred on the anchor and kept inside the stage.
 export interface Bounds {
   minX: number
   minY: number
@@ -107,11 +116,11 @@ const WORLD_BOUNDS: Bounds = { minX: -Infinity, minY: -Infinity, maxX: Infinity,
 export function place(anchor: { x: number; y: number }, n: number, bounds: Bounds = STAGE_BOUNDS): { x: number; y: number }[] {
   const cols = n > 3 ? 2 : 1
   const rows = Math.ceil(n / cols)
-  const width = cols * CARD_W + (cols - 1) * GAP
-  const height = rows * CARD_H + (rows - 1) * GAP
+  const width = cols * NODE_W + (cols - 1) * COL_GAP
+  const height = rows * NODE_H + (rows - 1) * ROW_GAP
   const left = Math.min(bounds.maxX - width, Math.max(bounds.minX, anchor.x - width / 2))
   const top = Math.min(bounds.maxY - height, Math.max(bounds.minY, anchor.y - height / 2))
-  return Array.from({ length: n }, (_, i) => ({ x: left + (i % cols) * (CARD_W + GAP), y: top + Math.floor(i / cols) * (CARD_H + GAP) }))
+  return Array.from({ length: n }, (_, i) => ({ x: left + (i % cols) * (NODE_W + COL_GAP), y: top + Math.floor(i / cols) * (NODE_H + ROW_GAP) }))
 }
 
 // Clusters sit round an ellipse, the first at the top, clockwise. Past 8 they fill a second and a third ellipse, outside the stage.
@@ -135,7 +144,7 @@ export function anchors(n: number): { x: number; y: number }[] {
   }
   return out
 }
-// Cards of outer rings may sit outside the stage; the first ring stays on it.
+// Nodes of outer rings may sit outside the stage; the first ring stays on it.
 export function boundsFor(index: number): Bounds {
   return index < RINGS[0].cap ? STAGE_BOUNDS : WORLD_BOUNDS
 }
@@ -157,6 +166,11 @@ export function topicLine(topic: string): string {
   return chars.length > TOPIC_MAX ? `${chars.slice(0, TOPIC_MAX - 1).join("")}…` : line
 }
 
+// Text sits on the outer side: left of the dot for spaces left of the lead, else right of it.
+export function textSide(anchor: { x: number }): Side {
+  return anchor.x < CENTRE.x - 1 ? "left" : "right"
+}
+
 // Where a space's label goes: above its block, or below it when the block is too near the top for the label.
 export function labelY(top: number, bottom: number, bounds: Bounds = { minX: 0, minY: 0, maxX: STAGE_W, maxY: STAGE_H }): number {
   if (top - 40 >= bounds.minY + 4) return top - 40
@@ -168,7 +182,7 @@ export function pickSpaces<T extends { id: string }>(spaces: readonly T[], rank:
   const ranked = spaces.map((space, index) => ({ space, index, ...rank(space) }))
   ranked.sort((a, b) => Number(b.needs) - Number(a.needs) || Number(b.working) - Number(a.working) || b.at - a.at || a.index - b.index)
   const keep = new Set(ranked.slice(0, max).map((item) => item.space.id))
-  // Placement keeps the spaces' own order, so a card does not jump when the ranking shifts.
+  // Placement keeps the spaces' own order, so a node does not jump when the ranking shifts.
   return { used: spaces.filter((space) => keep.has(space.id)), cut: Math.max(0, spaces.length - max) }
 }
 
@@ -203,22 +217,23 @@ export function buildGraph(input: GraphInput): Graph {
   const spots = anchors(used.length)
   const spaces = used.map((space, index): GraphSpace => {
     const here = agentsOf(space.id)
-    const list = here.slice(0, MAX_CARDS)
+    const list = here.slice(0, MAX_NODES)
     const spot = spots[index]
     const bounds = boundsFor(index)
-    const cards = place(spot, list.length, bounds)
+    const spotsHere = place(spot, list.length, bounds)
+    const side = textSide(spot)
     const agents = list.map((agent, i): GraphAgent => {
       const needs = askPanes.has(agent.paneId) || decisionPanes.has(agent.paneId)
       const state = nodeState(agent, needs)
       const queued = agent.leadQueued ? 1 : 0
       const helpers = agent.subagents.length
-      return { paneId: agent.paneId, name: agent.name, state, queued, helpers, helperList: helperListOf(agent), text: stateText(state, queued, helpers), progress: ringOf(agent), x: cards[i].x, y: cards[i].y }
+      return { paneId: agent.paneId, name: agent.name, state, queued, helpers, helperList: helperListOf(agent), text: stateText(state, queued, helpers), progress: ringOf(agent), x: spotsHere[i].x, y: spotsHere[i].y, side }
     })
     const top = agents.length === 0 ? spot.y : Math.min(...agents.map((agent) => agent.y))
     const left = agents.length === 0 ? spot.x : Math.min(...agents.map((agent) => agent.x))
-    const right = agents.length === 0 ? spot.x : Math.max(...agents.map((agent) => agent.x)) + CARD_W
+    const right = agents.length === 0 ? spot.x : Math.max(...agents.map((agent) => agent.x)) + NODE_W
     // Above the block, unless that runs off the stage.
-    const bottom = agents.length === 0 ? spot.y : Math.max(...agents.map((agent) => agent.y)) + CARD_H
+    const bottom = agents.length === 0 ? spot.y : Math.max(...agents.map((agent) => agent.y)) + NODE_H
     const label = { x: (left + right) / 2, y: labelY(top, bottom, bounds === STAGE_BOUNDS ? undefined : { minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infinity }) }
     const needsOwner = decisionSpaces.has(space.id) || agents.some((agent) => agent.state === "waiting")
     return { id: space.id, name: space.label, topic: topicLine(space.topic), tone: PALETTE[index % PALETTE.length], label, agents, hidden: here.length - list.length, needsOwner }
@@ -226,15 +241,51 @@ export function buildGraph(input: GraphInput): Graph {
   return { spaces, hiddenSpaces: cut, needsOwner: open.length + input.asks.length }
 }
 
-// Centre of an agent's card, where its line ends.
-export function cardCentre(agent: Pick<GraphAgent, "x" | "y">): { x: number; y: number } {
-  return { x: agent.x + CARD_W / 2, y: agent.y + CARD_H / 2 }
+// An agent's dot, where its spoke ends.
+export function nodeDot(agent: Pick<GraphAgent, "x" | "y" | "side">): { x: number; y: number } {
+  return { x: agent.side === "right" ? agent.x + DOT_COL / 2 : agent.x + NODE_W - DOT_COL / 2, y: agent.y + DOT_Y }
 }
 
-// A line's stroke: busier agents get a thicker, firmer line.
-export function lineLook(state: NodeState, queued: number): { width: number; opacity: number } {
-  if (state === "coordinating") return { width: 2.6 + Math.min(queued, 4) * 0.5, opacity: 0.6 }
-  if (state === "working") return { width: 2, opacity: 0.6 }
-  if (state === "waiting") return { width: 1.5, opacity: 0.5 }
-  return { width: 1.2, opacity: 0.22 }
+// The dot's square and the text's box of a node, for laying helpers out round the dot and clear of the text.
+export function dotRect(agent: Pick<GraphAgent, "x" | "y" | "side">): { x: number; y: number; w: number; h: number } {
+  const dot = nodeDot(agent)
+  return { x: dot.x - DOT_COL / 2, y: dot.y - DOT_COL / 2, w: DOT_COL, h: DOT_COL }
+}
+export function textRect(agent: Pick<GraphAgent, "x" | "y" | "side">): { x: number; y: number; w: number; h: number } {
+  return { x: agent.side === "right" ? agent.x + DOT_COL : agent.x, y: agent.y, w: NODE_W - DOT_COL, h: NODE_H }
+}
+
+// Spokes are gentle curves: the control point sits off the middle, always bending the same way round.
+const BEND = 0.12
+export function spokeControl(from: { x: number; y: number }, to: { x: number; y: number }): { x: number; y: number } {
+  return { x: (from.x + to.x) / 2 + (to.y - from.y) * BEND, y: (from.y + to.y) / 2 - (to.x - from.x) * BEND }
+}
+export function spokePath(from: { x: number; y: number }, to: { x: number; y: number }): string {
+  const c = spokeControl(from, to)
+  const r = (n: number): number => Math.round(n * 10) / 10
+  return `M${r(from.x)} ${r(from.y)} Q${r(c.x)} ${r(c.y)} ${r(to.x)} ${r(to.y)}`
+}
+// A point on the spoke, t from 0 (the lead) to 1 (the agent).
+export function spokeAt(from: { x: number; y: number }, to: { x: number; y: number }, t: number): { x: number; y: number } {
+  const c = spokeControl(from, to)
+  const u = 1 - t
+  return { x: u * u * from.x + 2 * u * t * c.x + t * t * to.x, y: u * u * from.y + 2 * u * t * c.y + t * t * to.y }
+}
+
+// A spoke's look: tinted when the agent needs the owner, dashed when idle, else a plain hairline.
+export function spokeKind(state: NodeState): "needs" | "idle" | "live" {
+  if (state === "waiting") return "needs"
+  if (state === "idle") return "idle"
+  return "live"
+}
+
+// The plain line under the lead: "3 working · 1 needs you".
+export function summaryLine(graph: Pick<Graph, "spaces" | "needsOwner">): string {
+  const agents = graph.spaces.flatMap((space) => space.agents)
+  const working = agents.filter((agent) => agent.state === "working" || agent.state === "coordinating").length
+  const parts: string[] = []
+  if (working > 0) parts.push(`${working} working`)
+  if (graph.needsOwner > 0) parts.push(`${graph.needsOwner} ${graph.needsOwner === 1 ? "needs" : "need"} you`)
+  if (parts.length > 0) return parts.join(" · ")
+  return agents.length > 0 ? "all quiet" : "no agents"
 }

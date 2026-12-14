@@ -8,10 +8,11 @@ const graph = readFileSync("web/src/LiveGraph.tsx", "utf8")
 const top = readFileSync("web/src/TopBar.tsx", "utf8")
 const avatar = readFileSync("web/src/Avatar.tsx", "utf8")
 
-test("the graph centre is the mark, with a name and no text", () => {
-  expect(graph).toContain("<Got6Mark")
+test("the graph centre is a quiet point with the lead's name under it, not the mark", () => {
+  expect(graph).not.toContain("<Got6Mark")
   expect(graph).not.toContain("you + lead")
-  expect(graph).toMatch(/<Got6Mark size=\{52\} label=/)
+  expect(graph).toContain('<div className="lg-lead" aria-hidden="true" />')
+  expect(graph).toContain('<div className="lg-lead-name">{leadName || "Lead"}</div>')
   expect(mark).toContain('role: "img", "aria-label": label')
 })
 
