@@ -35,11 +35,14 @@ export function claudeReadOnlyArgs(): string[] {
   return ["--disallowedTools", "Edit,Write,NotebookEdit"]
 }
 
-// An untrusted space: only the owner's user settings (Got6's hooks are there), no project or local settings, and only
-// the MCP servers given with --mcp-config (Got6's own). --settings (Got6's inline hooks) still loads.
-// https://code.claude.com/docs/en/cli-reference (--setting-sources, --strict-mcp-config)
+// An untrusted space: only the owner's user settings (Got6's hooks are there), no project or local settings, so none
+// of the repo's hooks, env or .mcp.json servers load ("Exclude project settings entirely with --setting-sources",
+// https://code.claude.com/docs/en/mcp). The owner's own MCP servers and claude.ai connectors still load: trust is about
+// the repo, not the owner. No --strict-mcp-config: it also drops claude.ai connectors (Claude Code 2.1.346 says so:
+// "claude.ai connectors are not loaded ... MCP servers are restricted to explicitly passed config"). Checked against a
+// real claude 2.1.346: with --setting-sources user a repo's .mcp.json server is gone and a user-scope one stays.
 export function claudeUntrustedArgs(): string[] {
-  return ["--setting-sources", "user", "--strict-mcp-config"]
+  return ["--setting-sources", "user"]
 }
 
 // --add-dir grants file access to another folder for this run only, so it is passed again on each resume.
@@ -189,20 +192,22 @@ function claudeCompactWindow(run: { settings?: TokenSettings }): number {
   return Math.max(MIN_AUTOCOMPACT, run.settings?.contextTokens ?? Number(SETTING_DEFAULTS.handoverTokens))
 }
 
-// A trimmed lead (Settings, on by default): https://code.claude.com/docs/en/cli-reference. --strict-mcp-config keeps only
-// the servers given with --mcp-config (Got6's own) and drops .mcp.json, ~/.claude.json and plugin servers;
-// --setting-sources user drops project and local settings; --disable-slash-commands drops all skills and commands.
-// claude.ai connectors need ENABLE_CLAUDEAI_MCP_SERVERS=false (https://code.claude.com/docs/en/mcp), in claudeTokenEnv.
-export function claudeTrimmedLeadArgs(): string[] {
-  return ["--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands"]
+// A trimmed lead (Settings, on by default): https://code.claude.com/docs/en/cli-reference. --setting-sources user drops
+// project and local settings; --disable-slash-commands drops all skills and commands. It keeps the owner's claude.ai
+// connectors and MCP servers unless Settings' "Lead uses my connectors" is off: then --strict-mcp-config keeps only the
+// servers given with --mcp-config (Got6's own) and drops .mcp.json, ~/.claude.json, plugin servers and claude.ai
+// connectors, and ENABLE_CLAUDEAI_MCP_SERVERS=false (https://code.claude.com/docs/en/mcp, in claudeTokenEnv) makes sure.
+export function claudeTrimmedLeadArgs(connectors = true): string[] {
+  return [...(connectors ? [] : ["--strict-mcp-config"]), "--setting-sources", "user", "--disable-slash-commands"]
 }
 
 const trimmedLead = (run: { lead?: boolean; settings?: TokenSettings }): boolean => run.lead === true && run.settings?.leadTrimmed !== false
+const leadWithoutConnectors = (run: { lead?: boolean; settings?: TokenSettings }): boolean => trimmedLead(run) && run.settings?.leadConnectors === false
 
 export function claudeTokenArgs(run: { lead: boolean; settings?: TokenSettings; guidance?: string }): string[] {
   // idleCompaction false: no summary written while an agent is idle (it only applies to interactive sessions today; this is for later versions). Inline for this run, the owner's settings are not read.
   const guidance = run.lead ? "" : (run.guidance ?? "")
-  return [...(run.lead ? [] : ["--autocompact", String(claudeCompactWindow(run))]), ...(guidance === "" ? [] : ["--append-system-prompt", guidance]), "--settings", IDLE_COMPACTION_OFF, ...(trimmedLead(run) ? claudeTrimmedLeadArgs() : [])]
+  return [...(run.lead ? [] : ["--autocompact", String(claudeCompactWindow(run))]), ...(guidance === "" ? [] : ["--append-system-prompt", guidance]), "--settings", IDLE_COMPACTION_OFF, ...(trimmedLead(run) ? claudeTrimmedLeadArgs(!leadWithoutConnectors(run)) : [])]
 }
 
 // https://code.claude.com/docs/en/model-config: Claude compacts about 33k tokens below its window.
@@ -237,8 +242,8 @@ export function claudeTokenEnv(run: { lead?: boolean; settings?: TokenSettings }
     ...(ttl === "1h" ? { ENABLE_PROMPT_CACHING_1H: "1" } : {}),
     // https://code.claude.com/docs/en/env-vars: no reminders to check on background helpers (unset means none; this blanks an inherited schedule).
     CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE: "",
-    // A trimmed lead loads none of the owner's claude.ai connectors.
-    ...(trimmedLead(run) ? { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } : {}),
+    // A lead with its connectors off loads none of the owner's claude.ai connectors.
+    ...(leadWithoutConnectors(run) ? { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } : {}),
   }
 }
 

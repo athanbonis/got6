@@ -136,7 +136,7 @@ test("only the lead's run lists status, read_reply and decide; decide adds a car
   expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "write_note", "react", "record_decision"])
   await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Tests pass.\nDetails.", transcriptPath: "" })
   const status = await callTool(token, "status", {})
-  expect(status.content[0].text).toContain("- alpha [w1:p1] (claude, idle) · last reply")
+  expect(status.content[0].text).toContain("- alpha [w1:p1] (claude, idle) · connectors: not reported yet · last reply")
   expect(status.content[0].text).not.toContain("Lead desk")
   expect((await callTool(token, "read_reply", { agent: "alpha" })).content[0].text).toContain("Tests pass.\nDetails.")
   expect((await callTool(token, "read_reply", { agent: "Got6" })).isError).toBe(true)

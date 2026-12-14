@@ -27,7 +27,7 @@ test("GitHub follows gh auth status; no runner is unknown", async () => {
 
 test("rows come from the adapters, with a provider row; reports show as sources only", async () => {
   const store = createConnectionsStore()
-  store.set("rep", false, { all: [{ source: "slack", state: "connected" }], own: [] })
+  store.set("p1", "rep", false, { all: [{ source: "slack", state: "connected" }], own: [] })
   const matrix = await get(result(0), store)
   expect(matrix.map((row) => row.id)).toEqual(["rep", "rep:provider", "quiet"])
   expect(matrix[0]?.cells.slack.state).toBe("available")

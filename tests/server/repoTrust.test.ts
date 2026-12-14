@@ -31,7 +31,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-const UNTRUSTED = ["--setting-sources", "user", "--strict-mcp-config"]
+const UNTRUSTED = ["--setting-sources", "user"]
 
 test("untrusted adds the kind's flags; trusted, or a kind without them, adds nothing", () => {
   expect(claudeUntrustedArgs()).toEqual(UNTRUSTED)
@@ -40,8 +40,12 @@ test("untrusted adds the kind's flags; trusted, or a kind without them, adds not
   expect(repoTrustArgs(false, (CODEX_HEADLESS as { untrustedArgs?: () => string[] }).untrustedArgs)).toEqual([])
 })
 
+test("untrusted keeps the owner's own MCP servers and claude.ai connectors: no --strict-mcp-config", () => {
+  expect(claudeUntrustedArgs()).not.toContain("--strict-mcp-config")
+})
+
 test("a repeated --setting-sources user or --strict-mcp-config is given once", () => {
-  expect(claudeMergeArgs([...UNTRUSTED, "--setting-sources", "user", "--strict-mcp-config", "--model", "x"])).toEqual([...UNTRUSTED, "--model", "x"])
+  expect(claudeMergeArgs([...UNTRUSTED, "--strict-mcp-config", "--setting-sources", "user", "--strict-mcp-config", "--model", "x"])).toEqual([...UNTRUSTED, "--strict-mcp-config", "--model", "x"])
 })
 
 test("new spaces: a clone starts untrusted; a folder Got6 makes, or any folder without a managed one, stays trusted", () => {
@@ -74,7 +78,7 @@ async function runArgs(trusted: boolean, limits: string[] = []): Promise<readonl
   return seen[0] ?? []
 }
 
-test("an untrusted space's runs skip project settings and other MCP servers, and keep Got6's MCP config", async () => {
+test("an untrusted space's runs skip project settings (and so the repo's MCP servers), and keep Got6's MCP config", async () => {
   const args = await runArgs(false)
   expect(args.join(" ")).toContain(UNTRUSTED.join(" "))
   expect(args[args.indexOf("--mcp-config") + 1]).toBe("C:/data/engine-runs/m1.json")

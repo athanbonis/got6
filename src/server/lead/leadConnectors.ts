@@ -1,33 +1,41 @@
 import { SOURCE_LABELS, type ConnectionsFacts, type Found } from "../../shared/connections.js"
 
-// The status line that tells the lead which connectors (Slack, Gmail, Calendar, Jira) it and the agents have, so it hands
-// connector work to an agent that has them. From what each kind's latest run reported; sources only. Agent-neutral.
+// What the lead is told about connectors (Slack, Gmail, Calendar, Jira): its own, and each agent's from that agent's own
+// latest report, so it uses its own when it has them and otherwise sends the work to an agent that lists them.
+// Sources only, never server names. Agent-neutral.
 
 export interface KindConnectors {
   facts: ConnectionsFacts
-  // The latest run's report; null before any.
-  found: readonly Found[] | null
 }
 
-function kindText(kind: KindConnectors): string | null {
-  const { facts, found } = kind
-  if (facts.learns === "none") return null
-  if (facts.learns === "unknown") return `${facts.label}: not known`
-  if (found === null) return `${facts.label}: not reported yet`
-  const blocked = new Set(facts.blocked?.sources ?? [])
-  const usable = found.filter((entry) => !blocked.has(entry.source))
-  const ready = usable.filter((entry) => entry.state === "connected").map((entry) => SOURCE_LABELS[entry.source])
-  const named = (state: string): string[] => usable.filter((entry) => entry.state === state).map((entry) => SOURCE_LABELS[entry.source])
+// "Slack, Gmail; still connecting: Calendar; needs sign-in: Jira", or "none".
+export function foundText(found: readonly Found[], blocked: readonly string[] = []): string {
+  const usable = found.filter((entry) => !blocked.includes(entry.source))
+  const named = (state: Found["state"]): string[] => usable.filter((entry) => entry.state === state).map((entry) => SOURCE_LABELS[entry.source])
+  const ready = named("connected")
   const connecting = named("connecting")
   const signIn = named("needs_auth")
-  const warning = facts.warning?.() ?? null
-  const parts = [ready.length === 0 ? "none" : ready.join(", "), ...(connecting.length === 0 ? [] : [`still connecting: ${connecting.join(", ")}`]), ...(signIn.length === 0 ? [] : [`needs sign-in: ${signIn.join(", ")}`]), ...(warning === null ? [] : [warning])]
-  return `${facts.label}: ${parts.join("; ")}`
+  return [ready.length === 0 ? "none" : ready.join(", "), ...(connecting.length === 0 ? [] : [`still connecting: ${connecting.join(", ")}`]), ...(signIn.length === 0 ? [] : [`needs sign-in: ${signIn.join(", ")}`])].join("; ")
 }
 
-// leadTrimmed: the lead's run started without the owner's own connectors; null when not known.
-export function connectorsLine(input: { leadTrimmed: boolean | null; kinds: readonly KindConnectors[] }): string {
-  const own = input.leadTrimmed === true ? "you have none (Trimmed lead is on in Settings), and neither do your own helpers (they share your setup), so hand connector work to a Got6 agent that has it" : input.leadTrimmed === false ? "you have the owner's own" : "yours are not known"
-  const kinds = input.kinds.map(kindText).filter((text): text is string => text !== null)
-  return `Connectors: ${own}. Agents: ${kinds.length === 0 ? "none known" : kinds.join(" · ")}.`
+// An agent's part of its status line; "" when its kind never reports connectors.
+export function agentConnectorsText(facts: ConnectionsFacts | null, found: readonly Found[] | null): string {
+  if (facts === null || facts.learns === "none") return ""
+  if (facts.learns === "unknown") return " · connectors: not known"
+  if (found === null) return " · connectors: not reported yet"
+  return ` · connectors: ${foundText(found, facts.blocked?.sources ?? [])}`
+}
+
+// lead.off: Settings turned the lead's connectors off; lead.found: its own latest report. warnings: anything in Got6's
+// own environment that keeps a kind's connectors off.
+export function connectorsLine(input: { lead: { off: boolean | null; found: readonly Found[] | null }; kinds: readonly KindConnectors[] }): string {
+  const { off, found } = input.lead
+  const own =
+    off === true
+      ? "you have none (Lead uses my connectors is off in Settings), and neither do your own helpers, so send connector work to a Got6 agent whose line lists it"
+      : found === null
+        ? "yours are not reported yet; your own helpers share yours"
+        : `yours: ${foundText(found)}; your own helpers share yours`
+  const warnings = input.kinds.map((kind) => kind.facts.warning?.() ?? null).filter((text): text is string => text !== null)
+  return [`Connectors: ${own}. Each agent's line shows its own.`, ...warnings].join(" ")
 }
