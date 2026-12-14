@@ -14,6 +14,7 @@
 
 ### Changed
 
+- Chats have a softer look: messages sit in rounded glass bubbles on both sides, asks glow warm instead of carrying a hard bar, notes are quiet centred lines, and the message box floats. With reduced transparency turned on, bubbles are solid.
 - The sign-in line in Settings > Accounts is written for your computer's shell: `$env:CLAUDE_CONFIG_DIR="..."; claude` in PowerShell on Windows, `CLAUDE_CONFIG_DIR="..." claude` elsewhere. It has a copy button.
 
 ### Fixed

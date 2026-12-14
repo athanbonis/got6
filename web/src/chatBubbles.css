@@ -1,8 +1,25 @@
-/* Every chat reads like a messenger: mine on the right in a warm grey bubble, agents' on the left in an outlined one.
-   Shared by the Lead chat and space chats; .lead-chat in leadHome.css only sets its column. */
+/* Every chat reads like a messenger: mine on the right in tinted glass, agents' on the left in clear glass.
+   Shared by the Lead chat and space chats; .lead-chat in leadHome.css only sets its column.
+   Glass colours are mixed from the theme's tokens, so gallery and custom themes keep working;
+   with reduced transparency (or more contrast) they turn solid (end of this file). */
+.bubble-chat,
+.lead-chat {
+  --glass-blur: blur(16px);
+  --glass-line: color-mix(in srgb, var(--border) 70%, transparent);
+  --glass-shadow: light-dark(color-mix(in srgb, var(--text) 4%, transparent), transparent);
+  --glass-sheen: light-dark(transparent, color-mix(in srgb, var(--text) 5%, transparent));
+  --bubble-mine-bg: light-dark(color-mix(in srgb, var(--side-active) 72%, transparent), color-mix(in srgb, var(--text) 8%, transparent));
+  --bubble-theirs-bg: light-dark(color-mix(in srgb, var(--panel) 62%, transparent), color-mix(in srgb, var(--panel) 55%, transparent));
+  --shell-glass-bg: light-dark(color-mix(in srgb, var(--panel) 45%, transparent), color-mix(in srgb, var(--panel) 40%, transparent));
+  /* An agent waits: warm glass and a soft glow, never a hard bar. */
+  --ask-bg: color-mix(in srgb, var(--needs-soft) 75%, transparent);
+  --ask-line: color-mix(in srgb, var(--needs) 25%, transparent);
+  --ask-glow: color-mix(in srgb, var(--needs) 8%, transparent);
+  --composer-bg: light-dark(color-mix(in srgb, var(--panel) 76%, transparent), color-mix(in srgb, var(--surface-2) 60%, transparent));
+  --composer-shadow: 0 10px 34px light-dark(color-mix(in srgb, var(--text) 7%, transparent), rgb(0 0 0 / 0.35));
+}
+
 .bubble-chat {
-  --bubble-mine-bg: light-dark(#ece8e0, #2a2926);
-  --bubble-theirs-bg: light-dark(#ffffff, #1b1b19);
   /* The feed is a centred column: up to 1100px or 85% of the pane, never narrower than 820px or the pane. */
   --chat-col: max(min(1100px, 85%), min(100%, 820px));
   /* Bubbles may use the whole column; prose inside keeps a readable line (see .msg-bubble below). */
@@ -64,7 +81,7 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  /* 8px between bubbles from one sender; a new sender gets more (below). */
+  /* 8px between bubbles from one sender; a new run gets more air (below). */
   padding: 4px 0;
   border-radius: 0;
 }
@@ -75,7 +92,7 @@
 
 .bubble-chat .msg.bubble-mine.first,
 .bubble-chat .msg.bubble-theirs.first {
-  margin-top: 14px;
+  margin-top: 20px;
   padding-top: 0;
 }
 
@@ -140,9 +157,13 @@
 .bubble-chat .msg-bubble {
   min-width: 0;
   max-width: min(100%, var(--bubble-max));
-  padding: 7px 12px;
-  border-radius: 14px;
+  padding: 10px 16px;
+  border: 1px solid var(--glass-line);
+  border-radius: 20px;
   overflow-wrap: anywhere;
+  /* The blur also makes the bubble the hover actions' containing block (see .msg-actions below). */
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 /* Prose keeps a comfortable line; code blocks and tables may use the whole column. */
@@ -166,30 +187,53 @@
 }
 
 .bubble-chat .bubble-mine .msg-bubble {
-  border-top-right-radius: 4px;
   background: var(--bubble-mine-bg);
   color: var(--text);
   /* Links stay readable on the grey bubble. */
   --link: light-dark(#2d4a6e, #b8cde6);
 }
 
-.bubble-chat .bubble-mine:not(.first) .msg-bubble,
-.bubble-chat .bubble-theirs:not(.first) .msg-bubble {
-  border-radius: 14px;
+.bubble-chat .bubble-theirs .msg-bubble {
+  background: var(--bubble-theirs-bg);
+  box-shadow: 0 2px 12px var(--glass-shadow), inset 0 1px 0 var(--glass-sheen);
 }
 
-.bubble-chat .bubble-theirs .msg-bubble {
-  border: 1px solid var(--border);
-  border-top-left-radius: 4px;
-  background: var(--bubble-theirs-bg);
+/* Agents' faces: a very soft glow. */
+.bubble-chat .bubble-theirs .msg-gutter .avatar {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--text) 9%, transparent);
 }
 
 .bubble-chat .bubble-theirs.waiting .msg-bubble {
-  border-color: var(--needs);
-  box-shadow: inset 3px 0 0 var(--needs);
+  border-color: var(--ask-line);
+  background: var(--ask-bg);
+  box-shadow: 0 0 36px var(--ask-glow);
 }
 
-.bubble-chat .msg.highlighted .msg-bubble {
+/* "Needs your answer": a small glowing dot and the words in the text colour, which keeps AA on every theme. */
+.bubble-chat .msg-bubble .needs-tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 0;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.bubble-chat .msg-bubble .needs-tag::before,
+.bubble-chat .permission-ask:not(.answered) .permission-ask-text::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--needs);
+  box-shadow: 0 0 8px 2px color-mix(in srgb, var(--needs) 35%, transparent);
+}
+
+/* After the waiting rule, so a highlighted waiting bubble still shows the highlight. */
+.bubble-chat .msg.highlighted:is(.bubble-mine, .bubble-theirs) .msg-bubble {
   background: var(--highlight);
   transition: background 0.4s;
 }
@@ -205,19 +249,26 @@
 }
 
 /* Hover actions sit above the bubble, over the end of the message before it, so its own text stays readable.
-   On the bubble's side and wrapping inside the window; near the top of the feed they drop just inside instead. */
+   On the bubble's side and wrapping inside the feed; near the top of the feed they drop just inside instead.
+   The bubble's backdrop-filter makes it their containing block, so they are placed against the bubble and
+   sized against the feed (a container, so 100cqi is the row's width). */
+.bubble-chat .feed {
+  container-type: inline-size;
+}
+
 .bubble-chat .bubble-theirs .msg-actions,
 .bubble-chat .bubble-mine .msg-actions {
   top: auto;
-  bottom: 100%;
+  bottom: calc(100% + 2px);
   z-index: 2;
-  max-width: calc(100% - 30px);
+  width: max-content;
+  max-width: calc(100cqi - var(--bubble-indent));
   flex-wrap: wrap;
 }
 
 .bubble-chat .bubble-theirs .msg-actions {
   right: auto;
-  left: 30px;
+  left: 0;
 }
 
 .bubble-chat .bubble-mine .msg-actions {
@@ -234,7 +285,7 @@
   background: var(--bg);
 }
 
-/* Lines that are not anyone's message stay centred and full width. */
+/* Lines that are not anyone's message stay centred, muted and unboxed. */
 .bubble-chat .worked {
   padding-left: 0;
   text-align: center;
@@ -257,15 +308,16 @@
   font-size: 13px;
 }
 
-/* Notes (a model switch, a full context) and shell runs: muted one-line rows past the face, like the Lead's status rows. */
+/* Notes (a model switch, a full context): one quiet centred line. */
 .bubble-chat .usage-alert {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   min-height: 26px;
-  margin-top: 2px;
-  padding: 0 4px 0 var(--bubble-indent);
-  font-size: 13px;
+  margin-top: 8px;
+  padding: 0 4px;
+  font-size: 12px;
 }
 
 /* One line: the text cuts with an ellipsis, the time never wraps, the " · " is only for the plain layout. */
@@ -286,11 +338,16 @@
   white-space: nowrap;
 }
 
+/* Shell runs: the same glass, a little clearer. */
 .bubble-chat .shell-run {
   max-width: min(100%, 640px);
-  margin: 6px 0 6px var(--bubble-indent);
-  border-radius: 14px;
-  border-top-left-radius: 4px;
+  margin: 8px 0 8px var(--bubble-indent);
+  padding: 10px 14px;
+  border: 1px solid var(--glass-line);
+  border-radius: 16px;
+  background: var(--shell-glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 /* Allow / Deny asks: cards on the agents' side, in the chat's column, with two equal buttons. */
@@ -301,15 +358,31 @@
 
 .bubble-chat .permission-ask {
   max-width: min(100%, 640px);
-  padding: 12px 15px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  border-top-left-radius: 4px;
-  box-shadow: inset 3px 0 0 var(--needs);
+  padding: 14px 18px;
+  border: 1px solid var(--ask-line);
+  border-radius: 20px;
+  background: var(--ask-bg);
+  /* Smaller than a bubble's glow: the list scrolls and would cut a wide one. */
+  box-shadow: 0 0 20px var(--ask-glow);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
+.bubble-chat .permission-ask:not(.answered) .permission-ask-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bubble-chat .permission-ask:not(.answered) .permission-ask-text::before {
+  align-self: center;
+}
+
+/* Answered: back to neutral glass. */
 .bubble-chat .permission-ask.answered {
-  box-shadow: inset 3px 0 0 var(--idle);
+  border-color: var(--glass-line);
+  background: var(--bubble-theirs-bg);
+  box-shadow: 0 2px 12px var(--glass-shadow), inset 0 1px 0 var(--glass-sheen);
 }
 
 .bubble-chat .working-line,
@@ -357,4 +430,76 @@
 .bubble-chat .working-line:empty,
 .bubble-chat .agent-notice:empty {
   padding: 0;
+}
+
+/* The box: floating glass, fully round, one soft shadow. Shared by space chats and the Lead (leadHome.css). */
+.bubble-chat .composer {
+  padding-bottom: 16px;
+}
+
+.bubble-chat .composer-box,
+.lead-chat .composer-box {
+  padding: 10px 10px 10px 18px;
+  border: 1px solid var(--glass-line);
+  border-radius: 26px;
+  background: var(--composer-bg);
+  box-shadow: var(--composer-shadow);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+.bubble-chat .composer-box:focus-within,
+.lead-chat .composer-box:focus-within {
+  border-color: var(--muted);
+}
+
+/* A reply strip sits on the round box like a tab. */
+.bubble-chat .reply-strip {
+  margin: 0 26px;
+  border-color: var(--glass-line);
+  border-radius: 12px 12px 0 0;
+  background: var(--composer-bg);
+}
+
+.bubble-chat .reply-strip + .composer-box {
+  border-radius: 26px;
+}
+
+/* Send: a round button, quiet glass until there is something to send. */
+.bubble-chat .send-round,
+.lead-chat .send-round {
+  width: 34px;
+  height: 34px;
+}
+
+.bubble-chat .send-round:disabled,
+.lead-chat .send-round:disabled {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+/* Reduced transparency, or more contrast: solid surfaces, no blur, real borders. */
+@media (prefers-reduced-transparency: reduce) {
+  .bubble-chat,
+  .lead-chat {
+    --glass-blur: none;
+    --bubble-mine-bg: light-dark(var(--side-active), color-mix(in srgb, var(--text) 8%, var(--bg)));
+    --bubble-theirs-bg: var(--panel);
+    --shell-glass-bg: var(--side-bg);
+    --ask-bg: var(--needs-soft);
+    --composer-bg: var(--panel);
+  }
+
+  .bubble-chat .composer-box,
+  .lead-chat .composer-box {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .bubble-chat,
+  .lead-chat {
+    --glass-line: var(--line-strong);
+    --ask-line: var(--needs);
+  }
 }
