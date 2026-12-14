@@ -19,4 +19,4 @@
 
 - A request is a device's by the socket it came in on (the device listener), never by Host or address.
 - PC-only actions (show in folder, VS Code, a terminal window, `got6 open`) are refused for devices with 403 `host_only` (`src/server/phone/hostOnly.ts`), before the device's own checks.
-- Previews never come from the app's origin. The preview listener is on loopback, which a device cannot reach. Only when the owner sets a public preview origin (an http(s) origin, nothing else) do device links use it; the preview listener then also answers that origin's Host, and its frame-ancestors add the device page's origin. Unset, a device gets `on_pc` and no file is looked at.
+- Previews never come from the app's origin. The preview listener is on loopback, which a device cannot reach. Only when the owner sets a public preview origin (an https origin, nothing else, never the device page's own) do device links use it; the preview listener then also answers that origin's Host, and its frame-ancestors add the device page's origin. Unset, a device gets `on_pc` and no file is looked at.

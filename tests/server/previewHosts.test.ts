@@ -43,3 +43,11 @@ test("the preview listener answers its own Host and the public origin's, nothing
   expect(previewHostAllowed("evil.example", "127.0.0.2:5000", SET)).toBe(false)
   expect(previewHostAllowed(undefined, "127.0.0.2:5000", SET)).toBe(false)
 })
+
+test("a public preview origin is https and never the device page's own origin", () => {
+  // The page hides any other link, so the server never offers one.
+  expect(checkedConfig({ publicOrigin: "http://pc.example.ts.net:8443", frameAncestor: null }).publicOrigin).toBeNull()
+  expect(checkedConfig({ publicOrigin: "https://pc.example.ts.net", frameAncestor: "https://pc.example.ts.net" })).toEqual({ publicOrigin: null, frameAncestor: "https://pc.example.ts.net" })
+  expect(checkedConfig({ publicOrigin: "https://pc.example.ts.net:8443", frameAncestor: "http://192.168.1.5:4518" })).toEqual({ publicOrigin: "https://pc.example.ts.net:8443", frameAncestor: "http://192.168.1.5:4518" })
+  expect(devicePreviewUrl("http://127.0.0.2:5000/p/abc/a.html", { publicOrigin: "http://pc.example.ts.net", frameAncestor: null })).toEqual({ ok: false, error: "on_pc" })
+})

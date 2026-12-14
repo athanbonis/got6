@@ -26,9 +26,13 @@ export function parseOrigin(value: unknown): string | null {
   return url.origin
 }
 
-// Both values checked; a bad one counts as unset.
+// Both values checked; a bad one counts as unset. The public origin must be https (the page takes no other)
+// and never the device page's own origin, so a preview never shares the app's origin.
 export function checkedConfig(config: DevicePreviewConfig): DevicePreviewConfig {
-  return { publicOrigin: parseOrigin(config.publicOrigin), frameAncestor: parseOrigin(config.frameAncestor) }
+  const frameAncestor = parseOrigin(config.frameAncestor)
+  const origin = parseOrigin(config.publicOrigin)
+  const publicOrigin = origin !== null && origin.startsWith("https://") && origin !== frameAncestor ? origin : null
+  return { publicOrigin, frameAncestor }
 }
 
 // Who may frame a preview: the app's own origins, and the device page only when devices get previews.
