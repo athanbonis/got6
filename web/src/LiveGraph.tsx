@@ -2,25 +2,31 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import { diffSnapshots, pillText, snapshotOf, startEvent, type Flow, type LiveEvent, type LiveSnapshot } from "./liveEvents.js"
-import { buildGraph, lastActivity, cardCentre, CARD_H, CARD_W, CENTRE, lineLook, STAGE_H, STAGE_W, type Graph, type NodeState } from "./liveGraphModel.js"
+import { buildGraph, CENTRE, lastActivity, NODE_H, NODE_W, nodeDot, spokeAt, spokeKind, spokePath, STAGE_H, STAGE_W, summaryLine, type Graph, type GraphAgent, type NodeState } from "./liveGraphModel.js"
 import { clusterBox, detailsAt, fitBox, graphBox, isZoomed, labelScale, lerpView, limits, panBy, pinchStep, sameView, unionBox, wheelFactor, zoomAt, type Box, type Point, type View } from "./liveGraphZoom.js"
 import { ambientDue, AMBIENT_MS, clusterMotion, flowingPanes } from "./liveMotion.js"
 import { Satellites } from "./Satellites.js"
-import { Got6Mark } from "./Got6Mark.js"
 import { useVisible } from "./useVisible.js"
 import "./liveGraph.css"
 import "./progress.css"
 
-// full: cards and labels, with a full-screen button. mini: small nodes and space names, for the Lead landing.
+// full: agents as dots with their name and status, space names, with a full-screen button. mini: small nodes and space names, for the Lead landing.
 // background: faint, no labels, behind the Lead chat.
 export type GraphVariant = "full" | "mini" | "background"
 
 const NS = "http://www.w3.org/2000/svg"
 const TONES = ["amber", "blue", "teal", "plum", "olive", "slate"] as const
-// A dot's trip along its line, in ms; "helpers" dots go outward from the card.
+// A dot's trip along its spoke, in ms; "helpers" dots go outward from the agent's dot.
 const TRIP_MS = 1500
-const HELPER_PX = 80
-const CENTRE_RADIUS = 58
+const HELPER_PX = 60
+// Where trips start: just outside the lead's small ring.
+const CENTRE_RADIUS = 12
+// Dots of the mini and background variants, in stage units (the stage is drawn small there).
+const SMALL_DOT_R = 10
+// The mist's stops; their opacities ease out (in the CSS) so the edge never shows.
+const MIST_STOPS = [0, 0.45, 0.75, 1]
+// The spokes fade toward the lead over this radius.
+const FADE_R = 420
 const ZOOM_MS = 320
 // A cluster zoomed to is not blown up past this.
 const CLUSTER_MAX_K = 2.2
@@ -64,7 +70,8 @@ export function useLiveFeed(agents: readonly Agent[], messages: readonly Message
   return { flows, latest }
 }
 
-function Pill({ event }: { event: LiveEvent | null }) {
+// The newest event, a plain muted line under the summary.
+function EventLine({ event }: { event: LiveEvent | null }) {
   const visible = useVisible()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -74,9 +81,9 @@ function Pill({ event }: { event: LiveEvent | null }) {
     return () => window.clearInterval(timer)
   }, [visible])
   return (
-    <div className="lg-pill" role="status">
+    <span className="lg-event" role="status">
       {pillText(event, now)}
-    </div>
+    </span>
   )
 }
 
@@ -115,14 +122,14 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
   const compact = variant !== "full"
   const quiet = variant === "background"
 
-  const cardRects = useMemo(() => graph.spaces.flatMap((space) => space.agents.map((agent) => ({ id: agent.paneId, x: agent.x, y: agent.y, w: CARD_W, h: CARD_H }))), [graph])
+  const nodeRects = useMemo(() => graph.spaces.flatMap((space) => space.agents.map((agent) => ({ id: agent.paneId, x: agent.x, y: agent.y, w: NODE_W, h: NODE_H }))), [graph])
 
-  byPane.current = new Map(graph.spaces.flatMap((space) => space.agents.map((agent) => [agent.paneId, { ...cardCentre(agent), tone: space.tone, state: agent.state }] as const)))
+  byPane.current = new Map(graph.spaces.flatMap((space) => space.agents.map((agent) => [agent.paneId, { ...nodeDot(agent), tone: space.tone, state: agent.state }] as const)))
 
   const interactive = variant === "full"
   // What fits: the stage, plus any clusters outside it, plus the centre mark.
   const boxes = useMemo(() => {
-    const clusters = new Map(graph.spaces.map((space) => [space.id, clusterBox(space, { w: CARD_W, h: CARD_H })]))
+    const clusters = new Map(graph.spaces.map((space) => [space.id, clusterBox(space, { w: NODE_W, h: NODE_H })]))
     const all = unionBox([{ x: 0, y: 0, w: STAGE_W, h: STAGE_H }, ...clusters.values()]) as Box
     return { clusters, all: graphBox([all], CENTRE) }
   }, [graph])
@@ -298,7 +305,7 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
         }
         if (!dot.node) {
           dot.node = document.createElementNS(NS, "circle")
-          dot.node.setAttribute("r", "4.6")
+          dot.node.setAttribute("r", "2.4")
           dot.node.setAttribute("class", `lg-dot tone-${to.tone}`)
           layer.append(dot.node)
         }
@@ -309,15 +316,16 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
         let x: number
         let y: number
         if (dot.kind === "helpers") {
-          // From the card's outer edge, away from the centre.
-          x = to.x + (dx / len) * (CARD_W / 2 + ease(t) * HELPER_PX)
-          y = to.y + (dy / len) * (CARD_H / 2 + ease(t) * HELPER_PX)
+          // From the agent's dot outward, away from the lead.
+          x = to.x + (dx / len) * (6 + ease(t) * HELPER_PX)
+          y = to.y + (dy / len) * (6 + ease(t) * HELPER_PX)
         } else {
+          // Along the curved spoke.
           const r0 = CENTRE_RADIUS / len
           const p = dot.kind === "in" ? 1 - ease(t) : ease(t)
-          const q = r0 + (1 - r0) * p
-          x = CENTRE.x + dx * q
-          y = CENTRE.y + dy * q
+          const at = spokeAt(CENTRE, to, r0 + (1 - r0) * p)
+          x = at.x
+          y = at.y
         }
         dot.node.setAttribute("cx", String(x))
         dot.node.setAttribute("cy", String(y))
@@ -337,19 +345,17 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
     if (document.fullscreenElement) void document.exitFullscreen()
     else void wrap.current?.requestFullscreen?.()
   }
-  const needsMark = (state: string): string => (state === "waiting" ? " wait" : "")
+  const agentLabel = (agent: GraphAgent, spaceName: string): string => `${agent.name}, ${agent.text}, in ${spaceName}`
 
   return (
     <div ref={wrap} className={`lg lg-${variant}${full ? " is-full" : ""}${panning ? " panning" : ""}${moving && visible ? "" : " lg-still"}`} data-needs={graph.needsOwner > 0 ? "" : undefined} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
       {variant === "full" && (
         <div className="lg-tools">
-          <button type="button" className="icon-btn lg-icon lg-fit" aria-label="Fit everything to the view" title="Fit everything to the view" onClick={fitAll}>
+          <button type="button" className="lg-tool" title="Fit everything to the view" onClick={fitAll}>
             Fit
           </button>
-          <button type="button" className="icon-btn lg-icon" aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"} onClick={toggleFull}>
-            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-              <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
-            </svg>
+          <button type="button" className="lg-tool" onClick={toggleFull}>
+            {full ? "Exit full screen" : "Full screen"}
           </button>
         </div>
       )}
@@ -358,34 +364,39 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
           <defs>
             {TONES.map((tone) => (
               <radialGradient key={tone} id={`${uid}-${tone}`}>
-                <stop offset="0" className={`lg-glow-stop tone-${tone}`} stopOpacity="0.42" />
-                <stop offset="1" className={`lg-glow-stop tone-${tone}`} stopOpacity="0" />
+                {MIST_STOPS.map((offset, i) => (
+                  <stop key={offset} offset={offset} className={`lg-mist-stop m${i} tone-${tone}`} />
+                ))}
               </radialGradient>
             ))}
+            {/* Spokes fade toward the lead. */}
+            <radialGradient id={`${uid}-fade`} gradientUnits="userSpaceOnUse" cx={CENTRE.x} cy={CENTRE.y} r={FADE_R}>
+              <stop offset="0" className="lg-fade-stop f0" />
+              <stop offset="0.25" className="lg-fade-stop f1" />
+              <stop offset="1" className="lg-fade-stop f2" />
+            </radialGradient>
           </defs>
-          {!quiet &&
-            graph.spaces.map((space) => {
-              const xs = space.agents.map((agent) => agent.x + CARD_W / 2)
-              const ys = space.agents.map((agent) => agent.y + CARD_H / 2)
-              const cx = xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : space.label.x
-              const cy = ys.length > 0 ? ys.reduce((a, b) => a + b, 0) / ys.length : space.label.y + 40
-              const live = space.agents.some((agent) => agent.state === "working" || agent.state === "coordinating")
-              return <circle key={space.id} className={`lg-glow lg-drift${live ? " live" : ""}`} style={driftStyle(space.id)} cx={cx} cy={cy} r={150} fill={`url(#${uid}-${space.tone})`} />
-            })}
-          <circle className="lg-orbit" cx={CENTRE.x} cy={CENTRE.y} r={250} />
+          {graph.spaces.map((space) => {
+            const dots = space.agents.map(nodeDot)
+            const cx = dots.length > 0 ? dots.reduce((a, b) => a + b.x, 0) / dots.length : space.label.x
+            const cy = dots.length > 0 ? dots.reduce((a, b) => a + b.y, 0) / dots.length : space.label.y + 40
+            const live = space.agents.some((agent) => agent.state === "working" || agent.state === "coordinating")
+            return <ellipse key={space.id} className={`lg-glow lg-drift${live ? " live" : ""}`} style={driftStyle(space.id)} cx={cx} cy={cy} rx={230} ry={180} fill={`url(#${uid}-${space.tone})`} />
+          })}
+          <circle className="lg-ring" cx={CENTRE.x} cy={CENTRE.y} r={56} />
+          <circle className="lg-orbit" cx={CENTRE.x} cy={CENTRE.y} r={170} />
           {graph.spaces.flatMap((space) =>
             space.agents.map((agent) => {
-              const end = cardCentre(agent)
-              const look = lineLook(agent.state, agent.queued)
-              return <line key={agent.paneId} className={`lg-spoke tone-${space.tone}`} x1={CENTRE.x} y1={CENTRE.y} x2={end.x} y2={end.y} strokeWidth={look.width} strokeOpacity={look.opacity} />
+              const kind = spokeKind(agent.state)
+              return <path key={agent.paneId} className={`lg-spoke k-${kind}`} d={spokePath(CENTRE, nodeDot(agent))} stroke={kind === "needs" ? undefined : `url(#${uid}-fade)`} />
             }),
           )}
           <g ref={dots} />
           {variant === "full" &&
             graph.spaces.map((space) => (
-              <g key={space.id} className="lg-drift" style={driftStyle(space.id)}>
+              <g key={space.id} className={`lg-drift tone-${space.tone}`} style={driftStyle(space.id)}>
                 {space.agents.map((agent) => (
-                  <Satellites key={agent.paneId} agent={agent} others={cardRects.filter((rect) => rect.id !== agent.paneId)} />
+                  <Satellites key={agent.paneId} agent={agent} others={nodeRects.filter((rect) => rect.id !== agent.paneId)} />
                 ))}
               </g>
             ))}
@@ -393,16 +404,26 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
             graph.spaces.map((space) => (
               <g key={space.id} className="lg-drift" style={driftStyle(space.id)}>
                 {space.agents.map((agent) => {
-                const end = cardCentre(agent)
-                const label = `${agent.name}, ${agent.text}, in ${space.name}`
-                return quiet ? (
-                  <circle key={agent.paneId} className={`lg-node st-${agent.state}`} cx={end.x} cy={end.y} r={9} />
-                ) : (
-                  <g key={agent.paneId} className="lg-node-hit" role="button" tabIndex={0} aria-label={label} onClick={() => onOpenAgent(agent.paneId)} onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && onOpenAgent(agent.paneId)}>
-                    <title>{label}</title>
-                    <circle className={`lg-node st-${agent.state}`} cx={end.x} cy={end.y} r={11} />
-                  </g>
-                )
+                  const at = nodeDot(agent)
+                  // Behind the chat the dots are smaller still.
+                  const r = quiet ? SMALL_DOT_R / 2 : SMALL_DOT_R
+                  const label = agentLabel(agent, space.name)
+                  const dot = (
+                    <>
+                      {agent.state === "waiting" && <circle className="lg-node-ring" cx={at.x} cy={at.y} r={r * 2} />}
+                      <circle className={`lg-node st-${agent.state}`} cx={at.x} cy={at.y} r={agent.state === "idle" ? r * 0.75 : r} />
+                    </>
+                  )
+                  return quiet ? (
+                    <g key={agent.paneId}>{dot}</g>
+                  ) : (
+                    <g key={agent.paneId} className="lg-node-hit" role="button" tabIndex={0} aria-label={label} onClick={() => onOpenAgent(agent.paneId)} onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && onOpenAgent(agent.paneId)}>
+                      <title>{label}</title>
+                      {/* An invisible hit area, larger than the dot. */}
+                      <circle className="lg-hit" cx={at.x} cy={at.y} r={SMALL_DOT_R * 2.4} />
+                      {dot}
+                    </g>
+                  )
                 })}
               </g>
             ))}
@@ -416,33 +437,23 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
               </button>
               {!compact &&
                 space.agents.map((agent) => (
-                  <button key={agent.paneId} type="button" className={`lg-card tone-${space.tone}${needsMark(agent.state)}`} style={{ left: agent.x, top: agent.y, width: CARD_W, height: CARD_H }} onClick={() => onOpenAgent(agent.paneId)} aria-label={`${agent.name}, ${agent.text}, in ${space.name}`}>
-                    <span className="lg-name">
-                      <i className="lg-sw" aria-hidden="true" />
-                      {agent.name}
+                  <button key={agent.paneId} type="button" className={`lg-agent side-${agent.side} st-${agent.state}`} style={{ left: agent.x, top: agent.y, width: NODE_W, height: NODE_H }} onClick={() => onOpenAgent(agent.paneId)} aria-label={agentLabel(agent, space.name)} title={agent.progress?.text}>
+                    <i className="lg-pt" aria-hidden="true" />
+                    <span className="lg-txt">
+                      <b className="lg-name">{agent.name}</b>
+                      <span className="lg-status">{agent.text}</span>
+                      {agent.progress && <i className="lg-hair" style={{ "--p": agent.progress.percent } as CSSProperties} aria-hidden="true" />}
                     </span>
-                    <span className="lg-status">
-                      <i className={`lg-st st-${agent.state}`} aria-hidden="true" />
-                      {agent.text}
-                    </span>
-                    {agent.progress && (
-                      <span className="lg-prog" title={agent.progress.text}>
-                        <i className="lg-bar" style={{ "--p": agent.progress.percent } as CSSProperties} aria-hidden="true" />
-                        <span className="lg-step">{agent.progress.text}</span>
-                      </span>
-                    )}
                   </button>
                 ))}
             </div>
           ))}
-        <div className={`lg-centre${quiet ? " quiet" : ""}`}>
-          <div className="lg-core">
-            <Got6Mark size={52} label={leadName || "Got6"} />
-          </div>
-        </div>
+        <div className="lg-lead" aria-hidden="true" />
         {!quiet && (
-          <div className="lg-pill-wrap">
-            <Pill event={latest} />
+          <div className="lg-lead-text">
+            <div className="lg-lead-name">{leadName || "Lead"}</div>
+            <div className="lg-sum">{summaryLine(graph)}</div>
+            {!compact && <EventLine event={latest} />}
           </div>
         )}
       </div>
