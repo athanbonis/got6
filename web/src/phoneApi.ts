@@ -1,6 +1,7 @@
 import { isRecord } from "../../src/shared/guards.js"
-import type { PhoneAccessView, PhoneLeadView, PhoneMe } from "../../src/shared/phone.js"
+import type { PhoneAccessView, PhoneLeadView } from "../../src/shared/phone.js"
 import { apiFetch } from "./apiFetch.js"
+import { type DeviceMe, type DeviceScope, scopeOf } from "./deviceView.js"
 
 // Settings > Phone on the desktop, and the phone page's own calls. Errors come back as the server's short code.
 export type PhoneResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number; until?: number }
@@ -29,18 +30,43 @@ async function call<T>(url: string, method: string, body: unknown, read: (body: 
 const accessView = (body: unknown): PhoneAccessView | null => (isRecord(body) && typeof body.on === "boolean" && Array.isArray(body.devices) && Array.isArray(body.addresses) ? (body as unknown as PhoneAccessView) : null)
 const nothing = (): object => ({})
 
+export interface PairingStart {
+  code: string
+  expiresAt: number
+  scope: DeviceScope
+  // Where the device opens the pairing page, code included; null when there is no address to give.
+  pairUrl: string | null
+}
+
+// Fields at the top or under "device"; no scope (an older server) reads as Lead only.
+export function readMe(body: unknown): DeviceMe | null {
+  if (!isRecord(body)) return null
+  const at = (key: string): unknown => body[key] ?? (isRecord(body.device) ? body.device[key] : undefined)
+  const name = at("name")
+  const endsAt = at("endsAt")
+  const pairedAt = at("pairedAt")
+  if (typeof name !== "string" || typeof endsAt !== "number" || typeof pairedAt !== "number") return null
+  return { name, endsAt, pairedAt, scope: scopeOf(at("scope")) }
+}
+
+// An older server sent "url" instead of "pairUrl".
+export function readPairing(body: unknown): PairingStart | null {
+  if (!isRecord(body) || typeof body.code !== "string" || typeof body.expiresAt !== "number") return null
+  const pairUrl = typeof body.pairUrl === "string" ? body.pairUrl : typeof body.url === "string" ? body.url : null
+  return { code: body.code, expiresAt: body.expiresAt, scope: scopeOf(body.scope), pairUrl }
+}
+
 export const fetchPhoneAccess = () => call("/api/phone", "GET", undefined, accessView)
 export const setPhoneAccess = (on: boolean, address: string | null) => call("/api/phone", "PUT", on ? { on, address } : { on }, accessView)
-export const startPairing = () =>
-  call("/api/phone/pairing", "POST", undefined, (body) => (isRecord(body) && typeof body.code === "string" && typeof body.url === "string" && typeof body.expiresAt === "number" ? { code: body.code, url: body.url, expiresAt: body.expiresAt } : null))
+export const startPairing = (scope: DeviceScope) => call("/api/phone/pairing", "POST", { scope }, readPairing)
+export const setDeviceScope = (id: string, scope: DeviceScope) => call(`/api/phone/devices/${encodeURIComponent(id)}`, "PATCH", { scope }, (body) => (isRecord(body) && isRecord(body.device) ? {} : null))
 export const cancelPairing = () => call("/api/phone/pairing", "DELETE", undefined, nothing)
 export const removeDevice = (id: string) => call(`/api/phone/devices/${encodeURIComponent(id)}`, "DELETE", undefined, accessView)
 export const removeAllDevices = () => call("/api/phone/devices", "DELETE", undefined, accessView)
 
 // The phone's side.
 export const pairPhone = (code: string, name: string) => call("/api/phone/pair", "POST", { code, name }, (body) => (isRecord(body) && typeof body.name === "string" ? { name: body.name } : null))
-export const fetchMe = () =>
-  call("/api/phone/me", "GET", undefined, (body): PhoneMe | null => (isRecord(body) && typeof body.name === "string" && typeof body.endsAt === "number" && typeof body.pairedAt === "number" ? { name: body.name, endsAt: body.endsAt, pairedAt: body.pairedAt } : null))
+export const fetchMe = () => call("/api/phone/me", "GET", undefined, readMe)
 export const fetchPhoneLead = () =>
   call("/api/phone/lead", "GET", undefined, (body) => (isRecord(body) && Array.isArray(body.messages) && Array.isArray(body.decisions) ? (body as unknown as PhoneLeadView) : null))
 export const sendToLeadPane = (paneId: string, text: string) => call("/api/messages", "POST", { paneId, text }, nothing)

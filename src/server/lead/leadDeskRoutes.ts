@@ -626,7 +626,7 @@ export interface LeadDeskRouteDeps {
   actions?: CardActionSetters
   // Told once an answer stands, for the space's decisions file.
   answered?: (decision: Decision) => Promise<void>
-  // A paired phone: Lead only. It may act on the lead's cards and give the lead jobs, nothing else.
+  // A Lead-only device: it may act on the lead's cards and give the lead jobs, nothing else.
   fromDevice?: (request: FastifyRequest) => boolean
 }
 
