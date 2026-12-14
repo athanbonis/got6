@@ -109,7 +109,7 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
   const dots = useRef<SVGGElement>(null)
   const queue = useRef<Dot[]>([])
   const seen = useRef(0)
-  const byPane = useRef(new Map<string, { x: number; y: number; tone: string; state: NodeState }>())
+  const byPane = useRef(new Map<string, { x: number; y: number; tone: string; state: NodeState; spaceId: string }>())
   const lastAmbient = useRef(new Map<string, number>())
   const visible = useVisible()
   const stage = useRef<HTMLDivElement>(null)
@@ -126,7 +126,7 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
 
   const nodeRects = useMemo(() => graph.spaces.flatMap((space) => space.agents.map((agent) => ({ id: agent.paneId, x: agent.x, y: agent.y, w: NODE_W, h: NODE_H }))), [graph])
 
-  byPane.current = new Map(graph.spaces.flatMap((space) => space.agents.map((agent) => [agent.paneId, { ...nodeDot(agent), tone: space.tone, state: agent.state }] as const)))
+  byPane.current = new Map(graph.spaces.flatMap((space) => space.agents.map((agent) => [agent.paneId, { ...nodeDot(agent), tone: space.tone, state: agent.state, spaceId: space.id }] as const)))
 
   const interactive = variant === "full"
   // What fits: the stage, plus any clusters outside it, plus the centre mark.
@@ -311,7 +311,8 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
           dot.node = document.createElementNS(NS, "circle")
           dot.node.setAttribute("r", dotR)
           dot.node.setAttribute("class", `lg-dot tone-${to.tone}`)
-          layer.append(dot.node)
+          const own = [...layer.querySelectorAll<SVGGElement>("g[data-dots]")].find((group) => group.dataset.dots === to.spaceId) ?? layer
+          own.append(dot.node)
         }
         const t = Math.min(1, (now - dot.t0) / TRIP_MS)
         const dx = to.x - CENTRE.x
@@ -389,13 +390,18 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
           })}
           <circle className="lg-ring" cx={CENTRE.x} cy={CENTRE.y} r={56} />
           <circle className="lg-orbit" cx={CENTRE.x} cy={CENTRE.y} r={170} />
-          {graph.spaces.flatMap((space) =>
-            space.agents.map((agent) => {
-              const kind = spokeKind(agent.state)
-              return <path key={agent.paneId} className={`lg-spoke k-${kind}`} d={spokePath(CENTRE, nodeDot(agent))} stroke={kind === "needs" ? undefined : `url(#${uid}-fade)`} />
-            }),
-          )}
-          <g ref={dots} />
+          {/* Spokes and their moving dots drift with their space's nodes, so a line always meets its dot. */}
+          <g ref={dots}>
+            {graph.spaces.map((space) => (
+              <g key={space.id} className="lg-drift" style={driftStyle(space.id)}>
+                {space.agents.map((agent) => {
+                  const kind = spokeKind(agent.state)
+                  return <path key={agent.paneId} className={`lg-spoke k-${kind}`} d={spokePath(CENTRE, nodeDot(agent))} stroke={kind === "needs" ? undefined : `url(#${uid}-fade)`} />
+                })}
+                <g data-dots={space.id} />
+              </g>
+            ))}
+          </g>
           {variant === "full" &&
             graph.spaces.map((space) => (
               <g key={space.id} className={`lg-drift tone-${space.tone}`} style={driftStyle(space.id)}>
