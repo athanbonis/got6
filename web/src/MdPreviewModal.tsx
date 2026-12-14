@@ -5,6 +5,7 @@ import { Dialog } from "./Dialog.js"
 import { FormattedText } from "./FormattedText.js"
 import { fileNameOf, shortPreviewPath } from "./htmlPreview.js"
 import { mdContentMessage } from "./mdPreview.js"
+import { HOST_ONLY_TIP, useOnHost } from "./onHost.js"
 import { useMdContent } from "./useMdPreview.js"
 import "./htmlPreview.css"
 
@@ -20,6 +21,7 @@ export function MdPreviewBody({ text }: { text: string }) {
 export function MdPreviewModal({ path, onClose }: { path: string; onClose: () => void }) {
   const content = useMdContent(path)
   const [codeFound, setCodeFound] = useState(false)
+  const onHost = useOnHost()
   const [note, setNote] = useState("")
   const name = fileNameOf(path)
 
@@ -62,7 +64,7 @@ export function MdPreviewModal({ path, onClose }: { path: string; onClose: () =>
               {note}
             </span>
           )}
-          <button type="button" className="preview-btn" onClick={() => void edit()}>
+          <button type="button" className="preview-btn" disabled={!onHost} title={onHost ? undefined : HOST_ONLY_TIP} onClick={() => void edit()}>
             {codeFound ? "Open in editor" : "Show in folder"}
           </button>
           <button type="button" className="preview-btn" disabled={content?.kind !== "text"} onClick={() => void copy()}>

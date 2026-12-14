@@ -3,11 +3,13 @@ import type { Agent, Space } from "../../src/shared/types.js"
 import { openLocalPath, vsCodeFound } from "./api.js"
 import { extraWorktreeRows, reposBadge, skippedRepoRows, spaceRepoChips } from "./connectedRepos.js"
 import { openPathErrorText, type OpenPathError } from "./localPaths.js"
+import { HOST_ONLY_TIP, useOnHost } from "./onHost.js"
 import { PathLink } from "./PathLink.js"
 
 // The space's repos as chips; a click opens the folder in the editor when one is found, else in the file manager.
 export function SpaceRepoChips({ space }: { space: Space }) {
   const [error, setError] = useState<OpenPathError | null>(null)
+  const onHost = useOnHost()
   const chips = spaceRepoChips(space)
   // A repo space's own repo shows in its header already; a folder space has none, so one attached repo is worth a chip.
   if (chips.length < (space.folderSpace === true ? 1 : 2)) return null
@@ -21,7 +23,7 @@ export function SpaceRepoChips({ space }: { space: Space }) {
       <ul className="space-links" aria-label="Repos">
         {chips.map((chip) => (
           <li key={chip.path}>
-            <button type="button" className="link-button" title={chip.main ? `${chip.path} (this space's repo)` : chip.path} onClick={() => void open(chip.path)}>
+            <button type="button" className="link-button" disabled={!onHost} title={`${chip.main ? `${chip.path} (this space's repo)` : chip.path}${onHost ? "" : `\n${HOST_ONLY_TIP}`}`} onClick={() => void open(chip.path)}>
               {chip.name}
             </button>
           </li>

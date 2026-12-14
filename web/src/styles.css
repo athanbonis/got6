@@ -623,6 +623,41 @@ textarea {
   width: min(320px, 100%);
 }
 
+/* Phone width. */
+@media (max-width: 480px) {
+  /* 16px text in fields, so the phone does not zoom in on focus. The composer's layers all inherit it. */
+  .app :is(input, select, textarea, .composer-field) {
+    font-size: 16px;
+  }
+
+  /* Search folds to its icon; in use, or holding text, it opens across the bar. */
+  .topbar .search:not(:focus-within):not(:has(.search-input:not(:placeholder-shown))) {
+    flex: 0 0 40px;
+    width: 40px;
+  }
+
+  .topbar .search:not(:focus-within):not(:has(.search-input:not(:placeholder-shown))) .search-input {
+    height: 40px;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .topbar .search:not(:focus-within) .search-input::placeholder {
+    color: transparent;
+  }
+
+  .topbar .search:is(:focus-within, :has(.search-input:not(:placeholder-shown))) {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    left: 8px;
+    z-index: 2;
+    max-width: none;
+    transform: translateY(-50%);
+    background: var(--bg);
+  }
+}
+
 .shell-nav-bottom {
   flex: none;
   justify-content: space-around;

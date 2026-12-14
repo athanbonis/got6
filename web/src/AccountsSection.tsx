@@ -5,6 +5,7 @@ import { addAccount, addFolderAccount, deleteLoginData, fetchAccounts, fetchAcco
 import { accountErrorText, accountUsageFor, DELETE_LOGIN_TEXT, foundFolderText, FORGET_TEXT, removeConfirmText, ringsText, safeSignInLink, sameLoginNotes, signInWhere, statusText, usageNoteFor, type AccountItem, type AccountsList, type KindAccounts, type KindStatuses } from "./accountsView.js"
 import { CodeBlock } from "./CodeBlock.js"
 import { Dialog } from "./Dialog.js"
+import { HOST_ONLY_TIP, useOnHost } from "./onHost.js"
 
 type Ask = { kind: string; account: AccountItem; action: "remove" | "delete"; agents: string[] }
 // A browser sign-in the page started: the link is kept only here, for "Open the sign-in page again".
@@ -49,6 +50,8 @@ function AccountRow({ account, kind, usage, kept, busy, hint, status, login, onR
   const who = kept ? null : statusText(status)
   const browser = signIn?.browser === true
   const waiting = login?.state === "waiting"
+  // The terminal opens on the PC, so another device cannot use it.
+  const onHost = useOnHost()
   return (
     <li className="account-row">
       <span className="account-info">
@@ -71,7 +74,7 @@ function AccountRow({ account, kind, usage, kept, busy, hint, status, login, onR
           </button>
         )}
         {!kept && signIn?.window === true && (
-          <button type="button" className={browser ? "reset" : "btn"} disabled={busy} onClick={onSignIn} aria-label={`Sign in to ${account.label} (${kind}) in a terminal`}>
+          <button type="button" className={browser ? "reset" : "btn"} disabled={busy || !onHost} title={onHost ? undefined : HOST_ONLY_TIP} onClick={onSignIn} aria-label={`Sign in to ${account.label} (${kind}) in a terminal`}>
             {browser ? "Sign in in a terminal" : "Sign in"}
           </button>
         )}
@@ -85,7 +88,7 @@ function AccountRow({ account, kind, usage, kept, busy, hint, status, login, onR
           </button>
         )}
       </span>
-      {!kept && <LoginLine login={login} terminal={signIn?.window === true} onTerminal={onSignIn} />}
+      {!kept && <LoginLine login={login} terminal={signIn?.window === true && onHost} onTerminal={onSignIn} />}
       {!kept && signIn !== null && (
         <details className="small account-hint" open={hint || undefined}>
           <summary>{signIn.window ? "Or sign in by hand" : "How to sign in"}</summary>

@@ -10,6 +10,7 @@ import type { AboutError, SpaceAbout } from "../../src/shared/spaceAbout.js"
 import { isImageId } from "../../src/shared/imageId.js"
 import { isSeenTime } from "../../src/shared/unread.js"
 import type { UploadError } from "./attachments.js"
+import { isOnHost, onHostFrom, setOnHost } from "./onHost.js"
 import { editorFoundFrom, openPathErrorFrom, type OpenApp, type OpenPathError } from "./localPaths.js"
 import type { WorktreeSetup, WorktreeSetupView } from "../../src/shared/worktreeSetup.js"
 import { isSetupView, setupSaveErrorFrom, type SetupSaveError } from "./worktreeSetup.js"
@@ -41,7 +42,9 @@ export async function fetchState(): Promise<AppState | "signed_out" | null> {
     if (response.status === SIGNED_OUT_STATUS) return "signed_out"
     if (!response.ok) return null
     const body = await readJson(response)
-    return isAppState(body) ? body : null
+    if (!isAppState(body)) return null
+    setOnHost(onHostFrom(body))
+    return body
   } catch {
     return null
   }
@@ -560,6 +563,7 @@ let codeCheck: Promise<boolean> | null = null
 
 // Asked once per page load; a network failure is asked again next time.
 export function vsCodeFound(): Promise<boolean> {
+  if (!isOnHost()) return Promise.resolve(false)
   codeCheck ??= apiFetch("/api/open-path/editor").then(
     async (response) => response.ok && editorFoundFrom(await readJson(response)),
     () => {

@@ -1,3 +1,4 @@
+import type { IncomingMessage } from "node:http"
 import type { AddressInfo } from "node:net"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
@@ -5,6 +6,7 @@ import type { EngineSnapshot } from "../engine/engine.js"
 import { checkPreviewPath, readTitle, type PreviewError } from "./htmlPreview.js"
 import type { PathKind } from "../shell/openPath.js"
 import type { PreviewServer, PreviewTokens } from "./previewServer.js"
+import { checkedConfig, devicePreviewUrl, NO_DEVICE_PREVIEWS, type DevicePreviewConfig } from "./devicePreviews.js"
 
 const BODY_LIMIT = 4096
 const STATUS: Record<PreviewError, number> = { not_found: 404, not_allowed: 403, too_large: 413 }
@@ -15,6 +17,9 @@ export interface HtmlPreviewDeps {
   tokens: PreviewTokens
   server: PreviewServer
   kind?: PathKind
+  // A request from another device (by socket), and how such devices reach previews.
+  fromDevice?: (req: IncomingMessage) => boolean
+  devicePreviews?: () => DevicePreviewConfig
 }
 
 type RootAgent = EngineSnapshot["agents"][number]
@@ -48,12 +53,19 @@ export function registerHtmlPreviewRoute(app: FastifyInstance, deps: HtmlPreview
   app.post("/api/html-preview", { bodyLimit: BODY_LIMIT }, async (request, reply) => {
     const body: unknown = request.body
     const value = typeof body === "object" && body !== null && "path" in body ? body.path : undefined
+    const device = deps.fromDevice?.(request.raw) === true
+    const config = deps.devicePreviews?.() ?? NO_DEVICE_PREVIEWS
+    // Decided before any file is looked at: without a public preview origin, a device gets no previews.
+    if (device && checkedConfig(config).publicOrigin === null) return reply.code(409).send({ error: "on_pc" })
     const checked = await checkPreviewPath(value, deps.roots(), deps.kind)
     if (!checked.ok) {
       return reply.code(STATUS[checked.error]).send(checked.error === "too_large" ? { error: checked.error, bytes: checked.bytes } : { error: checked.error })
     }
     const token = deps.tokens.issue(checked.folder)
-    const url = await deps.server.urlFor(token, path.relative(checked.folder, checked.file))
+    const loopbackUrl = await deps.server.urlFor(token, path.relative(checked.folder, checked.file))
+    const forDevice = device ? devicePreviewUrl(loopbackUrl, config) : null
+    if (forDevice !== null && !forDevice.ok) return reply.code(409).send({ error: forDevice.error })
+    const url = forDevice === null ? loopbackUrl : forDevice.url
     return { token, url, title: await readTitle(checked.file), bytes: checked.bytes }
   })
 }

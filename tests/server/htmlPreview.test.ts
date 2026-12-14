@@ -2,11 +2,12 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import http from "node:http"
 import os from "node:os"
 import path from "node:path"
-import type { FastifyInstance } from "fastify"
+import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { buildApp } from "../../src/server/http/app.js"
 import { checkPreviewPath, designFolderIn, hasStreamName, isBelow, MAX_PREVIEW_BYTES, plainPreviewPath, titleFromHtml } from "../../src/server/previews/htmlPreview.js"
-import { got6Origins, previewRootsOf } from "../../src/server/previews/htmlPreviewRoutes.js"
+import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../../src/server/previews/htmlPreviewRoutes.js"
+import type { DevicePreviewConfig } from "../../src/server/previews/devicePreviews.js"
 import {
   assetSegments,
   createPreviewServer,
@@ -410,5 +411,45 @@ describe("POST /api/html-preview", () => {
       await rm(file)
       expect((await preview({ path: file })).json()).toEqual({ error: "not_found" })
     })
+  })
+})
+
+describe("POST /api/html-preview from another device", () => {
+  let app: FastifyInstance
+  let server: PreviewServer
+  let config: DevicePreviewConfig
+  let device: boolean
+
+  beforeEach(async () => {
+    config = { publicOrigin: null, frameAncestor: null }
+    device = true
+    const tokens = createPreviewTokens()
+    server = createPreviewServer({ tokens, frameAncestors: () => [], devicePreviews: () => config })
+    app = Fastify()
+    registerHtmlPreviewRoute(app, { server, tokens, roots: () => [root], fromDevice: () => device, devicePreviews: () => config })
+  })
+  afterEach(async () => {
+    await app.close()
+    await server.close()
+  })
+
+  const preview = (file: string) => app.inject({ method: "POST", url: "/api/html-preview", payload: { path: path.join(design, file) } })
+
+  test("without a public preview origin: previews open on the PC only", async () => {
+    const res = await preview("mock.html")
+    expect(res.statusCode).toBe(409)
+    expect(res.json()).toEqual({ error: "on_pc" })
+    device = false
+    expect((await preview("mock.html")).json().url).toMatch(/^http:\/\/127\.0\.0\.[12]:\d+\/p\//)
+  })
+
+  test("with one: the link is on that origin, and the preview listener answers its Host", async () => {
+    config = { publicOrigin: "https://pc.example.ts.net:8443", frameAncestor: null }
+    const body = (await preview("mock.html")).json() as { token: string; url: string }
+    expect(body.url).toBe(`https://pc.example.ts.net:8443/p/${body.token}/mock.html`)
+    // A proxy forwards with the public Host; the listener is still on loopback.
+    const loopback = `${await server.origin()}/p/${body.token}/mock.html`
+    expect((await get(loopback, { host: "pc.example.ts.net:8443" })).status).toBe(200)
+    expect((await get(loopback, { host: "evil.example" })).status).toBe(403)
   })
 })

@@ -352,3 +352,15 @@
     animation: none;
   }
 }
+
+/* Phone width: bigger targets for a finger. */
+@media (max-width: 480px) {
+  .deck-nb {
+    width: 32px;
+    height: 32px;
+  }
+
+  .deck-acts .btn {
+    height: 40px;
+  }
+}
