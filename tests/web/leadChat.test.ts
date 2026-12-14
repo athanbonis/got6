@@ -13,6 +13,7 @@ import {
   earlierParts,
   eventIcon,
   isFirstRun,
+  landingAskKey,
   landingDue,
   readLeadSeen,
   writeLeadSeen,
@@ -220,6 +221,12 @@ describe("landing", () => {
     expect(landingDue(null, now)).toBe(true)
     expect(landingDue(now - 29 * 60_000, now)).toBe(false)
     expect(landingDue(now - 30 * 60_000, now)).toBe(true)
+  })
+  test("gives way to the oldest waiting permission", () => {
+    const ask = (key: string, at: number): ChatCard => ({ kind: "ask", key, ask: { id: key, paneId: "p1", toolName: "Bash", description: "", at }, agent: "Got6", space: "alpha", workspaceId: "w1", at })
+    const card: ChatCard = { kind: "decision", key: "block", decision: decision("block", { priority: "blocking" }), at: 1 }
+    expect(landingAskKey([card])).toBeNull()
+    expect(landingAskKey([card, ask("late", 9), ask("early", 4)])).toBe("early")
   })
   test("the last view time is kept locally", () => {
     const map = new Map<string, string>()

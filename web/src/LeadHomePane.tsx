@@ -289,6 +289,15 @@ export function LeadHome(props: LeadHomeProps) {
   const liveBackground = useLiveBackground()
   const front = useLingering(props.graphOpen === true, liveBackground ? 400 : 0)
   const closeLanding = landing.close
+  // Text typed on the calm view goes into the chat's box, in front of what is there.
+  // Handed over once the box is mounted: a box takes only a prefill that changes after it mounts.
+  const carried = useRef<string | null>(null)
+  useEffect(() => {
+    if (landing.shown) return
+    const text = carried.current
+    carried.current = null
+    if (text !== null) setPrefill((current) => ({ text, n: (current?.n ?? 0) + 1 }))
+  }, [landing.shown])
   const stand = useStandAsk(props.onSendLead)
   const decisions: readonly Decision[] = view?.decisions ?? []
   // The deck card an "Open" on the calm view asked for.
@@ -335,11 +344,9 @@ export function LeadHome(props: LeadHomeProps) {
   const reveal = (key: string | null, text: string): void => {
     closeLanding()
     if (key !== null) setStartId(deckIdOfKey(key))
-    if (text.trim() !== "") keepTyped(text)
+    if (text.trim() !== "") carried.current = text
     if (key !== null) window.setTimeout(() => document.getElementById(cardDomId(key))?.scrollIntoView({ block: "center" }), 120)
   }
-  // Text typed on the calm view goes into the chat's box, in front of what is there.
-  const keepTyped = (text: string): void => setPrefill((current) => ({ text, n: (current?.n ?? 0) + 1 }))
   if (first)
     return (
       <main className="channel lead-home first" aria-label="Lead">

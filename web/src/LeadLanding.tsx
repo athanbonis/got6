@@ -1,7 +1,7 @@
 import { withoutLeadMention } from "./leadMention.js"
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import type { Message } from "../../src/shared/types.js"
-import { dockLines, earlierParts, LANDING_SUGGESTIONS, type ChatCard } from "./leadChat.js"
+import { dockLines, earlierParts, landingAskKey, LANDING_SUGGESTIONS, type ChatCard } from "./leadChat.js"
 import type { CardContext } from "./LeadCards.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
@@ -53,14 +53,28 @@ export function LeadLanding({ cards, messages, state, context, onReveal, onSend,
   const open = lines.length + more
   const last = messages.at(-1)
   const peek = messages.slice(-2)
+  const askKey = landingAskKey(cards)
+  // Back to the chat once only; a late answer to "Where we stand?" does not hand the text over again.
+  const left = useRef(false)
+  const leave = (key: string | null, typed: string): void => {
+    if (left.current) return
+    left.current = true
+    onReveal(key, typed)
+  }
+  const leaveRef = useRef(leave)
+  leaveRef.current = leave
   // Page Up goes back to the chat, as scrolling up does.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === "PageUp") onReveal(null, textRef.current)
+      if (event.key === "PageUp") leaveRef.current(null, textRef.current)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [onReveal])
+  }, [])
+  // A waiting permission takes the owner to its card in the chat, keeping what is typed; not while a send is going, so nothing is sent twice (#82).
+  useEffect(() => {
+    if (askKey !== null && !busy) leaveRef.current(askKey, textRef.current)
+  }, [askKey, busy])
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
     if (sending.current || text.trim() === "") return
@@ -73,7 +87,7 @@ export function LeadLanding({ cards, messages, state, context, onReveal, onSend,
     // Kept on failure, so nothing typed is lost; on success the chat goes on below.
     if (!result.ok) return setNote({ text: result.note ?? "Not sent.", error: true })
     setText("")
-    onReveal(null, "")
+    leave(null, "")
   }
   // The question goes to the lead as it is; what is typed here stays, and goes to the chat box with the view.
   const ask = async (stand: () => Promise<SendOutcome | null>): Promise<void> => {
@@ -81,10 +95,10 @@ export function LeadLanding({ cards, messages, state, context, onReveal, onSend,
     const result = await stand()
     if (result === null) return
     if (!result.ok) return setNote({ text: result.note ?? "Not sent.", error: true })
-    onReveal(null, textRef.current)
+    leave(null, textRef.current)
   }
   return (
-    <div className="lead-land" onWheel={(event) => event.deltaY < 0 && onReveal(null, text)}>
+    <div className="lead-land" onWheel={(event) => event.deltaY < 0 && leave(null, text)}>
       {peek.length > 0 && (
         <ol className="lead-peek" aria-hidden="true">
           {peek.map((message) => (
@@ -95,7 +109,7 @@ export function LeadLanding({ cards, messages, state, context, onReveal, onSend,
         </ol>
       )}
       <div className="lead-earlier">
-        <button type="button" className="lead-earlier-btn" onClick={() => onReveal(null, text)}>
+        <button type="button" className="lead-earlier-btn" onClick={() => leave(null, text)}>
           <span aria-hidden="true">↑</span>
           {earlierParts(open, last === undefined ? null : clock(last.at)).map((part, index) => (
             <span key={part} className={index === 1 && open > 0 ? "needs" : undefined}>
