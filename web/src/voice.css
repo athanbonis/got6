@@ -133,3 +133,106 @@
 .lead-talk:empty {
   display: none;
 }
+
+/* Settings > Voice: everything but the Talk switch sits under Advanced. */
+.voice-advanced > summary {
+  cursor: pointer;
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Talk mode: the full overlay over the chat while it runs. */
+.talk-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 32px 28px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+  color: var(--text);
+}
+.talk-top {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.talk-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e0604a;
+}
+.talk-middle {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  width: min(720px, 100%);
+  text-align: center;
+}
+.talk-orb {
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--text);
+  color: var(--bg);
+  transition: background 0.3s;
+}
+.talk-orb.listening { animation: talk-pulse 1.6s ease-in-out infinite; }
+.talk-orb.busy { background: var(--muted); animation: talk-pulse 0.9s ease-in-out infinite; }
+.talk-orb.speaking { background: var(--needs-text); animation: talk-pulse 0.7s ease-in-out infinite; }
+@keyframes talk-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .talk-orb { animation: none !important; }
+}
+.talk-label {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.talk-text {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.45;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.talk-text.you { font-weight: 500; }
+.talk-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.talk-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.talk-end {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--text);
+  color: var(--bg);
+  cursor: pointer;
+}

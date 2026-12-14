@@ -244,3 +244,11 @@ Built as decided: English Kokoro without eSpeak NG, browser voice by default, Ko
 - **First sentence early**: Claude leads stream their text with `--include-partial-messages` (only while Talk is on, from the lead's next run start). Other kinds are read at turn end. The page polls `GET /api/lead/talk` every 300 ms.
 - **Measured** (headless Chrome, fake mic, stand-in `claude` with 1.5 s to first token, tiny Whisper on WebGPU): warm turn about 4.1 s from end of speech to first sound (transcribe 1.2 s, lead first sentence 2.8 s, voice under 0.1 s with no real audio); the first turn adds about 6 s to load Whisper. A real lead adds its own time to first token.
 - **Not done**: phase 3 (tool refusal, "Turn this into a plan"), non-English talk, the Talking chip in the header, the large ring.
+
+## Talk overlay (owner, 2026-12-14)
+
+The owner wants Talk to feel like a phone-app voice mode: one switch, a full overlay, live words, a faster reply. Four steps, each its own PR.
+
+1. **Settings keeps its section across the voice reload** (`web/src/settingsSection.ts`). Turning voice on still reloads the page for the speech runtime's policy; it used to land on General.
+2. **One switch.** Settings > Voice shows one Talk mode switch (`TalkSetup.tsx`, logic in `talkSetup.ts`). On saves `talkOn`, then `voiceOn` (that save reloads), then downloads the speech model by itself. Voice input, Read aloud and the talk timings are under Advanced.
+3. **The overlay** (`TalkOverlay.tsx`, logic in `talkOverlay.ts`). While Talk runs, a full overlay covers the chat: the state as a large orb, the owner's words, the lead's answer as it is handed to the voice, and End. Esc and End stop it as before; unsent words still go into the box.

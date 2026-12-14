@@ -16,7 +16,7 @@ test("the notifications line says plainly where it stands", () => {
 })
 
 test("a setting reads as its default until settings load, and shows a policy lock", () => {
-  expect(settingNow(null, "leadMode")).toEqual({ value: "default", locked: false })
+  expect(settingNow(null, "leadMode")).toEqual({ value: "straight", locked: false })
   const view = { tokensToday: null, settings: [{ id: "theme" as const, value: "got6-dark", source: "policy" as const, locked: true, lockedWhy: "Set by your company." }] }
   expect(settingNow(view, "theme")).toEqual({ value: "got6-dark", locked: true })
 })

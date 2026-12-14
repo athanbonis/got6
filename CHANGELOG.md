@@ -21,6 +21,7 @@
 
 ### Changed
 
+- The lead's character mode starts as Straight shooter (blunt, no padding). If you never picked a mode, your lead switches to it; a mode you picked, Default included, stays.
 - The Lead and Spaces switch in the top bar drops its icons; a small soft dot marks the current tab. The phone bottom bar keeps its icons.
 - A lighter top bar: no line under it, the Lead and Spaces tabs are a pill switch, search sits in the middle, and a usage ring shows its reset time only when that limit is close (hover a ring for the figures).
 - The top bar no longer repeats the Got6 logo under the window title. On Spaces, the button that shows or hides the spaces list now sits at its left edge, above the list.
