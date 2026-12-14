@@ -808,10 +808,50 @@
 
 .app[data-layout="compact"] .lead-home.with-rail {
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
-.app[data-layout="compact"] .lead-rail {
+/* Compact: Projects is a strip above the chat. Folded, it keeps only the dots. */
+.app[data-layout="compact"] .lead-rail,
+.app[data-layout="compact"] .lead-rail.folded {
+  order: -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  padding: 4px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-left: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.app[data-layout="compact"] .lead-rail-h {
+  flex: none;
+  padding: 0;
+}
+
+.app[data-layout="compact"] .lead-rail-h > span,
+.app[data-layout="compact"] .lead-rail-foot {
   display: none;
+}
+
+.app[data-layout="compact"] .icon-btn.lead-rail-fold {
+  margin: 0;
+}
+
+.app[data-layout="compact"] .lead-rail-list {
+  flex-direction: row;
+  flex: none;
+  gap: 4px;
+}
+
+.app[data-layout="compact"] .lead-rail:not(.folded) .lead-pj {
+  grid-template-columns: 8px auto auto;
+  width: auto;
+  max-width: 220px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
 }
 
 .app[data-layout="compact"] .lead-hello {
