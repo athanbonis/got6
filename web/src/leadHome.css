@@ -80,18 +80,13 @@
   --chat-col: var(--lead-col);
 }
 
+/* The box's glass (radius, panel, blur, shadow) comes from chatBubbles.css. */
 .lead-chat .channel.in-drawer .composer {
   width: 100%;
   max-width: calc(var(--lead-col) + 32px);
   margin: 0 auto;
   padding: 8px 16px 22px;
   border-top: 0;
-}
-
-.lead-chat .channel.in-drawer .composer-box {
-  padding: 10px 10px 8px 16px;
-  border-radius: 14px;
-  background: var(--panel);
 }
 
 .lead-chat .composer-field {
@@ -471,12 +466,6 @@
   margin: 0 auto;
   padding: 8px 16px 22px;
   border-top: 0;
-}
-
-.lead-chat > .composer .composer-box {
-  padding: 10px 10px 8px 16px;
-  border-radius: 14px;
-  background: var(--panel);
 }
 
 /* Projects rail. */
