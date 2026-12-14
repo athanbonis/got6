@@ -128,3 +128,31 @@ test("the device page may frame the public preview origin only when one is set",
   previews = { publicOrigin: "https://pc.example.ts.net:8443", frameAncestor: null }
   expect(await page()).toContain("frame-src http://127.0.0.1:* http://127.0.0.2:* https://pc.example.ts.net:8443;")
 })
+
+// A Full access device, paired the real way: its state says it is not the PC, and PC-only routes stay refused.
+async function pairFull(): Promise<Record<string, string>> {
+  const code = (await app.inject({ method: "POST", url: "/api/phone/pairing", headers: sessionHeaders(KEY), payload: { scope: "full" } })).json().code
+  const res = await send(phonePort, "POST", "/api/phone/pair", phoneHeaders(), { code, name: "Laptop" })
+  expect(res.status).toBe(200)
+  const cookie = String(res.headers["set-cookie"]).split(";")[0] ?? ""
+  return { ...phoneHeaders(), cookie }
+}
+
+test("a full device's state says it is not on the PC", async () => {
+  const headers = await pairFull()
+  const res = await send(phonePort, "GET", "/api/state", headers)
+  expect(res.status).toBe(200)
+  expect(JSON.parse(res.body).onHost).toBe(false)
+})
+
+test("PC-only routes are refused for a full device and still work on the desk", async () => {
+  const headers = await pairFull()
+  for (const rule of HOST_ONLY_ROUTES) {
+    const res = await send(phonePort, rule.method, urlOf(rule.route), headers, rule.method === "POST" ? { path: dir } : undefined)
+    expect(res.status, rule.route).toBe(403)
+    expect(JSON.parse(res.body), rule.route).toEqual({ error: "host_only" })
+  }
+  expect({ launched, terminals, delivered }).toEqual({ launched: 0, terminals: 0, delivered: 0 })
+  expect((await app.inject({ method: "POST", url: "/api/open-path", headers: sessionHeaders(KEY), payload: { path: dir } })).statusCode).toBe(204)
+  expect(launched).toBe(1)
+})
