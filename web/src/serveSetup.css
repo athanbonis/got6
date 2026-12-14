@@ -1,0 +1,88 @@
+/* Settings > Devices > Setup (Tailscale HTTPS) */
+.settings-page .serve-setup {
+  display: grid;
+  gap: 12px;
+}
+
+.settings-page .serve-setup h2 {
+  margin: 0;
+}
+
+.settings-page .serve-kicker {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.settings-page .serve-step {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 4px 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.settings-page .serve-step p {
+  margin: 2px 0 0;
+}
+
+.settings-page .serve-step.later {
+  color: var(--muted);
+}
+
+.settings-page .serve-mark {
+  color: var(--accent);
+}
+
+.settings-page .serve-step.done .serve-mark {
+  color: var(--ok, var(--accent));
+}
+
+.settings-page .serve-name {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.settings-page .serve-name input {
+  flex: 1;
+  min-width: 0;
+  font: 13px var(--font-mono);
+}
+
+.settings-page .serve-cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.settings-page .serve-cmd code {
+  font: 13px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.settings-page .serve-reach {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.settings-page .serve-reach::before {
+  content: "●";
+  margin-right: 6px;
+  color: var(--accent);
+}
+
+.settings-page .serve-reach.ok::before {
+  content: "✓";
+  color: var(--ok, var(--accent));
+}

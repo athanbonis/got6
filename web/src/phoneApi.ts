@@ -1,5 +1,6 @@
 import { isRecord } from "../../src/shared/guards.js"
 import type { PhoneAccessView, PhoneLeadView } from "../../src/shared/phone.js"
+import type { TailscaleInfo } from "../../src/shared/phoneServe.js"
 import { apiFetch } from "./apiFetch.js"
 import { type DeviceMe, type DeviceScope, scopeOf } from "./deviceView.js"
 
@@ -49,6 +50,13 @@ export function readMe(body: unknown): DeviceMe | null {
   return { name, endsAt, pairedAt, scope: scopeOf(at("scope")) }
 }
 
+export function readTailscale(body: unknown): TailscaleInfo | null {
+  if (!isRecord(body) || typeof body.found !== "boolean") return null
+  const text = (value: unknown): string | null => (typeof value === "string" ? value : null)
+  const ips = Array.isArray(body.ips) ? body.ips.filter((ip): ip is string => typeof ip === "string") : []
+  return { found: body.found, dnsName: text(body.dnsName), machine: text(body.machine), ips }
+}
+
 // An older server sent "url" instead of "pairUrl".
 export function readPairing(body: unknown): PairingStart | null {
   if (!isRecord(body) || typeof body.code !== "string" || typeof body.expiresAt !== "number") return null
@@ -58,6 +66,9 @@ export function readPairing(body: unknown): PairingStart | null {
 
 export const fetchPhoneAccess = () => call("/api/phone", "GET", undefined, accessView)
 export const setPhoneAccess = (on: boolean, address: string | null) => call("/api/phone", "PUT", on ? { on, address } : { on }, accessView)
+export const setServeAccess = (hostName: string) => call("/api/phone", "PUT", { on: true, mode: "tailscale-serve", hostName }, accessView)
+export const fetchTailscale = () => call("/api/phone/tailscale", "GET", undefined, readTailscale)
+export const fetchServeHealth = () => call("/api/phone/health", "GET", undefined, (body) => (isRecord(body) && typeof body.reachable === "boolean" ? { reachable: body.reachable } : null))
 export const startPairing = (scope: DeviceScope) => call("/api/phone/pairing", "POST", { scope }, readPairing)
 export const setDeviceScope = (id: string, scope: DeviceScope) => call(`/api/phone/devices/${encodeURIComponent(id)}`, "PATCH", { scope }, (body) => (isRecord(body) && isRecord(body.device) ? {} : null))
 export const cancelPairing = () => call("/api/phone/pairing", "DELETE", undefined, nothing)

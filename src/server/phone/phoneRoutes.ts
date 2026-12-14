@@ -2,10 +2,13 @@ import type { NetworkInterfaceInfo } from "node:os"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import type { DeviceScope, PhoneAccessView, PhoneLeadView } from "../../shared/phone.js"
+import { isServeHostName, SERVE_PORTS } from "../../shared/phoneServe.js"
 import type { DeviceGate } from "./deviceGate.js"
-import { deviceCookieValue, PAIR_ROUTE, PHONE_LEAD_ROUTE, PHONE_ME_ROUTE } from "./deviceGate.js"
-import type { DeviceListener } from "./deviceListener.js"
-import { scopeLabel, sessionEndsAt, sessionLimits, type PhoneStore } from "./deviceStore.js"
+import { deviceCookieValue, PAIR_ROUTE, PHONE_LEAD_ROUTE, PHONE_ME_ROUTE, PHONE_PING_ROUTE } from "./deviceGate.js"
+import { pickServePort, type ListenTarget } from "./deviceHost.js"
+import { loopbackPortFree, type DeviceListener } from "./deviceListener.js"
+import { scopeLabel, sessionEndsAt, sessionLimits, type PhoneConfig, type PhoneStore } from "./deviceStore.js"
+import { detectTailscale, pingServe, runTailscaleStatus, type PingFetch, type TailscaleStatusRunner } from "./tailscale.js"
 import { fromLead } from "../core/leadHeader.js"
 import type { Pairing } from "./pairing.js"
 import { CODE_WRONG_MAX } from "./pairing.js"
@@ -28,10 +31,28 @@ export interface PhoneAccessDeps {
   portFor?: (port: number) => number
   lead: () => PhoneLeadView
   now: () => number
+  // Tailscale Serve mode: ports tried the first time, how a port is checked, the status read and the ping.
+  servePorts?: readonly number[]
+  portFree?: (port: number) => Promise<boolean>
+  tailscale?: TailscaleStatusRunner
+  ping?: PingFetch
 }
 
-function deviceCookie(name: string, token: string, maxAgeMs: number): string {
-  return `${name}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(maxAgeMs / 1000)}`
+// A setup check keeps the listener up this long, so Tailscale Serve has something to reach before any device.
+export const CHECK_HOLD_MS = 60_000
+
+// Whether the listener should run: on, and a paired device, an open code or a recent setup check.
+export function listenerNeeded(state: { on: boolean; devices: number; codeOpen: boolean; checkUntil: number; now: number }): boolean {
+  return state.on && (state.devices > 0 || state.codeOpen || state.now < state.checkUntil)
+}
+
+function sameTarget(a: ListenTarget, b: ListenTarget): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+// Secure behind Tailscale Serve (HTTPS); plain HTTP on a private address can't carry it.
+function deviceCookie(name: string, token: string, maxAgeMs: number, secure: boolean): string {
+  return `${name}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure ? "; Secure" : ""}`
 }
 
 // A scope from a request body; null when it is neither.
@@ -42,6 +63,8 @@ export function scopeOf(value: unknown): DeviceScope | null {
 export interface PhoneAccess {
   // At start: listen again on the saved address if it is still on this machine; else turn off with a note.
   restore(): Promise<void>
+  // Start or stop the listener to match the setting, devices and codes. Run now and then, as codes and sessions end.
+  settle(): Promise<void>
 }
 
 // Settings > Phone (desktop only) and the phone's own few routes. The device gate decides which listener may reach which.
@@ -60,11 +83,13 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
   const owner = (request: FastifyRequest): boolean => desktop(request) || (gate.isDevice(request.raw) && gate.deviceOf(request)?.scope === "full" && !fromLead(request))
   const view = (): PhoneAccessView => {
     const config = store.config()
-    const bound = listener.host()
     return {
       on: config.on,
+      mode: config.mode,
       address: config.address,
-      url: bound === null ? null : `http://${bound}`,
+      hostName: config.hostName,
+      port: config.port,
+      url: listener.expected()?.origin ?? null,
       note,
       addresses: addressChoices(deps.interfaces()).map(({ address, adapter, allowed: ok, why }) => ({ address, adapter, allowed: ok, why })),
       devices: store.devices().map((device) => ({ ...device, endsAt: sessionEndsAt(device) })),
@@ -73,34 +98,98 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
       log: store.logs().slice(-20).reverse(),
     }
   }
-  const listen = async (address: string): Promise<{ ok: true } | { ok: false; error: string }> => {
-    const port = deps.port()
-    if (port === null) return { ok: false, error: "not_ready" }
+  const check = (address: string): { ok: true } | { ok: false; error: string } => {
+    if (deps.port() === null) return { ok: false, error: "not_ready" }
     if (!allowed(address)) return { ok: false, error: "bad_address" }
     if (!onThisMachine(address)) return { ok: false, error: "not_here" }
-    return listener.start(address, deps.portFor ? deps.portFor(port) : port)
+    return { ok: true }
   }
+  const targetOf = (config: PhoneConfig): ListenTarget | null => {
+    if (config.mode === "tailscale-serve") return config.hostName === null || config.port === null ? null : { mode: "tailscale-serve", hostName: config.hostName, port: config.port }
+    const port = deps.port()
+    if (config.address === null || port === null) return null
+    return { mode: "address", address: config.address, port: deps.portFor ? deps.portFor(port) : port }
+  }
+  let checkUntil = 0
+  const needed = (config: PhoneConfig): boolean => listenerNeeded({ on: config.on, devices: store.devices().length, codeOpen: pairing.status() !== null, checkUntil, now: deps.now() })
+  // One at a time, so two callers never start two servers.
+  let queue: Promise<unknown> = Promise.resolve()
+  const sync = (config: PhoneConfig = store.config()): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const run = async (): Promise<{ ok: true } | { ok: false; error: string }> => {
+      const want = needed(config) ? targetOf(config) : null
+      const have = listener.target()
+      if (want === null) {
+        if (have !== null) await listener.stop()
+        return config.on && needed(config) ? { ok: false, error: "not_ready" } : { ok: true }
+      }
+      if (have !== null && sameTarget(have, want)) return { ok: true }
+      if (want.mode === "address") {
+        const checked = check(want.address)
+        if (!checked.ok) return checked
+      }
+      return listener.start(want)
+    }
+    const next = queue.then(run, run)
+    queue = next.catch(() => undefined)
+    return next
+  }
+  const settle = async (): Promise<void> => {
+    const result = await sync()
+    if (result.ok) return
+    const text = `Devices can't reach Got6 now (${result.error}).`
+    if (note !== text) store.log(text)
+    note = text
+  }
+  // Requests after which the listener may stop; run once the reply is out, since it may be on that listener.
+  const settleAfter = new WeakSet<FastifyRequest>()
 
-  app.get("/api/phone", async (request, reply) => (owner(request) ? view() : reply.code(403).send({ error: "forbidden" })))
+  app.get("/api/phone", async (request, reply) => {
+    if (!owner(request)) return reply.code(403).send({ error: "forbidden" })
+    // On the desktop, the read also starts or stops the listener as codes and sessions end.
+    if (desktop(request)) await settle()
+    return view()
+  })
 
   app.put("/api/phone", { bodyLimit: SMALL_BODY }, async (request, reply) => {
     if (!desktop(request)) return reply.code(403).send({ error: "forbidden" })
     const body = isRecord(request.body) ? request.body : {}
     if (typeof body.on !== "boolean") return reply.code(400).send({ error: "bad_body" })
+    // Saved first, then stopped in turn: a read in between never starts it again.
     if (!body.on) {
-      await listener.stop()
       pairing.cancel()
       await store.setConfig({ ...store.config(), on: false })
+      await sync()
       store.log("phone access turned off")
       note = null
       return view()
     }
-    if (typeof body.address !== "string") return reply.code(400).send({ error: "bad_address" })
-    const started = await listen(body.address)
-    if (!started.ok) return reply.code(started.error === "bad_address" ? 400 : 409).send({ error: started.error })
-    await store.setConfig({ on: true, address: body.address, adapter: adapterOf(body.address) })
+    const before = store.config()
+    let next: PhoneConfig
+    if (body.mode === "tailscale-serve") {
+      if (!isServeHostName(body.hostName)) return reply.code(400).send({ error: "bad_host_name" })
+      // The port is picked once and kept, since the owner's `tailscale serve` command points at it.
+      const port = before.port ?? (await pickServePort(deps.servePorts ?? SERVE_PORTS, deps.portFree ?? loopbackPortFree))
+      if (port === null) return reply.code(409).send({ error: "in_use" })
+      next = { ...before, on: true, mode: "tailscale-serve", hostName: body.hostName, port }
+    } else if (body.mode === undefined || body.mode === "address") {
+      if (typeof body.address !== "string") return reply.code(400).send({ error: "bad_address" })
+      const checked = check(body.address)
+      if (!checked.ok) return reply.code(checked.error === "bad_address" ? 400 : 409).send({ error: checked.error })
+      next = { ...before, on: true, mode: "address", address: body.address, adapter: adapterOf(body.address) }
+    } else return reply.code(400).send({ error: "bad_mode" })
+    const moved = before.mode !== next.mode || before.address !== next.address || before.hostName !== next.hostName
+    // A code's link names the old place.
+    if (moved) pairing.cancel()
+    // Saved before the start, so a read during it never goes back to the old setting.
+    await store.setConfig(next)
+    const started = await sync()
+    if (!started.ok) {
+      await store.setConfig(before)
+      await sync()
+      return reply.code(started.error === "bad_address" ? 400 : 409).send({ error: started.error })
+    }
     note = null
-    store.log(`phone access on at ${listener.host() ?? body.address}`)
+    store.log(next.mode === "tailscale-serve" ? `device access on for https://${next.hostName} (127.0.0.1:${next.port})` : `phone access on at ${next.address}`)
     return view()
   })
 
@@ -109,17 +198,24 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     const body = isRecord(request.body) ? request.body : {}
     const scope = body.scope === undefined ? "lead" : scopeOf(body.scope)
     if (scope === null) return reply.code(400).send({ error: "bad_scope" })
-    const bound = listener.host()
-    if (bound === null) return reply.code(409).send({ error: "not_listening" })
+    if (!store.config().on) return reply.code(409).send({ error: "not_listening" })
     const started = pairing.start(scope)
+    // An open code is a reason to listen.
+    const listening = await sync()
+    const origin = listener.expected()?.origin
+    if (!listening.ok || origin === undefined) {
+      pairing.cancel()
+      return reply.code(409).send({ error: listening.ok ? "not_listening" : listening.error })
+    }
     // The code rides after # in the link, so it is never in a request line or a log.
     // url: the older "/#pair=" form the current page reads; pairUrl: the "/pair#" page.
-    return { code: started.code, expiresAt: started.expiresAt, scope: started.scope, pairUrl: `http://${bound}/pair#${started.code}`, url: `http://${bound}/#pair=${started.code}`, tries: CODE_WRONG_MAX }
+    return { code: started.code, expiresAt: started.expiresAt, scope: started.scope, pairUrl: `${origin}/pair#${started.code}`, url: `${origin}/#pair=${started.code}`, tries: CODE_WRONG_MAX }
   })
 
   app.delete("/api/phone/pairing", async (request, reply) => {
     if (!desktop(request)) return reply.code(403).send({ error: "forbidden" })
     pairing.cancel()
+    settleAfter.add(request)
     return reply.code(204).send()
   })
 
@@ -134,13 +230,33 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
   app.delete("/api/phone/devices/:id", async (request, reply) => {
     if (!owner(request)) return reply.code(403).send({ error: "forbidden" })
     const removed = await store.remove(stringParam(request, "id"))
+    settleAfter.add(request)
     return removed === null ? reply.code(404).send({ error: "not_found" }) : view()
   })
 
   app.delete("/api/phone/devices", async (request, reply) => {
     if (!owner(request)) return reply.code(403).send({ error: "forbidden" })
     await store.removeAll()
+    settleAfter.add(request)
     return view()
+  })
+
+  // Read-only: `tailscale status --json`, to prefill the setup screen.
+  app.get("/api/phone/tailscale", async (request, reply) => {
+    if (!desktop(request)) return reply.code(403).send({ error: "forbidden" })
+    return detectTailscale(deps.tailscale ?? runTailscaleStatus)
+  })
+
+  // Does https://<name> reach this listener through Tailscale Serve? Holds the listener up for a minute.
+  app.get("/api/phone/health", async (request, reply) => {
+    if (!desktop(request)) return reply.code(403).send({ error: "forbidden" })
+    const config = store.config()
+    if (!config.on || config.mode !== "tailscale-serve" || config.hostName === null) return reply.code(409).send({ error: "not_serve" })
+    const url = `https://${config.hostName}`
+    checkUntil = deps.now() + CHECK_HOLD_MS
+    const listening = await sync()
+    if (!listening.ok) return { url, reachable: false, error: listening.error }
+    return { url, reachable: await (deps.ping ?? pingServe)(`${url}${PHONE_PING_ROUTE}`) }
   })
 
   // The phone's side. Only on the phone listener; the gate has already checked Host, Origin and the app header.
@@ -153,6 +269,8 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
   app.post(PAIR_ROUTE, { bodyLimit: SMALL_BODY }, async (request, reply) => {
     if (!onPhone(request, reply)) return reply
     const ip = gate.ipOf(request)
+    // A used or ended code may leave nothing to listen for.
+    settleAfter.add(request)
     const body = isRecord(request.body) ? request.body : {}
     const code = typeof body.code === "string" ? body.code.slice(0, 64) : ""
     const result = pairing.redeem(code, ip)
@@ -169,7 +287,7 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     store.log(`paired "${device.name}" with ${scopeLabel(device.scope)} from ${ip} on ${gate.listenerName()}`)
     // Sessions are checked on the server; the cookie lasts only as long as the scope's longest session could.
     // A later scope change reaches the cookie at the device's next GET /api/phone/me.
-    reply.header("set-cookie", deviceCookie(gate.cookieName, token, sessionLimits(device.scope).maxAgeMs))
+    reply.header("set-cookie", deviceCookie(gate.cookieName, token, sessionLimits(device.scope).maxAgeMs, gate.secure()))
     return { name: device.name, scope: device.scope }
   })
 
@@ -179,16 +297,23 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     if (device === null) return reply.code(401).send({ error: "signed_out" })
     // The same token, kept as long as this scope's session can last from pairing.
     const token = deviceCookieValue(request.headers.cookie, gate.cookieName)
-    if (token !== null) reply.header("set-cookie", deviceCookie(gate.cookieName, token, Math.max(0, device.pairedAt + sessionLimits(device.scope).maxAgeMs - deps.now())))
+    if (token !== null) reply.header("set-cookie", deviceCookie(gate.cookieName, token, Math.max(0, device.pairedAt + sessionLimits(device.scope).maxAgeMs - deps.now()), gate.secure()))
     return { name: device.name, scope: device.scope, pairedAt: device.pairedAt, endsAt: sessionEndsAt({ ...device, lastSeen: deps.now() }) }
   })
 
   app.get(PHONE_LEAD_ROUTE, async () => deps.lead())
 
+  // Open, no data: the desktop's setup check reaches it through Tailscale Serve and the gate's Host rule.
+  app.get(PHONE_PING_ROUTE, async (request, reply) => {
+    if (!onPhone(request, reply)) return reply
+    return { ok: true }
+  })
+
   // An allowed request moves the device's last-seen on; a refused one does not.
   app.addHook("onResponse", async (request, reply) => {
     const device = gate.deviceOf(request)
     if (device !== null && reply.statusCode < 400) store.touch(device.id, gate.ipOf(request))
+    if (settleAfter.has(request)) void settle()
   })
 
   app.addHook("onClose", async () => listener.stop())
@@ -196,20 +321,27 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
   return {
     async restore() {
       const config = store.config()
-      if (!config.on || config.address === null) return
-      // The same address on another adapter is likely another network (a hotel, a phone hotspot): stay off.
-      const now = adapterOf(config.address)
-      if (config.adapter === null || now !== config.adapter) {
+      if (!config.on) return
+      const off = async (text: string): Promise<void> => {
         await store.setConfig({ ...config, on: false })
-        note = `Phone access is off: ${config.address} was on ${config.adapter ?? "an unknown adapter"}, now ${now ?? "on none"}. Turn it on again if this network is yours.`
+        note = text
         store.log(note)
-        return
       }
-      const started = await listen(config.address)
+      if (config.mode === "tailscale-serve") {
+        if (config.hostName === null || config.port === null) return off("Device access is off: the Tailscale name or port is missing. Set it up again.")
+      } else {
+        if (config.address === null) return
+        // The same address on another adapter is likely another network (a hotel, a phone hotspot): stay off.
+        const now = adapterOf(config.address)
+        if (config.adapter === null || now !== config.adapter) {
+          return off(`Phone access is off: ${config.address} was on ${config.adapter ?? "an unknown adapter"}, now ${now ?? "on none"}. Turn it on again if this network is yours.`)
+        }
+      }
+      const started = await sync()
       if (started.ok) return
-      await store.setConfig({ ...config, on: false })
-      note = `Phone access is off: ${config.address} is not usable on this computer now (${started.error}).`
-      store.log(note)
+      const place = config.mode === "tailscale-serve" ? `127.0.0.1:${config.port}` : config.address
+      await off(`Phone access is off: ${place} is not usable on this computer now (${started.error}).`)
     },
+    settle,
   }
 }

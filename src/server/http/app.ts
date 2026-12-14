@@ -179,7 +179,11 @@ import { createDeviceListener } from "../phone/deviceListener.js"
 import type { PhoneStore } from "../phone/deviceStore.js"
 import { createPairing, type Pairing } from "../phone/pairing.js"
 import { registerPhoneRoutes } from "../phone/phoneRoutes.js"
+import type { PingFetch, TailscaleStatusRunner } from "../phone/tailscale.js"
 import { phoneDecisions, phoneMessages, type PhoneLeadView } from "../../shared/phone.js"
+
+// How often the device listener is checked against codes and sessions that ended.
+const PHONE_SETTLE_MS = 30_000
 
 export interface AppDeps {
   engine: Engine
@@ -322,7 +326,19 @@ export interface AppDeps {
   updates?: Omit<SelfUpdateDeps, "heldCount" | "allIdle" | "deliver"> & { held: HeldPrompts; checkEveryMs?: number }
   // Phone access (opt-in): a second listener on one private address, Lead only. Without it there is no such listener.
   // allowAddress and portFor are for tests: two listeners on loopback.
-  phone?: { store: PhoneStore; interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]>; pairing?: Pairing; allowAddress?: (address: string) => boolean; portFor?: (port: number) => number; now?: () => number }
+  // servePorts, portFree, tailscale and ping are for tests too: no real `tailscale` and no network.
+  phone?: {
+    store: PhoneStore
+    interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]>
+    pairing?: Pairing
+    allowAddress?: (address: string) => boolean
+    portFor?: (port: number) => number
+    now?: () => number
+    servePorts?: readonly number[]
+    portFree?: (port: number) => Promise<boolean>
+    tailscale?: TailscaleStatusRunner
+    ping?: PingFetch
+  }
 }
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
@@ -358,7 +374,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({ logger: false })
   trackRoutes(app)
   const phoneStore = deps.phone?.store
-  const deviceListener = phoneStore ? createDeviceListener(() => app.routing) : null
+  const deviceListener = phoneStore ? createDeviceListener(() => app.routing, { allowAddress: deps.phone?.allowAddress }) : null
   const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES }) : undefined
 
   const startContext = createStartContext(now)
@@ -1037,11 +1053,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const address = app.server.address()
       return typeof address === "object" && address !== null ? address.port : null
     }
-    const phone = registerPhoneRoutes(app, { store: phoneStore, pairing: deps.phone.pairing ?? createPairing(deps.phone.now ?? now), listener: deviceListener, gate: deviceGate, interfaces: deps.phone.interfaces, port, allowAddress: deps.phone.allowAddress, portFor: deps.phone.portFor, lead: phoneLead, now: deps.phone.now ?? now })
+    const phone = registerPhoneRoutes(app, { store: phoneStore, pairing: deps.phone.pairing ?? createPairing(deps.phone.now ?? now), listener: deviceListener, gate: deviceGate, interfaces: deps.phone.interfaces, port, allowAddress: deps.phone.allowAddress, portFor: deps.phone.portFor, lead: phoneLead, now: deps.phone.now ?? now, servePorts: deps.phone.servePorts, portFree: deps.phone.portFree, tailscale: deps.phone.tailscale, ping: deps.phone.ping })
     // Once the desktop listener has its port: the saved phone listener comes back, or turns off with a note.
     app.addHook("onListen", async () => {
       await phone.restore().catch(() => undefined)
     })
+    // Codes and sessions end on their own: the listener stops soon after nothing needs it.
+    const settleTimer = setInterval(() => void phone.settle().catch(() => undefined), PHONE_SETTLE_MS)
+    settleTimer.unref()
+    app.addHook("onClose", async () => clearInterval(settleTimer))
   }
   if (deps.customThemes) registerThemeRoutes(app, deps.customThemes)
   if (deps.voiceModels) registerVoiceRoutes(app, deps.voiceModels)
