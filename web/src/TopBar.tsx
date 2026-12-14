@@ -1,6 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react"
 import type { AccountUsage, Agent, Space } from "../../src/shared/types.js"
-import { Got6Mark } from "./Got6Mark.js"
 import { flatItems, itemsForKey, searchGroups, searchHint, type SearchItem } from "./search.js"
 import { optionId, SearchPanel } from "./SearchPanel.js"
 import { TopBarUsage } from "./TopBarUsage.js"
@@ -18,7 +17,7 @@ interface TopBarProps {
   onPick: (item: SearchItem) => void
   onOpenChange: (open: boolean) => void
   accounts: readonly AccountUsage[]
-  // After the tabs: the spaces list toggle, when shown.
+  // Left edge, above the list it opens: the spaces list toggle, when shown. The window title already names the app.
   start: ReactNode
   // The view tabs; null when they sit in the bottom bar.
   nav: ReactNode
@@ -140,12 +139,8 @@ export function TopBar({ spaces, agents, focusRequest, onPick, onOpenChange, acc
   const expanded = open && items.length > 0
   return (
     <header className="topbar">
-      <div className="topbar-brand">
-        <Got6Mark />
-        <span className="topbar-name">Got6</span>
-      </div>
-      {nav}
       {start}
+      {nav}
       <div className="search" role="search" ref={wrap} onBlur={onBlur}>
         <input
           ref={input}

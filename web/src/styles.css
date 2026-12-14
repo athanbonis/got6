@@ -188,7 +188,7 @@ textarea {
   overflow: hidden;
 }
 
-/* Logo, tabs, search, usage, profile. Above the shell so its menus cover it. */
+/* Spaces toggle, tabs, search, usage, profile. Above the shell so its menus cover it. */
 .topbar {
   position: relative;
   z-index: 8;
@@ -291,17 +291,6 @@ textarea {
 
 .search-empty {
   margin: 6px 8px;
-}
-
-.topbar-brand {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
 }
 
 /* View tabs */
@@ -502,10 +491,6 @@ textarea {
   padding: 0 10px;
 }
 
-.app[data-layout="narrow"] .topbar-name {
-  display: none;
-}
-
 .app:not([data-layout="wide"]) .list-column {
   display: none;
 }
@@ -550,7 +535,6 @@ textarea {
   min-width: 0;
 }
 
-.app[data-layout="compact"] .topbar-brand,
 .app[data-layout="compact"] .topbar-usage {
   display: none;
 }
