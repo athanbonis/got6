@@ -114,7 +114,7 @@ export function LeadLanding({ cards, messages, state, context, onReveal, onSend,
         {graph}
         {onStand !== undefined && (
           <button type="button" className="btn lead-stand-btn" disabled={!context.engineUp} onClick={() => void ask(onStand)}>
-            Where we stand
+            Where we stand?
           </button>
         )}
         <form className="lead-big" onSubmit={(event) => void submit(event)}>

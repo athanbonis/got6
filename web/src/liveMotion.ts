@@ -13,6 +13,12 @@ export function flowingPanes(agents: readonly { paneId: string; state: NodeState
 }
 
 export const AMBIENT_MS = 2000
+// Behind the chat and on the landing, where the graph is small, the trickle comes a little more often.
+export const AMBIENT_SMALL_MS = 1200
+
+export function ambientPeriod(variant: "full" | "mini" | "background"): number {
+  return variant === "full" ? AMBIENT_MS : AMBIENT_SMALL_MS
+}
 
 function hash(text: string): number {
   let h = 0
