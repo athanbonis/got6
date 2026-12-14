@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { afterUnauthorized, codeLeftText, deviceLine, deviceScreen, lastSeenText, pairAddress, pairCodeFromLocation, pairedText, pairingOutcome, SCOPE_LABEL, scopeOf, scopeText, signedInText } from "../../web/src/deviceView.js"
+import { afterScopeCheck, afterUnauthorized, codeLeftText, deviceLine, deviceScreen, lastSeenText, pairAddress, pairCodeFromLocation, pairedText, pairingOutcome, SCOPE_LABEL, scopeOf, scopeText, signedInText } from "../../web/src/deviceView.js"
 import { readMe, readPairing } from "../../web/src/phoneApi.js"
 
 const me = (scope: "lead" | "full") => ({ ok: true as const, value: { name: "Pixel 8", pairedAt: 0, endsAt: 1, scope } })
@@ -87,4 +87,18 @@ test("API replies are read with a light shape check", () => {
   expect(readPairing({ code: "AB3D7KQX", expiresAt: 5, scope: "lead", pairUrl: null })?.pairUrl).toBeNull()
   expect(readPairing({ code: "AB3D7KQX", expiresAt: 5, url: "http://h:1/#pair=AB3D7KQX" })).toEqual({ code: "AB3D7KQX", expiresAt: 5, scope: "lead", pairUrl: "http://h:1/#pair=AB3D7KQX" })
   expect(readPairing({ code: 1 })).toBeNull()
+})
+
+test("a 403 in the whole app moves a device taken down to Lead only onto the Lead's page; nothing else changes", () => {
+  expect(afterScopeCheck({ kind: "full" }, me("lead"))).toEqual({ kind: "lead" })
+  expect(afterScopeCheck({ kind: "full" }, me("full"))).toBeNull()
+  // A blip on the network never signs it out from here; a 401 does that.
+  expect(afterScopeCheck({ kind: "full" }, { ok: false, error: "network", status: 0 })).toBeNull()
+  expect(afterScopeCheck({ kind: "lead" }, me("lead"))).toBeNull()
+  expect(afterScopeCheck({ kind: "pair", note: null }, me("lead"))).toBeNull()
+})
+
+test("a broken pairing link never throws", () => {
+  expect(pairCodeFromLocation("/pair", "#%E0%A4%A")).toBeNull()
+  expect(pairCodeFromLocation("/", "#pair=%")).toBeNull()
 })
