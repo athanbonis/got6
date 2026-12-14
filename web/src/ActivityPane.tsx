@@ -80,13 +80,17 @@ function ActivityRow({ message, agentName, agentAvatar, folded, spaceLabel, unre
     label: `${spaceLabel}`,
     items: offerSpaceUnread(unread) ? [spaceUnreadItem(() => markUnread(message.workspaceId))] : [],
   }))
+  // The lead's quiet turn is not in any chat, so it opens here, in place, instead of jumping to one.
+  const quiet = message.kind === "reply" && message.quiet === true
+  const [shown, setShown] = useState(false)
   return (
     <li ref={ref} className={selected ? "selected" : undefined} {...selectedProps(selected)}>
       <button
         type="button"
-        className={`activity-row${unread ? " unread" : ""}${opened ? " opened" : ""}${recent ? " recent" : ""}${message.kind === "reply" && message.quiet === true ? " quiet" : ""}`}
+        className={`activity-row${unread ? " unread" : ""}${opened ? " opened" : ""}${recent ? " recent" : ""}${quiet ? " quiet" : ""}`}
         data-message={message.id}
-        onClick={() => onOpen(message)}
+        aria-expanded={quiet ? shown : undefined}
+        onClick={() => (quiet ? setShown((was) => !was) : onOpen(message))}
         onContextMenu={menu.onContextMenu}
         onKeyDown={menu.onKeyDown}
       >
@@ -115,6 +119,7 @@ function ActivityRow({ message, agentName, agentAvatar, folded, spaceLabel, unre
           </span>
         ))}
       </button>
+      {quiet && shown && <p className="activity-quiet-text">{message.kind === "reply" && message.heard !== undefined && message.heard !== "" ? `What the lead heard and kept to itself:\n${message.heard}` : "Nothing was kept with this one."}</p>}
       {error !== null && (
         <p className="inline-error" role="alert">
           {error}

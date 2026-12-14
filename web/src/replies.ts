@@ -1,3 +1,4 @@
+import { latestForOwner } from "../../src/shared/quietReply.js"
 import { acknowledgedIds } from "../../src/shared/needsYou.js"
 import { REACTION_EMOJIS, type Agent, type Message, type Reaction, type ReactionEmoji } from "../../src/shared/types.js"
 import { shownAgentName } from "./agentRename.js"
@@ -38,9 +39,9 @@ function shownText(message: Message): string {
 
 // The newest message to or from each pane; only that one can take a 👍.
 export function latestPerPane(messages: Message[]): Set<string> {
-  const latest = new Map<string, string>()
-  for (const message of messages) latest.set(message.paneId, message.id)
-  return new Set(latest.values())
+  // The lead's quiet turns are skipped, as the server does for a 👍.
+  const panes = new Set(messages.map((message) => message.paneId))
+  return new Set([...panes].flatMap((paneId) => latestForOwner(messages, paneId) ?? []))
 }
 
 // agents: live agents by pane id, so a renamed agent shows its name now.

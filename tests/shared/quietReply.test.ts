@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Message } from "../../src/shared/types.js"
 import { ownerMessages } from "../../src/shared/got6Notes.js"
-import { isQuietReply, isQuietReplyTo, isQuietText, promptsSinceReply, QUIET_MARKER } from "../../src/shared/quietReply.js"
+import { HEARD_CHARS, isQuietReply, latestForOwner, isQuietReplyTo, isQuietText, promptsSinceReply, QUIET_MARKER, quietHeard } from "../../src/shared/quietReply.js"
 import { isUnreadMessage } from "../../src/shared/unread.js"
 import { waitsForYou } from "../../src/shared/needsYou.js"
 import { phoneMessages } from "../../src/shared/phone.js"
@@ -49,4 +49,20 @@ test("a quiet reply is kept out of the owner's chat and the phone, never unread 
   expect(isUnreadMessage(shown, null)).toBe(true)
   expect(waitsForYou(reply("q2", "(quiet)?", { quiet: true }), new Set())).toBe(false)
   expect(phoneMessages([quiet, shown], "w1").map((one) => one.id)).toEqual(["r1"])
+})
+
+test("what the lead heard: the notes' text, without Got6's own instruction lines, capped", () => {
+  const note = prompt("n1", { source: "got6", noteKind: "wake", text: "juno replied:\nFound the rounding bug.\nread_reply only if you need a full reply.\nTell the owner only what needs them; otherwise reply with just (quiet)" })
+  const owner = prompt("o1", { text: "secret plans" })
+  expect(quietHeard([note, owner])).toBe("juno replied:\nFound the rounding bug.")
+  const long = prompt("n2", { source: "got6", noteKind: "notice", text: "x".repeat(HEARD_CHARS + 50) })
+  expect(quietHeard([long])).toBe(`${"x".repeat(HEARD_CHARS)} [cut]`)
+})
+
+test("the latest for the owner skips quiet turns and their notes, but not a note still being answered", () => {
+  const shown = reply("r1", "Done. Push it?")
+  expect(latestForOwner([shown, wake("w1"), reply("q1", "(quiet)", { quiet: true })], "lead")).toBe("r1")
+  expect(latestForOwner([shown, wake("w1"), reply("q1", "(quiet)", { quiet: true }), wake("w2")], "lead")).toBe("w2")
+  expect(latestForOwner([shown, prompt("o1"), reply("q1", "(quiet)", { quiet: true })], "lead")).toBe("o1")
+  expect(latestForOwner([shown], "other")).toBeUndefined()
 })

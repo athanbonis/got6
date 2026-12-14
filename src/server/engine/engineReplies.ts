@@ -1,7 +1,7 @@
 import type { EngineSnapshot } from "./engine.js"
 import type { EngineEvents } from "./engineEvents.js"
 import type { Message } from "../../shared/types.js"
-import { isQuietReplyTo, promptsSinceReply } from "../../shared/quietReply.js"
+import { isQuietReplyTo, promptsSinceReply, quietHeard } from "../../shared/quietReply.js"
 import { messageSource, type Store } from "../messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
 
@@ -45,7 +45,9 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
     const sessionId = event.sessionId ?? agent.sessionId
     const interim = deps.interim?.(agent, sessionId) === true
     // The lead's marker alone, answering only Got6's notes: kept, marked quiet, never shown in its chat.
-    const quiet = isQuietReplyTo(event.text, promptsSinceReply(all, agent.paneId))
+    const answered = promptsSinceReply(all, agent.paneId)
+    const quiet = isQuietReplyTo(event.text, answered)
+    const heard = quiet ? quietHeard(answered) : ""
     // While it is stored, a 👍 on the pane's older reply must not slip in.
     const done = deps.paneBusy?.(agent.paneId)
     let message: Message
@@ -60,6 +62,7 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
         ...(event.activity === undefined ? {} : { activity: event.activity }),
         ...(interim ? { interim } : {}),
         ...(quiet ? { quiet } : {}),
+        ...(heard === "" ? {} : { heard }),
       })
     } finally {
       done?.()

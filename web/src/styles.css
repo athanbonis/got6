@@ -3488,3 +3488,11 @@ button.step-head:focus-visible {
 .activity-row.quiet .preview {
   font-style: italic;
 }
+
+.activity-quiet-text {
+  margin: 0 12px 8px 40px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
