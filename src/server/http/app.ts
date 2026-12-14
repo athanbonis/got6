@@ -167,6 +167,7 @@ import { createRecordLimiter, recordDecisionTool, type RecordedEntry } from "../
 import { createStepBook, reportStepsTool } from "../agentTools/stepTools.js"
 import { notebookFromReply, sessionStartedAt } from "../handover/handoverText.js"
 import { PAUSED_TEXT } from "../lead/leadTools.js"
+import { connectorsLine } from "../lead/leadConnectors.js"
 import { LEAD_HEADER } from "../core/leadHeader.js"
 import { memorySpaceDecisions, type SpaceDecisions } from "../spaces/spaceDecisions.js"
 import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../previews/htmlPreviewRoutes.js"
@@ -497,6 +498,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
               const pr = agentPrs.get(agent.cwd) ?? null
               return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null }
             },
+            connectors: () => connectorsLine({ leadTrimmed: deps.connections?.leadTrimmed() ?? null, kinds: connectionAdapters().map((adapter) => ({ facts: adapter.facts, found: deps.connections?.get(adapter.kind, false) ?? null })) }),
           },
           agents: { route: ownRoute, startable: () => SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false), endAgent: () => manage?.endAgent ?? notReady },
           hasTools: (agent) => hasGot6Tools(agent.agentType),

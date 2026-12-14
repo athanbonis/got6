@@ -87,6 +87,8 @@ export interface StatusInput {
   spaceInfo?: (space: EngineSnapshot["spaces"][number]) => SpaceInfo
   // Each agent's PR and context %; not shown without it.
   agentInfo?: (agent: SnapshotAgent) => AgentInfo
+  // Which connectors the lead and the agents have (leadConnectors.ts); not shown without it.
+  connectors?: () => string
   // What an earlier call showed: unchanged spaces and agents shrink to a name. Without it, everything shows.
   memory?: StatusMemory
   // Show everything again (and remember it).
@@ -194,7 +196,8 @@ export function statusText(input: StatusInput): string {
   const queue = queued.length === 0 ? ["Queued messages: none"] : [`Queued messages: ${queued.length}`, ...heldRows, ...(heldPlaces.length > 0 ? [`- unchanged: ${heldPlaces.join("; ")}`] : [])]
   const started = live === null ? [] : [`Agents you started: ${live.length} of ${LEAD_AGENT_CAP}${live.length === 0 ? "" : ` (${live.map((entry) => entry.name).join(", ")})`}`]
   digest?.finish()
-  const head = [`Needs the owner: ${needs.length === 0 ? "nobody" : needs.join("; ")}`, ...cards, ...queue, ...started, ""]
+  const connectors = input.connectors?.()
+  const head = [`Needs the owner: ${needs.length === 0 ? "nobody" : needs.join("; ")}`, ...cards, ...queue, ...started, ...(connectors === undefined ? [] : [connectors]), ""]
   const note = digest === null ? [] : ["(Changes since your last call; \"unchanged\" and \"as before\" are as you saw them. full: true shows all.)"]
   return capText([...head, ...note, ...lines].join("\n"), digest === null || input.full === true ? MAX_STATUS_TEXT : MAX_DIGEST_TEXT)
 }
@@ -324,6 +327,7 @@ export interface LeadToolDeps {
   settings?: LeadSettings
   spaceInfo?: StatusInput["spaceInfo"]
   agentInfo?: StatusInput["agentInfo"]
+  connectors?: StatusInput["connectors"]
   // draft_bug_report and file_bug cards; without it that tool refuses.
   bugReports?: Pick<BugReports, "draft" | "draftOf">
   // schedule_job: makes the job (by the lead) and tells the owner; without it the tool is not offered.
@@ -481,7 +485,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
       description: "Read-only. The owner's spaces (topic, PRs and checks) and agents with their pane ids: status, PR, context %, the first line of each agent's last reply, who needs the owner, your open Decision cards with their ids, your queued messages and the agents you started. After the first call it shows only what changed; full: true shows everything.",
       inputSchema: { type: "object", properties: { full: { type: "boolean", description: "Show everything, not only what changed since your last call." } } },
       call: guarded(async (args, snapshot) => ({
-        text: statusText({ memory: statusMemory, full: isRecord(args) && args.full === true, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo }),
+        text: statusText({ memory: statusMemory, full: isRecord(args) && args.full === true, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors }),
         isError: false,
       })),
     },
@@ -946,6 +950,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
     `Decision card first (${LEAD_DECIDE_TOOL}): closing or deleting a space, permission modes, setup commands, limits, People, a local repo folder, cloning any GitHub repo (an option with action { kind: "clone", repo }; then create_space or attach_repo), and deleting a space (an option with action { kind: "delete_space", space }; then ${LEAD_DELETE_SPACE_TOOL}), filing a bug report (${LEAD_DRAFT_BUG_TOOL}, then an option with action { kind: "file_bug", draft }), and anything outward (merge, approve, PR comments, Slack). You can't answer Allow / Deny, merge, push, or change Pause, the "mine" and lead-messages switches, or a space's repo trust.`,
     `Agents the owner marked "mine" are read only to you: put what you'd do with them on Decisions. Spaces that opt out don't let you message their Auto-mode agents. When a tool refuses, don't retry it; put it on Decisions if it matters.`,
     `If a task or answer needs a connection that is missing (a tool, repo or account an agent can't reach), say so in your answer.`,
+    `Connectors (Slack, Gmail, Calendar, Jira): ${LEAD_STATUS_TOOL} says which ones you and the agents have. When you have none, never use or blame your own: hand the read to an idle agent that has it with ${LEAD_SEND_TASK_TOOL}, or ${LEAD_START_AGENT_TOOL} a helper of a kind that has it, read-only, and ${LEAD_END_AGENT_TOOL} it once it has answered. If no agent has it, say which connector is missing and that the owner can turn it on for agents, or turn off Trimmed lead in Settings.`,
     `The owner's jobs come to you here: give each to an agent that fits, or start one.`,
     `Start of a job: before sending work out, ask every question whose answer changes what gets built, together in one short message. If you would have to guess how something should behave, ask; never build on an unconfirmed assumption about behaviour. If you go ahead on a safe assumption, say so in one short line first ("I'll keep the old URLs working; say if not.").`,
     `When the owner's message only needs acknowledging (thanks, an ok, an answer you simply act on), ${LEAD_REACT_TOOL} with 👍 (or 👀 when you start on it) and reply with just ${QUIET_MARKER}; no "Got it" message.`,

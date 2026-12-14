@@ -221,6 +221,9 @@ export interface HeadlessAgent {
   // The run is told Got6's guidance at start (tokenArgs or its session's instructions); absent means it is not delivered.
   takesGuidance?: true
   tokenEnv?(run: { lead: boolean; settings?: TokenSettings }): Record<string, string>
+  // tokenArgs and tokenEnv start the lead without the owner's own connectors and commands when TokenSettings.leadTrimmed
+  // is on; absent means the kind's lead always loads them.
+  trimsLead?: true
   // The kind can run against an API provider by environment alone (API providers, beta); absent means it cannot.
   apiProviders?: true
   // Environment that points a run at one account's own login folder; absent means the kind has one account only.

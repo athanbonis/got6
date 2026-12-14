@@ -40,6 +40,14 @@ test("status lists spaces, agents, last reply's first line and who needs the own
   expect(text).not.toContain("lead talk")
 })
 
+test("status says which connectors the lead and agents have, when given; the role text says to hand connector work off", () => {
+  const line = "Connectors: you have none. Agents: Claude: Slack."
+  const text = statusText({ snapshot: SNAP, messages: MESSAGES, acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [], connectors: () => line })
+  expect(text.split("\n")).toContain(line)
+  expect(statusText({ snapshot: SNAP, messages: MESSAGES, acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })).not.toContain("Connectors:")
+  expect(leadIntroText("Lead", "")).toMatch(/Connectors \(Slack, Gmail, Calendar, Jira\).*send_task.*start_agent.*end_agent.*Trimmed lead/s)
+})
+
 test("status counts a question at the end of the latest reply as needing the owner, until a ✅ or a prompt after it", () => {
   const ask = { ...reply("p3", "2026-11-30T12:00:00.000Z", "Draft is ready.\nShould I send it to Slack?"), workspaceId: "w2" }
   const text = statusText({ snapshot: SNAP, messages: [...MESSAGES, ask], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })

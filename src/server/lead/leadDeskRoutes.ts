@@ -113,7 +113,7 @@ export interface LeadDeskRuntimeDeps {
   // For agent_setting: an agent's model, effort and delegate now. Without it (or agents) agent_setting and acknowledge refuse.
   settingsOf?: (agent: SnapshotAgent) => AgentSettingsNow
   // Topic, PRs and context % in status.
-  status?: { spaceInfo: (space: EngineSpace) => SpaceInfo; agentInfo: (agent: SnapshotAgent) => AgentInfo }
+  status?: { spaceInfo: (space: EngineSpace) => SpaceInfo; agentInfo: (agent: SnapshotAgent) => AgentInfo; connectors?: () => string }
   // The bug-report drafts: the lead's draft_bug_report tool and its file_bug card; without it the tool refuses.
   bugReports?: Pick<BugReports, "draft" | "draftOf">
   // The lead's schedule_job tool: makes the job (by the lead); without it the tool is not offered.
@@ -461,6 +461,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       settings: settingsFor(paneId),
       spaceInfo: deps.status?.spaceInfo,
       agentInfo: deps.status?.agentInfo,
+      connectors: deps.status?.connectors,
       bugReports: deps.bugReports,
       scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,

@@ -41,7 +41,7 @@ export interface ProcessEngineDeps {
   // Where each run's start-up command list is kept, per agent kind and model; without it, none is kept.
   commandList?: EngineCommandList
   // Where each run's connector report (sources only) is kept; without it, none is kept.
-  connections?: { set(kind: string, viaProvider: boolean, report: ConnectorReport): void }
+  connections?: { set(kind: string, viaProvider: boolean, report: ConnectorReport): void; setLeadTrimmed?(trimmed: boolean): void }
   // Where agents ask for permission; without it, a call that needs approval is denied.
   permissions?: PermissionHost
   // The "What it did" log; without it, nothing is logged.
@@ -121,6 +121,8 @@ interface Run {
   compactPoint: number | null
   // Started through an API provider.
   viaProvider: boolean
+  // A trimmed lead: started without the owner's own connectors and commands, so its reports don't stand for its kind.
+  trimmed: boolean
   // Keys to remove from what the run writes.
   secrets: readonly string[]
   // Ends a wait for a turn that will not come (see SETTLE_MS in headless.ts).
@@ -193,10 +195,10 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         if (sessionOf(run.paneId)) void sessions.add({ ...session, sessionId: out.sessionId }).catch(() => undefined)
         return
       case "connectors":
-        deps.connections?.set(session.agentType, run.viaProvider, out)
+        if (!run.trimmed) deps.connections?.set(session.agentType, run.viaProvider, out)
         return
       case "commands":
-        deps.commandList?.set(session.agentType, out.model, out.names)
+        if (!run.trimmed) deps.commandList?.set(session.agentType, out.model, out.names)
         return
       case "reply":
         events.push({ kind: "reply", paneId: run.paneId, replyId: out.replyId, text: out.text, sessionId: out.sessionId, ...(turnId === undefined ? {} : { activity: turnId }) })
@@ -324,6 +326,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     // Only a read-only lead: its tools are pre-allowed, so it must not also be able to edit without asking.
     const leadArgs = deps.leadOf?.(session.paneId) === true && job?.readOnly === true && headless.leadArgs ? headless.leadArgs() : []
     // Talk mode: the lead's reply text as it is written. Kinds without it give their reply at turn end.
+    // The kind honours Settings' Trimmed lead (tokenArgs and tokenEnv); read at each start like them.
+    const trimmed = isLead && headless.trimsLead === true && deps.tokenSettingsOf?.().leadTrimmed !== false
     const draftArgs = isLead && deps.leadDraftsOn?.() === true && headless.draftArgs ? headless.draftArgs() : []
     // Read only: the lead the whole images folder, any other agent only its own folder, so reading an image sent to it
     // never needs an Allow / Deny. The folder exists before the run starts (the rule is fixed then).
@@ -360,7 +364,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, secrets: providerSecrets, settleTimer: null }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, secrets: providerSecrets, settleTimer: null }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base }, ioFor(run))
@@ -371,6 +375,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       }
     }
     runs.set(session.paneId, run)
+    if (isLead) deps.connections?.setLeadTrimmed?.(trimmed)
     // A protocol session gets the base text; the system prompt gets base and pack.
     if (headless.takesGuidance) guidanceSent.set(session.paneId, headless.session ? guidance.base : guidance.text)
     else guidanceSent.delete(session.paneId)
