@@ -221,6 +221,9 @@ export interface HeadlessAgent {
   // The run is told Got6's guidance at start (tokenArgs or its session's instructions); absent means it is not delivered.
   takesGuidance?: true
   tokenEnv?(run: { lead: boolean; settings?: TokenSettings }): Record<string, string>
+  // A stdin line asking the agent for a fresh connector report (count: 1, 2, ...), answered on stdout as a connectors
+  // event. Sent while a report still has sources connecting. Absent: only the start-up report counts.
+  connectorCheckLine?(count: number): string
   // tokenArgs and tokenEnv start the lead without the owner's own connectors and commands when TokenSettings.leadTrimmed
   // is on; absent means the kind's lead always loads them.
   trimsLead?: true

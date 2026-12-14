@@ -483,14 +483,45 @@ export function parseClaudeLine(raw: string): HeadlessEvent[] {
 
 const CLAUDE_AI_CONNECTOR = /^claude\.ai\b/i
 
+function connectorEvents(servers: readonly unknown[]): HeadlessEvent[] {
+  return [{ kind: "connectors", all: sourcesFromServers(servers), own: sourcesFromServers(servers, { exclude: CLAUDE_AI_CONNECTOR }) }]
+}
+
+// A fresh connector report once they have settled: Claude Code's mcp_status control request, as the Agent SDK's
+// mcpServerStatus() sends it (@anthropic-ai/claude-agent-sdk 0.3.346; the answer is a control_response whose
+// response.mcpServers has the same name and status as the init line's mcp_servers). Status values:
+// https://code.claude.com/docs/en/agent-sdk/typescript#mcpserverstatus. Only answers to Got6's own ids are read.
+const MCP_STATUS_ID = "got6-mcp-status-"
+
+export function claudeConnectorCheckLine(count: number): string {
+  return `${JSON.stringify({ type: "control_request", request_id: `${MCP_STATUS_ID}${count}`, request: { subtype: "mcp_status" } })}\n`
+}
+
+function mcpStatusServers(line: Record<string, unknown>): unknown[] | null {
+  const response = line.response
+  if (line.type !== "control_response" || !isRecord(response) || response.subtype !== "success") return null
+  if (typeof response.request_id !== "string" || !response.request_id.startsWith(MCP_STATUS_ID) || !isRecord(response.response)) return null
+  const servers = response.response.mcpServers
+  return Array.isArray(servers) ? servers : null
+}
+
+// Got6 itself was started with claude.ai connectors turned off (https://code.claude.com/docs/en/mcp), so every
+// Claude Code agent it starts goes without them; null when it wasn't.
+export function claudeConnectorsOffNote(env: Readonly<Record<string, string | undefined>>): string | null {
+  const value = env.ENABLE_CLAUDEAI_MCP_SERVERS?.trim().toLowerCase()
+  return value === "false" || value === "0" ? "Got6 was started with ENABLE_CLAUDEAI_MCP_SERVERS turned off, so its Claude Code agents get no claude.ai connectors. Start Got6 without it." : null
+}
+
 function lineEvents(line: Record<string, unknown>): HeadlessEvent[] {
+  const fresh = mcpStatusServers(line)
+  if (fresh !== null) return connectorEvents(fresh)
   if (line.type === "system" && line.subtype === "init" && typeof line.session_id === "string" && SESSION_ID.test(line.session_id)) {
     const model = stringOrNull(line.model)
     const session: HeadlessEvent = { kind: "session", sessionId: line.session_id, model }
     const commands: HeadlessEvent[] = Array.isArray(line.slash_commands) ? [{ kind: "commands", model, names: line.slash_commands.filter((name): name is string => typeof name === "string") }] : []
     // The agent's own start-up report of its MCP servers, cut down to sources here so no server name travels on.
     // Through an API provider the claude.ai connectors do not work (assumed), so `own` leaves them out.
-    const connectors: HeadlessEvent[] = Array.isArray(line.mcp_servers) ? [{ kind: "connectors", all: sourcesFromServers(line.mcp_servers), own: sourcesFromServers(line.mcp_servers, { exclude: CLAUDE_AI_CONNECTOR }) }] : []
+    const connectors: HeadlessEvent[] = Array.isArray(line.mcp_servers) ? connectorEvents(line.mcp_servers) : []
     return [session, ...commands, ...connectors]
   }
   if (line.type === "system" && line.subtype === "permission_denied" && typeof line.tool_use_id === "string" && typeof line.tool_name === "string") {
@@ -734,6 +765,7 @@ export const CLAUDE_HEADLESS = {
   readFolderArgs: claudeReadFolderArgs,
   mergeArgs: claudeMergeArgs,
   userLine: claudeUserLine,
+  connectorCheckLine: claudeConnectorCheckLine,
   parseLine: parseClaudeLine,
   readLine: readClaudeLine,
   permissions: { config: claudePermissionConfig, args: claudePermissionArgs, parse: parseClaudePermission, answer: claudePermissionAnswer },

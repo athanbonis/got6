@@ -37,6 +37,22 @@ test("server names map to sources, status kept, raw names never returned", () =>
   expect(JSON.stringify(found)).not.toMatch(/acme|corp|internal|got6/i)
 })
 
+test("a server still connecting (pending) is connecting: below connected, above needs sign-in; the matrix says to check again", () => {
+  expect(sourcesFromServers([{ name: "claude.ai Slack", status: "pending" }])).toEqual([{ source: "slack", state: "connecting" }])
+  expect(sourcesFromServers([{ name: "slack-a", status: "pending" }, { name: "slack-b", status: "connected" }])).toEqual([{ source: "slack", state: "connected" }])
+  expect(sourcesFromServers([{ name: "slack-a", status: "pending" }, { name: "slack-b", status: "needs-auth" }])).toEqual([{ source: "slack", state: "connecting" }])
+  const facts: ConnectionsFacts = { label: "Claude Code", learns: "reported" }
+  const matrix = connectionMatrix("ok", [{ id: "claude", facts, found: [{ source: "slack", state: "connecting" }], providerFound: null }])
+  expect(cell(matrix, "claude", "slack")).toEqual({ state: "unknown", hint: "Still connecting when last checked. Check again." })
+})
+
+test("a warning about Got6's own environment explains a source that isn't there", () => {
+  const facts: ConnectionsFacts = { label: "Claude Code", learns: "reported", enable: () => "Add it.", warning: () => "Turned off." }
+  const matrix = connectionMatrix("ok", [{ id: "claude", facts, found: [{ source: "slack", state: "connected" }], providerFound: null }])
+  expect(cell(matrix, "claude", "slack")).toEqual({ state: "available", hint: "Connected." })
+  expect(cell(matrix, "claude", "gmail")).toEqual({ state: "not_available", hint: "Turned off." })
+})
+
 test("connected wins over needs sign-in; failed servers do not count", () => {
   expect(sourcesFromServers([{ name: "slack-a", status: "needs-auth" }, { name: "slack-b", status: "connected" }])).toEqual([{ source: "slack", state: "connected" }])
   expect(sourcesFromServers([{ name: "slack", status: "failed" }])).toEqual([])

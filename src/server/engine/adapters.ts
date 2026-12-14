@@ -10,7 +10,7 @@ import type { ContextMeter, ContextReading } from "../../shared/contextMeter.js"
 import { claudeGot6Command, listClaudeCommands } from "./claude/claudeCommands.js"
 import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravity/antigravityHeadless.js"
 import { agyLaunch } from "./antigravity/antigravityProgram.js"
-import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs } from "./claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote } from "./claude/claudeHeadless.js"
 import { BRANCH_TYPES } from "../../shared/branchName.js"
 import type { HeadlessAgent } from "./headless.js"
 import { findSkill, listSkillFiles, parseSkillMeta, type InstalledSkill } from "./skillFinder.js"
@@ -266,6 +266,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
         learns: "reported",
         enable: (source) => `Sign in or add the ${SOURCE_LABELS[source]} connector in claude.ai connector settings, then check again.`,
         startHint: "Not known yet. Start a Claude Code agent, then check again.",
+        warning: () => claudeConnectorsOffNote(process.env),
         viaProvider: { enable: (source) => `claude.ai connectors don't work through a provider (assumed). Add a ${SOURCE_LABELS[source]} MCP server to Claude Code.` },
       },
       readLastText: readLastAssistantText,
