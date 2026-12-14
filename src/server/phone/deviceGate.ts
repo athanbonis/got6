@@ -11,6 +11,8 @@ import { isSameOrigin } from "../core/sameOrigin.js"
 export const PAIR_ROUTE = "/api/phone/pair"
 export const PHONE_ME_ROUTE = "/api/phone/me"
 export const PHONE_LEAD_ROUTE = "/api/phone/lead"
+// Answers { ok: true } and nothing else, so the desktop can check the HTTPS name reaches this listener.
+export const PHONE_PING_ROUTE = "/api/phone/ping"
 // The page a pairing link opens ("/pair#CODE"): the same phone page as "/".
 export const PAIR_PAGE_ROUTE = "/pair"
 
@@ -30,6 +32,7 @@ export const DEVICE_ROUTES: readonly DeviceRule[] = [
   { method: "GET", route: "/*", open: true, page: true },
   ...[...PUBLIC_FILES].map((file): DeviceRule => ({ method: "GET", route: `/${file}`, open: true, page: true })),
   { method: "POST", route: PAIR_ROUTE, open: true },
+  { method: "GET", route: PHONE_PING_ROUTE, open: true },
   { method: "GET", route: PHONE_ME_ROUTE, open: false },
   { method: "GET", route: PHONE_LEAD_ROUTE, open: false },
   // To the lead only: the route refuses any other agent for a device.
@@ -59,6 +62,8 @@ export const DESKTOP_ONLY_PHONE_ROUTES: readonly DeniedRoute[] = [
   { method: "POST", route: "/api/phone/pairing" },
   { method: "DELETE", route: "/api/phone/pairing" },
   { method: "PATCH", route: "/api/phone/devices/:id" },
+  { method: "GET", route: "/api/phone/tailscale" },
+  { method: "GET", route: "/api/phone/health" },
 ]
 
 export function deniedBy(list: readonly DeniedRoute[], method: string, route: string): boolean {
@@ -113,6 +118,8 @@ export interface DeviceGate {
   // For the log: "192.168.1.5:4517".
   listenerName(): string
   cookieName: string
+  // The device cookie gets Secure: devices reach this listener over HTTPS (Tailscale Serve).
+  secure(): boolean
 }
 
 export function deviceCookieValue(header: string | undefined, name: string): string | null {
@@ -153,12 +160,13 @@ export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
     limiter,
     listenerName,
     cookieName,
+    secure: () => listener.expected()?.secure === true,
     async onRequest(request, reply) {
       const ip = ipOf(request)
-      const expected = listener.host()
+      const expected = listener.expected()
       const host = request.headers.host ?? ""
       // Exact Host only: a page on another name (DNS rebinding) never gets through.
-      if (expected === null || host !== expected) {
+      if (expected === null || !expected.hosts.includes(host)) {
         logOnce(`host:${ip}`, `refused Host "${host.slice(0, 80)}" from ${ip} on ${listenerName()}`)
         return forbid(reply)
       }
@@ -172,7 +180,7 @@ export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
       const rule = deviceRule(request.method, route)
       const page = rule?.page === true
       if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(false), "cache-control": "no-store" })
-      const origin = { method: request.method, host, origin: headerValue(request, "origin"), fetchSite: headerValue(request, "sec-fetch-site"), fetchMode: headerValue(request, "sec-fetch-mode") }
+      const origin = { method: request.method, host, origin: headerValue(request, "origin"), fetchSite: headerValue(request, "sec-fetch-site"), fetchMode: headerValue(request, "sec-fetch-mode"), expectedOrigin: expected.origin }
       if (!isSameOrigin(origin, page)) return forbid(reply)
       if (route?.startsWith("/api/") && headerValue(request, APP_HEADER) !== "1") return forbid(reply)
       if (access === "open") {

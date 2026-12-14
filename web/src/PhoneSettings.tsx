@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { PhoneAccessView } from "../../src/shared/phone.js"
+import type { PhoneMode } from "../../src/shared/phoneServe.js"
 import { Dialog } from "./Dialog.js"
 import { codeLeftText, type DeviceRow, deviceLine, type DeviceScope, pairAddress, pairingOutcome, SCOPE_LABEL, SCOPES, scopeOf, scopeText } from "./deviceView.js"
-import { cancelPairing, fetchPhoneAccess, type PairingStart, removeAllDevices, removeDevice, setDeviceScope, setPhoneAccess, startPairing } from "./phoneApi.js"
+import { cancelPairing, fetchPhoneAccess, type PairingStart, removeAllDevices, removeDevice, setDeviceScope, setPhoneAccess, setServeAccess, startPairing } from "./phoneApi.js"
 import { addressPill, codeForDisplay, defaultAddress, minutesText, PLAIN_HTTP_WARNING, turnOnErrorText } from "./phoneView.js"
 import { qrPath } from "./qrPath.js"
+import { ServeSetup } from "./ServeSetup.js"
+import { MODE_LABEL } from "./serveSetupView.js"
+
+const MODES: readonly PhoneMode[] = ["address", "tailscale-serve"]
 
 const TICK_MS = 1000
 
@@ -24,6 +29,9 @@ export function PhoneSettings() {
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  // The way devices reach Got6 as picked here; saved when it is turned on.
+  const [mode, setMode] = useState<PhoneMode | null>(null)
+  const [setup, setSetup] = useState(false)
 
   const load = useCallback(async (): Promise<PhoneAccessView | null> => {
     const result = await fetchPhoneAccess()
@@ -58,6 +66,29 @@ export function PhoneSettings() {
 
   if (view === null) return failed ? <p className="inline-error small">Could not load devices.</p> : <p className="muted">Loading…</p>
   const allowed = view.addresses.filter((row) => row.allowed)
+  const shown = mode ?? view.mode
+  const serve = shown === "tailscale-serve"
+  // Tailscale HTTPS turns on with its saved name; with none yet, the switch opens Setup.
+  const toggle = (): void => {
+    if (view.on || !serve) void run(() => setPhoneAccess(!view.on, address), turnOnErrorText)
+    else if (view.hostName !== null) void run(() => setServeAccess(view.hostName ?? ""), turnOnErrorText)
+    else setSetup(true)
+  }
+  if (setup)
+    return (
+      <>
+        <ServeSetup
+          view={view}
+          load={load}
+          onLater={() => setSetup(false)}
+          onAdd={() => {
+            setSetup(false)
+            setAdding(true)
+          }}
+        />
+        {adding && <AddDeviceDialog view={view} now={now} load={load} onTick={() => setNow(Date.now())} onClose={() => setAdding(false)} />}
+      </>
+    )
   const paused = view.pausedUntil !== null && view.pausedUntil > now
   const devices = view.devices as DeviceRow[]
   return (
@@ -69,43 +100,74 @@ export function PhoneSettings() {
             <span className="tag">Beta</span>
           </div>
           <div className="ctl">
-            <button
-              type="button"
-              className="sw"
-              role="switch"
-              aria-checked={view.on}
-              aria-label="Device access"
-              disabled={busy || (!view.on && address === null)}
-              onClick={() => void run(() => setPhoneAccess(!view.on, address), turnOnErrorText)}
-            />
+            <button type="button" className="sw" role="switch" aria-checked={view.on} aria-label="Device access" disabled={busy || (!view.on && !serve && address === null)} onClick={toggle} />
           </div>
           <div className="desc">Reach Got6 from your other devices on your own network. Off by default. Each device gets Full access or Lead only.</div>
         </div>
         <div className="row">
           <div>
-            <span className="name">Listen on</span>
+            <span className="name">Reach it by</span>
           </div>
-          <div className="desc">Only private addresses (home or office network, Tailscale). Never a public one. Got6 keeps listening on this computer too.</div>
-          <div className="phone-wide phone-addr" role="radiogroup" aria-label="Address">
-            {allowed.length === 0 && <p className="muted small phone-wide">No private address found</p>}
-            {view.addresses.map((row) => {
-              const pill = addressPill(row)
-              return (
-                <label key={row.address} className={!row.allowed ? "off" : row.address === address ? "sel" : undefined}>
-                  <input type="radio" name="phone-address" value={row.address} checked={row.address === address} disabled={busy || view.on || !row.allowed} onChange={() => setAddress(row.address)} />
-                  <span>
-                    <code>{row.address}</code> {row.adapter}
-                  </span>
-                  <span className={`conn-pill ${pill.tone}`}>{pill.text}</span>
-                  {row.why !== null && <span className="why">{row.why}</span>}
-                </label>
-              )
-            })}
+          <div className="ctl">
+            <span className="device-seg" role="group" aria-label="Reach it by">
+              {MODES.map((option) => (
+                <button key={option} type="button" aria-pressed={shown === option} disabled={busy || view.on} onClick={() => setMode(option)}>
+                  {MODE_LABEL[option]}
+                </button>
+              ))}
+            </span>
           </div>
+          <div className="desc">{serve ? "HTTPS on this PC's Tailscale name, through Tailscale Serve. Got6 listens on this computer only." : "Plain HTTP on one private address."}</div>
         </div>
-        <p className="banner warn small phone-wide" role="note">
-          {PLAIN_HTTP_WARNING}
-        </p>
+        {serve && (
+          <div className="row">
+            <div>
+              <span className="name">Tailscale HTTPS</span>
+            </div>
+            <div className="ctl">
+              <button type="button" className="btn" disabled={busy} onClick={() => setSetup(true)}>
+                Setup
+              </button>
+            </div>
+            <div className="desc">{view.hostName === null ? "Not set up yet." : `https://${view.hostName}`}</div>
+          </div>
+        )}
+        {!serve && (
+          <div className="row">
+            <div>
+              <span className="name">Listen on</span>
+            </div>
+            <div className="desc">Only private addresses (home or office network, Tailscale). Never a public one. Got6 keeps listening on this computer too.</div>
+            <div className="phone-wide phone-addr" role="radiogroup" aria-label="Address">
+              {allowed.length === 0 && <p className="muted small phone-wide">No private address found</p>}
+              {view.addresses.map((row) => {
+                const pill = addressPill(row)
+                return (
+                  <label key={row.address} className={!row.allowed ? "off" : row.address === address ? "sel" : undefined}>
+                    <input
+                      type="radio"
+                      name="phone-address"
+                      value={row.address}
+                      checked={row.address === address}
+                      disabled={busy || view.on || !row.allowed}
+                      onChange={() => setAddress(row.address)}
+                    />
+                    <span>
+                      <code>{row.address}</code> {row.adapter}
+                    </span>
+                    <span className={`conn-pill ${pill.tone}`}>{pill.text}</span>
+                    {row.why !== null && <span className="why">{row.why}</span>}
+                  </label>
+                )
+              })}
+            </div>
+          </div>
+        )}
+        {!serve && (
+          <p className="banner warn small phone-wide" role="note">
+            {PLAIN_HTTP_WARNING}
+          </p>
+        )}
         {view.note !== null && <p className="banner small">{view.note}</p>}
         {view.url !== null && (
           <div className="row">
@@ -134,11 +196,15 @@ export function PhoneSettings() {
                 Remove all
               </button>
             )}
-            <button type="button" className="btn primary" disabled={busy || !view.on || view.url === null} onClick={() => setAdding(true)}>
+            <button type="button" className="btn primary" disabled={busy || !view.on} onClick={() => setAdding(true)}>
               Add device
             </button>
           </div>
-          <div className="desc">{view.on ? "Only this computer can add devices or change what they reach. Removing one signs it out at once." : "Turn on device access to add one."}</div>
+          <div className="desc">
+            {view.on
+              ? "Got6 listens for devices only while one is paired or a code is open. Only this computer can add devices or change what they reach. Removing one signs it out at once."
+              : "Turn on device access to add one."}
+          </div>
           {paused && !adding && <p className="muted small phone-wide">Devices can't pair for {minutesText((view.pausedUntil ?? now) - now)}: too many wrong codes.</p>}
           {devices.length === 0 && <p className="muted small phone-wide">None yet.</p>}
           {devices.length > 0 && (

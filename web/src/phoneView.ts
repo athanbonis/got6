@@ -4,6 +4,11 @@ import type { PhoneAddressRow, PhoneDeviceRow, PhoneLeadView } from "../../src/s
 
 export const PLAIN_HTTP_WARNING = "Plain HTTP: anyone on this network could read or change what you send. Use it only on a network you trust."
 export const PHONE_HTTP_SHORT = "Not secure: plain HTTP on this network"
+
+// Behind Tailscale HTTPS the page is secure; the warning is for plain HTTP only.
+export function showsHttpWarning(protocol: string): boolean {
+  return protocol !== "https:"
+}
 export const NO_VOICE_HINT = "Voice is off on phones. Your keyboard's dictation still works."
 
 const CODE_CHARS = /[^ABCDEFGHJKMNPQRSTUVWXYZ23456789]/g
@@ -70,6 +75,7 @@ export function turnOnErrorText(error: string): string {
   if (error === "bad_address") return "That address can't be used. Pick a private one."
   if (error === "not_here") return "That address is not on this computer now."
   if (error === "in_use") return "Something else already listens there."
+  if (error === "bad_host_name") return "That name can't be used. Use this PC's name ending in .ts.net."
   return "Could not turn phone access on. Try again."
 }
 
