@@ -375,7 +375,7 @@ textarea {
 
 .shell-nav-top .shell-tab {
   min-height: 30px;
-  padding: 0 14px;
+  padding: 0 16px;
   border-radius: 999px;
   transition: color var(--ease), background var(--ease);
 }
@@ -387,9 +387,18 @@ textarea {
 
 /* The top bar shows words only; the bottom bar adds icons. */
 .shell-nav-top .tab-icon {
-  width: 16px;
-  height: 16px;
+  display: none;
+}
+
+/* A small, soft dot before the current tab's name. */
+.shell-nav-top .shell-tab.current::before {
+  content: "";
   flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.7;
 }
 
 /* Lead has cards waiting: a small ink dot, vermilion when one blocks an agent. */
