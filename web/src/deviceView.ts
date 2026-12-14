@@ -49,13 +49,23 @@ export function afterUnauthorized(screen: DeviceScreen | { kind: string }): Devi
   return screen.kind === "full" || screen.kind === "lead" ? { kind: "pair", note: SIGNED_OUT_NOTE } : null
 }
 
-// A QR link opens /pair#CODE; older links used #pair=CODE on any path.
+// A refused call in the whole app: if the computer took this device down to Lead only, show the Lead's page.
+// Anything else (still full, or the check failed) keeps the app; a 401 signs out on its own.
+export function afterScopeCheck(screen: DeviceScreen | { kind: string }, me: PhoneResult<DeviceMe>): DeviceScreen | null {
+  return screen.kind === "full" && me.ok && scopeOf(me.value.scope) === "lead" ? { kind: "lead" } : null
+}
+
+// A QR link opens /pair#CODE; older links used #pair=CODE on any path. A broken link gives no code.
 export function pairCodeFromLocation(pathname: string, hash: string): string | null {
-  const old = pairCodeFromHash(hash)
-  if (old !== null) return old
-  if (!/\/pair\/?$/.test(pathname)) return null
-  const code = cleanCode(decodeURIComponent(hash.replace(/^#/, "")))
-  return code === "" ? null : code
+  try {
+    const old = pairCodeFromHash(hash)
+    if (old !== null) return old
+    if (!/\/pair\/?$/.test(pathname)) return null
+    const code = cleanCode(decodeURIComponent(hash.replace(/^#/, "")))
+    return code === "" ? null : code
+  } catch {
+    return null
+  }
 }
 
 // "http://192.168.1.5:4517/pair#AB3D7KQX" -> "192.168.1.5:4517/pair": what the person types on the device.
