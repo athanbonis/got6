@@ -230,6 +230,78 @@ test("a trimmed lead's connector and command reports don't stand for its kind; a
   }
 })
 
+test("while a report has sources still connecting, the run is asked again later, a few times at most, never after it ends", async () => {
+  vi.useFakeTimers()
+  try {
+    const store = createConnectionsStore()
+    const procs: FakeProcess[] = []
+    const engine = createProcessEngine({
+      sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+      spaces: createMemoryEngineSpaces(),
+      events: createMemoryEngineEvents(),
+      spawn: (command, args, cwd) => {
+        const proc = new FakeProcess(command, args, cwd)
+        procs.push(proc)
+        return proc
+      },
+      headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+      connections: store,
+      connectorCheckMs: 1000,
+    })
+    expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+    const proc = procs[0]!
+    const checks = () => proc.written.filter((line) => line.includes('"mcp_status"'))
+    proc.emit(`${JSON.stringify({ type: "system", subtype: "init", session_id: "sess-0001", model: "m", mcp_servers: [{ name: "claude.ai Slack", status: "pending" }] })}\n`)
+    expect(store.get("claude", false)).toEqual([{ source: "slack", state: "connecting" }])
+    expect(checks()).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(checks()).toEqual([CLAUDE_HEADLESS.connectorCheckLine!(1)])
+    const answer = (status: string, n: number) => `${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: `got6-mcp-status-${n}`, response: { mcpServers: [{ name: "claude.ai Slack", status }] } } })}\n`
+    proc.emit(answer("pending", 1))
+    await vi.advanceTimersByTimeAsync(1000)
+    proc.emit(answer("pending", 2))
+    await vi.advanceTimersByTimeAsync(1000)
+    proc.emit(answer("pending", 3))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(checks()).toHaveLength(3)
+    proc.emit(answer("connected", 3))
+    expect(store.get("claude", false)).toEqual([{ source: "slack", state: "connected" }])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("no connector check once the run has ended or when nothing is connecting", async () => {
+  vi.useFakeTimers()
+  try {
+    const procs: FakeProcess[] = []
+    const engine = createProcessEngine({
+      sessions: createMemoryEngineSessions(async () => undefined, [SESSION, { ...OTHER, sessionId: "s2" }]),
+      spaces: createMemoryEngineSpaces(),
+      events: createMemoryEngineEvents(),
+      spawn: (command, args, cwd) => {
+        const proc = new FakeProcess(command, args, cwd)
+        procs.push(proc)
+        return proc
+      },
+      headlessFor: (kind) => (kind === "claude" ? PLAIN_CLAUDE : null),
+      connections: createConnectionsStore(),
+      connectorCheckMs: 1000,
+    })
+    expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+    expect(await engine.prompt("m2", "hi")).toMatchObject({ ok: true })
+    const [ended, ready] = procs
+    ended!.emit(`${JSON.stringify({ type: "system", subtype: "init", session_id: "sess-0001", model: "m", mcp_servers: [{ name: "claude.ai Slack", status: "pending" }] })}\n`)
+    ready!.emit(`${JSON.stringify({ type: "system", subtype: "init", session_id: "sess-0002", model: "m", mcp_servers: [{ name: "claude.ai Slack", status: "connected" }] })}\n`)
+    ended!.end(0, null)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(ended!.written.some((line) => line.includes("mcp_status"))).toBe(false)
+    expect(ready!.written.some((line) => line.includes("mcp_status"))).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test("a denied call shows the agent blocked with a note", async () => {
   const env = setup()
   const { paneId, workspaceId } = await startOne(env)

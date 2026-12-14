@@ -26,7 +26,8 @@ export type Matrix = Row[]
 
 export interface Found {
   source: McpSource
-  state: "connected" | "needs_auth"
+  // connecting: the agent was still connecting it when it reported (Claude Code's "pending").
+  state: "connected" | "needs_auth" | "connecting"
 }
 
 export type Gh = "ok" | "signed_out" | "missing" | "unknown"
@@ -44,6 +45,8 @@ export interface ConnectionsFacts {
   unknownHint?: string
   // Sources it should not use, whatever it reports.
   blocked?: { sources: readonly McpSource[]; hint: string }
+  // Something in Got6's own environment that keeps this kind's connectors off, said where they show; null when nothing does.
+  warning?: () => string | null
   // Present when a run through an API provider has its own rules; its row is then added.
   viaProvider?: { enable: (source: McpSource) => string }
 }
@@ -68,6 +71,9 @@ const PATTERNS: readonly (readonly [McpSource, RegExp])[] = [
 
 // What an agent's own report of its MCP servers says, as sources only. Unknown names, failed servers and odd entries are dropped.
 // exclude: servers whose name matches are left out (an agent's own rule, given by its adapter).
+// Several servers for one source: connected beats connecting, which beats needs sign-in.
+const RANK: Readonly<Record<Found["state"], number>> = { needs_auth: 0, connecting: 1, connected: 2 }
+
 export function sourcesFromServers(servers: readonly unknown[], options: { exclude?: RegExp } = {}): Found[] {
   const best = new Map<McpSource, Found["state"]>()
   for (const server of servers) {
@@ -75,11 +81,12 @@ export function sourcesFromServers(servers: readonly unknown[], options: { exclu
     const { name, status } = server as { name?: unknown; status?: unknown }
     if (typeof name !== "string" || name.length > 200) continue
     if (options.exclude?.test(name) === true) continue
-    const state = status === "connected" ? "connected" : status === "needs-auth" ? "needs_auth" : null
+    const state = status === "connected" ? "connected" : status === "needs-auth" ? "needs_auth" : status === "pending" ? "connecting" : null
     if (state === null) continue
     const source = PATTERNS.find(([, pattern]) => pattern.test(name))?.[0]
     if (source === undefined) continue
-    if (best.get(source) !== "connected") best.set(source, state)
+    const before = best.get(source)
+    if (before === undefined || RANK[state] > RANK[before]) best.set(source, state)
   }
   return PATTERNS.flatMap(([source]) => {
     const state = best.get(source)
@@ -94,11 +101,12 @@ function githubCell(gh: Gh): Cell {
   return { state: "unknown", hint: "gh could not be checked. Check again." }
 }
 
-function reported(found: readonly Found[], source: McpSource, enable: string): Cell {
+function reported(found: readonly Found[], source: McpSource, enable: string, warning: string | null): Cell {
   const hit = found.find((item) => item.source === source)
   if (hit?.state === "connected") return { state: "available", hint: "Connected." }
+  if (hit?.state === "connecting") return { state: "unknown", hint: "Still connecting when last checked. Check again." }
   if (hit?.state === "needs_auth") return { state: "needs_sign_in", hint: enable }
-  return { state: "not_available", hint: enable }
+  return { state: "not_available", hint: warning ?? enable }
 }
 
 // found: the report to follow; provider: the row for a run through a provider, which is not available until its own run reports.
@@ -108,7 +116,7 @@ function mcpCell(facts: ConnectionsFacts, found: readonly Found[] | null, provid
   if (facts.learns === "unknown") return { state: "unknown", hint: facts.unknownHint ?? "Unknown. Check again." }
   const enable = (provider ? facts.viaProvider?.enable : facts.enable)?.(source) ?? "Not connected."
   if (found === null) return provider ? { state: "not_available", hint: enable } : { state: "unknown", hint: facts.startHint ?? "Not known yet. Start one, then check again." }
-  return reported(found, source, enable)
+  return reported(found, source, enable, facts.warning?.() ?? null)
 }
 
 function row(id: string, label: string, gh: Gh, facts: ConnectionsFacts, found: readonly Found[] | null, provider: boolean): Row {

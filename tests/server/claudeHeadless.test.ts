@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
-import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeMergeArgs, claudeTokenArgs, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeConnectorCheckLine, claudeConnectorsOffNote, claudeMergeArgs, claudeTokenArgs, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
 
 const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8").split("\n").filter((line) => line !== "")
 
@@ -244,6 +244,22 @@ test("a trimmed lead leaves out the owner's plugins, skills, MCP servers and cla
   expect(claudeTokenEnv({ lead: false, settings })).not.toHaveProperty("ENABLE_CLAUDEAI_MCP_SERVERS")
   // Given once when an untrusted space asks for the same flags.
   expect(claudeMergeArgs(["--setting-sources", "user", "--strict-mcp-config", ...claudeTrimmedLeadArgs()])).toEqual(["--setting-sources", "user", "--strict-mcp-config", "--disable-slash-commands"])
+})
+
+test("a fresh connector report: Got6 asks with mcp_status and reads only the answer to its own ids", () => {
+  expect(JSON.parse(claudeConnectorCheckLine(2))).toEqual({ type: "control_request", request_id: "got6-mcp-status-2", request: { subtype: "mcp_status" } })
+  const answer = (id: string, subtype = "success") => JSON.stringify({ type: "control_response", response: { subtype, request_id: id, response: { mcpServers: [{ name: "claude.ai Slack", status: "connected" }, { name: "acme-jira", status: "pending" }] } } })
+  expect(parseClaudeLine(answer("got6-mcp-status-1"))).toEqual([{ kind: "connectors", all: [{ source: "jira", state: "connecting" }, { source: "slack", state: "connected" }], own: [{ source: "jira", state: "connecting" }] }])
+  expect(parseClaudeLine(answer("someone-else"))).toEqual([])
+  expect(parseClaudeLine(answer("got6-mcp-status-1", "error"))).toEqual([])
+  expect(parseClaudeLine(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: "got6-mcp-status-1", response: {} } }))).toEqual([])
+})
+
+test("Got6 started with claude.ai connectors turned off gets a note; otherwise none", () => {
+  expect(claudeConnectorsOffNote({ ENABLE_CLAUDEAI_MCP_SERVERS: "false" })).toMatch(/ENABLE_CLAUDEAI_MCP_SERVERS.*Start Got6 without it/)
+  expect(claudeConnectorsOffNote({ ENABLE_CLAUDEAI_MCP_SERVERS: " 0 " })).not.toBeNull()
+  expect(claudeConnectorsOffNote({ ENABLE_CLAUDEAI_MCP_SERVERS: "true" })).toBeNull()
+  expect(claudeConnectorsOffNote({})).toBeNull()
 })
 
 test("the start-up report's MCP servers become sources only, never names", () => {

@@ -74,6 +74,8 @@ export interface ProcessEngineDeps {
   leadOf?: (paneId: string) => boolean
   // The owner's Settings for a run's token use, read at each run start.
   tokenSettingsOf?: () => TokenSettings
+  // Wait before asking a run for a fresh connector report (tests); CONNECTOR_CHECK_MS by default.
+  connectorCheckMs?: number
   // Talk mode (beta) is on: the lead's runs also report their reply text while they write it, where the kind can
   // (draftArgs). Read at each start and resume; without it, off.
   leadDraftsOn?: () => boolean
@@ -123,6 +125,9 @@ interface Run {
   viaProvider: boolean
   // A trimmed lead: started without the owner's own connectors and commands, so its reports don't stand for its kind.
   trimmed: boolean
+  // Fresh connector reports asked for while some were still connecting, and the wait for the next one.
+  connectorChecks: number
+  connectorTimer: ReturnType<typeof setTimeout> | null
   // Keys to remove from what the run writes.
   secrets: readonly string[]
   // Ends a wait for a turn that will not come (see SETTLE_MS in headless.ts).
@@ -130,6 +135,10 @@ interface Run {
 }
 
 // Said on a deny when Got6 has no way to ask the owner for this run.
+// How long to wait before asking for a fresh connector report, and how many times at most per run.
+export const CONNECTOR_CHECK_MS = 15_000
+export const MAX_CONNECTOR_CHECKS = 3
+
 export const NO_ASK_REASON = "Got6 could not ask the user about this, so it was denied."
 export const READ_ONLY_REFUSED = "This agent kind can't run a read-only job."
 
@@ -195,7 +204,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         if (sessionOf(run.paneId)) void sessions.add({ ...session, sessionId: out.sessionId }).catch(() => undefined)
         return
       case "connectors":
-        if (!run.trimmed) deps.connections?.set(session.agentType, run.viaProvider, out)
+        if (run.trimmed) return
+        deps.connections?.set(session.agentType, run.viaProvider, out)
+        checkConnectorsLater(run, out.all.some((found) => found.state === "connecting"))
         return
       case "commands":
         if (!run.trimmed) deps.commandList?.set(session.agentType, out.model, out.names)
@@ -223,6 +234,20 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         events.push({ kind: "todos", paneId: run.paneId, sessionId: run.state.sessionId, open: out.open, done: out.done, total: out.total, ...(out.now === undefined ? {} : { now: out.now }) })
         return
     }
+  }
+
+  // While a report has sources still connecting, ask again after a while, a few times at most. Nothing is sent once
+  // the run has ended; an agent that never answers keeps its last report.
+  const checkConnectorsLater = (run: Run, connecting: boolean): void => {
+    const line = run.headless.connectorCheckLine
+    if (!connecting || line === undefined || run.connectorTimer !== null || run.connectorChecks >= MAX_CONNECTOR_CHECKS) return
+    run.connectorTimer = setTimeout(() => {
+      run.connectorTimer = null
+      if (run.settled || run.ending) return
+      run.connectorChecks++
+      run.proc.write(line(run.connectorChecks))
+    }, deps.connectorCheckMs ?? CONNECTOR_CHECK_MS)
+    run.connectorTimer.unref?.()
   }
 
   const step = (run: Run, input: RunInput): void => {
@@ -283,6 +308,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const settleRun = (run: Run): void => {
     if (run.settled) return
     run.channel?.close()
+    if (run.connectorTimer !== null) clearTimeout(run.connectorTimer)
+    run.connectorTimer = null
     step(run, { kind: "exited" })
     run.settled = true
   }
@@ -364,7 +391,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, secrets: providerSecrets, settleTimer: null }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base }, ioFor(run))
