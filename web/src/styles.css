@@ -71,6 +71,17 @@
   box-sizing: border-box;
 }
 
+/* Scrollbars: thin, shown only while the pointer is over the pane.
+   Standard properties, not ::-webkit-scrollbar: Chromium does not repaint those when :hover changes. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+:hover {
+  scrollbar-color: var(--line-strong) transparent;
+}
+
 html,
 body,
 #root {
