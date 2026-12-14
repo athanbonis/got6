@@ -31,9 +31,9 @@ The long-lived session key is never printed, stored, logged or put in a URL (the
 
 ## 4. The desktop listener takes only local, same-origin requests
 
-A Host other than `127.0.0.1` / `localhost` is refused, even with a valid cookie. API calls need the session cookie and the app header. A state-changing request needs a matching Origin or `Sec-Fetch-Site: same-origin`; another local port or a same-site page is refused. (A GET with neither header is allowed, for first loads and reloads.)
+A Host other than `127.0.0.1` / `localhost` is refused, even with a valid cookie. API calls need the session cookie and the app header; only `GET /api/events` may come without the header, and then only with `Sec-Fetch-Site: same-origin`. A state-changing request needs a matching Origin or `Sec-Fetch-Site: same-origin`; another local port or a same-site page is refused. (A GET with neither header is allowed, for first loads and reloads.)
 
-- `server/app.test.ts`: "a non-local Host header is refused even with a valid cookie"; "a request from another local port is refused even with the right cookie"; "a state-changing request with neither Origin nor Sec-Fetch-Site is refused"; "api requests without the app header are refused"; "localhost and 127.0.0.1 both work when Origin matches the Host used"; "encoded, cased and doubled api paths never skip the session check"; "the page and static files can never be framed"
+- `server/app.test.ts`: "a non-local Host header is refused even with a valid cookie"; "a request from another local port is refused even with the right cookie"; "a state-changing request with neither Origin nor Sec-Fetch-Site is refused"; "api requests without the app header are refused"; `server/stateEvents.test.ts`: "the stream is refused without the cookie, on another Host, or from another site", "the header is waived for the stream only"; "localhost and 127.0.0.1 both work when Origin matches the Host used"; "encoded, cased and doubled api paths never skip the session check"; "the page and static files can never be framed"
 
 ## 5. The phone listener is opt-in, private and narrow
 
@@ -41,11 +41,14 @@ It binds only a private address on this machine, or 127.0.0.1 only in Tailscale 
 
 Actions that open something on the PC are never run for a device request, whatever its scope: 403 `host_only`. A device never gets a preview from the app's origin or from loopback; only from a public preview origin the owner set.
 
+A Full access device may open `/api/events` like the desk; a Lead-only one may not. Removing a device or lowering it to Lead only ends its streams in the same call. Two pages sending to one agent at once each store their message once. A card answered twice is answered once; the other gets 409 `answered` with the device it was answered on.
+
 - `server/hostOnly.test.ts`: "each PC-only route is refused on the device listener"; "each still works on the desk"; "a full device's state says it is not on the PC"; "PC-only routes are refused for a full device and still work on the desk"; "the device page may frame the public preview origin only when one is set"
 - `server/htmlPreview.test.ts`: "without a public preview origin: previews open on the PC only"; "with one: the link is on that origin, and the preview listener answers its Host"
 - `server/phoneAccess.test.ts`: "public, wildcard, loopback and link-local addresses are refused; a missing one too"; "the listener itself never binds every address"; "the phone listener takes only its own Host: loopback names and rebinding names are refused"; "Origin, Fetch Metadata and the app header are checked on the phone listener"; "the desktop's session cookie and sign-in keys are refused on the phone listener"; "every route not on the phone allowlist is 403 on the phone listener, even signed in"; "a phone messages the lead and reads its chat, never another agent's"; "pairing codes and tokens never reach the log"; "every deny-list route is 403 for a Full access device, and hook routes never answer on the phone listener"; "a Full access device reaches the whole app and messages any agent; a Lead-only one does not"; "scope changes from the desktop only; a full device lists and removes devices"; "loopback only in Tailscale Serve mode: address mode refuses it, serve mode binds 127.0.0.1 alone"
 - `server/phoneServe.test.ts`: "Host: the name alone or with :443; never the IP, loopback or another name"; "Origin must be the https name; the device cookie is Secure"; "a code starts it on 127.0.0.1 with an https pairing link; it stops when nothing needs it"; "Tailscale detection is desktop-only and read-only"
 - `server/deviceHost.test.ts`: "serve mode takes the name alone or with :443, over https, and binds loopback"
+- `server/liveDevices.test.ts`: "a Full access device opens the event stream without the app header; a Lead-only one can't"; "lowering a device to Lead only ends its streams at once; removing one or all does too"; "the desk and a device send to one agent at once: each message stored once, in the order the agent got them"; "two answers to one card: one wins, the other is told where it was answered"
 
 ## 6. Agent runs and shell runs die when Got6 stops
 

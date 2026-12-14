@@ -32,7 +32,7 @@ export function useDecisionAnswer(decision: Decision, onChanged: () => void): De
     setError(null)
     const result = await run()
     setBusy(false)
-    if (!result.ok) setError(leadDeskErrorText(result.error))
+    if (!result.ok) setError(leadDeskErrorText(result.error, result.device))
     onChanged()
     return result.ok
   }

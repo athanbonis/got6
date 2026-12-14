@@ -133,7 +133,7 @@ export function DecisionDeck({ decisions, asks, context, folded, startId = null 
           return kept
         })
         setCurrentId(decision.id)
-        setError(decision.id, leadDeskErrorText(result.error))
+        setError(decision.id, leadDeskErrorText(result.error, result.device))
       }
       context.onChanged()
     })
@@ -153,7 +153,7 @@ export function DecisionDeck({ decisions, asks, context, folded, startId = null 
   const act = async (decision: Pick<DeckItem, "id">, run: () => Promise<LeadDeskResult>): Promise<void> => {
     setError(decision.id, null)
     const result = await run()
-    if (!result.ok) setError(decision.id, leadDeskErrorText(result.error))
+    if (!result.ok) setError(decision.id, leadDeskErrorText(result.error, result.device))
     context.onChanged()
   }
 

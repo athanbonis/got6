@@ -63,6 +63,8 @@ export interface DecisionAnswer {
   option: number | null
   text?: string
   at: string
+  // The device it was answered on; left out on older cards.
+  device?: string
 }
 
 // Closed without an answer: the owner dismissed it, the lead withdrew it with a reason, the agent's question settled,

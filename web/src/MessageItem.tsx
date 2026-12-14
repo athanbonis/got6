@@ -326,6 +326,11 @@ function Body(props: MessageItemProps & { usable: boolean }) {
               Talk
             </span>
           )}
+          {message.device !== undefined && (
+            <span className="muted small talk-mark" title="Sent from a paired device">
+              from {message.device}
+            </span>
+          )}
           {receipt && <TickMark receipt={receipt} />}
         </>
       )

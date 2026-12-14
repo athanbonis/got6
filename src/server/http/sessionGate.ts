@@ -15,6 +15,7 @@ import { pageCsp } from "../core/pageCsp.js"
 import { PERMISSION_MCP_ROUTE } from "../permissions/permissionMcp.js"
 import { isPublicRoute, registerPublicFiles } from "../core/publicFiles.js"
 import { isSameOrigin } from "../core/sameOrigin.js"
+import { EVENTS_ROUTE } from "./stateEvents.js"
 import { hasHookToken, safeEqual } from "../core/tokens.js"
 
 export const COOKIE_NAME = "hc_key"
@@ -123,7 +124,9 @@ export function registerSessionGate(app: FastifyInstance, deps: SessionGateDeps)
     if (!isSameOrigin(origin, page)) return refuse()
     if (route === undefined || route === "/") return
     // A custom header needs a CORS preflight, which this server never answers.
-    if (route.startsWith("/api/") && headerValue(request, APP_HEADER) !== "1") return refuse()
+    // EventSource cannot send the app header; for this read-only GET the browser's own Sec-Fetch-Site: same-origin stands in for it.
+    const liveStream = route === EVENTS_ROUTE && request.method === "GET" && origin.fetchSite === "same-origin"
+    if (route.startsWith("/api/") && headerValue(request, APP_HEADER) !== "1" && !liveStream) return refuse()
     const key = cookieValue(request.headers.cookie, cookieName)
     if (key === null || !safeEqual(key, sessionKey)) return refuse()
   })

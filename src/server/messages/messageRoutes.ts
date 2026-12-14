@@ -57,6 +57,8 @@ export interface MessageRouteDeps {
   talkOn?: () => boolean
   // A talk message went to the lead: the turn that answers it, for Talk's poll.
   talkSent?: (messageId: string, paneId: string, turn: TurnTicket | null) => void
+  // The paired device a request came from: its name, kept on the message; undefined on this computer.
+  deviceName?: (request: FastifyRequest) => string | undefined
 }
 
 // Sending a message, the 👍 go-ahead and a reply's transcript.
@@ -95,7 +97,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     if (await deps.holdForHandover?.(agent, { text, replyTo, images, pastes })) return reply.code(202).send({ held: true })
     // Talk mode: only to the lead and only while the switch is on; otherwise it is a plain message.
     const talk = body.talk && deps.isLead?.(agent) === true && deps.talkOn?.() === true
-    const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes, undefined, false, talk)
+    const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes, undefined, false, talk, deps.deviceName?.(request))
     if (sent.ok && talk) deps.talkSent?.(sent.message.id, agent.paneId, sent.turn ?? null)
     return sent.ok ? sent.message : reply.code(sent.status).send({ error: sent.error })
   })

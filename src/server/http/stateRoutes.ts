@@ -1,5 +1,6 @@
-import type { FastifyInstance } from "fastify"
+import type { FastifyInstance, FastifyRequest } from "fastify"
 import type { IncomingMessage } from "node:http"
+import type { PresenceView } from "../../shared/presence.js"
 import { isRecord } from "../../shared/guards.js"
 import type { LeadDeskView } from "../../shared/leadDesk.js"
 import { queryWords } from "../../shared/searchText.js"
@@ -71,6 +72,8 @@ export interface StateRouteDeps {
   update?: () => UpdateView
   // False for a request from another device (by socket): its page hides the PC-only buttons.
   onHost?: (req: IncomingMessage) => boolean
+  // Other pages in use: who types where, the devices in use, and where Talk is on.
+  presence?: (request: FastifyRequest) => PresenceView
 }
 
 // The desk and its lead are marked.
@@ -141,7 +144,7 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const withLead = queuedFor ? withHandovers.map((agent) => withLeadQueued(agent, queuedFor(agent.paneId))) : withHandovers
     const slotQueue = deps.queuedOf
     const agents = slotQueue ? withLead.map((agent) => withSlotQueue(agent, slotQueue(agent.paneId))) : withLead
-    return { ...state, agents, ...hibernatedTotal(agents), ...(lead ? { leadDesk: lead } : {}), spaces: groups.order(desk.spaces), groups: groups.view(snapshot?.spaces ?? []), ...signIn, ...asks, ...(deps.update ? { update: deps.update() } : {}), onHost: deps.onHost?.(request.raw) ?? true }
+    return { ...state, agents, ...hibernatedTotal(agents), ...(lead ? { leadDesk: lead } : {}), spaces: groups.order(desk.spaces), groups: groups.view(snapshot?.spaces ?? []), ...signIn, ...asks, ...(deps.update ? { update: deps.update() } : {}), ...(deps.presence ? { presence: deps.presence(request) } : {}), onHost: deps.onHost?.(request.raw) ?? true }
   })
 
   // Older messages for scrolling back, in one space or across all of them.

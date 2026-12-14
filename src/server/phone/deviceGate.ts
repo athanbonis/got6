@@ -5,6 +5,7 @@ import type { DeviceView, PhoneStore } from "./deviceStore.js"
 import { pageCsp } from "../core/pageCsp.js"
 import { PUBLIC_FILES } from "../core/publicFiles.js"
 import { isSameOrigin } from "../core/sameOrigin.js"
+import { EVENTS_ROUTE } from "../../shared/liveEvents.js"
 
 // The rules for requests that arrived on the phone listener. Desktop (loopback) rules are not touched here.
 
@@ -184,7 +185,10 @@ export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
       if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(false, deps.frameSources?.() ?? []), "cache-control": "no-store" })
       const origin = { method: request.method, host, origin: headerValue(request, "origin"), fetchSite: headerValue(request, "sec-fetch-site"), fetchMode: headerValue(request, "sec-fetch-mode"), expectedOrigin: expected.origin }
       if (!isSameOrigin(origin, page)) return forbid(reply)
-      if (route?.startsWith("/api/") && headerValue(request, APP_HEADER) !== "1") return forbid(reply)
+      // EventSource cannot send the app header; for this one read-only GET, Sec-Fetch-Site: same-origin stands in for it,
+      // as on the desktop. It needs Full access (checked below): a Lead-only device keeps polling.
+      const liveStream = route === EVENTS_ROUTE && request.method === "GET" && origin.fetchSite === "same-origin" && access === "full"
+      if (route?.startsWith("/api/") && headerValue(request, APP_HEADER) !== "1" && !liveStream) return forbid(reply)
       if (access === "open") {
         if (request.method === "POST" && limiter.over(ip)) return reply.code(429).send({ error: "too_many" })
         return undefined

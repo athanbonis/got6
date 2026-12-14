@@ -463,6 +463,20 @@ textarea {
   stroke: var(--error);
 }
 
+/* "2 devices": more than one device has the app open. */
+.devices-pill {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* "Typing on Laptop": another page types to this chat. */
+.composer-presence {
+  margin: 0 0 4px;
+}
+
 .topbar-profile {
   flex: none;
 }

@@ -1,13 +1,22 @@
+import { talkElsewhereText } from "./presence.js"
 import type { Talk } from "./useTalk.js"
 
 // Talk mode on the Lead page: a round button next to Send, since talking is another way to message the lead. Nothing
 // at all unless Talk mode is on in Settings > Voice. While Talk runs the overlay covers the page and has its own End;
-// a tap here (or Esc) stops it too. What went wrong last shows before the button.
+// a tap here (or Esc) stops it too. What went wrong last shows before the button, and so does Talk on another device.
 export function TalkButton({ talk }: { talk: Talk }) {
   if (!talk.shown) return null
   const on = talk.phase !== "off"
   return (
     <>
+      {talk.elsewhere !== null && talk.phase === "off" && (
+        <span className="muted small talk-note" role="status">
+          {talkElsewhereText(talk.elsewhere)} ·{" "}
+          <button type="button" className="link small" onClick={talk.takeHere}>
+            Take it here
+          </button>
+        </span>
+      )}
       {talk.problem !== null && (
         <span className="inline-error small talk-note" role="alert">
           {talk.problem}

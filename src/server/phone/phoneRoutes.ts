@@ -36,6 +36,8 @@ export interface PhoneAccessDeps {
   portFree?: (port: number) => Promise<boolean>
   tailscale?: TailscaleStatusRunner
   ping?: PingFetch
+  // A device was removed or lowered to Lead only: end its live streams and its pages' presence now.
+  cut?: (deviceId: string) => void
 }
 
 // A setup check keeps the listener up this long, so Tailscale Serve has something to reach before any device.
@@ -224,20 +226,26 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     const scope = scopeOf(isRecord(request.body) ? request.body.scope : undefined)
     if (scope === null) return reply.code(400).send({ error: "bad_scope" })
     const device = await store.setScope(stringParam(request, "id"), scope)
-    return device === null ? reply.code(404).send({ error: "not_found" }) : { device }
+    if (device === null) return reply.code(404).send({ error: "not_found" })
+    if (device.scope === "lead") deps.cut?.(device.id)
+    return { device }
   })
 
   app.delete("/api/phone/devices/:id", async (request, reply) => {
     if (!owner(request)) return reply.code(403).send({ error: "forbidden" })
     const removed = await store.remove(stringParam(request, "id"))
     settleAfter.add(request)
-    return removed === null ? reply.code(404).send({ error: "not_found" }) : view()
+    if (removed === null) return reply.code(404).send({ error: "not_found" })
+    deps.cut?.(removed.id)
+    return view()
   })
 
   app.delete("/api/phone/devices", async (request, reply) => {
     if (!owner(request)) return reply.code(403).send({ error: "forbidden" })
+    const ids = store.devices().map((device) => device.id)
     await store.removeAll()
     settleAfter.add(request)
+    for (const id of ids) deps.cut?.(id)
     return view()
   })
 

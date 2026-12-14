@@ -167,7 +167,9 @@ const ERRORS: Readonly<Record<string, string>> = {
   lead_not_running: "The lead isn't running. Start it first.",
 }
 
-export function leadDeskErrorText(code: string): string {
+// device: where a card was answered, when the server says.
+export function leadDeskErrorText(code: string, device?: string): string {
+  if (code === "answered" && device !== undefined) return `Already answered on ${device}.`
   return ERRORS[code] ?? "That didn't work."
 }
 

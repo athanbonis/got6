@@ -36,7 +36,7 @@ export interface LeadDeskData {
   held: HeldJob[]
 }
 
-export type AnswerDecision = { ok: true; decision: Decision } | { ok: false; error: "not_found" | "answered" | "closed" | "bad_option" | "changed" }
+export type AnswerDecision = { ok: true; decision: Decision } | { ok: false; error: "not_found" | "answered" | "closed" | "bad_option" | "changed"; device?: string }
 export type CloseDecision = { ok: true; decision: Decision } | { ok: false; error: "not_found" | "answered" | "closed" }
 export type AnnotateDecision = { ok: true; decision: Decision } | { ok: false; error: "not_found" | "answered" | "closed" | "not_agent_card" | "bad_pick" }
 
@@ -49,7 +49,7 @@ export interface LeadDesk {
   // shown: the option's text as the owner saw it; a card that no longer reads so is not answered.
   // option null: a typed answer (shown is the text), only on a card with no options.
   // delivery: how it goes to the agent the card names, saved with the answer.
-  answer(id: string, option: number | null, at: string, shown: string, delivery?: DecisionDelivery): Promise<AnswerDecision>
+  answer(id: string, option: number | null, at: string, shown: string, delivery?: DecisionDelivery, device?: string): Promise<AnswerDecision>
   // The lead's pick, why and assumptions on an open card an agent raised.
   annotate(id: string, note: { pick: string | number | null; why: string; assumed: string[] }): Promise<AnnotateDecision>
   // Moves an answered card's delivery on, only from one of the states given; false when it was not there.
@@ -122,8 +122,9 @@ function validIndex(value: unknown, length: number): value is number {
 // An option picked, or typed text on a card with no options.
 function parseAnswer(value: unknown, options: readonly string[]): DecisionAnswer | null {
   if (!isRecord(value) || typeof value.at !== "string") return null
-  if (options.length === 0) return value.option === null && typeof value.text === "string" ? { option: null, text: value.text, at: value.at } : null
-  return validIndex(value.option, options.length) ? { option: value.option, at: value.at } : null
+  const where = typeof value.device === "string" ? { device: value.device } : {}
+  if (options.length === 0) return value.option === null && typeof value.text === "string" ? { option: null, text: value.text, at: value.at, ...where } : null
+  return validIndex(value.option, options.length) ? { option: value.option, at: value.at, ...where } : null
 }
 
 function parseRaiser(value: unknown): DecisionRaiser | undefined {
@@ -288,17 +289,18 @@ export function createMemoryLeadDesk(persist: (text: string) => Promise<void> = 
         }
         return { next: { ...current, decisions: current.decisions.map((decision) => (marks(decision) ? marked(decision) : decision)) }, result: undefined }
       }),
-    answer: (id, option, at, shown, delivery) =>
+    answer: (id, option, at, shown, delivery, device) =>
       change((current): { next: LeadDeskData | null; result: AnswerDecision } => {
         const found = current.decisions.find((decision) => decision.id === id)
         if (!found) return { next: null, result: { ok: false, error: "not_found" } }
-        if (found.answer !== null) return { next: null, result: { ok: false, error: "answered" } }
+        if (found.answer !== null) return { next: null, result: { ok: false, error: "answered", ...(found.answer.device === undefined ? {} : { device: found.answer.device }) } }
         if (found.closed !== undefined) return { next: null, result: { ok: false, error: "closed" } }
         const typed = found.options.length === 0
         if (typed !== (option === null)) return { next: null, result: { ok: false, error: "bad_option" } }
         if (option !== null && !validIndex(option, found.options.length)) return { next: null, result: { ok: false, error: "bad_option" } }
         if (option !== null && found.options[option] !== shown) return { next: null, result: { ok: false, error: "changed" } }
-        const answer: DecisionAnswer = option === null ? { option: null, text: shown, at } : { option, at }
+        const where = device === undefined ? {} : { device }
+        const answer: DecisionAnswer = option === null ? { option: null, text: shown, at, ...where } : { option, at, ...where }
         const decision: Decision = { ...found, answer, ...(delivery ? { delivery } : {}) }
         const decisions = trimDone(current.decisions.map((old) => (old.id === id ? decision : old)))
         return { next: { ...current, decisions }, result: { ok: true, decision } }
