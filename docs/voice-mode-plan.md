@@ -251,3 +251,4 @@ The owner wants Talk to feel like a phone-app voice mode: one switch, a full ove
 
 1. **Settings keeps its section across the voice reload** (`web/src/settingsSection.ts`). Turning voice on still reloads the page for the speech runtime's policy; it used to land on General.
 2. **One switch.** Settings > Voice shows one Talk mode switch (`TalkSetup.tsx`, logic in `talkSetup.ts`). On saves `talkOn`, then `voiceOn` (that save reloads), then downloads the speech model by itself. Voice input, Read aloud and the talk timings are under Advanced.
+3. **The overlay** (`TalkOverlay.tsx`, logic in `talkOverlay.ts`). While Talk runs, a full overlay covers the chat: the state as a large orb, the owner's words, the lead's answer as it is handed to the voice, and End. Esc and End stop it as before; unsent words still go into the box.
