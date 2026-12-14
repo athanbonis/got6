@@ -65,6 +65,8 @@ export interface DeviceGateDeps {
   store: PhoneStore
   cookieName: string
   now: () => number
+  // More origins the device page may frame: the public preview origin, when set.
+  frameSources?: () => string[]
 }
 
 export interface DeviceGate {
@@ -132,7 +134,7 @@ export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
         return forbid(reply)
       }
       const page = rule.page === true
-      if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(false), "cache-control": "no-store" })
+      if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(false, deps.frameSources?.() ?? []), "cache-control": "no-store" })
       const origin = { method: request.method, host, origin: headerValue(request, "origin"), fetchSite: headerValue(request, "sec-fetch-site"), fetchMode: headerValue(request, "sec-fetch-mode") }
       if (!isSameOrigin(origin, page)) return forbid(reply)
       if (route?.startsWith("/api/") && headerValue(request, APP_HEADER) !== "1") return forbid(reply)

@@ -10,7 +10,7 @@ const cache = createPreviewCache()
 async function ask(path: string): Promise<PreviewState | null> {
   const response = await apiFetch("/api/html-preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }) })
   if (response.status >= 500) return null
-  return previewStateFrom(await response.json())
+  return previewStateFrom(await response.json(), window.location.origin)
 }
 
 // Asks the server whether a local page may be previewed; hidden when it may not or the check fails.

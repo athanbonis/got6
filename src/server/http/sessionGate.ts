@@ -9,6 +9,7 @@ import { GUARD_HOOK_ROUTE, WORKTREE_HOOK_ROUTE } from "../engine/claude/worktree
 import { QUEUE_HOOK_ROUTE } from "../engine/claude/queueHookRoutes.js"
 import { COMPACT_HOOK_ROUTE } from "../engine/claude/compactHookRoutes.js"
 import type { OpenLinks } from "../core/openLinks.js"
+import { isHostOnly } from "../phone/hostOnly.js"
 import type { DeviceGate } from "../phone/deviceGate.js"
 import { pageCsp } from "../core/pageCsp.js"
 import { PERMISSION_MCP_ROUTE } from "../permissions/permissionMcp.js"
@@ -88,7 +89,10 @@ export function registerSessionGate(app: FastifyInstance, deps: SessionGateDeps)
   const device = deps.device
   app.addHook("onRequest", async (request, reply) => {
     // Decided by the socket the request came in on, never by Host or remote address.
-    if (device?.isDevice(request.raw) === true) return device.onRequest(request, reply)
+    if (device?.isDevice(request.raw) === true) {
+      if (isHostOnly(request.method, request.routeOptions.url)) return reply.code(403).send({ error: "host_only" })
+      return device.onRequest(request, reply)
+    }
     const host = request.headers.host ?? ""
     if (!LOCAL_HOST.test(host)) return reply.code(403).send({ error: "forbidden" })
     // Decide on the matched route: the raw URL can be percent-encoded past a prefix check.

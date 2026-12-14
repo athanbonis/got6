@@ -200,6 +200,7 @@ export function isAppState(value: unknown): value is AppState {
   return (
     isRecord(value) &&
     typeof value.engineUp === "boolean" &&
+    (value.onHost === undefined || typeof value.onHost === "boolean") &&
     Array.isArray(value.spaces) &&
     value.spaces.every(isSpace) &&
     Array.isArray(value.agents) &&

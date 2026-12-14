@@ -13,3 +13,9 @@
 - Windows: same-user processes can open each other's memory and read command lines, and named-pipe ACLs can't tell two processes of one user apart. Nothing stronger than the above is practical without a separate user.
 - macOS: reading another process's memory needs root or a debug entitlement; command lines are visible with `ps`. Same limits otherwise.
 - Linux: with Yama `ptrace_scope` 1 (the usual default), agents (Got6's descendants) can't attach to Got6; `/proc/<pid>/cmdline` and `/proc/<pid>/fd` of other processes are still readable.
+
+## Other devices
+
+- A request is a device's by the socket it came in on (the device listener), never by Host or address.
+- PC-only actions (show in folder, VS Code, a terminal window, `got6 open`) are refused for devices with 403 `host_only` (`src/server/phone/hostOnly.ts`), before the device's own checks.
+- Previews never come from the app's origin. The preview listener is on loopback, which a device cannot reach. Only when the owner sets a public preview origin (an http(s) origin, nothing else) do device links use it; the preview listener then also answers that origin's Host, and its frame-ancestors add the device page's origin. Unset, a device gets `on_pc` and no file is looked at.

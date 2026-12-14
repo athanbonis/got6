@@ -39,6 +39,10 @@ A Host other than `127.0.0.1` / `localhost` is refused, even with a valid cookie
 
 It binds only a private address on this machine, never every address. It takes only its own Host, checks Origin and Fetch Metadata, refuses the desktop cookie and keys, and serves only its allowlist: the lead's chat and cards. Pairing codes and device tokens never reach its log.
 
+Actions that open something on the PC are never run for a device request: 403 `host_only`. A device never gets a preview from the app's origin or from loopback; only from a public preview origin the owner set.
+
+- `server/hostOnly.test.ts`: "each PC-only route is refused on the device listener"; "each still works on the desk"; "the device page may frame the public preview origin only when one is set"
+- `server/htmlPreview.test.ts`: "without a public preview origin: previews open on the PC only"; "with one: the link is on that origin, and the preview listener answers its Host"
 - `server/phoneAccess.test.ts`: "public, wildcard, loopback and link-local addresses are refused; a missing one too"; "the listener itself never binds every address"; "the phone listener takes only its own Host: loopback names and rebinding names are refused"; "Origin, Fetch Metadata and the app header are checked on the phone listener"; "the desktop's session cookie and sign-in keys are refused on the phone listener"; "every route not on the phone allowlist is 403 on the phone listener, even signed in"; "a phone messages the lead and reads its chat, never another agent's"; "pairing codes and tokens never reach the log"
 
 ## 6. Agent runs and shell runs die when Got6 stops

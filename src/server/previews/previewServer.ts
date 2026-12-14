@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from "node:fs/promises"
 import http from "node:http"
 import type { AddressInfo } from "node:net"
 import path from "node:path"
+import { NO_DEVICE_PREVIEWS, previewHostAllowed, type DevicePreviewConfig } from "./devicePreviews.js"
 import { isBelow, samePath } from "./htmlPreview.js"
 
 export const PREVIEW_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
@@ -157,6 +158,8 @@ export interface PreviewServerDeps {
   frameAncestors: () => string[]
   // Tried in order; the first that binds wins.
   hosts?: string[]
+  // Previews for other devices; its public origin's Host is answered too.
+  devicePreviews?: () => DevicePreviewConfig
 }
 
 export function defaultPreviewHosts(platform: NodeJS.Platform = process.platform): string[] {
@@ -186,7 +189,7 @@ export function createPreviewServer(deps: PreviewServerDeps): PreviewServer {
   }
 
   const serve = async (req: http.IncomingMessage, res: http.ServerResponse, host: string): Promise<void> => {
-    if (req.headers.host !== host) return send(res, 403)
+    if (!previewHostAllowed(req.headers.host, host, deps.devicePreviews?.() ?? NO_DEVICE_PREVIEWS)) return send(res, 403)
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, false, { allow: "GET, HEAD" })
     // The query is the page's own business.
     const rawPath = (req.url ?? "").split(/[?#]/, 1)[0]
