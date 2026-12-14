@@ -630,3 +630,17 @@ test("scope changes from the desktop only; a full device lists and removes devic
   expect((await phone("GET", "/api/phone/me", withDevice(lead))).status).toBe(401)
   expect(phoneStore.logs().map((entry) => entry.text)).toEqual(expect.arrayContaining(['"Pixel 8" access changed to Full access', '"Pixel 8" access changed to Lead only', 'removed "Pixel 8" (Lead only)']))
 })
+
+test("a scope change reaches the device's cookie the next time its page asks who it is", async () => {
+  const token = await pair("Pixel 8")
+  const id = phoneStore.devices()[0]?.id
+  time += 60_000
+  await desktop("PATCH", `/api/phone/devices/${id}`, { scope: "full" })
+  const up = await phone("GET", "/api/phone/me", withDevice(token))
+  expect(up.json()).toMatchObject({ scope: "full" })
+  // Still the same token, now kept as long as a Full access session can last from pairing.
+  expect(String(up.headers["set-cookie"])).toBe(`${DEVICE_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${(FULL_MAX_AGE_MS - 60_000) / 1000}`)
+  await desktop("PATCH", `/api/phone/devices/${id}`, { scope: "lead" })
+  const down = await phone("GET", "/api/phone/me", withDevice(token))
+  expect(String(down.headers["set-cookie"])).toContain(`Max-Age=${(DEVICE_MAX_AGE_MS - 60_000) / 1000}`)
+})

@@ -41,3 +41,23 @@ test("a 401 calls the device page's handler; other replies do not", async () => 
   await apiFetch("/api/state")
   expect(calls).toBe(1)
 })
+
+test("a 403 calls the refused handler only", async () => {
+  const { setRefusedHandler, setUnauthorizedHandler } = await import("../../web/src/apiFetch.js")
+  const seen: string[] = []
+  setRefusedHandler(() => seen.push("refused"))
+  setUnauthorizedHandler(() => seen.push("unauthorized"))
+  let status = 403
+  vi.stubGlobal("fetch", async () => new Response(null, { status }))
+  await apiFetch("/api/state")
+  status = 200
+  await apiFetch("/api/state")
+  status = 401
+  await apiFetch("/api/state")
+  expect(seen).toEqual(["refused", "unauthorized"])
+  setRefusedHandler(null)
+  setUnauthorizedHandler(null)
+  status = 403
+  await apiFetch("/api/state")
+  expect(seen).toHaveLength(2)
+})
