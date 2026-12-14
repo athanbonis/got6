@@ -2,9 +2,10 @@ import { useSyncExternalStore } from "react"
 
 // The Live graph's two choices, kept apart from Settings so a switch can be wired there later:
 //   readLiveBackground / writeLiveBackground / useLiveBackground: the faint graph behind Lead's chat (off by default).
-//   readActivityMode / writeActivityMode: Live or List on the Activity page (Live by default).
+//   readActivityMode / writeActivityMode: the Activity page's tab, Live, List, Usage or Jobs (Live by default).
 
-export type ActivityMode = "live" | "list"
+export type ActivityMode = "live" | "list" | "usage" | "jobs"
+const MODES: readonly ActivityMode[] = ["live", "list", "usage", "jobs"]
 
 const BACKGROUND_KEY = "got6:liveBackground"
 const BATTERY_KEY = "got6:liveOnBattery"
@@ -58,7 +59,8 @@ export function writeLiveOnBattery(on: boolean, store: Store | null = defaultSto
 
 export function readActivityMode(store: Store | null = defaultStore()): ActivityMode {
   try {
-    return store?.getItem(MODE_KEY) === "list" ? "list" : "live"
+    const saved = store?.getItem(MODE_KEY)
+    return MODES.find((mode) => mode === saved) ?? "live"
   } catch {
     return "live"
   }

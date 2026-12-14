@@ -49,23 +49,25 @@ export function SchedulerPanel() {
           <ul className="scheduler-list small">
             {view.missed.map((missed) => (
               <li key={`${missed.jobId}:${missed.dueAt}`}>
-                <span>{names.get(missed.jobId) ?? "Job"}</span>
+                <span className="scheduler-name">{names.get(missed.jobId) ?? "Job"}</span>
                 <span className="muted">due {whenText(missed.dueAt)}</span>
-                <button type="button" disabled={busy} onClick={() => void act(() => answerMissed(missed.jobId, "run"))}>
+                <span className="scheduler-row-acts">
+                <button type="button" className="act primary" disabled={busy} onClick={() => void act(() => answerMissed(missed.jobId, "run"))}>
                   Run now
                 </button>
-                <button type="button" disabled={busy} onClick={() => void act(() => answerMissed(missed.jobId, "skip"))}>
+                <button type="button" className="act" disabled={busy} onClick={() => void act(() => answerMissed(missed.jobId, "skip"))}>
                   Skip
                 </button>
+                </span>
               </li>
             ))}
           </ul>
           {view.missed.length > 1 && (
             <div className="scheduler-actions">
-              <button type="button" disabled={busy} onClick={() => void act(() => answerMissed("all", "run"))}>
+              <button type="button" className="act primary" disabled={busy} onClick={() => void act(() => answerMissed("all", "run"))}>
                 Run all
               </button>
-              <button type="button" disabled={busy} onClick={() => void act(() => answerMissed("all", "skip"))}>
+              <button type="button" className="act" disabled={busy} onClick={() => void act(() => answerMissed("all", "skip"))}>
                 Skip all
               </button>
             </div>
@@ -87,8 +89,8 @@ export function SchedulerPanel() {
         </p>
       )}
       {form === null ? (
-        <button type="button" onClick={() => setForm(emptyForm(new Date()))}>
-          Add job
+        <button type="button" className="act add" onClick={() => setForm(emptyForm(new Date()))}>
+          + Add job
         </button>
       ) : (
         <form
@@ -153,10 +155,10 @@ export function SchedulerPanel() {
             </label>
           )}
           <div className="scheduler-actions">
-            <button type="submit" disabled={busy || input === null}>
+            <button type="submit" className="act primary" disabled={busy || input === null}>
               Save
             </button>
-            <button type="button" onClick={() => setForm(null)}>
+            <button type="button" className="act" onClick={() => setForm(null)}>
               Cancel
             </button>
           </div>
@@ -171,25 +173,29 @@ function JobRow({ job, busy, onAct }: { job: Job; busy: boolean; onAct: (work: (
   const once = job.schedule.type === "once"
   const state = finished ? "done" : job.paused ? "paused" : job.nextRun === null ? "no next run" : `next ${whenText(job.nextRun)}`
   return (
-    <li>
-      <strong>{job.name}</strong>
-      {job.by === "lead" && <span className="scheduler-badge muted">By lead</span>}
+    <li className={finished || job.paused ? "quiet" : undefined}>
+      <span className="scheduler-name">
+        <strong>{job.name}</strong>
+        {job.by === "lead" && <span className="scheduler-badge muted">By lead</span>}
+      </span>
       <span className="muted">
         {describeSchedule(job.schedule)} · {state}
       </span>
+      <span className="scheduler-row-acts">
       {!finished && (
-        <button type="button" disabled={busy} onClick={() => void onAct(() => runJob(job.id))}>
+        <button type="button" className="act" disabled={busy} onClick={() => void onAct(() => runJob(job.id))}>
           Run now
         </button>
       )}
       {!finished && !(once && job.nextRun === null) && (
-        <button type="button" disabled={busy} onClick={() => void onAct(() => pauseJob(job.id, !job.paused))}>
+        <button type="button" className="act" disabled={busy} onClick={() => void onAct(() => pauseJob(job.id, !job.paused))}>
           {job.paused ? "Resume" : "Pause"}
         </button>
       )}
-      <button type="button" disabled={busy} onClick={() => window.confirm("Delete this job?") && void onAct(() => deleteJob(job.id))}>
+      <button type="button" className="act danger" disabled={busy} onClick={() => window.confirm("Delete this job?") && void onAct(() => deleteJob(job.id))}>
         Delete
       </button>
+      </span>
     </li>
   )
 }
