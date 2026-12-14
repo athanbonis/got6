@@ -79,8 +79,10 @@ beforeEach(async () => {
     phone: { store: createPhoneStore({ file: null, now: () => 1_000_000 }), interfaces: () => ({}), allowAddress: () => true, portFor: () => 0 },
   })
   await app.listen({ host: "127.0.0.1", port: 0 })
-  const res = await app.inject({ method: "PUT", url: "/api/phone", headers: sessionHeaders(KEY), payload: { on: true, address: "127.0.0.1" } })
-  phonePort = Number(new URL(res.json().url).port)
+  await app.inject({ method: "PUT", url: "/api/phone", headers: sessionHeaders(KEY), payload: { on: true, address: "127.0.0.1" } })
+  // It listens only while a device is paired or a code is open.
+  const res = await app.inject({ method: "POST", url: "/api/phone/pairing", headers: sessionHeaders(KEY) })
+  phonePort = Number(new URL(res.json().pairUrl).port)
 })
 afterEach(async () => {
   await app.close()

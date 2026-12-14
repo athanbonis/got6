@@ -75,8 +75,9 @@ const desktop = (method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE", url: strin
 async function phoneOn(): Promise<number> {
   const res = await desktop("PUT", "/api/phone", { on: true, address: "127.0.0.1" })
   expect(res.statusCode).toBe(200)
-  const url: string = res.json().url
-  return Number(new URL(url).port)
+  // It listens only while a device is paired or a code is open.
+  const code = await desktop("POST", "/api/phone/pairing")
+  return Number(new URL(code.json().pairUrl).port)
 }
 
 let phonePort: number
