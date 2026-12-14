@@ -90,7 +90,7 @@ A space: its agents on the left, their messages, and a card when one needs you.
 
 ![A space: agents on the left, messages and a permission card in the chat](docs/screenshots/space-dark.png)
 
-Lead character modes (Settings, Lead): they change only how the lead sounds.
+Lead character modes (Settings, Lead): they change only how the lead sounds. A new install starts with Straight shooter.
 
 ![Settings, Lead: the character mode picker with Wingman selected](docs/screenshots/character-light.png)
 
