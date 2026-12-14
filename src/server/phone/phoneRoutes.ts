@@ -1,11 +1,11 @@
 import type { NetworkInterfaceInfo } from "node:os"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { isRecord } from "../../shared/guards.js"
-import type { PhoneAccessView, PhoneLeadView } from "../../shared/phone.js"
+import type { DeviceScope, PhoneAccessView, PhoneLeadView } from "../../shared/phone.js"
 import type { DeviceGate } from "./deviceGate.js"
 import { PAIR_ROUTE, PHONE_LEAD_ROUTE, PHONE_ME_ROUTE } from "./deviceGate.js"
 import type { DeviceListener } from "./deviceListener.js"
-import { DEVICE_IDLE_MS, DEVICE_MAX_AGE_MS, type DeviceView, type PhoneStore } from "./deviceStore.js"
+import { scopeLabel, sessionEndsAt, sessionLimits, type PhoneStore } from "./deviceStore.js"
 import { fromLead } from "../core/leadHeader.js"
 import type { Pairing } from "./pairing.js"
 import { CODE_WRONG_MAX } from "./pairing.js"
@@ -13,8 +13,6 @@ import { addressChoices, isAllowedAddress } from "./privateAddress.js"
 import { stringParam } from "../core/requestParams.js"
 
 const SMALL_BODY = 1024
-// Sessions are checked on the server; the cookie only lasts as long as the longest session could.
-const COOKIE_MAX_AGE_S = DEVICE_MAX_AGE_MS / 1000
 
 export interface PhoneAccessDeps {
   store: PhoneStore
@@ -32,8 +30,9 @@ export interface PhoneAccessDeps {
   now: () => number
 }
 
-function endsAt(device: Pick<DeviceView, "lastSeen" | "pairedAt">): number {
-  return Math.min(device.lastSeen + DEVICE_IDLE_MS, device.pairedAt + DEVICE_MAX_AGE_MS)
+// A scope from a request body; null when it is neither.
+export function scopeOf(value: unknown): DeviceScope | null {
+  return value === "lead" || value === "full" ? value : null
 }
 
 export interface PhoneAccess {
@@ -53,6 +52,8 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     return null
   }
   const desktop = (request: FastifyRequest): boolean => !gate.isDevice(request.raw) && !fromLead(request)
+  // The desktop or a Full access device: may see and remove devices, so a lost one can be removed from another.
+  const owner = (request: FastifyRequest): boolean => desktop(request) || (gate.isDevice(request.raw) && gate.deviceOf(request)?.scope === "full" && !fromLead(request))
   const view = (): PhoneAccessView => {
     const config = store.config()
     const bound = listener.host()
@@ -62,7 +63,7 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
       url: bound === null ? null : `http://${bound}`,
       note,
       addresses: addressChoices(deps.interfaces()).map(({ address, adapter, allowed: ok, why }) => ({ address, adapter, allowed: ok, why })),
-      devices: store.devices().map((device) => ({ ...device, endsAt: endsAt(device) })),
+      devices: store.devices().map((device) => ({ ...device, endsAt: sessionEndsAt(device) })),
       pairing: pairing.status(),
       pausedUntil: pairing.pausedUntil(),
       log: store.logs().slice(-20).reverse(),
@@ -76,7 +77,7 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     return listener.start(address, deps.portFor ? deps.portFor(port) : port)
   }
 
-  app.get("/api/phone", async (request, reply) => (desktop(request) ? view() : reply.code(403).send({ error: "forbidden" })))
+  app.get("/api/phone", async (request, reply) => (owner(request) ? view() : reply.code(403).send({ error: "forbidden" })))
 
   app.put("/api/phone", { bodyLimit: SMALL_BODY }, async (request, reply) => {
     if (!desktop(request)) return reply.code(403).send({ error: "forbidden" })
@@ -99,13 +100,17 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     return view()
   })
 
-  app.post("/api/phone/pairing", async (request, reply) => {
+  app.post("/api/phone/pairing", { bodyLimit: SMALL_BODY }, async (request, reply) => {
     if (!desktop(request)) return reply.code(403).send({ error: "forbidden" })
+    const body = isRecord(request.body) ? request.body : {}
+    const scope = body.scope === undefined ? "lead" : scopeOf(body.scope)
+    if (scope === null) return reply.code(400).send({ error: "bad_scope" })
     const bound = listener.host()
     if (bound === null) return reply.code(409).send({ error: "not_listening" })
-    const started = pairing.start()
-    // The code rides after # in the QR link, so it is never in a request line or a log.
-    return { code: started.code, expiresAt: started.expiresAt, url: `http://${bound}/#pair=${started.code}`, tries: CODE_WRONG_MAX }
+    const started = pairing.start(scope)
+    // The code rides after # in the link, so it is never in a request line or a log.
+    // url: the older "/#pair=" form the current page reads; pairUrl: the "/pair#" page.
+    return { code: started.code, expiresAt: started.expiresAt, scope: started.scope, pairUrl: `http://${bound}/pair#${started.code}`, url: `http://${bound}/#pair=${started.code}`, tries: CODE_WRONG_MAX }
   })
 
   app.delete("/api/phone/pairing", async (request, reply) => {
@@ -114,14 +119,22 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
     return reply.code(204).send()
   })
 
-  app.delete("/api/phone/devices/:id", async (request, reply) => {
+  app.patch("/api/phone/devices/:id", { bodyLimit: SMALL_BODY }, async (request, reply) => {
     if (!desktop(request)) return reply.code(403).send({ error: "forbidden" })
+    const scope = scopeOf(isRecord(request.body) ? request.body.scope : undefined)
+    if (scope === null) return reply.code(400).send({ error: "bad_scope" })
+    const device = await store.setScope(stringParam(request, "id"), scope)
+    return device === null ? reply.code(404).send({ error: "not_found" }) : { device }
+  })
+
+  app.delete("/api/phone/devices/:id", async (request, reply) => {
+    if (!owner(request)) return reply.code(403).send({ error: "forbidden" })
     const removed = await store.remove(stringParam(request, "id"))
     return removed === null ? reply.code(404).send({ error: "not_found" }) : view()
   })
 
   app.delete("/api/phone/devices", async (request, reply) => {
-    if (!desktop(request)) return reply.code(403).send({ error: "forbidden" })
+    if (!owner(request)) return reply.code(403).send({ error: "forbidden" })
     await store.removeAll()
     return view()
   })
@@ -148,17 +161,19 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
       if (result.pauses === "all") store.log(`paused pairing for everyone for an hour after failed codes from many addresses`)
       return reply.code(401).send({ error: "wrong_code" })
     }
-    const { device, token } = await store.add(typeof body.name === "string" ? body.name : "", ip)
-    store.log(`paired "${device.name}" from ${ip} on ${gate.listenerName()}`)
-    reply.header("set-cookie", `${gate.cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_MAX_AGE_S}`)
-    return { name: device.name }
+    const { device, token } = await store.add(typeof body.name === "string" ? body.name : "", ip, result.scope)
+    store.log(`paired "${device.name}" with ${scopeLabel(device.scope)} from ${ip} on ${gate.listenerName()}`)
+    // Sessions are checked on the server; the cookie lasts only as long as the scope's longest session could.
+    // A later change to Full access keeps the shorter cookie: pair again for the longer one.
+    reply.header("set-cookie", `${gate.cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionLimits(device.scope).maxAgeMs / 1000}`)
+    return { name: device.name, scope: device.scope }
   })
 
   app.get(PHONE_ME_ROUTE, async (request, reply) => {
     if (!onPhone(request, reply)) return reply
     const device = gate.deviceOf(request)
     if (device === null) return reply.code(401).send({ error: "signed_out" })
-    return { name: device.name, pairedAt: device.pairedAt, endsAt: endsAt({ ...device, lastSeen: deps.now() }) }
+    return { name: device.name, scope: device.scope, pairedAt: device.pairedAt, endsAt: sessionEndsAt({ ...device, lastSeen: deps.now() }) }
   })
 
   app.get(PHONE_LEAD_ROUTE, async () => deps.lead())

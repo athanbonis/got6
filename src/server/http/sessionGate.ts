@@ -2,14 +2,14 @@ import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { fastifyStatic } from "@fastify/static"
-import type { FastifyInstance, FastifyRequest } from "fastify"
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import { SIGNED_OUT_TEXT } from "../../shared/signedOut.js"
 import { GUARD_HOOK_ROUTE, WORKTREE_HOOK_ROUTE } from "../engine/claude/worktreeHookRoutes.js"
 import { QUEUE_HOOK_ROUTE } from "../engine/claude/queueHookRoutes.js"
 import { COMPACT_HOOK_ROUTE } from "../engine/claude/compactHookRoutes.js"
 import type { OpenLinks } from "../core/openLinks.js"
-import type { DeviceGate } from "../phone/deviceGate.js"
+import { deniedBy, DESKTOP_ONLY_PHONE_ROUTES, type DeniedRoute, type DeviceGate } from "../phone/deviceGate.js"
 import { pageCsp } from "../core/pageCsp.js"
 import { PERMISSION_MCP_ROUTE } from "../permissions/permissionMcp.js"
 import { isPublicRoute, registerPublicFiles } from "../core/publicFiles.js"
@@ -23,6 +23,21 @@ const LOCAL_HOST = /^(127\.0\.0\.1|localhost)(:\d+)?$/
 // Hook-token route: `got6 open` asks the server to open a one-time sign-in link in the browser.
 // It never returns or prints a key: the hook token sits in server.json, which agents can read.
 export const OPEN_REQUEST_ROUTE = "/api/open-request"
+// Routes that check their own token (the hook token, or a run's permission token) instead of the session.
+export const TOKEN_ROUTES: readonly string[] = [OPEN_REQUEST_ROUTE, PERMISSION_MCP_ROUTE, GUARD_HOOK_ROUTE, WORKTREE_HOOK_ROUTE, QUEUE_HOOK_ROUTE, COMPACT_HOOK_ROUTE]
+// The Setup page's removal of old entries from the Claude Code settings.
+export const SETUP_HOOKS_ROUTE = "/api/setup/hooks"
+// What a Full access device may never reach: the token routes (for agents on this machine), the desktop-only
+// phone calls, and the Claude Code settings clean-up.
+export const FULL_DENIED_ROUTES: readonly DeniedRoute[] = [
+  ...TOKEN_ROUTES.map((route) => ({ method: "*", route })),
+  ...DESKTOP_ONLY_PHONE_ROUTES,
+  { method: "POST", route: SETUP_HOOKS_ROUTE },
+]
+
+export function fullDenied(method: string, route: string): boolean {
+  return deniedBy(FULL_DENIED_ROUTES, method, route)
+}
 // One browser tab per this many ms, so a caller can't flood the owner with tabs.
 export const OPEN_REQUEST_GAP_MS = 3000
 // Also what the installed app shows after a restart, when its old cookie no longer matches.
@@ -94,7 +109,7 @@ export function registerSessionGate(app: FastifyInstance, deps: SessionGateDeps)
     // Decide on the matched route: the raw URL can be percent-encoded past a prefix check.
     const route = request.routeOptions.url
     // These check their own token: the hook token, or a run's permission token.
-    if (route === OPEN_REQUEST_ROUTE || route === PERMISSION_MCP_ROUTE || route === GUARD_HOOK_ROUTE || route === WORKTREE_HOOK_ROUTE || route === QUEUE_HOOK_ROUTE || route === COMPACT_HOOK_ROUTE) return
+    if (route !== undefined && TOKEN_ROUTES.includes(route)) return
     if (isPublicRoute(route, request.method)) return
     const page = route === "/" || route === STATIC_ROUTE
     if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(deps.voiceOn?.() === true) })
@@ -109,9 +124,11 @@ export function registerSessionGate(app: FastifyInstance, deps: SessionGateDeps)
     if (key === null || !safeEqual(key, sessionKey)) return refuse()
   })
 
+  const sendPhonePage = async (reply: FastifyReply) => reply.type("text/html; charset=utf-8").send(phonePage(webRoot ? await readFile(path.join(webRoot, "index.html"), "utf8") : PLACEHOLDER_PAGE))
+
   app.get("/", async (request, reply) => {
     // The phone listener never reads ?key= or the desktop cookie, and never sets it.
-    if (device?.isDevice(request.raw) === true) return reply.type("text/html; charset=utf-8").send(phonePage(webRoot ? await readFile(path.join(webRoot, "index.html"), "utf8") : PLACEHOLDER_PAGE))
+    if (device?.isDevice(request.raw) === true) return sendPhonePage(reply)
     const query = request.query
     const key = isRecord(query) && typeof query.key === "string" ? query.key : ""
     // A one-time key is spent here, so check it only when the long-lived key does not match.
@@ -127,6 +144,11 @@ export function registerSessionGate(app: FastifyInstance, deps: SessionGateDeps)
     }
     return reply.type("text/html; charset=utf-8").send(page)
   })
+
+  // A pairing link ("/pair#CODE") opens the phone page; the code after # never reaches the server.
+  if (device) {
+    app.get("/pair", async (request, reply) => (device.isDevice(request.raw) ? sendPhonePage(reply) : reply.code(404).send({ error: "not_found" })))
+  }
 
   // Registers GET /*, which the onRequest hook above keeps behind the session cookie.
   if (webRoot) {

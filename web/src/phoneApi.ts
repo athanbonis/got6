@@ -40,7 +40,7 @@ export const removeAllDevices = () => call("/api/phone/devices", "DELETE", undef
 // The phone's side.
 export const pairPhone = (code: string, name: string) => call("/api/phone/pair", "POST", { code, name }, (body) => (isRecord(body) && typeof body.name === "string" ? { name: body.name } : null))
 export const fetchMe = () =>
-  call("/api/phone/me", "GET", undefined, (body): PhoneMe | null => (isRecord(body) && typeof body.name === "string" && typeof body.endsAt === "number" && typeof body.pairedAt === "number" ? { name: body.name, endsAt: body.endsAt, pairedAt: body.pairedAt } : null))
+  call("/api/phone/me", "GET", undefined, (body): PhoneMe | null => (isRecord(body) && typeof body.name === "string" && typeof body.endsAt === "number" && typeof body.pairedAt === "number" ? { name: body.name, scope: body.scope === "full" ? "full" : "lead", endsAt: body.endsAt, pairedAt: body.pairedAt } : null))
 export const fetchPhoneLead = () =>
   call("/api/phone/lead", "GET", undefined, (body) => (isRecord(body) && Array.isArray(body.messages) && Array.isArray(body.decisions) ? (body as unknown as PhoneLeadView) : null))
 export const sendToLeadPane = (paneId: string, text: string) => call("/api/messages", "POST", { paneId, text }, nothing)
