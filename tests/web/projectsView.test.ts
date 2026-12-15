@@ -33,7 +33,9 @@ test("with nothing recent the first older ones show, and an empty list has no ba
 })
 
 test("the main button says what it makes", () => {
-  expect([0, 1, 5].map(makeLabel)).toEqual(["Finish", "Make 1 space", "Make 5 spaces"])
+  expect([0, 1, 5].map((count) => makeLabel(count))).toEqual(["Finish", "Make 1 space", "Make 5 spaces"])
+  expect(makeLabel(0, true)).toBe("Looking…")
+  expect(makeLabel(2, true)).toBe("Make 2 spaces")
 })
 
 test("the line by the button names who resumes in the owner's own folders", () => {

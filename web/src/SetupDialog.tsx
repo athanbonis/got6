@@ -187,7 +187,9 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
     const timer = setTimeout(() => setRestedPhase(projects.phase), REST_MS)
     return () => clearTimeout(timer)
   }, [projects.phase])
-  const resting = restedPhase !== projects.phase || saving || progress === null
+  // Still looking with nothing ticked: finishing now would leave the projects unseen. "Not now" still leaves.
+  const looking = has("projects") && projects.phase === "looking"
+  const resting = restedPhase !== projects.phase || saving || progress === null || (looking && projects.picked.length === 0)
 
   const badYou = (text: string): void => {
     setNameError(text)
@@ -297,7 +299,7 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
             )}
           </div>
           <button type="button" className="btn send setup-main" aria-disabled={resting || undefined} onClick={() => void press()}>
-            {saving ? "Saving…" : making ? "Go to Lead" : makeLabel(projects.picked.length)}
+            {saving ? "Saving…" : making ? "Go to Lead" : makeLabel(projects.picked.length, looking)}
           </button>
         </footer>
       </div>

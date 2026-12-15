@@ -38,7 +38,9 @@ export function moreLabel(next: RowBatch): string {
   return `Show ${next.rows.length} ${next.older ? "older" : "more"}`
 }
 
-export function makeLabel(count: number): string {
+// looking: projects may still turn up, so it can't offer to finish without them yet.
+export function makeLabel(count: number, looking = false): string {
+  if (count === 0 && looking) return "Looking…"
   return count === 0 ? "Finish" : `Make ${plural(count, "space")}`
 }
 
