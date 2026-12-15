@@ -440,6 +440,14 @@ describe("POST /api/html-preview", () => {
       expect(state.spaces[0]?.links.map((link) => link.url)).toEqual(urls)
     })
 
+    test("saves any page the preview opens, such as one at the root or in docs/mockups", async () => {
+      const mockups = path.join(root, "docs", "mockups")
+      await mkdir(mockups, { recursive: true })
+      await writeFile(path.join(mockups, "a.html"), "<p>a</p>")
+      const urls = [path.join(root, "outside.html"), path.join(mockups, "a.html")]
+      expect((await putLinks(urls)).statusCode).toBe(204)
+    })
+
     test("refuses anything the preview would refuse, and non-page targets", async () => {
       await mkdir(path.join(root, ".git"), { recursive: true })
       await writeFile(path.join(root, ".git", "x.html"), "<p>x</p>")

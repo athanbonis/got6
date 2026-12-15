@@ -408,7 +408,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_SET_SPACE_ABOUT_TOOL,
-      description: "Sets a space's topic, links (replaces the list; each url is https or an absolute path to an .html design page the preview opens), emoji or account (where its new agents start; running agents keep theirs). Logged.",
+      description: "Sets a space's topic, links (replaces the list; each url is https or an absolute path to an .html page in a space or agent folder), emoji or account (where its new agents start; running agents keep theirs). Logged.",
       inputSchema: {
         type: "object",
         properties: { space: { type: "string" }, topic: { type: "string", description: "One line." }, links: linkSchema, emoji: { type: "string", description: "One emoji, or empty for none." }, ...accountSchema },
