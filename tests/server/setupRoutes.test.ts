@@ -52,11 +52,11 @@ async function build(): Promise<void> {
   }
   setup.projects = async (homes) => {
     projectHomes.push(homes)
-    return [{ name: "shop", repo: "acme/shop", folder: "/work/shop", lastUsed: 1, seen: [{ agent: "Claude Code", lastUsed: 1 }], notes: [], state: "new", source: "history", place: null, chips: [], fold: null }]
+    return { projects: [{ name: "shop", repo: "acme/shop", folder: "/work/shop", lastUsed: 1, seen: [{ agent: "Claude Code", lastUsed: 1 }], notes: [], state: "new", source: "history", place: null, chips: [], fold: null }], notes: ["Orca is installed but did not answer."] }
   }
   setup.folder = async (input, homes) => {
     projectHomes.push(homes)
-    return input === "~/Work/shop" ? { ok: true, project: (await setup.projects?.(homes))?.[0] as never } : { ok: false, error: "not_a_repo" }
+    return input === "~/Work/shop" ? { ok: true, project: (await setup.projects?.(homes))?.projects[0] as never } : { ok: false, error: "not_a_repo" }
   }
   app = buildApp({ engine, store, poller, spaceHomes, profile, sessionKey: KEY, hookToken: "hook", webRoot: null, setup })
 }
@@ -96,7 +96,7 @@ test("every setup route needs the session", async () => {
 test("your projects: the found list, asked with every space's home; nothing is made", async () => {
   const res = await get("/api/setup/projects")
   expect(res.statusCode).toBe(200)
-  expect(res.json()).toEqual({ projects: [expect.objectContaining({ name: "shop", repo: "acme/shop", state: "new" })] })
+  expect(res.json()).toEqual({ projects: [expect.objectContaining({ name: "shop", repo: "acme/shop", state: "new" })], notes: ["Orca is installed but did not answer."] })
   expect(projectHomes).toEqual([[]])
   expect(engine.workspaceCreates).toEqual([])
 })

@@ -1,0 +1,16 @@
+{
+  "id": "2",
+  "ok": true,
+  "result": {
+    "worktrees": [
+      { "id": "r1::/home/ada/Work/acme-web", "repoId": "r1", "path": "/home/ada/Work/acme-web", "branch": "refs/heads/main", "isMainWorktree": true, "isArchived": false, "lastActivityAt": 1700000100000 },
+      { "id": "r1::/home/ada/wt/fix", "repoId": "r1", "path": "/home/ada/wt/fix", "branch": "refs/heads/fix", "isMainWorktree": false, "isArchived": false, "lastActivityAt": 1700000900000 },
+      { "id": "r1::/home/ada/wt/feat", "repoId": "r1", "path": "/home/ada/wt/feat", "branch": "refs/heads/feat", "isMainWorktree": false, "isArchived": false, "lastActivityAt": 1700000200000 },
+      { "id": "r1::/home/ada/wt/gone", "repoId": "r1", "path": "/home/ada/wt/gone", "branch": "refs/heads/gone", "isMainWorktree": false, "isArchived": true, "lastActivityAt": 1700009000000 },
+      { "id": "r1::/x", "repoId": "r1", "path": "/x", "branch": "refs/heads/x", "isMainWorktree": false, "isArchived": false, "hostId": "ssh:box", "lastActivityAt": 1700009000000 }
+    ],
+    "totalCount": 5,
+    "truncated": false
+  },
+  "_meta": { "runtimeId": "rt" }
+}

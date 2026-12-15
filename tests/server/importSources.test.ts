@@ -5,7 +5,9 @@ import { readTool, type ToolReader } from "../../src/server/core/readTool.js"
 import type { GitRunner } from "../../src/server/core/git.js"
 import { herdrItems, parseHerdr } from "../../src/server/repos/importHerdr.js"
 import { gitFolderItems, placeName, type GitFolderDeps } from "../../src/server/repos/importGitFolders.js"
-import { gatherItems } from "../../src/server/repos/importSources.js"
+import { orcaItems, parseOrca, ORCA_NOT_READY, ORCA_NO_COMMAND } from "../../src/server/repos/importOrca.js"
+import type { OrcaIdentityDeps } from "../../src/server/repos/orcaIdentity.js"
+import { gather, gatherItems } from "../../src/server/repos/importSources.js"
 import { parseTmux, tmuxItems } from "../../src/server/repos/importTmux.js"
 
 const fixture = (name: string): string => readFileSync(path.join(import.meta.dirname, "..", "fixtures", "import", name), "utf8")
@@ -97,4 +99,63 @@ test("gathering: each source fails soft on its own; old history and git finds ar
   expect(items.map((item) => [item.source, path.basename(item.folder)])).toEqual([["git", "beta"], ["git", "gamma"]])
   const all = await gatherItems({ read: async () => null, gitFolders: gitFolderDeps({ subfolders: async () => [] }), history: async () => [{ folder: "/w/a", agent: "Claude Code", lastUsed: NOW }], now: () => NOW })
   expect(all).toEqual([{ source: "history", folder: "/w/a", name: null, lastUsed: NOW, seen: [{ agent: "Claude Code", lastUsed: NOW }], chips: [], place: null }])
+})
+
+// Fixtures follow the CLI's printed shape in github.com/stablyai/orca at commit 6466ef72a802a3c1856949bdb3c0a700eedb1ffa.
+// Never tried against the real app, and no real orca is run here.
+const LAUNCHER = "/opt/Orca/resources/bin/orca-ide"
+const orcaDisk = (installed = true): OrcaIdentityDeps => ({
+  platform: "linux",
+  home: "/home/ada",
+  env: { PATH: "/usr/bin" },
+  realpath: async (file) => (file === "/home/ada/.local/bin/orca-ide" && installed ? LAUNCHER : null),
+  head: async (file) => (file === LAUNCHER ? "#!/usr/bin/env bash\nORCA_CLI_HANDOFF\n" : null),
+  exists: async () => false,
+})
+
+test("orca: a repo is an item, worktrees count under it; remote, hidden and non-absolute ones are left out", () => {
+  expect(parseOrca(fixture("orca-repos.json"), fixture("orca-worktrees.json"))).toEqual([
+    { source: "orca", folder: "/home/ada/Work/acme-web", name: "acme-web", lastUsed: 1_700_000_900_000, seen: [], chips: ["2 worktrees"], place: null },
+    { source: "orca", folder: "/home/ada/notes", name: "notes", lastUsed: 1_700_000_500_000, seen: [], chips: [], place: null },
+  ])
+  expect(parseOrca(null, null)).toEqual([])
+  expect(parseOrca("nope", "{")).toEqual([])
+  expect(parseOrca('{"ok":false,"result":{"repos":[]}}', null)).toEqual([])
+  expect(parseOrca(fixture("orca-repos.json"), null)).toHaveLength(2)
+})
+
+test("orca: only the two read commands run, through the proven launcher", async () => {
+  const calls: string[] = []
+  const read: ToolReader = async (program, args) => (calls.push([program, ...args].join(" ")), args[0] === "repo" ? fixture("orca-repos.json") : fixture("orca-worktrees.json"))
+  const found = await orcaItems(read, orcaDisk())
+  expect(found.items).toHaveLength(2)
+  expect(found.note).toBeNull()
+  expect(calls).toEqual([`${LAUNCHER} repo list --json`, `${LAUNCHER} worktree list --json --limit 1000`])
+})
+
+test("orca: the screen reader alone, an unknown binary or no Orca means the runner is never called and no line is shown", async () => {
+  let called = 0
+  const read: ToolReader = async () => (called++, null)
+  const screenReader: OrcaIdentityDeps = { ...orcaDisk(false), realpath: async (file) => (file === "/usr/bin/orca" ? file : null), head: async () => "#!/bin/sh\n", exists: async (file) => file === "/usr/bin/orca" || file === "/home/ada/.local/share/orca" }
+  expect(await orcaItems(read, screenReader)).toEqual({ items: [], note: null })
+  expect(await orcaItems(read, { ...orcaDisk(), head: async () => "#!/bin/sh\necho hi\n" })).toEqual({ items: [], note: null })
+  expect(called).toBe(0)
+})
+
+test("orca: installed but its command is off, or it does not answer, gives one line and nothing else", async () => {
+  let called = 0
+  const off = await orcaItems(async () => (called++, null), { ...orcaDisk(false), exists: async (file) => file === "/home/ada/.config/orca" })
+  expect(off).toEqual({ items: [], note: ORCA_NO_COMMAND })
+  expect(called).toBe(0)
+  expect(await orcaItems(async () => null, orcaDisk())).toEqual({ items: [], note: ORCA_NOT_READY })
+  expect(await orcaItems(async () => "Orca is not running", orcaDisk())).toEqual({ items: [], note: ORCA_NOT_READY })
+})
+
+test("gathering: Orca's finds and its note come with the rest; a throwing Orca read adds nothing", async () => {
+  const base = { gitFolders: gitFolderDeps({ subfolders: async () => [] }), history: async () => [], now: () => NOW }
+  const read: ToolReader = async (program, args) => (program === LAUNCHER ? (args[0] === "repo" ? fixture("orca-repos.json") : fixture("orca-worktrees.json")) : null)
+  const both = await gather({ ...base, read, orca: orcaDisk() })
+  expect(both.items.map((item) => item.source)).toEqual(["orca", "orca"])
+  expect((await gather({ ...base, read: async () => null, orca: orcaDisk() })).notes).toEqual([ORCA_NOT_READY])
+  expect(await gather({ ...base, read, orca: { ...orcaDisk(), realpath: async () => Promise.reject(new Error("x")) } })).toEqual({ items: [], notes: [] })
 })
