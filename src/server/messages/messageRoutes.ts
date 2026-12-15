@@ -13,6 +13,7 @@ import { stringParam } from "../core/requestParams.js"
 import type { SendPath } from "../engine/sendPath.js"
 import type { HeldMessage } from "../handover/handover.js"
 import type { Store } from "./store.js"
+import { replyContext } from "./replyContext.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
@@ -86,16 +87,19 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     if (deps.leadOnly?.(request) === true && deps.isLead?.(agent) !== true) return reply.code(403).send({ error: "forbidden" })
     const { text, pastes } = deps.isLead?.(agent) === true ? leadMessageText(body.text, body.pastes) : body
     let replyTo: string | undefined
+    let context: string | undefined
     if (body.replyTo !== undefined) {
       const original = typeof body.replyTo === "string" ? store.get(body.replyTo) : undefined
       if (!original || original.workspaceId !== agent.workspaceId) return reply.code(400).send({ error: "bad_reply_to" })
       replyTo = original.id
+      // Only the lead is told what the owner answers and which spaces it was about; the stored message stays as typed.
+      if (deps.isLead?.(agent) === true) context = replyContext(original, (await poller.tick().catch(() => null))?.spaces ?? [])
     }
     // Typed during a handover: it waits and goes to the new session after the first message.
     if (await deps.holdForHandover?.(agent, { text, replyTo, images, pastes })) return reply.code(202).send({ held: true })
     // Talk mode: only to the lead and only while the switch is on; otherwise it is a plain message.
     const talk = body.talk && deps.isLead?.(agent) === true && deps.talkOn?.() === true
-    const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes, undefined, false, talk)
+    const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes, undefined, false, talk, context)
     if (sent.ok && talk) deps.talkSent?.(sent.message.id, agent.paneId, sent.turn ?? null)
     return sent.ok ? sent.message : reply.code(sent.status).send({ error: sent.error })
   })
