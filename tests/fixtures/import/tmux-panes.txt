@@ -1,0 +1,8 @@
+work|||1700000300|||2|||/home/ada/Work/docs-site
+work|||1700000300|||2|||/home/ada/Work/docs-site
+work|||1700000300|||2|||/home/ada
+scratch|||1700000100|||1|||/home/ada/tmp/scratch
+odd name|||not-a-date|||1|||/tmp/x
+relative|||1700000000|||1|||not/absolute
+garbage line
+

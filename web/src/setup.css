@@ -296,3 +296,75 @@
   font-size: 11.5px;
   color: var(--muted);
 }
+
+.setup-project .field.name {
+  width: 170px;
+  font-weight: 700;
+  padding: 3px 8px;
+}
+
+.setup-project .field.name[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.setup-chip.wt {
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: var(--mention-bg);
+}
+
+.setup-project .path {
+  margin-left: 4px;
+}
+
+.setup-make-help {
+  margin-right: 4px;
+  max-width: 44ch;
+  text-align: right;
+}
+
+.setup-lead-offer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--mention-bg);
+}
+
+.setup-lead-offer p {
+  margin: 2px 0 0;
+  max-width: 56ch;
+}
+
+.setup-recent {
+  margin: 12px 0 0;
+}
+
+.setup-empty {
+  padding: 28px 0 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.setup-empty p {
+  margin: 0;
+  max-width: 56ch;
+}
+
+@media (max-width: 600px) {
+  .setup-lead-offer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .setup-project .field.name {
+    width: 100%;
+  }
+}

@@ -15,10 +15,13 @@ export interface ImportRow {
   status: ImportStatus
   // Why it failed, in plain words.
   error: string | null
+  // A session to resume in the new space; not used yet, so the row can carry one later without a new shape.
+  session?: string
 }
 
-export function importRows(projects: readonly FoundProject[]): ImportRow[] {
-  return projects.map((project) => ({ key: foundKey(project), name: project.name, repo: project.repo, status: "waiting", error: null }))
+// names: a name the owner typed for a row, by its key.
+export function importRows(projects: readonly FoundProject[], names: ReadonlyMap<string, string> = new Map()): ImportRow[] {
+  return projects.map((project) => ({ key: foundKey(project), name: (names.get(foundKey(project)) ?? project.name).trim(), repo: project.repo, status: "waiting", error: null }))
 }
 
 // A taken name gets -2 to -5 before it counts as a failure; other errors stop at once.

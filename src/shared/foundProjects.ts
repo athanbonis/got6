@@ -12,6 +12,25 @@ export interface SeenFolder {
   lastUsed: number
 }
 
+// Where a find came from, best first: a row shows under its best source.
+export type SourceId = "herdr" | "tmux" | "git" | "history"
+export const SOURCE_ORDER: readonly SourceId[] = ["herdr", "tmux", "git", "history"]
+
+// One folder one source names, before git is asked about it.
+export interface SourceItem {
+  source: SourceId
+  folder: string
+  // A herdr workspace's or tmux session's name; null when the source has none.
+  name: string | null
+  // Milliseconds; for a live herdr workspace, now.
+  lastUsed: number
+  seen: { agent: string; lastUsed: number }[]
+  // Short facts for the row, such as "3 tabs · 5 panes".
+  chips: string[]
+  // Where a git repo was found, such as "~/Work".
+  place: string | null
+}
+
 // "new": clone and make a space; "cloned": the clone in Got6's folder is reused; "has_space": a space uses it already.
 export type FoundState = "new" | "cloned" | "has_space"
 
@@ -27,13 +46,19 @@ export interface FoundProject {
   // Instruction files at the folder's top, such as CLAUDE.md.
   notes: string[]
   state: FoundState
+  source: SourceId
+  place: string | null
+  chips: string[]
+  // Worktrees or other clones of the same origin folded into this row.
+  fold: { kind: "worktrees" | "clones"; count: number } | null
 }
 
 // How far back setup looks, and which are ticked at first.
 export const FOUND_DAYS = 90
-export const TICK_DAYS = 30
-export const MAX_TICKED = 6
-export const MAX_FOUND = 40
+// Rows shown first; older ones sit behind "More".
+export const RECENT_DAYS = 14
+export const MAX_TICKED = 10
+export const MAX_FOUND = 60
 const DAY_MS = 24 * 60 * 60_000
 
 export function foundSince(now: number): number {
@@ -56,33 +81,79 @@ export function mergeSeen(seen: readonly SeenFolder[]): { folder: string; lastUs
     .sort((a, b) => b.lastUsed - a.lastUsed)
 }
 
-// Several folders of one repo (subfolders, other checkouts) become one entry: the newest, with every agent's newest date.
-export function mergeProjects(projects: readonly FoundProject[]): FoundProject[] {
-  const out: FoundProject[] = []
-  const byKey = new Map<string, number>()
-  for (const project of [...projects].sort((a, b) => b.lastUsed - a.lastUsed)) {
-    const key = project.repo === null ? `folder:${project.folder}` : `repo:${project.repo.toLowerCase()}`
-    const at = byKey.get(key)
-    if (at === undefined) {
-      byKey.set(key, out.length)
-      out.push({ ...project, seen: [...project.seen], notes: [...project.notes] })
+// A seen list as items, newest first.
+export function itemsFromSeen(seen: readonly SeenFolder[]): SourceItem[] {
+  return mergeSeen(seen).map((entry) => ({ source: "history", folder: entry.folder, name: null, lastUsed: entry.lastUsed, seen: entry.seen, chips: [], place: null }))
+}
+
+const rank = (source: SourceId): number => SOURCE_ORDER.indexOf(source)
+
+// One item per folder: the best source and its name, every agent's newest date, every chip.
+export function mergeItems(items: readonly SourceItem[]): SourceItem[] {
+  const byFolder = new Map<string, SourceItem>()
+  for (const item of [...items].sort((a, b) => rank(a.source) - rank(b.source))) {
+    const kept = byFolder.get(item.folder)
+    if (kept === undefined) {
+      byFolder.set(item.folder, { ...item, seen: item.seen.map((s) => ({ ...s })), chips: [...item.chips] })
       continue
     }
-    const kept = out[at]
-    for (const entry of project.seen) {
+    kept.lastUsed = Math.max(kept.lastUsed, item.lastUsed)
+    kept.name ??= item.name
+    kept.place ??= item.place
+    for (const entry of item.seen) {
       const same = kept.seen.find((s) => s.agent === entry.agent)
       if (same === undefined) kept.seen.push({ ...entry })
       else same.lastUsed = Math.max(same.lastUsed, entry.lastUsed)
     }
     kept.seen.sort((a, b) => b.lastUsed - a.lastUsed)
+    for (const chip of item.chips) if (!kept.chips.includes(chip)) kept.chips.push(chip)
   }
-  return out.slice(0, MAX_FOUND)
+  return [...byFolder.values()].sort((a, b) => b.lastUsed - a.lastUsed)
 }
 
-// Ticked at first: GitHub repos used in the last TICK_DAYS that have no space yet, newest first, up to MAX_TICKED.
+// A find whose folder is already its repo's main checkout, with the worktrees git listed for it.
+export type ResolvedProject = FoundProject & { worktrees: string[] }
+
+// Worktrees and clones of one origin become one row: the best source's, with a count. A folder with no origin stands alone.
+export function foldProjects(projects: readonly ResolvedProject[]): FoundProject[] {
+  const groups = new Map<string, ResolvedProject[]>()
+  for (const project of projects) {
+    const key = project.repo === null ? `folder:${project.folder}` : `repo:${project.repo.toLowerCase()}`
+    groups.set(key, [...(groups.get(key) ?? []), project])
+  }
+  const out: FoundProject[] = []
+  for (const members of groups.values()) {
+    const sorted = [...members].sort((a, b) => rank(a.source) - rank(b.source) || b.lastUsed - a.lastUsed)
+    const [first] = sorted
+    const { worktrees: _own, ...head } = first
+    const seen: { agent: string; lastUsed: number }[] = []
+    for (const member of sorted) {
+      for (const entry of member.seen) {
+        const same = seen.find((s) => s.agent === entry.agent)
+        if (same === undefined) seen.push({ ...entry })
+        else same.lastUsed = Math.max(same.lastUsed, entry.lastUsed)
+      }
+    }
+    seen.sort((a, b) => b.lastUsed - a.lastUsed)
+    const trees = new Set(members.flatMap((member) => member.worktrees))
+    const clones = new Set(members.map((member) => member.folder)).size - 1
+    const fold = trees.size > 0 ? { kind: "worktrees" as const, count: trees.size } : clones > 0 ? { kind: "clones" as const, count: clones } : null
+    out.push({ ...head, lastUsed: Math.max(...members.map((member) => member.lastUsed)), seen, notes: [...new Set(members.flatMap((member) => member.notes))], fold })
+  }
+  return out.sort((a, b) => b.lastUsed - a.lastUsed).slice(0, MAX_FOUND)
+}
+
+// Recent first, as the step shows it; the rest sit behind "More".
+export function splitRecent(projects: readonly FoundProject[], now: number): { recent: FoundProject[]; older: FoundProject[] } {
+  const since = now - RECENT_DAYS * DAY_MS
+  return { recent: projects.filter((p) => p.lastUsed >= since), older: projects.filter((p) => p.lastUsed < since) }
+}
+
+// Ticked at first: recent finds with no space yet, newest first. A herdr workspace counts as chosen; the rest need a GitHub repo.
 export function defaultTicked(projects: readonly FoundProject[], now: number): Set<string> {
-  const since = now - TICK_DAYS * DAY_MS
-  const picked = projects.filter((p) => p.repo !== null && p.state !== "has_space" && p.lastUsed >= since).slice(0, MAX_TICKED)
+  const picked = splitRecent(projects, now)
+    .recent.filter((p) => p.state !== "has_space" && (p.source === "herdr" || p.repo !== null))
+    .slice(0, MAX_TICKED)
   return new Set(picked.map(foundKey))
 }
 
@@ -113,6 +184,39 @@ export function stateText(project: FoundProject): string {
   return project.state === "cloned" ? "already in Got6 · reuses the clone" : "clone · new space"
 }
 
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
+// The small facts under a row's name; "strong" marks the fold count.
+export function rowChips(project: FoundProject, now: number): { text: string; strong: boolean }[] {
+  const out: { text: string; strong: boolean }[] = []
+  if (project.fold !== null) out.push({ text: `+${plural(project.fold.count, project.fold.kind === "worktrees" ? "worktree" : "clone")}`, strong: true })
+  if (project.source === "tmux") out.push({ text: `active ${agoText(project.lastUsed, now)}`, strong: false })
+  if (project.source === "git") out.push({ text: `last commit ${agoText(project.lastUsed, now)}`, strong: false })
+  for (const chip of project.chips) out.push({ text: chip, strong: false })
+  for (const seen of project.seen) out.push({ text: `${seen.agent} · ${agoText(seen.lastUsed, now)}`, strong: false })
+  for (const note of project.notes) out.push({ text: note, strong: false })
+  return out
+}
+
+// The heading of one source's rows.
+export function groupTitle(source: SourceId, projects: readonly FoundProject[]): string {
+  const count = projects.length
+  switch (source) {
+    case "herdr":
+      return `From herdr · ${plural(count, "workspace")}`
+    case "tmux":
+      return `From tmux · ${plural(count, "session")}`
+    case "git": {
+      const places = [...new Set(projects.flatMap((p) => (p.place === null ? [] : [p.place])))].slice(0, 3)
+      return `Git repos in ${places.length === 0 ? "common folders" : places.join(", ")} · ${plural(count, "repo")}`
+    }
+    case "history":
+      return `From Claude and Codex history · ${plural(count, "project")}`
+  }
+}
+
 // Names to try for a new space when one is taken: the name, then -2 to -5.
 export function nameTries(name: string): string[] {
   return [name, ...[2, 3, 4, 5].map((n) => `${name.slice(0, 40 - String(n).length - 1)}-${n}`)]
@@ -135,7 +239,12 @@ export function isFoundProject(value: unknown): value is FoundProject {
     value.seen.every(isSeen) &&
     Array.isArray(value.notes) &&
     value.notes.every((note) => typeof note === "string") &&
-    STATES.some((state) => state === value.state)
+    STATES.some((state) => state === value.state) &&
+    SOURCE_ORDER.some((source) => source === value.source) &&
+    (value.place === null || typeof value.place === "string") &&
+    Array.isArray(value.chips) &&
+    value.chips.every((chip) => typeof chip === "string") &&
+    (value.fold === null || (isRecord(value.fold) && (value.fold.kind === "worktrees" || value.fold.kind === "clones") && typeof value.fold.count === "number"))
   )
 }
 

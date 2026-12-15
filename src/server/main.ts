@@ -92,7 +92,7 @@ import { checkoutPlace, createAgentPrs, ghMergeCheck } from "./prs/agentPrs.js"
 import { openGateStore } from "./gates/gateStore.js"
 import { spaceLimitArgs } from "./extensions/integrationGrants.js"
 import { resolveManagedRoot } from "./repos/managedRepo.js"
-import { findProjects } from "./repos/foundProjects.js"
+import { projectFinder } from "./repos/projectFinder.js"
 import { createUsageTracker, reportEngineUsage, type UsageTracker } from "./usage/usage.js"
 import { openWorktreeRecords, type WorktreeRecords } from "./worktrees/worktreeRecords.js"
 import { extraFolders } from "./worktrees/extraWorktrees.js"
@@ -217,8 +217,7 @@ async function setupDeps(dir: string): Promise<SetupDeps> {
       ),
     // Exactly what `got6 setup` does, once the page has its confirm.
     hooks: { state: () => setupState(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS), apply: () => setupLines(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS, async () => true) },
-    projects: (spaceHomes) =>
-      findProjects({ seen: (since) => agentsRecentFolders(since, console.error), git: runGit, isDirectory, isFile, managedRoot: resolveManagedRoot(), homedir: os.homedir(), now: Date.now }, spaceHomes),
+    projects: projectFinder(),
   }
 }
 

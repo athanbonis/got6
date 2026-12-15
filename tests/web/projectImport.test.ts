@@ -3,7 +3,7 @@ import type { CloneRepoResult, CreateSpaceResult } from "../../web/src/api.js"
 import { importAll, importOne, importRows, importText, withFreeName, type ImportRow } from "../../web/src/projectImport.js"
 import type { FoundProject } from "../../src/shared/foundProjects.js"
 
-const project = (over: Partial<FoundProject>): FoundProject => ({ name: "shop", repo: "acme/shop", folder: "/w/shop", lastUsed: 1, seen: [], notes: [], state: "new", ...over })
+const project = (over: Partial<FoundProject>): FoundProject => ({ name: "shop", repo: "acme/shop", folder: "/w/shop", lastUsed: 1, seen: [], notes: [], state: "new", source: "history", place: null, chips: [], fold: null, ...over })
 
 function fakes(opts: { taken?: string[]; cloneFails?: string[] } = {}) {
   const calls: string[] = []

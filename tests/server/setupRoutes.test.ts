@@ -52,7 +52,7 @@ async function build(): Promise<void> {
   }
   setup.projects = async (homes) => {
     projectHomes.push(homes)
-    return [{ name: "shop", repo: "acme/shop", folder: "/work/shop", lastUsed: 1, seen: [{ agent: "Claude Code", lastUsed: 1 }], notes: [], state: "new" }]
+    return [{ name: "shop", repo: "acme/shop", folder: "/work/shop", lastUsed: 1, seen: [{ agent: "Claude Code", lastUsed: 1 }], notes: [], state: "new", source: "history", place: null, chips: [], fold: null }]
   }
   app = buildApp({ engine, store, poller, spaceHomes, profile, sessionKey: KEY, hookToken: "hook", webRoot: null, setup })
 }

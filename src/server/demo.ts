@@ -19,6 +19,9 @@ import type { PermissionRouteDeps } from "./permissions/permissionRoutes.js"
 import { createPermissionRequests } from "./permissions/permissions.js"
 import { createPoller } from "./engine/poller.js"
 import { openProfile } from "./settings/profile.js"
+import { createMemoryFirstRun } from "./settings/firstRunStore.js"
+import { projectFinder } from "./repos/projectFinder.js"
+import { FLOW_VERSION, SETUP_STEPS, type CheckId, type SetupCheck } from "../shared/firstRun.js"
 import { openSpaceHomes } from "./spaces/spaceHomes.js"
 import { diskSpaceDecisions } from "./spaces/spaceDecisions.js"
 import { openStore } from "./messages/store.js"
@@ -409,7 +412,15 @@ async function run(): Promise<void> {
   // Got6's own settings only, kept in the demo folder; the demo never reads Claude Code's settings.
   const got6Settings = createSettingsService({ store: await openSettingsStore(dir), sources: () => ({ user: {}, policy: {} }), log: () => undefined })
   const extra = process.argv.includes("--accounts") ? await demoAccounts(dir, Date.now()) : null
-  const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(decisions ? { decisions } : {}), subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { people: desk.people, leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  // --setup-projects: Setup opens on "Your projects" only, reading this computer's HOME and PATH as the real app does.
+  const setup = process.argv.includes("--setup-projects")
+    ? {
+        firstRun: createMemoryFirstRun(undefined, { steps: Object.fromEntries(SETUP_STEPS.filter((step) => step !== "projects").map((step) => [step, "done"])), finished: true, version: FLOW_VERSION - 1 }),
+        check: async (id: CheckId): Promise<SetupCheck> => ({ id, ok: true, text: "found", fix: null, command: null }),
+        projects: projectFinder(),
+      }
+    : undefined
+  const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { people: desk.people, leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)
