@@ -25,6 +25,7 @@ import { standupGroups, type StandupEntry, type StandupResult } from "./standup.
 import { MessageItem, messageDomId } from "./MessageItem.js"
 import { namesAgents } from "./bubbles.js"
 import "./chatBubbles.css"
+import { goAheadPromptIds } from "../../src/shared/goAhead.js"
 import { latestPerPane, quoteFor } from "./replies.js"
 import { SpaceAboutPanel } from "./SpaceAboutPanel.js"
 import { SpaceHeader } from "./SpaceHeader.js"
@@ -503,7 +504,12 @@ export function Channel(props: ChannelProps) {
     standups.members.get(leadId)?.map((member) => ({ name: shownAgentName(member, byPane.get(member.paneId)), receipt: receipt(member, messages, byPane.get(member.paneId)) })) ?? null
   const inLeadChat = useContext(LeadChatContext) !== null
   const deckHere = inLeadChat || props.asksInDeck === true
-  const rows = useMemo(() => chatRows(messages, { dayOf: localDay, newId, hidden: standups.hidden, folded: foldedReplyIds(props.notes), skipBlocked: deckHere, noWorked: inLeadChat }), [space.id, messages.length, lastId, newId, standups, deckHere, inLeadChat, props.notes])
+  // A 👍 on a lead message was sent as a prompt; the chat shows the 👍 on that message instead.
+  // The reactions map is new each render, so the set is kept by its ids.
+  const goAheads = goAheadPromptIds(messages, (id) => reactions.get(id)?.includes("👍") === true)
+  const goAheadKey = [...goAheads].join(",")
+  const hiddenPrompts = useMemo(() => new Set([...standups.hidden, ...goAheads]), [standups, goAheadKey])
+  const rows = useMemo(() => chatRows(messages, { dayOf: localDay, newId, hidden: hiddenPrompts, folded: foldedReplyIds(props.notes), skipBlocked: deckHere, noWorked: inLeadChat }), [space.id, messages.length, lastId, newId, hiddenPrompts, deckHere, inLeadChat, props.notes])
   const showMessage = useCallback((id: string) => show(standups.leadOf.get(id) ?? id), [show, standups])
   const loadToJump = useOlderJump(
     messages,
@@ -586,7 +592,7 @@ export function Channel(props: ChannelProps) {
             highlighted={row.message.id === highlighted}
             reactions={reactions.get(row.message.id) ?? NO_REACTIONS}
             leadReactions={props.leadReactions.get(row.message.id) ?? NO_LEAD_REACTIONS}
-            quote={quoteFor(row.message, previousOf.get(row.message.id), byId, myName, byPane)}
+            quote={quoteFor(row.message, previousOf.get(row.message.id), byId, myName, byPane, goAheads)}
             reactError={reactError?.messageId === row.message.id ? reactError.text : null}
             onDetails={onDetails}
             onWhatItDid={props.onWhatItDid}

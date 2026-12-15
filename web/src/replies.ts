@@ -8,6 +8,7 @@ import { plainPreviewFor } from "./textCache.js"
 
 const SNIPPET_CHARS = 80
 const NO_AGENTS: ReadonlyMap<string, Agent> = new Map()
+const NO_HIDDEN: ReadonlySet<string> = new Set()
 
 export type Quote = { kind: "found"; id: string; text: string }
 
@@ -56,11 +57,13 @@ export function quoteFor(
   byId: ReadonlyMap<string, Message>,
   myName: string,
   agents: ReadonlyMap<string, Agent> = NO_AGENTS,
+  // Prompts the chat does not show (a 👍 go-ahead): a quote of one would point at nothing.
+  hidden: ReadonlySet<string> = NO_HIDDEN,
 ): Quote | null {
   if (message.kind === "blocked" || message.replyTo === undefined) return null
   const original = byId.get(message.replyTo)
   // Only a quote the owner can see: one to a hidden Got6 note, or not loaded, shows as a plain new message.
-  if (!original) return null
+  if (!original || hidden.has(original.id)) return null
   if (message.kind === "reply" && original.kind === "prompt" && previous?.id === original.id) return null
   return { kind: "found", id: original.id, text: `↪ ${author(original, myName, agents)}: ${shownText(original)}` }
 }

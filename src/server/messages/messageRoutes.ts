@@ -3,6 +3,7 @@ import { latestForOwner } from "../../shared/quietReply.js"
 import { isReactionEmoji, isRecord } from "../../shared/guards.js"
 import { parseImageIds } from "../../shared/imageId.js"
 import { parsePastedRanges, type PastedRange } from "../../shared/pastedText.js"
+import { goAheadText } from "../../shared/goAhead.js"
 import { leadMessageText } from "../../shared/replyTemplate.js"
 import type { Message, Reaction, ReactionEmoji } from "../../shared/types.js"
 import { adapterFor } from "../engine/adapters.js"
@@ -16,7 +17,6 @@ import type { Store } from "./store.js"
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
 export const MAX_TEXT_LENGTH = 20_000
-const GO_AHEAD_TEXT = "Yes, go ahead."
 
 // Text may be empty only when images go with it.
 function parseMessageBody(body: unknown): { paneId: string; text: string; replyTo: unknown; images: string[]; pastes: PastedRange[]; talk: boolean } | null {
@@ -127,7 +127,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     try {
       let prompt: Message | null = null
       try {
-        const sent = await sendPrompt(agent, GO_AHEAD_TEXT, message.id, () => goAheadsSent.add(message.id))
+        const sent = await sendPrompt(agent, goAheadText(message.text), message.id, () => goAheadsSent.add(message.id))
         if (!sent.ok) return reply.code(sent.status).send({ error: sent.error })
         prompt = sent.message
         await store.addReaction(message.id, emoji)
