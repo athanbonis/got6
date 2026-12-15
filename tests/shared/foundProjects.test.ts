@@ -1,11 +1,11 @@
 import { expect, test } from "vitest"
-import { agoText, defaultTicked, foundProjectsFrom, foundSince, mergeProjects, mergeSeen, nameTries, stateText, suggestedName, type FoundProject } from "../../src/shared/foundProjects.js"
+import { agoText, defaultTicked, foundProjectsFrom, foldProjects, foundSince, groupTitle, itemsFromSeen, mergeItems, mergeSeen, rowChips, splitRecent, nameTries, stateText, suggestedName, type FoundProject, type ResolvedProject, type SourceItem } from "../../src/shared/foundProjects.js"
 
 const DAY = 24 * 60 * 60_000
 const NOW = 1_000 * DAY
 
 function project(over: Partial<FoundProject>): FoundProject {
-  return { name: "shop", repo: "acme/shop", folder: "/work/shop", lastUsed: NOW, seen: [{ agent: "Claude Code", lastUsed: NOW }], notes: [], state: "new", ...over }
+  return { name: "shop", repo: "acme/shop", folder: "/work/shop", lastUsed: NOW, seen: [{ agent: "Claude Code", lastUsed: NOW }], notes: [], state: "new", source: "history", place: null, chips: [], fold: null, ...over }
 }
 
 test("seen folders merge per folder and agent, newest first", () => {
@@ -21,26 +21,67 @@ test("seen folders merge per folder and agent, newest first", () => {
   ])
 })
 
-test("folders of one repo become one entry, any case; plain folders stay apart", () => {
-  const merged = mergeProjects([
-    project({ folder: "/work/shop/web", lastUsed: 5, seen: [{ agent: "Codex", lastUsed: 5 }] }),
-    project({ repo: "Acme/Shop", lastUsed: 8, seen: [{ agent: "Claude Code", lastUsed: 8 }] }),
-    project({ repo: null, folder: "/notes", name: "notes", lastUsed: 1 }),
-    project({ repo: null, folder: "/notes-2", name: "notes-2", lastUsed: 2 }),
+const resolved = (over: Partial<ResolvedProject>): ResolvedProject => ({ ...project({}), worktrees: [], ...over })
+
+test("worktrees fold into the repo's row with a count; clones of one origin too; plain folders stay apart", () => {
+  const folded = foldProjects([
+    resolved({ folder: "/work/shop", lastUsed: 5, source: "git", worktrees: ["/work/shop-a", "/work/shop-b"] }),
+    resolved({ folder: "/work/shop", repo: "Acme/Shop", lastUsed: 8, source: "herdr", name: "storefront", worktrees: ["/work/shop-b", "/work/shop-c"] }),
+    resolved({ folder: "/work/api", name: "api", repo: "acme/api", source: "git", lastUsed: 4 }),
+    resolved({ folder: "/other/api", repo: "acme/api", source: "git", lastUsed: 3 }),
+    resolved({ folder: "/other/api2", repo: "acme/api", source: "history", lastUsed: 9, seen: [{ agent: "Codex", lastUsed: 9 }] }),
+    resolved({ repo: null, folder: "/notes", name: "notes", lastUsed: 1 }),
+    resolved({ repo: null, folder: "/notes-2", name: "notes-2", lastUsed: 2 }),
   ])
-  expect(merged.map((p) => p.folder)).toEqual(["/work/shop", "/notes-2", "/notes"])
-  expect(merged[0].seen).toEqual([{ agent: "Claude Code", lastUsed: 8 }, { agent: "Codex", lastUsed: 5 }])
+  expect(folded.map((p) => [p.name, p.folder, p.source, p.fold])).toEqual([
+    ["api", "/work/api", "git", { kind: "clones", count: 2 }],
+    ["storefront", "/work/shop", "herdr", { kind: "worktrees", count: 3 }],
+    ["notes-2", "/notes-2", "history", null],
+    ["notes", "/notes", "history", null],
+  ])
+  expect(folded[0].seen).toEqual([{ agent: "Claude Code", lastUsed: NOW }, { agent: "Codex", lastUsed: 9 }])
+  expect(folded[0].lastUsed).toBe(9)
 })
 
-test("ticked at first: recent GitHub repos with no space, up to six", () => {
+test("items of one folder merge: best source and name win, dates and chips are kept", () => {
+  const item = (over: Partial<SourceItem>): SourceItem => ({ source: "history", folder: "/w/a", name: null, lastUsed: 1, seen: [], chips: [], place: null, ...over })
+  const merged = mergeItems([
+    item({ lastUsed: 9, seen: [{ agent: "Claude Code", lastUsed: 9 }] }),
+    item({ source: "herdr", name: "alpha", lastUsed: 5, chips: ["2 panes"] }),
+    item({ source: "git", place: "~/Work", lastUsed: 7, chips: ["2 panes"] }),
+    item({ folder: "/w/b", lastUsed: 20 }),
+  ])
+  expect(merged.map((m) => m.folder)).toEqual(["/w/b", "/w/a"])
+  expect(merged[1]).toMatchObject({ source: "herdr", name: "alpha", lastUsed: 9, place: "~/Work", chips: ["2 panes"], seen: [{ agent: "Claude Code", lastUsed: 9 }] })
+  expect(itemsFromSeen([{ folder: "/a", agent: "Codex", lastUsed: 3 }])).toEqual([{ source: "history", folder: "/a", name: null, lastUsed: 3, seen: [{ agent: "Codex", lastUsed: 3 }], chips: [], place: null }])
+})
+
+test("the last 14 days show first; the rest are counted for More", () => {
+  const list = [project({ lastUsed: NOW }), project({ repo: "a/b", lastUsed: NOW - 14 * DAY }), project({ repo: "a/c", lastUsed: NOW - 14 * DAY - 1 })]
+  const { recent, older } = splitRecent(list, NOW)
+  expect(recent.map((p) => p.repo)).toEqual(["acme/shop", "a/b"])
+  expect(older.map((p) => p.repo)).toEqual(["a/c"])
+})
+
+test("row chips and group titles", () => {
+  const git = project({ source: "git", place: "~/Work", fold: { kind: "clones", count: 2 }, lastUsed: NOW - 6 * DAY, notes: ["CLAUDE.md"] })
+  expect(rowChips(git, NOW).map((c) => c.text)).toEqual(["+2 clones", "last commit 6 days ago", "Claude Code · today", "CLAUDE.md"])
+  expect(rowChips(project({ source: "herdr", chips: ["3 tabs · 5 panes"], fold: { kind: "worktrees", count: 1 } }), NOW)[0]).toEqual({ text: "+1 worktree", strong: true })
+  expect(groupTitle("herdr", [project({}), project({})])).toBe("From herdr · 2 workspaces")
+  expect(groupTitle("tmux", [project({})])).toBe("From tmux · 1 session")
+  expect(groupTitle("git", [git])).toBe("Git repos in ~/Work · 1 repo")
+  expect(groupTitle("history", [project({})])).toBe("From Claude and Codex history · 1 project")
+})
+
+test("ticked at first: recent finds with no space; herdr always, the rest need a GitHub repo", () => {
   const list = [
     project({ repo: "a/one" }),
     project({ repo: "a/old", lastUsed: NOW - 40 * DAY }),
     project({ repo: "a/has", state: "has_space" }),
     project({ repo: null, folder: "/plain" }),
-    ...["c", "d", "e", "f", "g", "h"].map((r) => project({ repo: `a/${r}` })),
+    project({ repo: null, folder: "/ws", source: "herdr" }),
   ]
-  expect([...defaultTicked(list, NOW)]).toEqual(["a/one", "a/c", "a/d", "a/e", "a/f", "a/g"])
+  expect([...defaultTicked(list, NOW)]).toEqual(["a/one", "/ws"])
 })
 
 test("dates, names and notes read plainly", () => {
