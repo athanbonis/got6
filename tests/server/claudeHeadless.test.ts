@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
-import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeConnectorCheckLine, claudeConnectorsOffNote, claudeMergeArgs, claudeTokenArgs, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeConnectorCheckLine, claudeConnectorsOffNote, claudeMergeArgs, claudeLeadNotesRules, claudeTokenArgs, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
 
 const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8").split("\n").filter((line) => line !== "")
 
@@ -289,4 +289,19 @@ test("a result line reports the turn's input, output and cache writes, not cache
   expect(end).toMatchObject({ kind: "turnEnd", spentTokens: 130 })
   const [bare] = parseClaudeLine('{"type":"result","subtype":"success","is_error":false,"session_id":"sess-0001","result":"ok"}')
   expect(bare).toMatchObject({ spentTokens: null })
+})
+
+test("the lead's inline settings allow its notes folder by absolute path, trimmed or not; other agents' do not", () => {
+  const rules = ["Edit(//home/ann/Got6/spaces/lead-desk/notes/**)", "Write(//home/ann/Got6/spaces/lead-desk/notes/**)"]
+  const cwd = "/home/ann/Got6/spaces/lead-desk"
+  const inline = (args: string[]) => JSON.parse(args[args.indexOf("--settings") + 1] ?? "") as { idleCompaction: boolean; permissions?: { allow: string[] } }
+  for (const leadTrimmed of [true, false]) {
+    const args = claudeTokenArgs({ lead: true, cwd, settings: { subagentModel: "sonnet", helperCap: 3, cacheTtl: "1h", contextTokens: 200_000, leadTrimmed } })
+    expect(args.filter((arg) => arg === "--settings")).toHaveLength(1)
+    expect(inline(args)).toEqual({ idleCompaction: false, permissions: { allow: rules } })
+    expect(args.includes("--setting-sources")).toBe(leadTrimmed)
+  }
+  expect(claudeLeadNotesRules("C:\\Users\\Ann\\desk\\")).toEqual(["Edit(//c/Users/Ann/desk/notes/**)", "Write(//c/Users/Ann/desk/notes/**)"])
+  expect(inline(claudeTokenArgs({ lead: false, cwd }))).toEqual({ idleCompaction: false })
+  expect(inline(claudeTokenArgs({ lead: true }))).toEqual({ idleCompaction: false })
 })

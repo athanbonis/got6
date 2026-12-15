@@ -212,6 +212,8 @@ export interface HeadlessAgent {
   folderSpaceEnv?: Readonly<Record<string, string>>
   // For the Lead desk's lead (beta): start arguments that pre-allow its tools on Got6's MCP server. Absent means the kind can't lead.
   leadArgs?(): string[]
+  // Run before each start of the lead desk's lead, with its folder: sets up what that folder needs (Claude: its notes permission). Must not throw.
+  prepareLeadFolder?(folder: string): void
   // Start arguments that make the run also report its reply text while it writes it (draft events), for Talk mode.
   // Output only: what the model is sent stays the same. Absent means the text comes at turn end only.
   draftArgs?(): string[]
@@ -221,7 +223,7 @@ export interface HeadlessAgent {
   // Token-saving start arguments and environment for a run (the lead or another agent); absent means none. The environment
   // is a default: the owner's own value for a name wins.
   // guidance: what Got6 tells this run (src/shared/agentGuidance.ts); "" for the lead.
-  tokenArgs?(run: { lead: boolean; settings?: TokenSettings; guidance?: string }): string[]
+  tokenArgs?(run: { lead: boolean; settings?: TokenSettings; guidance?: string; cwd?: string }): string[]
   // The run is told Got6's guidance at start (tokenArgs or its session's instructions); absent means it is not delivered.
   takesGuidance?: true
   tokenEnv?(run: { lead: boolean; settings?: TokenSettings }): Record<string, string>

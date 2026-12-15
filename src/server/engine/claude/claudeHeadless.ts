@@ -10,6 +10,7 @@ import { helperName, plainLine } from "../helperName.js"
 import { SHELL_HELPER_TYPE } from "../subagents.js"
 import { claudeConfigDir } from "./claudeCommands.js"
 import { CLAUDE_AUTH_STATUS, CLAUDE_LOGIN, claudeAccountFolderLabel } from "./claudeAuth.js"
+import { prepareClaudeLeadFolder } from "./claudeLeadFolder.js"
 import { claudeInstallHint, claudeLaunch } from "./claudeLaunch.js"
 import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
 import { ASK_OWNER_TOOL, ATTACH_REPO_TOOL, LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, RECORD_DECISION_TOOL, REPORT_STEPS_TOOL, WORKTREE_MCP_TOOL } from "../toolNames.js"
@@ -204,13 +205,27 @@ export function claudeTrimmedLeadArgs(connectors = true): string[] {
   return [...(connectors ? [] : ["--strict-mcp-config"]), "--setting-sources", "user", "--disable-slash-commands"]
 }
 
+function inlineSettings(run: { lead: boolean; cwd?: string }): string {
+  const allow = run.lead ? claudeLeadNotesRules(run.cwd) : []
+  return allow.length === 0 ? IDLE_COMPACTION_OFF : JSON.stringify({ idleCompaction: false, permissions: { allow } })
+}
+
 const trimmedLead = (run: { lead?: boolean; settings?: TokenSettings }): boolean => run.lead === true && run.settings?.leadTrimmed !== false
 const leadWithoutConnectors = (run: { lead?: boolean; settings?: TokenSettings }): boolean => trimmedLead(run) && run.settings?.leadConnectors === false
 
-export function claudeTokenArgs(run: { lead: boolean; settings?: TokenSettings; guidance?: string }): string[] {
+// The lead's notes permission for inline settings, which have no project root: the desk folder as an absolute path.
+// A trimmed lead does not load the desk's own .claude/settings.json, so this is how it gets the rule too.
+export function claudeLeadNotesRules(cwd: string | undefined): string[] {
+  const read = cwd === undefined ? null : claudeReadFolderRule(`${cwd.replace(/[\\/]+$/, "")}/notes`)
+  if (read === null) return []
+  const rest = read.slice("Read".length)
+  return [`Edit${rest}`, `Write${rest}`]
+}
+
+export function claudeTokenArgs(run: { lead: boolean; settings?: TokenSettings; guidance?: string; cwd?: string }): string[] {
   // idleCompaction false: no summary written while an agent is idle (it only applies to interactive sessions today; this is for later versions). Inline for this run, the owner's settings are not read.
   const guidance = run.lead ? "" : (run.guidance ?? "")
-  return [...(run.lead ? [] : ["--autocompact", String(claudeCompactWindow(run))]), ...(guidance === "" ? [] : ["--append-system-prompt", guidance]), "--settings", IDLE_COMPACTION_OFF, ...(trimmedLead(run) ? claudeTrimmedLeadArgs(!leadWithoutConnectors(run)) : [])]
+  return [...(run.lead ? [] : ["--autocompact", String(claudeCompactWindow(run))]), ...(guidance === "" ? [] : ["--append-system-prompt", guidance]), "--settings", inlineSettings(run), ...(trimmedLead(run) ? claudeTrimmedLeadArgs(!leadWithoutConnectors(run)) : [])]
 }
 
 // https://code.claude.com/docs/en/model-config: Claude compacts about 33k tokens below its window.
@@ -769,6 +784,7 @@ export const CLAUDE_HEADLESS = {
   folderSpaceArgs: claudeFolderSpaceArgs,
   folderSpaceEnv: CLAUDE_FOLDER_SPACE_ENV,
   leadArgs: claudeLeadArgs,
+  prepareLeadFolder: (folder: string) => prepareClaudeLeadFolder(folder),
   draftArgs: claudeDraftArgs,
   answersById: true,
   compactHookArgs: claudeCompactHookArgs,

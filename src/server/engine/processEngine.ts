@@ -329,6 +329,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const channel = openChannel(session.paneId, headless)
     const permissionArgs = channel !== null && headless.permissions ? headless.permissions.args(channel.configFile) : []
     const isLead = deps.leadOf?.(session.paneId) === true
+    if (isLead) headless.prepareLeadFolder?.(cwd)
     const spaceMode = deps.permissionModeOf?.({ id: session.workspaceId, label: session.spaceLabel })
     const ownMode = job?.mode ?? spaceMode
     // The lead has one setting: Settings' lead mode replaces its job's mode; a stricter space still wins.
@@ -375,7 +376,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       // A folder agent's guard hook denies calls into its repos' main checkouts even when Got6 cannot answer.
       const folderEnv = folder !== null ? { ...headless.folderSpaceEnv, GOT6_FOLDER_AGENT: "1", GOT6_GUARDED_DIRS: JSON.stringify(folder.dirs) } : {}
       const tokenEnv: Record<string, string> = mcpToken === null ? {} : { [GOT6_MCP_TOKEN_ENV]: mcpToken }
-      const tokenRun = { lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}), guidance: guidance.text }
+      const tokenRun = { lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}), guidance: guidance.text, cwd }
       const account = headless.accountEnv ? deps.accountOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : undefined
       const accountFolder = account?.folder ?? null
       if (account?.note) events.push({ kind: "note", paneId: session.paneId, workspaceId: session.workspaceId, agentName: session.name, text: account.note })
