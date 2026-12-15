@@ -6,7 +6,7 @@ import { leadDeskErrorText, jobSentText } from "./leadDesk.js"
 import { sendJob } from "./leadDeskApi.js"
 import { importAll, importOne, importRows, importText, makesOutside, resumeOn, type ImportChoices, type ImportRow } from "./projectImport.js"
 import { ADD_FOLDER_HELP, APPROVAL_TEXT, FOLDER_CHECK_TEXT, leadImportText, liveSources, MAKE_HELP, MORE_TEXT, nameProblem, projectsView, RESUME_TEXT, rowNote, withTyped } from "./projectsView.js"
-import { checkFolder, fetchFoundProjects, type FolderCheckError } from "./setupApi.js"
+import { checkFolder, fetchFound, type FolderCheckError } from "./setupApi.js"
 import { BackButton, type StepProps } from "./SetupSteps.js"
 import { useOnHost } from "./onHost.js"
 
@@ -142,6 +142,7 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
   const onHost = useOnHost()
   const [found, setFound] = useState<FoundProject[] | null | "failed">(null)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [notes, setNotes] = useState<string[]>([])
   const [names, setNames] = useState<Map<string, string>>(new Map())
   const [older, setOlder] = useState(false)
   // Resume boxes the owner turned off (they start on), folders added by hand, and the rows made from them.
@@ -157,9 +158,10 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
   // Looking through folders and approving one is only for the PC; a device is not even asked.
   useEffect(() => {
     if (!onHost) return
-    void fetchFoundProjects().then((projects) => {
-      setFound(projects ?? "failed")
-      if (projects !== null) setTicked(defaultTicked(projects, Date.now()))
+    void fetchFound().then((got) => {
+      setFound(got?.projects ?? "failed")
+      setNotes(got?.notes ?? [])
+      if (got !== null) setTicked(defaultTicked(got.projects, Date.now()))
     })
   }, [onHost])
 
@@ -250,8 +252,11 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
               ? "Got6 looks for your projects, and adds folders outside its own, only on the PC. Make other spaces from the Lead page."
               : found === "failed"
               ? "That is fine. Make spaces any time from the Lead page."
-              : "Got6 found no herdr workspaces, tmux sessions, git repos in common folders or Claude and Codex history. That is fine. Spaces come later, from the Lead page, when you start work."}
+              : "Got6 found no herdr workspaces, Orca projects, tmux sessions, git repos in common folders or Claude and Codex history. That is fine. Spaces come later, from the Lead page, when you start work."}
           </p>
+          {notes.map((note) => (
+            <p key={note} className="muted small" role="status">{note}</p>
+          ))}
           {onHost && <AddFolder onAdded={addTyped} />}
         </div>
         <div className="dialog-actions setup-actions">
@@ -292,6 +297,9 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
           ? "Got6 looked at the tools you already use. Tick what you want as spaces and rename any of them. Nothing is made until you press the button. Got6 read only names, folders and git remotes, never your chats."
           : "No herdr or tmux found. Here is what Got6 found in your folders and agent history. Got6 read only names, folders and git remotes, never your chats. Tick the ones you want as spaces."}
       </p>
+      {notes.map((note) => (
+        <p key={note} className="muted small" role="status">{note}</p>
+      ))}
       {hasHerdr && (
         <div className="setup-lead-offer">
           <div>

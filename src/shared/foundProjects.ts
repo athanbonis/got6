@@ -286,3 +286,9 @@ export function foundProjectsFrom(body: unknown): FoundProject[] | null {
   if (!isRecord(body) || !Array.isArray(body.projects)) return null
   return body.projects.filter(isFoundProject)
 }
+
+// The route's short lines for the owner (such as Orca installed but not answering); anything but plain text is dropped.
+export function foundNotesFrom(body: unknown): string[] {
+  if (!isRecord(body) || !Array.isArray(body.notes)) return []
+  return body.notes.filter((note): note is string => typeof note === "string" && note !== "" && note.length <= 200).slice(0, 3)
+}

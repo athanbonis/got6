@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { agoText, defaultTicked, foundProjectsFrom, foldProjects, foundSince, groupTitle, itemsFromSeen, mergeItems, mergeSeen, rowChips, splitRecent, nameTries, stateText, suggestedName, type FoundProject, type ResolvedProject, type SourceItem } from "../../src/shared/foundProjects.js"
+import { agoText, defaultTicked, foundNotesFrom, foundProjectsFrom, foldProjects, foundSince, groupTitle, itemsFromSeen, mergeItems, mergeSeen, rowChips, splitRecent, nameTries, stateText, suggestedName, type FoundProject, type ResolvedProject, type SourceItem } from "../../src/shared/foundProjects.js"
 
 const DAY = 24 * 60 * 60_000
 const NOW = 1_000 * DAY
@@ -125,4 +125,11 @@ test("a session id travels with the newest entry per agent, and only a row's own
   ])
   expect(folded.map((p) => [p.folder, p.session])).toEqual([["/work/shop", undefined], ["/work/api", ses("api-1")]])
   expect(foundProjectsFrom({ projects: [{ ...project({}), session: ses("x") }, { ...project({}), session: "x" }] })?.length).toBe(1)
+})
+
+test("orca: its group title, and only plain short notes come through", () => {
+  expect(groupTitle("orca", [project({}), project({})])).toBe("From Orca · 2 projects")
+  expect(foundNotesFrom({ notes: ["Orca is installed.", 3, "", "x".repeat(300)] })).toEqual(["Orca is installed."])
+  expect(foundNotesFrom({})).toEqual([])
+  expect(foundNotesFrom(null)).toEqual([])
 })
