@@ -165,6 +165,8 @@
 .lg-land { height: clamp(160px, 27vh, 260px); width: min(100%, 520px); margin: 0 auto 6px; transition: opacity 0.4s ease }
 .lg-land.gone { opacity: 0; pointer-events: none }
 .lead-chat { position: relative; isolation: isolate }
+/* The background sits under the whole Lead page (chat and rail), so the rail's wash lies over it. */
+.channel.lead-home { isolation: isolate }
 .lg-bg-layer { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden }
 
 /* The Activity page's Live / List switch and its body. */

@@ -383,6 +383,7 @@ export function LeadHome(props: LeadHomeProps) {
   const sentence = leadSentence(props.counts)
   return (
     <main className={`channel lead-home${projects.length > 0 ? " with-rail" : ""}`} aria-label="Lead">
+      {props.renderGraph && !(landing.shown && loaded) && <ChatBackground render={props.renderGraph} />}
       <div className={`lead-main${props.graphOpen ? " graph-open" : ""}${liveBackground ? " graph-fade" : ""}`}>
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
@@ -401,7 +402,6 @@ export function LeadHome(props: LeadHomeProps) {
           <>
         <div className="lead-chat">
           <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />
-          {props.renderGraph && <ChatBackground render={props.renderGraph} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
               <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
