@@ -6,7 +6,7 @@ import { expect, test } from "vitest"
 // Invariant 11: only the code named in CLAUDE.md touches the Claude Code settings file.
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../src")
 
-// installHook.ts defines DEFAULT_SETTINGS_PATH (setup, uninstall, status, start note, Setup page clean-up);
+// installHook.ts defines claudeSettingsPath (setup, uninstall, status, start note, Setup page clean-up);
 // claudeSettingsRead.ts is the Settings page's read-only check; main.ts passes the path to them.
 const ALLOWED = ["server/engine/claude/installHook.ts", "server/engine/claude/claudeSettingsRead.ts", "server/main.ts"]
 // Got6's own settings.json, in its data folder: not Claude Code's.
@@ -29,7 +29,7 @@ const files = sourceFiles(SRC).map((file) => ({ name: path.relative(SRC, file).s
 
 test("only the allowed modules name the Claude Code settings path", () => {
   expect(files.length).toBeGreaterThan(50)
-  const naming = files.filter((file) => /DEFAULT_SETTINGS_PATH|settings(\.local)?\.json/.test(file.text)).map((file) => file.name)
+  const naming = files.filter((file) => /claudeSettingsPath|settings(\.local)?\.json/.test(file.text)).map((file) => file.name)
   expect(naming.filter((name) => !ALLOWED.includes(name) && name !== OWN_SETTINGS)).toEqual([])
   // The allowed ones are really there, so a rename cannot make this pass empty.
   for (const name of ALLOWED) expect(naming).toContain(name)

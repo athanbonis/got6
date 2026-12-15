@@ -9,6 +9,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { FastifyInstance } from "fastify"
 import { openAgentSettings, type AgentSettings } from "./engine/agentSettings.js"
+import { claudeFolderNow } from "./cli/claudeFolderNow.js"
 import { readClaudeSources, readTextFile } from "./engine/claude/claudeSettingsRead.js"
 import { notesWriteAllowed } from "./permissions/notesAccess.js"
 import { isPlainSpaceFolder } from "./spaces/folderSpaces.js"
@@ -45,7 +46,7 @@ import { createConnectionsStore, type ConnectionsStore } from "./settings/connec
 import { createEngineCommandList, type EngineCommandList } from "./engine/engineCommandList.js"
 import { exitWhenClosed } from "./cli/stdinLifetime.js"
 import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "./cli/cli.js"
-import { DEFAULT_HOOK_SCRIPTS, DEFAULT_SETTINGS_PATH, setupItemLabel, type SetupItem } from "./engine/claude/installHook.js"
+import { DEFAULT_HOOK_SCRIPTS, claudeSettingsPath, setupItemLabel, type SetupItem } from "./engine/claude/installHook.js"
 import { cookieNameFor } from "./http/sessionGate.js"
 import { installSource, runUpdate, updateCheckout, type UpdateDeps } from "./updates/update.js"
 import { updateNpm, type NpmUpdateDeps } from "./updates/npmUpdate.js"
@@ -209,12 +210,12 @@ async function setupDeps(dir: string): Promise<SetupDeps> {
           shimNotInstalled: (name, file) => shimNotInstalled(name, file, miseDeps(process.env, process.platform)),
           codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,
           agy: async () => describeAgy(findAgy(process.env, process.platform, os.homedir()) !== null, process.platform, process.env),
-          claudeSignedIn: async () => (await adapterFor("claude")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? null,
+          claudeSignedIn: async () => (await adapterFor("claude")?.planUsage?.signedIn?.({ env: { ...process.env, CLAUDE_CONFIG_DIR: claudeFolderNow(dir) }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? null,
         },
         process.platform,
       ),
     // Exactly what `got6 setup` does, once the page has its confirm.
-    hooks: { state: () => setupState(DEFAULT_SETTINGS_PATH, DEFAULT_HOOK_SCRIPTS), apply: () => setupLines(DEFAULT_SETTINGS_PATH, DEFAULT_HOOK_SCRIPTS, async () => true) },
+    hooks: { state: () => setupState(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS), apply: () => setupLines(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS, async () => true) },
     projects: (spaceHomes) =>
       findProjects({ seen: (since) => agentsRecentFolders(since, console.error), git: runGit, isDirectory, isFile, managedRoot: resolveManagedRoot(), homedir: os.homedir(), now: Date.now }, spaceHomes),
   }
@@ -317,7 +318,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
     console.error(alreadyRunningMessage(livePort, serverFile))
     return 1
   }
-  if (checkSettings) for (const line of await startLines(DEFAULT_SETTINGS_PATH, DEFAULT_HOOK_SCRIPTS)) console.log(line)
+  if (checkSettings) for (const line of await startLines(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS)) console.log(line)
   const store = await openStore(dir)
   const spaceHomes = await openSpaceHomes(dir)
   await modesToAuto(spaceHomes, store)
@@ -348,7 +349,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   const got6Settings = createSettingsService({
     tokensToday: () => spending.today(Date.now()),
     store: await openSettingsStore(dir),
-    sources: () => readClaudeSources({ readText: readTextFile, home: os.homedir(), platform: process.platform }),
+    sources: () => readClaudeSources({ readText: readTextFile, folder: claudeFolderNow(dir), platform: process.platform }),
     log: (text) => logSetting(text),
   })
   // Multiple accounts (beta): accounts.json is only touched while this setting is on.
@@ -555,7 +556,7 @@ async function update(): Promise<number> {
   return runUpdate(root, {
     ...checkoutDeps(root, await updateChannel(), (line) => console.log(line)),
     runningPort: anyRunningPort,
-    settingsNote: () => startLines(DEFAULT_SETTINGS_PATH, DEFAULT_HOOK_SCRIPTS),
+    settingsNote: () => startLines(claudeSettingsPath(claudeFolderNow(resolveDataDir())), DEFAULT_HOOK_SCRIPTS),
   })
 }
 
@@ -627,7 +628,7 @@ async function main(argv: string[]): Promise<number> {
   }
   if (command.kind === "open") return openRunning()
   if (command.kind === "update") return update()
-  const settingsPath = path.resolve(command.settingsPath ?? DEFAULT_SETTINGS_PATH)
+  const settingsPath = path.resolve(command.settingsPath ?? claudeSettingsPath(claudeFolderNow(resolveDataDir())))
   const dir = resolveDataDir()
   const version = `v${packageVersion(path.resolve(PROJECT_ROOT)).replace(/^v/, "")}`
   const port = () => runningPort(path.join(dir, "server.json"))

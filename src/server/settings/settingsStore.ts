@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
@@ -15,6 +16,15 @@ export interface SettingsStore {
 }
 
 const SETTINGS_FILE = "settings.json"
+
+// Read-only, for a check that runs without the server; null when there is no file.
+export function readStoredSettingsText(dir: string): string | null {
+  try {
+    return readFileSync(path.join(dir, SETTINGS_FILE), "utf8")
+  } catch {
+    return null
+  }
+}
 
 export function parseStoredSettings(raw: string | null): StoredSettings {
   try {

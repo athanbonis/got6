@@ -55,12 +55,12 @@ test("the reader maps only what corresponds and ignores bad values and missing f
 test("user and policy files come from the platform's paths, through the injected reader", () => {
   const asked: string[] = []
   const files: Record<string, string> = { [path.join("/home/ann", ".claude", "settings.json")]: JSON.stringify({ env: { CLAUDE_CODE_PROMPT_CACHE_TTL: "5m" } }), [managedSettingsPath("linux")]: JSON.stringify({ env: { CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "2" } }) }
-  const sources = readClaudeSources({ readText: (file) => (asked.push(file), files[file] ?? null), home: "/home/ann", platform: "linux" })
+  const sources = readClaudeSources({ readText: (file) => (asked.push(file), files[file] ?? null), folder: path.join("/home/ann", ".claude"), platform: "linux" })
   expect(sources).toEqual({ user: { cacheTtl: "5m" }, policy: { helperCap: 2 } })
   expect(asked).toContain("/etc/claude-code/managed-settings.json")
   expect(managedSettingsPath("win32")).toBe("C:\\Program Files\\ClaudeCode\\managed-settings.json")
   expect(managedSettingsPath("darwin")).toBe("/Library/Application Support/ClaudeCode/managed-settings.json")
-  expect(readClaudeSources({ readText: () => { throw new Error("denied") }, home: "/h", platform: "linux" })).toEqual(NONE)
+  expect(readClaudeSources({ readText: () => { throw new Error("denied") }, folder: "/h/.claude", platform: "linux" })).toEqual(NONE)
 })
 
 function service(sources: ClaudeSources = NONE): { service: SettingsService; lines: string[] } {
