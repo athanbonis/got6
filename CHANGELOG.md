@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- Settings > Accounts: a "Make default" button on each account, and a Default badge on the current one. New agents and the lead's next session start on the default account when neither the agent nor its space picks one; running agents keep theirs. The old "Default" row is now "Usual login".
+- The lead can set a space's account when it creates or edits a space, by name or by place in the list. Its status lists your accounts with the default marked, and each space's own account.
+- A space's Progress tab shows each running job's steps as a checklist: a tick when done, a spinner on the current step and an open circle for the rest, with "Show N more" past six rows.
+
+### Changed
+
+- Agents are asked to report concrete steps, not generic ones like "Implement changes".
+- The top bar shows an added account's own name instead of initials, cut at 12 characters.
+
+### Fixed
+
+- Renaming a space no longer drops the account it was set to use.
+
 ## v0.7.0
 
 ### New
