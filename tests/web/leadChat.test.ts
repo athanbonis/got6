@@ -5,6 +5,8 @@ import type { BoardCard } from "../../web/src/boardCards.js"
 import {
   answeredLine,
   leadChatNotes,
+  leadRestartLine,
+  withoutSystemPrompts,
   quietNoteText,
   shortTitle,
   leadNotResponding,
@@ -293,5 +295,25 @@ describe("the Lead chat quiet note lines", () => {
   test("other lines pass through with no trailing space", () => {
     expect(quietNoteText('Got6 put "Ship?" on Decisions. ')).toBe('Got6 put "Ship?" on Decisions.')
     expect(leadChatNotes([{ text: 'Got6 withdrew "A": b' }]).map((note) => note.text)).toEqual(["Card closed: A"])
+  })
+})
+
+describe("the Lead chat's handover line", () => {
+  test("the ask note and Got6's own prompts are left out; the handover line stays", () => {
+    const notes = [
+      { text: "Asked Lead to update its notebook before it hands over to a fresh session.", handover: { kind: "ask" as const } },
+      { text: "New shift: Lead starts a fresh session from its notebook.", handover: { kind: "handover" as const } },
+    ]
+    expect(leadChatNotes(notes).map((note) => note.handover.kind)).toEqual(["handover"])
+    const messages = [
+      { kind: "prompt" as const, id: "a", system: true },
+      { kind: "prompt" as const, id: "b" },
+      { kind: "reply" as const, id: "c" },
+    ]
+    expect(withoutSystemPrompts(messages).map((message) => message.id)).toEqual(["b", "c"])
+  })
+
+  test("one plain line with the time", () => {
+    expect(leadRestartLine("14:05")).toBe("Lead restarted from its notes at 14:05")
   })
 })

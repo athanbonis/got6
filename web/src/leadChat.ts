@@ -1,6 +1,6 @@
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { DoneEntry } from "../../src/shared/leadDone.js"
-import type { Message, Note, PendingPermission, Space } from "../../src/shared/types.js"
+import type { Message, Note, NoteHandover, PendingPermission, Space } from "../../src/shared/types.js"
 import { inputFromDescription, toolLabel } from "../../src/shared/toolLabel.js"
 import type { BoardCard } from "./boardCards.js"
 import { doneNewestFirst } from "./leadDesk.js"
@@ -298,10 +298,20 @@ const OLD_LEAD_ACTION = /^(Sent to .+ in .+: "|Queued for .+ in .+ \(#\d+\)\.$|S
 const OLD_ANSWER_NOTE = /^"[\s\S]+": [\s\S]+\. (Decision recorded\.|Sent to .+\.|Queued for .+; it goes when .+ is free\.|Not delivered to .+: [\s\S]+\.|Got6 could not confirm it reached .+; don't send it again\.)$/
 
 // The Lead chat shows the lead and the owner, not the plumbing of what the lead did or how an answer went (kept on the Activity page).
-export function leadChatNotes<T extends Pick<Note, "text" | "leadAction">>(notes: readonly T[]): T[] {
+export function leadChatNotes<T extends Pick<Note, "text" | "leadAction"> & { handover?: Pick<NoteHandover, "kind"> }>(notes: readonly T[]): T[] {
   return notes
-    .filter((note) => note.leadAction !== true && !OLD_LEAD_ACTION.test(note.text) && !OLD_ANSWER_NOTE.test(note.text))
+    .filter((note) => note.leadAction !== true && note.handover?.kind !== "ask" && !OLD_LEAD_ACTION.test(note.text) && !OLD_ANSWER_NOTE.test(note.text))
     .map((note) => ({ ...note, text: quietNoteText(note.text) }))
+}
+
+// The Lead chat shows no text Got6 wrote to the lead itself (a handover's ask and first message); one lasting line says it restarted.
+export function withoutSystemPrompts<T extends Pick<Message, "kind"> & { system?: boolean }>(messages: readonly T[]): T[] {
+  return messages.filter((message) => !(message.kind === "prompt" && message.system === true))
+}
+
+// The one line for a handover to a fresh session, shown in the Lead chat; time as the app shows it.
+export function leadRestartLine(time: string): string {
+  return `Lead restarted from its notes at ${time}`
 }
 
 // Card titles in the chat's event lines stay short: cut at 40 characters with an ellipsis.
