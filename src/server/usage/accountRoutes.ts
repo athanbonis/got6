@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify"
-import { accountOwnerLabel, isAccountId, signInLine, type Account, type SignInShell } from "../../shared/accounts.js"
+import { accountOwnerLabel, isAccountId, USUAL_LOGIN, signInLine, type Account, type SignInShell } from "../../shared/accounts.js"
 import { isRecord } from "../../shared/guards.js"
 import type { AccountsStore } from "./accountsStore.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
@@ -294,10 +294,10 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       const refused = !store.enabled() ? { code: 409, error: "off" } : known(kind) ? null : { code: 404, error: "not_found" }
       if (refused) return reply.code(refused.code).send({ error: refused.error })
       const id = isRecord(body) ? body.accountId : undefined
-      if (id !== null && !isAccountId(id)) return reply.code(400).send({ error: "bad_account" })
+      if (id !== null && id !== USUAL_LOGIN && !isAccountId(id)) return reply.code(400).send({ error: "bad_account" })
       const space = fresh.spaces.find((candidate) => candidate.id === stringParam(request, "workspaceId"))
       if (!space) return reply.code(404).send({ error: "not_found" })
-      if (id !== null && !store.kind(kind).accounts.some((a) => a.id === id)) return reply.code(404).send({ error: "no_account" })
+      if (id !== null && id !== USUAL_LOGIN && !store.kind(kind).accounts.some((a) => a.id === id)) return reply.code(404).send({ error: "no_account" })
       try {
         await store.setSpace(space, kind, id)
         return reply.code(204).send()

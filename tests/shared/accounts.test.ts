@@ -31,6 +31,12 @@ describe("resolveAccountId", () => {
     expect(resolveAccountId({ agent: null, space: "bbbbbb", lead: true }, all)).toBeNull()
     expect(resolveAccountId({ agent: "aaaaaa", space: null, lead: true }, all)).toBe("aaaaaa")
   })
+  it("a space can choose the usual login over the default", () => {
+    expect(resolveAccountId({ agent: null, space: "usual", global: "cccccc" }, all)).toBeNull()
+    expect(resolveAccountId({ agent: "aaaaaa", space: "usual", global: "cccccc" }, all)).toBe("aaaaaa")
+    expect(resolveAccountId({ agent: null, space: null, global: "cccccc" }, all)).toBe("cccccc")
+    expect(resolveAccountId({ agent: null, space: "usual", global: "cccccc", lead: true }, all)).toBe("cccccc")
+  })
   it("skips a choice that is no longer usable", () => {
     expect(resolveAccountId({ agent: "aaaaaa", space: "bbbbbb" }, (id) => id === "bbbbbb")).toBe("bbbbbb")
     expect(resolveAccountId({ agent: "aaaaaa", space: "bbbbbb" }, () => false)).toBeNull()

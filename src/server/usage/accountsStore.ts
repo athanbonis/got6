@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { mkdir, rm, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { checkAccountLabel, fallbackNote, fullWindow, isAccountId, MAX_ACCOUNTS_PER_KIND, pickAccount, resolveAccountId, type Account, type AccountReading } from "../../shared/accounts.js"
+import { checkAccountLabel, fallbackNote, fullWindow, isAccountId, MAX_ACCOUNTS_PER_KIND, pickAccount, resolveAccountId, USUAL_LOGIN, type Account, type AccountReading } from "../../shared/accounts.js"
 import { isRecord } from "../../shared/guards.js"
 import { writeAtomically } from "../core/folders.js"
 import { checkAccountFolder, type FolderRefusal } from "./accountFolder.js"
@@ -108,7 +108,7 @@ export function parseAccountsFile(raw: string | null): Data {
       ? parsed.agents.filter((a): a is Data["agents"][number] => isRecord(a) && typeof a.paneId === "string" && typeof a.name === "string" && typeof a.kind === "string" && (a.id === null || isAccountId(a.id)) && (a.started === undefined || a.started === true)).slice(-MAX_AGENTS)
       : []
     const spaces = Array.isArray(parsed.spaces)
-      ? parsed.spaces.filter((s): s is Data["spaces"][number] => isRecord(s) && typeof s.id === "string" && typeof s.label === "string" && typeof s.kind === "string" && isAccountId(s.accountId))
+      ? parsed.spaces.filter((s): s is Data["spaces"][number] => isRecord(s) && typeof s.id === "string" && typeof s.label === "string" && typeof s.kind === "string" && (s.accountId === USUAL_LOGIN || isAccountId(s.accountId)))
       : []
     return { kinds, agents, spaces }
   } catch {
@@ -252,7 +252,7 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
     hasStarted: (agent, kind) => deps.enabled() && load().agents.some((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind && a.started === true),
     agentChoice: (agent, kind) => (deps.enabled() ? (load().agents.find((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind)?.id ?? null) : null),
     async setSpace(space, kind, id) {
-      if (!deps.enabled() || (id !== null && !kindOf(load(), kind).accounts.some((a) => a.id === id))) return
+      if (!deps.enabled() || (id !== null && id !== USUAL_LOGIN && !kindOf(load(), kind).accounts.some((a) => a.id === id))) return
       const d = load()
       const rest = d.spaces.filter((s) => !(s.id === space.id && s.label === space.label && s.kind === kind))
       await save({ ...d, spaces: id === null ? rest : [...rest, { ...space, kind, accountId: id }] })

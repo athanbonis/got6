@@ -1,4 +1,4 @@
-import { findAccountByName } from "../../shared/accounts.js"
+import { findAccountByName, USUAL_LOGIN } from "../../shared/accounts.js"
 
 // Multiple accounts for the lead: what status shows, and the account a plain ask names ("the 2nd account", "Work").
 // The lead may set a space's home account; never the default, never adding, removing or signing in. Agent-neutral.
@@ -29,7 +29,7 @@ export function spaceAccountText(kinds: readonly LeadAccountKind[], choice: (kin
   const withAccounts = kinds.filter((k) => k.accounts.length > 0)
   const parts = withAccounts.flatMap((k) => {
     const id = choice(k.kind)
-    const label = id === null ? undefined : k.accounts.find((a) => a.id === id)?.label
+    const label = id === null ? undefined : id === USUAL_LOGIN ? "Usual login" : k.accounts.find((a) => a.id === id)?.label
     return label === undefined ? [] : [withAccounts.length > 1 ? `${k.label} ${label}` : label]
   })
   return parts.length === 0 ? "" : ` · account: ${parts.join(", ")}`
@@ -55,7 +55,7 @@ export function pickLeadAccount(kinds: readonly LeadAccountKind[], accountArg: u
   if (hits.length === 0) return { ok: false, error: `No account "${accountArg.trim()}". Call status for the names.` }
   if (hits.length > 1) return { ok: false, error: `"${accountArg.trim()}" fits ${hits.map((h) => h.k.label).join(" and ")}: give account_kind.` }
   const hit = hits[0]
-  // A space follows the default unless it has an added account of its own; the usual login fits only while it is the default.
-  if (key !== "default" && hit.id === null && hit.k.defaultId !== null) return { ok: false, error: "A space can't pick the usual login while another account is the default; ask the owner to change the default in Settings." }
-  return { ok: true, kind: hit.k.kind, kindLabel: hit.k.label, id: hit.id, label: hit.label }
+  // The usual login is its own choice for a space (USUAL_LOGIN), whatever the default is; "default" follows the default.
+  const id = key !== "default" && hit.id === null ? USUAL_LOGIN : hit.id
+  return { ok: true, kind: hit.k.kind, kindLabel: hit.k.label, id, label: hit.label }
 }

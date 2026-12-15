@@ -3,6 +3,8 @@ import { fetchAccounts, fetchSpaceAccounts, setSpaceAccount } from "./accountsAp
 import { accountErrorText, pickableKinds, type AccountsList } from "./accountsView.js"
 
 const DEFAULT = ""
+// Same value as USUAL_LOGIN in src/shared/accounts.ts: the usual login itself, whatever the default is.
+const USUAL = "usual"
 
 // The space's home account per agent kind (multiple accounts, beta). Shown only for kinds with added accounts.
 export function SpaceAccountSection({ spaceId, disabled }: { spaceId: string; disabled: boolean }) {
@@ -41,6 +43,7 @@ export function SpaceAccountSection({ spaceId, disabled }: { spaceId: string; di
           {kind.label}{" "}
           <select id={`${id}-${kind.kind}`} className="field" value={choices[kind.kind] ?? DEFAULT} onChange={(event) => void choose(kind.kind, event.target.value)}>
             <option value={DEFAULT}>Default</option>
+            <option value={USUAL}>Usual login</option>
             {kind.accounts.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.label}
