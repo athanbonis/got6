@@ -223,7 +223,7 @@ export interface HeadlessAgent {
   // Token-saving start arguments and environment for a run (the lead or another agent); absent means none. The environment
   // is a default: the owner's own value for a name wins.
   // guidance: what Got6 tells this run (src/shared/agentGuidance.ts); "" for the lead.
-  tokenArgs?(run: { lead: boolean; settings?: TokenSettings; guidance?: string }): string[]
+  tokenArgs?(run: { lead: boolean; settings?: TokenSettings; guidance?: string; cwd?: string }): string[]
   // The run is told Got6's guidance at start (tokenArgs or its session's instructions); absent means it is not delivered.
   takesGuidance?: true
   tokenEnv?(run: { lead: boolean; settings?: TokenSettings }): Record<string, string>
