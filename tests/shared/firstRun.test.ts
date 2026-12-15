@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { EMPTY_PROGRESS, SETUP_STEPS, FLOW_VERSION, nextStep, newSteps, parseProgress, shouldShowSetup, skippedAll, withOutcome, finished } from "../../src/shared/firstRun.js"
+import { EMPTY_PROGRESS, SETUP_STEPS, FLOW_VERSION, nextStep, newSteps, parseProgress, shouldShowSetup, skippedAll, withOutcome, finished, skippedNew } from "../../src/shared/firstRun.js"
 
 test("progress from disk keeps only known steps and outcomes", () => {
   expect(parseProgress(null)).toEqual(EMPTY_PROGRESS)
@@ -74,4 +74,17 @@ test("setup opens by itself for new steps on a finished desk, but not otherwise"
   const old = { steps: {}, finished: true }
   expect(shouldShowSetup({ progress: old, spaceCount: 3 })).toBe(true)
   expect(shouldShowSetup({ progress: finished(old), spaceCount: 3 })).toBe(false)
+})
+
+test("closing an auto-opened dialog skips the new steps it showed, so it does not reopen", () => {
+  const before = { steps: { checks: "done", you: "done", look: "done", extras: "done" }, finished: true, version: 2 } as const
+  expect(shouldShowSetup({ progress: before, spaceCount: 3 })).toBe(true)
+  const after = skippedNew(before, newSteps(before))
+  expect(after).toEqual({ steps: { ...before.steps, projects: "skipped" }, finished: true, version: FLOW_VERSION })
+  expect(shouldShowSetup({ progress: after, spaceCount: 3 })).toBe(false)
+})
+
+test("skipping new steps keeps steps already decided and an earlier Skip setup", () => {
+  const before = { steps: { projects: "done" }, finished: true, version: 2, skippedAll: true } as const
+  expect(skippedNew(before, ["projects"])).toEqual({ steps: { projects: "done" }, finished: true, version: FLOW_VERSION, skippedAll: true })
 })
