@@ -1,11 +1,12 @@
 import { expect, test } from "vitest"
+import { setupCheck } from "../../src/shared/firstRun.js"
 import { anyPending, problemNote, checkRow, currentStep, hooksText, hooksViewFrom, isCheck, isCheckList, isSetupView, shownSteps, stepAfter, stepBefore, stepLabel, stepsSkippedOnClose } from "../../web/src/firstRun.js"
 
 test("server bodies are checked before use", () => {
   expect(isSetupView({ show: true, progress: { steps: { checks: "done" }, finished: false } })).toBe(true)
   expect(isSetupView({ show: "yes", progress: {} })).toBe(false)
-  expect(isCheckList({ checks: [{ id: "git", ok: true, text: "git found.", fix: null, command: null }] })).toBe(true)
-  expect(isCheckList({ checks: [{ id: "svn", ok: true, text: "", fix: null, command: null }] })).toBe(false)
+  expect(isCheckList({ checks: [setupCheck("git", "ready", "git found.")] })).toBe(true)
+  expect(isCheckList({ checks: [{ ...setupCheck("git", "ready", ""), id: "svn" }] })).toBe(false)
 })
 
 test("step labels count the steps", () => {
@@ -25,13 +26,16 @@ test("the clean-up step reads the server's view and says it plainly", () => {
 test("each check row says what it is while it runs, then its answer", () => {
   expect(checkRow("gh", "pending")).toEqual({ status: "pending", text: "GitHub CLI: checking…" })
   expect(checkRow("claude", "failed")).toEqual({ status: "missing", text: "Claude Code: could not check." })
-  expect(checkRow("git", { id: "git", ok: true, text: "git found.", fix: null, command: null })).toEqual({ status: "ok", text: "git found." })
-  expect(checkRow("claude", { id: "claude", ok: false, text: "claude not found on PATH.", fix: "Install it.", command: null })).toEqual({ status: "missing", text: "claude not found on PATH." })
-  const done = { id: "git" as const, ok: true, text: "", fix: null, command: null }
+  expect(checkRow("git", setupCheck("git", "ready", "git found."))).toEqual({ status: "ok", text: "git found." })
+  expect(checkRow("claude", setupCheck("claude", "missing", "claude not found on PATH.", { fix: "Install it." }))).toEqual({ status: "missing", text: "claude not found on PATH." })
+  const done = setupCheck("git", "ready", "")
   expect(anyPending({ claude: "failed", gh: done, git: done, agy: done, codex: done })).toBe(false)
   expect(anyPending({ claude: "pending", gh: done, git: done, agy: done, codex: done })).toBe(true)
-  expect(isCheck({ id: "gh", ok: false, text: "gh not found.", fix: null, command: null })).toBe(true)
-  expect(isCheck({ id: "other", ok: true, text: "", fix: null, command: null })).toBe(false)
+  expect(isCheck(setupCheck("gh", "missing", "gh not found."))).toBe(true)
+  expect(isCheck(setupCheck("claude", "ready", "", { account: { name: "a@example.com", plan: null } }))).toBe(true)
+  expect(isCheck({ ...setupCheck("gh", "ready", ""), state: "great" })).toBe(false)
+  expect(isCheck({ ...setupCheck("gh", "ready", ""), account: { name: 5, plan: null } })).toBe(false)
+  expect(isCheck({ ...setupCheck("git", "ready", ""), id: "other" })).toBe(false)
 })
 
 test("the step shown is the first one not done, or the one picked", () => {
@@ -73,8 +77,8 @@ test("an update shows only the new steps, still skipping the ones that do not ap
 })
 
 test("a quiet check after Skip setup gives one short note, only for the tools Got6 needs", () => {
-  const ok = (id: "claude" | "gh" | "git" | "agy" | "codex") => ({ id, ok: true, text: "", fix: null, command: null })
-  const bad = (id: "claude" | "gh" | "git" | "agy" | "codex") => ({ id, ok: false, text: "", fix: null, command: null })
+  const ok = (id: "claude" | "gh" | "git" | "agy" | "codex") => setupCheck(id, "ready", "")
+  const bad = (id: "claude" | "gh" | "git" | "agy" | "codex") => setupCheck(id, id === "agy" || id === "codex" ? "sign-in" : "missing", "")
   expect(problemNote([ok("claude"), ok("gh"), ok("git"), bad("agy"), bad("codex")])).toBeNull()
   expect(problemNote([bad("gh"), ok("claude")])).toBe("GitHub CLI is missing, so some features are off. Setup has the details.")
   expect(problemNote([bad("claude"), bad("git")])).toBe("Claude Code and git are missing, so some features are off. Setup has the details.")

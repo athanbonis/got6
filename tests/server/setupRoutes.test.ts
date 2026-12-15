@@ -10,7 +10,7 @@ import { openProfile, type Profile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import type { SetupDeps } from "../../src/server/settings/setupRoutes.js"
 import { openStore } from "../../src/server/messages/store.js"
-import { FLOW_VERSION, type HooksState, type SetupCheck } from "../../src/shared/firstRun.js"
+import { ALL_CHECK_IDS, FLOW_VERSION, setupCheck, type HooksState, type SetupCheck } from "../../src/shared/firstRun.js"
 import { SIGNED_OUT_STATUS } from "../../src/shared/signedOut.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
@@ -29,7 +29,7 @@ let hooksApplied: number
 let checksRun: number
 let projectHomes: (readonly string[])[]
 
-const OK_CHECK: SetupCheck = { id: "git", ok: true, text: "git found.", fix: null, command: null }
+const OK_CHECK: SetupCheck = setupCheck("git", "ready", "git found.")
 
 async function build(): Promise<void> {
   const store = await openStore(dir)
@@ -169,7 +169,7 @@ test("a desk with spaces does not open setup by itself", async () => {
 })
 
 test("checks come back as a list, or one at a time by id", async () => {
-  expect((await get("/api/setup/checks")).json()).toEqual({ checks: ["claude", "gh", "git", "agy", "codex"].map((id) => ({ ...OK_CHECK, id })) })
+  expect((await get("/api/setup/checks")).json()).toEqual({ checks: ALL_CHECK_IDS.map((id) => ({ ...OK_CHECK, id })) })
   checksRun = 0
   expect((await get("/api/setup/checks/gh")).json()).toEqual({ ...OK_CHECK, id: "gh" })
   expect(checksRun).toBe(1)

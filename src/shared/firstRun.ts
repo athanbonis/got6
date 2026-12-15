@@ -83,22 +83,59 @@ export function shouldShowSetup(input: { progress: SetupProgress; spaceCount: nu
   return input.spaceCount === 0
 }
 
-// agy (Antigravity, beta) and codex (Codex, beta) are optional: their rows are never a failure.
+// What Got6 needs (claude, gh, git) and the optional agents: agy (Antigravity, beta) and codex (beta).
 export const CHECK_IDS = ["claude", "gh", "git", "agy", "codex"] as const
 export type CheckId = (typeof CHECK_IDS)[number]
+// Other tools "Your projects" can read from. All optional.
+export const SOURCE_CHECK_IDS = ["herdr", "tmux", "orca"] as const
+export type SourceCheckId = (typeof SOURCE_CHECK_IDS)[number]
+export type SetupCheckId = CheckId | SourceCheckId
+export const ALL_CHECK_IDS: readonly SetupCheckId[] = [...CHECK_IDS, ...SOURCE_CHECK_IDS]
 
-export function isCheckId(value: unknown): value is CheckId {
-  return CHECK_IDS.some((id) => id === value)
+const NEEDED_CHECKS: readonly SetupCheckId[] = ["claude", "gh", "git"]
+
+export function isSetupCheckId(value: unknown): value is SetupCheckId {
+  return ALL_CHECK_IDS.some((id) => id === value)
+}
+
+// Got6 works without it: a missing optional tool is never a failure.
+export function isOptionalCheck(id: SetupCheckId): boolean {
+  return !NEEDED_CHECKS.includes(id)
+}
+
+// ready: found, and signed in as far as can be told (the text says when it can't).
+// no-answer: installed, but did not answer. failed: there, but it cannot run.
+export const TOOL_STATES = ["ready", "sign-in", "missing", "no-answer", "failed"] as const
+export type ToolState = (typeof TOOL_STATES)[number]
+
+// Who is signed in. Never sent to a paired device.
+export interface CheckAccount {
+  // Claude: the email. GitHub: the account name.
+  name: string
+  // Claude's plan, when known.
+  plan: string | null
 }
 
 export interface SetupCheck {
-  id: CheckId
+  id: SetupCheckId
+  state: ToolState
+  optional: boolean
+  // Nothing to do: ready, or optional and missing.
   ok: boolean
   // One plain line: what was found.
   text: string
-  // One line on how to fix it, and a command to copy; null when ok or nothing to copy.
+  // One line on what to do, and a command to copy; null when there is none.
   fix: string | null
   command: string | null
+  // The tool's own install page, when it is missing; also there when no command fits this computer.
+  link: string | null
+  account: CheckAccount | null
+}
+
+// One check's answer; ok and optional follow from the id and the state.
+export function setupCheck(id: SetupCheckId, state: ToolState, text: string, more: Partial<Pick<SetupCheck, "fix" | "command" | "link" | "account">> = {}): SetupCheck {
+  const optional = isOptionalCheck(id)
+  return { id, state, optional, ok: state === "ready" || (optional && state === "missing"), text, fix: more.fix ?? null, command: more.command ?? null, link: more.link ?? null, account: more.account ?? null }
 }
 
 // Entries an older version added to the Claude Code settings: none, some, or the settings could not be read.

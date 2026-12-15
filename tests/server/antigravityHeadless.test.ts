@@ -121,8 +121,8 @@ test("agy is found on PATH or in its install folder; nothing else is run", () =>
 })
 
 test("the setup line: optional when missing, sign-in unknown unless the environment shows it", () => {
-  expect(describeAgy(false, "win32", {})).toMatchObject({ ok: true, command: "irm https://antigravity.google/cli/install.ps1 | iex" })
-  expect(describeAgy(true, "linux", {})).toEqual({ ok: true, text: "agy found. Its sign-in can't be checked.", fix: "Run agy once in a terminal to sign in.", command: "agy" })
+  expect(describeAgy(false, "win32", {})).toMatchObject({ ok: true, state: "missing", optional: true, command: "irm https://antigravity.google/cli/install.ps1 | iex" })
+  expect(describeAgy(true, "linux", {})).toMatchObject({ ok: true, state: "ready", text: "agy found. Its sign-in can't be checked.", fix: "Run agy once in a terminal to sign in.", command: "agy" })
   expect(describeAgy(true, "linux", { AGY_ADC_AUTH: "true" })).toMatchObject({ ok: true, fix: null })
   expect(agyEnvAuth({ GEMINI_API_KEY: "" })).toBe(false)
 })

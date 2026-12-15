@@ -1031,7 +1031,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     notice: (id, text) => void addNote({ workspaceId: id, paneId: "", name: "Got6" }, text),
   })
   if (deps.managed && clone) registerRepoRoutes(app, clone)
-  if (deps.setup) registerSetupRoutes(app, { setup: deps.setup, poller, spaceHomes: () => (poller.current()?.spaces ?? []).flatMap((space) => spaceHomes.get(space) ?? []) })
+  if (deps.setup) registerSetupRoutes(app, { setup: deps.setup, fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, poller, spaceHomes: () => (poller.current()?.spaces ?? []).flatMap((space) => spaceHomes.get(space) ?? []) })
   if (deps.launch) registerOpenPathRoute(app, { launch: deps.launch, findEditor: deps.findEditor })
   // Started on the first preview; ends with the app, and its tokens with it.
   const previewTokens = createPreviewTokens(now)

@@ -59,11 +59,25 @@ export function parseOrca(repos: string | null, worktrees: string | null): Sourc
   return items
 }
 
-export async function orcaItems(read: ToolReader, identity: OrcaIdentityDeps): Promise<OrcaResult> {
+// ready: it answered. no-answer: its launcher is proven but gave no list. no-command: it looks installed, with no launcher to run.
+export type OrcaAnswer = "ready" | "no-answer" | "no-command" | "missing"
+
+async function askRepos(read: ToolReader, identity: OrcaIdentityDeps): Promise<{ answer: OrcaAnswer; command: string | null; repos: string | null }> {
   const found = await findOrca(identity)
-  if (found.command === null) return { items: [], note: found.installed ? ORCA_NO_COMMAND : null }
+  if (found.command === null) return { answer: found.installed ? "no-command" : "missing", command: null, repos: null }
   const repos = await read(found.command, ["repo", "list", "--json"], ORCA_ENV)
-  if (result(repos, "repos") === null) return { items: [], note: ORCA_NOT_READY }
-  const worktrees = await read(found.command, ["worktree", "list", "--json", "--limit", WORKTREE_LIMIT], ORCA_ENV)
+  return { answer: result(repos, "repos") === null ? "no-answer" : "ready", command: found.command, repos }
+}
+
+// Setup's check: the import's own proof and first question, without the worktrees.
+export async function orcaAnswer(read: ToolReader, identity: OrcaIdentityDeps): Promise<OrcaAnswer> {
+  return (await askRepos(read, identity)).answer
+}
+
+export async function orcaItems(read: ToolReader, identity: OrcaIdentityDeps): Promise<OrcaResult> {
+  const { answer, command, repos } = await askRepos(read, identity)
+  if (command === null) return { items: [], note: answer === "no-command" ? ORCA_NO_COMMAND : null }
+  if (answer !== "ready") return { items: [], note: ORCA_NOT_READY }
+  const worktrees = await read(command, ["worktree", "list", "--json", "--limit", WORKTREE_LIMIT], ORCA_ENV)
   return { items: parseOrca(repos, worktrees), note: null }
 }

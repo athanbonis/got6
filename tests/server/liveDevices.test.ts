@@ -16,6 +16,7 @@ import { createOpenLinks, type OpenLinks } from "../../src/server/core/openLinks
 import { createPairing, type Pairing } from "../../src/server/phone/pairing.js"
 import { createPermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createMemoryFirstRun } from "../../src/server/settings/firstRunStore.js"
+import { setupCheck } from "../../src/shared/firstRun.js"
 import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { createPoller, type Poller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
@@ -125,7 +126,7 @@ async function build(options: { allowLoopback: boolean }): Promise<void> {
     engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "hook-token", webRoot: null, openLinks, people,
     leadDesk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root: path.join(dir, "Got6"), git: runGit }, signIn: { deliver: () => undefined, used: () => undefined },
     permissions: { endpoint: { find: () => null }, requests: createPermissionRequests() },
-    setup: { firstRun: createMemoryFirstRun(), check: async (id) => ({ id, ok: true, text: "", fix: null, command: null }), hooks: { state: async () => ({ state: "found", items: [] }), apply: async () => { hooksApplied++; return [] } } },
+    setup: { firstRun: createMemoryFirstRun(), check: async (id) => setupCheck(id, "ready", "", { account: { name: "me@example.com", plan: "max" } }), hooks: { state: async () => ({ state: "found", items: [] }), apply: async () => { hooksApplied++; return [] } } },
     schedule: { initial: null, save: () => undefined }, stateEvents: events, got6Settings: settings,
     phone: { store: phoneStore, pairing, interfaces: () => ({}), now: () => time, ...(options.allowLoopback ? { allowAddress: () => true, portFor: () => 0 } : {}) },
   })
@@ -345,4 +346,15 @@ test("only signed-in pages count: no unpaired phone call, Lead-only device or ho
   const shown = (await deskCall("GET", "/api/state")).json().presence
   expect(shown.typing).toEqual([{ paneId: "w1:p1", device: "This PC" }])
   expect(shown.devices).toEqual(["This PC"])
+})
+
+test("Setup's checks say who is signed in on this computer only, never to a Full access device", async () => {
+  const laptop = await pair("Laptop", "full")
+  for (const url of ["/api/setup/checks", "/api/setup/checks/claude"]) {
+    const there = await phone("GET", url, withDevice(laptop))
+    expect(there.status).toBe(200)
+    expect(there.body).toContain('"state":"ready"')
+    expect(there.body).not.toContain("me@example.com")
+    expect((await desktop("GET", url)).body).toContain("me@example.com")
+  }
 })
