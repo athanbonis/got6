@@ -20,6 +20,8 @@ export interface OptionalTool {
   text: string
   command: string | null
   link: string | null
+  // Offers "Check again": not for a missing tool, which is fine to leave.
+  again: boolean
 }
 
 export interface ToolsView {
@@ -66,11 +68,11 @@ function card(id: SetupCheckId, state: CheckState): ToolCard | null {
 }
 
 function optionalTool(id: SetupCheckId, state: CheckState): OptionalTool {
-  if (state === "pending") return { id, text: "Checking…", command: null, link: null }
-  if (state === "failed") return { id, text: "Got6 did not answer.", command: null, link: null }
+  if (state === "pending") return { id, text: "Checking…", command: null, link: null, again: false }
+  if (state === "failed") return { id, text: "Got6 did not answer.", command: null, link: null, again: true }
   // A missing tool's fix only repeats what its command or link says.
   const fix = state.fix !== null && (state.state !== "missing" || (state.command === null && state.link === null)) ? ` ${state.fix}` : ""
-  return { id, text: `${state.text}${fix}`, command: state.command, link: state.command === null ? state.link : null }
+  return { id, text: `${state.text}${fix}`, command: state.command, link: state.command === null ? state.link : null, again: state.state === "failed" || state.state === "no-answer" || state.state === "sign-in" }
 }
 
 function signedIn(states: ToolStates): string | null {

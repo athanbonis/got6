@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { foundKey, type FoundProject } from "../../src/shared/foundProjects.js"
 import type { SetupCheckId } from "../../src/shared/firstRun.js"
-import { importText, makesOutside, resumeOn, type ImportRow } from "./projectImport.js"
+import { importLine, importText, makesOutside, resumeOn, type ImportRow } from "./projectImport.js"
 import { ADD_FOLDER_HELP, approvalText, FOLDER_CHECK_TEXT, moreLabel, nameProblem, rowFacts } from "./projectsView.js"
 import { checkFolder, type FolderCheckError } from "./setupApi.js"
 import { SetupIcon, Spinner } from "./SetupParts.js"
@@ -180,7 +180,7 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
   const herdr = shown.some((project) => project.source === "herdr" && project.state !== "has_space")
   const offerLead = herdr && (projects.expanded || next === null)
   const line =
-    phase === "looking" ? "Looking…" : phase === "making" ? (projects.busy ? "You can go on. Each space shows on the Lead page when it is made." : "Your spaces are on the Lead page.") : listed ? "Each ticked one becomes a space. Got6 clones it unless it resumes in your own folder." : null
+    phase === "looking" ? "Looking…" : phase === "making" ? importLine(projects.rows) : listed ? "Each ticked one becomes a space. Got6 clones it unless it resumes in your own folder." : null
   const add =
     phase === "device" ? null : adding ? (
       <AddFolder

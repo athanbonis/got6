@@ -64,9 +64,17 @@ test("optional tools never count or get a card; what is wrong shows in their own
     }),
   )
   expect(view.mark).toBe("ok")
-  expect(view.optional.find((tool) => tool.id === "codex")).toEqual({ id: "codex", text: "Codex is not signed in. Run codex login.", command: "codex login", link: null })
-  expect(view.optional.find((tool) => tool.id === "tmux")).toEqual({ id: "tmux", text: "tmux is not installed.", command: "apt install tmux", link: null })
+  expect(view.optional.find((tool) => tool.id === "codex")).toEqual({ id: "codex", text: "Codex is not signed in. Run codex login.", command: "codex login", link: null, again: true })
+  expect(view.optional.find((tool) => tool.id === "tmux")).toEqual({ id: "tmux", text: "tmux is not installed.", command: "apt install tmux", link: null, again: false })
   expect(view.optional.find((tool) => tool.id === "orca")?.text).toBe("Got6 did not answer.")
+})
+
+test("an optional tool offers to check again when the check failed, got no answer or needs sign-in, never when ready or missing", () => {
+  const again = (state: ToolStates["agy"]): boolean | undefined => toolsView(fine({ agy: state })).optional.find((tool) => tool.id === "agy")?.again
+  expect(again("failed")).toBe(true)
+  for (const state of ["failed", "no-answer", "sign-in"] as const) expect(again(setupCheck("agy", state, ""))).toBe(true)
+  for (const state of ["ready", "missing"] as const) expect(again(setupCheck("agy", state, ""))).toBe(false)
+  expect(again("pending")).toBe(false)
 })
 
 test("two tools that need the owner are counted", () => {
