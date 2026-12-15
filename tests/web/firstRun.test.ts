@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { setupCheck } from "../../src/shared/firstRun.js"
-import { anyPending, problemNote, checkRow, currentStep, hooksText, hooksViewFrom, isCheck, isCheckList, isSetupView, shownSteps, stepAfter, stepBefore, stepLabel, stepsSkippedOnClose } from "../../web/src/firstRun.js"
+import { problemNote, hooksText, hooksViewFrom, isCheck, isCheckList, isSetupView, leaveAction, shownSteps } from "../../web/src/firstRun.js"
 
 test("server bodies are checked before use", () => {
   expect(isSetupView({ show: true, progress: { steps: { checks: "done" }, finished: false } })).toBe(true)
@@ -9,28 +9,16 @@ test("server bodies are checked before use", () => {
   expect(isCheckList({ checks: [{ ...setupCheck("git", "ready", ""), id: "svn" }] })).toBe(false)
 })
 
-test("step labels count the steps", () => {
-  expect(stepLabel("checks")).toBe("Step 1 of 6: Checks")
-  expect(stepLabel("extras", shownSteps({ hooks: "clean" }))).toBe("Step 5 of 5: Extras")
-})
-
 test("the clean-up step reads the server's view and says it plainly", () => {
-  expect(hooksText("clean")).toContain("Nothing to clean up")
-  expect(hooksText("found")).toContain("no longer needs them")
+  expect(hooksText("clean")).toContain("Nothing left")
+  expect(hooksText("found")).toContain("do no harm")
   expect(hooksViewFrom({ state: "found", items: ["Stop hook", 5] })).toEqual({ state: "found", items: ["Stop hook"] })
   expect(hooksViewFrom({ state: "clean" })).toEqual({ state: "clean", items: [] })
   expect(hooksViewFrom({ state: "set_up", items: [] })).toBeNull()
   expect(hooksViewFrom(null)).toBeNull()
 })
 
-test("each check row says what it is while it runs, then its answer", () => {
-  expect(checkRow("gh", "pending")).toEqual({ status: "pending", text: "GitHub CLI: checking…" })
-  expect(checkRow("claude", "failed")).toEqual({ status: "missing", text: "Claude Code: could not check." })
-  expect(checkRow("git", setupCheck("git", "ready", "git found."))).toEqual({ status: "ok", text: "git found." })
-  expect(checkRow("claude", setupCheck("claude", "missing", "claude not found on PATH.", { fix: "Install it." }))).toEqual({ status: "missing", text: "claude not found on PATH." })
-  const done = setupCheck("git", "ready", "")
-  expect(anyPending({ claude: "failed", gh: done, git: done, agy: done, codex: done })).toBe(false)
-  expect(anyPending({ claude: "pending", gh: done, git: done, agy: done, codex: done })).toBe(true)
+test("one check's answer is read only when every part fits", () => {
   expect(isCheck(setupCheck("gh", "missing", "gh not found."))).toBe(true)
   expect(isCheck(setupCheck("claude", "ready", "", { account: { name: "a@example.com", plan: null } }))).toBe(true)
   expect(isCheck({ ...setupCheck("gh", "ready", ""), state: "great" })).toBe(false)
@@ -38,36 +26,10 @@ test("each check row says what it is while it runs, then its answer", () => {
   expect(isCheck({ ...setupCheck("git", "ready", ""), id: "other" })).toBe(false)
 })
 
-test("the step shown is the first one not done, or the one picked", () => {
-  const fresh = { steps: {}, finished: false }
-  expect(currentStep({ progress: null, chosen: null })).toBe("wait")
-  expect(currentStep({ progress: fresh, chosen: null })).toBe("checks")
-  expect(currentStep({ progress: { steps: { checks: "done" } as const, finished: false }, chosen: null })).toBe("projects")
-  expect(currentStep({ progress: { steps: { checks: "done", projects: "skipped" } as const, finished: false }, chosen: null })).toBe("you")
-  expect(currentStep({ progress: fresh, chosen: "done" })).toBe("done")
-  expect(currentStep({ progress: { steps: {}, finished: true }, chosen: null })).toBe("checks")
-  // A hidden step is never the one shown.
-  const shown = shownSteps({ hooks: "clean" })
-  expect(currentStep({ progress: { steps: { checks: "done", projects: "done", you: "done", look: "skipped" } as const, finished: false }, chosen: null, shown })).toBe("extras")
-  expect(currentStep({ progress: { steps: { checks: "done", projects: "done", you: "done", look: "done", extras: "done" } as const, finished: false }, chosen: null, shown })).toBe("done")
-})
-
 test("clean-up shows only with old entries found", () => {
   expect(shownSteps({ hooks: "found" })).toEqual(["checks", "projects", "you", "look", "extras", "hooks"])
   expect(shownSteps({ hooks: "clean" })).toEqual(["checks", "projects", "you", "look", "extras"])
   expect(shownSteps({ hooks: "unknown" })).toEqual(["checks", "projects", "you", "look", "extras"])
-})
-
-test("the next and the previous step come from the steps shown", () => {
-  const shown = shownSteps({ hooks: "found" })
-  expect(stepAfter("extras", shown)).toBe("hooks")
-  expect(stepAfter("hooks", shown)).toBe("done")
-  expect(stepAfter("extras", shownSteps({ hooks: "clean" }))).toBe("done")
-  // A step that is no longer shown moves on to the next one that is, or to done.
-  expect(stepAfter("hooks", shownSteps({ hooks: "clean" }))).toBe("done")
-  expect(stepBefore("checks", shown)).toBeNull()
-  expect(stepBefore("look", shown)).toBe("you")
-  expect(stepBefore("hooks", shown)).toBe("extras")
 })
 
 test("an update shows only the new steps, still skipping the ones that do not apply", () => {
@@ -85,19 +47,23 @@ test("a quiet check after Skip setup gives one short note, only for the tools Go
   expect(problemNote([])).toBeNull()
 })
 
-test("an auto-opened dialog for new steps skips the ones still open when it closes unfinished", () => {
-  const progress = { steps: { checks: "done" }, finished: true, version: 2 } as const
-  expect(stepsSkippedOnClose({ auto: true, only: ["projects"], progress, settled: false })).toEqual(["projects"])
-  expect(stepsSkippedOnClose({ auto: true, only: ["projects", "look"], progress: { ...progress, steps: { look: "done" } }, settled: false })).toEqual(["projects"])
+test("leaving a desk not set up yet skips every step shown, so Setup stays closed", () => {
+  const steps = shownSteps({ hooks: "clean" })
+  expect(leaveAction({ only: null, progress: { steps: { checks: "done" }, finished: false }, steps, settled: false })).toEqual({ save: "all", steps })
 })
 
-test("nothing is saved on close when opened by hand, not loaded yet, already finished or skipped, or not a finished desk", () => {
-  const progress = { steps: {}, finished: true, version: 2 } as const
-  expect(stepsSkippedOnClose({ auto: false, only: ["projects"], progress, settled: false })).toBeNull()
-  expect(stepsSkippedOnClose({ auto: true, only: null, progress, settled: false })).toBeNull()
-  expect(stepsSkippedOnClose({ auto: true, only: ["projects"], progress: null, settled: false })).toBeNull()
-  expect(stepsSkippedOnClose({ auto: true, only: ["projects"], progress, settled: true })).toBeNull()
-  expect(stepsSkippedOnClose({ auto: true, only: [], progress, settled: false })).toBeNull()
-  expect(stepsSkippedOnClose({ auto: true, only: ["projects"], progress: { steps: {}, finished: false }, settled: false })).toBeNull()
-  expect(stepsSkippedOnClose({ auto: true, only: ["projects"], progress: { ...progress, steps: { projects: "done" } }, settled: false })).toBeNull()
+test("leaving a dialog that opened by itself for new steps skips only those still open", () => {
+  const progress = { steps: { checks: "done" }, finished: true, version: 2 } as const
+  expect(leaveAction({ only: ["projects"], progress, steps: ["projects"], settled: false })).toEqual({ save: "new", steps: ["projects"] })
+  expect(leaveAction({ only: ["projects", "look"], progress: { ...progress, steps: { look: "done" } }, steps: ["projects", "look"], settled: false })).toEqual({ save: "new", steps: ["projects"] })
+})
+
+test("leaving saves nothing when opened by hand on a finished desk, not loaded yet, or already finished here", () => {
+  const progress = { steps: {}, finished: true, version: 3 } as const
+  const steps = shownSteps({ hooks: "clean" })
+  expect(leaveAction({ only: null, progress, steps, settled: false })).toEqual({ save: "nothing" })
+  expect(leaveAction({ only: [], progress, steps, settled: false })).toEqual({ save: "nothing" })
+  expect(leaveAction({ only: null, progress: null, steps, settled: false })).toEqual({ save: "nothing" })
+  expect(leaveAction({ only: null, progress: { steps: {}, finished: false }, steps, settled: true })).toEqual({ save: "nothing" })
+  expect(leaveAction({ only: ["projects"], progress: { ...progress, steps: { projects: "done" } }, steps, settled: false })).toEqual({ save: "nothing" })
 })

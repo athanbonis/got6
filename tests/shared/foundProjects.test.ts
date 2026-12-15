@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { agoText, defaultTicked, foundNotesFrom, foundProjectsFrom, foldProjects, foundSince, groupTitle, itemsFromSeen, mergeItems, mergeSeen, rowChips, splitRecent, nameTries, stateText, suggestedName, type FoundProject, type ResolvedProject, type SourceItem } from "../../src/shared/foundProjects.js"
+import { agoText, defaultTicked, foundNotesFrom, foundProjectsFrom, foldProjects, foundSince, itemsFromSeen, mergeItems, mergeSeen, splitRecent, nameTries, suggestedName, type FoundProject, type ResolvedProject, type SourceItem } from "../../src/shared/foundProjects.js"
 
 const DAY = 24 * 60 * 60_000
 const NOW = 1_000 * DAY
@@ -63,16 +63,6 @@ test("the last 14 days show first; the rest are counted for More", () => {
   expect(older.map((p) => p.repo)).toEqual(["a/c"])
 })
 
-test("row chips and group titles", () => {
-  const git = project({ source: "git", place: "~/Work", fold: { kind: "clones", count: 2 }, lastUsed: NOW - 6 * DAY, notes: ["CLAUDE.md"] })
-  expect(rowChips(git, NOW).map((c) => c.text)).toEqual(["+2 clones", "last commit 6 days ago", "Claude Code · today", "CLAUDE.md"])
-  expect(rowChips(project({ source: "herdr", chips: ["3 tabs · 5 panes"], fold: { kind: "worktrees", count: 1 } }), NOW)[0]).toEqual({ text: "+1 worktree", strong: true })
-  expect(groupTitle("herdr", [project({}), project({})])).toBe("From herdr · 2 workspaces")
-  expect(groupTitle("tmux", [project({})])).toBe("From tmux · 1 session")
-  expect(groupTitle("git", [git])).toBe("Git repos in ~/Work · 1 repo")
-  expect(groupTitle("history", [project({})])).toBe("From Claude and Codex history · 1 project")
-})
-
 test("ticked at first: recent finds with no space; herdr always, the rest need a GitHub repo", () => {
   const list = [
     project({ repo: "a/one" }),
@@ -97,10 +87,6 @@ test("dates, names and notes read plainly", () => {
   expect(suggestedName("x".repeat(60))).toHaveLength(40)
   expect(nameTries("shop")).toEqual(["shop", "shop-2", "shop-3", "shop-4", "shop-5"])
   expect(nameTries("x".repeat(40))[1]).toHaveLength(40)
-  expect(stateText(project({}))).toBe("clone · new space")
-  expect(stateText(project({ state: "cloned" }))).toBe("already in Got6 · reuses the clone")
-  expect(stateText(project({ state: "has_space" }))).toBe("has a space already")
-  expect(stateText(project({ repo: null }))).toBe("plain space · your folder stays where it is")
 })
 
 test("the route's answer: bad entries are dropped", () => {
@@ -127,8 +113,7 @@ test("a session id travels with the newest entry per agent, and only a row's own
   expect(foundProjectsFrom({ projects: [{ ...project({}), session: ses("x") }, { ...project({}), session: "x" }] })?.length).toBe(1)
 })
 
-test("orca: its group title, and only plain short notes come through", () => {
-  expect(groupTitle("orca", [project({}), project({})])).toBe("From Orca · 2 projects")
+test("only plain short notes come through", () => {
   expect(foundNotesFrom({ notes: ["Orca is installed.", 3, "", "x".repeat(300)] })).toEqual(["Orca is installed."])
   expect(foundNotesFrom({})).toEqual([])
   expect(foundNotesFrom(null)).toEqual([])

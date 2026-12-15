@@ -1,4 +1,4 @@
-import { isSetupCheckId, nextStep, parseProgress, SETUP_STEPS, TOOL_STATES, type HooksState, type HooksView, type SetupCheck, type SetupCheckId, type SetupProgress, type SetupStep } from "../../src/shared/firstRun.js"
+import { isSetupCheckId, parseProgress, SETUP_STEPS, TOOL_STATES, type HooksState, type HooksView, type SetupCheck, type SetupCheckId, type SetupProgress, type SetupStep } from "../../src/shared/firstRun.js"
 import { isRecord } from "../../src/shared/guards.js"
 
 export interface SetupView {
@@ -39,18 +39,8 @@ export function isCheckList(value: unknown): value is { checks: SetupCheck[] } {
 
 const CHECK_LABELS: Record<SetupCheckId, string> = { claude: "Claude Code", gh: "GitHub CLI", git: "git", agy: "Antigravity CLI", codex: "Codex (beta)", herdr: "herdr", tmux: "tmux", orca: "Orca" }
 
-// One row of the checks list: still running, could not be asked, or its answer.
+// One check as the page knows it: still running, could not be asked, or its answer.
 export type CheckState = SetupCheck | "pending" | "failed"
-
-export function checkRow(id: SetupCheckId, state: CheckState): { status: "pending" | "ok" | "missing"; text: string } {
-  if (state === "pending") return { status: "pending", text: `${CHECK_LABELS[id]}: checking…` }
-  if (state === "failed") return { status: "missing", text: `${CHECK_LABELS[id]}: could not check.` }
-  return { status: state.ok ? "ok" : "missing", text: state.text }
-}
-
-export function anyPending(states: Readonly<Partial<Record<SetupCheckId, CheckState>>>): boolean {
-  return Object.values(states).some((state) => state === "pending")
-}
 
 // The steps this desk gets: clean-up only when old entries are there.
 // "only" limits it to steps new since the last finish.
@@ -66,32 +56,18 @@ export function problemNote(checks: readonly SetupCheck[]): string | null {
   return `${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} missing, so some features are off. Setup has the details.`
 }
 
-// When a dialog that opened by itself for new steps closes unfinished, the steps to count as skipped; null to save nothing.
-// Without this, Esc, Later or a click outside left it to open again on every start.
-export function stepsSkippedOnClose(input: { auto: boolean; only: readonly SetupStep[] | null; progress: SetupProgress | null; settled: boolean }): SetupStep[] | null {
-  const { auto, only, progress, settled } = input
-  if (!auto || settled || only === null || only.length === 0 || progress === null || !progress.finished) return null
-  const open = only.filter((step) => progress.steps[step] === undefined)
-  return open.length === 0 ? null : open
-}
+// What leaving Setup saves. "Not now", Esc and a click outside all do the same.
+// all: a desk not set up yet counts every open step as skipped, so Setup does not open by itself again.
+// new: it opened by itself on a finished desk, for new steps; those count as skipped.
+// nothing: already finished here, progress not read yet, or a finished desk's owner opened it by hand.
+export type LeaveAction = { save: "nothing" } | { save: "all" | "new"; steps: SetupStep[] }
 
-// The step to show, or "wait" while progress is unknown.
-export function currentStep(input: { progress: SetupProgress | null; chosen: SetupStep | "done" | null; shown?: readonly SetupStep[] }): SetupStep | "done" | "wait" {
-  const { progress, chosen, shown = SETUP_STEPS } = input
-  if (progress === null) return "wait"
-  return chosen ?? (progress.finished ? (shown[0] ?? "done") : nextStep(progress, shown))
-}
-
-// The step after this one among those shown; "done" after the last.
-export function stepAfter(step: SetupStep, shown: readonly SetupStep[]): SetupStep | "done" {
-  const index = shown.indexOf(step)
-  return index === -1 ? nextStepAfterHidden(step, shown) : (shown[index + 1] ?? "done")
-}
-
-// A step no longer shown: the first shown one that comes after it in the full order.
-function nextStepAfterHidden(step: SetupStep, shown: readonly SetupStep[]): SetupStep | "done" {
-  const at = SETUP_STEPS.indexOf(step)
-  return shown.find((candidate) => SETUP_STEPS.indexOf(candidate) > at) ?? "done"
+export function leaveAction(input: { only: readonly SetupStep[] | null; progress: SetupProgress | null; steps: readonly SetupStep[]; settled: boolean }): LeaveAction {
+  const { only, progress, steps, settled } = input
+  if (settled || progress === null) return { save: "nothing" }
+  if (!progress.finished) return { save: "all", steps: [...steps] }
+  const open = (only ?? []).filter((step) => progress.steps[step] === undefined)
+  return open.length === 0 ? { save: "nothing" } : { save: "new", steps: open }
 }
 
 export function isHooksState(value: unknown): value is HooksState {
@@ -105,39 +81,12 @@ export function hooksViewFrom(value: unknown): HooksView | null {
   return { state: value.state, items }
 }
 
-const STEP_TITLES: Record<SetupStep, string> = {
-  checks: "Checks",
-  projects: "Your projects",
-  you: "You",
-  look: "Look",
-  extras: "Extras",
-  hooks: "Clean up",
-}
-
-export function stepTitle(step: SetupStep): string {
-  return STEP_TITLES[step]
-}
-
-export function stepLabel(step: SetupStep, shown: readonly SetupStep[] = SETUP_STEPS): string {
-  return `Step ${shown.indexOf(step) + 1} of ${shown.length}: ${STEP_TITLES[step]}`
-}
-
-export function isSetupStep(value: string): value is SetupStep {
-  return SETUP_STEPS.some((step) => step === value)
-}
-
 const HOOKS_TEXT: Record<HooksState, string> = {
-  clean: "Nothing to clean up: your Claude Code settings have no old Got6 entries.",
-  found: "An older version added these to your Claude Code settings. Got6 no longer needs them:",
+  clean: "Nothing left to clean up.",
+  found: "An older Got6 added these. They do no harm. A backup is made first.",
   unknown: "Could not read the Claude Code settings.",
 }
 
 export function hooksText(state: HooksState): string {
   return HOOKS_TEXT[state]
-}
-
-// The step before this one among those shown; null on the first.
-export function stepBefore(step: SetupStep, shown: readonly SetupStep[]): SetupStep | null {
-  const index = shown.indexOf(step)
-  return index > 0 ? (shown[index - 1] ?? null) : null
 }

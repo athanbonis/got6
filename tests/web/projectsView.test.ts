@@ -1,36 +1,67 @@
 import { expect, test } from "vitest"
 import type { FoundProject } from "../../src/shared/foundProjects.js"
 import { importRows } from "../../web/src/projectImport.js"
-import { leadImportText, liveSources, MAKE_HELP, MORE_TEXT, nameProblem, projectsView, rowNote, withTyped } from "../../web/src/projectsView.js"
+import { approvalText, leadImportText, makeLabel, moreLabel, nameProblem, resumeLine, rowBatches, rowFacts, withTyped } from "../../web/src/projectsView.js"
 
 const DAY = 24 * 60 * 60_000
 const NOW = 1_000 * DAY
 const project = (over: Partial<FoundProject>): FoundProject => ({ name: "shop", repo: "acme/shop", folder: "/w/shop", lastUsed: NOW, seen: [], notes: [], state: "new", source: "history", place: null, chips: [], fold: null, ...over })
 
-test("rows sit under their source in a fixed order; the last 14 days first, the rest behind More", () => {
-  const found = [
-    project({ name: "h", repo: null, folder: "/w/h", source: "history" }),
-    project({ name: "ws", repo: null, folder: "/w/ws", source: "herdr" }),
-    project({ name: "old", repo: "a/old", lastUsed: NOW - 20 * DAY, source: "git", place: "~/Work" }),
-    project({ name: "g", repo: "a/g", lastUsed: NOW - 2 * DAY, source: "git", place: "~/Work" }),
-    project({ name: "old2", repo: "a/old2", lastUsed: NOW - 30 * DAY }),
-  ]
-  const first = projectsView(found, false, NOW)
-  expect(first.groups.map((g) => [g.title, g.projects.map((p) => p.name)])).toEqual([
-    ["From herdr · 1 workspace", ["ws"]],
-    ["Git repos in ~/Work · 1 repo", ["g"]],
-    ["From Claude and Codex history · 1 project", ["h"]],
-  ])
-  expect(first.hidden).toBe(2)
-  expect(MORE_TEXT(first.hidden)).toBe("More · 2 older than 14 days")
-  const all = projectsView(found, true, NOW)
-  expect(all.hidden).toBe(0)
-  expect(all.groups.flatMap((g) => g.projects).map((p) => p.name).sort()).toEqual(["g", "h", "old", "old2", "ws"])
+const many = (count: number, over: (n: number) => Partial<FoundProject>): FoundProject[] => Array.from({ length: count }, (_, n) => project({ name: `p${n}`, repo: `a/p${n}`, ...over(n) }))
+const names = (rows: readonly FoundProject[]): string[] => rows.map((row) => row.name)
+
+test("five recent rows first, then the rest of the recent ones, then the older ones", () => {
+  const found = [...many(7, () => ({})), project({ name: "old", repo: "a/old", lastUsed: NOW - 20 * DAY })]
+  const batches = rowBatches([], found, NOW)
+  expect(batches.map((batch) => names(batch.rows))).toEqual([["p0", "p1", "p2", "p3", "p4"], ["p5", "p6"], ["old"]])
+  expect(batches.slice(1).map(moreLabel)).toEqual(["Show 2 more", "Show 1 older"])
 })
 
-test("herdr or tmux finds mean live tools; history alone does not", () => {
-  expect(liveSources([project({ source: "tmux" })])).toBe(true)
-  expect(liveSources([project({})])).toBe(false)
+test("rows with a space go last among the recent ones; folders the owner added go on top", () => {
+  const found = many(6, (n) => (n === 0 ? { state: "has_space" } : {}))
+  const added = project({ name: "mine", repo: null, folder: "/w/mine" })
+  const batches = rowBatches([added, found[5]], found, NOW)
+  expect(names(batches[0].rows)).toEqual(["mine", "p5", "p1", "p2", "p3", "p4", "p0"])
+  expect(batches).toHaveLength(1)
+})
+
+test("with nothing recent the first older ones show, and an empty list has no batch", () => {
+  const batches = rowBatches([], many(6, () => ({ lastUsed: NOW - 40 * DAY })), NOW)
+  expect(batches.map((batch) => batch.rows.length)).toEqual([5, 1])
+  expect(moreLabel(batches[1])).toBe("Show 1 older")
+  expect(rowBatches([], [], NOW)).toEqual([])
+})
+
+test("the main button says what it makes", () => {
+  expect([0, 1, 5].map(makeLabel)).toEqual(["Finish", "Make 1 space", "Make 5 spaces"])
+})
+
+test("the line by the button names who resumes in the owner's own folders", () => {
+  expect(resumeLine([])).toBeNull()
+  expect(resumeLine(["a"])).toBe("a resumes its last session in your own folder.")
+  expect(resumeLine(["a", "b"])).toBe("a and b resume their last sessions in your own folders.")
+  expect(resumeLine(["a", "b", "c"])).toBe("a, b and c resume their last sessions in your own folders.")
+  expect(resumeLine(["a", "b", "c", "d", "e"])).toBe("a, b, c and 2 more resume their last sessions in your own folders.")
+})
+
+test("an opened row says where it was found, its last sessions and what it makes", () => {
+  const session = { kind: "claude", id: "s1" }
+  const herdr = project({ source: "herdr", chips: ["3 tabs · 5 panes"], fold: { kind: "worktrees", count: 1 }, seen: [{ agent: "Claude Code", lastUsed: NOW, session }], session })
+  expect(rowFacts(herdr, true, NOW)).toEqual({ source: "herdr", found: ["/w/shop", "3 tabs, 5 panes"], fold: { label: "Worktrees", count: 1 }, lastSession: "Claude Code, today", resume: "Resume it", makes: null })
+  // With two agents seen, the box says whose session resumes.
+  const both = project({ session, seen: [{ agent: "Codex", lastUsed: NOW }, { agent: "Claude Code", lastUsed: NOW - DAY, session }] })
+  expect(rowFacts(both, true, NOW)).toMatchObject({ lastSession: "Codex, today · Claude Code, yesterday", resume: "Resume the Claude Code one" })
+})
+
+test("a folder with no GitHub repo says it makes an empty space; a taken row offers nothing", () => {
+  const plain = project({ repo: null, source: "git", lastUsed: NOW - 6 * DAY })
+  expect(rowFacts(plain, false, NOW)).toMatchObject({ source: "Git folder", found: ["last commit 6 days ago"], makes: "An empty space. No GitHub repo to clone; your folder stays as it is." })
+  expect(rowFacts(project({ state: "cloned" }), false, NOW).makes).toBe("A space on the clone Got6 already has.")
+  expect(rowFacts(project({ state: "has_space", session: { kind: "claude", id: "s" } }), false, NOW)).toMatchObject({ resume: null, makes: null })
+})
+
+test("the approval names the folder", () => {
+  expect(approvalText(project({}))).toBe("Making this space approves using /w/shop where it is. Agents get their own worktrees, never your checkout.")
 })
 
 test("a typed space name is checked like the server will", () => {
@@ -61,17 +92,11 @@ test("a typed name is what the space is made with", () => {
   expect(rows.every((r) => r.outside === null)).toBe(true)
 })
 
-test("a typed folder is added once; a repeat of a listed one only reports it", () => {
+test("a typed folder goes on top once; one already found keeps its row and only moves up", () => {
   const typed = project({ repo: null, folder: "/w/n", name: "notes" })
   const first = withTyped([project({})], [], typed)
-  expect([first.key, first.repeat, first.typed.length]).toEqual(["/w/n", false, 1])
-  expect(withTyped([project({})], first.typed, typed)).toMatchObject({ repeat: true, typed: first.typed })
-  expect(withTyped([project({})], [], project({})).repeat).toBe(true)
-})
-
-test("a row on its own folder says so; the notes are short and plain", () => {
-  expect(rowNote(project({}), true)).toBe("your folder, used in place · new space")
-  expect(rowNote(project({}), false)).toBe("clone · new space")
-  expect(rowNote(project({ state: "has_space" }), true)).toBe("has a space already")
-  expect(MAKE_HELP).toBe("Ticked sessions resume in their new space (if available). The rest start empty.")
+  expect(first).toEqual({ added: [typed], key: "/w/n" })
+  expect(withTyped([project({})], first.added, typed).added).toEqual([typed])
+  const found = project({ source: "herdr" })
+  expect(withTyped([found], [], project({ source: "git" }))).toEqual({ added: [found], key: "acme/shop" })
 })
