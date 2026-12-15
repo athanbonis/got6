@@ -73,7 +73,7 @@ export function ThemePicker({ value, disabled, save, collapse = false }: { value
   )
 }
 
-export function Licences() {
+function Licences() {
   return (
     <div className="licences" id="settings-licences">
       <div className="name">Licences</div>
@@ -85,5 +85,24 @@ export function Licences() {
         ))}
       </ul>
     </div>
+  )
+}
+
+// Read only, so every device sees it. version: null from an older server.
+export function AboutSection({ version }: { version: string | null }) {
+  return (
+    <>
+      <div className="card">
+        <div className="row" id="settings-row-about">
+          <div>
+            <span className="name">Got6 version</span>
+          </div>
+          <div className="ctl">
+            <span className="fact-val">{version ?? "Not known"}</span>
+          </div>
+        </div>
+      </div>
+      <Licences />
+    </>
   )
 }
