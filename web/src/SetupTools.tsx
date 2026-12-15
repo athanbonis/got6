@@ -45,23 +45,28 @@ function NeedsCard({ card, dark, busy, onCheck }: { card: ToolCard; dark: boolea
 // What Got6 needs on this computer. Checking changes nothing.
 export function SetupTools({ dark }: { dark: boolean }) {
   const [states, setStates] = useState<ToolStates>(ALL_PENDING)
-  // Cards being checked again; they stay until the answer is in.
+  // Tools being checked again; they stay until the answer is in.
   const [again, setAgain] = useState<ReadonlySet<SetupCheckId>>(new Set())
   const summary = useRef<HTMLElement>(null)
-  const inCard = useRef(false)
+  const hadFocus = useRef(false)
   const check = async (id: SetupCheckId): Promise<void> => {
     const answer = (await fetchCheck(id)) ?? "failed"
-    inCard.current = document.activeElement?.closest(".setup-card") != null
+    hadFocus.current = document.activeElement?.closest(".setup-card, .setup-optional") != null
     setStates((current) => ({ ...current, [id]: answer }))
     setAgain((current) => new Set([...current].filter((other) => other !== id)))
+  }
+  const checkAgain = (id: SetupCheckId): void => {
+    if (again.has(id)) return
+    setAgain((current) => new Set(current).add(id))
+    void check(id)
   }
   useEffect(() => {
     for (const id of ALL_CHECK_IDS) void check(id)
   }, [])
-  // A card that went away took the focus with it: keep it in this section.
+  // A card or link that went away took the focus with it: keep it in this section.
   useEffect(() => {
-    if (inCard.current && (document.activeElement === null || document.activeElement === document.body)) summary.current?.focus()
-    inCard.current = false
+    if (hadFocus.current && (document.activeElement === null || document.activeElement === document.body)) summary.current?.focus()
+    hadFocus.current = false
   }, [states])
 
   const view = toolsView(states)
@@ -100,22 +105,18 @@ export function SetupTools({ dark }: { dark: boolean }) {
                 <span className="muted small">{tool.text}</span>
                 {tool.command !== null && <CopyCommand command={tool.command} />}
                 {tool.link !== null && <InstallLink id={tool.id} link={tool.link} />}
+                {tool.again && (
+                  <button type="button" className="link-button" aria-label={`Check ${TOOL_MARKS[tool.id].name} again`} aria-disabled={again.has(tool.id) || undefined} onClick={() => checkAgain(tool.id)}>
+                    {again.has(tool.id) ? "Checking…" : "Check again"}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         </div>
       </details>
       {view.cards.map((card) => (
-        <NeedsCard
-          key={card.id}
-          card={card}
-          dark={dark}
-          busy={again.has(card.id)}
-          onCheck={() => {
-            setAgain((current) => new Set(current).add(card.id))
-            void check(card.id)
-          }}
-        />
+        <NeedsCard key={card.id} card={card} dark={dark} busy={again.has(card.id)} onCheck={() => checkAgain(card.id)} />
       ))}
     </section>
   )

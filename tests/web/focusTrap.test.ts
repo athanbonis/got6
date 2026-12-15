@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { isTabbable, trapTabIndex, type TabRelation } from "../../web/src/focusTrap.js"
+import { isTabbable, TABBABLE_SELECTOR, trapTabIndex, type TabRelation } from "../../web/src/focusTrap.js"
 
 const on = (index: number, count: number): TabRelation[] => Array.from({ length: count }, (_, at) => (at < index ? "before" : at === index ? "focused" : "after"))
 
@@ -40,4 +40,8 @@ test("isTabbable: skips hidden controls, roving cells and unchecked radios of a 
   expect(isTabbable({ tabIndex: -1, visible: true, skippedRadio: false })).toBe(false)
   expect(isTabbable({ tabIndex: 0, visible: false, skippedRadio: false })).toBe(false)
   expect(isTabbable({ tabIndex: 0, visible: true, skippedRadio: true })).toBe(false)
+})
+
+test("the line of a folded part counts as a stop, so Tab never sticks on it", () => {
+  expect(TABBABLE_SELECTOR.split(", ")).toContain("details > summary:first-of-type")
 })

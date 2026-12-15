@@ -45,7 +45,7 @@ Then, from anywhere:
 
 Got6 starts on `127.0.0.1` and opens your browser with a sign-in link. The link works once, within a minute. `got6 --no-open` prints it instead. If you skip `npm link`, use `node dist/server/main.js`.
 
-The first time, a short setup opens on the Lead page. It checks `claude` (installed and signed in), git and `gh`, lists the projects you already worked in with Claude Code or Codex so you can make them spaces in one go, and asks your name. You can skip any step; it is also under the profile menu, "Setup...".
+The first time, a short setup opens on the Lead page. It checks `claude` (installed and signed in), git and `gh`, lists the projects you already worked in so you can make them spaces in one go, and lets you set your name and look. It is one page, and "Not now" closes it with the defaults; it is also under the profile menu, "Setup...".
 
 Other commands: `got6 open` (a fresh sign-in link for the running app), `got6 status` (`--json` for scripts and agents), `got6 setup`, `got6 uninstall`, `got6 update`.
 
@@ -102,9 +102,9 @@ Voice input (Settings): off by default, runs on this computer.
 
 ![Settings, Voice input](docs/screenshots/settings-light.png)
 
-The welcome flow, with a check of what Got6 needs.
+Setup: what Got6 needs, and your projects, on one page.
 
-![Welcome flow, step 1: checks](docs/screenshots/welcome-light.png)
+![Setup on one page](docs/screenshots/welcome-light.png)
 
 More, in light and dark, in [docs/screenshots](docs/screenshots): the / menu, making your own theme, What's new.
 

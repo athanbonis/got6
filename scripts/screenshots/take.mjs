@@ -18,13 +18,17 @@ async function openMenuItem(page, name) {
 async function shoot(theme) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme })
   await context.addInitScript((value) => localStorage.setItem("got6.theme", value), theme)
-  // The demo has no setup service: answer the welcome flow with made-up check results.
-  const found = { claude: "Claude Code 2.1 found", gh: "GitHub CLI found, signed in", git: "git 2.47 found", agy: "Antigravity CLI not found (optional)", codex: "Codex not found (optional)" }
+  // The demo has no setup service: answer Setup with made-up checks and projects.
+  const needed = ["claude", "gh", "git"]
   await context.route("**/api/setup/checks/*", (route) => {
     const id = route.request().url().split("/").pop()
-    const ok = id !== "agy" && id !== "codex"
-    return route.fulfill({ json: { id, ok, text: found[id], fix: null, command: null } })
+    const ready = needed.includes(id)
+    return route.fulfill({ json: { id, state: ready ? "ready" : "missing", optional: !ready, ok: true, text: `${id} ${ready ? "found" : "not found"}.`, fix: null, command: null, link: null, account: null } })
   })
+  const projects = ["web-shop", "mobile-app", "billing-api", "docs-site", "landing-page"].map((name, n) => ({
+    name, repo: `acme/${name}`, folder: `/home/sam/Work/${name}`, lastUsed: Date.now() - n * 3_600_000, seen: [], notes: [], state: "new", source: "git", place: null, chips: [], fold: null,
+  }))
+  await context.route("**/api/setup/projects", (route) => route.fulfill({ json: { projects, notes: [] } }))
   await context.route("**/api/setup/progress", (route) => route.fulfill({ json: { steps: {}, finished: false } }))
   const page = await context.newPage()
   const snap = async (name) => {
@@ -84,11 +88,6 @@ async function shoot(theme) {
   if (want("welcome")) {
     await openMenuItem(page, /^Setup/)
     await snap("welcome")
-    for (let step = 0; step < 2; step++) {
-      await page.getByRole("button", { name: "Next", exact: true }).click()
-      await page.waitForTimeout(1000)
-    }
-    await snap("welcome-look")
     await page.keyboard.press("Escape")
   }
   if (want("whats-new")) {

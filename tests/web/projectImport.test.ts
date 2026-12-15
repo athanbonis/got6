@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { CloneRepoResult, CreateSpaceResult, StartResult } from "../../web/src/api.js"
-import { createOnce, importAll, importOne, importRows, importText, makesOutside, type ImportRow, type LostCreate, type SpaceRef } from "../../web/src/projectImport.js"
+import { createOnce, importAll, importLine, importOne, importRows, importText, makesOutside, type ImportRow, type LostCreate, type SpaceRef } from "../../web/src/projectImport.js"
 import type { FoundProject } from "../../src/shared/foundProjects.js"
 
 const project = (over: Partial<FoundProject>): FoundProject => ({ name: "shop", repo: "acme/shop", folder: "/w/shop", lastUsed: 1, seen: [], notes: [], state: "new", source: "history", place: null, chips: [], fold: null, ...over })
@@ -156,4 +156,16 @@ test("when the spaces can't be read nothing is made", async () => {
   const out = await importOne(importRows([project({ repo: null })])[0], { ...deps, spaces: async () => null }, () => undefined)
   expect(out.status).toBe("failed")
   expect(calls).toEqual([])
+})
+
+test("the line above the rows never claims a space that failed", () => {
+  const rows = (...statuses: ImportRow["status"][]): ImportRow[] => statuses.map((status, n) => ({ key: `a/${n}`, name: `${n}`, repo: `a/${n}`, status, error: null, outside: null, resumed: null }))
+  expect(importLine(rows("done", "failed", "creating"))).toContain("You can go on.")
+  expect(importLine(rows("failed", "waiting"))).toContain("You can go on.")
+  expect(importLine(rows("done", "done"))).toBe("Your spaces are on the Lead page.")
+  expect(importLine(rows("done"))).toBe("Your space is on the Lead page.")
+  expect(importLine(rows("done", "failed", "done"))).toBe("2 of 3 made, on the Lead page. 1 failed: retry it here.")
+  expect(importLine(rows("done", "failed", "failed"))).toBe("1 of 3 made, on the Lead page. 2 failed: retry them here.")
+  expect(importLine(rows("failed", "failed"))).toBe("All of them failed. Retry them here.")
+  expect(importLine(rows("failed"))).toBe("It failed. Retry it here.")
 })
