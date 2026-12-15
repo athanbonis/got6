@@ -5,6 +5,7 @@ import { inputFromDescription, toolLabel } from "../../src/shared/toolLabel.js"
 import type { BoardCard } from "./boardCards.js"
 import { doneNewestFirst } from "./leadDesk.js"
 import { cardTime, isOwnerCard, type HomeCard, type HomeSections } from "./leadHome.js"
+import { monogram, tileHue } from "./projectTile.js"
 
 // The Lead tab as a chat with the lead: pure helpers for the stream, the cards in it, the projects rail and the first run.
 
@@ -179,12 +180,17 @@ export interface ProjectLine {
   id: string
   name: string
   tone: ProjectTone
+  // The space's emoji, or "" when it has none.
+  emoji: string
+  // The letters of its tile and the tile's hue; used when there is no emoji.
+  mono: string
+  hue: number
   // A word, never a count and never blank: Permission, Decision, Working or Idle.
   state: "Permission" | "Decision" | "Working" | "Idle"
 }
 
 export interface ProjectInput {
-  spaces: readonly Pick<Space, "id" | "label">[]
+  spaces: readonly Pick<Space, "id" | "label" | "emoji">[]
   deskId: string | null
   cards: readonly Pick<BoardCard, "spaceId" | "paneId" | "column" | "closed" | "helpers">[]
   asks: readonly Pick<PendingPermission, "paneId">[]
@@ -197,12 +203,13 @@ const TONE_ORDER: Record<ProjectTone, number> = { needs: 0, ok: 1, idle: 2 }
 // Only an Allow/Deny or an open card with options needs the owner. An agent working or with helpers running is Working,
 // even while its last reply waits; anything else is Idle.
 export function projectLines(input: ProjectInput): ProjectLine[] {
-  const lines = input.spaces
-    .filter((space) => space.id !== input.deskId)
+  const shown = input.spaces.filter((space) => space.id !== input.deskId)
+  const names = shown.map((space) => space.label)
+  const lines = shown
     .map((space): ProjectLine => {
       const cards = input.cards.filter((card) => card.spaceId === space.id && !card.closed)
       const panes = new Set(cards.map((card) => card.paneId))
-      const base = { id: space.id, name: space.label }
+      const base = { id: space.id, name: space.label, emoji: space.emoji ?? "", mono: monogram(space.label, names), hue: tileHue(space.label) }
       if (input.asks.some((ask) => panes.has(ask.paneId))) return { ...base, tone: "needs", state: "Permission" }
       const open = input.decisions.some((decision) => isOwnerCard(decision) && decision.about.workspaceId === space.id)
       if (open) return { ...base, tone: "needs", state: "Decision" }
