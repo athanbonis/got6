@@ -46,6 +46,8 @@ export type SendPrompt = (
   talk?: boolean,
   // Context for the agent only, put before the text on the wire; never stored, so the owner's message stays as typed.
   context?: string,
+  // Typed on a paired device: its name, kept on the stored prompt.
+  device?: string,
 ) => Promise<SendOutcome>
 
 export interface SendPathDeps {
@@ -122,6 +124,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     system = false,
     talk = false,
     context?: string,
+    device?: string,
   ): Promise<SendOutcome> => {
     const adapter = adapterFor(agent.agentType)
     if (!adapter) return { ok: false, status: 422, error: "unsupported_agent" }
@@ -133,12 +136,12 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     if (deps.handingOver?.(agent.paneId) === true) return { ok: false, status: 409, error: "handover_pending" }
     const done = paneBusy(agent.paneId)
     try {
-      return await promptAndStore(agent, text, replyTo, onAccepted, standup, images, bare, lead, pastes, note, system, talk, context)
+      return await promptAndStore(agent, text, replyTo, onAccepted, standup, images, bare, lead, pastes, note, system, talk, context, device)
     } finally {
       done()
     }
   }
-  const promptAndStore = async (agent: SnapshotAgent, text: string, replyTo: string | undefined, onAccepted: () => void, standup: boolean, images: readonly AttachedImage[], bare: boolean, lead: string | undefined, pastes: readonly PastedRange[], note: Got6Tag | undefined, system: boolean, talk: boolean, context: string | undefined): Promise<SendOutcome> => {
+  const promptAndStore = async (agent: SnapshotAgent, text: string, replyTo: string | undefined, onAccepted: () => void, standup: boolean, images: readonly AttachedImage[], bare: boolean, lead: string | undefined, pastes: readonly PastedRange[], note: Got6Tag | undefined, system: boolean, talk: boolean, context: string | undefined, device: string | undefined): Promise<SendOutcome> => {
     // Every prompt but a bare command carries the reply instruction in the text itself.
     const inline = !bare
     const withImages = adapterFor(agent.agentType)?.withImages
@@ -190,6 +193,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
       ...(pastes.length > 0 ? { pastes: [...pastes] } : {}),
       ...(system ? { system } : {}),
       ...(talking ? { talk: true } : {}),
+      ...(device === undefined ? {} : { device }),
       ...got6Fields(note),
     })
     return { ok: true, message, ...(!held && "turn" in result && result.turn !== undefined ? { turn: result.turn } : {}) }

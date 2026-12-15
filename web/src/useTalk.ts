@@ -4,7 +4,9 @@ import { pauseStep, PAUSE_START } from "./pauseDetect.js"
 import { sendErrorText } from "./sendErrors.js"
 import { sentenceFeed } from "./sentenceFeed.js"
 import { speakFeed, stopSpeech } from "./speech.js"
-import { pollTalk, sendTalk } from "./talkApi.js"
+import type { PresenceView } from "../../src/shared/presence.js"
+import { talkMovedAway } from "./presence.js"
+import { endTalkHere, pollTalk, sendTalk, startTalkHere, takeTalkHere, type TalkClaimResult } from "./talkApi.js"
 import { talkStep, TALK_OFF, type TalkAction, type TalkEvent, type TalkPhase, type TalkState } from "./talkLoop.js"
 import { followAnswer, type FollowDeps } from "./talkAnswer.js"
 import { withSaid } from "./talkOverlay.js"
@@ -43,6 +45,10 @@ export interface Talk {
   // While listening: the words heard so far, before the pause sends them.
   partial: string | null
   toggle: () => void
+  // Talk is on on another device: its name, until Talk starts here.
+  elsewhere: string | null
+  // Takes Talk from the other device and starts it here.
+  takeHere: () => void
 }
 
 interface Marks {
@@ -61,6 +67,8 @@ export interface TalkOptions {
   onStart?: () => void
   // The Lead page is open; leaving it stops Talk.
   here?: boolean
+  // Where Talk is on, from the state; when another device takes it, Talk here ends.
+  held?: PresenceView["talk"]
 }
 
 export function useTalk(options: TalkOptions): Talk {
@@ -70,6 +78,9 @@ export function useTalk(options: TalkOptions): Talk {
   const [heard, setHeard] = useState<string | null>(null)
   const [reply, setReply] = useState<string | null>(null)
   const [partial, setPartial] = useState<string | null>(null)
+  const [elsewhere, setElsewhere] = useState<string | null>(null)
+  // This page's hold on Talk (the server's n), while Talk runs here.
+  const holdN = useRef<number | null>(null)
   const stateRef = useRef<TalkState>(TALK_OFF)
   const latest = useRef(options)
   latest.current = options
@@ -268,15 +279,49 @@ export function useTalk(options: TalkOptions): Talk {
     if (!here) dispatch.current({ kind: "stop" })
   }, [here])
 
-  const toggle = useCallback((): void => {
-    if (stateRef.current.phase === "off") {
-      setProblem(null)
-      setHeard(null)
-      setReply(null)
-      latest.current.onStart?.()
-      dispatch.current({ kind: "start" })
-    } else dispatch.current({ kind: "stop" })
-  }, [])
+  // Talk ends here: the server's hold goes too (it ignores this when another page holds it).
+  const wasActive = useRef(false)
+  useEffect(() => {
+    if (wasActive.current && !active) {
+      holdN.current = null
+      endTalkHere()
+    }
+    wasActive.current = active
+  }, [active])
+  // Another device took Talk: it ends here on this read of the state.
+  const moved = talkMovedAway(options.held, holdN.current)
+  useEffect(() => {
+    if (moved && stateRef.current.phase !== "off") dispatch.current({ kind: "stop" })
+  }, [moved])
 
-  return { shown: talkShown(server), phase: state.phase, problem, heard: active ? heard : null, reply: active ? reply : null, partial: state.phase === "listening" ? partial : null, toggle }
+  const start = useCallback((): void => {
+    setElsewhere(null)
+    setProblem(null)
+    setHeard(null)
+    setReply(null)
+    latest.current.onStart?.()
+    dispatch.current({ kind: "start" })
+  }, [])
+  // Talk starts at once; if another device holds it, it stops again and says where.
+  const toggle = useCallback((): void => {
+    if (stateRef.current.phase !== "off") return dispatch.current({ kind: "stop" })
+    start()
+    void startTalkHere().then((claimed: TalkClaimResult) => {
+      if (claimed.ok) {
+        holdN.current = claimed.n
+        return
+      }
+      if (stateRef.current.phase !== "off") dispatch.current({ kind: "stop" })
+      setElsewhere(claimed.device ?? "another device")
+    })
+  }, [start])
+  const takeHere = useCallback((): void => {
+    void takeTalkHere().then((claimed) => {
+      if (!claimed.ok || stateRef.current.phase !== "off") return
+      start()
+      holdN.current = claimed.n
+    })
+  }, [start])
+
+  return { shown: talkShown(server), phase: state.phase, problem, heard: active ? heard : null, reply: active ? reply : null, partial: state.phase === "listening" ? partial : null, toggle, elsewhere, takeHere }
 }

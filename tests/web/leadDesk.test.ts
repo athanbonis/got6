@@ -37,6 +37,9 @@ test("after a job went to the lead: nothing to add when sent; a short line when 
 test("removing a held job says why when it can't", () => {
   expect(leadDeskErrorText("held_delivering")).toBe("That job is being sent to the lead right now; it can't be removed.")
   expect(leadDeskErrorText("held_gone")).toBe("That job already went to the lead.")
+  // A card answered elsewhere says where.
+  expect(leadDeskErrorText("answered", "Laptop")).toBe("Already answered on Laptop.")
+  expect(leadDeskErrorText("answered")).toBe("That card is already answered.")
 })
 
 test("the lead reads a job with its space when one was picked", () => {

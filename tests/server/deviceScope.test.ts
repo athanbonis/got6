@@ -68,8 +68,10 @@ test("the route scan sees any server name, and says so when it can't read one", 
 test("every /api/ route is sorted: Lead only, Full access or this computer only", () => {
   const found = sourceRoutes()
   expect(found.length).toBeGreaterThan(150)
+  expect(found).toContainEqual({ method: "GET", route: "/api/events" })
   // Registered in a scope of its own.
   expect(found).toContainEqual({ method: "POST", route: "/api/images" })
+  expect(found).toContainEqual({ method: "POST", route: "/api/presence" })
   const unsorted = found.filter(({ method, route }) => deviceRule(method, route) === null && !isFullRoute(method, route) && !fullDenied(method, route) && !isHostOnly(method, route))
   expect(unsorted, "add it to FULL_ROUTES in src/server/phone/fullAccess.ts, or to the PC-only list if a device must not reach it").toEqual([])
   // On one list only, and nothing listed that is gone.

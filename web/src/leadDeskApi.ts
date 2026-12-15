@@ -3,13 +3,14 @@ import { apiFetch } from "./apiFetch.js"
 import { parseDoneEntry, type DoneEntry } from "../../src/shared/leadDone.js"
 
 // Lead desk. Every call answers ok or a short error code; leadDesk.ts turns codes into text.
-export type LeadDeskResult<T = object> = ({ ok: true } & T) | { ok: false; error: string }
+// device: on "answered", the device the card was answered on.
+export type LeadDeskResult<T = object> = ({ ok: true } & T) | { ok: false; error: string; device?: string }
 
 async function call<T>(url: string, method: string, body: unknown, read: (body: unknown) => T | null): Promise<LeadDeskResult<T>> {
   try {
     const response = await apiFetch(url, { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) })
     const parsed: unknown = response.status === 204 ? null : await response.json().catch(() => null)
-    if (!response.ok) return { ok: false, error: isRecord(parsed) && typeof parsed.error === "string" ? parsed.error : "unknown" }
+    if (!response.ok) return { ok: false, error: isRecord(parsed) && typeof parsed.error === "string" ? parsed.error : "unknown", ...(isRecord(parsed) && typeof parsed.device === "string" ? { device: parsed.device } : {}) }
     const value = read(parsed)
     return value === null ? { ok: false, error: "unknown" } : { ok: true, ...value }
   } catch {

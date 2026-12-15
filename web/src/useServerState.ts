@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Agent, AppState, Space } from "../../src/shared/types.js"
 import { fetchState } from "./api.js"
-
-const POLL_MS = 2000
+import { createRefetcher, EVENTS_URL, pollDelay, STREAM_RETRY_MS } from "./liveSync.js"
 
 type Known = { spaces: Space[]; agents: Agent[] }
 
@@ -25,7 +24,7 @@ export function useServerState(): ServerState {
   // An engine outage empties spaces and agents, so the last good list keeps the sidebar in place.
   const [known, setKnown] = useState<Known>({ spaces: [], agents: [] })
 
-  const refresh = useCallback(async () => {
+  const load = useCallback(async () => {
     if (signedOutRef.current) return
     const next = await fetchState()
     if (next === "signed_out") {
@@ -38,18 +37,48 @@ export function useServerState(): ServerState {
     setState(next)
     if (next.engineUp) setKnown({ spaces: next.spaces, agents: next.agents })
   }, [])
+  // One fetch at a time; stream events, polls and callers share it.
+  const refresh = useMemo(() => createRefetcher(load), [load])
 
   useEffect(() => {
     let stopped = false
     let timer: number | undefined
+    let healthy = false
+    let source: EventSource | null = null
+    let reopen: number | undefined
+    const schedule = (): void => {
+      window.clearTimeout(timer)
+      if (!stopped && !signedOutRef.current) timer = window.setTimeout(tick, pollDelay(healthy))
+    }
     const tick = async (): Promise<void> => {
       await refresh()
-      if (!stopped && !signedOutRef.current) timer = window.setTimeout(tick, POLL_MS)
+      if (signedOutRef.current) source?.close()
+      schedule()
+    }
+    const setHealthy = (value: boolean): void => {
+      if (healthy === value) return
+      healthy = value
+      schedule()
+    }
+    const open = (): void => {
+      if (stopped || signedOutRef.current || typeof EventSource === "undefined") return
+      const stream = new EventSource(EVENTS_URL)
+      source = stream
+      stream.onopen = () => setHealthy(true)
+      stream.addEventListener("changed", () => void refresh())
+      stream.onerror = () => {
+        setHealthy(false)
+        // The browser retries a dropped stream itself; one it gave up on is opened again later.
+        if (stream.readyState === EventSource.CLOSED) reopen = window.setTimeout(open, STREAM_RETRY_MS)
+      }
     }
     void tick()
+    open()
     return () => {
       stopped = true
       window.clearTimeout(timer)
+      window.clearTimeout(reopen)
+      source?.close()
     }
   }, [refresh])
 
