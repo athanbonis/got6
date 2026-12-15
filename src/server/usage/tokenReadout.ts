@@ -1,4 +1,5 @@
 import { stepOfLine } from "../messages/activityLog.js"
+import type { AgentAccountView } from "./agentAccounts.js"
 
 // Who used the tokens, from the activity logs. Fresh tokens are input plus output (uncached); cache reads are kept apart,
 // never mixed into the shares. Agent-neutral.
@@ -24,6 +25,8 @@ export interface ReadoutAgent {
   lead: boolean
   // Cache reads over all input (reads, writes and uncached), 0-100; null when the engine reports no cache figures.
   cachePercent: number | null
+  // The login it runs on; left out when accounts are off or it has not run yet.
+  account?: AgentAccountView
 }
 
 export interface ReadoutPeriod {
@@ -46,6 +49,8 @@ export interface ReadoutInput {
   // Names of agents that are known now; others are closed.
   names: ReadonlyMap<string, string>
   now: number
+  // The account each agent runs on, by pane id.
+  accounts?: ReadonlyMap<string, AgentAccountView>
 }
 
 const DAYS = 7
@@ -119,7 +124,8 @@ export function tokenReadout(input: ReadoutInput): TokenReadout {
     const agents = [...perAgent]
       .map(([paneId, tokens]): ReadoutAgent => {
         const sums = perCache.get(paneId)
-        return { paneId, label: label(paneId), tokens, percent: percentOf(tokens, total), lead: paneId === input.leadPaneId, cachePercent: sums === undefined ? null : cacheHitPercent(sums) }
+        const account = input.accounts?.get(paneId)
+        return { paneId, label: label(paneId), tokens, percent: percentOf(tokens, total), lead: paneId === input.leadPaneId, cachePercent: sums === undefined ? null : cacheHitPercent(sums), ...(account === undefined ? {} : { account }) }
       })
       .sort((a, b) => b.tokens - a.tokens || a.label.localeCompare(b.label))
     const leadTokens = input.leadPaneId === null ? 0 : (perAgent.get(input.leadPaneId) ?? 0)

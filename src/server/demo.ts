@@ -22,6 +22,8 @@ import { openProfile } from "./settings/profile.js"
 import { openSpaceHomes } from "./spaces/spaceHomes.js"
 import { diskSpaceDecisions } from "./spaces/spaceDecisions.js"
 import { openStore } from "./messages/store.js"
+import { openAccountsStore, type AccountsStore } from "./usage/accountsStore.js"
+import type { ActivityLog } from "./messages/activityLog.js"
 import { createSubagentTracker, type SubagentTracker } from "./engine/subagents.js"
 import { createUsageTracker, type UsageTracker } from "./usage/usage.js"
 
@@ -347,6 +349,33 @@ async function seedDecisions(dir: string, now: number): Promise<ReturnType<typeo
   return decisions
 }
 
+// --accounts: two Claude logins and some token use, to see the Usage tab name the account each agent runs on.
+// test-fixer started on the usual login before payments was set to orderify, so it shows the mismatch flag.
+async function demoAccounts(dir: string, now: number): Promise<{ accounts: AccountsStore; activity: Pick<ActivityLog, "read" | "lines" | "summaries"> }> {
+  const accounts = openAccountsStore({ dir, enabled: () => true })
+  const orderify = await accounts.add("claude", "orderify")
+  const space = (id: string, label: string) => ({ id, label })
+  const pin = (paneId: string, name: string, spaceId: string, label: string, lead = false) => accounts.folderFor({ kind: "claude", agent: { paneId, name }, space: space(spaceId, label), lead, fresh: true })
+  pin("w1:p2", "test-fixer", "w1", "payments")
+  pin(LEAD_PANE, LEAD_DEFAULT_NAME, DESK_ID, LEAD_SPACE_LABEL, true)
+  pin("w2:p1", "planner", "w2", "infra")
+  await accounts.settled()
+  if (orderify) await accounts.setSpace(space("w1", "payments"), "claude", orderify.id)
+  pin("w1:p1", "api-refactor", "w1", "payments")
+  pin("w1:p5", "db-migrator", "w1", "payments")
+  await accounts.settled()
+  const usage = (minutesAgo: number, input: number, output: number, cacheRead: number): string => JSON.stringify({ t: "step", turn: "t1", at: new Date(now - minutesAgo * MINUTE_MS).toISOString(), step: { kind: "usage", ok: true, costUsd: null, durationMs: null, inputTokens: input, outputTokens: output, cacheReadTokens: cacheRead } })
+  const logs: Record<string, string[]> = {
+    "w1:p1": [usage(20, 4000, 6000, 90000)],
+    "w1:p2": [usage(30, 2000, 3000, 40000)],
+    "w1:p5": [usage(10, 1500, 1500, 20000)],
+    "w2:p1": [usage(40, 800, 1200, 9000)],
+    [LEAD_PANE]: [usage(5, 1000, 1000, 30000)],
+  }
+  const activity = { read: async () => null, lines: async (paneId: string) => logs[paneId] ?? [], summaries: async () => Object.keys(logs).map((paneId) => ({ paneId, lastAt: now, places: [] })) }
+  return { accounts, activity }
+}
+
 async function run(): Promise<void> {
   const engineDown = process.argv.includes("--engine-down")
   const firstRun = process.argv.includes("--lead-first-run")
@@ -379,7 +408,8 @@ async function run(): Promise<void> {
   const hookToken = randomBytes(16).toString("hex")
   // Got6's own settings only, kept in the demo folder; the demo never reads Claude Code's settings.
   const got6Settings = createSettingsService({ store: await openSettingsStore(dir), sources: () => ({ user: {}, policy: {} }), log: () => undefined })
-  const app = buildApp({ engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(decisions ? { decisions } : {}), subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { people: desk.people, leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  const extra = process.argv.includes("--accounts") ? await demoAccounts(dir, Date.now()) : null
+  const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(decisions ? { decisions } : {}), subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { people: desk.people, leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)

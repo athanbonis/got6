@@ -74,6 +74,7 @@
 }
 
 .token-readout .running-list li {
+  row-gap: 0;
   grid-template-columns: minmax(0, 1fr) 64px 72px 36px 72px;
 }
 
@@ -210,4 +211,18 @@
   border-radius: 50%;
   background: var(--needs);
   vertical-align: 1px;
+}
+
+/* Which login the agent runs on, under its row. */
+.token-readout .readout-account {
+  grid-column: 1 / -1;
+  margin: 0 0 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.readout-account-warn {
+  color: var(--attention, #b45309);
 }

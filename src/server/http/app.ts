@@ -1,3 +1,4 @@
+import os from "node:os"
 import Fastify, { type FastifyInstance } from "fastify"
 import { SUPPORTED_AGENT_TYPES, type NoteHandover, type NoteJob, type Reaction } from "../../shared/types.js"
 import { readingTokens } from "../../shared/handoverLine.js"
@@ -91,6 +92,7 @@ import { pickFoundFolders, type HomeEntry } from "../usage/foundFolders.js"
 import { signInShell } from "../../shared/accounts.js"
 import type { TerminalResult } from "../shell/terminalWindow.js"
 import type { AccountsStore } from "../usage/accountsStore.js"
+import { agentAccount, type AgentAccountView } from "../usage/agentAccounts.js"
 import { registerProviderRoutes, startProvider } from "../settings/providerRoutes.js"
 import type { ProvidersStore } from "../settings/providersStore.js"
 import { deliverOneHeld, type HeldPrompts } from "../updates/heldPrompts.js"
@@ -736,7 +738,22 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
       return { command: wait.label, at: new Date(wait.since).toISOString(), waitingFor: wait.holders.map((holder) => names.get(holder) ?? holder), busy: wait.busy, slots: wait.slots }
     }, update: updates ? updates.view : undefined, stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor } : undefined })
-  if (deps.activity) registerActivityRoutes(app, { store, log: deps.activity, readout: { leadPaneId: () => deps.leadDesk?.data().paneId ?? null, names: () => new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name])), now, cost: { modelOf: (paneId) => { const agent = (poller.current()?.agents ?? []).find((one) => one.paneId === paneId); return agent === undefined ? null : (usage.reportedModel(agent.paneId, agent.sessionId) ?? settings.model(agent)) }, cacheTtl: () => (deps.got6Settings?.value("cacheTtl") === "5m" ? "5m" : "1h"), ...(deps.prStatusGh ? { merged: cachedMergeCheck(ghMergeCheck(deps.prStatusGh), now) } : {}) } } })
+  // The login each running agent started on (Usage tab); empty while the setting is off.
+  const agentAccounts = (): Map<string, AgentAccountView> => {
+    const found = new Map<string, AgentAccountView>()
+    const store = deps.accounts
+    const current = poller.current()
+    if (!store || !current) return found
+    const leadPane = deps.leadDesk?.data().paneId ?? null
+    for (const agent of current.agents) {
+      const space = current.spaces.find((one) => one.id === agent.workspaceId)
+      if (space === undefined) continue
+      const view = agentAccount({ kind: agent.agentType, agent, space, lead: agent.paneId === leadPane }, store, accountDefaultFolder(agent.agentType) ?? "", deps.accountTools?.homedir ?? os.homedir())
+      if (view !== null) found.set(agent.paneId, view)
+    }
+    return found
+  }
+  if (deps.activity) registerActivityRoutes(app, { store, log: deps.activity, readout: { leadPaneId: () => deps.leadDesk?.data().paneId ?? null, ...(deps.accounts ? { accounts: () => agentAccounts() } : {}), names: () => new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name])), now, cost: { modelOf: (paneId) => { const agent = (poller.current()?.agents ?? []).find((one) => one.paneId === paneId); return agent === undefined ? null : (usage.reportedModel(agent.paneId, agent.sessionId) ?? settings.model(agent)) }, cacheTtl: () => (deps.got6Settings?.value("cacheTtl") === "5m" ? "5m" : "1h"), ...(deps.prStatusGh ? { merged: cachedMergeCheck(ghMergeCheck(deps.prStatusGh), now) } : {}) } } })
   registerProfileRoutes(app, { profile })
   if (deps.bugReports) registerBugReportRoutes(app, deps.bugReports)
   registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })

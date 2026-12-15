@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { apiFetch } from "./apiFetch.js"
-import { cacheLabel, costOfPeriod, leadHeadline, leadPill, leadTurnLine, mergedPrLine, readCostReadout, readTokenReadout, tokens, type TokenReadout as Readout } from "./tokenReadoutView.js"
+import { accountText, accountWarning, cacheLabel, costOfPeriod, leadHeadline, leadPill, leadTurnLine, mergedPrLine, readCostReadout, readTokenReadout, tokens, type TokenReadout as Readout } from "./tokenReadoutView.js"
 import type { CostReadout } from "../../src/server/usage/costReadout.js"
 import "./running.css"
 
@@ -59,6 +59,8 @@ export function TokenReadout() {
           <ul className="running-list small">
             {period.agents.map((agent) => {
               const cache = cacheLabel(agent)
+              const account = accountText(agent)
+              const warning = accountWarning(agent)
               return (
                 <li key={agent.paneId}>
                   <span>
@@ -70,6 +72,17 @@ export function TokenReadout() {
                   </span>
                   <span className="readout-num muted">{agent.percent}%</span>
                   <span className="muted" title="Share of this agent's input read from the prompt cache">{cache ?? ""}</span>
+                  {account !== null && (
+                    <span className="readout-account muted small" title={account}>
+                      {account}
+                      {warning !== null && (
+                        <span className="readout-account-warn" role="note" title={warning}>
+                          {" "}
+                          ⚠ not its space's account
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </li>
               )
             })}
