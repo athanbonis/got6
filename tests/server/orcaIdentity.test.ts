@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import { findOrca, type OrcaIdentityDeps } from "../../src/server/repos/orcaIdentity.js"
 
 // Built from github.com/stablyai/orca at commit 6466ef72a802a3c1856949bdb3c0a700eedb1ffa; no real orca is ever run.
-const SCRIPT = "#!/usr/bin/env bash\nset -euo pipefail\nexport ORCA_CLI_HANDOFF=1\n"
+const SCRIPT = "#!/usr/bin/env bash\nset -euo pipefail\nCLI=\"$RESOURCES_DIR/app.asar.unpacked/out/cli/index.js\"\n"
 const HOME = "/home/ada"
 
 // A fake disk: links map a path to its real path, files map a real path to its first text.
