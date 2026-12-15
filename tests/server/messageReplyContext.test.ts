@@ -36,6 +36,23 @@ async function post(lead: boolean, body: object, held = false) {
   return calls
 }
 
+async function thumbsUp(lead: boolean, original: Message) {
+  const calls: { text: string; replyTo: string | undefined; context: string | undefined }[] = []
+  app = Fastify()
+  registerMessageRoutes(app, {
+    store: { get: (id: string) => (id === original.id ? original : undefined), all: () => [BEFORE, original], hasReaction: () => false, addReaction: async () => {}, reactions: () => [] } as never,
+    doneEntries: () => DONE as never,
+    poller: { tick: async () => ({ spaces: [{ id: "w1", label: "Got6" }], agents: [AGENT] }) as never },
+    findAgent: () => AGENT as never,
+    formerNames: { retain: () => {}, wrote: () => true } as never,
+    send: { sendPrompt: async (_a: unknown, text: string, replyTo: string | undefined, ...rest: unknown[]) => (calls.push({ text, replyTo, context: rest[9] as string | undefined }), { ok: true, message: { id: "m" } }), attachedImages: async () => [], pendingWrites: new Set() } as never,
+    unsavedReactions: [],
+    isLead: () => lead,
+  })
+  await app.inject({ method: "POST", url: `/api/messages/${original.id}/reactions`, payload: { emoji: "👍" } })
+  return calls
+}
+
 test("Reply to the lead sends the lead which message it answers; the stored text is as typed", async () => {
   const calls = await post(true, { text: "Ship it", replyTo: "r1" })
   expect(calls).toEqual([{ text: "Ship it", replyTo: "r1", context: "Replying to your 11:43 message (Got6): Hotfix is merged." }])
@@ -55,4 +72,12 @@ test("a reply held during a handover keeps the header, and is not sent now", asy
   const calls = await post(true, { text: "Ship it", replyTo: "r1" }, true)
   expect(calls).toEqual([])
   expect(heldMessages).toEqual([expect.objectContaining({ text: "Ship it", context: "Replying to your 11:43 message (Got6): Hotfix is merged." })])
+})
+
+test("a 👍 on a lead message sends the go-ahead with the same header", async () => {
+  const one = { ...ORIGINAL, sessionId: "s" } as Message
+  expect(await thumbsUp(true, one)).toEqual([{ text: "Yes, go ahead.", replyTo: "r1", context: "Replying to your 11:43 message (Got6): Hotfix is merged." }])
+  const two = { ...ORIGINAL, sessionId: "s", text: "Merge it? Or wait for CI?" } as Message
+  expect((await thumbsUp(true, two))[0]).toEqual({ text: "Yes, go ahead. It asked more than one question, so the 👍 may be ambiguous; ask if unsure.", replyTo: "r1", context: "Replying to your 11:43 message (Got6): Merge it? Or wait for CI?" })
+  expect((await thumbsUp(false, one))[0]?.context).toBeUndefined()
 })
