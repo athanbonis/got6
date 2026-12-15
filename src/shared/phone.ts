@@ -1,6 +1,7 @@
 import { isQuietReply } from "./quietReply.js"
 import type { Decision } from "./leadDesk.js"
 import { questionOf } from "./leadDesk.js"
+import type { PhoneMode } from "./phoneServe.js"
 import type { Message, Note } from "./types.js"
 
 // What a phone sees of the Lead, and what Settings shows about phone access.
@@ -64,8 +65,13 @@ export interface PhoneDeviceRow {
 
 export interface PhoneAccessView {
   on: boolean
+  mode: PhoneMode
   address: string | null
-  // Where phones reach Got6 now ("http://192.168.1.5:4517"); null when not listening.
+  // Tailscale Serve mode: the saved tailnet name and the fixed local port the command points at.
+  hostName: string | null
+  port: number | null
+  // Where devices reach Got6 now ("http://192.168.1.5:4517", "https://studio-pc.tail4c2e.ts.net"); null when
+  // not listening. It listens only while a device is paired or a code is open.
   url: string | null
   note: string | null
   addresses: PhoneAddressRow[]

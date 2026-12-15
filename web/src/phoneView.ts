@@ -1,9 +1,15 @@
-import type { PhoneAddressRow, PhoneDeviceRow, PhoneLeadView } from "../../src/shared/phone.js"
+import type { PhoneAccessView, PhoneAddressRow, PhoneDeviceRow, PhoneLeadView } from "../../src/shared/phone.js"
+import type { PhoneMode } from "../../src/shared/phoneServe.js"
 
 // Text and small decisions for the phone page and Settings > Phone. No fetches here.
 
 export const PLAIN_HTTP_WARNING = "Plain HTTP: anyone on this network could read or change what you send. Use it only on a network you trust."
 export const PHONE_HTTP_SHORT = "Not secure: plain HTTP on this network"
+
+// Behind Tailscale HTTPS the page is secure; the warning is for plain HTTP only.
+export function showsHttpWarning(protocol: string): boolean {
+  return protocol !== "https:"
+}
 export const NO_VOICE_HINT = "Voice is off on phones. Your keyboard's dictation still works."
 
 const CODE_CHARS = /[^ABCDEFGHJKMNPQRSTUVWXYZ23456789]/g
@@ -66,10 +72,24 @@ export function defaultAddress(rows: readonly PhoneAddressRow[], saved: string |
   return rows.find((row) => row.allowed)?.address ?? null
 }
 
+// While device access is on, another pick waits for a button: moving closes the old address, and a device's
+// sign-in belongs to the address it paired on. Null when off, or when the pick is what is in use.
+export type MoveStep = { line: string; action: "switch" | "setup" | null }
+
+export function moveStep(view: Pick<PhoneAccessView, "on" | "mode" | "address" | "hostName" | "devices">, mode: PhoneMode, address: string | null): MoveStep | null {
+  if (!view.on || (mode === view.mode && (mode === "tailscale-serve" || address === view.address))) return null
+  if (mode === "address" && address === null) return { line: "Not in use yet: no private address to switch to.", action: null }
+  const action = mode === "tailscale-serve" && view.hostName === null ? "setup" : "switch"
+  const old = view.mode === "tailscale-serve" ? view.hostName : view.address
+  const again = view.devices.length === 0 ? "" : " Paired devices then open the new address and pair again."
+  return { line: `Not in use yet. ${action === "setup" ? "Finishing Setup" : "Switching"} closes ${old ?? "the old address"}.${again}`, action }
+}
+
 export function turnOnErrorText(error: string): string {
   if (error === "bad_address") return "That address can't be used. Pick a private one."
   if (error === "not_here") return "That address is not on this computer now."
   if (error === "in_use") return "Something else already listens there."
+  if (error === "bad_host_name") return "That name can't be used. Use this PC's name ending in .ts.net."
   return "Could not turn phone access on. Try again."
 }
 

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { PhoneLeadView } from "../../src/shared/phone.js"
-import { aboutPrefix, addressPill, cleanCode, codeForDisplay, countdownText, defaultAddress, deviceState, guessDeviceName, pairCodeFromHash, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, pairErrorText, sendRoute, sessionLeftText } from "../../web/src/phoneView.js"
+import { aboutPrefix, addressPill, cleanCode, codeForDisplay, countdownText, defaultAddress, deviceState, guessDeviceName, moveStep, pairCodeFromHash, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, pairErrorText, sendRoute, sessionLeftText } from "../../web/src/phoneView.js"
 import { qrPath } from "../../web/src/qrPath.js"
 
 test("the pairing code comes from the QR link's fragment, cleaned", () => {
@@ -87,4 +87,18 @@ test("deviceState and addressPill", () => {
   expect(addressPill({ allowed: false, why: "Public" }).text).toBe("Not allowed")
   expect(addressPill({ allowed: true, why: "Virtual" }).text).toBe("Odd")
   expect(addressPill({ allowed: true, why: null }).text).toBe("Private")
+})
+
+test("while on, another way or address waits for Switch and says what it closes", () => {
+  const device = { id: "d1" } as never
+  const home = { on: true, mode: "address", address: "192.168.1.5", hostName: null, devices: [] } as const
+  expect(moveStep({ ...home, on: false, devices: [] }, "tailscale-serve", null)).toBeNull()
+  expect(moveStep({ ...home, devices: [] }, "address", "192.168.1.5")).toBeNull()
+  expect(moveStep({ ...home, devices: [device] }, "address", "10.0.0.4")).toEqual({ line: "Not in use yet. Switching closes 192.168.1.5. Paired devices then open the new address and pair again.", action: "switch" })
+  // No saved Tailscale name yet: Setup makes the move.
+  expect(moveStep({ ...home, devices: [] }, "tailscale-serve", "192.168.1.5")).toEqual({ line: "Not in use yet. Finishing Setup closes 192.168.1.5.", action: "setup" })
+  const away = { on: true, mode: "tailscale-serve", address: "192.168.1.5", hostName: "pc.tail.ts.net", devices: [] } as const
+  expect(moveStep({ ...away, devices: [] }, "tailscale-serve", "10.0.0.4")).toBeNull()
+  expect(moveStep({ ...away, devices: [] }, "address", "192.168.1.5")).toMatchObject({ line: "Not in use yet. Switching closes pc.tail.ts.net.", action: "switch" })
+  expect(moveStep({ ...away, devices: [] }, "address", null)).toMatchObject({ action: null })
 })

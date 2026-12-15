@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
 import type { DeviceScope } from "../../shared/phone.js"
+import { isServeHostName, type PhoneMode } from "../../shared/phoneServe.js"
 import { writeAtomically } from "../core/folders.js"
 
 // Phone access: the setting, paired devices and their log, in phone-access.json in the data folder.
@@ -36,9 +37,27 @@ export const FILE_NAME = "phone-access.json"
 
 export interface PhoneConfig {
   on: boolean
+  // address: one private address, plain HTTP. tailscale-serve: 127.0.0.1 behind `tailscale serve`, HTTPS on hostName.
+  mode: PhoneMode
   address: string | null
   // The adapter the address was on; at start the listener comes back only on the same one.
   adapter: string | null
+  // Tailscale Serve mode: the PC's tailnet name ("studio-pc.tail4c2e.ts.net") and the fixed local port.
+  hostName: string | null
+  port: number | null
+}
+
+// A config from the file or a caller. An older file (no mode) reads as address mode.
+export function cleanConfig(value: Record<string, unknown>): PhoneConfig {
+  const port = value.port
+  return {
+    on: value.on === true,
+    mode: value.mode === "tailscale-serve" ? "tailscale-serve" : "address",
+    address: typeof value.address === "string" ? value.address : null,
+    adapter: typeof value.adapter === "string" ? value.adapter : null,
+    hostName: isServeHostName(value.hostName) ? value.hostName : null,
+    port: typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null,
+  }
 }
 
 export interface DeviceView {
@@ -110,12 +129,9 @@ function parseFile(text: string | null): { config: PhoneConfig; devices: DeviceR
     raw = null
   }
   const body = isRecord(raw) ? raw : {}
-  const on = body.on === true
-  const address = typeof body.address === "string" ? body.address : null
-  const adapter = typeof body.adapter === "string" ? body.adapter : null
   const devices = Array.isArray(body.devices) ? body.devices.flatMap((device) => parseDevice(device) ?? []) : []
   const log = Array.isArray(body.log) ? body.log.flatMap((entry) => (isRecord(entry) && typeof entry.at === "number" && typeof entry.text === "string" ? [{ at: entry.at, text: entry.text }] : [])) : []
-  return { config: { on, address, adapter }, devices, log: log.slice(-LOG_KEEP) }
+  return { config: cleanConfig(body), devices, log: log.slice(-LOG_KEEP) }
 }
 
 function view(device: DeviceRecord): DeviceView {
@@ -142,7 +158,7 @@ export function createPhoneStore(deps: PhoneStoreDeps): PhoneStore {
   const save = (): Promise<void> => {
     const file = deps.file
     if (file === null) return Promise.resolve()
-    const text = JSON.stringify({ on: config.on, address: config.address, adapter: config.adapter, devices, log }, null, 2)
+    const text = JSON.stringify({ ...config, devices, log }, null, 2)
     writes = writes.then(() => writeAtomically(file, text)).catch(() => undefined)
     return writes
   }
@@ -166,7 +182,7 @@ export function createPhoneStore(deps: PhoneStoreDeps): PhoneStore {
   return {
     config: () => ({ ...config }),
     async setConfig(next) {
-      config = { on: next.on, address: next.address, adapter: next.adapter }
+      config = cleanConfig({ ...next })
       await save()
     },
     async add(name, ip, scope) {

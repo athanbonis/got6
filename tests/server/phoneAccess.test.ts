@@ -73,10 +73,13 @@ function send(port: number, method: string, url: string, headers: Record<string,
 const desktop = (method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
   app.inject({ method, url, headers: sessionHeaders(KEY), ...(payload === undefined ? {} : { payload: payload as object }) })
 
+// On, with a code open so it listens (it listens only while a device is paired or a code is open).
 async function phoneOn(): Promise<number> {
   const res = await desktop("PUT", "/api/phone", { on: true, address: "127.0.0.1" })
   expect(res.statusCode).toBe(200)
-  const url: string = res.json().url
+  expect(res.json().url).toBeNull()
+  pairing.start("lead")
+  const url: string = (await desktop("GET", "/api/phone")).json().url
   return Number(new URL(url).port)
 }
 
@@ -90,6 +93,8 @@ const phone = (method: string, url: string, headers: Record<string, string>, bod
 async function newCode(scope?: "lead" | "full"): Promise<string> {
   const res = await desktop("POST", "/api/phone/pairing", scope === undefined ? undefined : { scope })
   expect(res.statusCode).toBe(200)
+  // A code starts the listener again if it had stopped; tests use a new port each start.
+  phonePort = Number(new URL(res.json().pairUrl).port)
   return res.json().code
 }
 
@@ -172,8 +177,11 @@ test("public, wildcard, loopback and link-local addresses are refused; a missing
 
 test("the listener itself never binds every address", async () => {
   const listener = createDeviceListener(() => () => undefined)
-  expect(await listener.start("0.0.0.0", 0)).toEqual({ ok: false, error: "bad_address" })
-  expect(await listener.start("::", 0)).toEqual({ ok: false, error: "bad_address" })
+  expect(await listener.start({ mode: "address", address: "0.0.0.0", port: 0 })).toEqual({ ok: false, error: "bad_address" })
+  expect(await listener.start({ mode: "address", address: "::", port: 0 })).toEqual({ ok: false, error: "bad_address" })
+  // Even a test override that allows everything never gets every address.
+  const loose = createDeviceListener(() => () => undefined, { allowAddress: () => true })
+  expect(await loose.start({ mode: "address", address: "0.0.0.0", port: 0 })).toEqual({ ok: false, error: "bad_address" })
   expect(listener.host()).toBeNull()
 })
 
@@ -189,6 +197,19 @@ async function restart(saved: object, phone: { interfaces: () => NodeJS.Dict<Net
 
 const loopbackAdapter = (name: string) => () => ({ [name]: [{ address: "127.0.0.1", family: "IPv4" as const, internal: true, netmask: "255.0.0.0", mac: "", cidr: null }] })
 
+test("loopback only in Tailscale Serve mode: address mode refuses it, serve mode binds 127.0.0.1 alone", async () => {
+  const listener = createDeviceListener(() => () => undefined)
+  expect(await listener.start({ mode: "address", address: "127.0.0.1", port: 0 })).toEqual({ ok: false, error: "bad_address" })
+  expect(await listener.start({ mode: "tailscale-serve", hostName: "Studio.example.com", port: 0 })).toEqual({ ok: false, error: "bad_host_name" })
+  expect(await listener.start({ mode: "tailscale-serve", hostName: "studio-pc.tail4c2e.ts.net", port: 0 })).toEqual({ ok: true })
+  expect(listener.listening()?.address).toBe("127.0.0.1")
+  expect(listener.expected()).toMatchObject({ hosts: ["studio-pc.tail4c2e.ts.net", "studio-pc.tail4c2e.ts.net:443"], origin: "https://studio-pc.tail4c2e.ts.net", secure: true })
+  await listener.stop()
+})
+
+// A paired device in a saved file, so the listener has a reason to run.
+const savedDevice = () => ({ id: "d1", name: "Pixel", tokenHash: "a".repeat(64), pairedAt: time, lastSeen: time, lastIp: "127.0.0.1", scope: "lead" })
+
 test("a saved phone setting comes back at start, or turns off with a note when the address is gone", async () => {
   await restart({ on: true, address: "192.168.77.5", adapter: "Wi-Fi" }, { interfaces: () => ({}) })
   const view = (await desktop("GET", "/api/phone")).json()
@@ -197,7 +218,7 @@ test("a saved phone setting comes back at start, or turns off with a note when t
 })
 
 test("the saved setting comes back only on the same adapter", async () => {
-  await restart({ on: true, address: "127.0.0.1", adapter: "Home LAN" }, { interfaces: loopbackAdapter("Home LAN"), allowAddress: () => true, portFor: () => 0 })
+  await restart({ on: true, address: "127.0.0.1", adapter: "Home LAN", devices: [savedDevice()] }, { interfaces: loopbackAdapter("Home LAN"), allowAddress: () => true, portFor: () => 0 })
   // restore runs on listen, without holding up listen().
   await expect.poll(async () => (await desktop("GET", "/api/phone")).json().url).toContain("127.0.0.1:")
   // Same address, another network: off, and the log says why.
@@ -214,7 +235,7 @@ test("the saved setting comes back only on the same adapter", async () => {
 test("turning phone access on saves the address's adapter", async () => {
   const saved = await restart({}, { interfaces: loopbackAdapter("Home LAN"), allowAddress: () => true, portFor: () => 0 })
   expect((await desktop("PUT", "/api/phone", { on: true, address: "127.0.0.1" })).statusCode).toBe(200)
-  expect(saved.config()).toEqual({ on: true, address: "127.0.0.1", adapter: "Home LAN" })
+  expect(saved.config()).toEqual({ on: true, mode: "address", address: "127.0.0.1", adapter: "Home LAN", hostName: null, port: null })
 })
 
 // --- Host and Origin
@@ -301,6 +322,7 @@ test("wrong codes pause only that address; the desktop can still pair a phone", 
 })
 
 test("no code and a wrong code get the same reply", async () => {
+  pairing.cancel()
   const none = await phone("POST", "/api/phone/pair", phoneHeaders(), { code: "AAAAAAAA", name: "x" })
   await newCode()
   const wrong = await phone("POST", "/api/phone/pair", phoneHeaders(), { code: "AAAAAAAA", name: "x" })
@@ -344,7 +366,9 @@ test("each device has its own token; revoke signs out only that one, at the next
   expect((await phone("GET", "/api/phone/lead", withDevice(a))).status).toBe(401)
   expect((await phone("GET", "/api/phone/lead", withDevice(b))).status).toBe(200)
   await desktop("DELETE", "/api/phone/devices")
-  expect((await phone("GET", "/api/phone/lead", withDevice(b))).status).toBe(401)
+  // No device and no code: the listener stops.
+  await expect.poll(async () => (await desktop("GET", "/api/phone")).json().url).toBeNull()
+  await expect(phone("GET", "/api/phone/lead", withDevice(b))).rejects.toThrow()
   expect(phoneStore.logs().map((entry) => entry.text)).toEqual(expect.arrayContaining(['paired "A" with Lead only from 127.0.0.1 on ' + phoneHost(), 'removed "A" (Lead only)']))
 })
 
