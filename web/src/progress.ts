@@ -1,5 +1,5 @@
 import { isWorking } from "./agentActivity.js"
-import type { Agent, AgentHelper, AgentSteps, Message, Space } from "../../src/shared/types.js"
+import type { Agent, AgentHelper, AgentSteps, Message, Space, StepItem } from "../../src/shared/types.js"
 import { kindOptionLabel } from "./agentKind.js"
 
 // The Progress view's logic: pure, so the components only draw it. A job is an agent's current piece of work.
@@ -156,4 +156,28 @@ export function ringOf(agent: Pick<Agent, "status" | "steps"> & { subagents?: re
   if (percent === null) return null
   const text = `${agent.steps.done}/${agent.steps.total}${agent.steps.now ? ` · ${agent.steps.now}` : ""}`
   return { percent, text }
+}
+
+// Rows a running job shows before "Show N more".
+export const CHECKLIST_ROWS = 6
+// Finished steps kept above the current one.
+const DONE_ABOVE = 2
+
+export interface Checklist {
+  rows: StepItem[]
+  // Steps folded away; 0 when all show.
+  hidden: number
+}
+
+// A running job's checklist: the current step (else the first open one) marked now, shown with a few finished steps
+// above it and the next ones below; the rest fold unless open. Null when the agent sent only counts.
+export function checklistOf(steps: AgentSteps | null, open: boolean): Checklist | null {
+  if (!steps?.items || steps.items.length === 0) return null
+  let at = steps.items.findIndex((item) => item.state === "now")
+  if (at === -1) at = steps.items.findIndex((item) => item.state === "open")
+  const items = steps.items.map((item, index): StepItem => (index === at ? { ...item, state: "now" } : item.state === "now" ? { ...item, state: "open" } : item))
+  if (open || items.length <= CHECKLIST_ROWS) return { rows: items, hidden: 0 }
+  const end = Math.min(items.length, Math.max(0, (at === -1 ? items.length : at) - DONE_ABOVE) + CHECKLIST_ROWS)
+  const start = Math.max(0, end - CHECKLIST_ROWS)
+  return { rows: items.slice(start, end), hidden: items.length - (end - start) }
 }

@@ -35,7 +35,7 @@ const SCREENSHOTS = "If you change the UI (web/ or site/), add before and after 
 
 export function agentGuidance(input: GuidanceInput): Guidance {
   if (input.lead) return { base: "", pack: "", text: "" }
-  const steps = input.tools.includes(STEPS_TOOL) ? `For any task with 3+ steps, report them with the ${STEPS_TOOL} tool (send the step list once, then call it again only when a step is done). Report only real steps. ` : ""
+  const steps = input.tools.includes(STEPS_TOOL) ? `For any task with 3+ steps, report them with the ${STEPS_TOOL} tool (send the step list once, then call it again only when a step is done). Report only real steps, each naming the concrete thing it changes, never a generic one such as Implement changes. ` : ""
   const milestone =
     `When you work for the lead, message it only at a milestone: ${statuses()}. Keep progress and raw reports in your own chat, and write no report files. ` +
     `End each milestone message with a block of five lines: ${DIGEST_HEADER} then status (${statuses()}), PR (link or none), tests (result), changed (files) and open question (text or none), each as key: value. `

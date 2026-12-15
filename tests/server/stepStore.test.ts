@@ -4,8 +4,8 @@ import { MAX_SAVED_PANES, parseStepsFile, serializeSteps } from "../../src/serve
 const list = { steps: [{ text: "Plan", done: true }, { text: "Build", done: false }], current: 1 }
 
 test("saved lists and progress read back; a bad file gives nothing", () => {
-  const raw = serializeSteps({ lists: { "w1:p1": { sessionId: "s-1", list } }, progress: { "w1:p1": { done: 1, total: 2, now: "Build", at: 5, grewFrom: 1 } } })
-  expect(parseStepsFile(raw)).toEqual({ lists: { "w1:p1": { sessionId: "s-1", list } }, progress: { "w1:p1": { done: 1, total: 2, now: "Build", at: 5, grewFrom: 1 } } })
+  const raw = serializeSteps({ lists: { "w1:p1": { sessionId: "s-1", list } }, progress: { "w1:p1": { done: 1, total: 2, now: "Build", items: [{ text: "Plan", state: "done" }, { text: "Build", state: "now" }], at: 5, grewFrom: 1 } } })
+  expect(parseStepsFile(raw)).toEqual({ lists: { "w1:p1": { sessionId: "s-1", list } }, progress: { "w1:p1": { done: 1, total: 2, now: "Build", items: [{ text: "Plan", state: "done" }, { text: "Build", state: "now" }], at: 5, grewFrom: 1 } } })
   expect(parseStepsFile("{bad")).toEqual({ lists: {}, progress: {} })
   expect(parseStepsFile(null)).toEqual({ lists: {}, progress: {} })
 })

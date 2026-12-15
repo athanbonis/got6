@@ -1,5 +1,5 @@
 import type { ContextReading } from "../../shared/contextMeter.js"
-import type { AgentStatus } from "../../shared/types.js"
+import type { AgentStatus, StepItem } from "../../shared/types.js"
 import type { RunLimits } from "./headless.js"
 
 // What an engine that owns its agents reports itself, in place of the agents' hooks.
@@ -15,7 +15,7 @@ export type EngineEvent =
   // A helper (subagent) of the agent started or stopped; name is what it does, empty on a stop.
   | { kind: "helper"; paneId: string; sessionId: string | null; helperId: string; name: string; running: boolean; task?: string; model?: string; type?: string }
   // The agent's own step list now has this many steps not done; only kinds that keep one report it.
-  | { kind: "todos"; paneId: string; sessionId: string | null; open: number; done?: number; total?: number; now?: string }
+  | { kind: "todos"; paneId: string; sessionId: string | null; open: number; done?: number; total?: number; now?: string; items?: StepItem[] }
   // The agent's turn has made this many tool calls (sent once, at the nudge threshold).
   | { kind: "toolCalls"; paneId: string; sessionId: string | null; count: number }
 

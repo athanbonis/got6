@@ -1,4 +1,5 @@
 import { isRecord } from "../../shared/guards.js"
+import type { StepItem } from "../../shared/types.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import { REPORT_STEPS_TOOL } from "../engine/toolNames.js"
@@ -66,10 +67,12 @@ export function applySteps(list: StepList | null, input: StepsInput): { list: St
 
 // What Progress gets: open, done, total, and the step in progress. Agents send only done as they go, so with no
 // current the first open step is taken as the one in progress.
-export function stepCounts(list: StepList): { open: number; done: number; total: number; now?: string } {
+export function stepCounts(list: StepList): { open: number; done: number; total: number; now?: string; items: StepItem[] } {
   const done = list.steps.filter((step) => step.done).length
-  const now = list.current === null ? list.steps.find((step) => !step.done)?.text : list.steps[list.current]?.text
-  return { open: list.steps.length - done, done, total: list.steps.length, ...(now === undefined ? {} : { now }) }
+  const at = list.current ?? list.steps.findIndex((step) => !step.done)
+  const now = list.steps[at]?.text
+  const items = list.steps.map((step, index): StepItem => ({ text: step.text, state: step.done ? "done" : index === at ? "now" : "open" }))
+  return { open: list.steps.length - done, done, total: list.steps.length, ...(now === undefined ? {} : { now }), items }
 }
 
 // Lists per agent and session, saved when a store is given (a restart keeps them); call times in memory.
@@ -116,7 +119,7 @@ export interface ReportStepsDeps {
 export function reportStepsTool(deps: ReportStepsDeps): McpTool {
   return {
     name: REPORT_STEPS_TOOL,
-    description: `Shows your progress to the owner. Send your plan once as steps (short texts), then call again only with done (step numbers, from 1) when a step is finished; the next open step shows as in progress. Steps that finish together go in one call. Only report real work; at most ${MAX_STEPS} steps.`,
+    description: `Shows your progress to the owner as a checklist. Send your plan once as steps: short texts that each name the concrete thing for this task (such as "Settings: Make default button" or "Fix the retry in the upload route"), never generic ones like "Implement changes" or "Run tests". Then call again only with done (step numbers, from 1) when a step is finished; the next open step shows as in progress. Steps that finish together go in one call. Only report real work; at most ${MAX_STEPS} steps.`,
     inputSchema: {
       type: "object",
       properties: {

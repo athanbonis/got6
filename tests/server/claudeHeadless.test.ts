@@ -154,18 +154,18 @@ test("subagent tasks become helpers; other tasks, ambient ones and helpers' own 
 test("a TodoWrite call gives its open steps; a helper's does not count", () => {
   const todo = (parent: string | null, todos: unknown) => JSON.stringify({ type: "assistant", parent_tool_use_id: parent, message: { content: [{ type: "tool_use", id: "tw-1", name: "TodoWrite", input: { todos } }] } })
   const list = [{ content: "a", status: "completed" }, { content: "b", status: "in_progress" }, { content: "c", status: "pending" }]
-  expect(parseClaudeLine(todo(null, list))).toEqual([{ kind: "todos", open: 2, done: 1, total: 3, now: "b" }])
-  expect(parseClaudeLine(todo(null, []))).toEqual([{ kind: "todos", open: 0, done: 0, total: 0 }])
+  expect(parseClaudeLine(todo(null, list))).toEqual([{ kind: "todos", open: 2, done: 1, total: 3, now: "b", items: [{ text: "a", state: "done" }, { text: "b", state: "now" }, { text: "c", state: "open" }] }])
+  expect(parseClaudeLine(todo(null, []))).toEqual([{ kind: "todos", open: 0, done: 0, total: 0, items: [] }])
   expect(parseClaudeLine(todo("call-1", list))).toEqual([])
   expect(parseClaudeLine(todo(null, "junk"))).toEqual([])
 })
 
 test("TaskCreate and TaskUpdate calls are counted per session as a fallback", () => {
   const call = (session: string, name: string, input: unknown) => JSON.stringify({ type: "assistant", session_id: session, parent_tool_use_id: null, message: { content: [{ type: "tool_use", id: "t", name, input }] } })
-  expect(parseClaudeLine(call("s-1", "TaskCreate", { subject: "one" }))).toEqual([{ kind: "todos", open: 1, done: 0, total: 1 }])
-  expect(parseClaudeLine(call("s-1", "TaskCreate", { subject: "two", activeForm: "Doing two" }))).toEqual([{ kind: "todos", open: 2, done: 0, total: 2 }])
-  expect(parseClaudeLine(call("s-1", "TaskUpdate", { taskId: "2", status: "in_progress" }))).toEqual([{ kind: "todos", open: 2, done: 0, total: 2, now: "Doing two" }])
-  expect(parseClaudeLine(call("s-1", "TaskUpdate", { taskId: "1", status: "completed" }))).toEqual([{ kind: "todos", open: 1, done: 1, total: 2, now: "Doing two" }])
+  expect(parseClaudeLine(call("s-1", "TaskCreate", { subject: "one" }))).toEqual([{ kind: "todos", open: 1, done: 0, total: 1, items: [{ text: "one", state: "open" }] }])
+  expect(parseClaudeLine(call("s-1", "TaskCreate", { subject: "two", activeForm: "Doing two" }))).toEqual([{ kind: "todos", open: 2, done: 0, total: 2, items: [{ text: "one", state: "open" }, { text: "two", state: "open" }] }])
+  expect(parseClaudeLine(call("s-1", "TaskUpdate", { taskId: "2", status: "in_progress" }))).toEqual([{ kind: "todos", open: 2, done: 0, total: 2, now: "Doing two", items: [{ text: "one", state: "open" }, { text: "two", state: "now" }] }])
+  expect(parseClaudeLine(call("s-1", "TaskUpdate", { taskId: "1", status: "completed" }))).toEqual([{ kind: "todos", open: 1, done: 1, total: 2, now: "Doing two", items: [{ text: "one", state: "done" }, { text: "two", state: "now" }] }])
   expect(parseClaudeLine(call("s-2", "TaskUpdate", { taskId: "9", status: "completed" }))).toEqual([])
 })
 

@@ -1,6 +1,6 @@
 import type { ActivityStep } from "../../shared/activity.js"
 import type { PermissionMode } from "../../shared/permissionMode.js"
-import type { AgentStatus } from "../../shared/types.js"
+import type { AgentStatus, StepItem } from "../../shared/types.js"
 import type { Found } from "../../shared/connections.js"
 import type { AccountStatus } from "../../shared/accounts.js"
 import { TOOL_CALLS_BEFORE_NUDGE } from "./stepNudge.js"
@@ -29,7 +29,7 @@ export type HeadlessEvent =
   // Results of the main conversation's tool calls came back.
   | { kind: "toolResults"; toolUseIds: string[] }
   // The agent's own step list (such as a todo list) now has this many steps not done.
-  | { kind: "todos"; open: number; done: number; total: number; now?: string }
+  | { kind: "todos"; open: number; done: number; total: number; now?: string; items?: StepItem[] }
   // The plan's usage limit: fine, close to it, or reached.
   | { kind: "rateLimit"; status: "allowed" | "warning" | "rejected" }
   // The plan's usage windows, when the agent reports them in its stream; passed on with the turn's usage.
@@ -294,7 +294,7 @@ export type RunOutput =
   // limits: only when the agent reported its plan's windows in its stream.
   | { kind: "usage"; sessionId: string | null; modelId: string | null; inputTokens: number | null; outputTokens: number | null; contextWindow: number | null; costUsd: number | null; spentTokens?: number; limits?: RunLimits }
   | { kind: "helper"; helperId: string; name: string; running: boolean; task?: string; model?: string; type?: string }
-  | { kind: "todos"; open: number; done: number; total: number; now?: string }
+  | { kind: "todos"; open: number; done: number; total: number; now?: string; items?: StepItem[] }
   // The turn's main-conversation tool calls reached the nudge threshold; given once a turn.
   | { kind: "toolCalls"; count: number }
 
@@ -533,7 +533,7 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
     case "limits":
       return { state: { ...state, limits: input.limits }, out: [] }
     case "todos":
-      return { state, out: [{ kind: "todos", open: input.open, done: input.done, total: input.total, ...(input.now === undefined ? {} : { now: input.now }) }] }
+      return { state, out: [{ kind: "todos", open: input.open, done: input.done, total: input.total, ...(input.now === undefined ? {} : { now: input.now }), ...(input.items === undefined ? {} : { items: input.items }) }] }
     case "turnEnd": {
       const out: RunOutput[] = []
       const sessionId = input.sessionId ?? state.sessionId

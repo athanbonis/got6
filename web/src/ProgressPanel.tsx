@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import type { Agent, Message } from "../../src/shared/types.js"
-import { grewNote, jobGroups, runningFor, stepLabel, stepPercent, tookText, type ProgressJob } from "./progress.js"
+import { checklistOf, grewNote, jobGroups, runningFor, stepLabel, stepPercent, tookText, type ProgressJob } from "./progress.js"
 import { useVisible } from "./useVisible.js"
 import "./progress.css"
 
@@ -24,10 +24,37 @@ function Bar({ percent, small }: { percent: number; small?: boolean }) {
   )
 }
 
+function Checklist({ job }: { job: ProgressJob }) {
+  const [open, setOpen] = useState(false)
+  const list = checklistOf(job.steps, open)
+  if (list === null) return null
+  return (
+    <>
+      <ul className="pg-steps" aria-label={`${job.name}'s steps`}>
+        {list.rows.map((item, index) => (
+          <li key={`${index}:${item.text}`} className={`pg-step ${item.state}`} aria-current={item.state === "now" ? "step" : undefined}>
+            <span className="pg-step-ic" aria-hidden="true" />
+            <span className="pg-step-text">
+              {item.state === "done" && <span className="visually-hidden">Done: </span>}
+              {item.text}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {(list.hidden > 0 || open) && (
+        <button type="button" className="pg-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Show less" : `Show ${list.hidden} more`}
+        </button>
+      )}
+    </>
+  )
+}
+
 function RunningJob({ job, now }: { job: ProgressJob; now: number }) {
   const running = runningFor(job, now)
   const percent = stepPercent(job.steps)
   const grew = job.steps ? grewNote(job.steps) : null
+  const listed = job.steps?.items !== undefined && job.steps.items.length > 0
   return (
     <li className="pg-job">
       <div className="pg-row">
@@ -37,10 +64,17 @@ function RunningJob({ job, now }: { job: ProgressJob; now: number }) {
         </span>
         <span className="pg-agent">
           {job.kind}
+          {listed && job.steps && ` · ${job.steps.done} of ${job.steps.total}`}
           {running !== null && ` · running ${running}`}
         </span>
       </div>
-      {job.steps && percent !== null ? (
+      {listed && percent !== null ? (
+        <>
+          <Bar percent={percent} small />
+          <Checklist job={job} />
+          {grew !== null && <div className="pg-fine">{grew}</div>}
+        </>
+      ) : job.steps && percent !== null ? (
         <>
           <Bar percent={percent} />
           <div className="pg-now">

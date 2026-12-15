@@ -1,5 +1,7 @@
 import { boundedText, type ActivityStep, type ToolCategory } from "../../../shared/activity.js"
 import { isRecord } from "../../../shared/guards.js"
+import { boundedItems } from "../../../shared/stepItems.js"
+import type { StepItem } from "../../../shared/types.js"
 import { sourcesFromServers } from "../../../shared/connections.js"
 import type { PermissionMode } from "../../../shared/permissionMode.js"
 import { SETTING_DEFAULTS } from "../../../shared/got6Settings.js"
@@ -305,6 +307,16 @@ interface TodoCounts {
   done: number
   total: number
   now?: string
+  items: StepItem[]
+}
+
+// The list line: the step as planned (content), else its running form.
+function itemText(todo: Record<string, unknown>): string {
+  return typeof todo.content === "string" && todo.content.trim() ? todo.content : typeof todo.activeForm === "string" ? todo.activeForm : ""
+}
+
+function itemState(status: unknown): StepItem["state"] {
+  return status === "completed" ? "done" : status === "in_progress" ? "now" : "open"
 }
 
 function stepText(todo: Record<string, unknown>): string | undefined {
@@ -326,6 +338,7 @@ function todoCounts(content: unknown): TodoCounts | null {
       done: todos.filter((todo) => todo.status === "completed").length,
       total: todos.length,
       ...(now === undefined ? {} : { now }),
+      items: boundedItems(todos.map((todo) => ({ text: itemText(todo), state: itemState(todo.status) }))),
     }
   }
   return counts
@@ -335,7 +348,7 @@ function todoCounts(content: unknown): TodoCounts | null {
 // Bounded, in memory; ids are assumed to count up from 1.
 const MAX_TASK_SESSIONS = 50
 const MAX_TASKS = 50
-const taskLists = new Map<string, { text: string; status: string }[]>()
+const taskLists = new Map<string, { text: string; subject: string; status: string }[]>()
 
 function taskCounts(sessionId: unknown, content: unknown): TodoCounts | null {
   if (typeof sessionId !== "string" || !Array.isArray(content)) return null
@@ -345,7 +358,7 @@ function taskCounts(sessionId: unknown, content: unknown): TodoCounts | null {
     if (!isRecord(block) || block.type !== "tool_use" || !isRecord(block.input)) continue
     if (block.name === "TaskCreate" && tasks.length < MAX_TASKS) {
       const text = stepText({ activeForm: block.input.activeForm, content: block.input.subject })
-      if (text !== undefined) tasks.push({ text, status: "pending" })
+      if (text !== undefined) tasks.push({ text, subject: itemText({ content: block.input.subject, activeForm: text }), status: "pending" })
       touched = true
     } else if (block.name === "TaskUpdate" && typeof block.input.status === "string") {
       const task = tasks[Number(block.input.taskId) - 1]
@@ -367,6 +380,7 @@ function taskCounts(sessionId: unknown, content: unknown): TodoCounts | null {
     done: live.filter((task) => task.status === "completed").length,
     total: live.length,
     ...(active === undefined ? {} : { now: active.text }),
+    items: boundedItems(live.map((task) => ({ text: task.subject, state: itemState(task.status) }))),
   }
 }
 
