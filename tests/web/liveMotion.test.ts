@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { AMBIENT_MS, AMBIENT_SMALL_MS, ambientDue, ambientPeriod, clusterMotion, flowingPanes, motionRunning } from "../../web/src/liveMotion.js"
+import { AMBIENT_MS, BACKGROUND_FPS, AMBIENT_SMALL_MS, ambientDue, ambientPeriod, clusterMotion, flowingPanes, frameDue, motionRunning } from "../../web/src/liveMotion.js"
 
 test("motion runs only when moving, shown and not reduced", () => {
   expect(motionRunning({ moving: true, hidden: false, reduceMotion: false })).toBe(true)
@@ -52,4 +52,14 @@ test("ambientPeriod: the small graphs trickle more often than the full one", () 
   expect(ambientPeriod("background")).toBe(AMBIENT_SMALL_MS)
   expect(ambientPeriod("mini")).toBe(AMBIENT_SMALL_MS)
   expect(AMBIENT_SMALL_MS).toBeLessThan(AMBIENT_MS)
+})
+
+test("only the background is held to about 24 frames a second", () => {
+  expect(frameDue("full", 10, 9)).toBe(true)
+  expect(frameDue("mini", 10, 9)).toBe(true)
+  expect(frameDue("background", 1016.7, 1000)).toBe(false)
+  expect(frameDue("background", 1039, 1000)).toBe(false)
+  expect(frameDue("background", 1040, 1000)).toBe(true)
+  expect(frameDue("background", 5, -Infinity)).toBe(true)
+  expect(BACKGROUND_FPS).toBe(24)
 })

@@ -152,6 +152,10 @@
 .lg-background { --reach: 2.2 }
 .lg-background .lg-drift, .lg-background .lg-glow.live { animation-duration: calc(var(--dur, 28s) * 0.6) }
 .lg-background .lg-dot { opacity: 0.9 }
+/* About 20 fps is plenty for a faint drift, and far cheaper to paint than 60: step each leg of the drift. */
+.lg-background .lg-drift { animation-timing-function: steps(80, end) }
+.lg-background .lg-glow.live { animation-timing-function: steps(80, end), steps(40, end) }
+.lg-background .lg-node-pulse { animation-timing-function: steps(26, end) }
 
 @media (prefers-reduced-motion: reduce) {
   .lg *, .lg *::before, .lg *::after { animation: none !important; transition: none !important }

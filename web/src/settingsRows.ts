@@ -69,7 +69,7 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
     title: "Appearance",
     rows: [
       { id: "theme", name: "Theme", note: "Colours for Got6. System follows your computer's light or dark mode.", kind: "select" },
-      { id: "liveBackground", name: "Live background", note: "Soft animated background. Uses a little CPU.", kind: "switch" },
+      { id: "liveBackground", name: "Live background", note: "Soft animated background behind Lead's chat. Uses a little CPU.", kind: "switch" },
       { id: "liveOnBattery", name: "Show on battery too", note: "Keep the Live background running while unplugged.", kind: "switch" },
     ],
   },
@@ -203,8 +203,8 @@ export function buildGroups(view: SettingsView | null): Group[] {
   }))
 }
 
-// Autocomplete and Live background are read per browser, so the page shows this browser's choice, not the stored one.
-export const BROWSER_PREF_IDS = ["autocomplete", "liveBackground", "liveOnBattery", "leadSound"] as const
+// Autocomplete and the lead chime are read per browser, so the page shows this browser's choice, not the stored one.
+export const BROWSER_PREF_IDS = ["autocomplete", "leadSound"] as const
 export type BrowserPrefs = Partial<Record<(typeof BROWSER_PREF_IDS)[number], boolean>>
 
 export function withBrowserPrefs(view: SettingsView | null, prefs: BrowserPrefs): SettingsView | null {

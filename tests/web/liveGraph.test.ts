@@ -4,7 +4,7 @@ import type { Agent, Message, Space } from "../../src/shared/types.js"
 import { agoText, diffSnapshots, pillText, snapshotOf, startEvent } from "../../web/src/liveEvents.js"
 import { anchors, buildGraph, CENTRE, DOT_COL, dotRect, textRect, labelY, lastActivity, MAX_SPACES, NODE_H, NODE_W, nodeDot, nodeState, pickSpaces, spokeAt, spokeKind, spokePath, STAGE_H, STAGE_W, stateText, summaryLine, textSide, topicLine } from "../../web/src/liveGraphModel.js"
 import { backgroundAllowed, backgroundMoving, BACK_AFTER_MS, landingGraphShown, pausedNote, TYPING_PAUSE_MS } from "../../web/src/liveCalm.js"
-import { readActivityMode, readLiveBackground, readLiveOnBattery, writeActivityMode, writeLiveBackground, writeLiveOnBattery } from "../../web/src/liveGraphPref.js"
+import { readActivityMode, writeActivityMode } from "../../web/src/liveGraphPref.js"
 
 function agent(extra: Partial<Agent> = {}): Agent {
   return { paneId: "p1", tabId: "t1", workspaceId: "w1", name: "alpha", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x", managed: true, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null, ...extra }
@@ -200,14 +200,11 @@ test("the Settings note says why the background is paused", () => {
   expect(pausedNote({ ...base, reduceMotion: true, onBattery: true })).toBe("Paused: animations off in Windows")
 })
 
-test("the preferences default to Live and background off, and survive blocked storage", () => {
+test("the Activity tab defaults to Live, and survives blocked storage", () => {
   const data = new Map<string, string>()
   const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) }
-  expect(readLiveBackground(store)).toBe(false)
   expect(readActivityMode(store)).toBe("live")
-  writeLiveBackground(true, store)
   writeActivityMode("list", store)
-  expect(readLiveBackground(store)).toBe(true)
   expect(readActivityMode(store)).toBe("list")
   writeActivityMode("jobs", store)
   expect(readActivityMode(store)).toBe("jobs")
@@ -217,14 +214,8 @@ test("the preferences default to Live and background off, and survive blocked st
     throw new Error("blocked")
   }
   const blocked = { getItem: boom, setItem: boom }
-  expect(readLiveBackground(blocked)).toBe(false)
   expect(readActivityMode(blocked)).toBe("live")
   expect(() => writeActivityMode("live", blocked)).not.toThrow()
-  expect(readLiveBackground(null)).toBe(false)
-  expect(readLiveOnBattery(store)).toBe(false)
-  writeLiveOnBattery(true, store)
-  expect(readLiveOnBattery(store)).toBe(true)
-  expect(readLiveOnBattery(blocked)).toBe(false)
 })
 
 test("spaces without agents are left out", () => {
