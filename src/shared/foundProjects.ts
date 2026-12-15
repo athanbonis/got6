@@ -87,9 +87,8 @@ export interface FoundProject {
 
 // How far back setup looks, and which are ticked at first.
 export const FOUND_DAYS = 90
-// Rows shown first; older ones sit behind "More".
+// Older rows sit behind "Show more".
 export const RECENT_DAYS = 14
-export const MAX_TICKED = 10
 export const MAX_FOUND = 60
 const DAY_MS = 24 * 60 * 60_000
 
@@ -179,11 +178,9 @@ export function splitRecent(projects: readonly FoundProject[], now: number): { r
   return { recent: projects.filter((p) => p.lastUsed >= since), older: projects.filter((p) => p.lastUsed < since) }
 }
 
-// Ticked at first: recent finds with no space yet, newest first. A herdr workspace counts as chosen; the rest need a GitHub repo.
+// Ticked at first, out of the rows on screen: recent finds with no space yet. A herdr workspace counts as chosen; the rest need a GitHub repo.
 export function defaultTicked(projects: readonly FoundProject[], now: number): Set<string> {
-  const picked = splitRecent(projects, now)
-    .recent.filter((p) => p.state !== "has_space" && (p.source === "herdr" || p.repo !== null))
-    .slice(0, MAX_TICKED)
+  const picked = splitRecent(projects, now).recent.filter((p) => p.state !== "has_space" && (p.source === "herdr" || p.repo !== null))
   return new Set(picked.map(foundKey))
 }
 
