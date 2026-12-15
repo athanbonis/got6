@@ -5,8 +5,12 @@ import { dollars } from "../../src/shared/prices.js"
 
 export type { ReadoutAgent, ReadoutPeriod, TokenReadout }
 
+function isAccount(value: unknown): boolean {
+  return isRecord(value) && typeof value.label === "string" && typeof value.folder === "string" && typeof value.isDefault === "boolean" && typeof value.differs === "boolean" && (value.expected === null || typeof value.expected === "string")
+}
+
 function isAgent(value: unknown): value is ReadoutAgent {
-  return isRecord(value) && typeof value.paneId === "string" && typeof value.label === "string" && typeof value.tokens === "number" && typeof value.percent === "number" && typeof value.lead === "boolean" && (value.cachePercent === undefined || value.cachePercent === null || typeof value.cachePercent === "number")
+  return isRecord(value) && (value.account === undefined || isAccount(value.account)) && typeof value.paneId === "string" && typeof value.label === "string" && typeof value.tokens === "number" && typeof value.percent === "number" && typeof value.lead === "boolean" && (value.cachePercent === undefined || value.cachePercent === null || typeof value.cachePercent === "number")
 }
 
 function isPeriod(value: unknown): value is ReadoutPeriod {
@@ -18,6 +22,19 @@ function isPeriod(value: unknown): value is ReadoutPeriod {
 
 export function readTokenReadout(value: unknown): TokenReadout | null {
   return isRecord(value) && isPeriod(value.today) && isPeriod(value.week) ? { today: value.today, week: value.week } : null
+}
+
+// "Usual login · ~/.claude", with "(default)" on the account new starts use; null when accounts are off.
+export function accountText(agent: ReadoutAgent): string | null {
+  const account = agent.account
+  return account === undefined ? null : `${account.label}${account.isDefault ? " (default)" : ""} · ${account.folder}`
+}
+
+// The warning when the agent's real account is not the one its space is set to; null otherwise.
+export function accountWarning(agent: ReadoutAgent): string | null {
+  const account = agent.account
+  if (account === undefined || !account.differs) return null
+  return `Running on ${account.label}, but its space is set to ${account.expected ?? "another account"}.`
 }
 
 export const tokens = (n: number): string => n.toLocaleString("en-US")

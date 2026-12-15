@@ -95,3 +95,10 @@ test("each agent gets its cache hit rate over the period; an engine without cach
   expect(out.week.agents.find((agent) => agent.paneId === "lead")?.cachePercent).toBe(63)
   expect(out.today.agents.find((agent) => agent.paneId === "a")?.cachePercent).toBeNull()
 })
+
+test("each agent carries the account it runs on, when one is given", () => {
+  const account = { label: "orderify", folder: "~/.claude-orderify", isDefault: false, differs: false, expected: null }
+  const out = tokenReadout({ records: [rec("a", at(7), 75), rec("lead", at(7), 25)], leadPaneId: "lead", names, now: NOW, accounts: new Map([["a", account]]) })
+  expect(out.today.agents.find((agent) => agent.paneId === "a")?.account).toEqual(account)
+  expect(out.today.agents.find((agent) => agent.paneId === "lead")).not.toHaveProperty("account")
+})

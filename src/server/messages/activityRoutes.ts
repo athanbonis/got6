@@ -6,6 +6,7 @@ import { queryText, stringParam } from "../core/requestParams.js"
 import type { Store } from "./store.js"
 import { tokenReadout, usageRecordsOf, type UsageRecord } from "../usage/tokenReadout.js"
 import { costReadout, countMergedPrs, detailRecordsOf, type DetailRecord, type MergedPlace } from "../usage/costReadout.js"
+import type { AgentAccountView } from "../usage/agentAccounts.js"
 import type { CacheWrite } from "../../shared/prices.js"
 
 // What the dollar figures need: the model of an agent now, the cache lifetime, and (when gh is there) whether a branch is merged.
@@ -35,7 +36,7 @@ function screenQuery(after: string | null | undefined, before: string | null | u
 }
 
 // A reply's "What it did" log, page by page, and an agent's whole screen. Behind the session gate like every page route.
-export function registerActivityRoutes(app: FastifyInstance, deps: { store: Pick<Store, "get" | "all">; log: Pick<ActivityLog, "read" | "lines" | "summaries">; readout?: { leadPaneId: () => string | null; names: () => ReadonlyMap<string, string>; now: () => number; cost?: CostWiring } }): void {
+export function registerActivityRoutes(app: FastifyInstance, deps: { store: Pick<Store, "get" | "all">; log: Pick<ActivityLog, "read" | "lines" | "summaries">; readout?: { leadPaneId: () => string | null; accounts?: () => ReadonlyMap<string, AgentAccountView>; names: () => ReadonlyMap<string, string>; now: () => number; cost?: CostWiring } }): void {
   app.get("/api/messages/:id/activity", async (request, reply) => {
     const message = deps.store.get(stringParam(request, "id"))
     if (message === undefined || message.kind !== "reply" || message.activity === undefined) return reply.code(404).send({ error: "not_found" })
@@ -58,7 +59,7 @@ export function registerActivityRoutes(app: FastifyInstance, deps: { store: Pick
         records.push(...usageRecordsOf(paneId, lines))
         if (readout.cost) details.push(...detailRecordsOf(paneId, lines))
       }
-      const base = tokenReadout({ records, leadPaneId: readout.leadPaneId(), names: readout.names(), now: readout.now() })
+      const base = tokenReadout({ records, leadPaneId: readout.leadPaneId(), names: readout.names(), now: readout.now(), ...(readout.accounts ? { accounts: readout.accounts() } : {}) })
       const { cost } = readout
       if (!cost) return base
       const now = readout.now()
