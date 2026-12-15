@@ -11,11 +11,12 @@ import { claudeGot6Command, createClaudeCommands } from "./claude/claudeCommands
 import { claudeFolder } from "./claude/claudeFolderSource.js"
 import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravity/antigravityHeadless.js"
 import { agyLaunch } from "./antigravity/antigravityProgram.js"
-import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote } from "./claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote, isClaudeSessionId } from "./claude/claudeHeadless.js"
 import { BRANCH_TYPES } from "../../shared/branchName.js"
 import type { HeadlessAgent } from "./headless.js"
 import { findSkill, listSkillFiles, parseSkillMeta, type InstalledSkill } from "./skillFinder.js"
 import { readHead } from "./agentCommands.js"
+import { claudeSessionExists } from "./claude/resumeSession.js"
 import { copyClaudeSessions, readLastAssistantText, readTranscript } from "./claude/transcript.js"
 import { claudeRecentFolders } from "./claude/recentFolders.js"
 import { codexRecentFolders } from "./codex/recentFolders.js"
@@ -116,6 +117,9 @@ export interface AgentAdapter {
   // After Got6 moved a project folder on start: copies the agent's own saved sessions so a resume in the new place
   // finds them. Absent when its sessions do not depend on the folder, or that is not known.
   folderMoved?: (from: string, to: string) => Promise<void>
+  // Start with an existing session of the agent (the start route's `resume`): validId is the id's shape; exists reads the
+  // agent's own saved sessions in the account's login folder (null: the default login's), read-only. Absent means the kind cannot be started on a session.
+  resumeSession?: { validId: (id: string) => boolean; exists: (id: string, accountFolder: string | null) => Promise<boolean> }
   // Setup's "Your projects": folders the agent's own history says it worked in since then, read-only. Only folder
   // paths and dates; never chat text. Absent means none are found for this kind.
   recentFolders?: (since: number) => Promise<SeenFolder[]>
@@ -283,6 +287,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       readTranscript,
       worktreeArgs: (name) => ["--worktree", name],
       folderMoved: async (from, to) => void (await copyClaudeSessions(claudeFolder(), from, to)),
+      resumeSession: { validId: isClaudeSessionId, exists: (id, accountFolder) => claudeSessionExists(accountFolder ?? claudeFolder(), id) },
       recentFolders: (since) => claudeRecentFolders({ env: { ...process.env, CLAUDE_CONFIG_DIR: claudeFolder() }, homedir: os.homedir() }, since),
       // Claude names the worktree's new branch worktree-<name>.
       worktreeBranch: (name) => `worktree-${name}`,

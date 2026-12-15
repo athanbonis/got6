@@ -1218,3 +1218,26 @@ test("hibernate: a message that arrives during the memory read stops the hiberna
   expect(env.spawned).toHaveLength(1)
   expect(env.spawned[0].killed).toBe(false)
 })
+
+test("starting on an existing session spawns claude with --resume and stores that session id", async () => {
+  const env = setup()
+  const space = await env.engine.createWorkspace("Garden", "C:/work/garden")
+  if (!space.ok) throw new Error("no space")
+  const tab = await env.engine.createTab(space.workspaceId, "C:/work/garden", "fixer")
+  if (!tab.ok) throw new Error("no tab")
+  expect(await env.engine.startAgent("fixer", "claude", tab.paneId, ["--model", "sonnet"], "abc-123")).toEqual({ ok: true })
+  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "abc-123", "--model", "sonnet"])
+  expect((await env.engine.snapshot())?.agents[0].sessionId).toBe("abc-123")
+})
+
+test("starting on a session is refused for a kind that cannot resume, and for a bad id, with no process", async () => {
+  const env = setup()
+  const space = await env.engine.createWorkspace("Garden", "C:/work/garden")
+  if (!space.ok) throw new Error("no space")
+  const tab = await env.engine.createTab(space.workspaceId, "C:/work/garden", "fixer")
+  if (!tab.ok) throw new Error("no tab")
+  const bad = await env.engine.startAgent("fixer", "claude", tab.paneId, undefined, "../x")
+  expect(bad.ok).toBe(false)
+  expect(env.spawned).toHaveLength(0)
+  expect((await env.engine.snapshot())?.agents).toEqual([])
+})

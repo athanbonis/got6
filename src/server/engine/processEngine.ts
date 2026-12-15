@@ -556,15 +556,17 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       slots.set(slot.paneId, slot)
       return { ok: true, tabId: slot.tabId, paneId: slot.paneId }
     },
-    async startAgent(name, kind, paneId, agentArgs) {
+    async startAgent(name, kind, paneId, agentArgs, resumeId) {
       const slot = slots.get(paneId)
       if (!slot) return { ok: false, detail: "No such slot." }
       const headless = deps.headlessFor(kind)
       if (!headless) return { ok: false, detail: `${kind} cannot run in this engine.` }
       if (runs.size >= maxRunning) return { ok: false, detail: tooMany }
-      const session: EngineSession = { ...slot, name, agentType: kind, sessionId: null }
+      if (resumeId !== undefined && !headless.resumes) return { ok: false, detail: `${kind} cannot start on a session.` }
+      const session: EngineSession = { ...slot, name, agentType: kind, sessionId: resumeId ?? null }
       try {
-        startRun(session, headless, null, agentArgs ?? [])
+        // saved stays off: the start arguments already carry what a first start needs, as for a fresh one.
+        startRun(session, headless, resumeId ?? null, agentArgs ?? [], false)
       } catch (error) {
         return { ok: false, detail: error instanceof Error ? error.message : String(error) }
       }

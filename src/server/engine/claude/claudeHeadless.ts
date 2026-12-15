@@ -22,8 +22,12 @@ export const CLAUDE_HEADLESS_ARGS: readonly string[] = ["-p", "--input-format", 
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 
+export function isClaudeSessionId(id: string): boolean {
+  return SESSION_ID.test(id)
+}
+
 export function claudeHeadlessArgs(resumeId: string | null, extra: readonly string[]): string[] {
-  if (resumeId !== null && !SESSION_ID.test(resumeId)) throw new Error("Not a session id.")
+  if (resumeId !== null && !isClaudeSessionId(resumeId)) throw new Error("Not a session id.")
   return [...CLAUDE_HEADLESS_ARGS, ...(resumeId === null ? [] : ["--resume", resumeId]), ...extra]
 }
 

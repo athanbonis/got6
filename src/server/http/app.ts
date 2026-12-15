@@ -783,7 +783,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const repoTrust = createNewRepoTrust({ trustAll: () => deps.got6Settings?.value("repoTrustDefault") === true, trustedOrgs: () => deps.trustedOrgs?.list() ?? [], ownLogin: createGhLogin(deps.prStatusGh ?? null) })
   registerStartRoutes(app, { engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, jobs: jobs ?? undefined, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
       if (grant.action !== undefined) await deps.extensions?.started(grant.action.extension, grant.action.id, agent)
-    }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
+    }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, accountFolder: deps.accounts ? (kind, name, space) => deps.accounts?.folderPreview({ kind, agent: { paneId: "", name }, space }) ?? null : undefined, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
   const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
   registerStartInMainRoutes(app, { poller, withFreshSnapshot, spaceHomes, ready: anyKindReady })
   registerLeadMessagesRoutes(app, { poller, withFreshSnapshot, spaceHomes })

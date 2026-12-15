@@ -55,6 +55,9 @@ export interface AccountsStore {
   folderFor(run: { kind: string; agent: AgentKey; space: SpaceKey; lead: boolean; fresh: boolean }): { folder: string | null; note?: string }
   // The account the agent started on, when it is not the default; removed accounts count.
   startedAccount(agent: AgentKey, kind: string): Account | null
+  // The login folder a new session of this agent would start with, with no fallback and nothing pinned (a start on an
+  // existing session never moves accounts); null for the default account or when the setting is off.
+  folderPreview(run: { kind: string; agent: AgentKey; space: SpaceKey }): string | null
   // Names of the agents that use or chose this account.
   users(kind: string, id: string): string[]
 }
@@ -271,6 +274,15 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       return id === null ? null : (k.accounts.find((a) => a.id === id) ?? k.kept.find((a) => a.id === id) ?? null)
     },
     users: (kind, id) => (deps.enabled() ? load().agents.filter((a) => a.kind === kind && a.id === id).map((a) => a.name) : []),
+    folderPreview(run) {
+      if (!deps.enabled()) return null
+      const d = load()
+      const k = kindOf(d, run.kind)
+      const pinned = d.agents.find((a) => a.paneId === run.agent.paneId && a.name === run.agent.name && a.kind === run.kind)
+      const space = d.spaces.find((s) => s.id === run.space.id && s.label === run.space.label && s.kind === run.kind)?.accountId ?? null
+      const id = resolveAccountId({ agent: pinned?.started === true ? null : (pinned?.id ?? null), space, global: k.defaultId, lead: false }, (x) => k.accounts.some((a) => a.id === x))
+      return id === null ? null : folder(run.kind, id)
+    },
     folderFor(run) {
       if (!deps.enabled()) return { folder: null }
       const d = load()
@@ -283,8 +295,8 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       const chosen = fixed ? (pinned.id !== null && known(run.kind, pinned.id) ? pinned.id : null) : resolveAccountId({ agent: pinned?.started === true ? null : (pinned?.id ?? null), space, global: k.defaultId, lead: run.lead }, live)
       let id = chosen
       let note: string | undefined
-      // Fallback: only a new session, never the lead, never across kinds; a fresh snapshot of the readings is taken now.
-      if (!fixed && !run.lead && k.fallback && k.accounts.length > 0 && deps.readings) {
+      // Fallback: only a new session (never a start on an existing one), never the lead, never across kinds; a fresh snapshot of the readings is taken now.
+      if (!fixed && run.fresh && !run.lead && k.fallback && k.accounts.length > 0 && deps.readings) {
         const list = [{ id: null, label: "Default" }, ...k.accounts]
         const readings = deps.readings(run.kind, list)
         const now = (deps.now ?? Date.now)()
