@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.8.0
 
 ### New
 
@@ -18,6 +18,7 @@
 
 - Renaming a space no longer drops the account it was set to use.
 - Windows: Claude Code installed with npm now starts. Got6 used to fail with "could not run (ENOENT)" because it can't start a `claude.cmd` without a shell; it now runs the program the shim points to.
+- The Lead page's idle view no longer hides a waiting permission: it opens the chat at the oldest waiting ask, with Allow / Deny.
 - Setup's claude check passes only when Got6 can start claude, and a failed start says what is missing (the folder or claude) and how to install it.
 
 ## v0.7.0
