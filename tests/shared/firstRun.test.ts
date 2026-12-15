@@ -52,6 +52,13 @@ test("skipping all marks every open step skipped, keeps done ones, and finishes"
   expect(finished(skipped).skippedAll).toBeUndefined()
 })
 
+test("a skipped desk that finishes only new steps stays skipped", () => {
+  const skipped = { steps: { checks: "skipped", you: "skipped" }, finished: true, version: 2, skippedAll: true } as const
+  const after = finished(withOutcome(skipped, "projects", "done"))
+  expect(after).toEqual({ steps: { ...skipped.steps, projects: "done" }, finished: true, version: FLOW_VERSION, skippedAll: true })
+  expect(finished(withOutcome(skipped, "checks", "done")).skippedAll).toBeUndefined()
+})
+
 test("version and skip-all survive the disk round trip; junk is dropped", () => {
   const saved = skippedAll(EMPTY_PROGRESS, ["checks"])
   expect(parseProgress(JSON.parse(JSON.stringify(saved)))).toEqual(saved)
