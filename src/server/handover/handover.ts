@@ -26,9 +26,9 @@ type NoteSource = { workspaceId: string; paneId: string; name: string }
 // About 5 minutes for the notebook turn.
 export const HANDOVER_WAIT_MS = 5 * 60_000
 
-export type HeldMessage = { text: string; replyTo?: string; images: readonly AttachedImage[]; pastes?: readonly PastedRange[] }
+export type HeldMessage = { text: string; replyTo?: string; context?: string; images: readonly AttachedImage[]; pastes?: readonly PastedRange[] }
 // system: text the app wrote (the ask, the takeover line), not the owner's.
-export type SendOptions = { system?: boolean; bare?: boolean; replyTo?: string; images?: readonly AttachedImage[]; pastes?: readonly PastedRange[] }
+export type SendOptions = { system?: boolean; bare?: boolean; replyTo?: string; context?: string; images?: readonly AttachedImage[]; pastes?: readonly PastedRange[] }
 export type HandoverResult = { ok: true } | { ok: false; status: number; error: string }
 
 export interface HandoverDeps {
@@ -136,7 +136,7 @@ export function createHandovers(deps: HandoverDeps): Handovers {
   // Sends what the owner typed meanwhile, each once; text that cannot go is shown in a note, so it is never lost.
   const sendHeld = async (handover: Handover, agent: SnapshotAgent | null): Promise<void> => {
     for (let next = handover.held.shift(); next !== undefined; next = handover.held.shift()) {
-      const sent = agent ? await ownSend(agent, next.text, { replyTo: next.replyTo, images: next.images, pastes: next.pastes }) : null
+      const sent = agent ? await ownSend(agent, next.text, { replyTo: next.replyTo, context: next.context, images: next.images, pastes: next.pastes }) : null
       if (!sent?.ok) await note(handover, heldLostNoteText(handover.name, next.text))
     }
   }

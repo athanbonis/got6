@@ -16,11 +16,11 @@ function firstLine(text: string): string {
   return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 1)}…` : line
 }
 
-// "Replying to your 11:43 message (Got6): <first line>". The spaces are the ones stored on the lead's reply (none on older ones, then
-// no brackets); names come from the spaces Got6 knows now. Blocked lines have no text, so no header.
-export function replyContext(original: Message, spaces: readonly { id: string; label: string }[]): string | undefined {
+// "Replying to your 11:43 message (Got6): <first line>". spaceIds: the reply's stored list, or the Done feed's for older ones (the route
+// decides; none means no brackets); names come from the spaces Got6 knows now. Blocked lines have no text, so no header.
+export function replyContext(original: Message, spaces: readonly { id: string; label: string }[], spaceIds: readonly string[]): string | undefined {
   if (original.kind === "blocked") return undefined
-  const names = (original.kind === "reply" ? (original.spaces ?? []) : []).flatMap((id) => spaces.find((space) => space.id === id)?.label ?? [])
+  const names = spaceIds.flatMap((id) => spaces.find((space) => space.id === id)?.label ?? [])
   const when = clock(original.at)
   const whose = original.kind === "reply" ? "your" : "my own"
   const about = names.length > 0 ? ` (${names.join(", ")})` : ""

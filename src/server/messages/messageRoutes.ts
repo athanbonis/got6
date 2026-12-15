@@ -12,6 +12,8 @@ import type { EngineSnapshot, TurnTicket } from "../engine/engine.js"
 import { stringParam } from "../core/requestParams.js"
 import type { SendPath } from "../engine/sendPath.js"
 import type { HeldMessage } from "../handover/handover.js"
+import type { DoneEntry } from "../../shared/leadDone.js"
+import { doneSpaceIds } from "../../shared/leadSpaceTurn.js"
 import type { Store } from "./store.js"
 import { replyContext } from "./replyContext.js"
 
@@ -50,6 +52,8 @@ export interface MessageRouteDeps {
   unsavedReactions: Reaction[]
   // Keeps the owner's message for after a handover under way; false when none is.
   holdForHandover?: (agent: SnapshotAgent, message: HeldMessage) => Promise<boolean>
+  // The Done feed, for the header of a Reply to a lead message saved before replies kept their spaces.
+  doneEntries?: () => DoneEntry[]
   // The desk's lead: the owner's messages to it lose a trailing reply template.
   isLead?: (agent: SnapshotAgent) => boolean
   // A phone's request: it may message the lead only.
@@ -64,6 +68,15 @@ export interface MessageRouteDeps {
 export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDeps): void {
   const { store, poller, findAgent, formerNames, unsavedReactions } = deps
   const { sendPrompt, attachedImages, pendingWrites } = deps.send
+
+  // The spaces a lead reply was about: its own list, or for an older one what the Done feed says its turn touched.
+  const savedSpaces = (original: Message, spaces: readonly { id: string }[]): string[] => {
+    if (original.kind !== "reply") return []
+    if (original.spaces !== undefined) return original.spaces
+    const before = store.all().filter((message) => message.paneId === original.paneId && message.at < original.at).map((message) => Date.parse(message.at))
+    const from = before.length === 0 ? Number.NEGATIVE_INFINITY : Math.max(...before)
+    return doneSpaceIds(deps.doneEntries?.() ?? [], from, Date.parse(original.at), new Set(spaces.map((space) => space.id)), original.workspaceId)
+  }
 
   // Two 👍 at once must not both reach the agent.
   const goAheadsInFlight = new Set<string>()
@@ -93,10 +106,13 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
       if (!original || original.workspaceId !== agent.workspaceId) return reply.code(400).send({ error: "bad_reply_to" })
       replyTo = original.id
       // Only the lead is told what the owner answers and which spaces it was about; the stored message stays as typed.
-      if (deps.isLead?.(agent) === true) context = replyContext(original, (await poller.tick().catch(() => null))?.spaces ?? [])
+      if (deps.isLead?.(agent) === true) {
+        const spaces = (await poller.tick().catch(() => null))?.spaces ?? []
+        context = replyContext(original, spaces, savedSpaces(original, spaces))
+      }
     }
     // Typed during a handover: it waits and goes to the new session after the first message.
-    if (await deps.holdForHandover?.(agent, { text, replyTo, images, pastes })) return reply.code(202).send({ held: true })
+    if (await deps.holdForHandover?.(agent, { text, replyTo, ...(context === undefined ? {} : { context }), images, pastes })) return reply.code(202).send({ held: true })
     // Talk mode: only to the lead and only while the switch is on; otherwise it is a plain message.
     const talk = body.talk && deps.isLead?.(agent) === true && deps.talkOn?.() === true
     const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes, undefined, false, talk, context)
