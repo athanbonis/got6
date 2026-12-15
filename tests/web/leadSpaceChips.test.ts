@@ -55,4 +55,21 @@ describe("messageSpaces", () => {
     expect(messageSpaces([reply("r1", "2026-12-15T10:05:00Z")], entries, SPACES, "desk").has("r1")).toBe(false)
     expect(messageSpaces([reply("r1", "2026-12-15T10:05:00Z", { quiet: true })], [done("2026-12-15T10:01:00Z", "a")], SPACES, "desk").has("r1")).toBe(false)
   })
+
+  test("a reply's stored spaces count, reads included, and the Done feed is not mixed in", () => {
+    const out = messageSpaces([reply("r1", "2026-12-15T10:05:00Z", { spaces: ["c"] })], [done("2026-12-15T10:01:00Z", "a")], SPACES, "desk")
+    expect(out.get("r1")?.chips.map((chip) => chip.id)).toEqual(["c"])
+  })
+
+  test("an old reply without the field falls back to the Done feed; a stored empty list means no chip", () => {
+    const entries = [done("2026-12-15T10:01:00Z", "a")]
+    expect(messageSpaces([reply("old", "2026-12-15T10:05:00Z")], entries, SPACES, "desk").get("old")?.chips.map((chip) => chip.id)).toEqual(["a"])
+    expect(messageSpaces([reply("new", "2026-12-15T10:05:00Z", { spaces: [] })], entries, SPACES, "desk").has("new")).toBe(false)
+  })
+
+  test("stored spaces that are gone, the desk, or repeated are cleaned; over two gives +N", () => {
+    const out = messageSpaces([reply("r1", "2026-12-15T10:05:00Z", { spaces: ["gone", "desk", "a", "a", "b", "c"] })], [], SPACES, "desk")
+    expect(out.get("r1")?.chips.map((chip) => chip.id)).toEqual(["a", "b"])
+    expect(out.get("r1")?.more).toBe(1)
+  })
 })

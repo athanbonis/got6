@@ -726,7 +726,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       addNote,
       prAdded: (space) => spaceStatus.soon(space),
     })
-    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", stored: (message) => void autoLinks.replyStored(message) })
+    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
   }
 
   registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)), device: deviceGate })

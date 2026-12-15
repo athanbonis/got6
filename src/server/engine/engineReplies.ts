@@ -18,6 +18,8 @@ export interface EngineReplyDeps {
   interim?: (agent: SnapshotAgent, sessionId: string | null) => boolean
   // What the reply keeps as its transcript path for this agent's session; absent or empty means none.
   transcriptRef?: (agentType: string, sessionId: string) => string
+  // The spaces the pane's tool calls touched this turn (the lead's); taken for every reply.
+  turnSpaces?: (paneId: string) => string[]
   // After the reply is stored; must not throw.
   stored?: (message: Message) => void
 }
@@ -48,6 +50,7 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
     const answered = promptsSinceReply(all, agent.paneId)
     const quiet = isQuietText(event.text)
     const heard = quiet ? quietHeard(answered) : ""
+    const spaces = deps.turnSpaces?.(agent.paneId) ?? []
     // While it is stored, a 👍 on the pane's older reply must not slip in.
     const done = deps.paneBusy?.(agent.paneId)
     let message: Message
@@ -63,6 +66,7 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
         ...(interim ? { interim } : {}),
         ...(quiet ? { quiet } : {}),
         ...(heard === "" ? {} : { heard }),
+        ...(spaces.length === 0 || quiet ? {} : { spaces }),
       })
     } finally {
       done?.()

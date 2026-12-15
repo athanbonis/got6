@@ -330,6 +330,8 @@ export interface LeadToolDeps {
   annotate?: (id: string, note: { pick: string | number | null; why: string; assumed: string[] }) => Promise<AnnotateDecision>
   // The Done feed for decide, withdraw and annotate; never throws.
   done?: (entry: NewDoneEntry) => Promise<void>
+  // A space this turn's tool call touched, reads included (for the chips on the lead's reply); never throws.
+  touched?: (workspaceId: string) => void
   // create_space, rename, set_space_about and group; without it those tools refuse.
   spaces?: LeadSpaces
   // agent_setting and acknowledge; without it those tools refuse.
@@ -378,6 +380,17 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     const snapshot = deps.snapshot()
     if (snapshot === null) return refuse("Got6 can't see the agents right now. Try again in a minute.")
     return run(args, snapshot)
+  }
+  // Space chips: the space of the agent or space a call names, when it is real and not the desk.
+  const touchAgent = (snapshot: EngineSnapshot, agent: unknown, space: unknown): void => {
+    const found = findAgent(snapshot, deps.deskWorkspaceId(), agent, space)
+    if (found.ok) deps.touched?.(found.agent.workspaceId)
+  }
+  const touchSpace = (snapshot: EngineSnapshot, name: unknown): void => {
+    if (typeof name !== "string") return
+    const wanted = name.trim().toLowerCase()
+    const hit = snapshot.spaces.find((space) => space.id !== deps.deskWorkspaceId() && (space.id === name.trim() || space.label.toLowerCase() === wanted))
+    if (hit) deps.touched?.(hit.id)
   }
   const changed = (done: ChangeResult): ToolOut => (done.ok ? { text: done.text, isError: false } : refuse(done.error))
   const spaceTool = (run: (spaces: LeadSpaces, args: unknown, snapshot: EngineSnapshot) => Promise<ChangeResult>) =>
@@ -528,6 +541,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
         const range = checkReplyRange(args)
         if (!range.ok) return refuse(range.error)
         const found = findAgent(snapshot, deps.deskWorkspaceId(), input.agent, input.space)
+        if (found.ok) deps.touched?.(found.agent.workspaceId)
         return found.ok ? { text: repliesText(deps.messages(), found.agent, found.space, range.range, deps.replyTraffic), isError: false } : refuse(found.error)
       }),
     },
@@ -550,6 +564,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
         if (!range.ok) return refuse(range.error)
         const found = findAgent(snapshot, deps.deskWorkspaceId(), input.agent, input.space)
         if (!found.ok) return refuse(found.error)
+        deps.touched?.(found.agent.workspaceId)
         const secrets = deps.secrets?.() ?? []
         const text = conversationText({ messages: deps.messages(), notes: deps.notes?.() ?? [], agent: found.agent, space: found.space, range: range.range, redact: (one) => redactSecrets(one, secrets) })
         return { text, isError: false }
@@ -607,6 +622,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
         const { input } = checked
         const about = resolveAbout(snapshot, deps.deskWorkspaceId(), input)
         if (!about.ok) return refuse(about.error)
+        if (about.about.workspaceId !== null) deps.touched?.(about.about.workspaceId)
         const acting = resolveActions(snapshot, deps.deskWorkspaceId(), input.options, input.actions, deps.bugReports)
         if (!acting.ok) return refuse(acting.error)
         // title keeps the question too,, for readers that show the title.
@@ -694,9 +710,10 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
         },
         required: ["agent", "text"],
       },
-      call: guarded(async (args) => {
+      call: guarded(async (args, snapshot) => {
         const checked = checkSendTaskInput(args)
         if (!checked.ok) return refuse(checked.error)
+        touchAgent(snapshot, checked.input.agent, checked.input.space)
         if (!deps.sendTask) return refuse("Sending is not available here.")
         const sent = await deps.sendTask(checked.input)
         return sent.ok ? { text: sent.text, isError: false } : refuse(sent.error)
@@ -715,9 +732,10 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
         },
         required: ["agent", "about"],
       },
-      call: guarded(async (args) => {
+      call: guarded(async (args, snapshot) => {
         const checked = checkAskReviewInput(args)
         if (!checked.ok) return refuse(checked.error)
+        touchAgent(snapshot, checked.input.agent, checked.input.space)
         if (!deps.askReview) return refuse("Sending is not available here.")
         const sent = await deps.askReview(checked.input)
         return sent.ok ? { text: sent.text, isError: false } : refuse(sent.error)
@@ -735,9 +753,10 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
         },
         required: ["agent"],
       },
-      call: guarded(async (args) => {
+      call: guarded(async (args, snapshot) => {
         const checked = checkAgentTarget(args)
         if (!checked.ok) return refuse(checked.error)
+        touchAgent(snapshot, checked.input.agent, checked.input.space)
         const raw = isRecord(args) ? args.index : undefined
         const index = raw === undefined || raw === null ? null : typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= MAX_QUEUED_PER_AGENT ? raw : undefined
         if (index === undefined) return refuse(`index: 1 to ${MAX_QUEUED_PER_AGENT}, or leave it out for all.`)
@@ -764,6 +783,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
       call: guarded(async (args, snapshot) => {
         const checked = checkStartAgentInput(args)
         if (!checked.ok) return refuse(checked.error)
+        touchSpace(snapshot, checked.input.space)
         if (!deps.startAgent) return refuse("Starting agents is not available here.")
         const done = await deps.startAgent(checked.input, snapshot)
         return done.ok ? { text: done.text, isError: false } : refuse(done.error)
@@ -777,9 +797,10 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
         properties: { agent: { type: "string", description: "The agent's pane id from status (or its name)." }, space: { type: "string", description: "The space's name, when names repeat." } },
         required: ["agent"],
       },
-      call: guarded(async (args) => {
+      call: guarded(async (args, snapshot) => {
         const checked = checkAgentTarget(args)
         if (!checked.ok) return refuse(checked.error)
+        touchAgent(snapshot, checked.input.agent, checked.input.space)
         if (!deps.endAgent) return refuse("Ending agents is not available here.")
         const done = await deps.endAgent(checked.input)
         return done.ok ? { text: done.text, isError: false } : refuse(done.error)
