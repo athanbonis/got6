@@ -138,6 +138,8 @@ interface ChannelProps {
   aboveComposer?: ReactNode
   // Shares one fixed row with the working line, at its right (the Lead's "Where we stand" button).
   statusAside?: ReactNode
+  // Shares the box's formatting row, at its right (the Lead's "Where we stand" button).
+  formatAside?: ReactNode
   // The decisions deck is above the box and shows the asks: none are listed here.
   asksInDeck?: boolean
 }
@@ -675,7 +677,7 @@ export function Channel(props: ChannelProps) {
         <AgentNotice text={props.notice ?? null} />
         {props.aboveComposer}
         {/* Under the deck, right above the box. */}
-        {props.statusAside === undefined ? (
+        {props.statusAside === undefined && props.formatAside === undefined ? (
           <WorkingLine text={workingLineText(members, messages)} />
         ) : (
           <div className="status-row">
@@ -691,6 +693,7 @@ export function Channel(props: ChannelProps) {
           hint={props.composerHint}
           prefill={props.prefill}
           besideSend={props.composerBesideSend}
+          formatAside={props.formatAside}
           insert={props.composerInsert}
           onStatus={props.onStatus}
           agents={members}

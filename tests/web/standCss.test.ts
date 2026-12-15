@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "vitest"
 
-// "Got6 is working…" and "Where we stand" share one fixed row right above the box.
+// "Got6 is working…" has one fixed row right above the box; "Where we stand" is in the box's formatting row.
 const bubbles = readFileSync(path.resolve("web/src/chatBubbles.css"), "utf8")
 
 function rule(selector: string): string {
@@ -11,7 +11,7 @@ function rule(selector: string): string {
   return bubbles.slice(start, bubbles.indexOf("}", start))
 }
 
-test("one row: working line left, Where we stand right, same baseline, fixed height", () => {
+test("one row: working line left, a note right, same baseline, fixed height", () => {
   const row = rule(".status-row")
   expect(row).toMatch(/display:\s*flex/)
   expect(row).toMatch(/justify-content:\s*space-between/)
@@ -24,8 +24,10 @@ test("the row lines up with the chat column, like the bubbles", () => {
   expect(rule(".bubble-chat .status-row")).toMatch(/padding-right:\s*var\(--chat-pad\)/)
 })
 
-test("Where we stand reads as a muted link", () => {
-  expect(rule(".status-row > .link")).toMatch(/color:\s*var\(--muted\)/)
+test("Where we stand sits in the formatting row, muted, and drops its text in a narrow box", () => {
+  expect(rule(".format-row")).toMatch(/justify-content:\s*space-between/)
+  expect(rule(".format-row .stand-btn")).toMatch(/color:\s*var\(--muted\)/)
+  expect(bubbles).toMatch(/@container \(max-width: \d+px\) \{\s*\.stand-label \{\s*display:\s*none/)
 })
 
 test("the row comes after the deck, right above the box, and holds the working line", () => {

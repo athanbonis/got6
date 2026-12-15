@@ -104,6 +104,8 @@ interface ComposerProps {
   beside?: ReactNode
   // Shown just left of Send, such as the lead's Talk button.
   besideSend?: ReactNode
+  // At the right end of the formatting row (the Lead's "Where we stand?").
+  formatAside?: ReactNode
   // Added at the end of the text, unsent (Talk mode's words when it stopped before sending); a new n adds again.
   insert?: { text: string; n: number } | null
 }
@@ -829,7 +831,7 @@ export function Composer(props: ComposerProps) {
           attach([...event.dataTransfer.files])
         }}
       >
-        <FormatBar active={activeStyles(text, selection)} disabled={disabled} onFormat={format} />
+        <FormatBar active={activeStyles(text, selection)} disabled={disabled} onFormat={format} aside={props.formatAside} />
         <label htmlFor={`${id}-input`} className="visually-hidden">
           {props.placeholder ?? `Message ${channelLabel}`}
         </label>
