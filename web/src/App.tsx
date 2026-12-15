@@ -68,7 +68,7 @@ import { leadReactionChips } from "../../src/shared/leadReact.js"
 import { isActivityPage, isOldHomeHash, replaceRoute, routeKey, useRoute, type Route } from "./route.js"
 import { ShellNav, SpacesToggle } from "./ShellNav.js"
 import { Composer } from "./Composer.js"
-import { isFirstRun, leadChatNotes, otherPrefix } from "./leadChat.js"
+import { isFirstRun, leadChatNotes, otherPrefix, withoutSystemPrompts } from "./leadChat.js"
 import { neighbourTab, readSpacesCollapsed, shellList, tabOf, writeSpacesCollapsed, type ShellTab } from "./shellTabs.js"
 import type { SearchItem } from "./search.js"
 import { sendErrorText } from "./sendErrors.js"
@@ -465,7 +465,7 @@ export function App() {
     if (!started.ok) return setLeadError(leadDeskErrorText(started.error))
     if (!stay) navigateTo({ view: "space", id: started.workspaceId })
   }
-  const leadMessages = lead && desk ? shownInSpace(history, desk.id).filter((message) => message.paneId === lead.paneId) : NO_MESSAGES
+  const leadMessages = lead && desk ? withoutSystemPrompts(shownInSpace(history, desk.id).filter((message) => message.paneId === lead.paneId)) : NO_MESSAGES
   // Talk mode (beta): one session for the Lead page, so it goes on when the first message turns the empty page into
   // the chat. Words not sent go into the box on show: the empty page's, or the chat's (stored too, for a box mounted later).
   const talk = useTalk({
@@ -713,7 +713,7 @@ export function App() {
   // The Lead tab's own chat: the lead's messages in its space, with its cards and lines.
   const renderChat = (agent: Agent, space: Space, asks: number, lead: LeadChatSlot) => {
     const from = spaceStart(history, space.id)
-    const paneMessages = shownInSpace(history, space.id).filter((message) => message.paneId === agent.paneId)
+    const paneMessages = withoutSystemPrompts(shownInSpace(history, space.id).filter((message) => message.paneId === agent.paneId))
     const draftKey = drawerDraftKey(agent.paneId)
     const drawerReplyId = replyTargets[space.id]
     const original = drawerReplyId === undefined ? undefined : paneMessages.find((message) => message.id === drawerReplyId)

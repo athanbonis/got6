@@ -1,5 +1,6 @@
 import type { SwitchPreset } from "./agentControls.js"
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { leadRestartLine } from "./leadChat.js"
 import { LeadChatContext } from "./leadMention.js"
 import type { AgentSwitches } from "./menuTypes.js"
 import type { Agent, LeadReactionEmoji, Message, Note, PendingPermission, ReactionEmoji, Space, UsageAlert } from "../../src/shared/types.js"
@@ -165,6 +166,7 @@ function WorkingLine({ text }: { text: string | null }) {
 type ChannelLine = { kind: "alert"; alert: UsageAlert; at: number } | { kind: "note"; note: Note; at: number } | { kind: "shell"; run: ShellRun; at: number } | { kind: "extra"; line: ExtraLine; at: number }
 
 function NoteLine({ note, onShowNotebook }: { note: Note; onShowNotebook?: AgentSwitches["onShowNotebook"] }) {
+  const inLeadChat = useContext(LeadChatContext) !== null
   if (note.handover !== undefined) {
     const open = onShowNotebook && (
       <>
@@ -176,7 +178,7 @@ function NoteLine({ note, onShowNotebook }: { note: Note; onShowNotebook?: Agent
     )
     const line = (
       <span>
-        {handoverLineText(note.handover)} · <time dateTime={note.at}>{formatTime(note.at)}</time>
+        {inLeadChat && note.handover.kind === "handover" ? leadRestartLine(formatTime(note.at)) : <>{handoverLineText(note.handover)} · <time dateTime={note.at}>{formatTime(note.at)}</time></>}
         {open}
       </span>
     )
