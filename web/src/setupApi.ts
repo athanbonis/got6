@@ -1,5 +1,6 @@
 import type { CheckId, HooksView, SetupCheck, SetupProgress, SetupStep, StepOutcome } from "../../src/shared/firstRun.js"
 import { parseProgress } from "../../src/shared/firstRun.js"
+import { foundProjectsFrom, type FoundProject } from "../../src/shared/foundProjects.js"
 import { isRecord } from "../../src/shared/guards.js"
 import { apiFetch } from "./apiFetch.js"
 import { hooksViewFrom, isCheck, setupViewFrom, type SetupView } from "./firstRun.js"
@@ -69,4 +70,10 @@ export async function applyHooks(): Promise<{ ok: true; view: HooksView; lines: 
 export async function skipAllSetup(shown: readonly SetupStep[]): Promise<SetupProgress | null> {
   const result = await sendJson("PUT", "/api/setup/progress", { skipAll: true, shown })
   return result?.ok ? parseProgress(result.body) : null
+}
+
+// Folders agents worked in, offered as spaces; null when they could not be read.
+export async function fetchFoundProjects(): Promise<FoundProject[] | null> {
+  const result = await getJson("/api/setup/projects")
+  return result?.ok ? foundProjectsFrom(result.body) : null
 }

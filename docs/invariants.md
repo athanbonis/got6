@@ -174,6 +174,14 @@ A lead reply that is the marker `(quiet)` alone, answering only Got6's wake, not
 - `web/leadChime.test.ts`: "chime: never for the lead's quiet turn"
 - `web/derive.test.ts`: "the lead's quiet turn shows on Activity but is never an unread row"
 
+## 19. Setup's project finder only reads, and makes nothing on its own
+
+"Your projects" reads only folder paths and dates from agents' own history (Claude Code's `projects` folder, Codex's `sessions` folder): the newest session file per folder, only its first lines, and only the working folder is kept. Links are not followed, chat text is never kept, and nothing else there is opened. git is asked only for a folder's top and its origin remote. Nothing is cloned or made until the owner presses "Make N spaces", each ticked project is made once, and a space that exists is never touched.
+
+- `server/recentFolders.test.ts`: "claude: the newest session per project folder, since the cutoff; links are not followed"; "codex: cwd only from a session_meta first line"
+- `server/setupRoutes.test.ts`: "your projects: the found list, asked with every space's home; nothing is made"
+- `web/projectImport.test.ts`: "each ticked project is made once, in order: clone then space; plain folders get a plain space"; "after five taken names it gives up; rows already done are not run again"
+
 ## Proposed tests
 
 None open.

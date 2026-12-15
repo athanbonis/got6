@@ -23,7 +23,7 @@ import { createSettingsService, type SettingsService } from "./settings/settings
 import { buildApp, type AppDeps } from "./http/app.js"
 import { spawnLauncher } from "./shell/openPath.js"
 import { vsCodeFinder } from "./shell/vsCode.js"
-import { readBoundedFile } from "./core/folders.js"
+import { isDirectory, readBoundedFile } from "./core/folders.js"
 import { resolveDataDir } from "./core/dataDir.js"
 import { readEnv } from "./core/env.js"
 import type { Engine, EngineSnapshot } from "./engine/engine.js"
@@ -89,6 +89,7 @@ import { checkoutPlace, createAgentPrs, ghMergeCheck } from "./prs/agentPrs.js"
 import { openGateStore } from "./gates/gateStore.js"
 import { spaceLimitArgs } from "./extensions/integrationGrants.js"
 import { resolveManagedRoot } from "./repos/managedRepo.js"
+import { findProjects } from "./repos/foundProjects.js"
 import { createUsageTracker, reportEngineUsage, type UsageTracker } from "./usage/usage.js"
 import { openWorktreeRecords, type WorktreeRecords } from "./worktrees/worktreeRecords.js"
 import { extraFolders } from "./worktrees/extraWorktrees.js"
@@ -108,7 +109,7 @@ import { openStyleNotes } from "./settings/styleNotes.js"
 import { openFolderAgents, type FolderAgents } from "./worktrees/folderAgents.js"
 import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
-import { accountDefaultFolder, accountKindFacts, accountOwner, adapterFor, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
+import { accountDefaultFolder, accountKindFacts, accountOwner, adapterFor, agentsRecentFolders, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
 import { createActivityCleanup, scheduleActivitySweep } from "./messages/activityRetention.js"
@@ -209,6 +210,8 @@ async function setupDeps(dir: string): Promise<SetupDeps> {
       ),
     // Exactly what `got6 setup` does, once the page has its confirm.
     hooks: { state: () => setupState(DEFAULT_SETTINGS_PATH, DEFAULT_HOOK_SCRIPTS), apply: () => setupLines(DEFAULT_SETTINGS_PATH, DEFAULT_HOOK_SCRIPTS, async () => true) },
+    projects: (spaceHomes) =>
+      findProjects({ seen: (since) => agentsRecentFolders(since, console.error), git: runGit, isDirectory, isFile, managedRoot: resolveManagedRoot(), homedir: os.homedir(), now: Date.now }, spaceHomes),
   }
 }
 

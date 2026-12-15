@@ -14,7 +14,8 @@ test("progress from disk keeps only known steps and outcomes", () => {
 test("outcomes add up and the next step is the first one not yet done or skipped", () => {
   expect(nextStep(EMPTY_PROGRESS)).toBe("checks")
   const one = withOutcome(EMPTY_PROGRESS, "checks", "done")
-  const two = withOutcome(one, "you", "skipped")
+  expect(nextStep(one)).toBe("projects")
+  const two = withOutcome(withOutcome(one, "projects", "done"), "you", "skipped")
   expect(nextStep(two)).toBe("look")
   expect(nextStep(two, ["checks", "you", "look"])).toBe("look")
   const all = SETUP_STEPS.reduce((progress, step) => withOutcome(progress, step, "done"), two)
@@ -61,9 +62,10 @@ test("version and skip-all survive the disk round trip; junk is dropped", () => 
 test("after an update only the steps new since the last finish show", () => {
   // Finished before versions were tracked: they saw the first flow.
   const old = { steps: { checks: "done" as const }, finished: true }
-  expect(newSteps(old)).toEqual(["look", "extras"])
+  expect(newSteps(old)).toEqual(["projects", "look", "extras"])
   expect(newSteps({ ...old, version: FLOW_VERSION })).toEqual([])
-  expect(newSteps({ ...old, version: 1 })).toEqual(["look", "extras"])
+  expect(newSteps({ ...old, version: 1 })).toEqual(["projects", "look", "extras"])
+  expect(newSteps({ ...old, version: 2 })).toEqual(["projects"])
   expect(newSteps(EMPTY_PROGRESS)).toEqual([])
   expect(newSteps({ steps: {}, finished: false, version: 1 })).toEqual([])
 })

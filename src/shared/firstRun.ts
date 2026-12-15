@@ -2,13 +2,13 @@ import { isRecord } from "./guards.js"
 
 // First-run setup: each step can be done or skipped, and progress is saved so it can be resumed.
 // "hooks" shows only when old entries are there. Finishing drops the owner on the Lead page; spaces start from there.
-export const SETUP_STEPS = ["checks", "you", "look", "extras", "hooks"] as const
+export const SETUP_STEPS = ["checks", "projects", "you", "look", "extras", "hooks"] as const
 export type SetupStep = (typeof SETUP_STEPS)[number]
 export type StepOutcome = "done" | "skipped"
 
 // The flow version in which each step first appeared. Raise FLOW_VERSION and add steps here to show them to users who already finished.
-export const STEP_ADDED: Readonly<Record<SetupStep, number>> = { checks: 1, you: 1, look: 2, extras: 2, hooks: 1 }
-export const FLOW_VERSION = 2
+export const STEP_ADDED: Readonly<Record<SetupStep, number>> = { checks: 1, projects: 3, you: 1, look: 2, extras: 2, hooks: 1 }
+export const FLOW_VERSION = 3
 // A finished setup saved before versions were tracked had seen version 1.
 const UNTRACKED_VERSION = 1
 

@@ -16,6 +16,9 @@ import type { HeadlessAgent } from "./headless.js"
 import { findSkill, listSkillFiles, parseSkillMeta, type InstalledSkill } from "./skillFinder.js"
 import { readHead } from "./agentCommands.js"
 import { copyClaudeSessions, readLastAssistantText, readTranscript } from "./claude/transcript.js"
+import { claudeRecentFolders } from "./claude/recentFolders.js"
+import { codexRecentFolders } from "./codex/recentFolders.js"
+import type { SeenFolder } from "../../shared/foundProjects.js"
 import { CODEX_HEADLESS, codexConfig, codexIntegrationArgs, codexLaunch } from "./codex/codexAppServer.js"
 import { codexSessionReader, codexTranscriptRef } from "./codex/codexSessions.js"
 import { codexGot6Command, codexIsRawCommand, codexListSkills, codexSkillCommand, listCodexCommands } from "./codex/codexCommands.js"
@@ -112,6 +115,9 @@ export interface AgentAdapter {
   // After Got6 moved a project folder on start: copies the agent's own saved sessions so a resume in the new place
   // finds them. Absent when its sessions do not depend on the folder, or that is not known.
   folderMoved?: (from: string, to: string) => Promise<void>
+  // Setup's "Your projects": folders the agent's own history says it worked in since then, read-only. Only folder
+  // paths and dates; never chat text. Absent means none are found for this kind.
+  recentFolders?: (since: number) => Promise<SeenFolder[]>
 }
 
 // used_percentage is Claude's own number (input tokens of the last reply against the full window, per
@@ -273,6 +279,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       readTranscript,
       worktreeArgs: (name) => ["--worktree", name],
       folderMoved: async (from, to) => void (await copyClaudeSessions(os.homedir(), from, to)),
+      recentFolders: (since) => claudeRecentFolders({ env: process.env, homedir: os.homedir() }, since),
       // Claude names the worktree's new branch worktree-<name>.
       worktreeBranch: (name) => `worktree-${name}`,
       // https://code.claude.com/docs/en/worktrees: .claude/worktrees/<name>; it copies .worktreeinclude matches itself.
@@ -315,6 +322,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       readLastText: CODEX_SESSIONS.readLastText,
       readTranscript: CODEX_SESSIONS.readTranscript,
       transcriptRef: codexTranscriptRef,
+      recentFolders: (since) => codexRecentFolders({ env: process.env, homedir: os.homedir() }, since),
       // codex has no worktree flag: Got6 makes the worktree (same place and branch pattern as Claude's) and starts it there.
       got6MakesWorktree: true,
       worktreeArgs: () => [],
@@ -488,6 +496,17 @@ export async function agentsFolderMoved(from: string, to: string, log: (line: st
       ?.folderMoved?.(from, to)
       .catch((error: unknown) => log(`Could not copy ${kind} sessions for ${to}: ${error instanceof Error ? error.message : String(error)}`))
   }
+}
+
+// Every kind's recent folders for setup's "Your projects"; a kind that fails adds none.
+export async function agentsRecentFolders(since: number, log: (line: string) => void): Promise<SeenFolder[]> {
+  const found: SeenFolder[] = []
+  for (const kind of SUPPORTED_AGENT_TYPES) {
+    const read = adapterFor(kind)?.recentFolders
+    if (read === undefined) continue
+    found.push(...(await read(since).catch((error: unknown) => (log(`Could not read ${kind} history folders: ${error instanceof Error ? error.message : String(error)}`), []))))
+  }
+  return found
 }
 
 // Spaces as folders: a kind that can work in a plain space folder with repos. Got6 makes its worktrees, guards it and

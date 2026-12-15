@@ -27,6 +27,7 @@ let firstRun: FirstRunStore
 let hooksState: HooksState
 let hooksApplied: number
 let checksRun: number
+let projectHomes: (readonly string[])[]
 
 const OK_CHECK: SetupCheck = { id: "git", ok: true, text: "git found.", fix: null, command: null }
 
@@ -49,6 +50,10 @@ async function build(): Promise<void> {
       },
     },
   }
+  setup.projects = async (homes) => {
+    projectHomes.push(homes)
+    return [{ name: "shop", repo: "acme/shop", folder: "/work/shop", lastUsed: 1, seen: [{ agent: "Claude Code", lastUsed: 1 }], notes: [], state: "new" }]
+  }
   app = buildApp({ engine, store, poller, spaceHomes, profile, sessionKey: KEY, hookToken: "hook", webRoot: null, setup })
 }
 
@@ -57,6 +62,7 @@ beforeEach(async () => {
   hooksState = "found"
   hooksApplied = 0
   checksRun = 0
+  projectHomes = []
   spaceHomes = await openSpaceHomes(dir)
   profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
   firstRun = createMemoryFirstRun()
@@ -73,13 +79,22 @@ const post = (url: string, payload: Record<string, unknown>, headers = COOKIE) =
 const put = (url: string, payload: Record<string, unknown>, headers = COOKIE) => app.inject({ method: "PUT", url, headers, payload })
 
 test("every setup route needs the session", async () => {
-  for (const url of ["/api/setup", "/api/setup/checks", "/api/setup/checks/gh", "/api/setup/hooks"]) {
+  for (const url of ["/api/setup", "/api/setup/checks", "/api/setup/checks/gh", "/api/setup/hooks", "/api/setup/projects"]) {
     expect((await get(url, pageHeaders())).statusCode).toBe(SIGNED_OUT_STATUS)
   }
   expect((await put("/api/setup/progress", { step: "checks", outcome: "done" }, pageHeaders())).statusCode).toBe(SIGNED_OUT_STATUS)
   expect((await post("/api/setup/hooks", { confirm: true }, pageHeaders())).statusCode).toBe(SIGNED_OUT_STATUS)
   expect(hooksApplied).toBe(0)
   expect(checksRun).toBe(0)
+  expect(projectHomes).toEqual([])
+})
+
+test("your projects: the found list, asked with every space's home; nothing is made", async () => {
+  const res = await get("/api/setup/projects")
+  expect(res.statusCode).toBe(200)
+  expect(res.json()).toEqual({ projects: [expect.objectContaining({ name: "shop", repo: "acme/shop", state: "new" })] })
+  expect(projectHomes).toEqual([[]])
+  expect(engine.workspaceCreates).toEqual([])
 })
 
 test("the engine choice and the import are gone", async () => {

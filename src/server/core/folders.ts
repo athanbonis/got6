@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { open, readFile, rename, stat, unlink, writeFile } from "node:fs/promises"
+import { lstat, open, readFile, rename, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { cleanPastedPath } from "../../shared/pastedPath.js"
 
@@ -36,6 +36,24 @@ export async function readBoundedFile(file: string, maxBytes: number): Promise<s
       const buffer = Buffer.alloc(maxBytes)
       const { bytesRead } = await handle.read(buffer, 0, maxBytes, 0)
       return buffer.subarray(0, bytesRead).toString("utf8").trim()
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    return null
+  }
+}
+
+// The first maxBytes of a regular file (never a link), whatever its size; null when it is not one or can't be read.
+export async function readFileHead(file: string, maxBytes: number): Promise<string | null> {
+  try {
+    const info = await lstat(file)
+    if (!info.isFile()) return null
+    const handle = await open(file, "r")
+    try {
+      const buffer = Buffer.alloc(Math.min(maxBytes, info.size))
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      return buffer.subarray(0, bytesRead).toString("utf8")
     } finally {
       await handle.close()
     }
