@@ -2,6 +2,7 @@ import type { ToolReader } from "../core/readTool.js"
 import { plural, suggestedName, type SourceItem } from "../../shared/foundProjects.js"
 import { isRecord } from "../../shared/guards.js"
 import { findOrca, type OrcaIdentityDeps } from "./orcaIdentity.js"
+import type { OrcaState } from "../settings/sourceChecks.js"
 
 // Setup's "Your projects", from Orca: its repos and, under each, a count of its worktrees. Two read commands only, run
 // through the launcher proven in orcaIdentity.ts: `repo list --json` and `worktree list --json`. Nothing is sent to
@@ -60,7 +61,11 @@ export function parseOrca(repos: string | null, worktrees: string | null): Sourc
 }
 
 // ready: it answered. no-answer: its launcher is proven but gave no list. no-command: it looks installed, with no launcher to run.
-export type OrcaAnswer = "ready" | "no-answer" | "no-command" | "missing"
+type OrcaAnswer = "ready" | "no-answer" | "no-command" | "missing"
+
+function noteFor(answer: "no-answer" | "no-command"): string {
+  return answer === "no-command" ? ORCA_NO_COMMAND : ORCA_NOT_READY
+}
 
 async function askRepos(read: ToolReader, identity: OrcaIdentityDeps): Promise<{ answer: OrcaAnswer; command: string | null; repos: string | null }> {
   const found = await findOrca(identity)
@@ -70,14 +75,15 @@ async function askRepos(read: ToolReader, identity: OrcaIdentityDeps): Promise<{
 }
 
 // Setup's check: the import's own proof and first question, without the worktrees.
-export async function orcaAnswer(read: ToolReader, identity: OrcaIdentityDeps): Promise<OrcaAnswer> {
-  return (await askRepos(read, identity)).answer
+export async function orcaAnswer(read: ToolReader, identity: OrcaIdentityDeps): Promise<OrcaState> {
+  const { answer } = await askRepos(read, identity)
+  if (answer === "ready" || answer === "missing") return { state: answer }
+  return { state: "no-answer", note: noteFor(answer) }
 }
 
 export async function orcaItems(read: ToolReader, identity: OrcaIdentityDeps): Promise<OrcaResult> {
   const { answer, command, repos } = await askRepos(read, identity)
-  if (command === null) return { items: [], note: answer === "no-command" ? ORCA_NO_COMMAND : null }
-  if (answer !== "ready") return { items: [], note: ORCA_NOT_READY }
+  if (command === null || answer !== "ready") return { items: [], note: answer === "ready" || answer === "missing" ? null : noteFor(answer) }
   const worktrees = await read(command, ["worktree", "list", "--json", "--limit", WORKTREE_LIMIT], ORCA_ENV)
   return { items: parseOrca(repos, worktrees), note: null }
 }

@@ -1,10 +1,11 @@
 import { expect, test } from "vitest"
-import { ORCA_NO_COMMAND, ORCA_NOT_READY, orcaAnswer } from "../../src/server/repos/importOrca.js"
+import { ORCA_NOT_READY, orcaAnswer } from "../../src/server/repos/importOrca.js"
 import { installHelp, linuxFamilyFrom } from "../../src/server/settings/installCommands.js"
 import { runCheck } from "../../src/server/settings/setupChecks.js"
+import type { OrcaState } from "../../src/server/settings/sourceChecks.js"
 
 // answers: the commands that work, as "tool args".
-function setup(input: { found?: boolean; answers?: string[]; orca?: "ready" | "no-answer" | "no-command" | "missing"; shim?: boolean }) {
+function setup(input: { found?: boolean; answers?: string[]; orca?: OrcaState; shim?: boolean }) {
   const ran: string[] = []
   const deps = {
     find: async (name: string) => (input.found === false ? null : `/bin/${name}`),
@@ -16,7 +17,7 @@ function setup(input: { found?: boolean; answers?: string[]; orca?: "ready" | "n
         ran.push([program, ...args].join(" "))
         return (input.answers ?? []).includes([program, ...args].join(" ")) ? "" : null
       },
-      orca: async () => input.orca ?? ("missing" as const),
+      orca: async (): Promise<OrcaState> => input.orca ?? { state: "missing" },
     },
   }
   return { deps, ran }
@@ -46,11 +47,10 @@ test("a mise shim with no tool behind it is never run", async () => {
 })
 
 test("orca: ready, missing, and installed without an answer, with the import's own line", async () => {
-  expect(await runCheck("orca", setup({ orca: "ready" }).deps, "linux")).toMatchObject({ state: "ready" })
+  expect(await runCheck("orca", setup({ orca: { state: "ready" } }).deps, "linux")).toMatchObject({ state: "ready" })
   expect(await runCheck("orca", setup({}).deps, "linux")).toMatchObject({ state: "missing", ok: true, command: null, link: "https://orca.dev/docs/install" })
-  expect(await runCheck("orca", setup({ orca: "no-answer" }).deps, "linux")).toMatchObject({ state: "no-answer", ok: false, text: ORCA_NOT_READY })
-  expect(await runCheck("orca", setup({ orca: "no-command" }).deps, "darwin")).toMatchObject({ state: "no-answer", text: ORCA_NO_COMMAND })
-  expect(await runCheck("orca", setup({ orca: "ready" }).deps, "win32")).toMatchObject({ state: "missing", command: null })
+  expect(await runCheck("orca", setup({ orca: { state: "no-answer", note: ORCA_NOT_READY } }).deps, "linux")).toMatchObject({ state: "no-answer", ok: false, text: ORCA_NOT_READY })
+  expect(await runCheck("orca", setup({ orca: { state: "ready" } }).deps, "win32")).toMatchObject({ state: "missing", command: null })
 })
 
 test("the orca check never runs a bare orca: the screen reader alone reads as missing", async () => {
@@ -62,7 +62,7 @@ test("the orca check never runs a bare orca: the screen reader alone reads as mi
     },
     { platform: "linux", home: "/home/me", env: { PATH: "/usr/bin" }, realpath: async (file) => (file === "/usr/bin/orca" ? file : null), head: async () => "#!/usr/bin/python3", exists: async () => false },
   )
-  expect(answer).toBe("missing")
+  expect(answer).toEqual({ state: "missing" })
   expect(ran).toEqual([])
 })
 
