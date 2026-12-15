@@ -1,6 +1,6 @@
 import type { CheckId, HooksView, SetupCheck, SetupProgress, SetupStep, StepOutcome } from "../../src/shared/firstRun.js"
 import { parseProgress } from "../../src/shared/firstRun.js"
-import { foundProjectsFrom, isFoundProject, type FoundProject } from "../../src/shared/foundProjects.js"
+import { foundNotesFrom, foundProjectsFrom, isFoundProject, type FoundProject } from "../../src/shared/foundProjects.js"
 import { isRecord } from "../../src/shared/guards.js"
 import { apiFetch } from "./apiFetch.js"
 import { hooksViewFrom, isCheck, setupViewFrom, type SetupView } from "./firstRun.js"
@@ -79,9 +79,11 @@ export async function skipNewSetup(shown: readonly SetupStep[]): Promise<SetupPr
 }
 
 // Folders agents worked in, offered as spaces; null when they could not be read.
-export async function fetchFoundProjects(): Promise<FoundProject[] | null> {
+// With the short lines the finder has for the owner.
+export async function fetchFound(): Promise<{ projects: FoundProject[]; notes: string[] } | null> {
   const result = await getJson("/api/setup/projects")
-  return result?.ok ? foundProjectsFrom(result.body) : null
+  const projects = result?.ok ? foundProjectsFrom(result.body) : null
+  return projects === null ? null : { projects, notes: foundNotesFrom(result?.body) }
 }
 
 export type FolderCheckError = "bad_folder" | "folder_refused" | "not_a_repo" | "network"
