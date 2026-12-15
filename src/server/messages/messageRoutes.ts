@@ -143,11 +143,13 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     if (message.sessionId !== undefined && message.sessionId !== agent.sessionId) return reply.code(409).send({ error: "agent_changed" })
     if (!formerNames.wrote(agent, message.agentName)) return reply.code(404).send({ error: "not_found" })
     if (pendingWrites.has(message.paneId) || !isLatestInPane(store.all(), message)) return reply.code(409).send({ error: "not_latest" })
+    // The lead is told which message the 👍 answers, as with a typed Reply.
+    const context = deps.isLead?.(agent) === true ? replyContext(message, fresh.spaces ?? [], savedSpaces(message, fresh.spaces ?? [])) : undefined
     goAheadsInFlight.add(message.id)
     try {
       let prompt: Message | null = null
       try {
-        const sent = await sendPrompt(agent, goAheadText(message.text), message.id, () => goAheadsSent.add(message.id))
+        const sent = await sendPrompt(agent, goAheadText(message.text), message.id, () => goAheadsSent.add(message.id), false, [], false, undefined, [], undefined, false, false, context)
         if (!sent.ok) return reply.code(sent.status).send({ error: sent.error })
         prompt = sent.message
         await store.addReaction(message.id, emoji)
