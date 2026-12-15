@@ -18,6 +18,8 @@ export interface OwnedProcess {
   onErrorOutput?(listener: (chunk: string) => void): void
   // Called once: the exit code, or why it could not run.
   onExit(listener: (code: number | null, error: string | null) => void): void
+  // Called once it has ended and all its output was read, which can be after onExit; absent in fakes that have none.
+  onClose?(listener: () => void): void
 }
 
 // env: variables added to the inherited environment. late: added after secrets are removed (an API provider's key for
@@ -97,6 +99,9 @@ function startOwned(command: string, args: readonly string[], cwd: string, env: 
     },
     onExit(listener) {
       exitListeners.push(listener)
+    },
+    onClose(listener) {
+      child.once("close", () => listener())
     },
   }
 }
