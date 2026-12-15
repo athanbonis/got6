@@ -201,19 +201,46 @@ function helperListOf(agent: Agent): AgentHelper[] {
   return agent.helpers ?? agent.subagents.map((type, i) => ({ id: `${i}:${type}`, task: type, type }))
 }
 
-export function buildGraph(input: GraphInput): Graph {
+// What the graph and the phone's list both say about an agent.
+export type AgentFacts = Omit<GraphAgent, "x" | "y" | "side">
+
+export interface GraphFacts {
+  // Spaces with agents, in their own order; the desk is left out.
+  shown: Space[]
+  agentsOf: (spaceId: string) => Agent[]
+  factsOf: (agent: Agent) => AgentFacts
+  decisionSpaces: ReadonlySet<string>
+  needsIn: (spaceId: string) => boolean
+  // Cards or Allow/Deny waiting for the owner, anywhere.
+  needsOwner: number
+}
+
+export function graphFacts(input: GraphInput): GraphFacts {
   const askPanes = new Set(input.asks.map((ask) => ask.paneId))
   const open = input.decisions.filter(isOpen)
   const decisionPanes = new Set(open.flatMap((decision) => (decision.about.paneId === null ? [] : [decision.about.paneId])))
   const decisionSpaces = new Set(open.flatMap((decision) => (decision.about.workspaceId === null ? [] : [decision.about.workspaceId])))
   const agentsOf = (id: string): Agent[] => input.agents.filter((agent) => agent.workspaceId === id && !agent.deskLead && !agent.gone)
+  const asksOwner = (agent: Agent): boolean => askPanes.has(agent.paneId) || decisionPanes.has(agent.paneId)
+  return {
+    shown: input.spaces.filter((space) => space.id !== input.deskId && agentsOf(space.id).length > 0),
+    agentsOf,
+    factsOf: (agent) => {
+      const state = nodeState(agent, asksOwner(agent))
+      const queued = agent.leadQueued ? 1 : 0
+      const helpers = agent.subagents.length
+      return { paneId: agent.paneId, name: agent.name, state, queued, helpers, helperList: helperListOf(agent), text: stateText(state, queued, helpers), progress: ringOf(agent) }
+    },
+    decisionSpaces,
+    needsIn: (id) => decisionSpaces.has(id) || agentsOf(id).some((agent) => asksOwner(agent) || agent.status === "blocked"),
+    needsOwner: open.length + input.asks.length,
+  }
+}
+
+export function buildGraph(input: GraphInput): Graph {
+  const { shown, agentsOf, factsOf, decisionSpaces, needsIn, needsOwner: waiting } = graphFacts(input)
   // Spaces without agents are left out; the rest are ranked, and only the top few are drawn.
-  const shown = input.spaces.filter((space) => space.id !== input.deskId && agentsOf(space.id).length > 0)
-  const { used, cut } = pickSpaces(shown, (space) => {
-    const here = agentsOf(space.id)
-    const needs = decisionSpaces.has(space.id) || here.some((agent) => askPanes.has(agent.paneId) || decisionPanes.has(agent.paneId) || agent.status === "blocked")
-    return { needs, working: here.some(isWorking), at: input.activity?.get(space.id) ?? 0 }
-  })
+  const { used, cut } = pickSpaces(shown, (space) => ({ needs: needsIn(space.id), working: agentsOf(space.id).some(isWorking), at: input.activity?.get(space.id) ?? 0 }))
   const spots = anchors(used.length)
   const spaces = used.map((space, index): GraphSpace => {
     const here = agentsOf(space.id)
@@ -222,13 +249,7 @@ export function buildGraph(input: GraphInput): Graph {
     const bounds = boundsFor(index)
     const spotsHere = place(spot, list.length, bounds)
     const side = textSide(spot)
-    const agents = list.map((agent, i): GraphAgent => {
-      const needs = askPanes.has(agent.paneId) || decisionPanes.has(agent.paneId)
-      const state = nodeState(agent, needs)
-      const queued = agent.leadQueued ? 1 : 0
-      const helpers = agent.subagents.length
-      return { paneId: agent.paneId, name: agent.name, state, queued, helpers, helperList: helperListOf(agent), text: stateText(state, queued, helpers), progress: ringOf(agent), x: spotsHere[i].x, y: spotsHere[i].y, side }
-    })
+    const agents = list.map((agent, i): GraphAgent => ({ ...factsOf(agent), x: spotsHere[i].x, y: spotsHere[i].y, side }))
     const top = agents.length === 0 ? spot.y : Math.min(...agents.map((agent) => agent.y))
     const left = agents.length === 0 ? spot.x : Math.min(...agents.map((agent) => agent.x))
     const right = agents.length === 0 ? spot.x : Math.max(...agents.map((agent) => agent.x)) + NODE_W
@@ -238,7 +259,7 @@ export function buildGraph(input: GraphInput): Graph {
     const needsOwner = decisionSpaces.has(space.id) || agents.some((agent) => agent.state === "waiting")
     return { id: space.id, name: space.label, topic: topicLine(space.topic), tone: PALETTE[index % PALETTE.length], label, agents, hidden: here.length - list.length, needsOwner }
   })
-  return { spaces, hiddenSpaces: cut, needsOwner: open.length + input.asks.length }
+  return { spaces, hiddenSpaces: cut, needsOwner: waiting }
 }
 
 // An agent's dot, where its spoke ends.
@@ -280,7 +301,7 @@ export function spokeKind(state: NodeState): "needs" | "idle" | "live" {
 }
 
 // The plain line under the lead: "3 working · 1 needs you".
-export function summaryLine(graph: Pick<Graph, "spaces" | "needsOwner">): string {
+export function summaryLine(graph: { spaces: readonly { agents: readonly Pick<GraphAgent, "state">[] }[]; needsOwner: number }): string {
   const agents = graph.spaces.flatMap((space) => space.agents)
   const working = agents.filter((agent) => agent.state === "working" || agent.state === "coordinating").length
   const parts: string[] = []

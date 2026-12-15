@@ -54,4 +54,6 @@ test("composerTakesFocus: not under a dialog, not when keyboard browsing left fo
   expect(composerTakesFocus({ dialogOpen: false, keptInSidebar: false })).toBe(true)
   expect(composerTakesFocus({ dialogOpen: true, keptInSidebar: false })).toBe(false)
   expect(composerTakesFocus({ dialogOpen: false, keptInSidebar: true })).toBe(false)
+  // Opening a space by touch must not bring up the keyboard.
+  expect(composerTakesFocus({ dialogOpen: false, keptInSidebar: false, touch: true })).toBe(false)
 })

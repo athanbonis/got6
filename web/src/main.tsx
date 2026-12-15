@@ -18,6 +18,7 @@ import "./leadDesk.css"
 import "./decisionLog.css"
 import "./phone.css"
 import "./gatePanel.css"
+import "./bottomSheet.css"
 // Last: phone rules win over every component's own.
 import "./phoneLayout.css"
 import { loadCustomThemes, subscribeCustom } from "./customThemesStore.js"

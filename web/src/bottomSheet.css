@@ -1,0 +1,214 @@
+/* A menu from the bottom of the screen (BottomSheet.tsx). Phones and tablets only: nothing opens one with a mouse,
+   except in a window as narrow as a phone. Under the menus and cards that can open from it. */
+.sheet-layer {
+  position: fixed;
+  top: var(--screen-top, 0);
+  right: 0;
+  left: 0;
+  z-index: 13;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: var(--screen-h, 100dvh);
+  background: rgb(0 0 0 / 0.4);
+  /* iOS only sends a tap where the page looks clickable. */
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: sheet-fade 0.16s ease-out;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  max-height: 85%;
+  border: 1px solid var(--border);
+  border-width: 1px 0 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--panel);
+  color: var(--text);
+  cursor: default;
+  outline: none;
+  transition: transform 0.16s ease-out;
+  animation: sheet-up 0.2s ease-out;
+}
+
+.sheet.dragging {
+  transition: none;
+}
+
+.sheet-head {
+  flex: none;
+  padding: 8px 20px 6px;
+  touch-action: none;
+}
+
+.sheet-grab {
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 10px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.sheet-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-title .muted {
+  font-weight: 400;
+}
+
+.sheet-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 0 8px calc(10px + var(--safe-bottom, env(safe-area-inset-bottom)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+}
+
+.sheet-row:active:not(:disabled) {
+  background: var(--hover);
+}
+
+.sheet-row:disabled {
+  opacity: 0.45;
+}
+
+.sheet-row.danger {
+  color: var(--error);
+}
+
+.sheet-row > .action-icon,
+.sheet-row > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.sheet-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sheet-row-hint {
+  flex: none;
+}
+
+.sheet-reactions {
+  display: flex;
+  gap: 10px;
+  padding: 6px 12px 10px;
+}
+
+.sheet-reaction {
+  min-width: 56px;
+  min-height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface-2);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.sheet-reaction[aria-pressed="true"] {
+  border-color: var(--text);
+}
+
+.sheet-reaction:disabled:not([aria-pressed="true"]) {
+  opacity: 0.45;
+}
+
+.sheet-rule {
+  height: 1px;
+  margin: 6px 12px;
+  border: 0;
+  background: var(--border);
+}
+
+/* A message's "..." button, where there is no pointer to hover with. The toolbar is not rendered there (MessageItem). */
+.msg-more {
+  position: relative;
+  flex: none;
+  align-self: flex-end;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--muted);
+  line-height: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 44px for the finger, reaching away from the text. */
+.msg-more::after {
+  position: absolute;
+  inset: -12px -8px -4px -4px;
+  content: "";
+}
+
+.bubble-mine .msg-more::after {
+  inset: -12px -4px -4px -8px;
+}
+
+/* A blocked notice fills its row; the button goes at the end of it. */
+.msg.wide:has(> .msg-more) {
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+}
+
+.msg-more:active {
+  background: var(--hover);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .msg .msg-actions,
+  .bubble-chat .bubble-row > .hover-time {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-layer,
+  .sheet {
+    transition: none;
+    animation: none;
+  }
+}
+
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(40%);
+  }
+}

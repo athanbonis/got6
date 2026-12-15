@@ -29,6 +29,8 @@ import { goAheadPromptIds } from "../../src/shared/goAhead.js"
 import { latestPerPane, quoteFor } from "./replies.js"
 import { SpaceAboutPanel } from "./SpaceAboutPanel.js"
 import { SpaceSettingsPanel } from "./SpaceSettingsPanel.js"
+import { usePageInStep, type PhoneSpace } from "./PhoneSpace.js"
+import { tabOfPage, type SpacePage } from "./spacePages.js"
 import { SpaceHeader } from "./SpaceHeader.js"
 import { ProgressPanel } from "./ProgressPanel.js"
 import { SpaceLinksPanel } from "./SpaceLinksPanel.js"
@@ -58,6 +60,9 @@ export interface OlderMessages {
 }
 
 interface ChannelProps {
+  // Set on a phone, with the page that shows instead of the chat.
+  phone?: PhoneSpace | null
+  page?: SpacePage
   space: Space
   members: Agent[]
   // Oldest first, with none missing between them.
@@ -499,7 +504,10 @@ export function Channel(props: ChannelProps) {
   const older = useOlderNote(space.id)
   const tabIdBase = useId()
   const spaceTab = useSpaceTab(space.id, [focusRequest, jump?.n ?? null, mention, replying?.messageId ?? null])
-  const tab = props.inDrawer ? "messages" : spaceTab.tab
+  // On a phone each tab is a page with its own address, and that says which one shows.
+  const phone = props.phone ?? null
+  usePageInStep(phone, props.page, spaceTab.tab === "messages" ? undefined : spaceTab.tab, (page) => spaceTab.choose(tabOfPage(page)))
+  const tab = props.inDrawer ? "messages" : phone !== null ? tabOfPage(props.page) : spaceTab.tab
   const Root = props.inDrawer ? "section" : "main"
   // Only an unanswered agent message is waiting, and only it can take a 👍.
   const latest = latestPerPane(messages)
@@ -638,6 +646,8 @@ export function Channel(props: ChannelProps) {
         tab={tab}
         onTab={spaceTab.choose}
         tabIdBase={tabIdBase}
+        phone={phone}
+        page={props.page}
       />}
       <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "about")} aria-labelledby={tabDomId(tabIdBase, "about")} hidden={tab !== "about"}>
         {tab === "about" && <SpaceAboutPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}

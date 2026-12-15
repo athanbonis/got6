@@ -24,6 +24,7 @@ import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
 import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { useAwayMs } from "./useAwayMs.js"
+import { useBackCloses } from "./useGraphList.js"
 import "./chatBubbles.css"
 import "./today.css"
 import "./leadHome.css"
@@ -311,6 +312,7 @@ export function LeadHome(props: LeadHomeProps) {
   const [seenAtOpen] = useState(() => readLeadSeen(storage()))
   const landing = useLanding(useAwayMs())
   const liveBackground = useLiveBackground()
+  useBackCloses(props.graphOpen === true, props.onCloseGraph)
   const front = useLingering(props.graphOpen === true, liveBackground ? 400 : 0)
   const closeLanding = landing.close
   // Text typed on the calm view goes into the chat's box, in front of what is there.

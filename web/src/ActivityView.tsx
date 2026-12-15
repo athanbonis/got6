@@ -8,6 +8,7 @@ import { EventRow, useDone } from "./LeadEvents.js"
 import { ResourcesReadout } from "./ResourcesReadout.js"
 import { TokenReadout } from "./TokenReadout.js"
 import { RunningList } from "./RunningList.js"
+import { BackButton } from "./PhoneSpace.js"
 import { SchedulerPanel } from "./SchedulerPanel.js"
 import "./activityTabs.css"
 import { readActivityMode, writeActivityMode, type ActivityMode } from "./liveGraphPref.js"
@@ -35,7 +36,7 @@ function useMissedRuns(): number {
 }
 
 // Tabs: Live (the graph, the default; on a phone List is, the graph is too small to read there), List (what agents said, and beside it what the lead did), Usage (tokens and resources) and Jobs (scheduled jobs and what agents left running).
-export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace }: { list: ReactNode; live?: ReactNode; leadName: string; onOpenAgent: (paneId: string) => void; onOpenSpace: (workspaceId: string) => void }) {
+export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace, onBack }: { list: ReactNode; live?: ReactNode; leadName: string; onOpenAgent: (paneId: string) => void; onOpenSpace: (workspaceId: string) => void; onBack?: () => void }) {
   const [mode, setMode] = useState<ActivityMode>(() => readActivityMode(undefined, layoutMode(window.innerWidth) === "compact" ? "list" : "live"))
   const show = live === undefined && mode === "live" ? "list" : mode
   const choose = (next: ActivityMode): void => {
@@ -48,6 +49,7 @@ export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace }:
   return (
     <main className="channel activity-page" aria-label="Activity">
       <header className="channel-head">
+        {onBack && <BackButton label="Back to all spaces" onClick={onBack} />}
         <h1>Activity</h1>
         <div className="segmented activity-mode" role="radiogroup" aria-label="View">
           {ACTIVITY_TABS.filter(([option]) => option !== "live" || live !== undefined).map(([option, label]) => (

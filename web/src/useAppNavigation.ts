@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react"
 import { composerTakesFocus } from "./chatLayout.js"
+import { noHover } from "./mediaMatch.js"
 import type { Route } from "./route.js"
 import type { Stop } from "./shortcuts.js"
 
@@ -31,7 +32,7 @@ export function useAppNavigation(route: Route, navigate: (next: Route) => void, 
     if (route.view !== "space" || route.id !== keptInSidebar.current) keptInSidebar.current = null
   }, [route])
   const takeFocus = useCallback(
-    (spaceId: string) => composerTakesFocus({ dialogOpen: dialogOpen.current, keptInSidebar: keptInSidebar.current === spaceId }),
+    (spaceId: string) => composerTakesFocus({ dialogOpen: dialogOpen.current, keptInSidebar: keptInSidebar.current === spaceId, touch: noHover() }),
     [],
   )
 

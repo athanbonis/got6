@@ -27,8 +27,11 @@
 
 ### Fixed
 
+- The Live graph is a list on phones, where the graph was too small to read: spaces that need you first, each agent with its status. Tap an agent for its details in a sheet, or a space to open it; Back closes the sheet, then the list. The graph button keeps its icon when pressed. Tablets and desktops keep the graph.
 - Setup no longer reopens after every restart when it opened by itself with new steps. Closing it any way (Esc, Later, a click outside) now skips those steps.
 - A desk that used "Skip setup" and later finishes only an update's new steps stays skipped, so it still gets the small note when a setup check fails.
+- On a phone, Spaces is a list first, then one space with a single row on top: back, its name, and "..." for its tabs and actions. Back, the back swipe and reload keep to these levels.
+- On touch screens a message has a small "..." button with its actions in a sheet, instead of the hover toolbar over the chat.
 - Two clone cards for the same repo each count as their own approval.
 - A space can use the usual login even when another account is the default.
 - Setup, the Settings check and the Default login's usage, commands, skills and recent projects read the default account's Claude folder, else `CLAUDE_CONFIG_DIR`, else `~/.claude`.

@@ -21,18 +21,23 @@ export function anyMenuOpen(): boolean {
   return openMenus > 0
 }
 
-export function Menu({ label, items, onClose, className, style, anchor }: MenuProps) {
-  const list = useRef<HTMLUListElement>(null)
-  const entries = (): HTMLButtonElement[] => [...(list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])]
-
-  // Read once: later item changes must not move focus.
-  const [first] = useState(() => firstFocusIndex(items))
+// A sheet is a menu too: shortcuts wait for it.
+export function useCountsAsMenu(): void {
   useEffect(() => {
     openMenus++
     return () => {
       openMenus--
     }
   }, [])
+}
+
+export function Menu({ label, items, onClose, className, style, anchor }: MenuProps) {
+  const list = useRef<HTMLUListElement>(null)
+  const entries = (): HTMLButtonElement[] => [...(list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])]
+
+  // Read once: later item changes must not move focus.
+  const [first] = useState(() => firstFocusIndex(items))
+  useCountsAsMenu()
   useEffect(() => {
     const target = first === -1 ? list.current : list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[first]
     target?.focus()

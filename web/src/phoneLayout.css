@@ -59,10 +59,6 @@
     padding-bottom: calc(10px + env(safe-area-inset-bottom));
   }
 
-  .msg:focus {
-    outline: none;
-  }
-
   /* A short screen (on its side, or the keyboard up): cards give way and scroll, the message box always shows. */
   .lead-chat .channel > .feed {
     flex-basis: 0;
@@ -272,6 +268,14 @@
     background: none;
   }
 
+  /* Pressed, the filled look would hide the icon: its colour is the page's. */
+  .app .btn.graph-btn.on {
+    border-radius: 50%;
+    background: var(--hover);
+    box-shadow: none;
+    color: var(--text);
+  }
+
   .app .topbar .profile-bar {
     min-width: var(--tap);
     min-height: var(--tap);
@@ -314,7 +318,7 @@
     max-height: calc(var(--screen-h, 100dvh) - env(safe-area-inset-top) - 54px - var(--tabbar-height) - 8px);
   }
 
-  /* Projects: a button in the top bar; the list is a drawer like Spaces. */
+  /* Projects: a button in the top bar; the list is a drawer. */
   .projects-button {
     display: inline-flex;
     align-items: center;
@@ -330,7 +334,6 @@
   }
 
   /* Strips that scroll sideways fade on the side that hides more. */
-  .space-tabs,
   .settings-v2 .side-nav {
     --fade-before: 0px;
     --fade-after: 0px;
@@ -348,36 +351,205 @@
     --fade-after: 36px !important;
   }
 
-  /* A space's head. */
-  .space-head {
-    row-gap: 0;
-    padding: 4px 16px 0;
+  /* Spaces, level 1: the list is a page of its own (historyLevels.ts). */
+  .app .shell.list-page > .list-column {
+    display: flex;
+    flex-direction: column;
+    width: auto;
+    min-height: 0;
+    border-right: 0;
   }
 
-  .space-head h1 {
-    min-width: 0;
+  .list-page > .list-column > .channel-head {
+    flex: none;
+    min-height: 52px;
+    padding: 0 104px 0 20px;
+  }
+
+  .list-page > .list-column > nav {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .space-status {
+    display: block;
     overflow: hidden;
-    font-size: 17px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .shell .space-head .space-tabs {
-    flex: none;
-    width: calc(100% + 120px);
-    margin: 0 -104px 0 -16px;
-    padding: 0 8px;
+  .space-status.needs {
+    color: var(--needs-text);
   }
 
-  .space-tab {
+  .needs-dot {
     flex: none;
-    min-height: var(--tap);
-    padding: 0 10px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--needs);
+  }
+
+  .list-page .nav-item:has(.space-status) {
+    min-height: 56px;
+  }
+
+  .list-page .nav-item:has(.space-status) > .truncate {
+    flex: 1 1 0;
+  }
+
+  .member-info {
+    margin-left: auto;
+    color: var(--muted);
+  }
+
+  /* Levels 2 and 3, a space and its pages: one row with Back. Search and the profile are one level up;
+     the bar stays in place for Search from the menu and for Ctrl+K. */
+  .level-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    box-sizing: border-box;
+    min-height: 52px;
+    padding: 0 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .level-back,
+  .level-more {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--text);
+  }
+
+  .channel-head > .level-back {
+    margin-left: -12px;
+  }
+
+  .shell > * > .channel-head:has(> .level-back),
+  .shell > * > * > .channel-head:has(> .level-back) {
+    gap: 8px;
+    padding-right: 8px;
+  }
+
+  .channel-head:has(> .level-back) .segmented button {
+    padding-inline: 8px;
+  }
+
+  :is(.level-back, .level-more):active {
+    background: var(--hover);
+  }
+
+  .level-text {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .level-text h1 {
+    margin: 0;
+    overflow: hidden;
+    font-size: 17px;
+    line-height: 22px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .level-sub {
+    display: flex;
+    gap: 8px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The finger gets the whole text block: name and count. */
+  .level-text:has(.level-agents) {
+    position: relative;
+  }
+
+  .level-agents {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+
+  .level-agents::after {
+    position: absolute;
+    inset: -2px 0;
+    content: "";
+  }
+
+  .app:has(.level-back) .topbar:not(:focus-within, :has(.search-panel)) {
+    opacity: 0;
+  }
+
+  .app:has(.level-back) .topbar:not(:focus-within, :has(.search-panel)) > *,
+  .app:has(.level-back) .topbar:not(:focus-within, :has(.search-panel)) > * > * {
+    pointer-events: none;
+  }
+
+  .app:has(.level-back) .topbar:is(:focus-within, :has(.search-panel)) {
+    background: var(--bg);
+  }
+
+  .level-page {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .level-page > :not(.level-head) {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  /* The page's own row has said it. */
+  .level-page .decisions-head :is(h2, .btn:first-child) {
+    display: none;
+  }
+
+  .sheet-about {
+    padding: 0 12px 6px;
     font-size: 14px;
   }
 
-  /* Spaces and Projects: the same drawer from the left, over a dimmed page that closes it. */
-  .app:not([data-layout="wide"]) .list-open .list-column,
+  .sheet-about:empty {
+    display: none;
+  }
+
+  .sheet-agents {
+    padding: 0 4px;
+  }
+
+  .sheet-agents :is(.member, .link, .member-row) {
+    min-height: var(--tap);
+  }
+
+  .sheet-agents :is(.member-name-button, .link) {
+    font-size: 16px;
+  }
+
+  /* Projects: a drawer from the left, over a dimmed page that closes it. */
   .projects-drawer {
     position: fixed;
     top: calc(var(--screen-top, 0px) + env(safe-area-inset-top));
@@ -474,14 +646,6 @@
   /* Messages. */
   .bubble-chat {
     --chat-pad: 12px;
-  }
-
-  .msg-actions .act {
-    min-width: var(--tap);
-    min-height: var(--tap);
-    padding: 0 12px;
-    font-size: 14px;
-    justify-content: center;
   }
 
   .code-copy-button {
@@ -842,7 +1006,6 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .app:not([data-layout="wide"]) .list-open .list-column,
     .projects-drawer {
       animation: drawer-in 160ms ease-out;
     }

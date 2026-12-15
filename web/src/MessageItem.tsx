@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react"
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import type { Agent, LeadReactionEmoji, Message, ReactionEmoji } from "../../src/shared/types.js"
 import { LEAD_REACTION_LABEL } from "../../src/shared/leadReact.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
@@ -14,17 +14,21 @@ import { ActionIcon } from "./ActionIcon.js"
 import { Avatar } from "./Avatar.js"
 import { copyText } from "./clipboard.js"
 import { SpeakButton } from "./SpeakButton.js"
+import { speakReply, speakingNow, stopSpeech } from "./speech.js"
 import { useContextMenu } from "./ContextMenu.js"
 import { collapsedText, dotState, hasDetails, type Receipt, type ReplyMessage } from "./derive.js"
 import { formatClock, formatFull } from "./format.js"
 import { standupLine, type StandupEntry } from "./standup.js"
 import { shownLeadName, shownLeadText } from "./leadDesk.js"
-import { isHandheld } from "./phoneScreen.js"
+import { useNoHover } from "./mediaMatch.js"
+import { replyActions, type MessageActionId, type ReplyActionId, type ReplyState } from "./messageActions.js"
+import { MessageSheet } from "./MessageSheet.js"
+import { MoreIcon } from "./MoreIcon.js"
 import { selectedProps, useSelectedItem } from "./keyboard.js"
 import { linkAccessibleName } from "../../src/shared/linkKinds.js"
 import { MAX_LINK_BUTTONS, visibleLinkButtons } from "./linkKinds.js"
 import { safeHref } from "./linkify.js"
-import { messageMenuItems, type MessageItemId } from "./menuItems.js"
+import { messageMenuItems } from "./menuItems.js"
 import { MarkUnreadContext, messageUnreadItem } from "./markUnread.js"
 import { MyAvatarContext } from "./myAvatar.js"
 import type { Quote } from "./replies.js"
@@ -78,8 +82,6 @@ interface MessageItemProps {
   onMention: (agent: Agent) => void
   onEndAgent: (agent: Agent) => void
 }
-
-type ReplyActions = Pick<MessageItemProps, "myName" | "latest" | "reactions" | "reactError" | "onDetails" | "onWhatItDid" | "onReact" | "onReply" | "switches">
 
 function Stamp({ at, visible }: { at: string; visible: boolean }) {
   return (
@@ -215,19 +217,47 @@ function LeadReactionChips({ reactions, leadName }: { reactions: readonly LeadRe
   )
 }
 
-function ReactButton({ emoji, disabled, onClick }: { emoji: ReactionEmoji; disabled: boolean; onClick: () => void }) {
+// What a reply can do, with each action's work; the toolbar and the touch sheet share it.
+interface ReplyTools {
+  // null where there is no hover: the "..." button has them instead.
+  bar: Omit<ReplyState, "speaking"> | null
+  act: (id: MessageActionId) => void
+}
+
+function ReplyToolbar({ message, agent, bar, act }: { message: ReplyMessage; agent: Agent | undefined; bar: Omit<ReplyState, "speaking">; act: (id: ReplyActionId) => void }) {
   return (
-    <button type="button" className="act" title={REACTION_LABEL[emoji]} aria-label={REACTION_LABEL[emoji]} disabled={disabled} onClick={onClick}>
-      {emoji}
-    </button>
+    <div className="msg-actions" role="group" aria-label={`Actions for ${shownAgentName(message, agent)}'s message`}>
+      {/* The speak button knows by itself whether it is reading. */}
+      {replyActions({ ...bar, speaking: false }).map(({ id, label, icon, emoji, disabled }) => {
+        if (id === "speak") return <SpeakButton key={id} id={message.id} text={message.text} />
+        return (
+          <button
+            key={id}
+            type="button"
+            className="act"
+            disabled={disabled}
+            onClick={() => act(id)}
+            {...(emoji !== undefined ? { title: label, "aria-label": label } : {})}
+            {...(id === "screen" ? { "aria-haspopup": "dialog" as const } : {})}
+          >
+            {emoji ?? (
+              <>
+                <ActionIcon name={icon} />
+                {label}
+              </>
+            )}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
-function ReplyBody({ message, agent, usable, myName, waiting, latest, reactions, reactError, onDetails, onWhatItDid, onReact, onReply, switches }: ReplyActions & {
+function ReplyBody({ message, agent, myName, waiting, latest, reactions, reactError, tools }: Pick<MessageItemProps, "myName" | "latest" | "reactions" | "reactError"> & {
   message: ReplyMessage
   agent: Agent | undefined
-  usable: boolean
   waiting: boolean
+  tools: ReplyTools
 }) {
   return (
     <>
@@ -240,33 +270,7 @@ function ReplyBody({ message, agent, usable, myName, waiting, latest, reactions,
           {reactError}
         </p>
       )}
-      <div className="msg-actions" role="group" aria-label={`Actions for ${shownAgentName(message, agent)}'s message`}>
-        {latest && <ReactButton emoji="👍" disabled={!usable || reactions.includes("👍")} onClick={() => onReact(message, "👍")} />}
-        <ReactButton emoji="✅" disabled={reactions.includes("✅")} onClick={() => onReact(message, "✅")} />
-        <button type="button" className="act" disabled={!usable} onClick={() => onReply(message)}>
-          <ActionIcon name="reply" />
-          Reply
-        </button>
-        {agent?.deskLead === true && <SpeakButton id={message.id} text={message.text} />}
-        {hasDetails(message) && (
-          <button type="button" className="act" onClick={() => onDetails(message)}>
-            <ActionIcon name="details" />
-            Details
-          </button>
-        )}
-        {message.activity !== undefined && (
-          <button type="button" className="act" onClick={() => onWhatItDid(message)}>
-            <ActionIcon name="steps" />
-            What it did
-          </button>
-        )}
-        {message.activity !== undefined && (
-          <button type="button" className="act" aria-haspopup="dialog" onClick={() => switches.onShowScreen({ paneId: message.paneId, name: shownAgentName(message, agent) }, message.id)}>
-            <ActionIcon name="screen" />
-            See its screen
-          </button>
-        )}
-      </div>
+      {tools.bar !== null && <ReplyToolbar message={message} agent={agent} bar={tools.bar} act={tools.act} />}
     </>
   )
 }
@@ -306,7 +310,7 @@ function TickMark({ receipt }: { receipt: Receipt }) {
   )
 }
 
-function Body(props: MessageItemProps & { usable: boolean }) {
+function Body(props: MessageItemProps & { tools: ReplyTools }) {
   const { message, agent, receipt, standup } = props
   // In the Lead chat the owner only ever talks to the lead: no "@lead" in front.
   const leadName = useContext(LeadChatContext)
@@ -365,23 +369,57 @@ export function MessageItem(props: MessageItemProps) {
   const [barAt, setBarAt] = useState<"above" | "inside">("above")
   const markUnread = useContext(MarkUnreadContext)
   const peekLimit = useContextLimit(agent)
-  const run =(id: MessageItemId): void => {
+  const noHover = useNoHover()
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const moreButton = useRef<HTMLButtonElement>(null)
+  const replyState = {
+    latest,
+    usable,
+    reactions,
+    fromLead: agent?.deskLead === true,
+    details: message.kind === "reply" && hasDetails(message),
+    activity: message.kind === "reply" && message.activity !== undefined,
+  }
+  const act = (id: MessageActionId): void => {
     if (id === "copy") {
       void copyText(textOf(message)).then((copied) => setCopyFailed(!copied))
       return
     }
+    if (id === "markUnread") return markUnread(message.workspaceId, message.id)
     if (message.kind !== "reply") return
-    if (id === "reply") onReply(message)
-    else if (id === "goAhead") onReact(message, "👍")
-    else if (id === "gotIt") onReact(message, "✅")
-    else onDetails(message)
+    switch (id) {
+      case "reply":
+        return onReply(message)
+      case "goAhead":
+        return onReact(message, "👍")
+      case "gotIt":
+        return onReact(message, "✅")
+      case "speak":
+        return speakingNow() === message.id ? stopSpeech() : void speakReply(message.id, message.text)
+      case "details":
+        return onDetails(message)
+      case "steps":
+        return props.onWhatItDid(message)
+      case "screen":
+        return props.switches.onShowScreen({ paneId: message.paneId, name: agentName }, message.id)
+      default:
+        id satisfies never
+    }
   }
   const menu = useContextMenu(() => {
-    const state = { latest, usable, reactions, details: message.kind === "reply" && hasDetails(message) }
-    const items = messageMenuItems(message.kind, state).map((item): MenuItem => ({ ...item, onSelect: () => run(item.id) }))
-    items.push(messageUnreadItem(() => markUnread(message.workspaceId, message.id)))
+    const items = messageMenuItems(message.kind, replyState).map((item): MenuItem => ({ ...item, onSelect: () => act(item.id) }))
+    items.push(messageUnreadItem(() => act("markUnread")))
     return { label: `Message from ${who}`, items }
   })
+  // Pressing it keeps the focus in the message box: the cards hidden while typing would come back and move it from under the finger.
+  const more = noHover && (
+    <>
+      <button ref={moreButton} type="button" className="msg-more" aria-haspopup="dialog" aria-expanded={sheetOpen} aria-label={`Actions for ${mine ? "your" : `${who}'s`} message`} onMouseDown={(event) => event.preventDefault()} onClick={() => setSheetOpen(true)}>
+        <MoreIcon />
+      </button>
+      {sheetOpen && <MessageSheet message={message} who={who} state={replyState} opener={moreButton} onAction={act} onClose={() => setSheetOpen(false)} />}
+    </>
+  )
   const myAvatar = useContext(MyAvatarContext)
   const inLeadChat = useContext(LeadChatContext)
   const buildAvatarMenu = (): MenuItem[] =>
@@ -418,7 +456,7 @@ export function MessageItem(props: MessageItemProps) {
   const content = (
     <>
       <QuoteLine quote={quote} onQuote={onQuote} />
-      <Body {...props} usable={usable} />
+      <Body {...props} tools={{ bar: noHover ? null : replyState, act }} />
       {copyFailed && (
         <p className="muted small" role="status">
           Could not copy. Select the text and copy it instead.
@@ -436,11 +474,6 @@ export function MessageItem(props: MessageItemProps) {
       if (!row || !feed || !bar) return
       setBarAt(actionBarPlacement(row.getBoundingClientRect().top, feed.getBoundingClientRect().top, bar.getBoundingClientRect().height))
     }
-    // No pointer to hover with: a tap on the message shows its actions, like focus does.
-    const showActions = (event: MouseEvent<HTMLLIElement>): void => {
-      if (event.target instanceof Element && event.target.closest("a, button, input, textarea, summary, [tabindex='0']")) return
-      ref.current?.focus({ preventScroll: true })
-    }
     return (
       <li
         ref={ref}
@@ -451,7 +484,6 @@ export function MessageItem(props: MessageItemProps) {
         onKeyDown={menu.onKeyDown}
         onMouseEnter={placeBar}
         onFocus={placeBar}
-        {...(isHandheld() ? { tabIndex: -1, onClick: showActions } : {})}
       >
         {bubble.side === "theirs" && <div className="msg-gutter">{bubble.avatar && avatarSlot}</div>}
         <div className="bubble-col">
@@ -469,6 +501,7 @@ export function MessageItem(props: MessageItemProps) {
               {!mine && <SpaceChips messageId={message.id} />}
             </div>
             {!bubble.time && <Stamp at={message.at} visible={false} />}
+            {more}
           </div>
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
           <PreviewChips id={message.id} text={textOf(message)} />
@@ -490,6 +523,7 @@ export function MessageItem(props: MessageItemProps) {
         )}
         {content}
       </div>
+      {more}
     </li>
   )
 }

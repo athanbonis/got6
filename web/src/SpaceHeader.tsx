@@ -9,6 +9,8 @@ import { Menu } from "./Menu.js"
 import { renameErrorText } from "./spaceManage.js"
 import { chipsShown, linkChip } from "./spaceLinks.js"
 import { headerRepoLinks } from "./repoLinks.js"
+import { PageHead, PhoneSpaceHead, type PhoneSpace } from "./PhoneSpace.js"
+import { pageFor, type SpacePage } from "./spacePages.js"
 import { SpaceTabList } from "./SpaceTabList.js"
 import type { SpaceTab } from "./spaceTabs.js"
 
@@ -31,9 +33,12 @@ interface SpaceHeaderProps {
   onTab: (tab: SpaceTab) => void
   // Shared by the tabs and their panels.
   tabIdBase: string
+  // Set on a phone: one row with a back arrow, and everything else behind "...".
+  phone: PhoneSpace | null
+  page: SpacePage | undefined
 }
 
-export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameDraft, onRename, onClose, renameAsk, onRenameAsked, tab, onTab, tabIdBase }: SpaceHeaderProps) {
+export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameDraft, onRename, onClose, renameAsk, onRenameAsked, tab, onTab, tabIdBase, phone, page }: SpaceHeaderProps) {
   const [draft, setDraft] = useState(renameDraft)
   // Bumped to remount the field, which focuses it again.
   const [fieldKey, setFieldKey] = useState(0)
@@ -63,9 +68,44 @@ export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameD
     return result.ok ? null : renameErrorText(result.error)
   }
 
+  const renameField = draft === null ? null : (
+    <InlineNameField
+      key={fieldKey}
+      label="Space name"
+      className="space-rename"
+      saved={space.label}
+      draft={draft}
+      onDraft={setDraft}
+      onSave={save}
+      onDone={() => button.current?.focus()}
+    />
+  )
+  if (phone !== null) {
+    const shown = pageFor(page, space)
+    if (shown !== null) return <PageHead title={shown.label} space={space} onBack={phone.onBack} />
+    return (
+      <PhoneSpaceHead
+        space={space}
+        phone={phone}
+        liveCount={liveCount}
+        disabled={disabled}
+        renaming={renameField}
+        about={(onMore) => (
+          <>
+            <SpaceAbout space={space} onMore={onMore} />
+            <SpaceRepoChips space={space} />
+          </>
+        )}
+        onRename={startRename}
+        onClose={onClose}
+        moreButton={button}
+      />
+    )
+  }
+
   return (
     <header className="channel-head space-head">
-      {draft === null ? (
+      {renameField ?? (
         <h1>
           {space.emoji && (
             <span className="item-emoji" aria-hidden="true">
@@ -74,17 +114,6 @@ export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameD
           )}
           {space.label}
         </h1>
-      ) : (
-        <InlineNameField
-          key={fieldKey}
-          label="Space name"
-          className="space-rename"
-          saved={space.label}
-          draft={draft}
-          onDraft={setDraft}
-          onSave={save}
-          onDone={() => button.current?.focus()}
-        />
       )}
       <span className="space-menu-wrap">
         <button

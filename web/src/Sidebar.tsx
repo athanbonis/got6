@@ -22,6 +22,8 @@ import { ENGINE_DOWN_TEXT } from "./bannerText.js"
 import type { Route } from "./route.js"
 import { blockKey, headerKey, markEdge, spaceKey, type DropMark } from "./sidebarDrag.js"
 import { groupMenuItems, sidebarSections, spaceStepBefore, type GroupItemId, type GroupSection } from "./spaceGroups.js"
+import type { SpaceStatus } from "./spaceStatus.js"
+import { ActionIcon } from "./ActionIcon.js"
 import { StatusDot } from "./StatusDot.js"
 import { AgentTags, HelpersChip } from "./TeamList.js"
 import { ReposBadge } from "./RepoViews.js"
@@ -69,6 +71,8 @@ interface SidebarProps extends SpaceActions {
   leadDesk?: PinnedDesk
   // Activity, pinned below the Lead desk.
   activity: PinnedActivity
+  // The phone's list of spaces: a line under each, by space id.
+  statuses?: ReadonlyMap<string, SpaceStatus>
 }
 
 export interface PinnedDesk {
@@ -175,7 +179,7 @@ function Badge({ count, muted = false }: { count: number; muted?: boolean }) {
   )
 }
 
-function Member({ agent, kind, space, now, messages, acknowledged, line, engineUp, onEndAgent, onMention, renames, switches }: {
+function Member({ agent, kind, space, now, messages, acknowledged, line, engineUp, onEndAgent, onMention, renames, switches, onPick }: {
   agent: Agent
   kind: string | null
   space: Space | undefined
@@ -188,6 +192,8 @@ function Member({ agent, kind, space, now, messages, acknowledged, line, engineU
   onMention: (agent: Agent) => void
   renames: AgentRenames
   switches: AgentSwitches
+  // Set where a tap on the row picks the agent; its card then has a button of its own.
+  onPick?: (agent: Agent) => void
 }) {
   const card = useAgentCard()
   const cardId = useId()
@@ -224,13 +230,19 @@ function Member({ agent, kind, space, now, messages, acknowledged, line, engineU
   const fields = card.open ? agentCardFields({ agent, kind, space, messages, acknowledged, now }) : null
   const branch = branchPrView(agent)
   const { onMouseEnter, onMouseLeave, onClick } = card.rowHandlers
+  const pick = onPick === undefined || agent.gone ? undefined : () => onPick(agent)
+  const onRow = (event: MouseEvent<HTMLElement>): void => {
+    const control = event.target instanceof Element ? event.target.closest("button, input, a, [tabindex='0']") : null
+    if (pick !== undefined && control === null) return pick()
+    onClick(event)
+  }
   const onContextMenu = (event: MouseEvent<HTMLElement>): void => {
     card.close()
     menu.onContextMenu(event)
   }
   return (
     <li ref={card.rowRef} className={`member${agent.gone ? " gone" : ""}`} onContextMenu={onContextMenu} onKeyDown={menu.onKeyDown} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>
-      <div className="member-row" onClick={onClick}>
+      <div className="member-row" onClick={onRow}>
         {agent.gone ? (
           avatar
         ) : (
@@ -245,16 +257,22 @@ function Member({ agent, kind, space, now, messages, acknowledged, line, engineU
         <span className="member-text">
           {draft === null ? (
             <span className="truncate member-name">
-              <button
-                ref={card.triggerRef}
-                type="button"
-                className="member-name-button"
-                aria-haspopup="dialog"
-                aria-expanded={card.open}
-                aria-controls={card.open ? cardId : undefined}
-              >
-                {agent.name}
-              </button>
+              {pick !== undefined ? (
+                <button type="button" className="member-name-button" aria-label={`Write to ${agent.name}`} onClick={pick}>
+                  {agent.name}
+                </button>
+              ) : (
+                <button
+                  ref={card.triggerRef}
+                  type="button"
+                  className="member-name-button"
+                  aria-haspopup="dialog"
+                  aria-expanded={card.open}
+                  aria-controls={card.open ? cardId : undefined}
+                >
+                  {agent.name}
+                </button>
+              )}
               <AgentTags agent={agent} kind={kind} onModel={onModel} />
               <ReposBadge agent={agent} />
               {agent.person && <span className="agent-tag muted small" title={`A job for ${agent.person.name}`}>{agent.person.name}'s job</span>}
@@ -275,6 +293,11 @@ function Member({ agent, kind, space, now, messages, acknowledged, line, engineU
           {branch !== null && <BranchPrLine view={branch} className="muted small truncate" />}
           {!agent.gone && <ContextBar usage={agent.usage} limit={contextLimit} />}
         </span>
+        {pick !== undefined && (
+          <button ref={card.triggerRef} type="button" className="icon-btn member-info" aria-label={`About ${agent.name}`} aria-haspopup="dialog" aria-expanded={card.open} aria-controls={card.open ? cardId : undefined}>
+            <ActionIcon name="details" size={18} />
+          </button>
+        )}
       </div>
       <HelpersChip agent={agent} />
       {fields !== null && (
@@ -295,7 +318,11 @@ function Member({ agent, kind, space, now, messages, acknowledged, line, engineU
   )
 }
 
-function SpaceRow({ space, groupId, sectionIds, active, unread, engineUp, navigate, actions, drag }: {
+function NeedsDot() {
+  return <span className="needs-dot" role="img" aria-label="Needs you" />
+}
+
+function SpaceRow({ space, groupId, sectionIds, active, unread, engineUp, navigate, actions, drag, status }: {
   space: Space
   // Its section, and every space in it (a collapsed group shows fewer).
   groupId: string | null
@@ -306,6 +333,7 @@ function SpaceRow({ space, groupId, sectionIds, active, unread, engineUp, naviga
   navigate: (route: Route) => void
   actions: SpaceActions
   drag: Drag
+  status: SpaceStatus | undefined
 }) {
   const { groupActions } = actions
   const stepTo = (direction: "up" | "down") => spaceStepBefore(sectionIds, space.id, direction)
@@ -354,14 +382,16 @@ function SpaceRow({ space, groupId, sectionIds, active, unread, engineUp, naviga
             </span>
           )}
           {space.label}
+          {status !== undefined && <span className={`space-status${status.needs ? " needs" : ""}`}>{status.text}</span>}
         </span>
+        {status?.needs === true && <NeedsDot />}
         <Badge count={unread} />
       </button>
     </li>
   )
 }
 
-function SpaceList({ spaces, groupId, sectionIds, route, unread, engineUp, navigate, actions, drag, id }: {
+function SpaceList({ spaces, groupId, sectionIds, route, unread, engineUp, navigate, actions, drag, id, statuses }: {
   spaces: Space[]
   groupId: string | null
   sectionIds: string[]
@@ -372,6 +402,7 @@ function SpaceList({ spaces, groupId, sectionIds, route, unread, engineUp, navig
   actions: SpaceActions
   drag: Drag
   id?: string
+  statuses?: ReadonlyMap<string, SpaceStatus>
 }) {
   return (
     <ul className="side-list" id={id}>
@@ -387,6 +418,7 @@ function SpaceList({ spaces, groupId, sectionIds, route, unread, engineUp, navig
           navigate={navigate}
           actions={actions}
           drag={drag}
+          status={statuses?.get(space.id)}
         />
       ))}
     </ul>
@@ -434,6 +466,7 @@ function GroupBlock({ section, index, count, list }: { section: GroupSection; in
             <span className="truncate">{group.name}</span>
           </button>
         </h2>
+        {group.collapsed && section.spaces.some((space) => list.statuses?.get(space.id)?.needs) && <NeedsDot />}
         {group.collapsed && <Badge count={section.unread} />}
         <button type="button" className="icon-btn group-menu-btn" aria-haspopup="menu" aria-label={`${group.name} group menu`} title="Group menu" onClick={menu.onOpenClick}>
           ⋯
@@ -460,13 +493,48 @@ function NewAgentButton({ engineUp, onNewAgent, onInvite }: { engineUp: boolean;
   )
 }
 
-export function Sidebar(props: SidebarProps) {
-  const { route, spaces, unread, openSpace, members, messages, engineUp, now, navigate, onNewAgent, onNewSpace, onEndAgent } = props
-  const { acknowledged, onMention, agentRenames } = props
+export type SpaceAgentsProps = Pick<SidebarProps, "members" | "messages" | "acknowledged" | "engineUp" | "now" | "kinds" | "agentRenames" | "agentSwitches" | "prsNeedSignIn" | "onNewAgent" | "onInvite" | "onEndAgent" | "onMention"> & {
+  openSpace: Space
+  onPick?: (agent: Agent) => void
+}
+
+// A space's agents: below the list of spaces, or in a sheet on a phone.
+export function SpaceAgents(props: SpaceAgentsProps) {
+  const { openSpace, members, messages, engineUp, now, acknowledged, onNewAgent, onEndAgent, onMention, agentRenames } = props
   const lines = memberStatusLines(members, messages, now, acknowledged)
+  return (
+    <>
+      <ul className="side-list">
+        {members.map((agent) => (
+          <Member
+            key={agent.paneId}
+            agent={agent}
+            kind={kindLabel(props.kinds, agent.agentType)}
+            space={openSpace}
+            now={now}
+            messages={messages}
+            acknowledged={acknowledged}
+            line={lines.get(agent.paneId) ?? null}
+            engineUp={engineUp}
+            onEndAgent={onEndAgent}
+            onMention={onMention}
+            renames={agentRenames}
+            switches={props.agentSwitches}
+            onPick={props.onPick}
+          />
+        ))}
+      </ul>
+      {showSignInHint(props.prsNeedSignIn, members) && <p className="side-hint muted small">Sign in with gh to see PRs</p>}
+      <NewAgentButton engineUp={engineUp} onNewAgent={onNewAgent} onInvite={props.onInvite} />
+    </>
+  )
+}
+
+export function Sidebar(props: SidebarProps) {
+  const { route, spaces, unread, openSpace, engineUp, navigate, onNewSpace } = props
   const sections = sidebarSections(listedSpaces(spaces), props.groups, unread, route.view === "space" ? route.id : null)
   const drag = useSidebarDrag(props.groupActions)
-  const list = { route, unread, engineUp, navigate, actions: props, drag }
+  const list = { route, unread, engineUp, navigate, actions: props, drag, statuses: props.statuses }
   const addMenu = useContextMenu(() => ({
     label: "Add",
     items: [
@@ -503,27 +571,7 @@ export function Sidebar(props: SidebarProps) {
         {openSpace && (
           <>
             <h2 className="side-heading">In {openSpace.label}</h2>
-            <ul className="side-list">
-              {members.map((agent) => (
-                <Member
-                  key={agent.paneId}
-                  agent={agent}
-                  kind={kindLabel(props.kinds, agent.agentType)}
-                  space={openSpace}
-                  now={now}
-                  messages={messages}
-                  acknowledged={acknowledged}
-                  line={lines.get(agent.paneId) ?? null}
-                  engineUp={engineUp}
-                  onEndAgent={onEndAgent}
-                  onMention={onMention}
-                  renames={agentRenames}
-                  switches={props.agentSwitches}
-                />
-              ))}
-            </ul>
-            {showSignInHint(props.prsNeedSignIn, members) && <p className="side-hint muted small">Sign in with gh to see PRs</p>}
-            <NewAgentButton engineUp={engineUp} onNewAgent={onNewAgent} onInvite={props.onInvite} />
+            <SpaceAgents {...props} openSpace={openSpace} />
           </>
         )}
       </div>
