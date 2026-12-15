@@ -1,5 +1,6 @@
 import os from "node:os"
 import path from "node:path"
+import { setupCheck, type SetupCheck } from "../../../shared/firstRun.js"
 import { findProgram, isRunnableFile, type Launch } from "../../shell/programPath.js"
 
 // Where Google Antigravity CLI (`agy`, beta in Got6) lives. It comes from a script installer, not npm:
@@ -39,13 +40,14 @@ export function agyEnvAuth(env: NodeJS.ProcessEnv): boolean {
   return env.AGY_ADC_AUTH === "true" || (env.GEMINI_API_KEY ?? "") !== ""
 }
 
+// From github.com/google-antigravity/antigravity-cli (its README, "Installation").
 function agyInstall(platform: NodeJS.Platform): string {
   return platform === "win32" ? "irm https://antigravity.google/cli/install.ps1 | iex" : "curl -fsSL https://antigravity.google/cli/install.sh | bash"
 }
 
 // The setup check's line. agy is optional, so a missing one is not a failure.
-export function describeAgy(found: boolean, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): { ok: boolean; text: string; fix: string | null; command: string | null } {
-  if (!found) return { ok: true, text: "agy not found. Optional: Antigravity agents (beta).", fix: "To use them, install Antigravity CLI, then open a new terminal.", command: agyInstall(platform) }
-  if (agyEnvAuth(env)) return { ok: true, text: "agy found; it signs in from its environment.", fix: null, command: null }
-  return { ok: true, text: "agy found. Its sign-in can't be checked.", fix: "Run agy once in a terminal to sign in.", command: AGY }
+export function describeAgy(found: boolean, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): SetupCheck {
+  if (!found) return setupCheck("agy", "missing", "agy not found. Optional: Antigravity agents (beta).", { fix: "To use them, install Antigravity CLI, then open a new terminal.", command: agyInstall(platform), link: "https://antigravity.google/docs/getting-started?tab=cli" })
+  if (agyEnvAuth(env)) return setupCheck("agy", "ready", "agy found; it signs in from its environment.")
+  return setupCheck("agy", "ready", "agy found. Its sign-in can't be checked.", { fix: "Run agy once in a terminal to sign in.", command: AGY })
 }

@@ -16,6 +16,7 @@ import { createOpenLinks, type OpenLinks } from "../../src/server/core/openLinks
 import { CODE_WRONG_MAX, createPairing, PAIRING_TRIES, PAIRING_TTL_MS, type Pairing } from "../../src/server/phone/pairing.js"
 import { createPermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createMemoryFirstRun } from "../../src/server/settings/firstRunStore.js"
+import { setupCheck } from "../../src/shared/firstRun.js"
 import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
 import { createPoller, type Poller } from "../../src/server/engine/poller.js"
@@ -126,7 +127,7 @@ async function build(options: { allowLoopback: boolean }): Promise<void> {
     engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "hook-token", webRoot: null, openLinks, people,
     leadDesk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root: path.join(dir, "Got6"), git: runGit }, approvedFolders: { store: createMemoryApprovedFolders(), dataDir: path.join(dir, "data") }, signIn: { deliver: () => undefined, used: () => undefined },
     permissions: { endpoint: { find: () => null }, requests: createPermissionRequests() },
-    setup: { firstRun: createMemoryFirstRun(), check: async (id) => ({ id, ok: true, text: "", fix: null, command: null }), hooks: { state: async () => ({ state: "found", items: [] }), apply: async () => { hooksApplied++; return [] } } },
+    setup: { firstRun: createMemoryFirstRun(), check: async (id) => setupCheck(id, "ready", "", { account: { name: "me@example.com", plan: "max" } }), hooks: { state: async () => ({ state: "found", items: [] }), apply: async () => { hooksApplied++; return [] } } },
     schedule: { initial: null, save: () => undefined },
     accounts: openAccountsStore({ dir, enabled: () => true }),
     phone: { store: phoneStore, pairing, interfaces: () => ({}), now: () => time, ...(options.allowLoopback ? { allowAddress: () => true, portFor: () => 0 } : {}) },

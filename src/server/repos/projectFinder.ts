@@ -20,7 +20,7 @@ const findDeps = (): Omit<FindProjectsDeps, "items"> => ({ git: runGit, isDirect
 const HEAD_BYTES = 16 * 1024
 
 // Read-only looks at the disk to prove Stably's Orca launcher; nothing is run.
-const orcaIdentity = (): OrcaIdentityDeps => ({
+export const orcaIdentity = (): OrcaIdentityDeps => ({
   platform: process.platform,
   home: os.homedir(),
   env: process.env,

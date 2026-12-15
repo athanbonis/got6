@@ -18,7 +18,7 @@ import { openSettingsStore } from "./settings/settingsStore.js"
 import { openAccountsStore, type AccountsStore } from "./usage/accountsStore.js"
 import { openProvidersStore, type ProvidersStore } from "./settings/providersStore.js"
 import { createAccountUsage, readingsFrom } from "./usage/accountUsage.js"
-import { createAccountProcesses } from "./usage/accountLogin.js"
+import { createAccountProcesses, type AccountProcesses } from "./usage/accountLogin.js"
 import { listHomeEntries } from "./usage/foundFolders.js"
 import { createSpending, spendingAgents, spentTodayFromLogs } from "./usage/spending.js"
 import { createSettingsService, type SettingsService } from "./settings/settingsService.js"
@@ -65,6 +65,10 @@ import { createPoller, type Poller } from "./engine/poller.js"
 import { openProfile } from "./settings/profile.js"
 import { openFirstRun } from "./settings/firstRunStore.js"
 import { miseDeps, shimNotInstalled } from "./settings/miseShim.js"
+import { readTool } from "./core/readTool.js"
+import { orcaAnswer } from "./repos/importOrca.js"
+import { readLinuxFamily } from "./settings/installCommands.js"
+import { keepStatusFields } from "./usage/accountStatus.js"
 import { findOnPath, isFile, runCheck } from "./settings/setupChecks.js"
 import { describeAgy, findAgy } from "./engine/antigravity/antigravityProgram.js"
 import type { SetupDeps } from "./settings/setupRoutes.js"
@@ -94,7 +98,7 @@ import { checkoutPlace, createAgentPrs, ghMergeCheck } from "./prs/agentPrs.js"
 import { openGateStore } from "./gates/gateStore.js"
 import { spaceLimitArgs } from "./extensions/integrationGrants.js"
 import { resolveManagedRoot } from "./repos/managedRepo.js"
-import { folderChecker, projectFinder } from "./repos/projectFinder.js"
+import { folderChecker, orcaIdentity, projectFinder } from "./repos/projectFinder.js"
 import { createUsageTracker, reportEngineUsage, type UsageTracker } from "./usage/usage.js"
 import { openWorktreeRecords, type WorktreeRecords } from "./worktrees/worktreeRecords.js"
 import { extraFolders } from "./worktrees/extraWorktrees.js"
@@ -114,7 +118,7 @@ import { openStyleNotes } from "./settings/styleNotes.js"
 import { openFolderAgents, type FolderAgents } from "./worktrees/folderAgents.js"
 import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
-import { accountDefaultFolder, accountKindFacts, accountOwner, adapterFor, agentsRecentFolders, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
+import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
 import { createActivityCleanup, scheduleActivitySweep } from "./messages/activityRetention.js"
@@ -197,10 +201,11 @@ interface OpenedEngine {
 }
 
 // The first-run setup's checks and hooks.
-async function setupDeps(dir: string): Promise<SetupDeps> {
+async function setupDeps(dir: string, processes: AccountProcesses): Promise<SetupDeps> {
+  const linux = await readLinuxFamily(process.platform)
   return {
     firstRun: await openFirstRun(dir),
-    check: (id) =>
+    check: (id, want) =>
       runCheck(
         id,
         {
@@ -213,9 +218,20 @@ async function setupDeps(dir: string): Promise<SetupDeps> {
           shimNotInstalled: (name, file) => shimNotInstalled(name, file, miseDeps(process.env, process.platform)),
           codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,
           agy: async () => describeAgy(findAgy(process.env, process.platform, os.homedir()) !== null, process.platform, process.env),
+          claudeAccount: async () => {
+            const folder = claudeFolderNow(dir)
+            // The usual folder runs as the owner's own claude does: macOS looks for another Keychain entry once the variable is set.
+            const run = accountStatusRun("claude", folder === accountDefaultFolder("claude") ? null : folder)
+            const status = run === null ? null : await processes.runOnce(run, run.parse)
+            return status === null ? null : keepStatusFields(status)
+          },
+          ghTokenInEnv: [process.env.GH_TOKEN, process.env.GITHUB_TOKEN].some((token) => token !== undefined && token !== ""),
+          linux,
+          sources: { read: readTool, orca: () => orcaAnswer(readTool, orcaIdentity()) },
           claudeSignedIn: async () => (await adapterFor("claude")?.planUsage?.signedIn?.({ env: { ...process.env, CLAUDE_CONFIG_DIR: claudeFolderNow(dir) }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? null,
         },
         process.platform,
+        want,
       ),
     // Exactly what `got6 setup` does, once the page has its confirm.
     hooks: { state: () => setupState(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS), apply: () => setupLines(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS, async () => true) },
@@ -402,12 +418,12 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
 
   const images = createImageStore(path.join(dir, "images"), { git: runGit })
   scheduleImageSweep(images)
-  const setup = await setupDeps(dir)
   const shellRuns = await openShellRuns({ dir, spawn: spawnShell, launch: realShellLaunch, env: () => shellEnv(process.env, [sessionKey, hookToken]), redact: (text) => redactSecrets(text, [sessionKey, hookToken]) })
   runOnExit(process, [() => shellRuns.killAll()])
   // Multiple accounts' browser sign-in and status commands: no window, Got6's secrets left out, stopped when Got6 exits.
   const accountProcesses = createAccountProcesses({ spawn: ownedSpawn(() => [sessionKey, hookToken, ...providers.secretValues()]), cwd: os.homedir() })
   runOnExit(process, [() => accountProcesses.stopAll()])
+  const setup = await setupDeps(dir, accountProcesses)
   const leftovers = createLeftovers({ dir, tools: realProcessTools(), runs: runPids, agents: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, name: agent.name, status: agent.status, cwd: agent.cwd })) ?? null, kill: killTree })
   await leftovers.open()
   const resources = createResources({ sample: realResourceSample(), self: process.pid, runs: runPids, names: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, name: agent.name })) ?? [] })

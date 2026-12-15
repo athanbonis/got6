@@ -1,4 +1,4 @@
-import { isCheckId, nextStep, parseProgress, SETUP_STEPS, type CheckId, type HooksState, type HooksView, type SetupCheck, type SetupProgress, type SetupStep } from "../../src/shared/firstRun.js"
+import { isSetupCheckId, nextStep, parseProgress, SETUP_STEPS, TOOL_STATES, type HooksState, type HooksView, type SetupCheck, type SetupCheckId, type SetupProgress, type SetupStep } from "../../src/shared/firstRun.js"
 import { isRecord } from "../../src/shared/guards.js"
 
 export interface SetupView {
@@ -21,11 +21,15 @@ export function setupViewFrom(value: unknown): SetupView | null {
 export function isCheck(value: unknown): value is SetupCheck {
   return (
     isRecord(value) &&
-    isCheckId(value.id) &&
+    isSetupCheckId(value.id) &&
+    TOOL_STATES.some((state) => state === value.state) &&
+    typeof value.optional === "boolean" &&
     typeof value.ok === "boolean" &&
     typeof value.text === "string" &&
     nullableString(value.fix) &&
-    nullableString(value.command)
+    nullableString(value.command) &&
+    nullableString(value.link) &&
+    (value.account === null || (isRecord(value.account) && typeof value.account.name === "string" && nullableString(value.account.plan)))
   )
 }
 
@@ -33,18 +37,18 @@ export function isCheckList(value: unknown): value is { checks: SetupCheck[] } {
   return isRecord(value) && Array.isArray(value.checks) && value.checks.every(isCheck)
 }
 
-const CHECK_LABELS: Record<CheckId, string> = { claude: "Claude Code", gh: "GitHub CLI", git: "git", agy: "Antigravity CLI", codex: "Codex (beta)" }
+const CHECK_LABELS: Record<SetupCheckId, string> = { claude: "Claude Code", gh: "GitHub CLI", git: "git", agy: "Antigravity CLI", codex: "Codex (beta)", herdr: "herdr", tmux: "tmux", orca: "Orca" }
 
 // One row of the checks list: still running, could not be asked, or its answer.
 export type CheckState = SetupCheck | "pending" | "failed"
 
-export function checkRow(id: CheckId, state: CheckState): { status: "pending" | "ok" | "missing"; text: string } {
+export function checkRow(id: SetupCheckId, state: CheckState): { status: "pending" | "ok" | "missing"; text: string } {
   if (state === "pending") return { status: "pending", text: `${CHECK_LABELS[id]}: checking…` }
   if (state === "failed") return { status: "missing", text: `${CHECK_LABELS[id]}: could not check.` }
   return { status: state.ok ? "ok" : "missing", text: state.text }
 }
 
-export function anyPending(states: Readonly<Record<CheckId, CheckState>>): boolean {
+export function anyPending(states: Readonly<Partial<Record<SetupCheckId, CheckState>>>): boolean {
   return Object.values(states).some((state) => state === "pending")
 }
 
@@ -55,11 +59,9 @@ export function shownSteps(input: { hooks: HooksState; only?: readonly SetupStep
   return SETUP_STEPS.filter((step) => (only === null || only.includes(step)) && (step !== "hooks" || input.hooks === "found"))
 }
 
-const NEEDED: readonly CheckId[] = ["claude", "gh", "git"]
-
-// One short note for tools Got6 needs and cannot find; null when all is well. agy and codex are optional.
+// One short note for tools Got6 needs and cannot find; null when all is well. Optional tools never show here.
 export function problemNote(checks: readonly SetupCheck[]): string | null {
-  const missing = checks.filter((check) => !check.ok && NEEDED.includes(check.id)).map((check) => CHECK_LABELS[check.id])
+  const missing = checks.filter((check) => !check.ok && !check.optional).map((check) => CHECK_LABELS[check.id])
   if (missing.length === 0) return null
   return `${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} missing, so some features are off. Setup has the details.`
 }
