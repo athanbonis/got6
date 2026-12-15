@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { EMPTY_PROGRESS, SETUP_STEPS, FLOW_VERSION, nextStep, newSteps, parseProgress, shouldShowSetup, skippedAll, withOutcome, finished, skippedNew } from "../../src/shared/firstRun.js"
+import { EMPTY_PROGRESS, FLOW_VERSION, newSteps, parseProgress, shouldShowSetup, skippedAll, withOutcome, finished, skippedNew } from "../../src/shared/firstRun.js"
 
 test("progress from disk keeps only known steps and outcomes", () => {
   expect(parseProgress(null)).toEqual(EMPTY_PROGRESS)
@@ -9,18 +9,6 @@ test("progress from disk keeps only known steps and outcomes", () => {
     finished: true,
   })
   expect(parseProgress({ steps: [], finished: "yes" })).toEqual(EMPTY_PROGRESS)
-})
-
-test("outcomes add up and the next step is the first one not yet done or skipped", () => {
-  expect(nextStep(EMPTY_PROGRESS)).toBe("checks")
-  const one = withOutcome(EMPTY_PROGRESS, "checks", "done")
-  expect(nextStep(one)).toBe("projects")
-  const two = withOutcome(withOutcome(one, "projects", "done"), "you", "skipped")
-  expect(nextStep(two)).toBe("look")
-  expect(nextStep(two, ["checks", "you", "look"])).toBe("look")
-  const all = SETUP_STEPS.reduce((progress, step) => withOutcome(progress, step, "done"), two)
-  expect(nextStep(all)).toBe("done")
-  expect(EMPTY_PROGRESS.steps).toEqual({})
 })
 
 test("steps saved by an older setup (engine, import) are dropped", () => {

@@ -66,10 +66,6 @@ export function skippedNew(progress: SetupProgress, shown: readonly SetupStep[])
   return { ...progress, steps, finished: true, version: FLOW_VERSION }
 }
 
-export function nextStep(progress: SetupProgress, steps: readonly SetupStep[] = SETUP_STEPS): SetupStep | "done" {
-  return steps.find((step) => progress.steps[step] === undefined) ?? "done"
-}
-
 // Steps added since this desk last finished or skipped setup; none until it has.
 export function newSteps(progress: SetupProgress): SetupStep[] {
   if (!progress.finished) return []
