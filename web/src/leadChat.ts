@@ -252,6 +252,11 @@ export function landingDue(lastSeen: number | null, now: number, awayMs = LANDIN
   return lastSeen === null || now - lastSeen >= awayMs
 }
 
+// The permission the calm view gives way to: the oldest waiting ask, so its Allow / Deny shows (#82).
+export function landingAskKey(cards: readonly ChatCard[]): string | null {
+  return cards.filter((card) => card.kind === "ask").sort((a, b) => a.at - b.at)[0]?.key ?? null
+}
+
 const SEEN_KEY = "got6:leadSeen"
 
 export function readLeadSeen(store: RailStore | null): number | null {
