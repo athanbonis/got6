@@ -1,17 +1,19 @@
 import { setupCheck, type SetupCheck } from "../../shared/firstRun.js"
 import type { ToolReader } from "../core/readTool.js"
-import { ORCA_NO_COMMAND, ORCA_NOT_READY, type OrcaAnswer } from "../repos/importOrca.js"
 import { installHelp, type LinuxFamily } from "./installCommands.js"
 
 // Setup's checks for the optional tools "Your projects" reads from. They ask the same read-only things the import
 // asks, plus the version, and never start anything.
 
+// note: the import's own line for an Orca that is installed but gave no answer.
+export type OrcaState = { state: "ready" } | { state: "missing" } | { state: "no-answer"; note: string }
+
 export interface SourceCheckDeps {
   find: (name: string) => Promise<string | null>
   read: ToolReader
   shimNotInstalled?: (name: string, file: string) => Promise<boolean>
-  // The Orca import's own proof and first question.
-  orca: () => Promise<OrcaAnswer>
+  // The Orca import's own proof and first question (main.ts passes it in).
+  orca: () => Promise<OrcaState>
 }
 
 // list answers only while the tool runs; version answers whenever it can run at all.
@@ -42,7 +44,7 @@ export async function checkTerminalTool(id: "herdr" | "tmux", deps: SourceCheckD
 export async function checkOrca(deps: SourceCheckDeps, platform: NodeJS.Platform, linux: LinuxFamily | null): Promise<SetupCheck> {
   if (platform !== "linux" && platform !== "darwin") return setupCheck("orca", "missing", "Got6 can't read Orca on this system. Optional.")
   const answer = await deps.orca()
-  if (answer === "ready") return setupCheck("orca", "ready", "Orca is running.")
-  if (answer === "missing") return missing("orca", platform, linux)
-  return setupCheck("orca", "no-answer", answer === "no-command" ? ORCA_NO_COMMAND : ORCA_NOT_READY)
+  if (answer.state === "ready") return setupCheck("orca", "ready", "Orca is running.")
+  if (answer.state === "missing") return missing("orca", platform, linux)
+  return setupCheck("orca", "no-answer", answer.note)
 }
