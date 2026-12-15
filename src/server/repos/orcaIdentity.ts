@@ -10,7 +10,7 @@ import path from "node:path"
 //    /usr/bin/orca-ide, if any, is the Electron app itself: running it with arguments could open the app, so it is refused.
 //  - macOS names it `orca`, a link to <App>.app/Contents/Resources/bin/orca (bundled-cli-launcher-path.ts:10); the app's
 //    bundle id is com.stablyai.orca (src/main/uninstall/orca-install-identity.ts:29).
-//  - The launcher scripts mention ORCA_CLI_HANDOFF; the AppImage stable launcher carries "# orca-appimage-stable-launcher".
+//  - The launcher scripts run app.asar.unpacked/out/cli/index.js (checked back to v1.4.222); the AppImage stable launcher carries "# orca-appimage-stable-launcher".
 //  - Windows is not supported here (Got6 reads POSIX folders only).
 
 export interface OrcaIdentityDeps {
@@ -27,13 +27,13 @@ export interface OrcaIdentityDeps {
 export interface OrcaFind {
   // The launcher to run (its real path); null when none could be proven.
   command: string | null
-  // Orca looks installed even though no command could be proven (so the owner may need to turn the command on).
+  // Orca looks installed (or was once: its data folder stays after an uninstall) even though no command could be proven (so the owner may need to turn the command on).
   installed: boolean
 }
 
 const KEY = /^[A-Za-z0-9_-]+$/
 const LINUX_APP_DIRS = ["/opt/Orca", "/opt/orca-ide", "/opt/orca"]
-const MARKERS = ["ORCA_CLI_HANDOFF", "# orca-appimage-stable-launcher"]
+const MARKERS = ["app.asar.unpacked/out/cli/index.js", "# orca-appimage-stable-launcher"]
 
 const absoluteDirs = (value: string | undefined): string[] => (value ?? "").split(":").filter((dir) => path.posix.isAbsolute(dir))
 

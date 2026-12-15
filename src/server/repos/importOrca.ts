@@ -13,8 +13,12 @@ import { findOrca, type OrcaIdentityDeps } from "./orcaIdentity.js"
 // executionHostId other than "local"; a worktree has hostId.
 const WORKTREE_LIMIT = "1000"
 
+// Inside an Orca terminal these variables make the launcher run another program (ORCA_CLI_COMMAND) or ask another host
+// (ORCA_ENVIRONMENT, ORCA_PAIRING_CODE), so none of them are passed on.
+const ORCA_ENV = "ORCA_"
+
 export const ORCA_NOT_READY = "Orca is installed but did not answer. Open Orca and turn its command on in Settings, then look again."
-export const ORCA_NO_COMMAND = "Orca is installed but its command is not turned on. In Orca, open Settings and register the command, then look again."
+export const ORCA_NO_COMMAND = "To bring in Orca projects, open Orca, register its command in Settings, then look again."
 
 export interface OrcaResult {
   items: SourceItem[]
@@ -58,8 +62,8 @@ export function parseOrca(repos: string | null, worktrees: string | null): Sourc
 export async function orcaItems(read: ToolReader, identity: OrcaIdentityDeps): Promise<OrcaResult> {
   const found = await findOrca(identity)
   if (found.command === null) return { items: [], note: found.installed ? ORCA_NO_COMMAND : null }
-  const repos = await read(found.command, ["repo", "list", "--json"])
+  const repos = await read(found.command, ["repo", "list", "--json"], ORCA_ENV)
   if (result(repos, "repos") === null) return { items: [], note: ORCA_NOT_READY }
-  const worktrees = await read(found.command, ["worktree", "list", "--json", "--limit", WORKTREE_LIMIT])
+  const worktrees = await read(found.command, ["worktree", "list", "--json", "--limit", WORKTREE_LIMIT], ORCA_ENV)
   return { items: parseOrca(repos, worktrees), note: null }
 }

@@ -109,7 +109,7 @@ const orcaDisk = (installed = true): OrcaIdentityDeps => ({
   home: "/home/ada",
   env: { PATH: "/usr/bin" },
   realpath: async (file) => (file === "/home/ada/.local/bin/orca-ide" && installed ? LAUNCHER : null),
-  head: async (file) => (file === LAUNCHER ? "#!/usr/bin/env bash\nORCA_CLI_HANDOFF\n" : null),
+  head: async (file) => (file === LAUNCHER ? "#!/usr/bin/env bash\nCLI=app.asar.unpacked/out/cli/index.js\n" : null),
   exists: async () => false,
 })
 
@@ -140,6 +140,12 @@ test("orca: the screen reader alone, an unknown binary or no Orca means the runn
   expect(await orcaItems(read, screenReader)).toEqual({ items: [], note: null })
   expect(await orcaItems(read, { ...orcaDisk(), head: async () => "#!/bin/sh\necho hi\n" })).toEqual({ items: [], note: null })
   expect(called).toBe(0)
+})
+
+test("orca: both commands leave out our ORCA_ variables, which could point the launcher elsewhere", async () => {
+  const without: (string | undefined)[] = []
+  await orcaItems(async (_program, args, withoutEnv) => (without.push(withoutEnv), args[0] === "repo" ? fixture("orca-repos.json") : null), orcaDisk())
+  expect(without).toEqual(["ORCA_", "ORCA_"])
 })
 
 test("orca: installed but its command is off, or it does not answer, gives one line and nothing else", async () => {
