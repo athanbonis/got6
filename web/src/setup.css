@@ -78,9 +78,17 @@
   border-top: 1px solid var(--border);
 }
 
+/* Room on both sides, so the focus ring is never cut or drawn over the text. */
 .setup-frame summary {
   list-style: none;
   cursor: pointer;
+  margin: 0 -10px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+}
+
+.setup-frame summary:focus-visible {
+  outline-offset: -3px;
 }
 
 .setup-frame summary::-webkit-details-marker {
@@ -556,7 +564,7 @@ details[open] > summary .setup-chev,
   .setup-tools > summary {
     flex-wrap: wrap;
     justify-content: space-between;
-    padding: 14px 0;
+    padding: 14px 10px;
   }
 
   .setup-names {
@@ -590,7 +598,7 @@ details[open] > summary .setup-chev,
   .setup-fold > summary {
     flex-wrap: wrap;
     gap: 0 10px;
-    padding: 12px 0;
+    padding: 12px 10px;
   }
 
   .setup-fold > summary b {
