@@ -7,6 +7,7 @@ import { GuideDialog } from "./GuideDialog.js"
 import { fetchHooks, fetchSetup, finishSetup, saveStep, skipAllSetup } from "./setupApi.js"
 import { ChecksStep, HooksStep, YouStep } from "./SetupSteps.js"
 import { ExtrasStep, LookStep } from "./SetupLookExtras.js"
+import { ProjectsStep } from "./SetupProjectsStep.js"
 import { useSettings } from "./useSettings.js"
 import { reloadForVoice, settingNow } from "./welcomeExtras.js"
 // The theme and mode pickers share the Settings page styles.
@@ -115,6 +116,7 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
             </p>
           )}
           {current === "checks" && <ChecksStep {...stepProps("checks")} onOpenGuide={() => setGuide(true)} />}
+          {current === "projects" && <ProjectsStep {...stepProps("projects")} />}
           {current === "you" && <YouStep {...stepProps("you")} me={me} onChanged={onChanged} settings={settings} />}
           {current === "look" && <LookStep {...stepProps("look")} settings={settings} />}
           {current === "extras" && <ExtrasStep {...stepProps("extras")} settings={settings} />}

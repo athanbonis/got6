@@ -9,8 +9,8 @@ test("server bodies are checked before use", () => {
 })
 
 test("step labels count the steps", () => {
-  expect(stepLabel("checks")).toBe("Step 1 of 5: Checks")
-  expect(stepLabel("extras", shownSteps({ hooks: "clean" }))).toBe("Step 4 of 4: Extras")
+  expect(stepLabel("checks")).toBe("Step 1 of 6: Checks")
+  expect(stepLabel("extras", shownSteps({ hooks: "clean" }))).toBe("Step 5 of 5: Extras")
 })
 
 test("the clean-up step reads the server's view and says it plainly", () => {
@@ -38,19 +38,20 @@ test("the step shown is the first one not done, or the one picked", () => {
   const fresh = { steps: {}, finished: false }
   expect(currentStep({ progress: null, chosen: null })).toBe("wait")
   expect(currentStep({ progress: fresh, chosen: null })).toBe("checks")
-  expect(currentStep({ progress: { steps: { checks: "done" } as const, finished: false }, chosen: null })).toBe("you")
+  expect(currentStep({ progress: { steps: { checks: "done" } as const, finished: false }, chosen: null })).toBe("projects")
+  expect(currentStep({ progress: { steps: { checks: "done", projects: "skipped" } as const, finished: false }, chosen: null })).toBe("you")
   expect(currentStep({ progress: fresh, chosen: "done" })).toBe("done")
   expect(currentStep({ progress: { steps: {}, finished: true }, chosen: null })).toBe("checks")
   // A hidden step is never the one shown.
   const shown = shownSteps({ hooks: "clean" })
-  expect(currentStep({ progress: { steps: { checks: "done", you: "done", look: "skipped" } as const, finished: false }, chosen: null, shown })).toBe("extras")
-  expect(currentStep({ progress: { steps: { checks: "done", you: "done", look: "done", extras: "done" } as const, finished: false }, chosen: null, shown })).toBe("done")
+  expect(currentStep({ progress: { steps: { checks: "done", projects: "done", you: "done", look: "skipped" } as const, finished: false }, chosen: null, shown })).toBe("extras")
+  expect(currentStep({ progress: { steps: { checks: "done", projects: "done", you: "done", look: "done", extras: "done" } as const, finished: false }, chosen: null, shown })).toBe("done")
 })
 
 test("clean-up shows only with old entries found", () => {
-  expect(shownSteps({ hooks: "found" })).toEqual(["checks", "you", "look", "extras", "hooks"])
-  expect(shownSteps({ hooks: "clean" })).toEqual(["checks", "you", "look", "extras"])
-  expect(shownSteps({ hooks: "unknown" })).toEqual(["checks", "you", "look", "extras"])
+  expect(shownSteps({ hooks: "found" })).toEqual(["checks", "projects", "you", "look", "extras", "hooks"])
+  expect(shownSteps({ hooks: "clean" })).toEqual(["checks", "projects", "you", "look", "extras"])
+  expect(shownSteps({ hooks: "unknown" })).toEqual(["checks", "projects", "you", "look", "extras"])
 })
 
 test("the next and the previous step come from the steps shown", () => {
@@ -68,7 +69,7 @@ test("the next and the previous step come from the steps shown", () => {
 test("an update shows only the new steps, still skipping the ones that do not apply", () => {
   expect(shownSteps({ hooks: "found", only: ["look", "extras"] })).toEqual(["look", "extras"])
   expect(shownSteps({ hooks: "clean", only: ["hooks", "look"] })).toEqual(["look"])
-  expect(shownSteps({ hooks: "clean", only: null })).toEqual(["checks", "you", "look", "extras"])
+  expect(shownSteps({ hooks: "clean", only: null })).toEqual(["checks", "projects", "you", "look", "extras"])
 })
 
 test("a quiet check after Skip setup gives one short note, only for the tools Got6 needs", () => {

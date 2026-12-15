@@ -6,6 +6,7 @@
 
 - Settings > Accounts: a "Make default" button on each account, and a Default badge on the current one. New agents and the lead's next session start on the default account when neither the agent nor its space picks one; running agents keep theirs. The old "Default" row is now "Usual login".
 - The lead can set a space's account when it creates or edits a space, by name or by place in the list. Its status lists your accounts with the default marked, and each space's own account.
+- Setup has a new "Your projects" step: it lists the folders you worked in with Claude Code or Codex in the last 90 days and makes the ones you tick into spaces. GitHub repos are cloned into Got6's folder, or an existing clone is reused. Got6 reads only folder names, git remotes and dates, never your chats. If you finished setup before, it opens once with only this step.
 - A space's Progress tab shows each running job's steps as a checklist: a tick when done, a spinner on the current step and an open circle for the rest, with "Show N more" past six rows.
 
 ### Changed

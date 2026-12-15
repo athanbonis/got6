@@ -96,6 +96,7 @@ export function hooksViewFrom(value: unknown): HooksView | null {
 
 const STEP_TITLES: Record<SetupStep, string> = {
   checks: "Checks",
+  projects: "Your projects",
   you: "You",
   look: "Look",
   extras: "Extras",

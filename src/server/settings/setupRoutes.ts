@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify"
 import { CHECK_IDS, finished, isCheckId, SETUP_STEPS, shouldShowSetup, skippedAll, withOutcome, type CheckId, type HooksView, type SetupCheck, type SetupStep } from "../../shared/firstRun.js"
+import type { FoundProject } from "../../shared/foundProjects.js"
 import { isRecord } from "../../shared/guards.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { FirstRunStore } from "./firstRunStore.js"
@@ -11,11 +12,15 @@ export interface SetupDeps {
   check: (id: CheckId) => Promise<SetupCheck>
   // The same code as `got6 setup`: old entries in the Claude Code settings, and their removal. Without it the page shows the command.
   hooks?: { state(): Promise<HooksView>; apply(): Promise<string[]> }
+  // "Your projects": folders agents worked in, offered as spaces; read-only. Without it the step shows nothing found.
+  projects?: (spaceHomes: readonly string[]) => Promise<FoundProject[]>
 }
 
 export interface SetupRouteDeps {
   setup: SetupDeps
   poller: { current(): EngineSnapshot | null }
+  // Every space's home folder now.
+  spaceHomes?: () => string[]
 }
 
 const SETUP_BODY_LIMIT = 4096
@@ -58,6 +63,12 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps):
     const id = stringParam(request, "id")
     if (!isCheckId(id)) return reply.code(404).send({ error: "not_found" })
     return reply.send(await setup.check(id))
+  })
+
+  app.get("/api/setup/projects", async (_request, reply) => {
+    if (!setup.projects) return reply.send({ projects: [] })
+    const projects = await setup.projects(deps.spaceHomes?.() ?? []).catch((): FoundProject[] => [])
+    return reply.send({ projects })
   })
 
   app.get("/api/setup/hooks", async (_request, reply) => {
