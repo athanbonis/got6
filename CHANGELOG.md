@@ -2,14 +2,28 @@
 
 ## Unreleased
 
+### New
+
+- The lead's status shows each space's repo, where it is on disk, which spaces share it and whether it is untrusted. A repo on disk with no record is shown too, but never trusted.
+
 ### Changed
 
 - The HTML preview opens any .html page in a space or agent folder, not only `.superpowers/design` pages. A page loads files from its own folder and below, never from parent folders and never dotfiles such as `.env` or `.git`.
 - A space's settings moved from About to a new Settings tab, grouped as Agents, Repo, and Limits and lead. About now shows only the topic.
+- Spaces on a repo that is already in Got6's folder share that clone, with no new clone card. A clone card can name the space it is for.
+- When the lead restarts from its notes, its chat shows one line, "Lead restarted from its notes at HH:MM", instead of the handover messages.
+- A 👍 on a lead message shows as a chip on that message, not as your own message. If the message asked more than one question, the lead is told the 👍 may be unclear.
 
 ### Fixed
 
 - Setup no longer reopens after every restart when it opened by itself with new steps. Closing it any way (Esc, Later, a click outside) now skips those steps.
+- A desk that used "Skip setup" and later finishes only an update's new steps stays skipped, so it still gets the small note when a setup check fails.
+- Two clone cards for the same repo each count as their own approval.
+- A space can use the usual login even when another account is the default.
+- Setup, the Settings check and the Default login's usage, commands, skills and recent projects read the default account's Claude folder, else `CLAUDE_CONFIG_DIR`, else `~/.claude`.
+- A lead reply that is only "(quiet)" is never shown.
+- The lead can write its own notes folder without being blocked by auto mode.
+- Building from source keeps the `got6` command executable.
 
 ## v0.8.0
 
