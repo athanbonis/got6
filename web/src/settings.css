@@ -231,6 +231,7 @@
 .settings-page .account-info { flex: 1 1 auto; min-width: 0; }
 .settings-page .account-folder { overflow-wrap: anywhere; }
 .settings-page .account-actions { display: flex; gap: 10px; align-items: center; margin-left: auto; }
+.settings-page .account-default-badge { margin-left: 8px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .settings-page .account-hint { flex-basis: 100%; }
 .settings-page .account-hint p { margin: 6px 0; }
 .settings-page .account-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

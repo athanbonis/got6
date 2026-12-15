@@ -109,11 +109,11 @@ export interface LeadDeskRuntimeDeps {
   agents?: { route: RouteCall; startable: () => readonly string[]; endAgent: () => ManageApi["endAgent"] }
   // For the space and group tools: the sidebar groups and a space's About. Without it (or agents) those tools refuse.
   // clones: the owner's one-time card permissions to clone a GitHub repo; without it the lead clones nothing.
-  spaces?: { groups: (snapshot: EngineSnapshot) => readonly SpaceGroup[]; about: (space: EngineSpace) => SpaceAbout; attached: (workspaceId: string) => readonly AttachedRepo[]; clones?: Pick<CloneApprovals, "allowed" | "take">; deletes?: Pick<CloneApprovals, "allowed" | "take" | "allow">; repoSpace?: LeadSpacesDeps["repoSpace"]; background?: Omit<NonNullable<LeadSpacesDeps["background"]>, "notice"> }
+  spaces?: { groups: (snapshot: EngineSnapshot) => readonly SpaceGroup[]; about: (space: EngineSpace) => SpaceAbout; attached: (workspaceId: string) => readonly AttachedRepo[]; clones?: Pick<CloneApprovals, "allowed" | "take">; deletes?: Pick<CloneApprovals, "allowed" | "take" | "allow">; repoSpace?: LeadSpacesDeps["repoSpace"]; background?: Omit<NonNullable<LeadSpacesDeps["background"]>, "notice">; accounts?: LeadSpacesDeps["accounts"] }
   // For agent_setting: an agent's model, effort and delegate now. Without it (or agents) agent_setting and acknowledge refuse.
   settingsOf?: (agent: SnapshotAgent) => AgentSettingsNow
   // Topic, PRs and context % in status.
-  status?: { spaceInfo: (space: EngineSpace) => SpaceInfo; agentInfo: (agent: SnapshotAgent) => AgentInfo; connectors?: () => string }
+  status?: { spaceInfo: (space: EngineSpace) => SpaceInfo; agentInfo: (agent: SnapshotAgent) => AgentInfo; connectors?: () => string; accounts?: () => string }
   // The bug-report drafts: the lead's draft_bug_report tool and its file_bug card; without it the tool refuses.
   bugReports?: Pick<BugReports, "draft" | "draftOf">
   // The lead's schedule_job tool: makes the job (by the lead); without it the tool is not offered.
@@ -347,6 +347,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       ...(spaceDeps.deletes === undefined ? {} : { deletes: spaceDeps.deletes }),
       isIdle: (agent) => sends?.isIdle(agent) ?? false,
       ...(spaceDeps.repoSpace === undefined ? {} : { repoSpace: spaceDeps.repoSpace }),
+      ...(spaceDeps.accounts === undefined ? {} : { accounts: spaceDeps.accounts }),
       ...(spaceDeps.background === undefined || !wake ? {} : { background: { ...spaceDeps.background, notice: wake.notice } }),
     })
   }
@@ -462,6 +463,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       spaceInfo: deps.status?.spaceInfo,
       agentInfo: deps.status?.agentInfo,
       connectors: deps.status?.connectors,
+      accounts: deps.status?.accounts,
       bugReports: deps.bugReports,
       scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,

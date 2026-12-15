@@ -27,12 +27,30 @@ export function checkAccountLabel(value: unknown, taken: readonly string[]): str
   return label
 }
 
-// Agent choice, else the space's home account, else the default (null). The lead ignores the space's choice.
-// usable says whether an id can still start new work (an account that was removed cannot).
-export function resolveAccountId(pick: { agent: string | null; space: string | null; lead?: boolean }, usable: (id: string) => boolean): string | null {
+// Agent choice, else the space's home account, else the kind's default, else the usual login (null). The lead ignores
+// the space's choice but follows the default. usable says whether an id can still start new work (a removed one cannot).
+export function resolveAccountId(pick: { agent: string | null; space: string | null; global?: string | null; lead?: boolean }, usable: (id: string) => boolean): string | null {
   if (pick.agent !== null && usable(pick.agent)) return pick.agent
   if (pick.lead !== true && pick.space !== null && usable(pick.space)) return pick.space
+  if (pick.global != null && usable(pick.global)) return pick.global
   return null
+}
+
+// An account named in a plain ask: its label (any case), or its place in Settings order where 1 is the usual login
+// ("2", "2nd", "second"). null id is the usual login; undefined when nothing matches.
+const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"]
+export function findAccountByName(accounts: readonly { id: string; label: string }[], wanted: string): { id: string | null; label: string } | undefined {
+  const key = wanted.replace(/\s+/g, " ").trim().toLowerCase()
+  if (key === "") return undefined
+  const byLabel = accounts.find((a) => a.label.toLowerCase() === key)
+  if (byLabel) return { id: byLabel.id, label: byLabel.label }
+  if (key === "usual login" || key === "usual" || key === "default login") return { id: null, label: "Usual login" }
+  const digits = /^#?(\d{1,2})(st|nd|rd|th)?( account)?$/.exec(key)
+  const word = /^([a-z]+)( account)?$/.exec(key)
+  const place = digits ? Number(digits[1]) : word ? ORDINALS.indexOf(word[1]) + 1 : 0
+  if (place === 1) return { id: null, label: "Usual login" }
+  const account = place > 1 ? accounts[place - 2] : undefined
+  return account ? { id: account.id, label: account.label } : undefined
 }
 
 export interface AccountReading {

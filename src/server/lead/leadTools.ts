@@ -89,6 +89,8 @@ export interface StatusInput {
   agentInfo?: (agent: SnapshotAgent) => AgentInfo
   // Which connectors the lead and the agents have (leadConnectors.ts); not shown without it.
   connectors?: () => string
+  // The added accounts per kind and the default (leadAccounts.ts); "" or absent shows nothing.
+  accounts?: () => string
   // What an earlier call showed: unchanged spaces and agents shrink to a name. Without it, everything shows.
   memory?: StatusMemory
   // Show everything again (and remember it).
@@ -100,6 +102,8 @@ export interface SpaceInfo {
   topic: string
   // "#12: open, checks pass"
   prs: readonly string[]
+  // " · account: Work" when the space has its own (leadAccounts.ts); absent or "" shows nothing.
+  account?: string
 }
 
 export interface AgentInfo {
@@ -114,7 +118,7 @@ function spaceInfoText(info: SpaceInfo | undefined): string {
   if (info === undefined) return ""
   const topic = info.topic === "" ? "" : ` · topic: ${firstLine(info.topic)}`
   const prs = info.prs.length === 0 ? "" : ` · PRs: ${info.prs.join("; ")}`
-  return `${topic}${prs}`
+  return `${topic}${prs}${info.account ?? ""}`
 }
 
 function agentInfoText(info: AgentInfo | undefined): string {
@@ -199,7 +203,8 @@ export function statusText(input: StatusInput): string {
   const started = live === null ? [] : [`Agents you started: ${live.length} of ${LEAD_AGENT_CAP}${live.length === 0 ? "" : ` (${live.map((entry) => entry.name).join(", ")})`}`]
   digest?.finish()
   const connectors = input.connectors?.()
-  const head = [`Needs the owner: ${needs.length === 0 ? "nobody" : needs.join("; ")}`, ...cards, ...queue, ...started, ...(connectors === undefined ? [] : [connectors]), ""]
+  const accounts = input.accounts?.() ?? ""
+  const head = [`Needs the owner: ${needs.length === 0 ? "nobody" : needs.join("; ")}`, ...cards, ...queue, ...started, ...(connectors === undefined ? [] : [connectors]), ...(accounts === "" ? [] : [accounts]), ""]
   const note = digest === null ? [] : ["(Changes since your last call; \"unchanged\" and \"as before\" are as you saw them. full: true shows all.)"]
   return capText([...head, ...note, ...lines].join("\n"), digest === null || input.full === true ? MAX_STATUS_TEXT : MAX_DIGEST_TEXT)
 }
@@ -330,6 +335,7 @@ export interface LeadToolDeps {
   spaceInfo?: StatusInput["spaceInfo"]
   agentInfo?: StatusInput["agentInfo"]
   connectors?: StatusInput["connectors"]
+  accounts?: StatusInput["accounts"]
   // draft_bug_report and file_bug cards; without it that tool refuses.
   bugReports?: Pick<BugReports, "draft" | "draftOf">
   // schedule_job: makes the job (by the lead) and tells the owner; without it the tool is not offered.
@@ -374,14 +380,18 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     guarded(async (args, snapshot) => (deps.spaces ? changed(await run(deps.spaces, args, snapshot)) : refuse("Changing spaces is not available here.")))
   const settingsTool = (run: (settings: LeadSettings, args: unknown, snapshot: EngineSnapshot) => Promise<ChangeResult>) =>
     guarded(async (args, snapshot) => (deps.settings ? changed(await run(deps.settings, args, snapshot)) : refuse("Changing agents is not available here.")))
+  const accountSchema = {
+    account: { type: "string", description: "An account's name from status, its place there (\"2nd\"), or \"default\" to follow the owner's default." },
+    account_kind: { type: "string", description: "The agent kind (\"Claude\"), only when the name fits several." },
+  }
   const linkSchema = { type: "array", maxItems: 12, items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["label", "url"] } }
   const spaceTools: McpTool[] = [
     {
       name: LEAD_CREATE_SPACE_TOOL,
-      description: "Makes a new space, as the owner's New space does: a plain folder, or with repo (GitHub org/repo) a clone in Got6's folder, once the owner picked a clone card for it. Logged; counts against your change limit.",
+      description: "Makes a new space, as the owner's New space does: a plain folder, or with repo (GitHub org/repo) a clone in Got6's folder, once the owner picked a clone card for it. account: the account new agents there start on. Logged; counts against your change limit.",
       inputSchema: {
         type: "object",
-        properties: { name: { type: "string" }, emoji: { type: "string", description: "One emoji." }, topic: { type: "string", description: "One line." }, repo: { type: "string", description: "GitHub org/repo." } },
+        properties: { name: { type: "string" }, emoji: { type: "string", description: "One emoji." }, topic: { type: "string", description: "One line." }, repo: { type: "string", description: "GitHub org/repo." }, ...accountSchema },
         required: ["name"],
       },
       call: spaceTool((spaces, args, snapshot) => spaces.createSpace(args, snapshot)),
@@ -398,10 +408,10 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_SET_SPACE_ABOUT_TOOL,
-      description: "Sets a space's topic, links (replaces the list; each url is https or an absolute path to an .html design page the preview opens) or emoji. Logged.",
+      description: "Sets a space's topic, links (replaces the list; each url is https or an absolute path to an .html design page the preview opens), emoji or account (where its new agents start; running agents keep theirs). Logged.",
       inputSchema: {
         type: "object",
-        properties: { space: { type: "string" }, topic: { type: "string", description: "One line." }, links: linkSchema, emoji: { type: "string", description: "One emoji, or empty for none." } },
+        properties: { space: { type: "string" }, topic: { type: "string", description: "One line." }, links: linkSchema, emoji: { type: "string", description: "One emoji, or empty for none." }, ...accountSchema },
         required: ["space"],
       },
       call: spaceTool((spaces, args, snapshot) => spaces.setAbout(args, snapshot)),
@@ -487,7 +497,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
       description: "Read-only. The owner's spaces (topic, PRs and checks) and agents with their pane ids: status, PR, context %, the first line of each agent's last reply, who needs the owner, your open Decision cards with their ids, your queued messages and the agents you started. After the first call it shows only what changed; full: true shows everything.",
       inputSchema: { type: "object", properties: { full: { type: "boolean", description: "Show everything, not only what changed since your last call." } } },
       call: guarded(async (args, snapshot) => ({
-        text: statusText({ memory: statusMemory, full: isRecord(args) && args.full === true, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors }),
+        text: statusText({ memory: statusMemory, full: isRecord(args) && args.full === true, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts }),
         isError: false,
       })),
     },

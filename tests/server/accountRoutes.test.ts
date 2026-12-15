@@ -76,6 +76,24 @@ test("a space's account and an agent's account are checked on the fresh snapshot
   expect((await call("PUT", "/api/agents/m9/account", { accountId: id })).statusCode).toBe(404)
 })
 
+test("the default is set by the owner only, to a live account or back to the usual login", async () => {
+  const id = (await call("POST", "/api/accounts/claude", { label: "Work" })).json().id as string
+  expect((await call("PUT", "/api/accounts/claude/default", { accountId: id }, { [LEAD_HEADER]: "1" })).statusCode).toBe(403)
+  expect((await call("PUT", "/api/accounts/claude/default", { accountId: "abcdef" })).statusCode).toBe(404)
+  expect((await call("PUT", "/api/accounts/claude/default", { accountId: "../x" })).statusCode).toBe(400)
+  expect((await call("PUT", "/api/accounts/claude/default", { accountId: id })).statusCode).toBe(204)
+  expect((await call("GET", "/api/accounts")).json().kinds[0].defaultId).toBe(id)
+  expect((await call("PUT", "/api/accounts/claude/default", { accountId: null })).statusCode).toBe(204)
+  expect((await call("GET", "/api/accounts")).json().kinds[0].defaultId).toBeNull()
+})
+
+test("the lead may set a space's account, and nothing else about accounts", async () => {
+  const id = (await call("POST", "/api/accounts/claude", { label: "Work" })).json().id as string
+  expect((await call("PUT", "/api/spaces/w1/account", { kind: "claude", accountId: id }, { [LEAD_HEADER]: "1" })).statusCode).toBe(204)
+  expect((await call("PUT", "/api/agents/m1/account", { accountId: id }, { [LEAD_HEADER]: "1" })).statusCode).toBe(403)
+  expect((await call("PUT", "/api/accounts/claude/fallback", { on: false }, { [LEAD_HEADER]: "1" })).statusCode).toBe(403)
+})
+
 describe("sign in and existing folders", () => {
   let signApp: FastifyInstance
   let opened: { command: string; env: Record<string, string> }[]

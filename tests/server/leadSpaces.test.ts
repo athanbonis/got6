@@ -47,7 +47,7 @@ function structuralSetup(answer: (call: Call) => { status: number; body?: unknow
   return { calls, done, notes, route, structural }
 }
 
-function setup(answer?: (call: Call) => { status: number; body?: unknown }, options: { mine?: string[]; groups?: SpaceGroup[]; paused?: boolean } = {}) {
+function setup(answer?: (call: Call) => { status: number; body?: unknown }, options: { mine?: string[]; groups?: SpaceGroup[]; paused?: boolean; accounts?: boolean } = {}) {
   const base = structuralSetup(answer, options)
   const spaces = createLeadSpaces({
     route: base.route,
@@ -64,6 +64,7 @@ function setup(answer?: (call: Call) => { status: number; body?: unknown }, opti
     ],
     // The owner already picked a clone card; the gate itself is in repoTrust.test.ts.
     clones: { allowed: () => true, take: () => true },
+    ...(options.accounts ? { accounts: () => [{ kind: "claude", label: "Claude", defaultId: null, accounts: [{ id: "work01", label: "Work" }] }] } : {}),
   })
   return { ...base, spaces }
 }
@@ -292,4 +293,23 @@ test("delete_space refuses the desk and an unknown space", async () => {
   expect((await spaces.deleteSpace({ space: "desk" }, SNAP)).ok).toBe(false)
   expect((await spaces.deleteSpace({ space: "nope" }, SNAP)).ok).toBe(false)
   expect(calls).toEqual([])
+})
+
+test("create_space with an account sets the space's account through the owner's route; a bad name refuses before anything is made", async () => {
+  const answer = (call: Call) => (call.url === "/api/spaces" ? { status: 201, body: { workspaceId: "w9" } } : { status: 204 })
+  const { spaces, calls } = setup(answer, { accounts: true })
+  expect(await spaces.createSpace({ name: "Project X", account: "2nd" }, SNAP)).toEqual({ ok: true, text: "Created Project X, Claude on Work." })
+  expect(calls).toContainEqual({ method: "PUT", url: "/api/spaces/w9/account", body: { kind: "claude", accountId: "work01" } })
+  const other = setup(answer, { accounts: true })
+  expect(await other.spaces.createSpace({ name: "Project Y", account: "5th" }, SNAP)).toMatchObject({ ok: false })
+  expect(other.calls).toEqual([])
+  const none = setup(answer)
+  expect(await none.spaces.createSpace({ name: "Project Z", account: "Work" }, SNAP)).toMatchObject({ ok: false })
+})
+
+test("set_space_about sets only the account when only that is given, and logs it", async () => {
+  const { spaces, calls, done } = setup(undefined, { accounts: true })
+  expect(await spaces.setAbout({ space: "docs", account: "Work" }, SNAP)).toEqual({ ok: true, text: "Set Claude account Work on docs." })
+  expect(calls).toEqual([{ method: "PUT", url: "/api/spaces/w2/account", body: { kind: "claude", accountId: "work01" } }])
+  expect(done).toEqual([expect.objectContaining({ tool: "set_space_about" })])
 })

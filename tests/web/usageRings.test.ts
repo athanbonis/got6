@@ -49,6 +49,18 @@ test("an account's short name: as given when short, else initials", () => {
   expect(shortAccountName("Christopher")).toBe("CH")
 })
 
+test("an added account shows its own name, not the initials of kind and name; long names are cut", () => {
+  expect(shortAccountName("Claude - Other")).toBe("Other")
+  expect(shortAccountName("Claude - Work account")).toBe("Work account")
+  expect(shortAccountName("Claude - A very long account")).toBe("A very long…")
+  expect(shortAccountName("Claude")).toBe("Claude")
+})
+
+test("two kinds with the same account name show the kind too", () => {
+  const { groups } = topBarRings([account("Claude", 10), account("Claude - Work", 10), account("Codex - Work", 10)], now)
+  expect(groups.map((g) => g.name)).toEqual(["Claude", "Claude · Work", "Codex · Work"])
+})
+
 function account(owner: string | null, fivePercent: number): AccountUsage {
   return { fiveHour: { percent: fivePercent, resetsAt: now + 2 * HOUR + 10 * MIN }, sevenDay: { percent: 40, resetsAt: now + 3 * 24 * HOUR }, at: now, owner, problem: null }
 }

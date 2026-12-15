@@ -168,6 +168,7 @@ import { createStepBook, reportStepsTool } from "../agentTools/stepTools.js"
 import { notebookFromReply, sessionStartedAt } from "../handover/handoverText.js"
 import { PAUSED_TEXT } from "../lead/leadTools.js"
 import { agentConnectorsText, connectorsLine } from "../lead/leadConnectors.js"
+import { accountsLine, spaceAccountText, type LeadAccountKind } from "../lead/leadAccounts.js"
 import { LEAD_HEADER } from "../core/leadHeader.js"
 import { memorySpaceDecisions, type SpaceDecisions } from "../spaces/spaceDecisions.js"
 import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../previews/htmlPreviewRoutes.js"
@@ -430,6 +431,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   // The owner's one-time card permissions for the lead to clone a repo.
   const cloneApprovals = createCloneApprovals(now)
+  // Multiple accounts as the lead sees them: kinds with added accounts, read fresh; none while the setting is off.
+  const leadAccountKinds = (): LeadAccountKind[] => {
+    const store = deps.accounts
+    if (!store?.enabled()) return []
+    return accountKinds().map((kind) => {
+      const found = store.kind(kind)
+      return { kind, label: adapterFor(kind)?.label ?? kind, defaultId: found.defaultId, accounts: found.accounts.map((a) => ({ id: a.id, label: a.label })) }
+    })
+  }
   // The same one-time, 24-hour kind of permission, by space id: the lead deleting a space.
   const deleteApprovals = createCloneApprovals(now)
   // The lead's background clones, one per repo; shown in the space header.
@@ -480,6 +490,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             attached: (workspaceId) => repoRecords.attached(workspaceId).map((repo) => ({ id: repo.id, name: repoLabel(repo), path: repo.path, ...(repo.github === undefined ? {} : { github: repo.github }) })),
             clones: cloneApprovals,
             deletes: deleteApprovals,
+            ...(deps.accounts ? { accounts: leadAccountKinds } : {}),
             // A repo space (not a plain folder) takes Extra repos, on a card. `homes` is built further down; used at call time.
             repoSpace: async (space) => {
               const home = await homes.currentHomeFolder(space, poller.current()?.agents ?? [])
@@ -493,11 +504,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           settingsOf: (agent) => ({ model: settings.model(agent), effort: settings.effort(agent), delegate: settings.delegate(agent) }),
           // Read when status is called, after everything below is built.
           status: {
-            spaceInfo: (space) => ({ topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space) }),
+            spaceInfo: (space) => ({ topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space), account: deps.accounts ? spaceAccountText(leadAccountKinds(), (kind) => deps.accounts?.spaceChoice(space, kind) ?? null) : "" }),
             agentInfo: (agent) => {
               const pr = agentPrs.get(agent.cwd) ?? null
               return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null, connectors: agentConnectorsText(adapterFor(agent.agentType)?.connections ?? null, deps.connections?.of(agent.paneId) ?? null) }
             },
+            accounts: () => accountsLine(leadAccountKinds()),
             connectors: () => connectorsLine({ lead: { off: deps.connections?.leadOff() ?? null, found: (() => { const lead = deps.leadDesk?.data().paneId ?? null; return lead === null ? null : (deps.connections?.of(lead) ?? null) })() }, kinds: connectionAdapters().map((adapter) => ({ facts: adapter.facts })) }),
           },
           agents: { route: ownRoute, startable: () => SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false), endAgent: () => manage?.endAgent ?? notReady },
@@ -910,7 +922,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const previewRoots = (): string[] => previewRootsOf(poller.current(), { managedRoot: deps.managed?.root, homeOf: (space) => spaceHomes.get(space), extraFoldersOf: (agent) => (worktrees.find(agent)?.extras ?? []).map((extra) => extra.folder) })
   registerHtmlPreviewRoute(app, { server: previewServer, tokens: previewTokens, roots: previewRoots })
   registerMdPreviewRoute(app, { roots: previewRoots })
-  manage = registerManageRoutes(app, { engine, poller, previewRoots, spaceHomes, groups, formerNames, withFreshSnapshot, refreshSnapshot, settings, worktrees, worktreeCleaner, addNote, folderAgents, repoRecords, isIdle })
+  manage = registerManageRoutes(app, { engine, poller, previewRoots, spaceHomes, groups, formerNames, withFreshSnapshot, refreshSnapshot, settings, worktrees, worktreeCleaner, addNote, folderAgents, repoRecords, isIdle, ...(deps.accounts ? { accounts: deps.accounts } : {}) })
   registerGroupRoutes(app, { groups, poller, withFreshSnapshot })
   registerCommandRoute(app, { poller, engineCommands: deps.engineCommands, modelOf: (agent) => settings.model(agent) })
   registerChangesRoutes(app, { findAgent, worktrees, reader: changesReader })
