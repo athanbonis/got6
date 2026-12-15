@@ -1,5 +1,5 @@
 // Elements Tab can reach; filtered further by isTabbable() for hidden ones and roving tabindex.
-export const TABBABLE_SELECTOR = 'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]'
+export const TABBABLE_SELECTOR = 'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), details > summary:first-of-type, [tabindex]'
 
 export interface TabbableFacts {
   tabIndex: number

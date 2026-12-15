@@ -14,9 +14,14 @@ function skippedRadio(element: HTMLElement): boolean {
   return (element.form ?? document).querySelector(`input[type="radio"][name="${CSS.escape(element.name)}"]:checked`) != null
 }
 
+// What a closed <details> hides still has boxes in some browsers, but can't take focus.
+function visible(element: HTMLElement): boolean {
+  return element.getClientRects().length > 0 && element.checkVisibility({ visibilityProperty: true })
+}
+
 function tabbables(box: HTMLElement): HTMLElement[] {
   return [...box.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)].filter((element) =>
-    isTabbable({ tabIndex: element.tabIndex, visible: element.getClientRects().length > 0, skippedRadio: skippedRadio(element) }),
+    isTabbable({ tabIndex: element.tabIndex, visible: visible(element), skippedRadio: skippedRadio(element) }),
   )
 }
 
