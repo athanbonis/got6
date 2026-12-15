@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react"
-import { defaultTicked, foundKey, type FoundProject } from "../../src/shared/foundProjects.js"
+import { foundKey, type FoundProject } from "../../src/shared/foundProjects.js"
 import { cloneRepo, createSpace, fetchState, startAgent } from "./api.js"
 import { setSpaceEmoji } from "./groupApi.js"
 import { jobSentText, leadDeskErrorText } from "./leadDesk.js"
 import { sendJob } from "./leadDeskApi.js"
 import { useOnHost } from "./onHost.js"
 import { importAll, importOne, importRows, makesOutside, type ImportChoices, type ImportRow } from "./projectImport.js"
-import { leadImportText, nameProblem, rowBatches, withTyped, type RowBatch } from "./projectsView.js"
+import { leadImportText, nameProblem, rowBatches, ticksAfterLook, withTyped, type RowBatch } from "./projectsView.js"
 import { fetchFound } from "./setupApi.js"
 
 // A resumed session is the space's first agent, started once; the server checks the folder, the id and the kind again.
@@ -85,6 +85,8 @@ export function useSetupProjects(enabled: boolean): SetupProjects {
   // Runs one after another: a retry waits for the run before it, so two clones or creates never race.
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const round = useRef(0)
+  // Rows that were on screen, so looking again never ticks one the owner unticked.
+  const seen = useRef(new Set<string>())
 
   const look = (): void => {
     const mine = ++round.current
@@ -93,9 +95,8 @@ export function useSetupProjects(enabled: boolean): SetupProjects {
       if (round.current !== mine) return
       setFound(got?.projects ?? "failed")
       setNotes(got?.notes ?? [])
-      // Only rows on screen start ticked. A folder added by hand keeps its tick.
-      const first = got === null ? [] : (rowBatches([], got.projects, now)[0]?.rows ?? [])
-      setTicked((kept) => new Set([...kept, ...defaultTicked(first, now)]))
+      const before = new Set(seen.current)
+      if (got !== null) setTicked((kept) => ticksAfterLook(kept, before, got.projects, now))
     })
   }
   // Looking through folders and approving one is only for the PC; a device is not even asked.
@@ -106,6 +107,9 @@ export function useSetupProjects(enabled: boolean): SetupProjects {
   const list = Array.isArray(found) ? found : []
   const batches = rowBatches(added, list, now)
   const shown = batches.slice(0, level + 1).flatMap((batch) => batch.rows)
+  useEffect(() => {
+    for (const project of shown) seen.current.add(foundKey(project))
+  })
   const choices = { names, resumeOff }
   const nameOf = (project: FoundProject): string => names.get(foundKey(project)) ?? project.name
   const picked = shown.filter((project) => ticked.has(foundKey(project)) && project.state !== "has_space")

@@ -16,7 +16,9 @@ function skippedRadio(element: HTMLElement): boolean {
 
 // What a closed <details> hides still has boxes in some browsers, but can't take focus.
 function visible(element: HTMLElement): boolean {
-  return element.getClientRects().length > 0 && element.checkVisibility({ visibilityProperty: true })
+  if (element.getClientRects().length === 0) return false
+  // Safari before 17.4 has no checkVisibility.
+  return typeof element.checkVisibility !== "function" || element.checkVisibility({ visibilityProperty: true })
 }
 
 function tabbables(box: HTMLElement): HTMLElement[] {

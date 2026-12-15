@@ -277,6 +277,14 @@ details[open] > summary .setup-chev,
   font-size: 15px;
 }
 
+.setup-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-bottom: 6px;
+}
+
 .setup-project + .setup-project {
   border-top: 1px solid var(--border);
 }

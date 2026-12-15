@@ -198,7 +198,7 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
         Add a folder…
       </button>
     )
-  const tryAgain = (
+  const lookButton = (label: string) => (
     <button
       type="button"
       className="link-button"
@@ -207,7 +207,7 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
         projects.look()
       }}
     >
-      Try again
+      {label}
     </button>
   )
 
@@ -225,11 +225,16 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
       </div>
       {phase !== "making" &&
         phase !== "looking" &&
-        projects.notes.map((note) => (
-          <p key={note} className="muted small" role="status">
-            {note}
-          </p>
-        ))}
+        projects.notes.length > 0 && (
+          <div className="setup-notes">
+            {projects.notes.map((note) => (
+              <p key={note} className="muted small" role="status">
+                {note}
+              </p>
+            ))}
+            {phase === "ready" && lookButton("Look again")}
+          </div>
+        )}
       {phase === "looking" && !listed && (
         <ul className="setup-skeleton" aria-hidden="true">
           {[1, 2, 3, 4, 5].map((n) => (
@@ -276,7 +281,7 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
             </ul>
           )}
           <div className="setup-links">
-            {phase === "failed" && tryAgain}
+            {phase === "failed" && lookButton("Try again")}
             {next !== null && (
               <button
                 type="button"

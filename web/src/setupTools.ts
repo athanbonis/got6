@@ -67,12 +67,27 @@ function card(id: SetupCheckId, state: CheckState): ToolCard | null {
   return { id, tag: TAGS[state.state], text: cardText(state), command: state.command, link: state.command === null ? state.link : null }
 }
 
+// What each optional tool adds. Its row already has the name and sits under "optional tools".
+const ADDS: Partial<Record<SetupCheckId, string>> = {
+  agy: "It adds Antigravity agents (beta).",
+  codex: "It adds Codex agents (beta).",
+  herdr: "Setup can bring in its projects.",
+  tmux: "Setup can bring in its projects.",
+  orca: "Setup can bring in its projects.",
+}
+
+function optionalText(check: SetupCheck): string {
+  // With nothing to install it with, the check's own words say why.
+  if (check.state === "missing" && (check.command !== null || check.link !== null)) return `Not installed. ${ADDS[check.id] ?? ""}`.trim()
+  // "Your projects" already says in full what to do in Orca.
+  if (check.id === "orca" && check.state === "no-answer") return "Installed, but Got6 can't read it yet."
+  return [check.text.replace(/ Optional\.$/, ""), check.fix].filter((part) => part !== null).join(" ")
+}
+
 function optionalTool(id: SetupCheckId, state: CheckState): OptionalTool {
   if (state === "pending") return { id, text: "Checking…", command: null, link: null, again: false }
   if (state === "failed") return { id, text: "Got6 did not answer.", command: null, link: null, again: true }
-  // A missing tool's fix only repeats what its command or link says.
-  const fix = state.fix !== null && (state.state !== "missing" || (state.command === null && state.link === null)) ? ` ${state.fix}` : ""
-  return { id, text: `${state.text}${fix}`, command: state.command, link: state.command === null ? state.link : null, again: state.state === "failed" || state.state === "no-answer" || state.state === "sign-in" }
+  return { id, text: optionalText(state), command: state.command, link: state.command === null ? state.link : null, again: state.state === "failed" || state.state === "no-answer" || state.state === "sign-in" }
 }
 
 function signedIn(states: ToolStates): string | null {
