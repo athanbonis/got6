@@ -41,4 +41,5 @@ test("playing without Web Audio fails silently", () => {
 
 test("chime: never for the lead's quiet turn", () => {
   expect(shouldChime(input({ message: { ...reply("w9:p9"), text: "(quiet)", quiet: true } as Message }))).toBe(false)
+  expect(shouldChime(input({ message: { ...reply("w9:p9"), text: " (Quiet)\n" } as Message }))).toBe(false)
 })

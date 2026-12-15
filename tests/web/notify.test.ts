@@ -95,5 +95,7 @@ test("notificationContent names a live agent by its current name", () => {
 test("shouldNotify: never for the lead's quiet turn, even on Lead", () => {
   const quiet = { ...question, id: "quiet", quiet: true } as Message
   expect(shouldNotify(input({ message: quiet }))).toBe(false)
+  const unflagged = { ...question, id: "quiet2", text: "  (QUIET)\n" } as Message
+  expect(shouldNotify(input({ message: unflagged }))).toBe(false)
   expect(shouldNotify(input({ message: quiet, onLead: true, leadPaneId: "w1:p1" }))).toBe(false)
 })

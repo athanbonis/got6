@@ -1,3 +1,4 @@
+import { isQuietReply } from "../../src/shared/quietReply.js"
 import { useSyncExternalStore } from "react"
 import type { Message } from "../../src/shared/types.js"
 
@@ -59,7 +60,7 @@ export interface ChimeInput {
 // A new message from the lead, with the window out of focus: the moment a notification would fire.
 export function shouldChime({ sound, hidden, message, notified, leadPaneId, after = null }: ChimeInput): boolean {
   if (!sound || !hidden || leadPaneId === null || notified.has(message.id)) return false
-  if (message.kind !== "reply" || message.paneId !== leadPaneId || message.quiet === true) return false
+  if (message.kind !== "reply" || message.paneId !== leadPaneId || isQuietReply(message)) return false
   return after === null || message.at > after
 }
 
