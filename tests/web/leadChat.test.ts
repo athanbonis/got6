@@ -173,6 +173,22 @@ describe("projectLines", () => {
     ])
   })
 
+  test("each line carries the space's emoji, or a tile made from its name", () => {
+    const lines = projectLines({
+      spaces: [{ id: "desk", label: "Lead desk" }, { id: "a", label: "Orderify Porthmos", emoji: "🧾" }, { id: "b", label: "Orderify Zones" }, { id: "c", label: "Billing API", emoji: "" }],
+      deskId: "desk",
+      cards: [],
+      asks: [],
+      decisions: [],
+    })
+    expect(lines.map((line) => [line.name, line.emoji, line.mono])).toEqual([
+      ["Orderify Porthmos", "🧾", "P"],
+      ["Orderify Zones", "", "Z"],
+      ["Billing API", "", "BA"],
+    ])
+    expect(lines[1]!.hue).toBeGreaterThanOrEqual(0)
+  })
+
   test("a space with running helpers is Working even when its agent is done", () => {
     const lines = projectLines({ spaces, deskId: "desk", cards: [card("p1", "w1", "done", "2 helpers")], asks: [], decisions: [] })
     expect(lines.find((line) => line.name === "idle-one")?.state).toBe("Working")

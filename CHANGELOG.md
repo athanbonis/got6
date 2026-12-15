@@ -19,6 +19,7 @@
 - A 👍 on a lead message tells the lead which message it answers.
 - "Where we stand?" sits at the right end of the lead box's formatting row; a narrow box shows only its icon.
 - The Live background is on by default and runs at about 24 frames a second. Your choice is now saved in Got6's settings, not per browser; an earlier choice is kept.
+- The Lead home's Projects panel has no box: it fades in from the right edge and shows each space's emoji or letters, name and a status dot. It folds to a slim rail, which is remembered.
 
 ### Fixed
 

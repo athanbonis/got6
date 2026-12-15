@@ -468,23 +468,26 @@
   border-top: 0;
 }
 
-/* Projects rail. */
+/* Projects rail: no box, a wash of the page colour that fades in from the right edge. */
 .lead-rail {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  width: 264px;
+  width: 320px;
   min-height: 0;
-  padding: 16px 12px;
+  padding: 16px 12px 16px 48px;
   overflow-y: auto;
-  border-left: 1px solid var(--border);
-  background: var(--side-bg);
+  border: 0;
+  background: linear-gradient(to left, color-mix(in srgb, var(--bg) 78%, transparent) 0 78%, transparent);
 }
 
+/* Folded: a slim column of emoji or tiles, each with a status dot; the name and state are the tooltip. */
 .lead-rail.folded {
   align-items: center;
-  width: 44px;
-  padding: 12px 4px;
+  gap: 4px;
+  width: 52px;
+  padding: 12px 6px;
+  background: linear-gradient(to left, color-mix(in srgb, var(--bg) 70%, transparent) 0 70%, transparent);
 }
 
 .lead-rail-h {
@@ -500,7 +503,7 @@
 }
 
 .lead-rail.folded .lead-rail-h {
-  padding: 0 0 8px;
+  padding: 0 0 6px;
 }
 
 .icon-btn.lead-rail-fold {
@@ -520,10 +523,15 @@
   list-style: none;
 }
 
+.lead-rail.folded .lead-rail-list {
+  align-items: center;
+  gap: 4px;
+}
+
 .lead-pj {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
-  gap: 9px;
+  grid-template-columns: 22px minmax(0, 1fr) auto 8px;
+  gap: 8px;
   align-items: center;
   width: 100%;
   height: 32px;
@@ -538,14 +546,62 @@
 }
 
 .lead-rail.folded .lead-pj {
-  grid-template-columns: 8px;
+  grid-template-columns: 32px;
   justify-content: center;
-  width: 32px;
+  width: 36px;
+  height: 36px;
   padding: 0;
 }
 
 .lead-pj:hover {
-  background: var(--hover);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+/* Emoji, or a ghost tile: a thin ring and letters in the name's tint (lighter in dark, darker in light so letters stay readable). */
+.lead-em {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.lead-rail.folded .lead-em {
+  font-size: 18px;
+}
+
+.lead-tile {
+  --tile-c: light-dark(hsl(var(--h) 60% 24%), hsl(var(--h) 60% 76%));
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--tile-c);
+  color: var(--tile-c);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.lead-rail.folded .lead-tile {
+  width: 26px;
+  height: 26px;
+  font-size: 11.5px;
+}
+
+.lead-st.lead-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 10px;
+  height: 10px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.lead-st.lead-badge.idle {
+  background: var(--bg);
 }
 
 .lead-pj-nm {
@@ -558,6 +614,15 @@
 .lead-pj-n {
   color: var(--muted);
   font-size: 12px;
+}
+
+.lead-pj-n.quiet {
+  visibility: hidden;
+}
+
+.lead-pj:hover .lead-pj-n.quiet,
+.lead-pj:focus-visible .lead-pj-n.quiet {
+  visibility: visible;
 }
 
 .lead-pj-n.needs {
@@ -683,13 +748,32 @@
   border: 1.5px solid var(--muted);
 }
 
-.lead-rail-foot {
-  margin: 14px 0 0;
-  padding: 12px 8px 0;
-  border-top: 1px solid var(--border);
+.lead-pj-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin-top: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
   color: var(--muted);
   font-size: 12px;
-  line-height: 1.5;
+  cursor: pointer;
+}
+
+.lead-pj-add:hover {
+  color: var(--text);
+}
+
+.lead-rail.folded .lead-pj-add {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-top: 4px;
+  padding: 0;
+  font-size: 16px;
 }
 
 /* First run. */

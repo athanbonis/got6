@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import type { BoardCard } from "./boardCards.js"
@@ -132,7 +132,20 @@ function storage(): Storage | null {
   }
 }
 
-function ProjectsRail({ lines, onOpenSpace }: { lines: readonly ProjectLine[]; onOpenSpace: (workspaceId: string) => void }) {
+function ProjectTile({ line, folded }: { line: ProjectLine; folded: boolean }) {
+  return (
+    <span className="lead-em" aria-hidden="true">
+      {line.emoji !== "" ? line.emoji : (
+        <span className="lead-tile" style={{ "--h": line.hue } as CSSProperties}>
+          {line.mono}
+        </span>
+      )}
+      {folded && <span className={`lead-st lead-badge ${line.tone}`} />}
+    </span>
+  )
+}
+
+function ProjectsRail({ lines, onOpenSpace, onAdd }: { lines: readonly ProjectLine[]; onOpenSpace: (workspaceId: string) => void; onAdd: () => void }) {
   const [folded, setFolded] = useState(() => readRailFolded(storage()))
   const fold = (next: boolean): void => {
     setFolded(next)
@@ -153,11 +166,12 @@ function ProjectsRail({ lines, onOpenSpace }: { lines: readonly ProjectLine[]; o
           return (
             <li key={line.id}>
               <button type="button" className="lead-pj" aria-label={label} title={folded ? label : undefined} onClick={() => onOpenSpace(line.id)}>
-                <span className={`lead-st ${line.tone}`} aria-hidden="true" />
+                <ProjectTile line={line} folded={folded} />
                 {!folded && (
                   <>
                     <b className="lead-pj-nm">{line.name}</b>
-                    <span className={`lead-pj-n${line.tone === "needs" ? " needs" : ""}`}>{line.state}</span>
+                    <span className={`lead-pj-n${line.tone === "needs" ? " needs" : ""}${line.tone === "idle" ? " quiet" : ""}`}>{line.state}</span>
+                    <span className={`lead-st ${line.tone}`} aria-hidden="true" />
                   </>
                 )}
               </button>
@@ -165,7 +179,10 @@ function ProjectsRail({ lines, onOpenSpace }: { lines: readonly ProjectLine[]; o
           )
         })}
       </ul>
-      {!folded && <p className="lead-rail-foot">Click a project to open its space. To add one, tell Got6.</p>}
+      <button type="button" className="lead-pj-add" title="Ask Got6 to add a project" aria-label="Add a project" onClick={onAdd}>
+        <span aria-hidden="true">+</span>
+        {!folded && <span>Add a project</span>}
+      </button>
     </aside>
   )
 }
@@ -366,6 +383,7 @@ export function LeadHome(props: LeadHomeProps) {
   const sentence = leadSentence(props.counts)
   return (
     <main className={`channel lead-home${projects.length > 0 ? " with-rail" : ""}`} aria-label="Lead">
+      {props.renderGraph && !(landing.shown && loaded) && <ChatBackground render={props.renderGraph} />}
       <div className={`lead-main${props.graphOpen ? " graph-open" : ""}${liveBackground ? " graph-fade" : ""}`}>
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
@@ -384,7 +402,6 @@ export function LeadHome(props: LeadHomeProps) {
           <>
         <div className="lead-chat">
           <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />
-          {props.renderGraph && <ChatBackground render={props.renderGraph} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
               <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
@@ -407,7 +424,7 @@ export function LeadHome(props: LeadHomeProps) {
           </>
         )}
       </div>
-      <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} />
+      <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} onAdd={() => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))} />
     </main>
   )
 }
