@@ -23,6 +23,7 @@ import { createSettingsService, type SettingsService } from "./settings/settings
 import { buildApp, type AppDeps } from "./http/app.js"
 import { spawnLauncher } from "./shell/openPath.js"
 import { vsCodeFinder } from "./shell/vsCode.js"
+import { findProgram } from "./shell/programPath.js"
 import { isDirectory, readBoundedFile } from "./core/folders.js"
 import { resolveDataDir } from "./core/dataDir.js"
 import { readEnv } from "./core/env.js"
@@ -200,6 +201,10 @@ async function setupDeps(dir: string): Promise<SetupDeps> {
         id,
         {
           find: (name) => findOnPath(name, process.env, process.platform),
+          runnable: (name) => {
+            const found = findProgram(name, process.env, process.platform)
+            return found.ok ? "found" : found.reason
+          },
           gh: runGh,
           shimNotInstalled: (name, file) => shimNotInstalled(name, file, miseDeps(process.env, process.platform)),
           codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,

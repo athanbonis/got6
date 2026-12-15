@@ -10,6 +10,7 @@ import { helperName, plainLine } from "../helperName.js"
 import { SHELL_HELPER_TYPE } from "../subagents.js"
 import { claudeConfigDir } from "./claudeCommands.js"
 import { CLAUDE_AUTH_STATUS, CLAUDE_LOGIN, claudeAccountFolderLabel } from "./claudeAuth.js"
+import { claudeInstallHint, claudeLaunch } from "./claudeLaunch.js"
 import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
 import { ASK_OWNER_TOOL, ATTACH_REPO_TOOL, LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, RECORD_DECISION_TOOL, REPORT_STEPS_TOOL, WORKTREE_MCP_TOOL } from "../toolNames.js"
 
@@ -756,6 +757,8 @@ export function claudeAccountEnv(folder: string): Record<string, string> {
 // Line-based: userLine and readLine, and permission prompts through Got6's MCP prompt tool.
 export const CLAUDE_HEADLESS = {
   command: "claude",
+  launch: () => claudeLaunch(),
+  installHint: claudeInstallHint,
   resumes: true,
   args: claudeHeadlessArgs,
   modeArgs: claudePermissionModeArgs,

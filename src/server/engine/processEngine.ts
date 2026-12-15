@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto"
+import { existsSync } from "node:fs"
 import { stricterMode, type PermissionMode } from "../../shared/permissionMode.js"
 import type { ActivityRecorder } from "../messages/activityLog.js"
 import type { ChangeResult, Engine, EngineAgent, EngineSnapshot, EngineSpace, PromptResult } from "./engine.js"
 import type { EngineEvents } from "./engineEvents.js"
 import type { EngineSession, EngineSessions, EngineSpaces } from "./engineSessions.js"
 import { freshSession } from "./engineSessions.js"
-import { createLineSplitter, exitNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, markOfSend, settleAfter, stepRun, turnView, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
+import { createLineSplitter, exitNote, notFoundNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, markOfSend, settleAfter, stepRun, turnView, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
 import type { OwnedProcess, SpawnProcess } from "./ownedProcess.js"
 import { runAll } from "../processes/treeKill.js"
 import { redactSecrets } from "../core/redactText.js"
@@ -88,6 +89,8 @@ export interface ProcessEngineDeps {
   readFolder?: string
   // Makes that folder before a run starts; failures are ignored (reading then asks).
   ensureFolder?: (folder: string) => void
+  // Whether a run's folder exists, to explain a start that failed with ENOENT. Default: the file system.
+  folderExists?: (folder: string) => boolean
   // Multiple accounts (beta): the login folder this run uses (null: the default account) and a quiet note to write when fallback moved it. Read at each start and resume.
   accountOf?: (run: { kind: string; agent: { paneId: string; name: string }; space: { id: string; label: string }; lead: boolean; fresh: boolean }) => { folder: string | null; note?: string }
   // API providers (beta): what this run starts with. null is the normal login; else the provider's environment (given to
@@ -368,7 +371,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     let viaProvider = false
     try {
       const launch = headless.launch ? headless.launch() : { file: headless.command, prefix: [] }
-      if (launch === null) throw new Error(`${headless.command} was not found on PATH.`)
+      if (launch === null) throw new Error(notFoundNote(headless.command, headless.installHint?.(process.platform) ?? null))
       // A folder agent's guard hook denies calls into its repos' main checkouts even when Got6 cannot answer.
       const folderEnv = folder !== null ? { ...headless.folderSpaceEnv, GOT6_FOLDER_AGENT: "1", GOT6_GUARDED_DIRS: JSON.stringify(folder.dirs) } : {}
       const tokenEnv: Record<string, string> = mcpToken === null ? {} : { [GOT6_MCP_TOKEN_ENV]: mcpToken }
@@ -427,7 +430,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       settleRun(run)
       if (run.ending) return
       // Only this agent is affected; it stays listed and a message resumes its session.
-      apply(run, { kind: "note", text: exitNote(code, error) })
+      const start = error === "ENOENT" ? { program: headless.command, folder: cwd, folderMissing: !(deps.folderExists ?? existsSync)(cwd), installHint: headless.installHint?.(process.platform) ?? null } : undefined
+      apply(run, { kind: "note", text: exitNote(code, error, start) })
       events.forget([run.paneId])
     })
     return run
