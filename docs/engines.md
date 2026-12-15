@@ -48,7 +48,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose [--re
 - Up to 6 agents run at once (`MAX_RUNNING`). A seventh start or resume is refused with a note.
 - Spaces are Got6's own records (`engine-spaces.json`).
 
-`claude` must be on `PATH` as an executable (`claude.exe` on Windows; an npm `claude.cmd` shim cannot start without a shell).
+`claude` must be on `PATH`. Got6 starts it with no shell, so on Windows it looks for `claude.exe` first, then for an npm `claude.cmd` shim and runs the program the shim names (`bin/claude.exe`, or an older `cli.js` with Got6's Node). A `.cmd` it cannot read that way is never run (`engine/claude/claudeLaunch.ts`). Setup's claude check uses the same lookup, so it only passes when Got6 can start claude. A start that fails with ENOENT says whether the agent's folder or the program is missing, and how to install it.
 
 ## Antigravity (beta)
 

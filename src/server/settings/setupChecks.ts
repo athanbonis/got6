@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises"
 import path from "node:path"
 import type { CheckId, SetupCheck } from "../../shared/firstRun.js"
 import type { GhResult, GhRunner } from "../core/gh.js"
+import { claudeInstallCommand } from "../engine/claude/claudeLaunch.js"
 
 // Read-only checks for the first-run setup. Nothing here runs claude.
 
@@ -38,8 +39,13 @@ export interface CheckFacts {
   gitFound: boolean
 }
 
+// "refused": only a Windows .cmd or .bat was found, and Got6 cannot start it without a shell.
+export type Runnable = "found" | "missing" | "refused"
+
 export interface CheckDeps {
   find: (name: string) => Promise<string | null>
+  // Whether Got6 itself can start the program the way it runs agents (no shell). Without it, only find is used.
+  runnable?: (name: string) => Runnable
   gh: GhRunner
   // Whether claude is signed in; null when unknown. Without it only PATH is checked.
   claudeSignedIn?: () => Promise<boolean | null>
@@ -77,9 +83,15 @@ async function ghFacts(deps: CheckDeps): Promise<Pick<CheckFacts, "ghFound" | "g
   return { ghFound: auth?.missing !== true, ghSignedIn: auth !== null && !auth.missing && auth.code === 0 }
 }
 
+// claude counts as found only when Got6 can start it, so Setup never passes a claude.cmd the Lead cannot run.
+async function claudeRunnable(deps: CheckDeps): Promise<Runnable> {
+  if (deps.runnable) return deps.runnable("claude")
+  return (await deps.find("claude")) !== null ? "found" : "missing"
+}
+
 export async function runChecks(deps: CheckDeps): Promise<CheckFacts> {
-  const [claude, gh, git] = await Promise.all([deps.find("claude"), ghFacts(deps), deps.find("git")])
-  return { claudeFound: claude !== null, ...gh, gitFound: git !== null }
+  const [claude, gh, git] = await Promise.all([claudeRunnable(deps), ghFacts(deps), deps.find("git")])
+  return { claudeFound: claude === "found", ...gh, gitFound: git !== null }
 }
 
 // One check on its own, so the page can show each as it finishes.
@@ -87,8 +99,8 @@ export async function runCheck(id: CheckId, deps: CheckDeps, platform: NodeJS.Pl
   if (id === "gh") return describeGh(await ghFacts(deps), platform)
   if (id === "agy") return { id, ...(deps.agy ? await deps.agy() : { ok: true, text: "agy not checked.", fix: null, command: null }) }
   if (id === "claude") {
-    const found = (await deps.find("claude")) !== null
-    const signedIn = found && deps.claudeSignedIn ? await deps.claudeSignedIn().catch(() => null) : null
+    const found = await claudeRunnable(deps)
+    const signedIn = found === "found" && deps.claudeSignedIn ? await deps.claudeSignedIn().catch(() => null) : null
     return describeClaude(found, platform, signedIn)
   }
   if (id === "codex") {
@@ -98,10 +110,6 @@ export async function runCheck(id: CheckId, deps: CheckDeps, platform: NodeJS.Pl
     return describeCodex(file !== null, signedIn)
   }
   return describeGit((await deps.find("git")) !== null, platform)
-}
-
-function claudeInstall(platform: NodeJS.Platform): string {
-  return platform === "win32" ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash"
 }
 
 function ghInstall(platform: NodeJS.Platform): string | null {
@@ -117,8 +125,9 @@ function gitInstall(platform: NodeJS.Platform): string | null {
 const OK = { ok: true, fix: null, command: null }
 
 // signedIn null: not known, so only PATH counts.
-function describeClaude(found: boolean, platform: NodeJS.Platform, signedIn: boolean | null = null): SetupCheck {
-  if (!found) return { id: "claude", ok: false, text: "claude not found on PATH.", fix: "Install Claude Code, then open a new terminal.", command: claudeInstall(platform) }
+function describeClaude(found: boolean | Runnable, platform: NodeJS.Platform, signedIn: boolean | null = null): SetupCheck {
+  if (found === "refused") return { id: "claude", ok: false, text: "claude is only a .cmd file here, which Got6 cannot start.", fix: "Install Claude Code with its native installer, then restart Got6.", command: claudeInstallCommand(platform) }
+  if (found === false || found === "missing") return { id: "claude", ok: false, text: "claude not found on PATH.", fix: "Install Claude Code, then open a new terminal.", command: claudeInstallCommand(platform) }
   if (signedIn === false) return { id: "claude", ok: false, text: "claude is not signed in.", fix: "Run claude in a terminal and sign in.", command: "claude" }
   return { id: "claude", text: signedIn === true ? "claude is signed in." : "claude found on PATH.", ...OK }
 }

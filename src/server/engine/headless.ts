@@ -187,6 +187,8 @@ export interface HeadlessAgent {
   resumes?: true
   // Where the command is found; absent runs command as is. Null: not found, so the run cannot start.
   launch?(): HeadlessLaunch | null
+  // What to do when the command cannot be found, e.g. how to install it; absent: a plain "install it".
+  installHint?(platform: NodeJS.Platform): string
   // resumeId continues an earlier session; extra are the adapter's own start arguments.
   args(resumeId: string | null, extra: readonly string[]): string[]
   // Start arguments for a space's permission mode; absent means the agent's own settings decide.
@@ -570,8 +572,25 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
   }
 }
 
-// The note for a process that ended without being asked to.
-export function exitNote(code: number | null, error: string | null): string {
+// What a failed start can be explained by: the program, its folder and whether that folder is still there.
+export interface StartContext {
+  program: string
+  folder: string
+  folderMissing: boolean
+  installHint: string | null
+}
+
+// The note when the command is not found: what is missing and how to fix it.
+export function notFoundNote(program: string, installHint: string | null): string {
+  return `${program} was not found on PATH. ${installHint ?? `Install ${program}, then restart Got6.`}`
+}
+
+// The note for a process that ended without being asked to. ENOENT names what is missing: the folder or the program.
+export function exitNote(code: number | null, error: string | null, start?: StartContext): string {
+  if (error === "ENOENT" && start) {
+    if (start.folderMissing) return `Its process could not start: its folder ${start.folder} does not exist.`
+    return `Its process could not start: ${notFoundNote(start.program, start.installHint)} A message resumes its session.`
+  }
   const why = error !== null ? `could not run (${error})` : `stopped${code === null ? "" : ` (exit code ${code})`}`
   return `Its process ${why}. A message resumes its session.`
 }

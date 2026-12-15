@@ -447,7 +447,15 @@ export function accountSignIn(kind: string, folder: string): { command: string; 
 export function accountLoginRun(kind: string, folder: string): { command: string; args: string[]; env: Record<string, string>; hosts: readonly string[] } | null {
   const headless = adapterFor(kind)?.headless
   const env = headless?.accountEnv?.(folder)
-  return headless?.login && env ? { command: headless.login.command, args: [...headless.login.args], env, hosts: headless.login.hosts } : null
+  if (!headless?.login || !env) return null
+  const run = launched(headless, headless.login.command, headless.login.args)
+  return { ...run, env, hosts: headless.login.hosts }
+}
+
+// The kind's own command started the way its runs are (launch: e.g. an npm shim's program on Windows), never a shell.
+function launched(headless: HeadlessAgent, command: string, args: readonly string[]): { command: string; args: string[] } {
+  const launch = command === headless.command && headless.launch ? headless.launch() : null
+  return launch === null ? { command, args: [...args] } : { command: launch.file, args: [...launch.prefix, ...args] }
 }
 
 // Who is signed in: the agent's read-only status command, with the folder's env (null folder: the default account).
@@ -456,7 +464,7 @@ export function accountStatusRun(kind: string, folder: string | null): { command
   const status = headless?.authStatus
   if (!status) return null
   const env = folder === null ? {} : headless.accountEnv?.(folder)
-  return env ? { command: status.command, args: [...status.args], env, parse: status.parse } : null
+  return env ? { ...launched(headless, status.command, status.args), env, parse: status.parse } : null
 }
 
 // The account name a home folder entry's name suggests for the kind (".claude-smt": "smt"); null when it is not one.
