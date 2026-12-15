@@ -15,6 +15,7 @@
 - Spaces on a repo that is already in Got6's folder share that clone, with no new clone card. A clone card can name the space it is for.
 - When the lead restarts from its notes, its chat shows one line, "Lead restarted from its notes at HH:MM", instead of the handover messages.
 - A 👍 on a lead message shows as a chip on that message, not as your own message. If the message asked more than one question, the lead is told the 👍 may be unclear.
+- A 👍 on a lead message tells the lead which message it answers.
 
 ### Fixed
 
