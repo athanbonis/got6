@@ -185,6 +185,12 @@ A lead reply that is the marker `(quiet)` alone (any case, any whitespace around
 - `server/setupRoutes.test.ts`: "your projects: the found list, asked with every space's home; nothing is made"
 - `web/projectImport.test.ts`: "each ticked project is made once, in order: clone then space; plain folders get a plain space"; "after five taken names it gives up; rows already done are not run again"
 
+## 20. A folder outside the managed root becomes a space only when the owner approved it
+
+Only the owner's page approves a folder (`POST /api/folders/approve`, or `approve` on `POST /api/spaces`); the lead and anything else gets `needs_approval`. The folder must be a git checkout; the real path is stored and matched exactly, never "inside". The root, the home folder (and its parents), the managed root, the data folder and the agents' settings folders are refused. The space is untrusted with no recorded source, and every agent in it works in a worktree in that repo, never in the owner's own checkout. At each start the folder must still resolve to the stored path and still be approved, else `folder_changed`.
+
+- `server/outsideFolders.test.ts`: "an unapproved folder needs the owner's approval; the lead cannot approve, even with the flag"; "approving and creating in one call stores the real path, marks the space outside and untrusted"; "non-git, missing, refused and root-managed paths are refused and nothing is made"; "every agent starts in a worktree of that repo, whatever the dialog asked"; "a folder swapped for a link elsewhere, or no longer approved, refuses with folder_changed and starts nothing"; "the root, home, its parents, the managed root, the data folder and agent settings folders are refused"
+
 ## Proposed tests
 
 None open.

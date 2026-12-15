@@ -10,6 +10,7 @@
 - The Usage tab shows which Claude account each agent and the lead run on, and warns when it is not the one set for the space.
 - Setup's "Your projects" step now also reads herdr workspaces, tmux sessions and git repos in folders like ~/Work, next to Claude and Codex history. Worktrees and clones of one repo are one row, each row has an editable space name, and only the last 14 days show first. "Set me up from herdr" hands the herdr workspaces to the lead.
 - The start route takes `resume: { sessionId }` to start an agent on an existing Claude session (no screen for it yet). Got6 checks the id is well-formed, that no agent already holds it and that it is in the agent's account folder, and refuses otherwise. Other agents refuse with `no_resume_support`.
+- A space can be made on a git folder outside Got6's folder once you approve it. Its agents each work in their own worktree inside that repo, never in your checkout, and the space starts with the repo's own settings off. Folders that are not git, your home folder and Got6's own folders are refused.
 
 ### Changed
 

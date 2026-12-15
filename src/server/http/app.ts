@@ -49,6 +49,9 @@ import { registerRepoTrustRoutes } from "../repos/repoTrustRoutes.js"
 import { createCloneApprovals } from "../repos/repoTrust.js"
 import { createCloneSources, recordedSource, createGhLogin, gitRemoteOf, createNewRepoTrust } from "../repos/repoTrustPolicy.js"
 import type { TrustedOrgs } from "../repos/trustedOrgs.js"
+import type { ApprovedFolders } from "../repos/approvedFolders.js"
+import { registerApprovedFolderRoutes } from "../repos/approvedFolderRoutes.js"
+import { defaultRules } from "../repos/outsideFolders.js"
 import { createCloneJobs } from "../repos/cloneJobs.js"
 import { createCloner, repoPresent, type ManagedWorkspace } from "../repos/managedRepo.js"
 import { isPlainSpaceFolder } from "../spaces/folderSpaces.js"
@@ -297,6 +300,8 @@ export interface AppDeps {
   got6Settings?: SettingsService
   // GitHub orgs whose repos start trusted in a new space; without it, only the owner's own login counts.
   trustedOrgs?: TrustedOrgs
+  // Folders outside the managed root the owner approved, and the data folder (never approved itself); without it, such a folder is refused.
+  approvedFolders?: { store: ApprovedFolders; dataDir: string; keep?: readonly string[] }
   // The heavy-command queue; one is made when not given.
   commandQueue?: CommandQueue
   // Spending warning: new heads-ups for the lead from each poll.
@@ -781,13 +786,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const worktreeHooksReady = deps.worktreeHooksReady ?? (async () => false)
   const startInMain = { on: (space: { id: string; label: string }) => spaceHomes.startInMain(space), ready: worktreeHooksReady }
   const repoTrust = createNewRepoTrust({ trustAll: () => deps.got6Settings?.value("repoTrustDefault") === true, trustedOrgs: () => deps.trustedOrgs?.list() ?? [], ownLogin: createGhLogin(deps.prStatusGh ?? null) })
-  registerStartRoutes(app, { engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, jobs: jobs ?? undefined, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
+  const outside = deps.approvedFolders && deps.managed ? { store: deps.approvedFolders.store, rules: defaultRules(deps.approvedFolders.dataDir, deps.managed.root, deps.approvedFolders.keep), isOutside: (space: { id: string; label: string }) => spaceHomes.outside(space), homeOf: (space: { id: string; label: string }) => spaceHomes.get(space) } : undefined
+  registerStartRoutes(app, { outside, engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, jobs: jobs ?? undefined, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
       if (grant.action !== undefined) await deps.extensions?.started(grant.action.extension, grant.action.id, agent)
     }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, accountFolder: deps.accounts ? (kind, name, space) => deps.accounts?.folderPreview({ kind, agent: { paneId: "", name }, space }) ?? null : undefined, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
   const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
   registerStartInMainRoutes(app, { poller, withFreshSnapshot, spaceHomes, ready: anyKindReady })
   registerLeadMessagesRoutes(app, { poller, withFreshSnapshot, spaceHomes })
   registerTalkRoutes(app, { engine, waits: talkWaits, leadPane: () => deps.leadDesk?.data().paneId ?? null, talkOn: () => deps.got6Settings?.value("talkOn") === true })
+  if (outside) registerApprovedFolderRoutes(app, { store: outside.store, rules: outside.rules })
   registerRepoTrustRoutes(app, { poller, withFreshSnapshot, spaceHomes, orgs: deps.trustedOrgs })
   const deferred = createDeferredWorktrees({
     ...setup,

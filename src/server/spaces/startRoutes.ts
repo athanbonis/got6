@@ -9,10 +9,13 @@ import type { AgentSettings } from "../engine/agentSettings.js"
 import { isDirectory, isGitCheckout, normaliseFolder } from "../core/folders.js"
 import { busyBody, type OneAtATime } from "../engine/freshGuard.js"
 import type { Engine, EngineSnapshot, EngineSpace } from "../engine/engine.js"
+import type { ApprovedFolders } from "../repos/approvedFolders.js"
+import { outsideFolderForSpace, outsideStillSame, type OutsideRules } from "../repos/outsideFolders.js"
 import { isReallyInsideAnyRoot, usesWorktree, type ManagedWorkspace } from "../repos/managedRepo.js"
 import { makesWorktreeFirst } from "../worktrees/worktreeStart.js"
 import { removeProjectFolder } from "../core/projectFolder.js"
 import { createSpaceFolder, isSpaceFolderPath } from "./folderSpaces.js"
+import { fromLead } from "../core/leadHeader.js"
 import { stringParam } from "../core/requestParams.js"
 import type { StartContext } from "../engine/sendPath.js"
 import type { GitRunner } from "../core/git.js"
@@ -49,9 +52,9 @@ function noFolder(value: unknown): boolean {
   return value === undefined || value === null || value === ""
 }
 
-function parseSpaceBody(body: unknown): { name: string; cwd: unknown; grant: unknown } {
-  if (!isRecord(body)) return { name: "", cwd: undefined, grant: undefined }
-  return { name: typeof body.name === "string" ? body.name : "", cwd: body.cwd, grant: body.grant }
+function parseSpaceBody(body: unknown): { name: string; cwd: unknown; grant: unknown; approve: boolean } {
+  if (!isRecord(body)) return { name: "", cwd: undefined, grant: undefined, approve: false }
+  return { name: typeof body.name === "string" ? body.name : "", cwd: body.cwd, grant: body.grant, approve: body.approve === true }
 }
 
 export interface StartSteps {
@@ -59,7 +62,7 @@ export interface StartSteps {
   rememberAvatar: (agent: { paneId: string; name: string }, avatar: AvatarChoice | null) => Promise<void>
   rememberWorktree: (paneId: string, record: WorktreeRecord | null) => Promise<void>
   // created: a space Got6 just made, so it gets new-space defaults. untrusted: its folder is a clone. False when not saved.
-  rememberHome: (space: EngineSpace, cwd: string, created?: boolean, untrusted?: boolean, source?: string | null) => Promise<boolean>
+  rememberHome: (space: EngineSpace, cwd: string, created?: boolean, untrusted?: boolean, source?: string | null, outside?: boolean) => Promise<boolean>
   checkFolder: (value: unknown) => Promise<string | null>
 }
 
@@ -94,9 +97,9 @@ export function createStartSteps(deps: { settings: AgentSettings; worktrees: Wor
     }
   }
 
-  const rememberHome = async (space: EngineSpace, cwd: string, created = false, untrusted = false, source: string | null = null): Promise<boolean> => {
+  const rememberHome = async (space: EngineSpace, cwd: string, created = false, untrusted = false, source: string | null = null, outside = false): Promise<boolean> => {
     try {
-      await spaceHomes.set(space, cwd, created, untrusted, source)
+      await spaceHomes.set(space, cwd, created, untrusted, source, outside)
       return true
     } catch {
       // The space already exists; its home then falls back to its agents' folder.
@@ -159,6 +162,8 @@ export interface StartRouteDeps {
   limits?: { get: (space: EngineSpace) => SpaceLimits | null; set: (space: EngineSpace, limits: SpaceLimits | null) => Promise<void> }
   // The space's "Start in main checkout" switch, and whether an agent kind's guard and enter hooks are in place; without it, never.
   startInMain?: { on: (space: EngineSpace) => boolean; ready: (kind: string) => Promise<boolean> }
+  // Folders outside the managed root the owner approved (outsideFolders.ts); without it, such a folder is refused.
+  outside?: { store: ApprovedFolders; rules: OutsideRules; isOutside: (space: EngineSpace) => boolean; homeOf: (space: EngineSpace) => string | null }
   // Agents in a plain space folder whose kind can be guarded there: recorded before the start, so each run gets its repos and the guard.
   folderAgents?: { started: FolderAgents["started"]; supports: (kind: string) => boolean }
   // An agent started on a grant, so its integration knows which agent its action started.
@@ -233,7 +238,10 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       const body = parseStartBody(request.body)
       const adapter = adapterFor(body.kind)
       if (!adapter || adapter.available?.() === false) return reply.code(422).send({ error: "unsupported_agent" })
-      if (body.worktree && !adapter.worktreeArgs) return reply.code(422).send({ error: "no_worktree_support" })
+      // Every agent in an outside space works in a worktree in that repo, never the owner's own checkout.
+      const isOutside = deps.outside?.isOutside(space) === true
+      const outsideHome = isOutside ? (deps.outside?.homeOf(space) ?? null) : null
+      if ((body.worktree || isOutside) && !adapter.worktreeArgs) return reply.code(422).send({ error: "no_worktree_support" })
       // No model, or null, starts with the agent's own default.
       const model = body.model === undefined || body.model === null ? null : modelOption(body.kind, body.model)
       if (body.model !== undefined && body.model !== null && model === null) return reply.code(400).send({ error: "bad_model" })
@@ -261,12 +269,17 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       if (job !== null && !job.ok) return reply.code(job.status).send({ error: job.error, ...(job.reason === undefined ? {} : { reason: job.reason }) })
 
       let given = body.cwd
-      if (given === undefined || given === "") {
+      if (isOutside && body.grant !== undefined) return reply.code(400).send({ error: "bad_grant" })
+      if (isOutside && outsideHome === null) return reply.code(409).send({ error: "folder_changed" })
+      if (isOutside && (given === undefined || given === "")) given = outsideHome
+      else if (given === undefined || given === "") {
         given = await homes.currentHomeFolder(space, snapshot.agents)
         if (given === null) return reply.code(400).send({ error: "no_folder" })
       }
       const cwd = await checkFolder(given)
       if (cwd === null) return reply.code(400).send({ error: "bad_folder" })
+      // Fresh at every start: the folder is still the approved one, not moved or swapped for a link elsewhere.
+      if (isOutside && deps.outside !== undefined && outsideHome !== null && !(await outsideStillSame(cwd, outsideHome, deps.outside.store))) return reply.code(409).send({ error: "folder_changed" })
       // A folder an integration prepared is the worktree already: the agent starts in it, with the arguments it asked for when its kind takes them.
       // Without a grant, the limits kept on the space apply, through the same check.
       const grant = body.grant === undefined ? null : ((await deps.grants?.find(body.grant, cwd)) ?? null)
@@ -285,13 +298,13 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       const plainFolder = root !== undefined && isSpaceFolderPath(root, cwd) && !(await isGitCheckout(cwd))
       // A kind Got6 makes the worktree for never starts in a repo's main checkout, whatever the dialog asked.
       const alwaysWorktree = adapter.got6MakesWorktree === true && !plainFolder && (await isGitCheckout(cwd))
-      const worktreeArgs = grant === null && usesWorktree(body.worktree || alwaysWorktree, adapter.worktreeArgs !== undefined, cwd, plainFolder ? undefined : root) ? adapter.worktreeArgs : undefined
+      const worktreeArgs = grant === null && usesWorktree(body.worktree || alwaysWorktree || isOutside, adapter.worktreeArgs !== undefined, cwd, plainFolder ? undefined : root) ? adapter.worktreeArgs : undefined
       if (worktreeArgs && !isBranchSafeName(checked.name)) return reply.code(400).send({ error: "bad_name" })
       if (worktreeArgs && !(await isGitCheckout(cwd))) return reply.code(400).send({ error: "not_a_repo" })
       const branch = worktreeArgs ? adapter.worktreeBranch?.(checked.name) : undefined
       const command = branch !== undefined && setup ? setup.commandOf(space) : ""
       // The space may start new agents in the main checkout; they make this same worktree before their first edit.
-      const later = branch !== undefined ? await deferredRecord(space, body.kind, checked.name, cwd, branch) : null
+      const later = branch !== undefined && !isOutside ? await deferredRecord(space, body.kind, checked.name, cwd, branch) : null
       if (later !== null) return await startDeferred(reply, { space, kind: body.kind, name: checked.name, cwd, record: later, model: model?.id ?? null, effort: effort?.id ?? null, lead: body.lead, job, extraArgs: granted?.args ?? [], provider: providerChoice, ...(resumeId === undefined ? {} : { resumeId }) })
       // The setup runs after the worktree exists and before the first message. An engine that returns before the
       // agent is up (Got6's own) may not have it yet, so there Got6 makes the worktree itself, as the agent would.
@@ -407,18 +420,24 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       // A folder given is a clone Got6 made, nothing else outside its folder; or exactly the folder an integration prepared (extensionActions.ts).
       const granted = body.grant !== undefined ? ((await deps.grants?.find(body.grant, cwd)) ?? null) : null
       if (body.grant !== undefined && granted === null) return reply.code(400).send({ error: "bad_grant" })
-      if (!project && granted === null && managed && !(await isReallyInsideAnyRoot([managed.root], cwd))) return reply.code(400).send({ error: "outside_workspace" })
-      const created = await engine.createWorkspace(checked.name, cwd)
+      const inside = project !== null || granted !== null || !managed || (await isReallyInsideAnyRoot([managed.root], cwd))
+      // Outside the root: only a git folder the owner approved, and only the owner's page approves.
+      const approved = inside ? null : deps.outside === undefined ? { ok: false as const, status: 400, error: "outside_workspace" } : await outsideFolderForSpace(cwd, { approve: body.approve, lead: fromLead(request), store: deps.outside.store, rules: deps.outside.rules })
+      if (approved !== null && !approved.ok) return reply.code(approved.status).send({ error: approved.error })
+      const home = approved === null ? cwd : approved.path
+      const created = await engine.createWorkspace(checked.name, home)
       if (!created.ok) {
         if (project) await removeProjectFolder(cwd)
         return reply.code(502).send({ error: "create_failed" })
       }
       // A clone starts untrusted unless its owner or org is trusted. Fail closed: if that can't be saved, the new space is closed again, never left trusted.
       const base = { managed: managed !== undefined, madeFolder: project !== null }
-      const source = project === null ? (deps.cloneSourceOf?.(cwd) ?? null) : null
-      const repoTrusted = !newSpaceTrusted(base) && deps.repoTrust !== undefined ? await deps.repoTrust.trusted(source).catch(() => false) : false
-      const untrusted = !newSpaceTrusted({ ...base, repoTrusted })
-      const saved = await rememberHome({ id: created.workspaceId, label: checked.name }, cwd, true, untrusted, source)
+      // An approved outside folder is always untrusted, with no source: its own remote proves nothing.
+      const outside = approved !== null
+      const source = project === null && !outside ? (deps.cloneSourceOf?.(cwd) ?? null) : null
+      const repoTrusted = !outside && !newSpaceTrusted(base) && deps.repoTrust !== undefined ? await deps.repoTrust.trusted(source).catch(() => false) : false
+      const untrusted = outside || !newSpaceTrusted({ ...base, repoTrusted })
+      const saved = await rememberHome({ id: created.workspaceId, label: checked.name }, home, true, untrusted, source, outside)
       if (!saved && untrusted) {
         await engine.closeWorkspace(created.workspaceId).catch(() => undefined)
         await refreshSnapshot()

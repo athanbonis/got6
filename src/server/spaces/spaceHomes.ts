@@ -23,7 +23,10 @@ export interface SpaceHomes {
   // created: a space Got6 just made, so new-space defaults apply (the lead may message agents there).
   // untrusted: its folder is a clone, so its repo's agent settings start untrusted; never makes a space trusted.
   // source: the GitHub "org/repo" Got6 cloned the folder from; kept only while the folder stays the same.
-  set(space: EngineSpace, folder: string, created?: boolean, untrusted?: boolean, source?: string | null): Promise<void>
+  // outside: the folder is outside the managed root, approved by the owner (approved-folders.json); kept while the folder stays the same.
+  set(space: EngineSpace, folder: string, created?: boolean, untrusted?: boolean, source?: string | null, outside?: boolean): Promise<void>
+  // True for a space on an approved folder outside the managed root.
+  outside(space: EngineSpace): boolean
   // The recorded clone source; null for older spaces and folders Got6 did not clone. Never the folder's remote.
   source(space: EngineSpace): string | null
   // Keeps the folder across a rename; space.label is the old label.
@@ -114,7 +117,7 @@ export interface TopicInfo {
 }
 
 // path is null for a space the app knows only a topic, links or an emoji for. mode is stored only when not the default, main only when on.
-type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; repos?: string[]; limits?: SpaceLimits; spend?: number; main?: true; lead?: boolean; handover?: false; untrusted?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true }
+type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; repos?: string[]; limits?: SpaceLimits; spend?: number; main?: true; lead?: boolean; handover?: false; untrusted?: true; outside?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true }
 type FolderAgent = { workspaceId: string; cwd: string }
 type HomeInfo = { exists: boolean; label: string; isRepo: boolean }
 
@@ -134,7 +137,8 @@ function toEntry(value: unknown): Entry | null {
   const repos = checkedRepos.ok && checkedRepos.repos.every((repo) => checkExtraRepoPath(repo) !== null) ? checkedRepos : { ok: false as const }
   const base = withTrusted(withAutoHandover(withLead(withSpend(withLimits(withMain(withRepos(withMode(withSetup(withEmoji({ workspaceId: value.workspaceId, label: value.label, path: value.path }, emoji.ok ? emoji.emoji : ""), setup), mode), repos.ok ? repos.repos : []), value.main === true), parseSpaceLimits(value.limits)), checkSpendOverride(value.spend) ?? null), typeof value.lead === "boolean" ? value.lead : undefined), value.handover !== false), value.untrusted !== true)
   const source = typeof value.source === "string" && value.path !== null ? parseRepoSpec(value.source) : null
-  const entry: Entry = source === null ? base : { ...base, source: `${source.org}/${source.repo}` }
+  const withSource: Entry = source === null ? base : { ...base, source: `${source.org}/${source.repo}` }
+  const entry: Entry = value.outside === true && value.path !== null ? { ...withSource, outside: true } : withSource
   // A hand-edited topic, link list or emoji that no longer passes the checks is dropped, the folder kept.
   const checked = checkSpaceAbout({ topic: value.topic ?? "", links: value.links ?? [] })
   const withAuto = withWorkflow(withTopicState(withAutoLinks(entry, parseAutoLinks(value.autoLinks, value.moreLinks, value.linksRemoved)), parseTopicState(value)), isWorkflow(value.workflow) ? value.workflow : undefined, value.workflowSet === true)
@@ -374,7 +378,7 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
     get(space) {
       return find(entries, space)?.path ?? null
     },
-    async set(space, folder, created = false, untrusted = false, source = null) {
+    async set(space, folder, created = false, untrusted = false, source = null, outside = false) {
       // Only a space Got6 just made is looked at, once: a later setting is never replaced by detection.
       const detected = created && find(entries, space)?.workflow === undefined && (await detectWorkflow(folder).catch(() => false))
       // Newest last, so the cap drops the oldest. The same space keeps its topic, links and emoji.
@@ -389,6 +393,7 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
           ...(found?.main === undefined ? {} : { main: found.main }),
           ...(found?.lead === undefined ? (created ? { lead: true } : {}) : { lead: found.lead }),
           ...(found?.untrusted === true || untrusted ? { untrusted: true as const } : {}),
+          ...(outside || (found?.outside === true && found.path === folder) ? { outside: true as const } : {}),
           ...(source !== null ? { source } : found?.source !== undefined && found.path === folder ? { source: found.source } : {}),
           ...(found?.limits === undefined ? {} : { limits: found.limits }),
           ...(found?.spend === undefined ? {} : { spend: found.spend }),
@@ -571,6 +576,9 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
     },
     source(space) {
       return find(entries, space)?.source ?? null
+    },
+    outside(space) {
+      return find(entries, space)?.outside === true
     },
     setTrusted(space, on) {
       return change(space, (entry) => withTrusted(entry, on))
