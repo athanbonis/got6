@@ -7,6 +7,10 @@
 - The HTML preview opens any .html page in a space or agent folder, not only `.superpowers/design` pages. A page loads files from its own folder and below, never from parent folders and never dotfiles such as `.env` or `.git`.
 - A space's settings moved from About to a new Settings tab, grouped as Agents, Repo, and Limits and lead. About now shows only the topic.
 
+### Fixed
+
+- Setup no longer reopens after every restart when it opened by itself with new steps. Closing it any way (Esc, Later, a click outside) now skips those steps.
+
 ## v0.8.0
 
 ### New

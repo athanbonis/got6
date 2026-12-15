@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify"
-import { CHECK_IDS, finished, isCheckId, SETUP_STEPS, shouldShowSetup, skippedAll, withOutcome, type CheckId, type HooksView, type SetupCheck, type SetupStep } from "../../shared/firstRun.js"
+import { CHECK_IDS, finished, isCheckId, SETUP_STEPS, shouldShowSetup, skippedAll, skippedNew, withOutcome, type CheckId, type HooksView, type SetupCheck, type SetupStep } from "../../shared/firstRun.js"
 import type { FoundProject } from "../../shared/foundProjects.js"
 import { isRecord } from "../../shared/guards.js"
 import type { EngineSnapshot } from "../engine/engine.js"
@@ -46,6 +46,11 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps):
     if (body.skipAll === true) {
       const shown = Array.isArray(body.shown) ? body.shown.filter(isStep) : []
       await firstRun.save(skippedAll(current, shown))
+      return reply.send(firstRun.progress())
+    }
+    if (body.skipNew === true) {
+      const shown = Array.isArray(body.shown) ? body.shown.filter(isStep) : []
+      await firstRun.save(skippedNew(current, shown))
       return reply.send(firstRun.progress())
     }
     if (body.finished === true) {

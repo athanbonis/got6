@@ -137,6 +137,20 @@ test("a desk that finished before the look and extras steps is shown only those"
   expect((await get("/api/setup")).json()).toMatchObject({ show: true })
 })
 
+test("Skip setup on a dialog showing only new steps saves the new version, so it stays closed", async () => {
+  await firstRun.save({ steps: { checks: "done", you: "done", look: "done", extras: "done" }, finished: true, version: 2 })
+  expect((await get("/api/setup")).json()).toMatchObject({ show: true })
+  await put("/api/setup/progress", { skipAll: true, shown: ["projects"] })
+  expect((await get("/api/setup")).json()).toMatchObject({ show: false, progress: { version: FLOW_VERSION, skippedAll: true, steps: { projects: "skipped" } } })
+})
+
+test("closing an auto-opened dialog skips only the shown new steps and keeps checks as they were", async () => {
+  await firstRun.save({ steps: { checks: "done" }, finished: true, version: 2 })
+  const res = await put("/api/setup/progress", { skipNew: true, shown: ["projects", "bogus"] })
+  expect(res.json()).toEqual({ steps: { checks: "done", projects: "skipped" }, finished: true, version: FLOW_VERSION })
+  expect((await get("/api/setup")).json()).toMatchObject({ show: false })
+})
+
 test("a desk with spaces does not open setup by itself", async () => {
   expect((await get("/api/setup")).json()).toMatchObject({ show: false })
 })

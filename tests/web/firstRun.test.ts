@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { anyPending, problemNote, checkRow, currentStep, hooksText, hooksViewFrom, isCheck, isCheckList, isSetupView, shownSteps, stepAfter, stepBefore, stepLabel } from "../../web/src/firstRun.js"
+import { anyPending, problemNote, checkRow, currentStep, hooksText, hooksViewFrom, isCheck, isCheckList, isSetupView, shownSteps, stepAfter, stepBefore, stepLabel, stepsSkippedOnClose } from "../../web/src/firstRun.js"
 
 test("server bodies are checked before use", () => {
   expect(isSetupView({ show: true, progress: { steps: { checks: "done" }, finished: false } })).toBe(true)
@@ -79,4 +79,21 @@ test("a quiet check after Skip setup gives one short note, only for the tools Go
   expect(problemNote([bad("gh"), ok("claude")])).toBe("GitHub CLI is missing, so some features are off. Setup has the details.")
   expect(problemNote([bad("claude"), bad("git")])).toBe("Claude Code and git are missing, so some features are off. Setup has the details.")
   expect(problemNote([])).toBeNull()
+})
+
+test("an auto-opened dialog for new steps skips the ones still open when it closes unfinished", () => {
+  const progress = { steps: { checks: "done" }, finished: true, version: 2 } as const
+  expect(stepsSkippedOnClose({ auto: true, only: ["projects"], progress, settled: false })).toEqual(["projects"])
+  expect(stepsSkippedOnClose({ auto: true, only: ["projects", "look"], progress: { ...progress, steps: { look: "done" } }, settled: false })).toEqual(["projects"])
+})
+
+test("nothing is saved on close when opened by hand, not loaded yet, already finished or skipped, or not a finished desk", () => {
+  const progress = { steps: {}, finished: true, version: 2 } as const
+  expect(stepsSkippedOnClose({ auto: false, only: ["projects"], progress, settled: false })).toBeNull()
+  expect(stepsSkippedOnClose({ auto: true, only: null, progress, settled: false })).toBeNull()
+  expect(stepsSkippedOnClose({ auto: true, only: ["projects"], progress: null, settled: false })).toBeNull()
+  expect(stepsSkippedOnClose({ auto: true, only: ["projects"], progress, settled: true })).toBeNull()
+  expect(stepsSkippedOnClose({ auto: true, only: [], progress, settled: false })).toBeNull()
+  expect(stepsSkippedOnClose({ auto: true, only: ["projects"], progress: { steps: {}, finished: false }, settled: false })).toBeNull()
+  expect(stepsSkippedOnClose({ auto: true, only: ["projects"], progress: { ...progress, steps: { projects: "done" } }, settled: false })).toBeNull()
 })

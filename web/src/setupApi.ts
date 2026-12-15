@@ -72,6 +72,12 @@ export async function skipAllSetup(shown: readonly SetupStep[]): Promise<SetupPr
   return result?.ok ? parseProgress(result.body) : null
 }
 
+// Closing a dialog that opened by itself for new steps: those steps count as skipped.
+export async function skipNewSetup(shown: readonly SetupStep[]): Promise<SetupProgress | null> {
+  const result = await sendJson("PUT", "/api/setup/progress", { skipNew: true, shown })
+  return result?.ok ? parseProgress(result.body) : null
+}
+
 // Folders agents worked in, offered as spaces; null when they could not be read.
 export async function fetchFoundProjects(): Promise<FoundProject[] | null> {
   const result = await getJson("/api/setup/projects")

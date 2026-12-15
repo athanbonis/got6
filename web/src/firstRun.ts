@@ -64,6 +64,15 @@ export function problemNote(checks: readonly SetupCheck[]): string | null {
   return `${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} missing, so some features are off. Setup has the details.`
 }
 
+// When a dialog that opened by itself for new steps closes unfinished, the steps to count as skipped; null to save nothing.
+// Without this, Esc, Later or a click outside left it to open again on every start.
+export function stepsSkippedOnClose(input: { auto: boolean; only: readonly SetupStep[] | null; progress: SetupProgress | null; settled: boolean }): SetupStep[] | null {
+  const { auto, only, progress, settled } = input
+  if (!auto || settled || only === null || only.length === 0 || progress === null || !progress.finished) return null
+  const open = only.filter((step) => progress.steps[step] === undefined)
+  return open.length === 0 ? null : open
+}
+
 // The step to show, or "wait" while progress is unknown.
 export function currentStep(input: { progress: SetupProgress | null; chosen: SetupStep | "done" | null; shown?: readonly SetupStep[] }): SetupStep | "done" | "wait" {
   const { progress, chosen, shown = SETUP_STEPS } = input

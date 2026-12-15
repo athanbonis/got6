@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react"
 import type { AvatarChoice } from "../../src/shared/avatars.js"
 import { EMPTY_PROGRESS, newSteps, withOutcome, type HooksView, type SetupProgress, type SetupStep, type StepOutcome } from "../../src/shared/firstRun.js"
 import { Dialog } from "./Dialog.js"
-import { currentStep, shownSteps, stepAfter, stepBefore, stepLabel } from "./firstRun.js"
+import { currentStep, shownSteps, stepAfter, stepBefore, stepLabel, stepsSkippedOnClose } from "./firstRun.js"
 import { GuideDialog } from "./GuideDialog.js"
-import { fetchHooks, fetchSetup, finishSetup, saveStep, skipAllSetup } from "./setupApi.js"
+import { fetchHooks, fetchSetup, finishSetup, saveStep, skipAllSetup, skipNewSetup } from "./setupApi.js"
 import { ChecksStep, HooksStep, YouStep } from "./SetupSteps.js"
 import { ExtrasStep, LookStep } from "./SetupLookExtras.js"
 import { ProjectsStep } from "./SetupProjectsStep.js"
@@ -54,6 +54,19 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
     if (progress !== null) setOnly((kept) => kept ?? (auto && progress.finished ? newSteps(progress) : null))
   }, [progress, auto])
   const steps = shownSteps({ hooks: hooks?.view.state ?? "unknown", only })
+
+  // Every way out (Later, Esc, a click outside) unmounts the dialog; an auto-opened one for new steps then skips them.
+  // Set once setup is finished or skipped, so nothing more is saved.
+  const settled = useRef(false)
+  const closeState = useRef({ auto, only, progress })
+  closeState.current = { auto, only, progress }
+  useEffect(
+    () => () => {
+      const skip = stepsSkippedOnClose({ ...closeState.current, settled: settled.current })
+      if (skip !== null) void skipNewSetup(skip)
+    },
+    [],
+  )
   const shown = hooks === null ? "wait" : currentStep({ progress, chosen: step, shown: steps })
   const current: SetupStep | "done" | null = shown === "wait" ? null : shown
 
@@ -68,6 +81,7 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
   useEffect(() => {
     if (current !== "done" || finishing.current) return
     finishing.current = true
+    settled.current = true
     void finishSetup().then(onOpenLead)
   }, [current, onOpenLead])
 
@@ -79,6 +93,7 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
   const skipSetup = async (): Promise<void> => {
     const saved = await skipAllSetup(steps)
     if (saved === null) return setSaveFailed(true)
+    settled.current = true
     close()
   }
 

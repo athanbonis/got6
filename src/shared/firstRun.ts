@@ -56,6 +56,14 @@ export function skippedAll(progress: SetupProgress, shown: readonly SetupStep[])
   return { ...finished({ ...progress, steps }), skippedAll: true }
 }
 
+// Closing a dialog that opened by itself with only new steps: those still open count as skipped, so it does not reopen.
+// Unlike "Skip setup", checks stay as they were (skippedAll is kept, not set).
+export function skippedNew(progress: SetupProgress, shown: readonly SetupStep[]): SetupProgress {
+  const steps = { ...progress.steps }
+  for (const step of shown) steps[step] ??= "skipped"
+  return { ...progress, steps, finished: true, version: FLOW_VERSION }
+}
+
 export function nextStep(progress: SetupProgress, steps: readonly SetupStep[] = SETUP_STEPS): SetupStep | "done" {
   return steps.find((step) => progress.steps[step] === undefined) ?? "done"
 }
