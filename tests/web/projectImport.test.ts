@@ -80,14 +80,22 @@ test("unticking resume keeps today's way: a GitHub repo is cloned, a plain folde
   expect(calls).toEqual(["clone acme/shop", "create shop /got6/acme/shop"])
 })
 
-test("a folder typed in is made on itself even with no session; with one and resume off it still is, with no resume", async () => {
+test("a typed folder follows the same rule: resume off, a GitHub repo clones and a plain folder gets an empty space", async () => {
   const { calls, deps } = fakes()
   const typed = new Set(["/w/notes", "acme/shop"])
   const rows = importRows([project({ name: "notes", repo: null, folder: "/w/notes" }), withSession()], { typed, resumeOff: new Set(["acme/shop"]) })
-  expect(rows.map((r) => r.outside)).toEqual([{ folder: "/w/notes", session: null }, { folder: "/w/shop", session: null }])
+  expect(rows.map((r) => r.outside)).toEqual([null, null])
   await importAll(rows, deps, () => undefined)
-  expect(calls).toEqual(["create notes /w/notes approved", "create shop /w/shop approved"])
+  expect(calls).toEqual(["create notes plain", "clone acme/shop", "create shop /got6/acme/shop"])
   expect(makesOutside(project({}), {})).toBe(false)
+})
+
+test("a typed folder with its resume box on is made on itself and resumed", async () => {
+  const { calls, deps } = fakes()
+  const rows = importRows([withSession({ name: "notes", repo: null, folder: "/w/notes" })], { typed: new Set(["/w/notes"]) })
+  expect(rows[0].outside).toEqual({ folder: "/w/notes", session: { kind: "claude", id: "sess-1" } })
+  await importAll(rows, deps, () => undefined)
+  expect(calls).toEqual(["create notes /w/notes approved", "resume w-notes claude:sess-1"])
 })
 
 test("a resume that fails leaves the space and says why; a refused approval fails the row", async () => {

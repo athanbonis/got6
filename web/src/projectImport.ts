@@ -36,9 +36,9 @@ export function resumeOn(project: FoundProject, resumeOff: ReadonlySet<string>):
   return project.session !== undefined && !resumeOff.has(foundKey(project))
 }
 
-// A row made on its own folder: its resume box is on, or the owner typed the folder in. Otherwise it is cloned or plain.
+// A row made on its own folder: only when its resume box is on, typed in or found. Otherwise it is cloned or plain.
 export function makesOutside(project: FoundProject, choices: ImportChoices): boolean {
-  return resumeOn(project, choices.resumeOff ?? new Set()) || choices.typed?.has(foundKey(project)) === true
+  return resumeOn(project, choices.resumeOff ?? new Set())
 }
 
 export function importRows(projects: readonly FoundProject[], choices: ImportChoices = {}): ImportRow[] {

@@ -23,7 +23,7 @@ interface RowProps {
   ticked: boolean
   name: string
   resume: boolean
-  // Made on its own folder: the resume box is on, or the owner typed the folder in.
+  // Made on its own folder: only when the resume box is on.
   outside: boolean
   onToggle: () => void
   onName: (name: string) => void
@@ -191,7 +191,7 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
       else next.add(key)
       return next
     })
-  // A typed folder is ticked at once and made on itself; one already in the list is only ticked.
+  // A typed folder is ticked at once and follows the same rule as other rows; one already in the list is only ticked.
   const addTyped = (project: FoundProject): void => {
     const added = withTyped(foundList, typedRows, project)
     setTypedRows(added.typed)
