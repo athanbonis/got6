@@ -28,6 +28,7 @@ import "./chatBubbles.css"
 import { goAheadPromptIds } from "../../src/shared/goAhead.js"
 import { latestPerPane, quoteFor } from "./replies.js"
 import { SpaceAboutPanel } from "./SpaceAboutPanel.js"
+import { SpaceSettingsPanel } from "./SpaceSettingsPanel.js"
 import { SpaceHeader } from "./SpaceHeader.js"
 import { ProgressPanel } from "./ProgressPanel.js"
 import { SpaceLinksPanel } from "./SpaceLinksPanel.js"
@@ -629,6 +630,9 @@ export function Channel(props: ChannelProps) {
       />}
       <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "about")} aria-labelledby={tabDomId(tabIdBase, "about")} hidden={tab !== "about"}>
         {tab === "about" && <SpaceAboutPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}
+      </div>
+      <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "settings")} aria-labelledby={tabDomId(tabIdBase, "settings")} hidden={tab !== "settings"}>
+        {tab === "settings" && <SpaceSettingsPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}
       </div>
       <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "links")} aria-labelledby={tabDomId(tabIdBase, "links")} hidden={tab !== "links"}>
         {tab === "links" && <SpaceLinksPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}

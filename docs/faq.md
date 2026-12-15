@@ -66,7 +66,7 @@ It is removed only when nothing would be lost: no uncommitted changes and no com
 
 ### Can an agent work across several repos?
 
-Yes. In a space's About panel you can add up to 5 extra repos. An agent that starts in its own worktree gets one in each extra repo too, on the same branch, and Claude is given access to those folders.
+Yes. In a space's Settings tab you can add up to 5 extra repos. An agent that starts in its own worktree gets one in each extra repo too, on the same branch, and Claude is given access to those folders.
 
 ### Can an agent start in the main checkout?
 
@@ -74,11 +74,11 @@ Yes, with the space's "Start in main checkout" setting. The agent starts in the 
 
 ### Can a new worktree get my `.env` or run a setup command?
 
-Both are opt-in per space, in the About panel. You tick git-ignored files to copy (such as `.env`) and can set one setup command (like `pnpm install`) that runs once in each new worktree.
+Both are opt-in per space, in the Settings tab. You tick git-ignored files to copy (such as `.env`) and can set one setup command (like `pnpm install`) that runs once in each new worktree.
 
 ### What are the permission modes?
 
-Per space, in the About panel: Auto (the default, Claude decides what is safe), Ask (anything not already allowed is asked) and Edits (file edits run, the rest is asked). Your own Claude Code permission rules still apply. Got6 never uses `--dangerously-skip-permissions`.
+Per space, in the Settings tab: Auto (the default, Claude decides what is safe), Ask (anything not already allowed is asked) and Edits (file edits run, the rest is asked). Your own Claude Code permission rules still apply. Got6 never uses `--dangerously-skip-permissions`.
 
 ### What are the Allow and Deny cards?
 

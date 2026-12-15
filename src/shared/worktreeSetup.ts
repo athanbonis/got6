@@ -14,7 +14,7 @@ export const EMPTY_SETUP: WorktreeSetup = { files: [], command: "" }
 export type SetupError = "bad_body" | "too_many_files" | "bad_file" | "bad_command"
 export type SetupCheck = { ok: true; setup: WorktreeSetup } | { ok: false; error: SetupError; index?: number }
 
-// What the About panel shows, read-only parts included.
+// What the Settings tab shows, read-only parts included.
 export interface WorktreeSetupView {
   // False when the space has no git checkout as its home; nothing can be set then.
   available: boolean

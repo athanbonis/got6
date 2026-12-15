@@ -53,7 +53,7 @@ export function checkNewSpace(form: NewSpaceForm, takenLabels: readonly string[]
 }
 
 // A space without a repo is a plain folder; repos can be attached later.
-export const EMPTY_SPACE_TEXT = { option: "A plain folder, no repo", hint: "Leave empty for a plain folder with SPACE.md. Attach repos later in About." } as const
+export const EMPTY_SPACE_TEXT = { option: "A plain folder, no repo", hint: "Leave empty for a plain folder with SPACE.md. Attach repos later in Settings." } as const
 
 // A name to suggest from a repo, when the name is still empty; "" when there is none.
 export function nameFromRepo(repo: string): string {

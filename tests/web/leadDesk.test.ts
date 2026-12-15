@@ -19,7 +19,7 @@ test("a held job shows its first line and space; the action resumes a paused lea
   expect(heldAction({ paused: false }, lead)).toBeNull()
 })
 
-test("the Lead desk row and the desk's About page offer Pause or Resume only while a lead runs", () => {
+test("the Lead desk row and the desk's Settings tab offer Pause or Resume only while a lead runs", () => {
   const lead = agent("Got6", "idle")
   expect(leadPauseLabel({ paused: false }, lead)).toBe("Pause Got6")
   expect(leadPauseLabel({ paused: true }, lead)).toBe("Resume Got6")

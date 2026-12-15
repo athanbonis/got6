@@ -3167,6 +3167,33 @@ button.step-head:focus-visible {
   margin: 0;
 }
 
+.space-settings-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.space-settings-group + .space-settings-group {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.space-settings-heading {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.space-settings-group > .space-settings-heading + * {
+  margin-top: 0;
+}
+
 .space-panel-topic {
   overflow-wrap: anywhere;
 }

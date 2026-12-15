@@ -5,20 +5,6 @@ import { topicProblem } from "./spaceLinks.js"
 import { previousTopic, versionText } from "./autoLinkRows.js"
 import { formatFull, formatTime } from "./format.js"
 import { useAboutSave } from "./useAboutSave.js"
-import { LeadMessagesSection } from "./LeadMessagesSection.js"
-import { RepoTrustSection } from "./RepoTrustSection.js"
-import { LeadPauseSection } from "./LeadPauseSection.js"
-import { AutoHandoverSection } from "./AutoHandoverSection.js"
-import { WorkflowPackSection } from "./WorkflowPackSection.js"
-import { SpendLimitSection } from "./SpendLimitSection.js"
-import { PermissionModeSection } from "./PermissionModeSection.js"
-import { SpaceAccountSection } from "./SpaceAccountSection.js"
-import { SpaceProviderSection } from "./SpaceProviderSection.js"
-import { ExtraReposSection } from "./ExtraReposSection.js"
-import { AttachedReposSection } from "./AttachedReposSection.js"
-import { StartInMainSection } from "./StartInMainSection.js"
-import { WorktreeSetupSection } from "./WorktreeSetupSection.js"
-import { SpaceLimitsSection } from "./SpaceLimitsSection.js"
 
 interface SpaceAboutPanelProps {
   space: Space
@@ -116,24 +102,6 @@ export function SpaceAboutPanel({ space, disabled, onSaved }: SpaceAboutPanelPro
         </form>
       )}
       <p className="muted small">New agents started here get your topic and links with their first message. Got6 may update the topic from PR states; earlier versions can be restored.</p>
-      {space.folderSpace === true ? (
-        <AttachedReposSection spaceId={space.id} disabled={disabled} onChanged={onSaved} />
-      ) : (
-        <>
-          <WorktreeSetupSection spaceId={space.id} disabled={disabled} />
-          <ExtraReposSection spaceId={space.id} disabled={disabled} />
-          <StartInMainSection spaceId={space.id} disabled={disabled} />
-        </>
-      )}
-      <PermissionModeSection spaceId={space.id} disabled={disabled} />
-      <SpaceAccountSection spaceId={space.id} disabled={disabled} />
-      <SpaceProviderSection spaceId={space.id} disabled={disabled} />
-      {space.leadDesk === true ? <LeadPauseSection disabled={disabled} /> : <LeadMessagesSection spaceId={space.id} disabled={disabled} />}
-      {space.leadDesk !== true && <RepoTrustSection spaceId={space.id} disabled={disabled} />}
-      <AutoHandoverSection spaceId={space.id} disabled={disabled} onSaved={onSaved} />
-      <WorkflowPackSection spaceId={space.id} disabled={disabled} />
-      <SpendLimitSection spaceId={space.id} disabled={disabled} />
-      <SpaceLimitsSection spaceId={space.id} limitedBy={space.limitedBy} disabled={disabled} onSaved={onSaved} />
     </section>
   )
 }

@@ -5,6 +5,7 @@
 ### Changed
 
 - The HTML preview opens any .html page in a space or agent folder, not only `.superpowers/design` pages. A page loads files from its own folder and below, never from parent folders and never dotfiles such as `.env` or `.git`.
+- A space's settings moved from About to a new Settings tab, grouped as Agents, Repo, and Limits and lead. About now shows only the topic.
 
 ## v0.8.0
 

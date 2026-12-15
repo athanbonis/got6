@@ -82,7 +82,7 @@ const start = (worktree = true) => app.inject({ method: "POST", url: "/api/space
 const notes = () => store.notes().map((note) => note.text)
 const apiTree = () => path.join(api, ".claude", "worktrees", "fixer")
 
-test("the About panel reads and saves the list; each folder is checked on disk", async () => {
+test("the Settings tab reads and saves the list; each folder is checked on disk", async () => {
   expect((await app.inject({ method: "GET", url: "/api/spaces/w1/extra-repos", headers: COOKIE })).json()).toEqual({ repos: [] })
   expect((await save([api])).statusCode).toBe(204)
   expect((await app.inject({ method: "GET", url: "/api/spaces/w1/extra-repos", headers: COOKIE })).json()).toEqual({ repos: [api] })

@@ -13,7 +13,7 @@ export interface PermissionModeRouteDeps {
 
 const BODY_LIMIT = 1024
 
-// A space's permission mode, edited only from its About panel. Read when an agent next starts or resumes.
+// A space's permission mode, edited only from its Settings tab. Read when an agent next starts or resumes.
 export function registerPermissionModeRoutes(app: FastifyInstance, deps: PermissionModeRouteDeps): void {
   const { poller, withFreshSnapshot, spaceHomes } = deps
 

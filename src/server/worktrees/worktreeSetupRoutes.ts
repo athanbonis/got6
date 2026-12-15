@@ -20,7 +20,7 @@ export interface WorktreeSetupRouteDeps {
 
 const BODY_LIMIT = 16 * 1024
 
-// A space's "New worktree" setup, edited only from its About panel. No hook or agent route can change it.
+// A space's "New worktree" setup, edited only from its Settings tab. No hook or agent route can change it.
 export function registerWorktreeSetupRoutes(app: FastifyInstance, deps: WorktreeSetupRouteDeps): void {
   const { poller, withFreshSnapshot, spaceHomes, homes, git, includeFile } = deps
 
