@@ -113,7 +113,8 @@ import { agentRepos, createFolderGuard } from "../worktrees/folderGuard.js"
 import { createFolderWorktrees, worktreeMcpTool } from "../worktrees/folderWorktrees.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import { createCloneFetcher } from "../repos/cloneFetch.js"
-import { repoStatusText } from "../lead/leadRepoText.js"
+import { repoStatusText, unrecordedRepoText } from "../lead/leadRepoText.js"
+import { createRepoFacts } from "../lead/leadRepoFacts.js"
 import { createMemoryRepoRecords, repoLabel, type RepoRecords } from "../repos/repoRecords.js"
 import { registerSpaceRepoRoutes } from "../repos/spaceRepoRoutes.js"
 import { registerRepoNamesRoutes } from "../repos/repoNamesRoutes.js"
@@ -354,17 +355,33 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return data !== undefined && data.paneId === agent.paneId && data.workspaceId === agent.workspaceId
   }
   const instructionOf = (agent: SnapshotAgent): string | null => instructionFor(settings.delegate(agent), !isDeskLead(agent))
-  // What the lead sees of a space's repos: the attached ones, else the record at its home folder. Other spaces are named.
-  const repoStatus = (space: EngineSpace): string => {
+  const homes = createHomeResolver(spaceHomes, { managedRoot: deps.managed?.root })
+  const repoRecords = deps.repoRecords ?? createMemoryRepoRecords()
+  const repoFacts = createRepoFacts(deps.git ?? runGit)
+  // The repo records that cover a space: the attached ones, else the record at its home folder.
+  const recordsOf = (space: EngineSpace) => {
     const home = spaceHomes.get(space)
     const attached = repoRecords.attached(space.id)
-    const records = attached.length > 0 ? attached : repoRecords.all().filter((repo) => home !== null && repo.path === home)
+    return attached.length > 0 ? attached : repoRecords.all().filter((repo) => home !== null && repo.path === home)
+  }
+  // What the lead sees of a space's repos. With no record, what is on disk is shown, never trusted. Other spaces are named.
+  const repoStatus = (space: EngineSpace): string => {
+    const records = recordsOf(space)
+    if (records.length === 0) {
+      const home = spaceHomes.get(space)
+      return home === null ? "" : unrecordedRepoText(repoFacts.of(home))
+    }
     const labels = new Map((poller.current()?.spaces ?? []).map((other) => [other.id, other.label]))
     const repos = records.map((repo) => ({ name: repoLabel(repo), path: repo.path, sharedWith: repoRecords.users(repo.id).filter((id) => id !== space.id).map((id) => labels.get(id)).filter((label): label is string => label !== undefined) }))
     return repoStatusText(repos, spaceHomes.trusted(space))
   }
-  const homes = createHomeResolver(spaceHomes, { managedRoot: deps.managed?.root })
-  const repoRecords = deps.repoRecords ?? createMemoryRepoRecords()
+  const prepareRepoStatus = async (snapshot: EngineSnapshot): Promise<void> => {
+    const folders = snapshot.spaces.flatMap((space) => {
+      const home = spaceHomes.get(space)
+      return home === null || recordsOf(space).length > 0 ? [] : [home]
+    })
+    await repoFacts.warm(folders)
+  }
   const folderAgents = deps.folderAgents ?? createMemoryFolderAgents()
   const app = Fastify({ logger: false })
   trackRoutes(app)
@@ -514,6 +531,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           settingsOf: (agent) => ({ model: settings.model(agent), effort: settings.effort(agent), delegate: settings.delegate(agent) }),
           // Read when status is called, after everything below is built.
           status: {
+            prepare: prepareRepoStatus,
             spaceInfo: (space) => ({ repo: repoStatus(space), topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space), account: deps.accounts ? spaceAccountText(leadAccountKinds(), (kind) => deps.accounts?.spaceChoice(space, kind) ?? null) : "" }),
             agentInfo: (agent) => {
               const pr = agentPrs.get(agent.cwd) ?? null

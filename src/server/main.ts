@@ -8,8 +8,9 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { FastifyInstance } from "fastify"
-import { openAgentSettings, type AgentSettings } from "./engine/agentSettings.js"
 import { claudeFolderNow } from "./cli/claudeFolderNow.js"
+import { setClaudeFolderSource } from "./engine/claude/claudeFolderSource.js"
+import { openAgentSettings, type AgentSettings } from "./engine/agentSettings.js"
 import { readClaudeSources, readTextFile } from "./engine/claude/claudeSettingsRead.js"
 import { notesWriteAllowed } from "./permissions/notesAccess.js"
 import { isPlainSpaceFolder } from "./spaces/folderSpaces.js"
@@ -319,6 +320,8 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
     return 1
   }
   if (checkSettings) for (const line of await startLines(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS)) console.log(line)
+  // The Default login reads the default account's Claude folder (usage, commands, skills, recent projects).
+  setClaudeFolderSource(() => claudeFolderNow(dir))
   const store = await openStore(dir)
   const spaceHomes = await openSpaceHomes(dir)
   await modesToAuto(spaceHomes, store)

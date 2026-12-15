@@ -335,6 +335,8 @@ export interface LeadToolDeps {
   // agent_setting and acknowledge; without it those tools refuse.
   settings?: LeadSettings
   spaceInfo?: StatusInput["spaceInfo"]
+  // Awaited before status reads spaceInfo, for facts that need a look on disk first.
+  prepareStatus?: (snapshot: EngineSnapshot) => Promise<void>
   agentInfo?: StatusInput["agentInfo"]
   connectors?: StatusInput["connectors"]
   accounts?: StatusInput["accounts"]
@@ -498,10 +500,13 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
       name: LEAD_STATUS_TOOL,
       description: "Read-only. The owner's spaces (topic, PRs and checks) and agents with their pane ids: status, PR, context %, the first line of each agent's last reply, who needs the owner, your open Decision cards with their ids, your queued messages and the agents you started. After the first call it shows only what changed; full: true shows everything.",
       inputSchema: { type: "object", properties: { full: { type: "boolean", description: "Show everything, not only what changed since your last call." } } },
-      call: guarded(async (args, snapshot) => ({
+      call: guarded(async (args, snapshot) => {
+        await deps.prepareStatus?.(snapshot).catch(() => undefined)
+        return {
         text: statusText({ memory: statusMemory, full: isRecord(args) && args.full === true, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts }),
         isError: false,
-      })),
+        }
+      }),
     },
     {
       name: LEAD_READ_REPLY_TOOL,
