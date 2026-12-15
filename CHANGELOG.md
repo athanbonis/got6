@@ -8,6 +8,7 @@
 - Each lead message shows small chips for the spaces it was about; click one to open the space.
 - Reply on a lead message tells the lead which message you are answering.
 - The Usage tab shows which Claude account each agent and the lead run on, and warns when it is not the one set for the space.
+- Setup's "Your projects" step now also reads herdr workspaces, tmux sessions and git repos in folders like ~/Work, next to Claude and Codex history. Worktrees and clones of one repo are one row, each row has an editable space name, and only the last 14 days show first. "Set me up from herdr" hands the herdr workspaces to the lead.
 
 ### Changed
 
