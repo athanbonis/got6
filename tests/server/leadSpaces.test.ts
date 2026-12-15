@@ -131,6 +131,17 @@ test("set_space_about passes a local design page path on, for the route to check
   expect(calls[0]).toMatchObject({ method: "PUT", url: "/api/spaces/w2/about", body: { links } })
 })
 
+test("set_space_about says which link the route refused, and that local .html pages are allowed", async () => {
+  const { spaces } = setup(() => ({ status: 400, body: { error: "bad_url", index: 1 } }))
+  const links = [
+    { label: "Web", url: "https://example.com/" },
+    { label: "Page", url: "/home/me/proj/.git/x.html" },
+  ]
+  const result = await spaces.setAbout({ space: "docs", links }, SNAP)
+  expect(result).toEqual({ ok: false, error: expect.stringMatching(/^Link 2: .*\.html page/) })
+  expect(result.ok ? "" : result.error).not.toContain("http or https addresses only")
+})
+
 test("set_space_about keeps what isn't given and logs the old topic as undo", async () => {
   const { spaces, calls, done } = setup()
   expect((await spaces.setAbout({ space: "docs", topic: "New docs site" }, SNAP)).ok).toBe(true)

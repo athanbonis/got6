@@ -4,7 +4,7 @@ import { readFile, realpath, stat } from "node:fs/promises"
 import http from "node:http"
 import type { AddressInfo } from "node:net"
 import path from "node:path"
-import { isBelow, samePath } from "./htmlPreview.js"
+import { isBelow, isDotName, samePath } from "./htmlPreview.js"
 
 export const PREVIEW_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
 // A token this close to its end is not handed out again.
@@ -46,7 +46,7 @@ export function contentTypeOf(file: string): string | null {
   return TYPES[path.extname(file).toLowerCase()] ?? null
 }
 
-// Tokens live only in memory: each maps to one real design folder and ends after a day or with the app.
+// Tokens live only in memory: each maps to one real page folder and ends after a day or with the app.
 export interface PreviewTokens {
   issue(folder: string): string
   folderOf(token: string): string | null
@@ -197,8 +197,10 @@ export function createPreviewServer(deps: PreviewServerDeps): PreviewServer {
     // Re-checked each time: the folder or a file in it may have become a link since.
     const realFolder = await realpath(folder).catch(() => null)
     if (realFolder === null || !samePath(realFolder, folder)) return send(res, 404)
+    // Dotfiles and dot folders (.env, .git) are never served, asked for or reached through a link.
+    if (parsed.segments.some(isDotName)) return send(res, 404)
     const real = await realpath(path.join(folder, ...parsed.segments)).catch(() => null)
-    if (real === null || !isBelow(folder, real)) return send(res, 404)
+    if (real === null || !isBelow(folder, real) || path.relative(folder, real).split(path.sep).some(isDotName)) return send(res, 404)
     const type = contentTypeOf(real)
     if (type === null) return send(res, 404)
     const info = await stat(real).catch(() => null)

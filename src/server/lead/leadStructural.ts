@@ -113,7 +113,7 @@ const ROUTE_ERRORS: Readonly<Record<string, string>> = {
   bad_topic: "topic: one line, up to 200 characters.",
   too_many_links: "links: at most 12.",
   bad_label: "links: each label up to 40 characters.",
-  bad_url: "links: http or https addresses only.",
+  bad_url: "links: each url must be http(s), or an absolute path to an existing .html page in a space or agent folder (no dot folders).",
   too_many: "Too many. Put it on Decisions.",
   bad_repo: "repo: a GitHub org/repo.",
   cloning: "That repo is being cloned now. Try again in a minute.",
@@ -131,7 +131,9 @@ const ROUTE_ERRORS: Readonly<Record<string, string>> = {
 
 export function routeErrorText(status: number, body: unknown): string {
   const code = isRecord(body) && typeof body.error === "string" ? body.error : null
-  return (code !== null ? ROUTE_ERRORS[code] : undefined) ?? `Not done (${code ?? status}). Don't retry at once; tell the owner.`
+  const text = (code !== null ? ROUTE_ERRORS[code] : undefined) ?? `Not done (${code ?? status}). Don't retry at once; tell the owner.`
+  const index = isRecord(body) && typeof body.index === "number" && Number.isInteger(body.index) && body.index >= 0 ? body.index : null
+  return code === "bad_url" && index !== null ? `Link ${index + 1}: ${text}` : text
 }
 
 export function leadNameIn(snapshot: EngineSnapshot, leadPaneId: string | null): string {

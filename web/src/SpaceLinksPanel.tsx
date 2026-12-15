@@ -116,7 +116,7 @@ export function SpaceLinksPanel({ space, disabled, onSaved }: SpaceLinksPanelPro
       <input
         className="field link-edit-url"
         aria-label="Address"
-        placeholder="https:// or a design page path"
+        placeholder="https:// or a local .html page path"
         type="text"
         value={current.link.url}
         maxLength={MAX_LINK_URL}
