@@ -47,6 +47,7 @@ export const openSignIn = (kind: string, id: string): Promise<AccountResult> => 
 export const removeAccount = (kind: string, id: string, confirm: boolean): Promise<AccountResult> => change(`${kindUrl(kind)}/${encodeURIComponent(id)}`, "DELETE", confirm ? { confirm: true } : {})
 export const deleteLoginData = (kind: string, id: string): Promise<AccountResult> => change(`${kindUrl(kind)}/${encodeURIComponent(id)}/delete-login-data`, "POST", { confirm: true })
 export const setAccountFallback = (kind: string, on: boolean): Promise<AccountResult> => change(`${kindUrl(kind)}/fallback`, "PUT", { on })
+export const setDefaultAccount = (kind: string, accountId: string | null): Promise<AccountResult> => change(`${kindUrl(kind)}/default`, "PUT", { accountId })
 export const setSpaceAccount = (workspaceId: string, kind: string, accountId: string | null): Promise<AccountResult> => change(`/api/spaces/${encodeURIComponent(workspaceId)}/account`, "PUT", { kind, accountId })
 export const setAgentAccount = (paneId: string, accountId: string | null): Promise<AccountResult> => change(`/api/agents/${encodeURIComponent(paneId)}/account`, "PUT", { accountId })
 

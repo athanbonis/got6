@@ -53,7 +53,8 @@ export interface AccountView extends Account {
 
 export interface AccountsView {
   enabled: boolean
-  kinds: { kind: string; label: string; fallback: boolean; accounts: AccountView[]; kept: AccountView[] }[]
+  // defaultId: the account new starts use when nothing else picks one; null is the usual login.
+  kinds: { kind: string; label: string; fallback: boolean; defaultId: string | null; accounts: AccountView[]; kept: AccountView[] }[]
 }
 
 const BODY_LIMIT = 1024
@@ -61,7 +62,7 @@ const FOLDER_BODY_LIMIT = 4096
 // One sign-in window per account in this time, so a double click opens one.
 const WINDOW_GAP_MS = 3000
 
-// Multiple accounts (beta). Owner only, never the lead's calls. Off: nothing is read or written, every change is refused.
+// Multiple accounts (beta). Owner only, never the lead's calls, except a space's home account. Off: nothing is read or written, every change is refused.
 export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDeps): void {
   const { store, withFreshSnapshot } = deps
   const known = (kind: string): boolean => deps.kinds().includes(kind)
@@ -90,7 +91,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
         return { ...account, owner: accountOwnerLabel(label, account.label), users: store.users(kind, account.id), signIn: hint === null || folder === null ? null : { ...hint, folder, line: signInLine(hint, shell), shell, window: deps.openSignIn !== undefined, browser: deps.tools?.login(kind, folder) != null } }
       }
       const found = store.kind(kind)
-      return { kind, label, fallback: found.fallback, accounts: found.accounts.map(one), kept: found.kept.map(one) }
+      return { kind, label, fallback: found.fallback, defaultId: found.defaultId, accounts: found.accounts.map(one), kept: found.kept.map(one) }
     })
     return { enabled: true, kinds } satisfies AccountsView
   })
@@ -268,12 +269,29 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     }
   })
 
-  // The space's home account for a kind; null goes back to the default.
+  // The kind's default for new starts; null goes back to the usual login. Running agents keep theirs.
+  app.put("/api/accounts/:kind/default", { bodyLimit: BODY_LIMIT }, async (request, reply) => {
+    const kind = stringParam(request, "kind")
+    const refused = guard(request, kind)
+    if (refused) return reply.code(refused.code).send({ error: refused.error })
+    const id = isRecord(request.body) ? request.body.accountId : undefined
+    if (id !== null && !isAccountId(id)) return reply.code(400).send({ error: "bad_account" })
+    try {
+      if (!(await store.setDefault(kind, id))) return reply.code(404).send({ error: "no_account" })
+      deps.changed?.()
+      return reply.code(204).send()
+    } catch {
+      return reply.code(500).send({ error: "save_failed" })
+    }
+  })
+
+  // The space's home account for a kind; null goes back to the default. The lead may set it too (its create_space and
+  // set_space_account tools); every other account route stays the owner's.
   app.put("/api/spaces/:workspaceId/account", { bodyLimit: BODY_LIMIT }, async (request, reply) =>
     withFreshSnapshot(reply, async (fresh) => {
       const body = request.body
       const kind = isRecord(body) && typeof body.kind === "string" ? body.kind : ""
-      const refused = guard(request, kind)
+      const refused = !store.enabled() ? { code: 409, error: "off" } : known(kind) ? null : { code: 404, error: "not_found" }
       if (refused) return reply.code(refused.code).send({ error: refused.error })
       const id = isRecord(body) ? body.accountId : undefined
       if (id !== null && !isAccountId(id)) return reply.code(400).send({ error: "bad_account" })

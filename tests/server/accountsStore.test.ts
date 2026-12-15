@@ -36,7 +36,7 @@ test("off: nothing is read or written, and every change is refused", async () =>
   await writeFile(path.join(dir, "accounts.json"), "{broken")
   const store = open()
   expect(await store.add("claude", "Work")).toBeNull()
-  expect(store.kind("claude")).toEqual({ accounts: [], kept: [], fallback: true })
+  expect(store.kind("claude")).toEqual({ accounts: [], kept: [], fallback: true, defaultId: null })
   expect(store.folderFor({ kind: "claude", agent: agent(), space: SPACE, lead: false, fresh: false }).folder).toBeNull()
   await store.setFallback("claude", false)
   expect(await readdir(dir)).toEqual(["accounts.json"])
@@ -99,7 +99,7 @@ test("remove keeps the login folder and the agent can still resume; delete login
 test("a broken or hostile file gives an empty store; ids that are paths are dropped", () => {
   expect(parseAccountsFile("nope").kinds).toEqual({})
   const parsed = parseAccountsFile(JSON.stringify({ kinds: { claude: { accounts: [{ id: "../..", label: "x" }, { id: "abcdef", label: "ok" }], kept: [], fallback: false } } }))
-  expect(parsed.kinds.claude).toEqual({ accounts: [{ id: "abcdef", label: "ok" }], kept: [], fallback: false })
+  expect(parsed.kinds.claude).toEqual({ accounts: [{ id: "abcdef", label: "ok" }], kept: [], fallback: false, defaultId: null })
 })
 
 const readingsFull = (full: (string | null)[]) => (_kind: string, list: readonly { id: string | null }[]) =>
@@ -185,4 +185,33 @@ test("an existing login folder: checked to be a folder, used as is, never delete
 test("old records without a folder keep working; a bad folder drops only that account", () => {
   const parsed = parseAccountsFile(JSON.stringify({ kinds: { claude: { accounts: [{ id: "abcdef", label: "old" }, { id: "bcdefa", label: "rel", folder: "relative" }, { id: "cdefab", label: "mine", folder: "/home/me/.claude-smt", extra: 1 }], kept: [] } } }))
   expect(parsed.kinds.claude?.accounts).toEqual([{ id: "abcdef", label: "old" }, { id: "cdefab", label: "mine", folder: "/home/me/.claude-smt" }])
+})
+
+test("the default: new starts use it when neither agent nor space picks one; the lead follows it; removing it goes back to the usual login", async () => {
+  const store = open()
+  const work = await store.add("claude", "Work")
+  const side = await store.add("claude", "Side")
+  if (!work || !side) throw new Error("not added")
+  expect(await store.setDefault("claude", "abcdef")).toBe(false)
+  expect(await store.setDefault("claude", work.id)).toBe(true)
+  expect(store.kind("claude").defaultId).toBe(work.id)
+  expect(store.folderFor({ kind: "claude", agent: agent("m1"), space: SPACE, lead: false, fresh: true }).folder).toBe(store.folderOf("claude", work.id))
+  expect(store.folderFor({ kind: "claude", agent: agent("lead"), space: SPACE, lead: true, fresh: true }).folder).toBe(store.folderOf("claude", work.id))
+  await store.setSpace(SPACE, "claude", side.id)
+  expect(store.folderFor({ kind: "claude", agent: agent("m2"), space: SPACE, lead: false, fresh: true }).folder).toBe(store.folderOf("claude", side.id))
+  expect(store.folderFor({ kind: "claude", agent: agent("lead2"), space: SPACE, lead: true, fresh: true }).folder).toBe(store.folderOf("claude", work.id))
+  await store.remove("claude", work.id)
+  expect(store.kind("claude").defaultId).toBeNull()
+  await store.settled()
+  expect(parseAccountsFile(readFileSync(path.join(dir, "accounts.json"), "utf8")).kinds.claude.defaultId).toBeNull()
+})
+
+test("a renamed space keeps its account", async () => {
+  const store = open()
+  const work = await store.add("claude", "Work")
+  if (!work) throw new Error("not added")
+  await store.setSpace(SPACE, "claude", work.id)
+  await store.relabelSpace(SPACE, "Orchard")
+  expect(store.spaceChoice({ id: "w1", label: "Orchard" }, "claude")).toBe(work.id)
+  expect(store.spaceChoice(SPACE, "claude")).toBeNull()
 })

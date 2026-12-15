@@ -13,6 +13,7 @@ import { busyText, deleteNeedsOwner, deletionText, planDeletion } from "../space
 import type { WorktreeInfo } from "../../shared/types.js"
 import type { CloneResult } from "../repos/managedRepo.js"
 import type { RepoSpec } from "../../shared/repoSpec.js"
+import { pickLeadAccount, type AccountPick, type LeadAccountKind } from "./leadAccounts.js"
 
 // Lead desk, clone plan steps 4 and 6: create_space, rename, set_space_about, group, attach_repo and detach_repo. Each
 // through the owner's own route, so its guard and checks apply; tier "just do, and log it". Never the desk. Agent-neutral.
@@ -40,6 +41,8 @@ export interface LeadSpacesDeps {
   deletes?: Pick<CloneApprovals, "allowed" | "take" | "allow">
   // Idle: not in a turn and not waiting on the owner.
   isIdle?: (agent: SnapshotAgent) => boolean
+  // Multiple accounts, read fresh at each call; without it the account field refuses.
+  accounts?: () => readonly LeadAccountKind[]
   // True for a space with its own repo (not a plain folder); attach_repo then points to a card for Extra repos.
   repoSpace?: (space: EngineSpace) => Promise<boolean>
   // attach_repo clones in the background when these are given; without them it clones inside the call.
@@ -112,6 +115,18 @@ export function createLeadSpaces(deps: LeadSpacesDeps): LeadSpaces {
   const { route, structural } = deps
   const desk = deps.deskWorkspaceId
 
+  // The account field of create_space and set_space_about; null when not given.
+  const accountArg = (input: Record<string, unknown>): AccountPick | null => {
+    if (input.account === undefined || input.account === null || input.account === "") return null
+    if (!deps.accounts) return { ok: false, error: "Accounts can't be set here." }
+    return pickLeadAccount(deps.accounts(), input.account, input.account_kind)
+  }
+  // Through the owner's route, so its checks apply; null when set, else why not.
+  const setAccount = async (workspaceId: string, pick: Extract<AccountPick, { ok: true }>): Promise<string | null> => {
+    const done = await route("PUT", `/api/spaces/${enc(workspaceId)}/account`, { kind: pick.kind, accountId: pick.id })
+    return done.status === 204 ? null : routeErrorText(done.status, done.body)
+  }
+
   const createSpace = async (args: unknown, snapshot: EngineSnapshot): Promise<ChangeResult> => {
     const input = isRecord(args) ? args : {}
     const name = text(input.name, NAME_MAX)
@@ -123,6 +138,8 @@ export function createLeadSpaces(deps: LeadSpacesDeps): LeadSpaces {
     const repo = input.repo === undefined || input.repo === null || input.repo === "" ? null : parseRepoSpec(input.repo)
     if (repo === null && input.repo !== undefined && input.repo !== null && input.repo !== "") return { ok: false, error: "repo: a GitHub org/repo; local folders go on Decisions." }
     const short = repo === null ? null : `${repo.org}/${repo.repo}`
+    const account = accountArg(input)
+    if (account !== null && !account.ok) return account
     if (short !== null && deps.clones?.allowed(short) !== true) return { ok: false, error: cloneNeedsOwner(short) }
     const refused = structural.limited()
     if (refused !== null) return { ok: false, error: refused }
@@ -148,7 +165,11 @@ export function createLeadSpaces(deps: LeadSpacesDeps): LeadSpaces {
       const set = await route("PUT", `/api/spaces/${enc(workspaceId)}/about`, { topic, links: [] })
       if (set.status !== 204) missed.push(`topic (${routeErrorText(set.status, set.body)})`)
     }
-    const what = repo === null ? "" : ` with ${repo.org}/${repo.repo}`
+    if (account !== null) {
+      const set = await setAccount(workspaceId, account)
+      if (set !== null) missed.push(`account (${set})`)
+    }
+    const what = `${repo === null ? "" : ` with ${repo.org}/${repo.repo}`}${account === null || missed.some((m) => m.startsWith("account")) ? "" : `, ${account.kindLabel} on ${account.label}`}`
     await structural.made(snapshot, { tool: "create_space", targets: [spaceTarget(space)], summary: `Created space ${name}${what}`, result: "created", undo: `Close ${name} (the owner's call)` }, { workspaceId, text: `made this space${what}.` })
     return { ok: true, text: `Created ${name}${what}.${missed.length === 0 ? "" : ` Not set: ${missed.join("; ")}.`}` }
   }
@@ -195,7 +216,9 @@ export function createLeadSpaces(deps: LeadSpacesDeps): LeadSpaces {
     if (links === undefined) return { ok: false, error: `links: up to ${MAX_LINKS} of { label, url }.` }
     const emoji = text(input.emoji, 20)
     if (emoji === undefined) return { ok: false, error: "emoji: one emoji, or empty for none." }
-    if (topic === null && links === null && emoji === null) return { ok: false, error: "Give topic, links or emoji." }
+    const account = accountArg(input)
+    if (account !== null && !account.ok) return account
+    if (topic === null && links === null && emoji === null && account === null) return { ok: false, error: "Give topic, links, emoji or account." }
     const refused = structural.limited()
     if (refused !== null) return { ok: false, error: refused }
     const before = deps.about(space)
@@ -210,6 +233,11 @@ export function createLeadSpaces(deps: LeadSpacesDeps): LeadSpaces {
       const done = await route("PUT", `/api/spaces/${enc(space.id)}/emoji`, { emoji })
       if (done.status !== 204) return { ok: false, error: `${changed.length === 0 ? "" : `Set ${changed.join(", ")}, but not the emoji: `}${routeErrorText(done.status, done.body)}` }
       changed.push(emoji === "" ? "no emoji" : `emoji ${emoji}`)
+    }
+    if (account !== null) {
+      const set = await setAccount(space.id, account)
+      if (set !== null) return { ok: false, error: `${changed.length === 0 ? "" : `Set ${changed.join(", ")}, but not the account: `}${set}` }
+      changed.push(`${account.kindLabel} account ${account.label}`)
     }
     const undo = topic !== null ? `Restore previous in ${space.label}'s About, or topic "${before.topic}"` : undefined
     await structural.made(snapshot, { tool: "set_space_about", targets: [spaceTarget(space)], summary: `${space.label}: ${changed.join(", ")}`, result: "set", ...(undo === undefined ? {} : { undo }) }, { workspaceId: space.id, text: `set ${changed.join(", ")}.` })

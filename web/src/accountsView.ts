@@ -31,6 +31,8 @@ export interface KindAccounts {
   kind: string
   label: string
   fallback: boolean
+  // The account new starts use when nothing else picks one; null or absent is the usual login.
+  defaultId?: string | null
   accounts: AccountItem[]
   kept: AccountItem[]
 }
@@ -51,7 +53,7 @@ function isItem(value: unknown): value is AccountItem {
 }
 
 function isKind(value: unknown): value is KindAccounts {
-  return isRecord(value) && typeof value.kind === "string" && typeof value.label === "string" && typeof value.fallback === "boolean" && Array.isArray(value.accounts) && value.accounts.every(isItem) && Array.isArray(value.kept) && value.kept.every(isItem)
+  return isRecord(value) && typeof value.kind === "string" && typeof value.label === "string" && typeof value.fallback === "boolean" && (value.defaultId === undefined || value.defaultId === null || typeof value.defaultId === "string") && Array.isArray(value.accounts) && value.accounts.every(isItem) && Array.isArray(value.kept) && value.kept.every(isItem)
 }
 
 export function isAccountsList(value: unknown): value is AccountsList {

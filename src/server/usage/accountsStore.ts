@@ -21,6 +21,8 @@ export interface KindAccounts {
   kept: Account[]
   // New starts move to the next account when one is full. On by default once a kind has 2+ accounts.
   fallback: boolean
+  // The account new starts use when neither the agent nor its space picks one; null is the usual login.
+  defaultId: string | null
 }
 
 export interface AccountsStore {
@@ -34,6 +36,8 @@ export interface AccountsStore {
   // Deletes the login folder of a removed account (an added existing folder is only forgotten). False when it is not a removed account.
   deleteLoginData(kind: string, id: string): Promise<boolean>
   setFallback(kind: string, on: boolean): Promise<void>
+  // The kind's default for new starts; null goes back to the usual login. False when the id is not a live account.
+  setDefault(kind: string, id: string | null): Promise<boolean>
   // The login folder, or null for the default account and for an id the kind does not have.
   folderOf(kind: string, id: string | null): string | null
   // The agent's own choice; null follows the space.
@@ -43,6 +47,8 @@ export interface AccountsStore {
   hasStarted(agent: AgentKey, kind: string): boolean
   setSpace(space: SpaceKey, kind: string, id: string | null): Promise<void>
   spaceChoice(space: SpaceKey, kind: string): string | null
+  // Keeps the space's accounts across a rename; space.label is the old label.
+  relabelSpace(space: SpaceKey, label: string): Promise<void>
   // The login folder a run of this agent starts with: null for the default account or when the setting is off.
   // A new session decides the account (agent, space, default, then fallback when the chosen one is full) and pins it;
   // a resume uses the account the agent started on. note: the quiet line to write once, when fallback moved the start.
@@ -93,7 +99,9 @@ export function parseAccountsFile(raw: string | null): Data {
     if (isRecord(parsed.kinds)) {
       for (const [name, value] of Object.entries(parsed.kinds)) {
         if (!isRecord(value)) continue
-        kinds[name] = { accounts: parseAccounts(value.accounts), kept: parseAccounts(value.kept), fallback: value.fallback !== false }
+        const accounts = parseAccounts(value.accounts)
+        const defaultId = isAccountId(value.defaultId) && accounts.some((a) => a.id === value.defaultId) ? value.defaultId : null
+        kinds[name] = { accounts, kept: parseAccounts(value.kept), fallback: value.fallback !== false, defaultId }
       }
     }
     const agents = Array.isArray(parsed.agents)
@@ -157,7 +165,7 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
     queue = done.catch(() => undefined)
     return done
   }
-  const emptyKind = (): KindAccounts => ({ accounts: [], kept: [], fallback: true })
+  const emptyKind = (): KindAccounts => ({ accounts: [], kept: [], fallback: true, defaultId: null })
   const kindOf = (d: Data, kind: string): KindAccounts => d.kinds[kind] ?? emptyKind()
   const withKind = (d: Data, kind: string, next: KindAccounts): Data => ({ ...d, kinds: { ...d.kinds, [kind]: next } })
   const ownFolder = (kind: string, id: string): string => path.join(deps.dir, "accounts", kind, id)
@@ -208,7 +216,8 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       const k = kindOf(load(), kind)
       const found = k.accounts.find((a) => a.id === id)
       if (!found) return false
-      await save(withKind(load(), kind, { ...k, accounts: k.accounts.filter((a) => a.id !== id), kept: [...k.kept, found] }))
+      // A removed default goes back to the usual login.
+      await save(withKind(load(), kind, { ...k, accounts: k.accounts.filter((a) => a.id !== id), kept: [...k.kept, found], defaultId: k.defaultId === id ? null : k.defaultId }))
       return true
     },
     async deleteLoginData(kind, id) {
@@ -224,6 +233,13 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
     async setFallback(kind, on) {
       if (!deps.enabled() || noKind(kind)) return
       await save(withKind(load(), kind, { ...kindOf(load(), kind), fallback: on }))
+    },
+    async setDefault(kind, id) {
+      if (!deps.enabled() || noKind(kind)) return false
+      const k = kindOf(load(), kind)
+      if (id !== null && !k.accounts.some((a) => a.id === id)) return false
+      await save(withKind(load(), kind, { ...k, defaultId: id }))
+      return true
     },
     folderOf: (kind, id) => (deps.enabled() && id !== null && isAccountId(id) && known(kind, id) ? folder(kind, id) : null),
     async setAgent(agent, kind, id) {
@@ -242,6 +258,12 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       await save({ ...d, spaces: id === null ? rest : [...rest, { ...space, kind, accountId: id }] })
     },
     spaceChoice: (space, kind) => (deps.enabled() ? (load().spaces.find((s) => s.id === space.id && s.label === space.label && s.kind === kind)?.accountId ?? null) : null),
+    async relabelSpace(space, label) {
+      if (!deps.enabled()) return
+      const d = load()
+      if (!d.spaces.some((s) => s.id === space.id && s.label === space.label)) return
+      await save({ ...d, spaces: d.spaces.map((s) => (s.id === space.id && s.label === space.label ? { ...s, label } : s)) })
+    },
     startedAccount(agent, kind) {
       if (!deps.enabled()) return null
       const id = load().agents.find((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind && a.started === true)?.id ?? null
@@ -258,7 +280,7 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       const live = (id: string): boolean => k.accounts.some((a) => a.id === id)
       const space = d.spaces.find((s) => s.id === run.space.id && s.label === run.space.label && s.kind === run.kind)?.accountId ?? null
       const fixed = pinned?.started === true && !run.fresh
-      const chosen = fixed ? (pinned.id !== null && known(run.kind, pinned.id) ? pinned.id : null) : resolveAccountId({ agent: pinned?.started === true ? null : (pinned?.id ?? null), space, lead: run.lead }, live)
+      const chosen = fixed ? (pinned.id !== null && known(run.kind, pinned.id) ? pinned.id : null) : resolveAccountId({ agent: pinned?.started === true ? null : (pinned?.id ?? null), space, global: k.defaultId, lead: run.lead }, live)
       let id = chosen
       let note: string | undefined
       // Fallback: only a new session, never the lead, never across kinds; a fresh snapshot of the readings is taken now.

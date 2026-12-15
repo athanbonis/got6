@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { AccountStatus, FoundFolder } from "../../src/shared/accounts.js"
 import type { AccountUsage } from "../../src/shared/types.js"
-import { addAccount, addFolderAccount, deleteLoginData, fetchAccounts, fetchAccountStatuses, fetchBrowserSignIn, fetchFoundFolders, fetchFoundStatus, openSignIn, removeAccount, setAccountFallback, startBrowserSignIn, type AccountResult, type LoginState } from "./accountsApi.js"
+import { addAccount, addFolderAccount, deleteLoginData, fetchAccounts, fetchAccountStatuses, fetchBrowserSignIn, fetchFoundFolders, fetchFoundStatus, openSignIn, removeAccount, setAccountFallback, setDefaultAccount, startBrowserSignIn, type AccountResult, type LoginState } from "./accountsApi.js"
 import { accountErrorText, accountUsageFor, DELETE_LOGIN_TEXT, foundFolderText, FORGET_TEXT, removeConfirmText, ringsText, safeSignInLink, sameLoginNotes, signInWhere, statusText, usageNoteFor, type AccountItem, type AccountsList, type KindAccounts, type KindStatuses } from "./accountsView.js"
 import { CodeBlock } from "./CodeBlock.js"
 import { Dialog } from "./Dialog.js"
@@ -41,7 +41,15 @@ function LoginLine({ login, terminal, onTerminal }: { login: Login | undefined; 
   )
 }
 
-function AccountRow({ account, kind, usage, kept, busy, hint, status, login, onRemove, onDelete, onSignIn, onBrowserSignIn }: { account: AccountItem; kind: string; usage: readonly AccountUsage[]; kept: boolean; busy: boolean; hint: boolean; status?: AccountStatus | null; login?: Login; onRemove: () => void; onDelete: () => void; onSignIn: () => void; onBrowserSignIn: () => void }) {
+function MakeDefault({ name, kind, busy, onMakeDefault }: { name: string; kind: string; busy: boolean; onMakeDefault: () => void }) {
+  return (
+    <button type="button" className="reset" disabled={busy} onClick={onMakeDefault} aria-label={`Make ${name} the default for ${kind}`}>
+      Make default
+    </button>
+  )
+}
+
+function AccountRow({ account, kind, usage, kept, busy, hint, status, login, isDefault, onMakeDefault, onRemove, onDelete, onSignIn, onBrowserSignIn }: { account: AccountItem; kind: string; usage: readonly AccountUsage[]; kept: boolean; busy: boolean; hint: boolean; status?: AccountStatus | null; login?: Login; isDefault: boolean; onMakeDefault: () => void; onRemove: () => void; onDelete: () => void; onSignIn: () => void; onBrowserSignIn: () => void }) {
   const usageNote = usageNoteFor(status)
   const rings = usageNote ?? ringsText(accountUsageFor(account.owner, usage))
   const own = account.folder !== undefined
@@ -53,6 +61,7 @@ function AccountRow({ account, kind, usage, kept, busy, hint, status, login, onR
     <li className="account-row">
       <span className="account-info">
         <span className="name">{account.label}</span>
+        {!kept && isDefault && <span className="account-default-badge">Default</span>}
         {kept && <span className="muted small"> {own ? "removed, your folder is left as is" : "removed, login folder kept"}</span>}
         {who !== null && <span className="muted small"> · {who}</span>}
         {rings !== null && <span className="muted small" title="Plan limits used"> · {rings}</span>}
@@ -65,6 +74,7 @@ function AccountRow({ account, kind, usage, kept, busy, hint, status, login, onR
         )}
       </span>
       <span className="account-actions">
+        {!kept && !isDefault && <MakeDefault name={account.label} kind={kind} busy={busy} onMakeDefault={onMakeDefault} />}
         {!kept && browser && (
           <button type="button" className="btn" disabled={busy || waiting} onClick={onBrowserSignIn} aria-label={`Sign in to ${account.label} (${kind}) in the browser`}>
             Sign in
@@ -225,7 +235,13 @@ function KindAccountsView({ entry, usage, reload, statuses, reloadStatuses }: { 
   const defaultNote = usageNoteFor(statuses?.default)
   const defaultRings = defaultNote ?? ringsText(accountUsageFor(entry.label, usage))
   const defaultWho = statusText(statuses?.default)
-  const sameNotes = sameLoginNotes([{ label: "Default", status: statuses?.default }, ...entry.accounts.map((a) => ({ label: a.label, status: statuses?.accounts[a.id] }))])
+  const defaultId = entry.defaultId ?? null
+  const usualIsDefault = defaultId === null || !entry.accounts.some((a) => a.id === defaultId)
+  const makeDefault = async (id: string | null): Promise<void> => {
+    setBusy(true)
+    await finish(await setDefaultAccount(entry.kind, id))
+  }
+  const sameNotes = sameLoginNotes([{ label: "Usual login", status: statuses?.default }, ...entry.accounts.map((a) => ({ label: a.label, status: statuses?.accounts[a.id] }))])
 
   return (
     <div className="row account-kind">
@@ -240,19 +256,24 @@ function KindAccountsView({ entry, usage, reload, statuses, reloadStatuses }: { 
       <ul className="account-list">
         <li className="account-row">
           <span className="account-info">
-            <span className="name">Default</span>
+            <span className="name">Usual login</span>
+            {usualIsDefault && <span className="account-default-badge">Default</span>}
             <span className="muted small">
-              {" "}
-              your usual login{defaultWho !== null ? ` · ${defaultWho}` : ""}
+              {defaultWho !== null ? ` · ${defaultWho}` : ""}
               {defaultRings !== null ? ` · ${defaultRings}` : ""}
             </span>
           </span>
+          {!usualIsDefault && (
+            <span className="account-actions">
+              <MakeDefault name="Usual login" kind={entry.label} busy={busy} onMakeDefault={() => void makeDefault(null)} />
+            </span>
+          )}
         </li>
         {entry.accounts.map((account) => (
-          <AccountRow key={account.id} account={account} kind={entry.kind} usage={usage} kept={false} busy={busy} hint={hint === account.id} status={statuses?.accounts[account.id]} {...(logins[account.id] ? { login: logins[account.id] } : {})} onRemove={() => void remove(account, false)} onDelete={() => undefined} onSignIn={() => void signIn(account)} onBrowserSignIn={() => void browserSignIn(account)} />
+          <AccountRow key={account.id} account={account} kind={entry.kind} usage={usage} kept={false} busy={busy} isDefault={defaultId === account.id} onMakeDefault={() => void makeDefault(account.id)} hint={hint === account.id} status={statuses?.accounts[account.id]} {...(logins[account.id] ? { login: logins[account.id] } : {})} onRemove={() => void remove(account, false)} onDelete={() => undefined} onSignIn={() => void signIn(account)} onBrowserSignIn={() => void browserSignIn(account)} />
         ))}
         {entry.kept.map((account) => (
-          <AccountRow key={account.id} account={account} kind={entry.kind} usage={usage} kept busy={busy} hint={false} onRemove={() => undefined} onDelete={() => setAsk({ kind: entry.kind, account, action: "delete", agents: [] })} onSignIn={() => undefined} onBrowserSignIn={() => undefined} />
+          <AccountRow key={account.id} account={account} kind={entry.kind} usage={usage} kept busy={busy} isDefault={false} onMakeDefault={() => undefined} hint={false} onRemove={() => undefined} onDelete={() => setAsk({ kind: entry.kind, account, action: "delete", agents: [] })} onSignIn={() => undefined} onBrowserSignIn={() => undefined} />
         ))}
       </ul>
       {sameNotes.map((note) => (
@@ -298,7 +319,7 @@ function KindAccountsView({ entry, usage, reload, statuses, reloadStatuses }: { 
           {error}
         </div>
       )}
-      <div className="desc">Fallback only picks the account for a new start or a handover, never for a running agent. The default account cannot be removed.</div>
+      <div className="desc">Fallback only picks the account for a new start or a handover, never for a running agent. The usual login cannot be removed. The default is where new agents and the lead's next session start when neither the agent nor its space picks one; running agents keep theirs.</div>
       {ask !== null && (
         <Dialog label={ask.action === "remove" ? `Remove ${ask.account.label}` : `${own ? "Forget" : "Delete login data of"} ${ask.account.label}`} size="narrow" onClose={() => setAsk(null)}>
           <div className="manage-form">

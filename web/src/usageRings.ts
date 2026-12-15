@@ -57,9 +57,19 @@ export function ringLabel(window: LimitWindowName, limit: LimitWindow, now: numb
   return { word: "week", icon: false, time }
 }
 
-// A short name for an account: as given when short, else initials ("j.doe@x.com" → "JD").
+// The longest added account name shown whole in the top bar; longer ones are cut, the full name is on hover.
+const ACCOUNT_LABEL_MAX = 12
+// Between the kind's label and an added account's own (accountOwnerLabel).
+const OWNER_SEPARATOR = " - "
+
+const cut = (text: string, max: number): string => (Array.from(text).length <= max ? text : `${Array.from(text).slice(0, max - 1).join("")}…`)
+
+// A short name for an account: an added account's own name ("Claude - Work" → "Work"), as given when short, else
+// initials ("j.doe@x.com" → "JD").
 export function shortAccountName(owner: string | null): string | null {
   if (owner === null) return null
+  const at = owner.indexOf(OWNER_SEPARATOR)
+  if (at > 0 && owner.slice(at + OWNER_SEPARATOR.length).trim() !== "") return cut(owner.slice(at + OWNER_SEPARATOR.length).trim(), ACCOUNT_LABEL_MAX)
   const [name, domain] = owner.trim().split("@")
   if (domain === undefined && name.length <= SHORT_NAME_MAX && !/\s/.test(name)) return name
   const words = name.split(/[\s._-]+/).filter((word) => word !== "")
@@ -121,18 +131,31 @@ export interface TopBarRings {
   groups: RingGroup[]
 }
 
+// Names for the groups shown side by side; when two would read the same (one name used for two agent kinds), those show
+// the kind too ("Codex · Work").
+function groupNames(owners: readonly (string | null)[]): (string | null)[] {
+  const names = owners.map(shortAccountName)
+  return names.map((name, index) => {
+    const owner = owners[index]
+    if (name === null || owner === null || names.filter((other) => other === name).length < 2) return name
+    const at = owner.indexOf(OWNER_SEPARATOR)
+    return at > 0 ? `${owner.slice(0, at)} · ${name}` : name
+  })
+}
+
 export function topBarRings(accounts: readonly AccountUsage[], now: number): TopBarRings {
   const groups = accountBars(accounts, now)
+  const names = groupNames(groups.map((group) => group.owner))
   const byKey = new Map(accounts.map((account, index) => [account.owner ?? `account-${index}`, account]))
   return {
     compact: groups.length >= COMPACT_FROM,
-    groups: groups.map((group) => {
+    groups: groups.map((group, index) => {
       const account = byKey.get(group.key)
       const rings = group.usage === null || account === undefined ? [] : WINDOWS.flatMap(({ key, name }) => {
         const limit = account[key]
         return limit === null ? [] : [ring(key, name, limit, group.owner, now)]
       })
-      return { group, name: groups.length > 1 ? shortAccountName(group.owner) : null, rings }
+      return { group, name: groups.length > 1 ? (names[index] ?? null) : null, rings }
     }),
   }
 }

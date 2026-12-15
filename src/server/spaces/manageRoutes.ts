@@ -22,6 +22,7 @@ import type { WorktreeInfo } from "../../shared/types.js"
 import { extraChoice, extraRecords } from "../worktrees/extraWorktrees.js"
 import { cleanupRecords, type FolderAgents } from "../worktrees/folderAgents.js"
 import type { RepoRecords } from "../repos/repoRecords.js"
+import type { AccountsStore } from "../usage/accountsStore.js"
 
 type EndedAgent = { paneId: string; workspaceId: string; name: string }
 const KEEP: CleanupChoice = { remove: false, anyway: false }
@@ -57,6 +58,8 @@ export interface ManageDeps {
   repoRecords?: Pick<RepoRecords, "forgetSpace">
   // The lead's delete refuses a space with an agent that is not idle; without it, any agent there refuses it.
   isIdle?: (agent: SnapshotAgent) => boolean
+  // Multiple accounts: the space's home accounts follow a rename.
+  accounts?: Pick<AccountsStore, "relabelSpace">
 }
 
 // A worktree made on request is judged by today's rules: clean is removed, work in it is kept with a note. The owner's dialog
@@ -150,6 +153,8 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
       if (!result.ok) return reply.code(result.error === "not_found" ? 404 : 502).send({ error: result.error === "not_found" ? "not_found" : "rename_failed" })
       await updateHome(() => spaceHomes.relabel(space, checked.name))
       await updateHome(() => groups.relabel(space, checked.name))
+      const accounts = deps.accounts
+      if (accounts) await updateHome(() => accounts.relabelSpace(space, checked.name))
       await refreshSnapshot()
       return reply.code(204).send()
     }),
