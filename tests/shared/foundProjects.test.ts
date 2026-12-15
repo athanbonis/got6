@@ -107,3 +107,22 @@ test("the route's answer: bad entries are dropped", () => {
   expect(foundProjectsFrom(null)).toBeNull()
   expect(foundProjectsFrom({ projects: [project({}), { name: 1 }, project({ state: "weird" as never })] })).toEqual([project({})])
 })
+
+const ses = (id: string) => ({ kind: "claude", id })
+
+test("a session id travels with the newest entry per agent, and only a row's own folder keeps it", () => {
+  const merged = mergeSeen([
+    { folder: "/a", agent: "Claude Code", lastUsed: 5, session: ses("old") },
+    { folder: "/a", agent: "Claude Code", lastUsed: 7, session: ses("new") },
+    { folder: "/a", agent: "Claude Code", lastUsed: 6, session: ses("mid") },
+  ])
+  expect(merged[0].seen).toEqual([{ agent: "Claude Code", lastUsed: 7, session: ses("new") }])
+  const folded = foldProjects([
+    resolved({ folder: "/work/shop", repo: "acme/shop", source: "git", lastUsed: 8 }),
+    resolved({ folder: "/work/shop-2", repo: "acme/shop", source: "history", lastUsed: 9, session: ses("other-folder") }),
+    resolved({ folder: "/work/api", repo: "acme/api", source: "git", lastUsed: 5 }),
+    resolved({ folder: "/work/api", repo: "acme/api", source: "history", lastUsed: 4, session: ses("api-1") }),
+  ])
+  expect(folded.map((p) => [p.folder, p.session])).toEqual([["/work/shop", undefined], ["/work/api", ses("api-1")]])
+  expect(foundProjectsFrom({ projects: [{ ...project({}), session: ses("x") }, { ...project({}), session: "x" }] })?.length).toBe(1)
+})

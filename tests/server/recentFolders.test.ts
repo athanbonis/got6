@@ -35,7 +35,7 @@ test("claude: the newest session per project folder, since the cutoff; links are
   await writeFile(path.join(home, "elsewhere", "x.jsonl"), '{"cwd":"/secret"}\n')
   await symlink(path.join(home, "elsewhere", "x.jsonl"), path.join(projects, "-work-old", "z.jsonl"))
   const found = await claudeRecentFolders({ env: {}, homedir: home }, 2_000_000)
-  expect(found).toEqual([{ folder: "/work/shop/web", agent: "Claude Code", lastUsed: 6_000_000 }])
+  expect(found).toEqual([{ folder: "/work/shop/web", agent: "Claude Code", lastUsed: 6_000_000, session: { kind: "claude", id: "b" } }])
 })
 
 test("claude: CLAUDE_CONFIG_DIR is used when set; a missing folder finds nothing", async () => {

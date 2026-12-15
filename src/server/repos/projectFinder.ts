@@ -6,16 +6,21 @@ import { isDirectory } from "../core/folders.js"
 import { agentsRecentFolders } from "../engine/adapters.js"
 import { isFile } from "../settings/setupChecks.js"
 import type { FoundProject } from "../../shared/foundProjects.js"
-import { findProjects } from "./foundProjects.js"
+import { checkTypedFolder, type FolderCheck } from "./folderCheck.js"
+import { findProjects, type FindProjectsDeps } from "./foundProjects.js"
 import { listSubfolders, pathExists } from "./importGitFolders.js"
 import { gatherItems } from "./importSources.js"
 import { resolveManagedRoot } from "./managedRepo.js"
+import type { OutsideRules } from "./outsideFolders.js"
+
+const findDeps = (): Omit<FindProjectsDeps, "items"> => ({ git: runGit, isDirectory, isFile, managedRoot: resolveManagedRoot(), homedir: os.homedir() })
 
 // Setup's "Your projects" on this computer: every source, read only.
 export function projectFinder(): (spaceHomes: readonly string[]) => Promise<FoundProject[]> {
   return (spaceHomes) =>
     findProjects(
       {
+        ...findDeps(),
         items: () =>
           gatherItems({
             read: readTool,
@@ -23,12 +28,12 @@ export function projectFinder(): (spaceHomes: readonly string[]) => Promise<Foun
             history: (since) => agentsRecentFolders(since, console.error),
             now: Date.now,
           }),
-        git: runGit,
-        isDirectory,
-        isFile,
-        managedRoot: resolveManagedRoot(),
-        homedir: os.homedir(),
       },
       spaceHomes,
     )
+}
+
+// Setup's "Add a folder...": one typed path, read only.
+export function folderChecker(rules: OutsideRules): (input: unknown, spaceHomes: readonly string[]) => Promise<FolderCheck> {
+  return (input, spaceHomes) => checkTypedFolder(input, spaceHomes, { rules, find: findDeps(), history: (since) => agentsRecentFolders(since, console.error), now: Date.now })
 }

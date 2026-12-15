@@ -103,3 +103,11 @@ test("a repo or folder a space already uses is marked so", async () => {
   const found = await findProjects(deps([seen(p("work/api"), "Claude Code", NOW), seen(p("work/notes"), "Claude Code", NOW)]), [path.join(ROOT, "acme", "api"), p("work/notes")])
   expect(found.map((f) => f.state)).toEqual(["has_space", "has_space"])
 })
+
+test("a session is kept only when it ran in the project's own folder, not in a worktree or subfolder of it", async () => {
+  const withSession = (folder: string, session: string): SourceItem => item({ folder, seen: [{ agent: "Claude Code", lastUsed: NOW, session: { kind: "claude", id: session } }] })
+  const found = await findProjects(deps([withSession(p("work/shop"), "s-main"), withSession(p("work/api"), "s-api"), withSession(p("work/shop-fix"), "s-tree")]), [])
+  expect(found.map((x) => [x.folder, x.session]).sort()).toEqual([[p("work/api"), { kind: "claude", id: "s-api" }], [p("work/shop"), { kind: "claude", id: "s-main" }]])
+  const treeOnly = await findProjects(deps([withSession(p("work/shop-fix"), "s-tree")]), [])
+  expect(treeOnly.map((x) => [x.folder, x.session])).toEqual([[p("work/shop"), undefined]])
+})

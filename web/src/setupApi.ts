@@ -1,6 +1,6 @@
 import type { CheckId, HooksView, SetupCheck, SetupProgress, SetupStep, StepOutcome } from "../../src/shared/firstRun.js"
 import { parseProgress } from "../../src/shared/firstRun.js"
-import { foundProjectsFrom, type FoundProject } from "../../src/shared/foundProjects.js"
+import { foundProjectsFrom, isFoundProject, type FoundProject } from "../../src/shared/foundProjects.js"
 import { isRecord } from "../../src/shared/guards.js"
 import { apiFetch } from "./apiFetch.js"
 import { hooksViewFrom, isCheck, setupViewFrom, type SetupView } from "./firstRun.js"
@@ -82,4 +82,16 @@ export async function skipNewSetup(shown: readonly SetupStep[]): Promise<SetupPr
 export async function fetchFoundProjects(): Promise<FoundProject[] | null> {
   const result = await getJson("/api/setup/projects")
   return result?.ok ? foundProjectsFrom(result.body) : null
+}
+
+export type FolderCheckError = "bad_folder" | "folder_refused" | "not_a_repo" | "network"
+export type FolderCheckResult = { ok: true; project: FoundProject } | { ok: false; error: FolderCheckError }
+
+// "Add a folder...": the server looks at the typed path, read only, and answers the row to offer.
+export async function checkFolder(path: string): Promise<FolderCheckResult> {
+  const result = await sendJson("POST", "/api/setup/folder-check", { path })
+  if (result === null) return { ok: false, error: "network" }
+  if (result.ok && isRecord(result.body) && isFoundProject(result.body.project)) return { ok: true, project: result.body.project }
+  const code = isRecord(result.body) ? result.body.error : undefined
+  return { ok: false, error: code === "folder_refused" || code === "not_a_repo" ? code : "bad_folder" }
 }
