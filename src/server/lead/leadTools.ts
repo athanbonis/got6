@@ -104,6 +104,8 @@ export interface SpaceInfo {
   prs: readonly string[]
   // " · account: Work" when the space has its own (leadAccounts.ts); absent or "" shows nothing.
   account?: string
+  // " · repo: org/repo at /path (shared with A) · untrusted" (leadRepoText.ts); absent or "" shows nothing.
+  repo?: string
 }
 
 export interface AgentInfo {
@@ -118,7 +120,7 @@ function spaceInfoText(info: SpaceInfo | undefined): string {
   if (info === undefined) return ""
   const topic = info.topic === "" ? "" : ` · topic: ${firstLine(info.topic)}`
   const prs = info.prs.length === 0 ? "" : ` · PRs: ${info.prs.join("; ")}`
-  return `${topic}${prs}${info.account ?? ""}`
+  return `${topic}${prs}${info.account ?? ""}${info.repo ?? ""}`
 }
 
 function agentInfoText(info: AgentInfo | undefined): string {

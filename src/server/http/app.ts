@@ -113,6 +113,7 @@ import { agentRepos, createFolderGuard } from "../worktrees/folderGuard.js"
 import { createFolderWorktrees, worktreeMcpTool } from "../worktrees/folderWorktrees.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import { createCloneFetcher } from "../repos/cloneFetch.js"
+import { repoStatusText } from "../lead/leadRepoText.js"
 import { createMemoryRepoRecords, repoLabel, type RepoRecords } from "../repos/repoRecords.js"
 import { registerSpaceRepoRoutes } from "../repos/spaceRepoRoutes.js"
 import { registerRepoNamesRoutes } from "../repos/repoNamesRoutes.js"
@@ -353,6 +354,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return data !== undefined && data.paneId === agent.paneId && data.workspaceId === agent.workspaceId
   }
   const instructionOf = (agent: SnapshotAgent): string | null => instructionFor(settings.delegate(agent), !isDeskLead(agent))
+  // What the lead sees of a space's repos: the attached ones, else the record at its home folder. Other spaces are named.
+  const repoStatus = (space: EngineSpace): string => {
+    const home = spaceHomes.get(space)
+    const attached = repoRecords.attached(space.id)
+    const records = attached.length > 0 ? attached : repoRecords.all().filter((repo) => home !== null && repo.path === home)
+    const labels = new Map((poller.current()?.spaces ?? []).map((other) => [other.id, other.label]))
+    const repos = records.map((repo) => ({ name: repoLabel(repo), path: repo.path, sharedWith: repoRecords.users(repo.id).filter((id) => id !== space.id).map((id) => labels.get(id)).filter((label): label is string => label !== undefined) }))
+    return repoStatusText(repos, spaceHomes.trusted(space))
+  }
   const homes = createHomeResolver(spaceHomes, { managedRoot: deps.managed?.root })
   const repoRecords = deps.repoRecords ?? createMemoryRepoRecords()
   const folderAgents = deps.folderAgents ?? createMemoryFolderAgents()
@@ -504,7 +514,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           settingsOf: (agent) => ({ model: settings.model(agent), effort: settings.effort(agent), delegate: settings.delegate(agent) }),
           // Read when status is called, after everything below is built.
           status: {
-            spaceInfo: (space) => ({ topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space), account: deps.accounts ? spaceAccountText(leadAccountKinds(), (kind) => deps.accounts?.spaceChoice(space, kind) ?? null) : "" }),
+            spaceInfo: (space) => ({ repo: repoStatus(space), topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space), account: deps.accounts ? spaceAccountText(leadAccountKinds(), (kind) => deps.accounts?.spaceChoice(space, kind) ?? null) : "" }),
             agentInfo: (agent) => {
               const pr = agentPrs.get(agent.cwd) ?? null
               return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null, connectors: agentConnectorsText(adapterFor(agent.agentType)?.connections ?? null, deps.connections?.of(agent.paneId) ?? null) }

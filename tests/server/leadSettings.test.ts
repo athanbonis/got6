@@ -109,10 +109,10 @@ test("status shows each space's topic and PRs, and each agent's PR and context %
     waiting: new Map(),
     deskWorkspaceId: "desk",
     cards: [],
-    spaceInfo: () => ({ topic: "Retries for the card API", prs: ["#12: open, checks pass"] }),
+    spaceInfo: () => ({ topic: "Retries for the card API", prs: ["#12: open, checks pass"], repo: " · repo: o/r at /g/o/r (shared with docs)" }),
     agentInfo: (agent) => (agent.paneId === "p1" ? { pr: "#12 https://github.com/o/r/pull/12", context: 63.4 } : { pr: null, context: null }),
   })
-  expect(text).toContain("## payments · topic: Retries for the card API · PRs: #12: open, checks pass")
+  expect(text).toContain("## payments · topic: Retries for the card API · PRs: #12: open, checks pass · repo: o/r at /g/o/r (shared with docs)")
   expect(text).toContain("- athena [p1] (claude, idle) · PR #12 https://github.com/o/r/pull/12 · context 63%")
   expect(text).toMatch(/- minerva \[p2\] \(claude, idle\)$/m)
 })
