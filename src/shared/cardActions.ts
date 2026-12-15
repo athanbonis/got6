@@ -11,7 +11,8 @@ export type CardAction =
   // Only on Got6's own card after the runaway guard paused the lead; the lead can't ask for it.
   | { kind: "resume_lead" }
   // Lets the lead clone this GitHub org/repo once (create_space or attach_repo); the clone's space starts untrusted.
-  | { kind: "clone"; repo: string }
+  // space: the name the new space will get, only for the owner to read; the approval is by repo.
+  | { kind: "clone"; repo: string; space?: string }
   // Files the lead's bug-report draft (draft_bug_report) as a GitHub issue, once, with the owner's own gh login.
   | { kind: "file_bug"; draft: string }
   // Lets the lead delete this space once (delete_space); its agents end, worktrees with work are kept.
@@ -20,7 +21,7 @@ export type CardAction =
   | { kind: "attach_repo"; workspaceId: string; space: string; repo: string }
 
 // What the lead gives: a space or agent by name or id, found by Got6.
-export type CardActionInput = { kind: "lead_messages"; space: string; on: boolean } | { kind: "mine"; agent: string; space: string | null } | { kind: "clone"; repo: string } | { kind: "file_bug"; draft: string } | { kind: "delete_space"; space: string } | { kind: "attach_repo"; space: string; repo: string }
+export type CardActionInput = { kind: "lead_messages"; space: string; on: boolean } | { kind: "mine"; agent: string; space: string | null } | { kind: "clone"; repo: string; space: string | null } | { kind: "file_bug"; draft: string } | { kind: "delete_space"; space: string } | { kind: "attach_repo"; space: string; repo: string }
 
 // failed: the action ran and did not work (a bug report that gh could not file).
 export type ApplyResult = "done" | "already" | "gone" | "failed"
@@ -28,7 +29,7 @@ export type ApplyResult = "done" | "already" | "gone" | "failed"
 const MAX_TARGET = 100
 const DRAFT_ID = /^bug-[0-9a-f]{8}$/
 
-export const CARD_ACTION_ERROR = 'options: an action is { kind: "lead_messages", space, on }, { kind: "mine", agent, space? } (mine only turns on), { kind: "clone", repo } (a GitHub org/repo), { kind: "delete_space", space }, { kind: "attach_repo", space, repo } (a GitHub org/repo, for Extra repos) or { kind: "file_bug", draft } (the id draft_bug_report gave).'
+export const CARD_ACTION_ERROR = 'options: an action is { kind: "lead_messages", space, on }, { kind: "mine", agent, space? } (mine only turns on), { kind: "clone", repo, space? } (a GitHub org/repo; space: the name the new space will get), { kind: "delete_space", space }, { kind: "attach_repo", space, repo } (a GitHub org/repo, for Extra repos) or { kind: "file_bug", draft } (the id draft_bug_report gave).'
 
 // A bug-report draft id as draft_bug_report makes it; null for anything else.
 export function bugDraftId(value: unknown): string | null {
@@ -68,7 +69,9 @@ export function checkCardActionInput(value: unknown): CardActionInput | null {
   }
   if (value.kind === "clone") {
     const repo = cloneRepo(value.repo)
-    return repo === null ? null : { kind: "clone", repo }
+    const given = value.space !== undefined && value.space !== null && value.space !== ""
+    const space = given ? target(value.space) : null
+    return repo === null || (given && space === null) ? null : { kind: "clone", repo, space }
   }
   if (value.kind === "file_bug") {
     const draft = bugDraftId(value.draft)
@@ -86,10 +89,10 @@ export function checkCardActionInput(value: unknown): CardActionInput | null {
   return null
 }
 
-export function cardActionLabel(action: { kind: "lead_messages"; space: string; on: boolean } | { kind: "mine"; agent: string } | { kind: "resume_lead" } | { kind: "clone"; repo: string } | { kind: "file_bug"; draft: string } | { kind: "delete_space"; space: string } | { kind: "attach_repo"; space: string; repo: string }): string {
+export function cardActionLabel(action: { kind: "lead_messages"; space: string; on: boolean } | { kind: "mine"; agent: string } | { kind: "resume_lead" } | { kind: "clone"; repo: string; space?: string | null } | { kind: "file_bug"; draft: string } | { kind: "delete_space"; space: string } | { kind: "attach_repo"; space: string; repo: string }): string {
   if (action.kind === "mine") return `Mark ${action.agent} as mine`
   if (action.kind === "resume_lead") return "Resume the lead"
-  if (action.kind === "clone") return `Let the lead clone ${action.repo}`
+  if (action.kind === "clone") return `Let the lead clone ${action.repo}${action.space ? ` for a space named ${action.space}` : ""}`
   if (action.kind === "file_bug") return `File bug report ${action.draft}`
   if (action.kind === "delete_space") return `Let the lead delete space ${action.space}`
   if (action.kind === "attach_repo") return `Add ${action.repo} to ${action.space}'s Extra repos`
@@ -134,7 +137,8 @@ export function parseCardAction(value: unknown): CardAction | null {
   if (value.kind === "resume_lead") return { kind: "resume_lead" }
   if (value.kind === "clone") {
     const repo = cloneRepo(value.repo)
-    return repo === null ? null : { kind: "clone", repo }
+    const space = typeof value.space === "string" ? target(value.space) : null
+    return repo === null ? null : { kind: "clone", repo, ...(space === null ? {} : { space }) }
   }
   if (value.kind === "file_bug") {
     const draft = bugDraftId(value.draft)

@@ -17,7 +17,7 @@ const SNAP: EngineSnapshot = {
 }
 
 // attach_repo in the background: returns at once, holds the approval until the clone ends, one clone per repo.
-function setup(options: { present?: boolean; repoSpace?: boolean; clone: () => Promise<CloneResult> }) {
+function setup(options: { present?: boolean; approved?: boolean; repoSpace?: boolean; clone: () => Promise<CloneResult> }) {
   const calls: { method: string; url: string; body: unknown }[] = []
   const done: NewDoneEntry[] = []
   const route = async (method: string, url: string, body: unknown) => {
@@ -48,7 +48,7 @@ function setup(options: { present?: boolean; repoSpace?: boolean; clone: () => P
     groups: () => [],
     about: () => ({ topic: "", links: [] }),
     attached: () => [],
-    clones: { allowed: () => !taken.includes("acme/web"), take: (repo) => (taken.push(repo), true) },
+    clones: { allowed: () => options.approved !== false && !taken.includes("acme/web"), take: (repo) => (taken.push(repo), true) },
     ...(options.repoSpace === undefined ? {} : { repoSpace: async () => options.repoSpace === true }),
     background: { jobs, present: async () => options.present === true, clone: options.clone, notice: (text) => void notices.push(text) },
   })
@@ -89,8 +89,17 @@ test("a repo already there is attached at once, as before", async () => {
   const { spaces, calls, taken, notices } = setup({ present: true, clone: async () => ({ ok: false, error: "clone_failed" }) })
   expect(await spaces.attachRepo({ space: "docs", repo: "acme/web" }, SNAP)).toEqual({ ok: true, text: "Attached acme/web to docs." })
   expect(calls).toHaveLength(1)
-  expect(taken).toEqual(["acme/web"])
+  expect(taken).toEqual([])
   expect(notices).toEqual([])
+})
+
+test("a repo already there needs no clone card; one not there still does", async () => {
+  const here = setup({ present: true, clone: async () => ({ ok: false, error: "clone_failed" }), approved: false })
+  expect(await here.spaces.attachRepo({ space: "docs", repo: "acme/web" }, SNAP)).toEqual({ ok: true, text: "Attached acme/web to docs." })
+  const missing = setup({ clone: async () => ({ ok: false, error: "clone_failed" }), approved: false })
+  const refused = await missing.spaces.attachRepo({ space: "docs", repo: "acme/web" }, SNAP)
+  expect(refused.ok).toBe(false)
+  expect(missing.calls).toEqual([])
 })
 
 test("for a repo space attach_repo clones nothing and points to a card with the attach_repo action", async () => {

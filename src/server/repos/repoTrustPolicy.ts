@@ -58,7 +58,7 @@ export function createGhLogin(gh: GhRunner | null, options: { now?: () => number
 }
 
 // The GitHub repo ("org/repo") Got6 itself cloned a folder from. Org trust uses only this, never the folder's current
-// origin, which an agent working there can change. In memory: after a restart a folder has no source (fail closed).
+// origin, which an agent working there can change. In memory; after a restart recordedSource (repo records) fills in. No source: fail closed.
 export interface CloneSources {
   record(folder: string, spec: RepoSpec): void
   of(folder: string): string | null
@@ -76,6 +76,17 @@ export function createCloneSources(platform: NodeJS.Platform = process.platform)
 // The owner of a recorded source; null for none or a bad one.
 export function ownerOfSource(source: string | null | undefined): string | null {
   return parseRepoSpec(source)?.org ?? null
+}
+
+// A folder's source from the repo records: the github of the record whose folder it is. Used when the in-memory source is
+// missing (a reused clone, or any clone after a restart). A record's github is only set by Got6 for a clone it checked
+// or made, and is never read from the folder's current origin. No record or no github: null (untrusted).
+export function recordedSource(records: readonly { path: string; github?: string }[], folder: string, platform: NodeJS.Platform = process.platform): string | null {
+  const key = (value: string): string => (platform === "win32" ? path.resolve(value).toLowerCase() : path.resolve(value))
+  const wanted = key(folder)
+  const found = records.find((record) => key(record.path) === wanted)
+  const spec = parseRepoSpec(found?.github)
+  return spec === null ? null : `${spec.org}/${spec.repo}`
 }
 
 export interface NewRepoTrustDeps {

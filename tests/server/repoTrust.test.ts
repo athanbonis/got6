@@ -123,7 +123,7 @@ test("trust is set from the owner's page only; the lead's calls are refused", as
 })
 
 test("a clone card action: checked, kept, and giving a one-time permission that lapses", async () => {
-  expect(checkCardActionInput({ kind: "clone", repo: "https://github.com/acme/api" })).toEqual({ kind: "clone", repo: "acme/api" })
+  expect(checkCardActionInput({ kind: "clone", repo: "https://github.com/acme/api" })).toEqual({ kind: "clone", repo: "acme/api", space: null })
   expect(checkCardActionInput({ kind: "clone", repo: "C:/code/api" })).toBeNull()
   expect(parseCardAction({ kind: "clone", repo: "acme/api" })).toEqual({ kind: "clone", repo: "acme/api" })
   let clock = 0
