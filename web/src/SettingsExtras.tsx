@@ -1,11 +1,9 @@
 import { LOGO_CREDITS } from "../../src/shared/logoCredits.js"
-import { useState } from "react"
 import type { SettingId, SettingValue } from "../../src/shared/got6Settings.js"
 import { GALLERY } from "../../src/shared/galleryThemes.js"
 import { CREDITS, THEMES, type ThemeDef } from "../../src/shared/themes.js"
 import { modeCards, modeSample, pickMode, type SaveSetting } from "./leadModeView.js"
 import { ModeIcon } from "./SettingsIcons.js"
-import { themeGroups } from "./themeGroups.js"
 
 // The lead's character mode: saved when picked; the sample previews the saved one.
 export function ModesPicker({ value, disabled, save }: { value: SettingValue; disabled: boolean; save: SaveSetting }) {
@@ -47,28 +45,13 @@ function ThemeCards({ themes, value, disabled, save }: { themes: readonly ThemeD
   )
 }
 
-// collapse: the gallery sits under a "More themes (N)" toggle (the welcome flow); Settings shows both lists.
-export function ThemePicker({ value, disabled, save, collapse = false }: { value: SettingValue; disabled: boolean; save: (id: SettingId, value: SettingValue) => Promise<void>; collapse?: boolean }) {
-  const groups = themeGroups(THEMES, GALLERY, typeof value === "string" ? value : "")
-  const [open, setOpen] = useState(groups.openAtStart)
-  const gallery = <ThemeCards themes={groups.gallery} value={value} disabled={disabled} save={save} />
+export function ThemePicker({ value, disabled, save }: { value: SettingValue; disabled: boolean; save: (id: SettingId, value: SettingValue) => Promise<void> }) {
   return (
     <>
       <div className="desc">Built in</div>
-      <ThemeCards themes={groups.builtIn} value={value} disabled={disabled} save={save} />
-      {collapse ? (
-        <>
-          <button type="button" className="btn small theme-more" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? "Fewer themes" : groups.moreLabel}
-          </button>
-          {open && gallery}
-        </>
-      ) : (
-        <>
-          <div className="desc">Gallery</div>
-          {gallery}
-        </>
-      )}
+      <ThemeCards themes={THEMES} value={value} disabled={disabled} save={save} />
+      <div className="desc">Gallery</div>
+      <ThemeCards themes={GALLERY} value={value} disabled={disabled} save={save} />
     </>
   )
 }
