@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { PhoneAccessView } from "../../src/shared/phone.js"
-import type { PhoneMode } from "../../src/shared/phoneServe.js"
+import type { HostSetup, PhoneMode } from "../../src/shared/phoneServe.js"
 import { Dialog } from "./Dialog.js"
 import { codeLeftText, type DeviceRow, deviceLine, type DeviceScope, pairAddress, pairingOutcome, SCOPE_LABEL, SCOPES, scopeOf, scopeText } from "./deviceView.js"
-import { cancelPairing, fetchPhoneAccess, type PairingStart, removeAllDevices, removeDevice, setDeviceScope, setPhoneAccess, setServeAccess, startPairing } from "./phoneApi.js"
+import { cancelPairing, fetchPhoneAccess, fetchTailscale, type PairingStart, removeAllDevices, removeDevice, setDeviceScope, setPhoneAccess, setServeAccess, startPairing } from "./phoneApi.js"
 import { addressPill, codeForDisplay, defaultAddress, minutesText, PLAIN_HTTP_WARNING, turnOnErrorText } from "./phoneView.js"
 import { qrPath } from "./qrPath.js"
-import { ServeSetup } from "./ServeSetup.js"
-import { MODE_LABEL } from "./serveSetupView.js"
+import { CopyCommand, ServeSetup } from "./ServeSetup.js"
+import { firewallStep, MODE_LABEL } from "./serveSetupView.js"
 
 const MODES: readonly PhoneMode[] = ["address", "tailscale-serve"]
 
@@ -32,6 +32,8 @@ export function PhoneSettings() {
   // The way devices reach Got6 as picked here; saved when it is turned on.
   const [mode, setMode] = useState<PhoneMode | null>(null)
   const [setup, setSetup] = useState(false)
+  // This PC's OS and firewall, for the firewall rule at home.
+  const [host, setHost] = useState<HostSetup | null>(null)
 
   const load = useCallback(async (): Promise<PhoneAccessView | null> => {
     const result = await fetchPhoneAccess()
@@ -43,6 +45,9 @@ export function PhoneSettings() {
   }, [])
   useEffect(() => {
     void load()
+    void fetchTailscale().then((result) => {
+      if (result.ok) setHost(result.value.host)
+    })
   }, [load])
   // While Add device is open: tick the countdown and watch for the new device.
   useEffect(() => {
@@ -89,6 +94,7 @@ export function PhoneSettings() {
         {adding && <AddDeviceDialog view={view} now={now} load={load} onTick={() => setNow(Date.now())} onClose={() => setAdding(false)} />}
       </>
     )
+  const firewall = serve || !view.on ? null : firewallStep(view.address, Number(window.location.port), host)
   const paused = view.pausedUntil !== null && view.pausedUntil > now
   const devices = view.devices as DeviceRow[]
   return (
@@ -117,7 +123,7 @@ export function PhoneSettings() {
               ))}
             </span>
           </div>
-          <div className="desc">{serve ? "HTTPS on this PC's Tailscale name, through Tailscale Serve. Got6 listens on this computer only." : "Plain HTTP on one private address."}</div>
+          <div className="desc">{serve ? "Works anywhere, also on mobile data: HTTPS on this PC's private Tailscale name. Setup walks you through it." : "Only on the same Wi-Fi: plain HTTP on this PC's home address."}</div>
         </div>
         {serve && (
           <div className="row">
@@ -176,6 +182,17 @@ export function PhoneSettings() {
             </div>
             <div className="ctl">
               <code>{view.url}</code>
+            </div>
+          </div>
+        )}
+        {firewall !== null && (
+          <div className="row">
+            <div>
+              <span className="name">Firewall</span>
+            </div>
+            <div className="desc">
+              ufw is on, so other devices can't reach Got6 yet. Run this once in a terminal:
+              <CopyCommand command={firewall} />
             </div>
           </div>
         )}

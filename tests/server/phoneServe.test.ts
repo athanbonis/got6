@@ -81,6 +81,7 @@ async function build(saved?: object): Promise<void> {
         statusRuns++
         return JSON.stringify({ BackendState: "Running", Self: { DNSName: `${NAME}.`, TailscaleIPs: ["100.101.7.22"] } })
       },
+      hostSetup: async () => ({ platform: "linux", distro: "arch", ufwOn: true }),
       // Stands in for Tailscale Serve: the request goes to the local port with the name as Host.
       ping: async (url) => {
         pinged.push(url)
@@ -215,7 +216,7 @@ test("the setup check says not reachable when Serve doesn't answer", async () =>
 
 test("Tailscale detection is desktop-only and read-only", async () => {
   const res = await desktop("GET", "/api/phone/tailscale")
-  expect(res.json()).toEqual({ found: true, dnsName: NAME, machine: "studio-pc", ips: ["100.101.7.22"] })
+  expect(res.json()).toEqual({ found: true, state: "running", https: false, phones: [], dnsName: NAME, machine: "studio-pc", ips: ["100.101.7.22"], host: { platform: "linux", distro: "arch", ufwOn: true } })
   expect(statusRuns).toBe(1)
   // The lead can't, and a Full access device can't either.
   expect((await app.inject({ method: "GET", url: "/api/phone/tailscale", headers: { ...sessionHeaders(KEY), "x-got6-lead": "1" } })).statusCode).toBe(403)

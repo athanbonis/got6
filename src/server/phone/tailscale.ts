@@ -11,7 +11,20 @@ const MAX_OUTPUT = 4 * 1024 * 1024
 // Runs `tailscale status --json` and gives its output; throws on any failure.
 export type TailscaleStatusRunner = () => Promise<string>
 
-export const NOT_FOUND: TailscaleInfo = { found: false, dnsName: null, machine: null, ips: [] }
+// Installed but not running, signed out, or its output was not understood.
+export const NOT_FOUND: TailscaleInfo = { found: false, state: "stopped", https: false, phones: [], dnsName: null, machine: null, ips: [] }
+export const MISSING: TailscaleInfo = { ...NOT_FOUND, state: "missing" }
+
+const PHONE_OS = new Set(["ios", "android"])
+
+// Phones and tablets on the account; names only, at most 8.
+function phonesOf(peers: unknown): TailscaleInfo["phones"] {
+  if (!isRecord(peers)) return []
+  return Object.values(peers)
+    .filter((peer): peer is Record<string, unknown> => isRecord(peer) && typeof peer.OS === "string" && PHONE_OS.has(peer.OS.toLowerCase()))
+    .map((peer) => ({ name: typeof peer.HostName === "string" && peer.HostName !== "" ? peer.HostName.slice(0, 60) : "phone", online: peer.Online === true }))
+    .slice(0, 8)
+}
 
 export const runTailscaleStatus: TailscaleStatusRunner = () =>
   new Promise((resolve, reject) => {
@@ -37,14 +50,16 @@ export function parseTailscaleStatus(text: string): TailscaleInfo {
   const dnsName = isServeHostName(name) ? name : null
   const ips = Array.isArray(self.TailscaleIPs) ? self.TailscaleIPs.filter((ip): ip is string => typeof ip === "string").slice(0, 4) : []
   if (dnsName === null && ips.length === 0) return NOT_FOUND
-  return { found: true, dnsName, machine: dnsName === null ? null : (dnsName.split(".")[0] ?? null), ips }
+  const https = isRecord(raw) && Array.isArray(raw.CertDomains) && raw.CertDomains.some((domain) => typeof domain === "string" && domain !== "")
+  return { found: true, state: "running", https, phones: phonesOf(isRecord(raw) ? raw.Peer : null), dnsName, machine: dnsName === null ? null : (dnsName.split(".")[0] ?? null), ips }
 }
 
 export async function detectTailscale(run: TailscaleStatusRunner): Promise<TailscaleInfo> {
   try {
     return parseTailscaleStatus(await run())
-  } catch {
-    return NOT_FOUND
+  } catch (error) {
+    // No such command: not installed. Anything else (not running, timed out): installed but stopped.
+    return isRecord(error) && error.code === "ENOENT" ? MISSING : NOT_FOUND
   }
 }
 

@@ -2,12 +2,13 @@ import type { NetworkInterfaceInfo } from "node:os"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import type { DeviceScope, PhoneAccessView, PhoneLeadView } from "../../shared/phone.js"
-import { isServeHostName, SERVE_PORTS } from "../../shared/phoneServe.js"
+import { type HostSetup, isServeHostName, SERVE_PORTS } from "../../shared/phoneServe.js"
 import type { DeviceGate } from "./deviceGate.js"
 import { deviceCookieValue, PAIR_ROUTE, PHONE_LEAD_ROUTE, PHONE_ME_ROUTE, PHONE_PING_ROUTE } from "./deviceGate.js"
 import { pickServePort, type ListenTarget } from "./deviceHost.js"
 import { loopbackPortFree, type DeviceListener } from "./deviceListener.js"
 import { scopeLabel, sessionEndsAt, sessionLimits, type PhoneConfig, type PhoneStore } from "./deviceStore.js"
+import { readHostSetup } from "./hostSetup.js"
 import { detectTailscale, pingServe, runTailscaleStatus, type PingFetch, type TailscaleStatusRunner } from "./tailscale.js"
 import { fromLead } from "../core/leadHeader.js"
 import type { Pairing } from "./pairing.js"
@@ -35,6 +36,8 @@ export interface PhoneAccessDeps {
   servePorts?: readonly number[]
   portFree?: (port: number) => Promise<boolean>
   tailscale?: TailscaleStatusRunner
+  // This PC's OS family and firewall, for the commands the setup screen shows.
+  hostSetup?: () => Promise<HostSetup>
   ping?: PingFetch
   // A device was removed or lowered to Lead only: end its live streams and its pages' presence now.
   cut?: (deviceId: string) => void
@@ -252,7 +255,8 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneAccessDeps)
   // Read-only: `tailscale status --json`, to prefill the setup screen.
   app.get("/api/phone/tailscale", async (request, reply) => {
     if (!desktop(request)) return reply.code(403).send({ error: "forbidden" })
-    return detectTailscale(deps.tailscale ?? runTailscaleStatus)
+    const [info, host] = await Promise.all([detectTailscale(deps.tailscale ?? runTailscaleStatus), (deps.hostSetup ?? (() => readHostSetup(process.platform)))()])
+    return { ...info, host }
   })
 
   // Does https://<name> reach this listener through Tailscale Serve? Holds the listener up for a minute.
