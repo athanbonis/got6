@@ -790,6 +790,7 @@ export function App() {
           onStatus={lead.onStatus}
           aboveComposer={lead.deck}
           statusAside={lead.statusAside}
+          formatAside={lead.standButton}
           placeholder={`Message ${agent.name}…`}
           emptyText={`Nothing from ${agent.name} yet. Tell it what to get done.`}
         />

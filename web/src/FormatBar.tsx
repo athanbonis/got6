@@ -42,7 +42,7 @@ const BUTTONS: readonly Button[] = [
 
 const STEP: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 }
 
-export function FormatBar({ active, disabled, onFormat }: { active: ReadonlySet<FormatStyle>; disabled: boolean; onFormat: (style: FormatStyle) => void }) {
+export function FormatBar({ active, disabled, onFormat, aside }: { active: ReadonlySet<FormatStyle>; disabled: boolean; onFormat: (style: FormatStyle) => void; aside?: ReactNode }) {
   const [current, setCurrent] = useState(0)
   const buttons = useRef<Array<HTMLButtonElement | null>>([])
   const move = (index: number): void => {
@@ -57,7 +57,7 @@ export function FormatBar({ active, disabled, onFormat }: { active: ReadonlySet<
     else return
     event.preventDefault()
   }
-  return (
+  const bar = (
     <div className="format-bar" role="toolbar" aria-label="Formatting" onKeyDown={onKeyDown}>
       {BUTTONS.map((button, index) => (
         <button
@@ -81,6 +81,14 @@ export function FormatBar({ active, disabled, onFormat }: { active: ReadonlySet<
           {button.icon}
         </button>
       ))}
+    </div>
+  )
+  // An aside (the Lead's "Where we stand?") shares the row at its right, outside the toolbar's arrow keys.
+  if (!aside) return bar
+  return (
+    <div className="format-row">
+      {bar}
+      {aside}
     </div>
   )
 }

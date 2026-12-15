@@ -41,8 +41,10 @@ export interface LeadChatSlot {
   prefill: { text: string; n: number } | null
   // The Decisions deck, right over the box.
   deck: ReactNode
-  // "Where we stand", on the working line's row at its right: asks the lead.
+  // The note a failed "Where we stand" leaves, on the working line's row at its right.
   statusAside: ReactNode
+  // "Where we stand", at the right end of the box's formatting row: asks the lead.
+  standButton: ReactNode
   // The first lead message since Lead was last on screen, fixed when Lead opens.
   newId: string | null
   // "/status" in the box: asks the lead where we stand.
@@ -328,17 +330,20 @@ export function LeadHome(props: LeadHomeProps) {
       <DecisionDeck decisions={decisions} asks={asks} context={context} folded={props.typingLong} startId={startId} />
     </>
   )
-  const statusAside = (
-    <>
-      {stand.note !== null && (
-        <span className="inline-error small" role="alert">
-          {stand.note}
-        </span>
-      )}
-      <button type="button" className="link small ws-btn" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
-        Where we stand?
-      </button>
-    </>
+  const statusAside =
+    stand.note !== null ? (
+      <span className="inline-error small" role="alert">
+        {stand.note}
+      </span>
+    ) : undefined
+  // Narrow boxes hide the text and keep the icon (chatBubbles.css, .stand-btn).
+  const standButton = (
+    <button type="button" className="link small stand-btn" title="Where we stand?" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+        <path d="M2 13h12M4 13V8M8 13V3M12 13V6" />
+      </svg>
+      <span className="stand-label">Where we stand?</span>
+    </button>
   )
   const extraLines = NO_LINES
   const doneEntries = useDone()
@@ -382,7 +387,7 @@ export function LeadHome(props: LeadHomeProps) {
           {props.renderGraph && <ChatBackground render={props.renderGraph} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
-              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
+              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
             </LeadChatContext.Provider>
           ) : (
             <>
