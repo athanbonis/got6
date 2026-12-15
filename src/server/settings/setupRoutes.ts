@@ -5,12 +5,13 @@ import { isRecord } from "../../shared/guards.js"
 import type { FolderCheck } from "../repos/folderCheck.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { FirstRunStore } from "./firstRunStore.js"
+import { fromLead } from "../core/leadHeader.js"
 import { stringParam } from "../core/requestParams.js"
 
 export interface SetupDeps {
   firstRun: FirstRunStore
   // One check; each answers on its own so a slow one does not hold up the rest.
-  // account: also who is signed in, for this computer only.
+  // account: also who is signed in, for the owner's page on this computer only.
   check: (id: SetupCheckId, want: { account: boolean }) => Promise<SetupCheck>
   // The same code as `got6 setup`: old entries in the Claude Code settings, and their removal. Without it the page shows the command.
   hooks?: { state(): Promise<HooksView>; apply(): Promise<string[]> }
@@ -23,7 +24,7 @@ export interface SetupDeps {
 export interface SetupRouteDeps {
   setup: SetupDeps
   poller: { current(): EngineSnapshot | null }
-  // A paired device asked: it never gets an email, plan or account name, as on the Accounts page.
+  // A paired device asked: like the lead, it never gets an email, plan or account name (invariant 17).
   fromDevice?: (request: FastifyRequest) => boolean
   // Every space's home folder now.
   spaceHomes?: () => string[]
@@ -69,7 +70,7 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps):
   })
 
   const check = async (id: SetupCheckId, request: FastifyRequest): Promise<SetupCheck> => {
-    const account = deps.fromDevice?.(request) !== true
+    const account = deps.fromDevice?.(request) !== true && !fromLead(request)
     const done = await setup.check(id, { account })
     return account ? done : { ...done, account: null }
   }

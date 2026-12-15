@@ -1,3 +1,4 @@
+import { LOGO_CREDITS } from "../../src/shared/logoCredits.js"
 import { useState } from "react"
 import type { SettingId, SettingValue } from "../../src/shared/got6Settings.js"
 import { GALLERY } from "../../src/shared/galleryThemes.js"
@@ -77,7 +78,7 @@ export function Licences() {
     <div className="licences" id="settings-licences">
       <div className="name">Licences</div>
       <ul>
-        {CREDITS.map((credit) => (
+        {[...CREDITS, ...LOGO_CREDITS].map((credit) => (
           <li key={credit.key} className="desc">
             {credit.text}
           </li>
