@@ -30,6 +30,8 @@ export interface Store {
   // at: epoch ms, now when not given.
   addNote(note: Omit<Note, "kind" | "id" | "at">, at?: number): Promise<Note>
   notes(): Note[]
+  // Runs after each saved write; for live updates.
+  onWrite?(listener: () => void): void
 }
 
 const MESSAGES_FILE = "messages.jsonl"
@@ -122,9 +124,13 @@ export async function openStore(dir: string): Promise<Store> {
   // A torn last line must not swallow the next appended message.
   let needsNewline = rawMessages.length > 0 && !rawMessages.endsWith("\n")
 
+  const writeListeners: (() => void)[] = []
   let queue: Promise<unknown> = Promise.resolve()
   function enqueue<T>(write: () => Promise<T>): Promise<T> {
-    const next = queue.then(write)
+    const next = queue.then(write).then((value) => {
+      for (const listener of writeListeners) listener()
+      return value
+    })
     queue = next.catch(() => undefined)
     return next
   }
@@ -188,5 +194,8 @@ export async function openStore(dir: string): Promise<Store> {
       })
     },
     notes: () => [...notes],
+    onWrite(listener) {
+      writeListeners.push(listener)
+    },
   }
 }

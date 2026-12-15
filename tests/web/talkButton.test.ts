@@ -71,7 +71,7 @@ test("no lead yet: pressing Talk starts the lead", async () => {
   expect(onStart).toHaveBeenCalledTimes(1)
 })
 
-const talkOf = (over: Partial<Talk> = {}): Talk => ({ shown: true, phase: "off", problem: null, heard: null, reply: null, partial: null, toggle: () => undefined, ...over })
+const talkOf = (over: Partial<Talk> = {}): Talk => ({ shown: true, phase: "off", problem: null, heard: null, reply: null, partial: null, toggle: () => undefined, elsewhere: null, takeHere: () => undefined, ...over })
 
 test("Talk on: a round Talk button that says what it does, Stop while it runs, and the last problem", async () => {
   const { TalkButton } = (await import(TALK_BUTTON)) as { TalkButton: FunctionComponent<{ talk: Talk }> }
@@ -83,6 +83,10 @@ test("Talk on: a round Talk button that says what it does, Stop while it runs, a
   expect(on).toContain('aria-pressed="true"')
   expect(renderToStaticMarkup(createElement(TalkButton, { talk: talkOf({ problem: "No mic." }) }))).toContain("No mic.")
   expect(renderToStaticMarkup(createElement(TalkButton, { talk: talkOf({ shown: false }) }))).toBe("")
+  // On another device: where, and a way to take it here.
+  const away = renderToStaticMarkup(createElement(TalkButton, { talk: talkOf({ elsewhere: "Laptop" }) }))
+  expect(away).toContain("Talk is on, on Laptop")
+  expect(away).toContain("Take it here")
 })
 
 // Before any message, the Lead page is the big "What should we get done?" box: Talk is there too, so a first

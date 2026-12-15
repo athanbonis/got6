@@ -167,7 +167,7 @@ export function DecisionsPanel({ view, lead, engineUp, onOpenSpace, onStart, sta
   const togglePause = async (): Promise<void> => {
     setError(null)
     const result = await pauseLead(!view.paused)
-    if (!result.ok) setError(leadDeskErrorText(result.error))
+    if (!result.ok) setError(leadDeskErrorText(result.error, result.device))
     onChanged()
   }
   return (
