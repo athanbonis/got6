@@ -24,7 +24,7 @@ A drawer on the right that opens beside the current view, one tab per panel (suc
 
 ### Can I preview a design page?
 
-Yes. When a reply links an HTML file under a `.superpowers/design` folder, it opens as a preview. The page runs in a sandbox with no access to Got6 and no network, so it works offline.
+Yes. When a reply links an HTML file in a space folder or an agent's folder, it opens as a preview. The page can load files from its own folder and below, never from parent folders and never dotfiles such as `.env`. The page runs in a sandbox with no access to Got6 and no network, so it works offline.
 
 ### What was removed?
 

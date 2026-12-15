@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The HTML preview opens any .html page in a space or agent folder, not only `.superpowers/design` pages. A page loads files from its own folder and below, never from parent folders and never dotfiles such as `.env` or `.git`.
+
 ## v0.8.0
 
 ### New

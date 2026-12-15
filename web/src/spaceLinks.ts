@@ -50,7 +50,7 @@ export function aboutErrorText(error: AboutError, index?: number): string {
     case "bad_label":
       return `${which}: the label can be at most ${MAX_LINK_LABEL} characters.`
     case "bad_url":
-      return `${which}: the address must be http(s) or a design page (.html) in a .superpowers\\design folder.`
+      return `${which}: the address must be http(s) or a local .html page in a space or agent folder.`
     case "bad_body":
       return "Something went wrong. Try again."
     default:

@@ -61,8 +61,26 @@ export function designFolderIn(realRoot: string, realFile: string, platform: Nod
   return null
 }
 
-// True when no folder from the root down to the design folder is a link.
+// A dotfile or dot folder name, such as .env or .git.
+export function isDotName(name: string): boolean {
+  return name.startsWith(".")
+}
+
+// The folder whose files the page may load, below the root, or null.
+// Inside a .superpowers/design folder it is that folder, as before; elsewhere it is the file's own folder,
+// and no part of the path below the root may be a dot name.
+export function pageFolderIn(realRoot: string, realFile: string, platform: NodeJS.Platform = process.platform): string | null {
+  if (!isBelow(realRoot, realFile, platform)) return null
+  const design = designFolderIn(realRoot, realFile, platform)
+  if (design !== null) return design
+  const api = pathApi(platform)
+  if (api.relative(realRoot, realFile).split(api.sep).some(isDotName)) return null
+  return api.dirname(realFile)
+}
+
+// True when no folder from the root down to the page folder is a link.
 async function noLinksBetween(realRoot: string, folder: string): Promise<boolean> {
+  if (samePath(realRoot, folder)) return true
   const parts = path.relative(realRoot, folder).split(path.sep)
   for (let depth = 1; depth <= parts.length; depth++) {
     const expected = path.join(realRoot, ...parts.slice(0, depth))
@@ -72,8 +90,8 @@ async function noLinksBetween(realRoot: string, folder: string): Promise<boolean
   return true
 }
 
-// The design folder that holds the real file, if any root has one at any depth with no link on the way.
-export async function designFolderFor(realFile: string, roots: readonly string[]): Promise<string | null> {
+// The page folder for the real file under the first root that allows it, with no link on the way.
+export async function pageFolderFor(realFile: string, roots: readonly string[]): Promise<string | null> {
   const seen = new Set<string>()
   for (const root of roots) {
     if (root === "" || NOT_LOCAL.test(root) || !path.isAbsolute(root)) continue
@@ -82,13 +100,13 @@ export async function designFolderFor(realFile: string, roots: readonly string[]
     seen.add(key)
     const realRoot = await realpath(root).catch(() => null)
     if (realRoot === null) continue
-    const folder = designFolderIn(realRoot, realFile)
+    const folder = pageFolderIn(realRoot, realFile)
     if (folder !== null && (await noLinksBetween(realRoot, folder))) return folder
   }
   return null
 }
 
-// Only an existing .html/.htm file in a .superpowers/design folder at any depth inside an allowed root, links followed.
+// Only an existing .html/.htm file inside an allowed root, links followed; see pageFolderIn for its folder.
 export async function checkPreviewPath(value: unknown, roots: readonly string[], kind?: PathKind): Promise<PreviewCheck> {
   if (!plainPreviewPath(value)) return { ok: false, error: "not_allowed" }
   const checked = await checkOpenPath(value, kind)
@@ -100,7 +118,7 @@ export async function checkPreviewPath(value: unknown, roots: readonly string[],
   const info = await stat(real).catch(() => null)
   if (info === null) return { ok: false, error: "not_found" }
   if (!info.isFile()) return { ok: false, error: "not_allowed" }
-  const folder = await designFolderFor(real, roots)
+  const folder = await pageFolderFor(real, roots)
   if (folder === null) return { ok: false, error: "not_allowed" }
   if (info.size > MAX_PREVIEW_BYTES) return { ok: false, error: "too_large", bytes: info.size }
   return { ok: true, file: real, folder, bytes: info.size }

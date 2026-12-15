@@ -63,8 +63,24 @@ describe("checkPreviewPath", () => {
     expect(await checkPreviewPath(path.join(design, "sub", "page.htm"), [root])).toMatchObject({ ok: true, folder: design })
   })
 
-  test("refuses files outside a design folder, other roots and other extensions", async () => {
-    expect(await checkPreviewPath(path.join(root, "outside.html"), [root])).toEqual({ ok: false, error: "not_allowed" })
+  test("allows any page under a root, with its own folder as the asset folder", async () => {
+    expect(await checkPreviewPath(path.join(root, "outside.html"), [root])).toMatchObject({ ok: true, folder: root })
+    const mockups = path.join(root, "docs", "mockups")
+    await mkdir(mockups, { recursive: true })
+    await writeFile(path.join(mockups, "a.html"), "<p>a</p>")
+    expect(await checkPreviewPath(path.join(mockups, "a.html"), [root])).toMatchObject({ ok: true, folder: mockups, file: path.join(mockups, "a.html") })
+  })
+
+  test("refuses pages in dot folders or named as dotfiles, outside a design folder", async () => {
+    for (const parts of [[".git", "x.html"], [".superpowers", "x.html"], ["a", ".hidden", "x.html"], [".page.html"]]) {
+      const file = path.join(root, ...parts)
+      await mkdir(path.dirname(file), { recursive: true })
+      await writeFile(file, "<p>x</p>")
+      expect(await checkPreviewPath(file, [root])).toEqual({ ok: false, error: "not_allowed" })
+    }
+  })
+
+  test("refuses other roots and other extensions", async () => {
     expect(await checkPreviewPath(path.join(design, "mock.html"), [path.join(dir, "elsewhere")])).toEqual({ ok: false, error: "not_allowed" })
     expect(await checkPreviewPath(path.join(design, "notes.txt"), [root])).toEqual({ ok: false, error: "not_allowed" })
     expect(await checkPreviewPath(path.join(design, "missing.html"), [root])).toEqual({ ok: false, error: "not_found" })
@@ -72,8 +88,9 @@ describe("checkPreviewPath", () => {
     expect(await checkPreviewPath(42, [root])).toEqual({ ok: false, error: "not_allowed" })
   })
 
-  test("refuses .. that climbs out of the design folder", async () => {
-    const climbing = `${design}${path.sep}..${path.sep}..${path.sep}outside.html`
+  test("refuses .. that climbs out of the root", async () => {
+    await writeFile(path.join(dir, "above.html"), "<p>above</p>")
+    const climbing = `${design}${path.sep}..${path.sep}..${path.sep}..${path.sep}above.html`
     expect(await checkPreviewPath(climbing, [root])).toEqual({ ok: false, error: "not_allowed" })
   })
 
@@ -137,8 +154,14 @@ describe("checkPreviewPath", () => {
     expect(await checkPreviewPath(path.join(inner, "a.html"), [root])).toMatchObject({ ok: true, folder: inner })
   })
 
-  test("still refuses folders not literally named .superpowers/design", async () => {
-    for (const parts of [["superpowers", "design"], [".superpowers", "designs"], ["design"], [".superpowers"], [".superpowers", "x", "design"]]) {
+  test("folders not literally named .superpowers/design are plain folders: their own folder, or refused with a dot", async () => {
+    for (const parts of [["superpowers", "design"], ["design"]]) {
+      const folder = path.join(root, "deep", ...parts)
+      await mkdir(folder, { recursive: true })
+      await writeFile(path.join(folder, "p.html"), "<p>p</p>")
+      expect(await checkPreviewPath(path.join(folder, "p.html"), [root])).toMatchObject({ ok: true, folder })
+    }
+    for (const parts of [[".superpowers", "designs"], [".superpowers"], [".superpowers", "x", "design"]]) {
       const folder = path.join(root, "deep", ...parts)
       await mkdir(folder, { recursive: true })
       await writeFile(path.join(folder, "p.html"), "<p>p</p>")
@@ -314,6 +337,35 @@ describe("preview server", () => {
     expect((await get(`${origin.origin}/p/${"B".repeat(22)}/mock.html`)).status).toBe(404)
   })
 
+  test("a page at a repo root can't load parent folders or dotfiles", async () => {
+    await writeFile(path.join(dir, "parent.css"), "parent")
+    await writeFile(path.join(root, ".env"), "SECRET=1")
+    await mkdir(path.join(root, ".git"), { recursive: true })
+    await writeFile(path.join(root, ".git", "config.json"), "{}")
+    await writeFile(path.join(root, "env.css"), "ok")
+    const checked = await checkPreviewPath(path.join(root, "outside.html"), [root])
+    if (!checked.ok) throw new Error("expected ok")
+    const page = await server.urlFor(tokens.issue(checked.folder), "outside.html")
+    const at = page.slice(0, page.length - "outside.html".length)
+    expect((await get(page)).status).toBe(200)
+    expect((await get(`${at}env.css`)).status).toBe(200)
+    expect((await get(`${at}.superpowers/design/style.css`)).status).toBe(404)
+    expect((await get(`${at}..%2Fparent.css`)).status).toBe(404)
+    expect((await get(`${at}../parent.css`)).status).toBe(404)
+    expect((await get(`${at}.env`)).status).toBe(404)
+    expect((await get(`${at}.git/config.json`)).status).toBe(404)
+    if (await tryLink(path.join(root, ".env"), path.join(root, "env-link.css"), "file")) {
+      expect((await get(`${at}env-link.css`)).status).toBe(404)
+    }
+  })
+
+  test("existing .superpowers/design pages still load their assets", async () => {
+    const checked = await checkPreviewPath(path.join(design, "sub", "page.htm"), [root])
+    expect(checked).toMatchObject({ ok: true, folder: design })
+    expect((await get(`${base}sub/page.htm`)).status).toBe(200)
+    expect((await get(`${base}style.css`)).status).toBe(200)
+  })
+
   test("refuses a link that leads out of the folder", async () => {
     const secret = path.join(dir, "secret")
     await mkdir(secret)
@@ -367,7 +419,9 @@ describe("POST /api/html-preview", () => {
   })
 
   test("answers not_allowed and not_found", async () => {
-    expect((await preview({ path: path.join(root, "outside.html") })).json()).toEqual({ error: "not_allowed" })
+    await mkdir(path.join(root, ".git"), { recursive: true })
+    await writeFile(path.join(root, ".git", "x.html"), "<p>x</p>")
+    expect((await preview({ path: path.join(root, ".git", "x.html") })).json()).toEqual({ error: "not_allowed" })
     expect((await preview({ path: path.join(design, "gone.html") })).json()).toEqual({ error: "not_found" })
     expect((await preview({})).json()).toEqual({ error: "not_allowed" })
   })
@@ -387,8 +441,10 @@ describe("POST /api/html-preview", () => {
     })
 
     test("refuses anything the preview would refuse, and non-page targets", async () => {
+      await mkdir(path.join(root, ".git"), { recursive: true })
+      await writeFile(path.join(root, ".git", "x.html"), "<p>x</p>")
       const bad = [
-        path.join(root, "outside.html"),
+        path.join(root, ".git", "x.html"),
         path.join(design, "notes.txt"),
         path.join(design, "gone.html"),
         design,
