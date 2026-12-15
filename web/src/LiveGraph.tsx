@@ -4,7 +4,7 @@ import type { Agent, Message, PendingPermission, Space } from "../../src/shared/
 import { diffSnapshots, pillText, snapshotOf, startEvent, type Flow, type LiveEvent, type LiveSnapshot } from "./liveEvents.js"
 import { buildGraph, CENTRE, lastActivity, NODE_H, NODE_W, nodeDot, spokeAt, spokeKind, spokePath, STAGE_H, STAGE_W, summaryLine, type Graph, type GraphAgent, type NodeState } from "./liveGraphModel.js"
 import { clusterBox, detailsAt, fitBox, graphBox, isZoomed, labelScale, lerpView, limits, panBy, pinchStep, sameView, unionBox, wheelFactor, zoomAt, type Box, type Point, type View } from "./liveGraphZoom.js"
-import { ambientDue, ambientPeriod, clusterMotion, flowingPanes } from "./liveMotion.js"
+import { ambientDue, ambientPeriod, clusterMotion, flowingPanes, frameDue } from "./liveMotion.js"
 import { Satellites } from "./Satellites.js"
 import { useVisible } from "./useVisible.js"
 import "./liveGraph.css"
@@ -290,7 +290,13 @@ export function LiveGraphCanvas({ graph, leadName, variant, moving, flows, lates
     let handle = 0
     const period = ambientPeriod(variant)
     const dotR = String(TRIP_DOT_R[variant])
+    let lastDrawn = -Infinity
     const frame = (now: number): void => {
+      if (!frameDue(variant, now, lastDrawn)) {
+        handle = requestAnimationFrame(frame)
+        return
+      }
+      lastDrawn = now
       const layer = dots.current
       const list = queue.current
       // A steady trickle along the lines of agents that are working; inward and outward by turns.

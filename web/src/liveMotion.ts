@@ -12,6 +12,14 @@ export function flowingPanes(agents: readonly { paneId: string; state: NodeState
   return agents.filter((agent) => agent.state === "working" || agent.state === "coordinating").map((agent) => agent.paneId)
 }
 
+// The faint background needs no 60 fps: its frame loop runs at about this rate (its CSS drift is stepped to match, see liveGraph.css).
+export const BACKGROUND_FPS = 24
+
+// Whether this animation frame should draw. Only the background is held back; others draw on every frame.
+export function frameDue(variant: "full" | "mini" | "background", now: number, last: number): boolean {
+  return variant !== "background" || now - last >= 1000 / BACKGROUND_FPS - 2
+}
+
 export const AMBIENT_MS = 2000
 // Behind the chat and on the landing, where the graph is small, the trickle comes a little more often.
 export const AMBIENT_SMALL_MS = 1200

@@ -85,18 +85,19 @@ test("settings has its own address", () => {
   expect(parseHash("#/settings")).toEqual({ view: "settings" })
 })
 
-test("autocomplete and Live background show this browser's choice unless locked", () => {
+test("autocomplete and the chime show this browser's choice unless locked", () => {
   const view = {
     tokensToday: null,
     settings: [
       { id: "autocomplete" as const, value: false, source: "got6" as const, locked: false, lockedWhy: null },
-      { id: "liveBackground" as const, value: false, source: "policy" as const, locked: true, lockedWhy: "x" },
+      { id: "leadSound" as const, value: false, source: "policy" as const, locked: true, lockedWhy: "x" },
       { id: "theme" as const, value: "dark", source: "got6" as const, locked: false, lockedWhy: null },
       { id: "liveOnBattery" as const, value: false, source: "got6" as const, locked: false, lockedWhy: null },
     ],
   }
-  const shown = withBrowserPrefs(view, { autocomplete: true, liveBackground: true, liveOnBattery: true })
-  expect(shown?.settings.map((setting) => setting.value)).toEqual([true, false, "dark", true])
+  const shown = withBrowserPrefs(view, { autocomplete: true, leadSound: true })
+  // The Live background choices are saved settings now, so the browser does not override them.
+  expect(shown?.settings.map((setting) => setting.value)).toEqual([true, false, "dark", false])
   expect(withBrowserPrefs(null, {})).toBeNull()
 })
 
