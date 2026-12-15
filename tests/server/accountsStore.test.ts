@@ -52,6 +52,15 @@ test("add makes a folder under the data folder, never twice the same label, and 
   expect(open().kind("claude").accounts).toEqual([work])
 })
 
+test("folderPreview gives the folder a new session would get and pins nothing", async () => {
+  const store = open()
+  const work = (await store.add("claude", "Work"))!
+  expect(store.folderPreview({ kind: "claude", agent: agent("a"), space: SPACE })).toBeNull()
+  await store.setSpace(SPACE, "claude", work.id)
+  expect(store.folderPreview({ kind: "claude", agent: agent("a"), space: SPACE })).toBe(path.join(dir, "accounts", "claude", work.id))
+  expect(store.hasStarted(agent("a"), "claude")).toBe(false)
+})
+
 test("the account is the agent's choice, else the space's, else the default; the lead ignores the space", async () => {
   const store = open()
   const work = (await store.add("claude", "Work"))!

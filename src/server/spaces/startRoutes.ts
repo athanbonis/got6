@@ -30,8 +30,8 @@ import { newSpaceTrusted } from "../repos/repoTrust.js"
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
 // Leading with helpers is on unless the caller turns it off.
-function parseStartBody(body: unknown): { name: string; kind: string; cwd: unknown; worktree: boolean; model: unknown; effort: unknown; lead: boolean; grant: unknown } {
-  if (!isRecord(body)) return { name: "", kind: "", cwd: undefined, worktree: false, model: undefined, effort: undefined, lead: true, grant: undefined }
+function parseStartBody(body: unknown): { name: string; kind: string; cwd: unknown; worktree: boolean; model: unknown; effort: unknown; lead: boolean; grant: unknown; resume: unknown } {
+  if (!isRecord(body)) return { name: "", kind: "", cwd: undefined, worktree: false, model: undefined, effort: undefined, lead: true, grant: undefined, resume: undefined }
   return {
     name: typeof body.name === "string" ? body.name : "",
     kind: typeof body.kind === "string" ? body.kind : "",
@@ -41,6 +41,7 @@ function parseStartBody(body: unknown): { name: string; kind: string; cwd: unkno
     effort: body.effort,
     lead: body.lead !== false,
     grant: body.grant,
+    resume: body.resume,
   }
 }
 
@@ -163,6 +164,8 @@ export interface StartRouteDeps {
   // An agent started on a grant, so its integration knows which agent its action started.
   grantStarted?: (grant: IntegrationGrant, agent: { paneId: string; name: string; workspaceId: string }) => Promise<void>
   // API providers (beta): valid says whether the body's provider choice is usable for the kind; choose saves it for the new agent before its first run.
+  // The login folder a new agent of this kind would start with in this space; null is the default login. Without it, the default.
+  accountFolder?: (kind: string, name: string, space: EngineSpace) => string | null
   provider?: { valid: (kind: string, value: unknown) => boolean; choose: (agent: { paneId: string; name: string }, value: unknown) => Promise<void> }
 }
 
@@ -187,7 +190,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
     return worktreeCleaner.prepare({ paneId: "", name }, cwd, branch).catch(() => null)
   }
 
-  type Deferred = { space: EngineSpace; kind: string; name: string; cwd: string; record: WorktreeRecord; model: string | null; effort: string | null; lead: boolean; job: StartJob | null; extraArgs: string[]; provider: unknown }
+  type Deferred = { space: EngineSpace; kind: string; name: string; cwd: string; record: WorktreeRecord; model: string | null; effort: string | null; lead: boolean; job: StartJob | null; extraArgs: string[]; provider: unknown; resumeId?: string }
   const startDeferred = async (reply: FastifyReply, start: Deferred) => {
     const { space, kind, name, cwd, model, effort, lead, job, extraArgs } = start
     const adapter = adapterFor(kind)
@@ -205,7 +208,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
     const agentArgs = [...(addDirs.length > 0 ? (adapter?.dirArgs?.(addDirs) ?? []) : []), ...savedRunArgs(kind, model, effort), ...extraArgs]
     // A person's job is saved first, as in a usual start, so its limits apply to the run.
     const jobReady = job === null || !job.ok || (await job.begin(tab.paneId).then(() => true, () => false))
-    const started = jobReady ? await engine.startAgent(name, kind, tab.paneId, agentArgs.length > 0 ? agentArgs : undefined) : { ok: false as const, detail: "" }
+    const started = jobReady ? await engine.startAgent(name, kind, tab.paneId, agentArgs.length > 0 ? agentArgs : undefined, start.resumeId) : { ok: false as const, detail: "" }
     if (!started.ok) {
       if (job?.ok) await job.cancel(tab.paneId).catch(() => undefined)
       await rememberWorktree(tab.paneId, null)
@@ -240,6 +243,18 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       const liveNames = snapshot.agents.filter((agent) => agent.workspaceId === workspaceId).map((agent) => agent.name)
       const checked = checkAgentName(body.name, liveNames)
       if (!checked.ok) return reply.code(checked.error === "bad_name" ? 400 : 409).send({ error: checked.error })
+      // Start on an existing session: the kind must take it, the id must be well-formed, held by no agent in this
+      // snapshot (two runs on one session would both write it) and found in the account's own saved sessions.
+      let resumeId: string | undefined
+      if (body.resume !== undefined && body.resume !== null) {
+        if (!adapter.resumeSession) return reply.code(422).send({ error: "no_resume_support" })
+        const id = isRecord(body.resume) ? body.resume.sessionId : undefined
+        if (typeof id !== "string" || !adapter.resumeSession.validId(id)) return reply.code(400).send({ error: "bad_resume" })
+        if (snapshot.agents.some((agent) => agent.sessionId === id)) return reply.code(409).send({ error: "session_in_use" })
+        const folder = deps.accountFolder?.(body.kind, checked.name, space) ?? null
+        if (!(await adapter.resumeSession.exists(id, folder).catch(() => false))) return reply.code(422).send({ error: "session_not_found" })
+        resumeId = id
+      }
       const providerChoice = isRecord(request.body) ? request.body.provider : undefined
       if (providerChoice !== undefined && providerChoice !== null && deps.provider?.valid(body.kind, providerChoice) !== true) return reply.code(400).send({ error: "bad_provider" })
       const job = deps.jobs?.check(request.body, space) ?? null
@@ -277,7 +292,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       const command = branch !== undefined && setup ? setup.commandOf(space) : ""
       // The space may start new agents in the main checkout; they make this same worktree before their first edit.
       const later = branch !== undefined ? await deferredRecord(space, body.kind, checked.name, cwd, branch) : null
-      if (later !== null) return await startDeferred(reply, { space, kind: body.kind, name: checked.name, cwd, record: later, model: model?.id ?? null, effort: effort?.id ?? null, lead: body.lead, job, extraArgs: granted?.args ?? [], provider: providerChoice })
+      if (later !== null) return await startDeferred(reply, { space, kind: body.kind, name: checked.name, cwd, record: later, model: model?.id ?? null, effort: effort?.id ?? null, lead: body.lead, job, extraArgs: granted?.args ?? [], provider: providerChoice, ...(resumeId === undefined ? {} : { resumeId }) })
       // The setup runs after the worktree exists and before the first message. An engine that returns before the
       // agent is up (Got6's own) may not have it yet, so there Got6 makes the worktree itself, as the agent would.
       // A kind that cannot make its own always gets it from Got6, and never starts in the main checkout instead.
@@ -338,7 +353,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       const agentArgs = [...(made ? [] : (worktreeArgs?.(checked.name) ?? [])), ...dirArgs, ...savedRunArgs(body.kind, model?.id ?? null, effort?.id ?? null), ...(granted?.args ?? [])]
       // Unsaved, the job's limits would not apply, so the agent does not start.
       const jobReady = job === null || (await job.begin(tab.paneId).then(() => true, () => false))
-      const started = jobReady ? await engine.startAgent(checked.name, body.kind, tab.paneId, agentArgs.length > 0 ? agentArgs : undefined) : { ok: false as const, detail: "" }
+      const started = jobReady ? await engine.startAgent(checked.name, body.kind, tab.paneId, agentArgs.length > 0 ? agentArgs : undefined, resumeId) : { ok: false as const, detail: "" }
       if (!started.ok) {
         if (job) await job.cancel(tab.paneId).catch(() => undefined)
         if (setsUp) setup.gate.end(tab.paneId)

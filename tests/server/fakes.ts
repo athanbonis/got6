@@ -7,6 +7,7 @@ export type FakeEngine = Engine & {
   creates: [string, string, string][]
   workspaceCreates: [string, string][]
   // agentArgs appear as a fourth entry only when the caller passed them.
+  resumeStarts: string[]
   starts: ([string, string, string] | [string, string, string, string[]])[]
   closes: string[]
   promptResult: PromptResult
@@ -49,6 +50,7 @@ export function fakeEngine(snap: EngineSnapshot | null = sampleSnapshot()): Fake
     creates: [],
     workspaceCreates: [],
     starts: [],
+    resumeStarts: [],
     closes: [],
     promptResult: { ok: true },
     createResult: { ok: true, tabId: "w1:t9", paneId: "w1:p9" },
@@ -95,8 +97,9 @@ export function fakeEngine(snap: EngineSnapshot | null = sampleSnapshot()): Fake
       if (result.ok) fake.snap?.spaces.push({ id: result.workspaceId, label })
       return result
     },
-    async startAgent(name, kind, paneId, agentArgs) {
+    async startAgent(name, kind, paneId, agentArgs, resumeId) {
       fake.starts.push(agentArgs === undefined ? [name, kind, paneId] : [name, kind, paneId, agentArgs])
+      if (resumeId !== undefined) fake.resumeStarts.push(resumeId)
       return fake.startResult
     },
     async closeTab(tabId) {

@@ -567,6 +567,50 @@ function countTicks(): () => number {
   return () => ticks
 }
 
+// Start on an existing session: only for a kind that takes one; the id is checked, free and found in the account's folder.
+async function claudeFolderWith(id: string): Promise<string> {
+  const folder = path.join(dir, "claude-home")
+  await mkdir(path.join(folder, "projects", "-work-old"), { recursive: true })
+  await writeFile(path.join(folder, "projects", "-work-old", `${id}.jsonl`), "{}\n")
+  vi.stubEnv("CLAUDE_CONFIG_DIR", folder)
+  return folder
+}
+
+test("start with resume: the id goes to the engine once, under the guard", async () => {
+  await claudeFolderWith("old-session-1")
+  const work = path.join(dir, "work")
+  await mkdir(work, { recursive: true })
+  const res = await startAgent({ name: "fresh", kind: "claude", cwd: work, resume: { sessionId: "old-session-1" } })
+  expect(res.statusCode).toBe(201)
+  expect(engine.resumeStarts).toEqual(["old-session-1"])
+  expect(engine.starts).toHaveLength(1)
+  vi.unstubAllEnvs()
+})
+
+test("start with resume: no support is 422, a bad id 400, an id another agent holds 409, a missing id 422; nothing starts", async () => {
+  await claudeFolderWith("old-session-1")
+  const work = path.join(dir, "work")
+  await mkdir(work, { recursive: true })
+  const other = SUPPORTED_AGENT_TYPES.find((kind) => adapterFor(kind)?.resumeSession === undefined && adapterFor(kind)?.available?.() !== false)
+  if (other !== undefined) {
+    const res = await startAgent({ name: "fresh", kind: other, cwd: work, resume: { sessionId: "old-session-1" } })
+    expect([res.statusCode, res.json().error]).toEqual([422, "no_resume_support"])
+  }
+  for (const resume of [{ sessionId: "../x" }, { sessionId: 5 }, "old-session-1", {}]) {
+    const res = await startAgent({ name: "fresh", kind: "claude", cwd: work, resume })
+    expect([res.statusCode, res.json().error]).toEqual([400, "bad_resume"])
+  }
+  // s-1 belongs to alpha in the sample snapshot.
+  await claudeFolderWith("s-1")
+  const held = await startAgent({ name: "fresh", kind: "claude", cwd: work, resume: { sessionId: "s-1" } })
+  expect([held.statusCode, held.json().error]).toEqual([409, "session_in_use"])
+  const missing = await startAgent({ name: "fresh", kind: "claude", cwd: work, resume: { sessionId: "nope-1" } })
+  expect([missing.statusCode, missing.json().error]).toEqual([422, "session_not_found"])
+  expect(engine.starts).toHaveLength(0)
+  expect(engine.workspaceCreates).toHaveLength(0)
+  vi.unstubAllEnvs()
+})
+
 function startIn(cwd: unknown, extra: Record<string, unknown> = {}) {
   return startAgent({ name: "fresh", kind: KIND, cwd, ...extra })
 }

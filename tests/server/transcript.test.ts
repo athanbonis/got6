@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "vitest"
+import { claudeSessionExists } from "../../src/server/engine/claude/resumeSession.js"
 import { claudeProjectKey, copyClaudeSessions, readLastAssistantText, readTranscript } from "../../src/server/engine/claude/transcript.js"
 
 const fixture = fileURLToPath(new URL("../fixtures/session.jsonl", import.meta.url))
@@ -55,6 +56,22 @@ test("sessions are copied inside the given config folder, not ~/.claude", async 
     expect(await copyClaudeSessions(path.join(home, ".claude"), from, to)).toBe(0)
     expect(await copyClaudeSessions(configDir, from, to)).toBe(1)
     expect(await readFile(path.join(configDir, "projects", claudeProjectKey(to), "s.jsonl"), "utf8")).toBe("x\n")
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test("a session is found by its id under any project folder of the config folder; links, bad ids and other names are not", async () => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "got6-exists-"))
+  try {
+    await mkdir(path.join(home, "projects", "-work-a"), { recursive: true })
+    await writeFile(path.join(home, "projects", "-work-a", "abc-1.jsonl"), "{}\n")
+    await mkdir(path.join(home, "projects", "-work-b", "dir.jsonl"), { recursive: true })
+    expect(await claudeSessionExists(home, "abc-1")).toBe(true)
+    expect(await claudeSessionExists(home, "abc-2")).toBe(false)
+    expect(await claudeSessionExists(home, "dir")).toBe(false)
+    expect(await claudeSessionExists(home, "../projects/-work-a/abc-1")).toBe(false)
+    expect(await claudeSessionExists(path.join(home, "none"), "abc-1")).toBe(false)
   } finally {
     await rm(home, { recursive: true, force: true })
   }

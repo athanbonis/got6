@@ -43,7 +43,8 @@ export interface Engine {
   createTab(workspaceId: string, cwd: string, label: string): Promise<CreateTabResult>
   createWorkspace(label: string, cwd: string): Promise<CreateWorkspaceResult>
   // Starts an agent of this kind in an empty pane; agentArgs go to the agent's own command line.
-  startAgent(name: string, kind: string, paneId: string, agentArgs?: string[]): Promise<StartAgentResult>
+  // resumeId: starts on that existing session of the kind (the caller checked it exists); refused when the kind cannot resume.
+  startAgent(name: string, kind: string, paneId: string, agentArgs?: string[], resumeId?: string): Promise<StartAgentResult>
   closeTab(tabId: string): Promise<CloseTabResult>
   renameWorkspace(workspaceId: string, label: string): Promise<ChangeResult>
   renameTab(tabId: string, label: string): Promise<ChangeResult>
