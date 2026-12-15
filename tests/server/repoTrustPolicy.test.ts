@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { GhResult, GhRunner } from "../../src/server/core/gh.js"
 import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
-import { createCloneSources, createGhLogin, createNewRepoTrust, ownerOfRemote, ownerOfSource, repoOwnerTrusted, seedTrustedOrgs } from "../../src/server/repos/repoTrustPolicy.js"
+import { createCloneSources, recordedSource, createGhLogin, createNewRepoTrust, ownerOfRemote, ownerOfSource, repoOwnerTrusted, seedTrustedOrgs } from "../../src/server/repos/repoTrustPolicy.js"
 import { registerRepoTrustRoutes } from "../../src/server/repos/repoTrustRoutes.js"
 import { openSpaceHomes, trustedSpaceFolders, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { MAX_TRUSTED_ORGS, openTrustedOrgs, TRUSTED_ORGS_FILE } from "../../src/server/repos/trustedOrgs.js"
@@ -343,4 +343,14 @@ test("after the upgrade a space already trusted without a record stays trusted",
   expect(homes.trusted(snap.spaces[0]!)).toBe(true)
   expect((await openSpaceHomes(dir)).trusted(snap.spaces[0]!)).toBe(true)
   await app.close()
+})
+
+test("recordedSource: the record's github for that folder; none, or no github, is no source", () => {
+  const records = [{ path: "/g/acme/api", github: "Acme/Api" }, { path: "/g/local" }]
+  expect(recordedSource(records, "/g/acme/api", "linux")).toBe("Acme/Api")
+  expect(recordedSource(records, "/g/acme/api/../api", "linux")).toBe("Acme/Api")
+  expect(recordedSource(records, "/g/local", "linux")).toBeNull()
+  expect(recordedSource(records, "/g/other", "linux")).toBeNull()
+  expect(recordedSource([{ path: "C:\\G\\acme\\api", github: "acme/api" }], "c:\\g\\ACME\\api", "win32")).toBe("acme/api")
+  expect(recordedSource([{ path: "/g/x", github: "not a repo" }], "/g/x", "linux")).toBeNull()
 })

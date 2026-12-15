@@ -20,15 +20,17 @@ test("status lists the accounts in Settings order and marks the default; a space
   expect(spaceAccountText([claude], (kind) => (kind === "claude" ? "work01" : null))).toBe(" · account: Work")
   expect(spaceAccountText([claude, codex], (kind) => (kind === "claude" ? "work01" : "cwork1"))).toBe(" · account: Claude Work, Codex Work")
   expect(spaceAccountText([claude], () => null)).toBe("")
+  expect(spaceAccountText([claude], () => "usual")).toBe(" · account: Usual login")
 })
 
-test("the lead's pick: one kind, asks for the kind when a name fits two, refuses the usual login while another is the default", () => {
+test("the lead's pick: one kind, asks for the kind when a name fits two, names the usual login explicitly", () => {
   expect(pickLeadAccount([claude], "2nd", undefined)).toEqual({ ok: true, kind: "claude", kindLabel: "Claude", id: "work01", label: "Work" })
   expect(pickLeadAccount([claude, codex], "Side", undefined)).toMatchObject({ ok: true, kind: "claude", id: "side01" })
   expect(pickLeadAccount([claude, codex], "Work", undefined)).toEqual({ ok: false, error: expect.stringContaining("account_kind") })
   expect(pickLeadAccount([claude, codex], "Work", "codex")).toMatchObject({ ok: true, kind: "codex", id: "cwork1" })
   expect(pickLeadAccount([claude], "default", undefined)).toMatchObject({ ok: true, id: null })
-  expect(pickLeadAccount([{ ...claude, defaultId: "work01" }], "usual login", undefined)).toMatchObject({ ok: false })
+  expect(pickLeadAccount([{ ...claude, defaultId: "work01" }], "usual login", undefined)).toMatchObject({ ok: true, id: "usual", label: "Usual login" })
+  expect(pickLeadAccount([claude], "1st", undefined)).toMatchObject({ ok: true, id: "usual" })
   expect(pickLeadAccount([claude], "nope", undefined)).toEqual({ ok: false, error: expect.stringContaining("status") })
   expect(pickLeadAccount([{ ...claude, accounts: [] }], "2nd", undefined)).toEqual({ ok: false, error: expect.stringContaining("Settings") })
 })

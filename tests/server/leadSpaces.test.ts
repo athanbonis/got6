@@ -2,6 +2,7 @@ import { expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { NewDoneEntry } from "../../src/shared/leadDone.js"
 import type { SpaceGroup } from "../../src/shared/spaceGroups.js"
+import { createCloneJobs } from "../../src/server/repos/cloneJobs.js"
 import { createLeadSpaces } from "../../src/server/lead/leadSpaces.js"
 import { createStructural, createStructuralLimiter, LEAD_TOOL_TIERS, STRUCTURAL_PER_HOUR, STRUCTURAL_WINDOW_MS } from "../../src/server/lead/leadStructural.js"
 import { createSendLimiter } from "../../src/server/lead/leadTasks.js"
@@ -47,7 +48,7 @@ function structuralSetup(answer: (call: Call) => { status: number; body?: unknow
   return { calls, done, notes, route, structural }
 }
 
-function setup(answer?: (call: Call) => { status: number; body?: unknown }, options: { mine?: string[]; groups?: SpaceGroup[]; paused?: boolean; accounts?: boolean } = {}) {
+function setup(answer?: (call: Call) => { status: number; body?: unknown }, options: { present?: boolean; approved?: boolean; taken?: string[]; mine?: string[]; groups?: SpaceGroup[]; paused?: boolean; accounts?: boolean } = {}) {
   const base = structuralSetup(answer, options)
   const spaces = createLeadSpaces({
     route: base.route,
@@ -63,7 +64,8 @@ function setup(answer?: (call: Call) => { status: number; body?: unknown }, opti
       { id: "r-2", name: "tools", path: "D:/code/tools" },
     ],
     // The owner already picked a clone card; the gate itself is in repoTrust.test.ts.
-    clones: { allowed: () => true, take: () => true },
+    clones: { allowed: () => options.approved !== false, take: (repo) => (options.approved === false ? false : (options.taken?.push(repo), true)) },
+    ...(options.present === undefined ? {} : { background: { jobs: createCloneJobs(), present: async () => options.present === true, clone: async () => ({ ok: false as const, error: "clone_failed" as const }), notice: () => undefined } }),
     ...(options.accounts ? { accounts: () => [{ kind: "claude", label: "Claude", defaultId: null, accounts: [{ id: "work01", label: "Work" }] }] } : {}),
   })
   return { ...base, spaces }
@@ -83,6 +85,19 @@ test("create_space clones the repo, makes the space through the owner's routes a
   expect(calls[1]?.body).toEqual({ name: "api", cwd: "C:/managed/acme/api" })
   expect(done).toEqual([expect.objectContaining({ tool: "create_space", result: "created", targets: [expect.objectContaining({ kind: "space", id: "w9" })], undo: expect.any(String) })])
   expect(notes.map((note) => note.workspaceId)).toEqual(["desk", "w9"])
+})
+
+test("create_space on a repo already on disk needs no card; one not on disk still does and uses it up", async () => {
+  const answer = (call: Call) => (call.url === "/api/repos/clone" ? { status: 200, body: { path: "C:/managed/acme/api" } } : call.url === "/api/spaces" ? { status: 201, body: { workspaceId: "w9" } } : { status: 204 })
+  const here = setup(answer, { present: true, approved: false })
+  expect((await here.spaces.createSpace({ name: "api", repo: "acme/api" }, SNAP)).ok).toBe(true)
+  const missing = setup(answer, { present: false, approved: false })
+  expect(await missing.spaces.createSpace({ name: "api", repo: "acme/api" }, SNAP)).toEqual({ ok: false, error: expect.stringContaining("needs the owner") })
+  expect(missing.calls).toEqual([])
+  const taken: string[] = []
+  const cloned = setup(answer, { present: false, taken })
+  expect((await cloned.spaces.createSpace({ name: "api", repo: "acme/api" }, SNAP)).ok).toBe(true)
+  expect(taken).toEqual(["acme/api"])
 })
 
 test("create_space refuses a local path and route errors, and logs nothing", async () => {

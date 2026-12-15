@@ -46,7 +46,7 @@ import { registerLeadMessagesRoutes } from "../lead/leadMessagesRoutes.js"
 import { createTalkWaits, registerTalkRoutes } from "../lead/talkRoutes.js"
 import { registerRepoTrustRoutes } from "../repos/repoTrustRoutes.js"
 import { createCloneApprovals } from "../repos/repoTrust.js"
-import { createCloneSources, createGhLogin, gitRemoteOf, createNewRepoTrust } from "../repos/repoTrustPolicy.js"
+import { createCloneSources, recordedSource, createGhLogin, gitRemoteOf, createNewRepoTrust } from "../repos/repoTrustPolicy.js"
 import type { TrustedOrgs } from "../repos/trustedOrgs.js"
 import { createCloneJobs } from "../repos/cloneJobs.js"
 import { createCloner, repoPresent, type ManagedWorkspace } from "../repos/managedRepo.js"
@@ -113,6 +113,7 @@ import { agentRepos, createFolderGuard } from "../worktrees/folderGuard.js"
 import { createFolderWorktrees, worktreeMcpTool } from "../worktrees/folderWorktrees.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import { createCloneFetcher } from "../repos/cloneFetch.js"
+import { repoStatusText } from "../lead/leadRepoText.js"
 import { createMemoryRepoRecords, repoLabel, type RepoRecords } from "../repos/repoRecords.js"
 import { registerSpaceRepoRoutes } from "../repos/spaceRepoRoutes.js"
 import { registerRepoNamesRoutes } from "../repos/repoNamesRoutes.js"
@@ -353,6 +354,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return data !== undefined && data.paneId === agent.paneId && data.workspaceId === agent.workspaceId
   }
   const instructionOf = (agent: SnapshotAgent): string | null => instructionFor(settings.delegate(agent), !isDeskLead(agent))
+  // What the lead sees of a space's repos: the attached ones, else the record at its home folder. Other spaces are named.
+  const repoStatus = (space: EngineSpace): string => {
+    const home = spaceHomes.get(space)
+    const attached = repoRecords.attached(space.id)
+    const records = attached.length > 0 ? attached : repoRecords.all().filter((repo) => home !== null && repo.path === home)
+    const labels = new Map((poller.current()?.spaces ?? []).map((other) => [other.id, other.label]))
+    const repos = records.map((repo) => ({ name: repoLabel(repo), path: repo.path, sharedWith: repoRecords.users(repo.id).filter((id) => id !== space.id).map((id) => labels.get(id)).filter((label): label is string => label !== undefined) }))
+    return repoStatusText(repos, spaceHomes.trusted(space))
+  }
   const homes = createHomeResolver(spaceHomes, { managedRoot: deps.managed?.root })
   const repoRecords = deps.repoRecords ?? createMemoryRepoRecords()
   const folderAgents = deps.folderAgents ?? createMemoryFolderAgents()
@@ -504,7 +514,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           settingsOf: (agent) => ({ model: settings.model(agent), effort: settings.effort(agent), delegate: settings.delegate(agent) }),
           // Read when status is called, after everything below is built.
           status: {
-            spaceInfo: (space) => ({ topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space), account: deps.accounts ? spaceAccountText(leadAccountKinds(), (kind) => deps.accounts?.spaceChoice(space, kind) ?? null) : "" }),
+            spaceInfo: (space) => ({ repo: repoStatus(space), topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space), account: deps.accounts ? spaceAccountText(leadAccountKinds(), (kind) => deps.accounts?.spaceChoice(space, kind) ?? null) : "" }),
             agentInfo: (agent) => {
               const pr = agentPrs.get(agent.cwd) ?? null
               return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null, connectors: agentConnectorsText(adapterFor(agent.agentType)?.connections ?? null, deps.connections?.of(agent.paneId) ?? null) }
@@ -728,13 +738,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const grants = createIntegrationGrants()
   // Where each folder Got6 cloned came from; org trust reads only this, never a folder's remote.
   const cloneSources = createCloneSources()
+  // This run's sources first, else the repo records' (a clone after a restart); none means untrusted.
+  const cloneSourceOf = (folder: string): string | null => cloneSources.of(folder) ?? recordedSource(repoRecords.all(), folder)
   const clone = deps.managed ? createCloner(deps.managed, cloneSources) : undefined
   // One fetch updates every space that uses a shared clone.
   const cloneFetcher = deps.fetchClone ? createCloneFetcher({ run: deps.fetchClone, now: Date.now, setFetched: (id, at) => repoRecords.setFetched(id, at) }) : undefined
   const worktreeHooksReady = deps.worktreeHooksReady ?? (async () => false)
   const startInMain = { on: (space: { id: string; label: string }) => spaceHomes.startInMain(space), ready: worktreeHooksReady }
   const repoTrust = createNewRepoTrust({ trustAll: () => deps.got6Settings?.value("repoTrustDefault") === true, trustedOrgs: () => deps.trustedOrgs?.list() ?? [], ownLogin: createGhLogin(deps.prStatusGh ?? null) })
-  registerStartRoutes(app, { engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf: cloneSources.of, setup, jobs: jobs ?? undefined, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
+  registerStartRoutes(app, { engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, jobs: jobs ?? undefined, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
       if (grant.action !== undefined) await deps.extensions?.started(grant.action.extension, grant.action.id, agent)
     }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
   const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
@@ -902,8 +914,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   if (deps.images) registerImageRoutes(app, deps.images)
   // The same cloner as the clone route, so one repo is never cloned twice at once.
-  registerExtraReposRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, clone, repoTrust, cloneSourceOf: cloneSources.of })
-  const attachDeps: AttachDeps = { current: () => poller.current(), runFresh: runFreshUnderGuard(guard, poller), spaceHomes, homes, git, clone, ownerTrusted: (folder) => repoTrust.trusted(cloneSources.of(folder)) }
+  registerExtraReposRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, clone, repoTrust, cloneSourceOf })
+  const attachDeps: AttachDeps = { current: () => poller.current(), runFresh: runFreshUnderGuard(guard, poller), spaceHomes, homes, git, clone, ownerTrusted: (folder) => repoTrust.trusted(cloneSourceOf(folder)) }
   const extraAttacher = createExtraAttacher({
     extraCount: (id) => {
       const space = poller.current()?.spaces.find((candidate) => candidate.id === id)

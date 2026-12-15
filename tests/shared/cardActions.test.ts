@@ -76,3 +76,14 @@ test("attach_repo names a space and a GitHub org/repo; label, confirm and result
   expect(actionResultText(action, "failed")).toContain("nothing changed")
   expect(actionResultText(action, "gone")).toBe("Not done: Shop is gone.")
 })
+
+test("a clone card may name its space; old saved cards without a name still parse", () => {
+  expect(checkCardActionInput({ kind: "clone", repo: "acme/api", space: " api " })).toEqual({ kind: "clone", repo: "acme/api", space: "api" })
+  expect(checkCardActionInput({ kind: "clone", repo: "acme/api" })).toEqual({ kind: "clone", repo: "acme/api", space: null })
+  expect(checkCardActionInput({ kind: "clone", repo: "acme/api", space: 5 })).toBeNull()
+  expect(parseCardAction({ kind: "clone", repo: "acme/api" })).toEqual({ kind: "clone", repo: "acme/api" })
+  const named: CardAction = { kind: "clone", repo: "acme/api", space: "api" }
+  expect(parseCardAction(JSON.parse(JSON.stringify(named)))).toEqual(named)
+  expect(cardActionLabel(named)).toBe("Let the lead clone acme/api for a space named api")
+  expect(cardActionLabel({ kind: "clone", repo: "acme/api" })).toBe("Let the lead clone acme/api")
+})

@@ -53,7 +53,7 @@ export function parseClaudeSettings(text: string | null): SourceValues {
   return out
 }
 
-export function readClaudeSources(deps: { readText: ReadText; home: string; platform: NodeJS.Platform }): ClaudeSources {
+export function readClaudeSources(deps: { readText: ReadText; folder: string; platform: NodeJS.Platform }): ClaudeSources {
   const read = (file: string): SourceValues => {
     try {
       return parseClaudeSettings(deps.readText(file))
@@ -61,7 +61,7 @@ export function readClaudeSources(deps: { readText: ReadText; home: string; plat
       return {}
     }
   }
-  return { user: read(path.join(deps.home, ".claude", "settings.json")), policy: read(managedSettingsPath(deps.platform)) }
+  return { user: read(path.join(deps.folder, "settings.json")), policy: read(managedSettingsPath(deps.platform)) }
 }
 
 export const readTextFile: ReadText = (file) => {

@@ -11,6 +11,9 @@ export interface Account {
 export const MAX_ACCOUNT_LABEL = 40
 export const MAX_ACCOUNTS_PER_KIND = 8
 
+// A space's choice of the usual login itself, whatever the default is. Not an account id (too short), so it never clashes.
+export const USUAL_LOGIN = "usual"
+
 const ID_SHAPE = /^[a-z0-9]{6,32}$/
 
 export function isAccountId(value: unknown): value is string {
@@ -27,10 +30,11 @@ export function checkAccountLabel(value: unknown, taken: readonly string[]): str
   return label
 }
 
-// Agent choice, else the space's home account, else the kind's default, else the usual login (null). The lead ignores
+// Agent choice, else the space's home account (USUAL_LOGIN: the usual login), else the kind's default, else the usual login (null). The lead ignores
 // the space's choice but follows the default. usable says whether an id can still start new work (a removed one cannot).
 export function resolveAccountId(pick: { agent: string | null; space: string | null; global?: string | null; lead?: boolean }, usable: (id: string) => boolean): string | null {
   if (pick.agent !== null && usable(pick.agent)) return pick.agent
+  if (pick.lead !== true && pick.space === USUAL_LOGIN) return null
   if (pick.lead !== true && pick.space !== null && usable(pick.space)) return pick.space
   if (pick.global != null && usable(pick.global)) return pick.global
   return null

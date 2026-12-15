@@ -58,7 +58,7 @@ export interface LeadSpacesDeps {
 
 // A clone puts someone else's code on the owner's machine: the owner says yes first, on a card.
 export function cloneNeedsOwner(repo: string): string {
-  return `Cloning ${repo} needs the owner first: put it on Decisions with an option { action: { kind: "clone", repo: "${repo}" } }, then call this again once it's picked. Its space starts untrusted.`
+  return `Cloning ${repo} needs the owner first: put it on Decisions with an option { action: { kind: "clone", repo: "${repo}", space: "<the new space's name>" } }, then call this again once it's picked. Its space starts untrusted.`
 }
 
 // A repo space has Extra repos, not attached repos; the owner picks that on a card.
@@ -140,11 +140,14 @@ export function createLeadSpaces(deps: LeadSpacesDeps): LeadSpaces {
     const short = repo === null ? null : `${repo.org}/${repo.repo}`
     const account = accountArg(input)
     if (account !== null && !account.ok) return account
-    if (short !== null && deps.clones?.allowed(short) !== true) return { ok: false, error: cloneNeedsOwner(short) }
+    // A repo already on disk is only reused: no clone, so no card.
+    const onDisk = repo !== null && deps.background !== undefined && (await deps.background.present(repo).catch(() => false))
+    const needsCard = short !== null && !onDisk
+    if (needsCard && deps.clones?.allowed(short) !== true) return { ok: false, error: cloneNeedsOwner(short) }
     const refused = structural.limited()
     if (refused !== null) return { ok: false, error: refused }
     // Used up here, in one step, before anything awaits: a second call can't share it.
-    if (short !== null && deps.clones?.take(short) !== true) return { ok: false, error: cloneNeedsOwner(short) }
+    if (needsCard && deps.clones?.take(short) !== true) return { ok: false, error: cloneNeedsOwner(short) }
     let cwd: string | null = null
     if (short !== null) {
       const cloned = await route("POST", "/api/repos/clone", { repo: short })
@@ -424,18 +427,20 @@ export function createLeadSpaces(deps: LeadSpacesDeps): LeadSpaces {
     if (deps.repoSpace !== undefined && (await deps.repoSpace(space).catch(() => false))) return { ok: false, error: repoSpaceNeedsOwner(space.label, repo) }
     const bg = deps.background
     if (bg?.jobs.running(repo) === true) return { ok: true, text: `Already cloning ${repo}.` }
-    if (deps.clones?.allowed(repo) !== true) return { ok: false, error: cloneNeedsOwner(repo) }
+    // Already on disk: attaching only reuses it, so no card is needed.
+    const onDisk = bg !== undefined && (await bg.present(spec).catch(() => false))
+    if (!onDisk && deps.clones?.allowed(repo) !== true) return { ok: false, error: cloneNeedsOwner(repo) }
     const refused = structural.limited()
     if (refused !== null) return { ok: false, error: refused }
     // Not there yet: clone in the background. The approval is kept until that attempt ends.
-    if (bg !== undefined && !(await bg.present(spec).catch(() => false))) {
+    if (bg !== undefined && !onDisk) {
       // Checked again after the await; the start is in one step, so two calls never both clone.
       if (deps.clones?.allowed(repo) !== true) return { ok: false, error: cloneNeedsOwner(repo) }
       if (!bg.jobs.start(repo, space.id)) return { ok: true, text: `Already cloning ${repo}.` }
       void cloneInBackground(bg, spec, snapshot, space)
       return { ok: true, text: `Cloning ${repo}… I'll tell you when it's done.` }
     }
-    if (deps.clones?.take(repo) !== true) return { ok: false, error: cloneNeedsOwner(repo) }
+    if (!onDisk && deps.clones?.take(repo) !== true) return { ok: false, error: cloneNeedsOwner(repo) }
     const done = await route("POST", `/api/spaces/${enc(space.id)}/repos`, { repo })
     if (done.status === 200) return { ok: true, text: `${repo} is already attached to ${space.label}.` }
     if (done.status !== 201) return { ok: false, error: routeErrorText(done.status, done.body) }

@@ -86,11 +86,12 @@ export function claudeProjectKey(folder: string): string {
   return folder.replace(/[^a-zA-Z0-9]/g, "-")
 }
 
+// configDir: the Claude config folder holding projects/ (CLAUDE_CONFIG_DIR or ~/.claude).
 // After Got6 moved a folder: copies the sessions kept for it, and for folders inside it, to the new folder's name, so a
 // resume there finds them. Copies only what is missing there; never moves, changes or deletes Claude Code's data.
 // A name that only starts like the old folder (a sibling "shop-2" for "shop") maps to its own place in the new folder.
-export async function copyClaudeSessions(home: string, from: string, to: string): Promise<number> {
-  const projects = nodePath.join(home, ".claude", "projects")
+export async function copyClaudeSessions(configDir: string, from: string, to: string): Promise<number> {
+  const projects = nodePath.join(configDir, "projects")
   const oldKey = claudeProjectKey(from)
   const newKey = claudeProjectKey(to)
   const names = await readdir(projects).catch(() => [])

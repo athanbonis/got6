@@ -29,7 +29,7 @@ export async function setMineOn(settings: Pick<AgentSettings, "mine" | "setMine"
 }
 
 // The lead's one-time permissions (repos/repoTrust.ts, CloneApprovals): give one for a repo or space.
-type OneTimeApprovals = { allow(key: string): "done" | "already" }
+type OneTimeApprovals = { allow(key: string): "done" }
 
 export interface CardActionSetters {
   homes: Pick<SpaceHomes, "leadMessages" | "setLeadMessages">

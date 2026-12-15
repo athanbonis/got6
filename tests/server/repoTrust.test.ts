@@ -123,7 +123,7 @@ test("trust is set from the owner's page only; the lead's calls are refused", as
 })
 
 test("a clone card action: checked, kept, and giving a one-time permission that lapses", async () => {
-  expect(checkCardActionInput({ kind: "clone", repo: "https://github.com/acme/api" })).toEqual({ kind: "clone", repo: "acme/api" })
+  expect(checkCardActionInput({ kind: "clone", repo: "https://github.com/acme/api" })).toEqual({ kind: "clone", repo: "acme/api", space: null })
   expect(checkCardActionInput({ kind: "clone", repo: "C:/code/api" })).toBeNull()
   expect(parseCardAction({ kind: "clone", repo: "acme/api" })).toEqual({ kind: "clone", repo: "acme/api" })
   let clock = 0
@@ -138,6 +138,24 @@ test("a clone card action: checked, kept, and giving a one-time permission that 
   clones.allow("acme/api")
   clock = CLONE_APPROVAL_MS
   expect(clones.allowed("acme/api")).toBe(false)
+})
+
+test("two cards for one repo give two uses; each lapses on its own", () => {
+  let clock = 0
+  const clones = createCloneApprovals(() => clock)
+  expect(clones.allow("acme/api")).toBe("done")
+  clock = 1000
+  expect(clones.allow("ACME/api")).toBe("done")
+  expect(clones.take("acme/api")).toBe(true)
+  expect(clones.allowed("acme/api")).toBe(true)
+  expect(clones.take("acme/api")).toBe(true)
+  expect(clones.allowed("acme/api")).toBe(false)
+  expect(clones.take("acme/api")).toBe(false)
+  clones.allow("acme/api")
+  clock = 2000 + CLONE_APPROVAL_MS
+  clones.allow("acme/api")
+  expect(clones.take("acme/api")).toBe(true)
+  expect(clones.take("acme/api")).toBe(false)
 })
 
 function leadSpaces(clones = createCloneApprovals()) {

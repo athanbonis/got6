@@ -104,6 +104,8 @@ export interface SpaceInfo {
   prs: readonly string[]
   // " · account: Work" when the space has its own (leadAccounts.ts); absent or "" shows nothing.
   account?: string
+  // " · repo: org/repo at /path (shared with A) · untrusted" (leadRepoText.ts); absent or "" shows nothing.
+  repo?: string
 }
 
 export interface AgentInfo {
@@ -118,7 +120,7 @@ function spaceInfoText(info: SpaceInfo | undefined): string {
   if (info === undefined) return ""
   const topic = info.topic === "" ? "" : ` · topic: ${firstLine(info.topic)}`
   const prs = info.prs.length === 0 ? "" : ` · PRs: ${info.prs.join("; ")}`
-  return `${topic}${prs}${info.account ?? ""}`
+  return `${topic}${prs}${info.account ?? ""}${info.repo ?? ""}`
 }
 
 function agentInfoText(info: AgentInfo | undefined): string {
@@ -257,7 +259,7 @@ export function resolveCardAction(snapshot: EngineSnapshot, deskWorkspaceId: str
     const found = findAgent(snapshot, deskWorkspaceId, input.agent, input.space ?? undefined)
     return found.ok ? { ok: true, action: { kind: "mine", paneId: found.agent.paneId, agent: found.agent.name, on: true } } : found
   }
-  if (input.kind === "clone") return { ok: true, action: { kind: "clone", repo: input.repo } }
+  if (input.kind === "clone") return { ok: true, action: { kind: "clone", repo: input.repo, ...(input.space === null ? {} : { space: input.space }) } }
   const wanted = input.space.toLowerCase()
   const space = snapshot.spaces.find((candidate) => candidate.id !== deskWorkspaceId && (candidate.id === input.space || candidate.label.toLowerCase() === wanted))
   if (!space) return { ok: false, error: `No space "${input.space}". Call status for the names.` }
@@ -388,7 +390,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
   const spaceTools: McpTool[] = [
     {
       name: LEAD_CREATE_SPACE_TOOL,
-      description: "Makes a new space, as the owner's New space does: a plain folder, or with repo (GitHub org/repo) a clone in Got6's folder, once the owner picked a clone card for it. account: the account new agents there start on. Logged; counts against your change limit.",
+      description: "Makes a new space, as the owner's New space does: a plain folder, or with repo (GitHub org/repo) a clone in Got6's folder (a clone card is needed only when the repo isn't on disk yet; a repo already there is reused). account: the account new agents there start on. Logged; counts against your change limit.",
       inputSchema: {
         type: "object",
         properties: { name: { type: "string" }, emoji: { type: "string", description: "One emoji." }, topic: { type: "string", description: "One line." }, repo: { type: "string", description: "GitHub org/repo." }, ...accountSchema },
@@ -462,7 +464,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_ATTACH_REPO_TOOL,
-      description: "Attaches a GitHub org/repo to a plain-folder space (cloned into Got6's folder, once the owner picked a clone card for it); a clone runs in the background and you get a note when it ends; its new agents get a worktree in it. A local folder: put it on Decisions. Logged.",
+      description: "Attaches a GitHub org/repo to a plain-folder space (cloned into Got6's folder; a clone card is needed only when the repo isn't on disk yet); a clone runs in the background and you get a note when it ends; its new agents get a worktree in it. A local folder: put it on Decisions. Logged.",
       inputSchema: { type: "object", properties: { space: { type: "string" }, repo: { type: "string", description: "GitHub org/repo." } }, required: ["space", "repo"] },
       call: spaceTool((spaces, args, snapshot) => spaces.attachRepo(args, snapshot)),
     },
@@ -560,7 +562,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
             type: "array",
             minItems: MIN_OPTIONS,
             maxItems: MAX_OPTIONS,
-            description: `A short label, or { label, reply? }: reply is what the owner says when picking it, in their voice ("I'll merge it."). An option may instead act when picked: { action: { kind: "lead_messages", space, on } }, { action: { kind: "mine", agent } }, { action: { kind: "clone", repo } }, { action: { kind: "delete_space", space } }, { action: { kind: "attach_repo", space, repo } } (a GitHub org/repo for a repo space's Extra repos) or { action: { kind: "file_bug", draft } } (the id from ${LEAD_DRAFT_BUG_TOOL}); Got6 writes its label.`,
+            description: `A short label, or { label, reply? }: reply is what the owner says when picking it, in their voice ("I'll merge it."). An option may instead act when picked: { action: { kind: "lead_messages", space, on } }, { action: { kind: "mine", agent } }, { action: { kind: "clone", repo, space? } } (space: the name the new space will get), { action: { kind: "delete_space", space } }, { action: { kind: "attach_repo", space, repo } } (a GitHub org/repo for a repo space's Extra repos) or { action: { kind: "file_bug", draft } } (the id from ${LEAD_DRAFT_BUG_TOOL}); Got6 writes its label.`,
             items: {
               anyOf: [
                 { type: "string", maxLength: MAX_OPTION_LABEL },
@@ -959,7 +961,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
     ].join("\n"),
     `Keep tokens low: ${LEAD_STATUS_TOOL} and ${LEAD_READ_REPLY_TOOL} first; ${LEAD_READ_CONVERSATION_TOOL} only when a reply isn't enough.`,
     `Just do, and it is logged: ${LEAD_SEND_TASK_TOOL}, ${LEAD_ASK_REVIEW_TOOL}, ${LEAD_CANCEL_QUEUED_TOOL}, ${LEAD_START_AGENT_TOOL} (at most ${LEAD_AGENT_CAP} of yours at once), ${LEAD_END_AGENT_TOOL}, ${LEAD_CREATE_SPACE_TOOL}, ${LEAD_RENAME_TOOL}, ${LEAD_SET_SPACE_ABOUT_TOOL}, ${LEAD_GROUP_TOOL}, ${LEAD_AGENT_SETTING_TOOL}, ${LEAD_ACKNOWLEDGE_TOOL}, ${LEAD_ATTACH_REPO_TOOL} (GitHub org/repo), ${LEAD_DETACH_REPO_TOOL} and ${LEAD_SPACE_LINK_TOOL} (one link) and ${LEAD_SCHEDULE_TOOL} (a timed message to yourself; at most 5 active) and ${LEAD_MAKE_THEME_TOOL} (a colour theme as a draft; the owner applies it). Space and agent changes are limited per hour. Read: ${LEAD_STATUS_TOOL}, ${LEAD_READ_REPLY_TOOL}, ${LEAD_READ_CONVERSATION_TOOL}.`,
-    `Decision card first (${LEAD_DECIDE_TOOL}): closing or deleting a space, permission modes, setup commands, limits, People, a local repo folder, cloning any GitHub repo (an option with action { kind: "clone", repo }; then create_space or attach_repo), and deleting a space (an option with action { kind: "delete_space", space }; then ${LEAD_DELETE_SPACE_TOOL}), filing a bug report (${LEAD_DRAFT_BUG_TOOL}, then an option with action { kind: "file_bug", draft }), and anything outward (merge, approve, PR comments, Slack). You can't answer Allow / Deny, merge, push, or change Pause, the "mine" and lead-messages switches, or a space's repo trust.`,
+    `Decision card first (${LEAD_DECIDE_TOOL}): closing or deleting a space, permission modes, setup commands, limits, People, a local repo folder, cloning a GitHub repo that isn't on disk yet (an option with action { kind: "clone", repo, space? }, space being the name the new space will get; then create_space or attach_repo; a repo already on disk needs no card), and deleting a space (an option with action { kind: "delete_space", space }; then ${LEAD_DELETE_SPACE_TOOL}), filing a bug report (${LEAD_DRAFT_BUG_TOOL}, then an option with action { kind: "file_bug", draft }), and anything outward (merge, approve, PR comments, Slack). You can't answer Allow / Deny, merge, push, or change Pause, the "mine" and lead-messages switches, or a space's repo trust.`,
     `Agents the owner marked "mine" are read only to you: put what you'd do with them on Decisions. Spaces that opt out don't let you message their Auto-mode agents. When a tool refuses, don't retry it; put it on Decisions if it matters.`,
     `If a task or answer needs a connection that is missing (a tool, repo or account an agent can't reach), say so in your answer.`,
     `Connectors (Slack, Gmail, Calendar, Jira): ${LEAD_STATUS_TOOL} says which ones you have (your own helpers share yours) and each agent's line shows its own. Use yours when you have them. Otherwise send the read to an idle Got6 agent whose line lists it (still connecting counts; not reported yet means try it) with ${LEAD_SEND_TASK_TOOL}, or ${LEAD_START_AGENT_TOOL} a read-only helper and ${LEAD_END_AGENT_TOOL} it once it has answered. Never blame a disconnection you haven't seen. Only if no agent lists it, say which connector is missing and that the owner adds it in claude.ai connector settings.`,

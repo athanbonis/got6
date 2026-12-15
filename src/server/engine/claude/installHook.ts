@@ -74,7 +74,8 @@ export const DEFAULT_HOOK_SCRIPTS: SetupScripts = {
   worktree: hookScript("worktree-hook.mjs"),
   statusline: hookScript("statusline.mjs"),
 }
-export const DEFAULT_SETTINGS_PATH = path.join(os.homedir(), ".claude", "settings.json")
+// The settings file in a Claude folder (see claudeFolder.ts for which folder).
+export const claudeSettingsPath = (folder: string): string => path.join(folder, "settings.json")
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
