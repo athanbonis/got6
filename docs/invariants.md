@@ -91,7 +91,7 @@ The lead never changes an agent the owner marked mine, and never sends a task to
 
 ## 11. The Claude Code settings file is only cleaned, never added to
 
-Only `got6 setup`, `got6 uninstall` and the Setup page's confirmed "Yes, remove" change it, and they only remove entries older versions added, with a backup. Start and status only read it. Per-run hooks go in on the command line (`--settings`), never into the file. Reading is limited to the code named in `CLAUDE.md`.
+Only `got6 setup`, `got6 uninstall` and the Setup page's confirmed "Yes, remove" change it, and they only remove entries older versions added, with a backup. Start and status only read it. Per-run hooks go in on the command line (`--settings`), never into the file. Reading is limited to the code named in `CLAUDE.md`. The one other file Got6 merges into is the Lead desk folder's own `.claude/settings.json` (the notes permission, `engine/claude/claudeLeadFolder.ts`): the desk's project settings, not the user's.
 
 - `server/cli.test.ts`: "start only says when old entries are there, and never changes the settings"; "setup lists the old entries and removes nothing without a yes"; "setup never asks when there is nothing to remove, and never adds anything"; "status shows the server, any old entries and the data directory without changing anything"
 - `server/setupRoutes.test.ts`: "old entries are listed, and removed only on an explicit confirm, through the same code as got6 setup"

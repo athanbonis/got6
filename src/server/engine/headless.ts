@@ -212,6 +212,8 @@ export interface HeadlessAgent {
   folderSpaceEnv?: Readonly<Record<string, string>>
   // For the Lead desk's lead (beta): start arguments that pre-allow its tools on Got6's MCP server. Absent means the kind can't lead.
   leadArgs?(): string[]
+  // Run before each start of the lead desk's lead, with its folder: sets up what that folder needs (Claude: its notes permission). Must not throw.
+  prepareLeadFolder?(folder: string): void
   // Start arguments that make the run also report its reply text while it writes it (draft events), for Talk mode.
   // Output only: what the model is sent stays the same. Absent means the text comes at turn end only.
   draftArgs?(): string[]

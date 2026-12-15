@@ -10,6 +10,7 @@ import { helperName, plainLine } from "../helperName.js"
 import { SHELL_HELPER_TYPE } from "../subagents.js"
 import { claudeConfigDir } from "./claudeCommands.js"
 import { CLAUDE_AUTH_STATUS, CLAUDE_LOGIN, claudeAccountFolderLabel } from "./claudeAuth.js"
+import { prepareClaudeLeadFolder } from "./claudeLeadFolder.js"
 import { claudeInstallHint, claudeLaunch } from "./claudeLaunch.js"
 import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
 import { ASK_OWNER_TOOL, ATTACH_REPO_TOOL, LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, RECORD_DECISION_TOOL, REPORT_STEPS_TOOL, WORKTREE_MCP_TOOL } from "../toolNames.js"
@@ -769,6 +770,7 @@ export const CLAUDE_HEADLESS = {
   folderSpaceArgs: claudeFolderSpaceArgs,
   folderSpaceEnv: CLAUDE_FOLDER_SPACE_ENV,
   leadArgs: claudeLeadArgs,
+  prepareLeadFolder: (folder: string) => prepareClaudeLeadFolder(folder),
   draftArgs: claudeDraftArgs,
   answersById: true,
   compactHookArgs: claudeCompactHookArgs,

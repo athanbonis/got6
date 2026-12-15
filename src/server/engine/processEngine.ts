@@ -329,6 +329,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const channel = openChannel(session.paneId, headless)
     const permissionArgs = channel !== null && headless.permissions ? headless.permissions.args(channel.configFile) : []
     const isLead = deps.leadOf?.(session.paneId) === true
+    if (isLead) headless.prepareLeadFolder?.(cwd)
     const spaceMode = deps.permissionModeOf?.({ id: session.workspaceId, label: session.spaceLabel })
     const ownMode = job?.mode ?? spaceMode
     // The lead has one setting: Settings' lead mode replaces its job's mode; a stricter space still wins.
