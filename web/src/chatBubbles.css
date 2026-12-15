@@ -251,7 +251,7 @@
 }
 
 /* Hover actions sit above the bubble, over the end of the message before it, so its own text stays readable.
-   On the bubble's side and wrapping inside the feed; near the top of the feed they drop just inside instead.
+   Anchored at the bubble's top-right corner and wrapping inside the feed; near the top of the feed they drop just inside instead.
    The bubble's backdrop-filter makes it their containing block, so they are placed against the bubble and
    sized against the feed (a container, so 100cqi is the row's width). */
 .bubble-chat .feed {
@@ -268,11 +268,7 @@
   flex-wrap: wrap;
 }
 
-.bubble-chat .bubble-theirs .msg-actions {
-  right: auto;
-  left: 0;
-}
-
+.bubble-chat .bubble-theirs .msg-actions,
 .bubble-chat .bubble-mine .msg-actions {
   right: 0;
   left: auto;
@@ -519,11 +515,13 @@
   border-radius: 12px;
 }
 
-/* Space chips in a lead message's meta line (SpaceChips.tsx): tiny, muted, always shown. */
+/* Space chips (SpaceChips.tsx): tiny, muted, always shown, at the bubble's bottom-right corner. */
 .bubble-chat .space-chips {
-  display: inline-flex;
+  display: flex;
+  justify-content: flex-end;
   gap: 4px;
   min-width: 0;
+  margin-top: 4px;
 }
 
 .bubble-chat .space-chip {

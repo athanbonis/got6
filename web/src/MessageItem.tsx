@@ -454,13 +454,14 @@ export function MessageItem(props: MessageItemProps) {
               {(bubble.name || fromLead !== null) && <span className="who">{who}</span>}
               {inLeadChat === null && (bubble.name || fromLead !== null) && (agent?.deskLead === true || fromLead !== null) && <span className="agent-tag muted small">lead</span>}
               <Stamp at={message.at} visible />
-              {!mine && <SpaceChips messageId={message.id} />}
             </div>
           )}
           <div className="bubble-row">
-            <div className="msg-main msg-bubble">{content}</div>
+            <div className="msg-main msg-bubble">
+              {content}
+              {!mine && <SpaceChips messageId={message.id} />}
+            </div>
             {!bubble.time && <Stamp at={message.at} visible={false} />}
-            {!bubble.time && !mine && <SpaceChips messageId={message.id} />}
           </div>
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
           <PreviewChips id={message.id} text={textOf(message)} />

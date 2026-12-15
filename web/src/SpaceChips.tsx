@@ -1,7 +1,7 @@
 import { useContext } from "react"
 import { LeadSpaceChipsContext } from "./leadSpaceChips.js"
 
-// Tiny muted chips in a lead message's meta line, one per space it is about; clicking one opens the space.
+// Tiny muted chips at a lead message bubble's bottom-right, one per space it is about; clicking one opens the space.
 export function SpaceChips({ messageId }: { messageId: string }) {
   const ctx = useContext(LeadSpaceChipsContext)
   const set = ctx?.sets.get(messageId)
