@@ -1192,6 +1192,14 @@ test("✅ stores the reaction only and sends nothing; a repeat is a no-op", asyn
   expect(state.reactions).toEqual(store.reactions())
 })
 
+test("👍 on a reply with several questions tells the agent it may be ambiguous", async () => {
+  const reply = await storedReply("w1:p1", "Merge it?\nOr wait for CI?")
+  expect((await react(reply.id, "👍")).statusCode).toBe(200)
+  const text = "Yes, go ahead. It asked more than one question, so the 👍 may be ambiguous; ask if unsure."
+  expect(engine.prompts).toEqual([["w1:p1", `${text}\n\n${REPLY_INSTRUCTION}`]])
+  expect(store.all()[1]).toMatchObject({ kind: "prompt", text, replyTo: reply.id })
+})
+
 test("👍 sends exactly one go-ahead prompt with the instruction and stores prompt and reaction", async () => {
   const reply = await storedReply()
   const res = await react(reply.id, "👍")
