@@ -7,7 +7,7 @@ import type { PlanAccount, PlanUsageSource } from "./planUsage.js"
 import { accountOwnerLabel, type AccountStatus } from "../../shared/accounts.js"
 import { COMMAND_NAME, type AgentCommand, type Got6Action } from "../../shared/agentCommand.js"
 import type { ContextMeter, ContextReading } from "../../shared/contextMeter.js"
-import { claudeGot6Command, listClaudeCommands } from "./claude/claudeCommands.js"
+import { claudeConfigDir, claudeGot6Command, listClaudeCommands } from "./claude/claudeCommands.js"
 import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravity/antigravityHeadless.js"
 import { agyLaunch } from "./antigravity/antigravityProgram.js"
 import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote } from "./claude/claudeHeadless.js"
@@ -278,7 +278,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       readLastText: readLastAssistantText,
       readTranscript,
       worktreeArgs: (name) => ["--worktree", name],
-      folderMoved: async (from, to) => void (await copyClaudeSessions(os.homedir(), from, to)),
+      folderMoved: async (from, to) => void (await copyClaudeSessions(claudeConfigDir(process.env, os.homedir()), from, to)),
       recentFolders: (since) => claudeRecentFolders({ env: process.env, homedir: os.homedir() }, since),
       // Claude names the worktree's new branch worktree-<name>.
       worktreeBranch: (name) => `worktree-${name}`,

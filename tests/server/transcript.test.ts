@@ -34,11 +34,27 @@ test("after a folder moved, its saved sessions are copied to the new name; nothi
     }
     await mkdir(path.join(projects, claudeProjectKey(to)), { recursive: true })
     await writeFile(path.join(projects, claudeProjectKey(to), "s.jsonl"), "kept\n")
-    expect(await copyClaudeSessions(home, from, to)).toBe(2)
+    expect(await copyClaudeSessions(path.join(home, ".claude"), from, to)).toBe(2)
     expect(await readFile(path.join(projects, claudeProjectKey(to), "s.jsonl"), "utf8")).toBe("kept\n")
     expect(await readFile(path.join(projects, `${claudeProjectKey(to)}--claude-worktrees-a`, "s.jsonl"), "utf8")).toBe(`${tree}\n`)
     expect(await readFile(path.join(projects, own, "s.jsonl"), "utf8")).toBe(`${own}\n`)
     expect((await readdir(projects)).length).toBe(5)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test("sessions are copied inside the given config folder, not ~/.claude", async () => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "got6-sessions-"))
+  try {
+    const configDir = path.join(home, "other-config")
+    const from = path.join(home, "a")
+    const to = path.join(home, "b")
+    await mkdir(path.join(configDir, "projects", claudeProjectKey(from)), { recursive: true })
+    await writeFile(path.join(configDir, "projects", claudeProjectKey(from), "s.jsonl"), "x\n")
+    expect(await copyClaudeSessions(path.join(home, ".claude"), from, to)).toBe(0)
+    expect(await copyClaudeSessions(configDir, from, to)).toBe(1)
+    expect(await readFile(path.join(configDir, "projects", claudeProjectKey(to), "s.jsonl"), "utf8")).toBe("x\n")
   } finally {
     await rm(home, { recursive: true, force: true })
   }

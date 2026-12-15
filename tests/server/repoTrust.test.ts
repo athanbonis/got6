@@ -140,6 +140,24 @@ test("a clone card action: checked, kept, and giving a one-time permission that 
   expect(clones.allowed("acme/api")).toBe(false)
 })
 
+test("two cards for one repo give two uses; each lapses on its own", () => {
+  let clock = 0
+  const clones = createCloneApprovals(() => clock)
+  expect(clones.allow("acme/api")).toBe("done")
+  clock = 1000
+  expect(clones.allow("ACME/api")).toBe("done")
+  expect(clones.take("acme/api")).toBe(true)
+  expect(clones.allowed("acme/api")).toBe(true)
+  expect(clones.take("acme/api")).toBe(true)
+  expect(clones.allowed("acme/api")).toBe(false)
+  expect(clones.take("acme/api")).toBe(false)
+  clones.allow("acme/api")
+  clock = 2000 + CLONE_APPROVAL_MS
+  clones.allow("acme/api")
+  expect(clones.take("acme/api")).toBe(true)
+  expect(clones.take("acme/api")).toBe(false)
+})
+
 function leadSpaces(clones = createCloneApprovals()) {
   const calls: string[] = []
   const route = async (method: string, url: string) => {

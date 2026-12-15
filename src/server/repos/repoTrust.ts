@@ -9,33 +9,39 @@ export function newSpaceTrusted(input: { managed: boolean; madeFolder: boolean; 
 }
 
 // One-time permissions the owner gave on a card for the lead to clone a GitHub org/repo. Kept in memory only: a restart
-// means asking again. Each is used up by one clone attempt (even one that fails) and lapses after a day.
+// means asking again. Each card adds one use; one clone attempt (even a failed one) uses one up; each lapses after a day.
 export interface CloneApprovals {
-  allow(repo: string): "done" | "already"
+  allow(repo: string): "done"
+  // True while any unexpired use is left.
   allowed(repo: string): boolean
-  // Checks and uses up the permission in one step, so two calls never share it.
+  // Checks and uses up one permission in one step, so two calls never share it.
   take(repo: string): boolean
 }
 
 export const CLONE_APPROVAL_MS = 24 * 60 * 60 * 1000
 
 export function createCloneApprovals(now: () => number = Date.now): CloneApprovals {
-  const given = new Map<string, number>()
+  const given = new Map<string, number[]>()
   const key = (repo: string): string => repo.trim().toLowerCase()
-  const allowed = (repo: string): boolean => {
-    const at = given.get(key(repo))
-    return at !== undefined && now() - at < CLONE_APPROVAL_MS
+  const live = (repo: string): number[] => {
+    const kept = (given.get(key(repo)) ?? []).filter((at) => now() - at < CLONE_APPROVAL_MS)
+    if (kept.length === 0) given.delete(key(repo))
+    else given.set(key(repo), kept)
+    return kept
   }
   return {
     allow(repo) {
-      const already = allowed(repo)
-      given.set(key(repo), now())
-      return already ? "already" : "done"
+      given.set(key(repo), [...live(repo), now()])
+      return "done"
     },
-    allowed,
+    allowed: (repo) => live(repo).length > 0,
     take(repo) {
-      const ok = allowed(repo)
-      given.delete(key(repo))
+      const [, ...rest] = live(repo)
+      const ok = given.has(key(repo))
+      if (ok) {
+        if (rest.length === 0) given.delete(key(repo))
+        else given.set(key(repo), rest)
+      }
       return ok
     },
   }
