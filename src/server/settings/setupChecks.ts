@@ -2,7 +2,8 @@ import { stat } from "node:fs/promises"
 import path from "node:path"
 import { setupCheck, type CheckAccount, type SetupCheck, type SetupCheckId } from "../../shared/firstRun.js"
 import type { GhResult, GhRunner } from "../core/gh.js"
-import { claudeInstallCommand } from "../engine/claude/claudeLaunch.js"
+import { CLAUDE_LINK, claudeInstallCommand } from "../engine/claude/claudeInstall.js"
+import { CODEX_LINK, codexInstallCommand } from "../engine/codex/codexInstall.js"
 import { installHelp, type LinuxFamily } from "./installCommands.js"
 import { checkOrca, checkTerminalTool, type SourceCheckDeps } from "./sourceChecks.js"
 
@@ -146,17 +147,15 @@ export async function runCheck(id: SetupCheckId, deps: CheckDeps, platform: Node
     const file = await deps.find("codex")
     if (file !== null && deps.shimNotInstalled && (await deps.shimNotInstalled("codex", file).catch(() => false))) return CODEX_NOT_INSTALLED
     const signedIn = file !== null && deps.codexSignedIn ? await deps.codexSignedIn().catch(() => null) : null
-    return describeCodex(file !== null, signedIn)
+    return describeCodex(file !== null, signedIn, platform)
   }
   return describeGit((await deps.find("git")) !== null, platform, linux)
 }
 
-const CLAUDE_LINK = "https://code.claude.com/docs/en/setup"
-const CODEX_LINK = "https://github.com/openai/codex#readme"
 
 // signedIn null: not known, so only PATH counts.
 function describeClaude(found: Runnable, platform: NodeJS.Platform, signedIn: boolean | null = null): SetupCheck {
-  if (found === "refused") return setupCheck("claude", "failed", "claude is only a .cmd file here, which Got6 cannot start.", { fix: "Install Claude Code with its native installer, then restart Got6.", command: claudeInstallCommand(platform), link: CLAUDE_LINK })
+  if (found === "refused") return setupCheck("claude", "failed", "claude is only a .cmd file here, which Got6 cannot start.", { fix: "Install Claude Code with its native installer, then check again.", command: claudeInstallCommand(platform), link: CLAUDE_LINK })
   if (found === "missing") return setupCheck("claude", "missing", "claude not found on PATH.", { fix: "Install Claude Code, then open a new terminal.", command: claudeInstallCommand(platform), link: CLAUDE_LINK })
   if (signedIn === false) return setupCheck("claude", "sign-in", "claude is not signed in.", { fix: "Run claude in a terminal and sign in.", command: "claude" })
   return setupCheck("claude", "ready", signedIn === true ? "claude is signed in." : "claude found on PATH.")
@@ -165,8 +164,8 @@ function describeClaude(found: Runnable, platform: NodeJS.Platform, signedIn: bo
 const CODEX_NOT_INSTALLED: SetupCheck = setupCheck("codex", "missing", "codex is on PATH (mise) but not installed. Optional: it adds Codex agents (beta).", { fix: "Install it with mise, then open a new terminal.", command: "mise install" })
 
 // Optional: Codex agents (beta) are offered only when codex is on PATH.
-function describeCodex(found: boolean, signedIn: boolean | null): SetupCheck {
-  if (!found) return setupCheck("codex", "missing", "codex not found. Optional: it adds Codex agents (beta).", { fix: "Install the Codex CLI to use them, then open a new terminal.", command: "npm install -g @openai/codex", link: CODEX_LINK })
+function describeCodex(found: boolean, signedIn: boolean | null, platform: NodeJS.Platform): SetupCheck {
+  if (!found) return setupCheck("codex", "missing", "codex not found. Optional: it adds Codex agents (beta).", { fix: "Install the Codex CLI to use them, then open a new terminal.", command: codexInstallCommand(platform), link: CODEX_LINK })
   if (signedIn === false) return setupCheck("codex", "sign-in", "codex is not signed in.", { fix: "Run codex login in a terminal.", command: "codex login" })
   return setupCheck("codex", "ready", signedIn === true ? "codex is signed in (beta)." : "codex found on PATH (beta).")
 }

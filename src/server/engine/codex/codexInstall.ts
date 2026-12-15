@@ -1,0 +1,39 @@
+import path from "node:path"
+import type { InstallRow, InstallSpec } from "../../install/installTypes.js"
+
+// Codex's own installer, from https://github.com/openai/codex (README, "Install").
+export const CODEX_LINK = "https://github.com/openai/codex#readme"
+
+const SCRIPT_URL = "https://chatgpt.com/codex/install.sh"
+const PS_URL = "https://chatgpt.com/codex/install.ps1"
+
+// Turns off its questions ("Start Codex now?" and replacing another install).
+const QUIET = { CODEX_NON_INTERACTIVE: "1" } as const
+
+export function codexInstallCommand(platform: NodeJS.Platform): string {
+  return platform === "win32" ? `powershell -ExecutionPolicy ByPass -c "irm ${PS_URL} | iex"` : `curl -fsSL ${SCRIPT_URL} | sh`
+}
+
+function codexRow(platform: NodeJS.Platform): InstallRow | null {
+  if (platform === "win32") return { command: codexInstallCommand(platform), shell: "powershell", script: `irm ${PS_URL} | iex`, env: QUIET, needs: [] }
+  if (platform === "darwin" || platform === "linux") return { command: codexInstallCommand(platform), shell: "sh", env: QUIET, needs: ["curl", "sh"] }
+  return null
+}
+
+// ~/.local/bin/codex, or %LOCALAPPDATA%\Programs\OpenAI\Codex\bin (its scripts' defaults).
+export function codexFolders(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home: string): string[] {
+  if (platform === "win32") {
+    const local = env.LOCALAPPDATA ?? env.LocalAppData
+    return local && path.win32.isAbsolute(local) ? [path.win32.join(local, "Programs", "OpenAI", "Codex", "bin")] : []
+  }
+  return home === "" ? [] : [path.posix.join(home, ".local", "bin")]
+}
+
+export const CODEX_INSTALL: InstallSpec = {
+  tool: "codex",
+  label: "Codex",
+  link: CODEX_LINK,
+  edits: (platform) => (platform === "win32" ? "Its installer adds its folder to your user PATH." : "Its installer adds its folder to your shell startup file if it is not on PATH."),
+  row: codexRow,
+  folders: codexFolders,
+}

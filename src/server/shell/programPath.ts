@@ -36,11 +36,12 @@ export function isRunnableFile(file: string, platform: NodeJS.Platform): boolean
   }
 }
 
-// A program on PATH. Only absolute PATH folders, so never one in the current folder.
+// A program on PATH, then in extra folders (where an installer puts it, not yet on this PATH). Only absolute folders, so never one in the current folder.
 // On Windows an npm-installed program is a .cmd shim, which needs a shell: run its script with this Node instead, or
 // the native program it names.
-export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform, execPath: string = process.execPath): FoundProgram {
-  const folders = (env.PATH ?? env.Path ?? "").split(platform === "win32" ? ";" : ":").filter((folder) => folder !== "" && path.isAbsolute(folder))
+export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform, execPath: string = process.execPath, extra: readonly string[] = []): FoundProgram {
+  const onPath = (env.PATH ?? env.Path ?? "").split(platform === "win32" ? ";" : ":")
+  const folders = [...onPath, ...extra].filter((folder) => folder !== "" && (platform === "win32" ? path.win32.isAbsolute(folder) : path.isAbsolute(folder)))
   let refused = false
   for (const folder of folders) {
     if (platform !== "win32") {

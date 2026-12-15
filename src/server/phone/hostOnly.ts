@@ -13,6 +13,11 @@ export const HOST_ONLY_ROUTES: readonly HostOnlyRoute[] = [
   { method: "GET", route: "/api/open-path/editor" },
   // An account's sign-in in a terminal window.
   { method: "POST", route: "/api/accounts/:kind/:id/sign-in" },
+  // Setup's "Install" for an agent CLI, its progress and cancel, and its sign-in window: they change this computer.
+  { method: "GET", route: "/api/setup/install" },
+  { method: "POST", route: "/api/setup/install/:tool" },
+  { method: "POST", route: "/api/setup/install-cancel" },
+  { method: "POST", route: "/api/setup/sign-in/:tool" },
 ]
 
 export function isHostOnly(method: string, route: string | undefined): boolean {
