@@ -26,3 +26,16 @@ test("sendSystem stores the prompt marked system; sendPrompt does not", async ()
   expect(sys.ok && sys.message.kind === "prompt" && sys.message.system).toBe(true)
   expect(own.ok && own.message.kind === "prompt" && own.message.system).toBeUndefined()
 })
+
+test("context goes to the agent before the text and is never stored", async () => {
+  const snap = sampleSnapshot()
+  const engine = fakeEngine(snap)
+  const prompts: string[] = []
+  const original = engine.prompt.bind(engine)
+  engine.prompt = async (paneId, text) => (prompts.push(text), original(paneId, text))
+  const path_ = createSendPath({ engine, store, subagents: createSubagentTracker(), startContext: createStartContext(), spaceContextOf: () => null, instructionOf: () => null })
+  const agent = snap.agents[0]
+  const sent = await path_.sendPrompt(agent, "Yes, do it", undefined, undefined, false, [], false, undefined, [], undefined, false, false, "Replying to your 11:43 message (Got6): Ready?")
+  expect(prompts[0]).toBe("Replying to your 11:43 message (Got6): Ready?\n\nYes, do it")
+  expect(sent.ok && sent.message.kind === "prompt" && sent.message.text).toBe("Yes, do it")
+})

@@ -251,7 +251,7 @@
 }
 
 /* Hover actions sit above the bubble, over the end of the message before it, so its own text stays readable.
-   On the bubble's side and wrapping inside the feed; near the top of the feed they drop just inside instead.
+   Anchored at the bubble's top-right corner and wrapping inside the feed; near the top of the feed they drop just inside instead.
    The bubble's backdrop-filter makes it their containing block, so they are placed against the bubble and
    sized against the feed (a container, so 100cqi is the row's width). */
 .bubble-chat .feed {
@@ -268,11 +268,7 @@
   flex-wrap: wrap;
 }
 
-.bubble-chat .bubble-theirs .msg-actions {
-  right: auto;
-  left: 0;
-}
-
+.bubble-chat .bubble-theirs .msg-actions,
 .bubble-chat .bubble-mine .msg-actions {
   right: 0;
   left: auto;
@@ -517,4 +513,44 @@
   line-height: 22px;
   padding: 0 8px;
   border-radius: 12px;
+}
+
+/* Space chips (SpaceChips.tsx): tiny, muted, always shown, at the bubble's bottom-right corner. */
+.bubble-chat .space-chips {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.bubble-chat .space-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 160px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mention-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bubble-chat button.space-chip {
+  cursor: pointer;
+}
+
+.bubble-chat button.space-chip:hover {
+  color: var(--text);
+}
+
+.bubble-chat button.space-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }

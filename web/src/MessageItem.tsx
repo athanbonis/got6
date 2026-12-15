@@ -4,6 +4,7 @@ import { LEAD_REACTION_LABEL } from "../../src/shared/leadReact.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import { avatarMenuItems } from "./agentMenu.js"
 import { BrandIcon } from "./BrandIcon.js"
+import { SpaceChips } from "./SpaceChips.js"
 import { LeadChatContext, LeadNameContext, withoutLeadMention } from "./leadMention.js"
 import { actionBarPlacement, bubbleLook } from "./bubbles.js"
 import { linkKind } from "./linkBrand.js"
@@ -456,7 +457,10 @@ export function MessageItem(props: MessageItemProps) {
             </div>
           )}
           <div className="bubble-row">
-            <div className="msg-main msg-bubble">{content}</div>
+            <div className="msg-main msg-bubble">
+              {content}
+              {!mine && <SpaceChips messageId={message.id} />}
+            </div>
             {!bubble.time && <Stamp at={message.at} visible={false} />}
           </div>
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}

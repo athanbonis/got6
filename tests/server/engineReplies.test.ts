@@ -125,3 +125,16 @@ test("the marker alone is stored marked quiet whatever it answers, with whitespa
   await vi.waitFor(() => expect(store.all()).toHaveLength(6))
   expect(store.all()[5]).not.toHaveProperty("quiet")
 })
+
+test("a reply keeps the spaces its turn touched; a reply with none, or a quiet one, has no field", async () => {
+  await store.setManaged("m1")
+  const events = createMemoryEngineEvents()
+  const taken: string[][] = [["w1", "w2"], []]
+  storeEngineReplies(events, { store, findAgent: (paneId) => (paneId === "m1" ? AGENT : undefined), turnSpaces: () => taken.shift() ?? [] })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "Read both.", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(1))
+  events.push({ kind: "reply", paneId: "m1", replyId: "r2", text: "Nothing touched.", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(2))
+  expect(store.all()[0]).toMatchObject({ spaces: ["w1", "w2"] })
+  expect("spaces" in store.all()[1]).toBe(false)
+})

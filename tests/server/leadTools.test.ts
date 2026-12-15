@@ -371,3 +371,18 @@ test("the lead's role text carries no per-prompt reply template, and is the same
   expect(text).not.toContain("Reply the way you would to your tech lead on Slack")
   expect(leadIntroText("Got6", "")).toBe(text)
 })
+
+test("a read-only turn touches each space it read, through its agent; status touches none", async () => {
+  const touched: string[] = []
+  const list = leadMcpTools(deps({ touched: (id) => void touched.push(id), sendTask: async () => ({ ok: true, text: "Sent." }) }))
+  const call = (name: string, args: unknown) => list.find((tool) => tool.name === name)!.call(args)
+  await call("status", {})
+  await call("status", { full: true })
+  expect(touched).toEqual([])
+  await call("read_reply", { agent: "athena", space: "payments" })
+  await call("read_conversation", { agent: "p1" })
+  await call("read_reply", { agent: "Got6" })
+  expect(touched).toEqual(["w1", "w1"])
+  await call("send_task", { agent: "p1", text: "Run the tests." })
+  expect(touched).toHaveLength(3)
+})

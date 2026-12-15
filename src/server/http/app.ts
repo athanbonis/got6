@@ -587,7 +587,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       handedDecisions.delete(agent.paneId)
       startContext.started({ paneId: agent.paneId, workspaceId: agent.workspaceId })
     },
-    send: (agent, text, options) => (options.system === true ? sendSystem(agent, text, options) : sendPrompt(agent, text, options.replyTo, undefined, false, options.images ?? [], options.bare ?? false, undefined, options.pastes)),
+    send: (agent, text, options) => (options.system === true ? sendSystem(agent, text, options) : sendPrompt(agent, text, options.replyTo, undefined, false, options.images ?? [], options.bare ?? false, undefined, options.pastes, undefined, false, false, options.context)),
     messages: () => store.all(),
     notebooks,
     addNote,
@@ -726,7 +726,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       addNote,
       prAdded: (space) => spaceStatus.soon(space),
     })
-    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", stored: (message) => void autoLinks.replyStored(message) })
+    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
   }
 
   registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)), device: deviceGate })
@@ -742,7 +742,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })
   registerConnectionsRoutes(app, { store: deps.connections ?? createConnectionsStore(), gh: deps.prStatusGh ?? null, adapters: connectionAdapters })
   const talkWaits = createTalkWaits()
-  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, leadOnly: deviceGate ? (request) => deviceGate.isDevice(request.raw) : undefined, talkOn: () => deps.got6Settings?.value("talkOn") === true, talkSent: talkWaits.add })
+  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, doneEntries: leadRuntime ? () => leadRuntime.done() : undefined, leadOnly: deviceGate ? (request) => deviceGate.isDevice(request.raw) : undefined, talkOn: () => deps.got6Settings?.value("talkOn") === true, talkSent: talkWaits.add })
   const setup = {
     gate: setupGate,
     run: deps.runSetup ?? createSetupRunner(),

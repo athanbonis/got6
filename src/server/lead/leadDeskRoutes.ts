@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
+import { createTurnSpaces } from "./leadTurnSpaces.js"
 import { checkAgentName } from "../../shared/agentName.js"
 import type { AvatarChoice } from "../../shared/avatars.js"
 import type { Got6Tag } from "../../shared/got6Notes.js"
@@ -147,6 +148,8 @@ export interface LeadDeskRuntime {
   styleNotesForStart(): Promise<string>
   // The mode reminder for a lead that resumed, once per Got6 run; null for any other agent or once given.
   takeReminder(paneId: string): string | null
+  // The spaces this pane's tool calls touched since its last reply; empties them. For the chips on the reply.
+  takeSpaces(paneId: string): string[]
   giveBackReminder(paneId: string): void
   isLead(paneId: string): boolean
   // read_reply's digest reads and re-fetches so far.
@@ -178,6 +181,7 @@ export interface LeadDeskRuntime {
 
 export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntime {
   const { desk } = deps
+  const turnSpaces = createTurnSpaces()
   const leadNote = deps.leadNote ?? deps.addNote
   const record = async (entry: NewDoneEntry): Promise<void> => {
     await deps.done?.record(entry).catch(() => undefined)
@@ -458,6 +462,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       endAgent: leadAgents?.end,
       annotate: (id, note) => desk.annotate(id, note),
       done: record,
+      touched: (workspaceId) => turnSpaces.touch(paneId, workspaceId),
       spaces: spacesFor(paneId),
       settings: settingsFor(paneId),
       spaceInfo: deps.status?.spaceInfo,
@@ -543,6 +548,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   return {
     modeForStart: () => tone.forStart(deps.leadMode?.()),
     styleNotesForStart: async () => (await deps.styleNotes?.read().catch(() => "")) ?? "",
+    takeSpaces: (paneId) => turnSpaces.take(paneId),
     takeReminder: (paneId) => {
       if (!isLead(paneId)) return null
       const text = reminder.take(paneId)

@@ -49,3 +49,10 @@ test("search never finds Got6's notes", () => {
 test("the muted row names the kind", () => {
   expect(noteLabel({ noteKind: "answer" })).toBe("Got6 → lead · answer")
 })
+
+test("a reply may carry spaces; older replies without them stay valid, a bad list does not", () => {
+  const base = { kind: "reply", id: "1", workspaceId: "w", paneId: "p", agentName: "a", agentType: "claude", at: "t", text: "x", transcriptPath: "" }
+  expect(isMessage(base)).toBe(true)
+  expect(isMessage({ ...base, spaces: ["w1"] })).toBe(true)
+  expect(isMessage({ ...base, spaces: [1] })).toBe(false)
+})
