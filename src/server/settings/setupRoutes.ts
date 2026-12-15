@@ -14,7 +14,7 @@ export interface SetupDeps {
   // The same code as `got6 setup`: old entries in the Claude Code settings, and their removal. Without it the page shows the command.
   hooks?: { state(): Promise<HooksView>; apply(): Promise<string[]> }
   // "Your projects": folders agents worked in, offered as spaces; read-only. Without it the step shows nothing found.
-  projects?: (spaceHomes: readonly string[]) => Promise<FoundProject[]>
+  projects?: (spaceHomes: readonly string[]) => Promise<{ projects: FoundProject[]; notes: string[] }>
   // "Add a folder...": one typed path checked read-only; without it the box answers bad_folder.
   folder?: (input: unknown, spaceHomes: readonly string[]) => Promise<FolderCheck>
 }
@@ -74,9 +74,9 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps):
   })
 
   app.get("/api/setup/projects", async (_request, reply) => {
-    if (!setup.projects) return reply.send({ projects: [] })
-    const projects = await setup.projects(deps.spaceHomes?.() ?? []).catch((): FoundProject[] => [])
-    return reply.send({ projects })
+    if (!setup.projects) return reply.send({ projects: [], notes: [] })
+    const found = await setup.projects(deps.spaceHomes?.() ?? []).catch(() => ({ projects: [] as FoundProject[], notes: [] as string[] }))
+    return reply.send(found)
   })
 
   app.post("/api/setup/folder-check", { bodyLimit: SETUP_BODY_LIMIT }, async (request, reply) => {
