@@ -103,13 +103,15 @@ export function SetupTools({ dark }: { dark: boolean }) {
                 <ToolMark id={tool.id} dark={dark} size={18} />
                 <b>{TOOL_MARKS[tool.id].name}</b>
                 <span className="muted small">{tool.text}</span>
-                {tool.command !== null && <CopyCommand command={tool.command} />}
-                {tool.link !== null && <InstallLink id={tool.id} link={tool.link} />}
-                {tool.again && (
-                  <button type="button" className="link-button" aria-label={`Check ${TOOL_MARKS[tool.id].name} again`} aria-disabled={again.has(tool.id) || undefined} onClick={() => checkAgain(tool.id)}>
-                    {again.has(tool.id) ? "Checking…" : "Check again"}
-                  </button>
-                )}
+                <span className={tool.command !== null ? "setup-optional-acts own-line" : "setup-optional-acts"}>
+                  {tool.command !== null && <CopyCommand command={tool.command} />}
+                  {tool.link !== null && <InstallLink id={tool.id} link={tool.link} />}
+                  {tool.again && (
+                    <button type="button" className="link-button" aria-label={`Check ${TOOL_MARKS[tool.id].name} again`} aria-disabled={again.has(tool.id) || undefined} onClick={() => checkAgain(tool.id)}>
+                      {again.has(tool.id) ? "Checking…" : "Check again"}
+                    </button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>

@@ -219,7 +219,19 @@ details[open] > summary .setup-chev,
   padding: 6px 0;
 }
 
-.setup-optional .setup-command {
+.setup-optional-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.setup-optional-acts:empty {
+  display: none;
+}
+
+/* A command gets its own line, under the name. */
+.setup-optional-acts.own-line {
   flex: 1 1 100%;
   margin-left: 28px;
 }
@@ -581,7 +593,7 @@ details[open] > summary .setup-chev,
     padding-left: 26px;
   }
 
-  .setup-optional .setup-command {
+  .setup-optional-acts.own-line {
     margin-left: 0;
   }
 
