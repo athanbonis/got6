@@ -7,6 +7,7 @@
 - The lead's status shows each space's repo, where it is on disk, which spaces share it and whether it is untrusted. A repo on disk with no record is shown too, but never trusted.
 - Each lead message shows small chips for the spaces it was about; click one to open the space.
 - Reply on a lead message tells the lead which message you are answering.
+- The Usage tab shows which Claude account each agent and the lead run on, and warns when it is not the one set for the space.
 
 ### Changed
 
