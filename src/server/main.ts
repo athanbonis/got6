@@ -75,6 +75,7 @@ import { hasWorkflowFolder } from "./spaces/workflowPack.js"
 import { gitRemoteOf, seedTrustedOrgs } from "./repos/repoTrustPolicy.js"
 import { openTrustedOrgs } from "./repos/trustedOrgs.js"
 import { openApprovedFolders } from "./repos/approvedFolders.js"
+import { defaultRules } from "./repos/outsideFolders.js"
 import { openStore, type Store } from "./messages/store.js"
 import { startedReply } from "./extensions/startedAgent.js"
 import { realShellLaunch, shellEnv, spawnShell } from "./shell/shellCommand.js"
@@ -93,7 +94,7 @@ import { checkoutPlace, createAgentPrs, ghMergeCheck } from "./prs/agentPrs.js"
 import { openGateStore } from "./gates/gateStore.js"
 import { spaceLimitArgs } from "./extensions/integrationGrants.js"
 import { resolveManagedRoot } from "./repos/managedRepo.js"
-import { projectFinder } from "./repos/projectFinder.js"
+import { folderChecker, projectFinder } from "./repos/projectFinder.js"
 import { createUsageTracker, reportEngineUsage, type UsageTracker } from "./usage/usage.js"
 import { openWorktreeRecords, type WorktreeRecords } from "./worktrees/worktreeRecords.js"
 import { extraFolders } from "./worktrees/extraWorktrees.js"
@@ -219,6 +220,7 @@ async function setupDeps(dir: string): Promise<SetupDeps> {
     // Exactly what `got6 setup` does, once the page has its confirm.
     hooks: { state: () => setupState(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS), apply: () => setupLines(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS, async () => true) },
     projects: projectFinder(),
+    folder: folderChecker(defaultRules(dir, resolveManagedRoot(), [claudeFolderNow(dir)])),
   }
 }
 

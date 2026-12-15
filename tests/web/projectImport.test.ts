@@ -1,11 +1,11 @@
 import { expect, test } from "vitest"
-import type { CloneRepoResult, CreateSpaceResult } from "../../web/src/api.js"
-import { importAll, importOne, importRows, importText, withFreeName, type ImportRow } from "../../web/src/projectImport.js"
+import type { CloneRepoResult, CreateSpaceResult, StartResult } from "../../web/src/api.js"
+import { importAll, importOne, importRows, importText, makesOutside, withFreeName, type ImportRow } from "../../web/src/projectImport.js"
 import type { FoundProject } from "../../src/shared/foundProjects.js"
 
 const project = (over: Partial<FoundProject>): FoundProject => ({ name: "shop", repo: "acme/shop", folder: "/w/shop", lastUsed: 1, seen: [], notes: [], state: "new", source: "history", place: null, chips: [], fold: null, ...over })
 
-function fakes(opts: { taken?: string[]; cloneFails?: string[] } = {}) {
+function fakes(opts: { taken?: string[]; cloneFails?: string[]; resume?: StartResult } = {}) {
   const calls: string[] = []
   const taken = new Set(opts.taken ?? [])
   return {
@@ -15,13 +15,17 @@ function fakes(opts: { taken?: string[]; cloneFails?: string[] } = {}) {
         calls.push(`clone ${repo}`)
         return opts.cloneFails?.includes(repo) ? { ok: false, error: "auth" } : { ok: true, path: `/got6/${repo}` }
       },
-      create: async (name: string, folder: string | null): Promise<CreateSpaceResult> => {
-        calls.push(`create ${name} ${folder ?? "plain"}`)
+      create: async (name: string, folder: string | null, _grant?: string | null, approve?: boolean): Promise<CreateSpaceResult> => {
+        calls.push(`create ${name} ${folder ?? "plain"}${approve === true ? " approved" : ""}`)
         if (taken.has(name)) return { ok: false, error: "name_taken" }
         taken.add(name)
         return { ok: true, workspaceId: `w-${name}` }
       },
       setEmoji: async () => undefined,
+      resume: async (workspaceId: string, session: { kind: string; id: string }): Promise<StartResult> => {
+        calls.push(`resume ${workspaceId} ${session.kind}:${session.id}`)
+        return opts.resume ?? { ok: true, paneId: "w:p1" }
+      },
     },
   }
 }
@@ -49,9 +53,55 @@ test("after five taken names it gives up; rows already done are not run again", 
   const create = withFreeName(async () => ({ ok: false, error: "name_taken" }))
   expect(await create("x", null)).toEqual({ ok: false, error: "name_taken" })
   const { calls, deps } = fakes()
-  const done: ImportRow = { key: "a/b", name: "b", repo: "a/b", status: "done", error: null }
+  const done: ImportRow = { key: "a/b", name: "b", repo: "a/b", status: "done", error: null, outside: null, resumed: null }
   await importAll([done], deps, () => undefined)
   expect(calls).toEqual([])
   const retried = await importOne({ ...done, status: "waiting" }, deps, () => undefined)
   expect(retried.status).toBe("done")
+})
+
+const withSession = (over: Partial<FoundProject> = {}): FoundProject => project({ session: { kind: "claude", id: "sess-1" }, ...over })
+
+test("a row with its resume box on is made on its own folder, approved, then one resume; no clone", async () => {
+  const { calls, deps } = fakes()
+  const rows = importRows([withSession(), project({ name: "api", repo: "acme/api", folder: "/w/api" })])
+  expect(rows.map((r) => r.outside)).toEqual([{ folder: "/w/shop", session: { kind: "claude", id: "sess-1" } }, null])
+  const out = await importAll(rows, deps, () => undefined)
+  expect(calls).toEqual(["create shop /w/shop approved", "resume w-shop claude:sess-1", "clone acme/api", "create api /got6/acme/api"])
+  expect(importText(out[0])).toBe("space made, session resumed")
+})
+
+test("unticking resume keeps today's way: a GitHub repo is cloned, a plain folder gets an empty space", async () => {
+  const { calls, deps } = fakes()
+  const off = new Set(["acme/shop"])
+  const rows = importRows([withSession(), withSession({ name: "notes", repo: null, folder: "/w/notes" })], { resumeOff: off })
+  expect(rows.map((r) => r.outside)).toEqual([null, { folder: "/w/notes", session: { kind: "claude", id: "sess-1" } }])
+  await importAll([rows[0]], deps, () => undefined)
+  expect(calls).toEqual(["clone acme/shop", "create shop /got6/acme/shop"])
+})
+
+test("a folder typed in is made on itself even with no session; with one and resume off it still is, with no resume", async () => {
+  const { calls, deps } = fakes()
+  const typed = new Set(["/w/notes", "acme/shop"])
+  const rows = importRows([project({ name: "notes", repo: null, folder: "/w/notes" }), withSession()], { typed, resumeOff: new Set(["acme/shop"]) })
+  expect(rows.map((r) => r.outside)).toEqual([{ folder: "/w/notes", session: null }, { folder: "/w/shop", session: null }])
+  await importAll(rows, deps, () => undefined)
+  expect(calls).toEqual(["create notes /w/notes approved", "create shop /w/shop approved"])
+  expect(makesOutside(project({}), {})).toBe(false)
+})
+
+test("a resume that fails leaves the space and says why; a refused approval fails the row", async () => {
+  const failing = fakes({ resume: { ok: false, error: "session_not_found" } })
+  const [row] = await importAll(importRows([withSession()]), failing.deps, () => undefined)
+  expect(row.status).toBe("done")
+  expect(importText(row)).toBe("space made, session not resumed: That session is no longer saved.")
+  const refusing = { ...fakes().deps, create: async (): Promise<CreateSpaceResult> => ({ ok: false, error: "folder_refused" }) }
+  const [bad] = await importAll(importRows([withSession()]), refusing, () => undefined)
+  expect([bad.status, bad.error]).toEqual(["failed", "Got6 can't use that folder: it is your home folder, or one of Got6's own."])
+})
+
+test("a resume that throws is a note, not a failed space", async () => {
+  const { deps } = fakes()
+  const [row] = await importAll(importRows([withSession()]), { ...deps, resume: async () => Promise.reject(new Error("x")) }, () => undefined)
+  expect([row.status, row.resumed]).toEqual(["done", { failed: "Could not reach Got6. Try again." }])
 })

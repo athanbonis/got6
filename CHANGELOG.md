@@ -8,8 +8,9 @@
 - Each lead message shows small chips for the spaces it was about; click one to open the space.
 - Reply on a lead message tells the lead which message you are answering.
 - The Usage tab shows which Claude account each agent and the lead run on, and warns when it is not the one set for the space.
+- Setup's "Your projects": a row with a Claude session shows "Resume this session in the space (if available)", ticked with the row. Ticking makes the space on your own folder, where it is (the tick approves it; each agent still works in its own worktree), and resumes that session once. Unticked GitHub repos are still cloned. A failed resume keeps the space and says why. "Add a folder..." takes a git folder you type; other folders are refused. Resume is for Claude only, and the start route refuses it in a space that is not on an outside folder.
 - Setup's "Your projects" step now also reads herdr workspaces, tmux sessions and git repos in folders like ~/Work, next to Claude and Codex history. Worktrees and clones of one repo are one row, each row has an editable space name, and only the last 14 days show first. "Set me up from herdr" hands the herdr workspaces to the lead.
-- The start route takes `resume: { sessionId }` to start an agent on an existing Claude session (no screen for it yet). Got6 checks the id is well-formed, that no agent already holds it and that it is in the agent's account folder, and refuses otherwise. Other agents refuse with `no_resume_support`.
+- The start route takes `resume: { sessionId }` to start an agent on an existing Claude session, only in a space on an outside folder (Setup uses it). Got6 checks the id is well-formed, that no agent already holds it and that it is in the agent's account folder, and refuses otherwise. Other agents refuse with `no_resume_support`.
 - A space can be made on a git folder outside Got6's folder once you approve it. Its agents each work in their own worktree inside that repo, never in your checkout, and the space starts with the repo's own settings off. Folders that are not git, your home folder and Got6's own folders are refused.
 
 ### Changed

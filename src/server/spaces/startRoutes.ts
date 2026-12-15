@@ -256,6 +256,8 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       let resumeId: string | undefined
       if (body.resume !== undefined && body.resume !== null) {
         if (!adapter.resumeSession) return reply.code(422).send({ error: "no_resume_support" })
+        // Resume belongs to a folder the owner already worked in, in place of a clone; never in a space Got6 made.
+        if (!isOutside) return reply.code(422).send({ error: "resume_needs_folder" })
         const id = isRecord(body.resume) ? body.resume.sessionId : undefined
         if (typeof id !== "string" || !adapter.resumeSession.validId(id)) return reply.code(400).send({ error: "bad_resume" })
         if (snapshot.agents.some((agent) => agent.sessionId === id)) return reply.code(409).send({ error: "session_in_use" })

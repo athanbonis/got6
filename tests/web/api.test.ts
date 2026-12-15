@@ -7,6 +7,7 @@ test("documented create errors map to themselves", () => {
     expect(startErrorFrom({ error: code })).toBe(code)
   }
   expect(spaceErrorFrom({ error: "bad_grant" })).toBe("bad_grant")
+  for (const code of ["no_resume_support", "bad_resume", "session_in_use", "session_not_found", "resume_needs_folder", "folder_changed"]) expect(startErrorFrom({ error: code })).toBe(code)
 })
 
 test("anything else, including a 500 body, is unknown", () => {
@@ -25,8 +26,8 @@ test("no_folder is a documented create error", () => {
 })
 
 test("documented space errors map to themselves, anything else is unknown", () => {
-  for (const code of ["bad_name", "name_taken", "bad_folder", "project_failed", "folder_failed", "busy", "create_failed"]) expect(spaceErrorFrom({ error: code })).toBe(code)
-  for (const body of [{ error: "not_a_repo" }, { error: "internal" }, null, "oops", {}]) expect(spaceErrorFrom(body)).toBe("unknown")
+  for (const code of ["bad_name", "name_taken", "bad_folder", "project_failed", "folder_failed", "busy", "create_failed", "folder_refused", "not_a_repo", "list_full", "save_failed", "needs_approval"]) expect(spaceErrorFrom({ error: code })).toBe(code)
+  for (const body of [{ error: "internal" }, null, "oops", {}]) expect(spaceErrorFrom(body)).toBe("unknown")
 })
 
 test("a profile save error is bad_name or unknown", () => {

@@ -224,6 +224,12 @@ export type StartError =
   | "bad_grant"
   | "grant_space"
   | "integration_args_refused"
+  | "no_resume_support"
+  | "bad_resume"
+  | "session_in_use"
+  | "session_not_found"
+  | "resume_needs_folder"
+  | "folder_changed"
   | "network"
   | "signed_out"
   | "unknown"
@@ -249,6 +255,12 @@ const START_ERRORS: readonly StartError[] = [
   "bad_grant",
   "grant_space",
   "integration_args_refused",
+  "no_resume_support",
+  "bad_resume",
+  "session_in_use",
+  "session_not_found",
+  "resume_needs_folder",
+  "folder_changed",
 ]
 
 export function startErrorFrom(body: unknown): StartError {
@@ -257,14 +269,15 @@ export function startErrorFrom(body: unknown): StartError {
   return START_ERRORS.find((error) => error === code) ?? "unknown"
 }
 
+// resumeSession: an id to start on, only in a space on an outside folder; the server checks it again.
 // The server picks the folder: the space's home, and in Got6's own spaces a worktree of it. A null model or effort starts with the agent's default.
 // integration: the folder an integration prepared, and the server's grant for it.
-export async function startAgent(workspaceId: string, name: string, kind: string, worktree: boolean, model: string | null = null, lead = true, integration: { cwd: string; grant: string } | null = null, effort: string | null = null, provider: string | null = null): Promise<StartResult> {
+export async function startAgent(workspaceId: string, name: string, kind: string, worktree: boolean, model: string | null = null, lead = true, integration: { cwd: string; grant: string } | null = null, effort: string | null = null, provider: string | null = null, resumeSession: string | null = null): Promise<StartResult> {
   try {
     const response = await apiFetch(`/api/spaces/${encodeURIComponent(workspaceId)}/agents`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, kind, worktree, lead, ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }), ...(provider === null ? {} : { provider }), ...(integration ?? {}) }),
+      body: JSON.stringify({ name, kind, worktree, lead, ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }), ...(provider === null ? {} : { provider }), ...(resumeSession === null ? {} : { resume: { sessionId: resumeSession } }), ...(integration ?? {}) }),
     })
     if (response.ok) {
       const body = await readJson(response)
@@ -278,10 +291,10 @@ export async function startAgent(workspaceId: string, name: string, kind: string
   }
 }
 
-export type SpaceError = "bad_name" | "name_taken" | "bad_folder" | "project_failed" | "folder_failed" | "busy" | "standup" | "create_failed" | "bad_grant" | "network" | "signed_out" | "unknown"
+export type SpaceError = "bad_name" | "name_taken" | "bad_folder" | "project_failed" | "folder_failed" | "busy" | "standup" | "create_failed" | "bad_grant" | "folder_refused" | "not_a_repo" | "list_full" | "save_failed" | "needs_approval" | "network" | "signed_out" | "unknown"
 export type CreateSpaceResult = { ok: true; workspaceId: string } | { ok: false; error: SpaceError }
 
-const SPACE_ERRORS: readonly SpaceError[] = ["bad_name", "name_taken", "bad_folder", "project_failed", "folder_failed", "busy", "create_failed", "bad_grant"]
+const SPACE_ERRORS: readonly SpaceError[] = ["bad_name", "name_taken", "bad_folder", "project_failed", "folder_failed", "busy", "create_failed", "bad_grant", "folder_refused", "not_a_repo", "list_full", "save_failed", "needs_approval"]
 
 export function spaceErrorFrom(body: unknown): SpaceError {
   if (isStandupBusy(body)) return "standup"
@@ -290,12 +303,13 @@ export function spaceErrorFrom(body: unknown): SpaceError {
 }
 
 // A null cwd asks Got6 to make a new plain folder (with SPACE.md) for the space. A grant names a folder an integration prepared.
-export async function createSpace(name: string, cwd: string | null, grant: string | null = null): Promise<CreateSpaceResult> {
+// approve: the owner approves this git folder outside Got6's folder, and the space is made on it.
+export async function createSpace(name: string, cwd: string | null, grant: string | null = null, approve = false): Promise<CreateSpaceResult> {
   try {
     const response = await apiFetch("/api/spaces", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(cwd === null ? { name } : { name, cwd, ...(grant === null ? {} : { grant }) }),
+      body: JSON.stringify(cwd === null ? { name } : { name, cwd, ...(grant === null ? {} : { grant }), ...(approve ? { approve: true } : {}) }),
     })
     if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
     const body = await readJson(response)

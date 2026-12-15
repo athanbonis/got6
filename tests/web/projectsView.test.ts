@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { FoundProject } from "../../src/shared/foundProjects.js"
 import { importRows } from "../../web/src/projectImport.js"
-import { leadImportText, liveSources, MAKE_HELP, MORE_TEXT, nameProblem, projectsView } from "../../web/src/projectsView.js"
+import { leadImportText, liveSources, MAKE_HELP, MORE_TEXT, nameProblem, projectsView, rowNote, withTyped } from "../../web/src/projectsView.js"
 
 const DAY = 24 * 60 * 60_000
 const NOW = 1_000 * DAY
@@ -31,7 +31,6 @@ test("rows sit under their source in a fixed order; the last 14 days first, the 
 test("herdr or tmux finds mean live tools; history alone does not", () => {
   expect(liveSources([project({ source: "tmux" })])).toBe(true)
   expect(liveSources([project({})])).toBe(false)
-  expect(MAKE_HELP).toBe("Each ticked project gets a new, empty space.")
 })
 
 test("a typed space name is checked like the server will", () => {
@@ -56,8 +55,23 @@ test("the lead's job lists each herdr workspace with the name to use, and nothin
   ])
 })
 
-test("a typed name is what the space is made with; a row can carry a session for later", () => {
-  const rows = importRows([project({}), project({ repo: null, folder: "/w/n", name: "notes" })], new Map([["acme/shop", " web "]]))
+test("a typed name is what the space is made with", () => {
+  const rows = importRows([project({}), project({ repo: null, folder: "/w/n", name: "notes" })], { names: new Map([["acme/shop", " web "]]) })
   expect(rows.map((r) => r.name)).toEqual(["web", "notes"])
-  expect(rows.every((r) => r.session === undefined)).toBe(true)
+  expect(rows.every((r) => r.outside === null)).toBe(true)
+})
+
+test("a typed folder is added once; a repeat of a listed one only reports it", () => {
+  const typed = project({ repo: null, folder: "/w/n", name: "notes" })
+  const first = withTyped([project({})], [], typed)
+  expect([first.key, first.repeat, first.typed.length]).toEqual(["/w/n", false, 1])
+  expect(withTyped([project({})], first.typed, typed)).toMatchObject({ repeat: true, typed: first.typed })
+  expect(withTyped([project({})], [], project({})).repeat).toBe(true)
+})
+
+test("a row on its own folder says so; the notes are short and plain", () => {
+  expect(rowNote(project({}), true)).toBe("your folder, used in place · new space")
+  expect(rowNote(project({}), false)).toBe("clone · new space")
+  expect(rowNote(project({ state: "has_space" }), true)).toBe("has a space already")
+  expect(MAKE_HELP).toBe("Ticked sessions resume in their new space (if available). The rest start empty.")
 })

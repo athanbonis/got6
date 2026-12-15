@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, writeFile, realpath, rename, rm, symlink } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
-import { afterEach, beforeEach, describe, expect, test } from "vitest"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { adapterFor } from "../../src/server/engine/adapters.js"
 import { buildApp } from "../../src/server/http/app.js"
 import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
@@ -221,5 +221,50 @@ describe("a space on a folder outside the managed root", () => {
     await make("shop", folder)
     const other = await repo("other")
     expect((await post("/api/spaces/w-shop/agents", { name: "a", kind: KIND, cwd: other })).json()).toEqual({ error: "folder_changed" })
+  })
+
+  // Start on an existing session: only in an outside space; the id is checked, free and in the account's folder.
+  const claudeHasSession = async (id: string): Promise<void> => {
+    const folder = path.join(dir, "claude-home")
+    await mkdir(path.join(folder, "projects", "-work-old"), { recursive: true })
+    await writeFile(path.join(folder, "projects", "-work-old", `${id}.jsonl`), "{}\n")
+    vi.stubEnv("CLAUDE_CONFIG_DIR", folder)
+  }
+  afterEach(() => vi.unstubAllEnvs())
+
+  test("resume starts once on an outside space, in a worktree", async () => {
+    await claudeHasSession("old-session-1")
+    const folder = await repo("shop")
+    await make("shop", folder)
+    const res = await post("/api/spaces/w-shop/agents", { name: "main", kind: "claude", resume: { sessionId: "old-session-1" } })
+    expect(res.statusCode).toBe(201)
+    expect(engine.resumeStarts).toEqual(["old-session-1"])
+    expect(prepares).toEqual([folder])
+  })
+
+  test("resume: a bad id is 400, a missing id 422, and nothing starts; in a managed space it is resume_needs_folder", async () => {
+    await claudeHasSession("old-session-1")
+    const folder = await repo("shop")
+    await make("shop", folder)
+    for (const resume of [{ sessionId: "../x" }, { sessionId: 5 }, "old-session-1", {}]) {
+      const res = await post("/api/spaces/w-shop/agents", { name: "main", kind: "claude", resume })
+      expect([res.statusCode, res.json().error]).toEqual([400, "bad_resume"])
+    }
+    const missing = await post("/api/spaces/w-shop/agents", { name: "main", kind: "claude", resume: { sessionId: "nope-1" } })
+    expect([missing.statusCode, missing.json().error]).toEqual([422, "session_not_found"])
+    expect(engine.starts).toEqual([])
+    // An agent already holds s-1: a second run on it is refused.
+    await claudeHasSession("s-1")
+    engine.snap?.agents.push({ paneId: "w-shop:p1", tabId: "w-shop:t1", workspaceId: "w-shop", name: "held", agentType: "claude", status: "idle", sessionId: "s-1", cwd: folder })
+    const held = await post("/api/spaces/w-shop/agents", { name: "main", kind: "claude", resume: { sessionId: "s-1" } })
+    expect([held.statusCode, held.json().error]).toEqual([409, "session_in_use"])
+    expect(engine.starts).toEqual([])
+    const inRoot = path.join(root, "acme", "plain")
+    await mkdir(path.join(inRoot, ".git"), { recursive: true })
+    engine.workspaceResult = { ok: true, workspaceId: "w-in" }
+    await post("/api/spaces", { name: "in", cwd: inRoot })
+    const refused = await post("/api/spaces/w-in/agents", { name: "main", kind: "claude", resume: { sessionId: "old-session-1" } })
+    expect([refused.statusCode, refused.json().error]).toEqual([422, "resume_needs_folder"])
+    expect(engine.starts).toEqual([])
   })
 })

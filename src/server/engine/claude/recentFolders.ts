@@ -2,10 +2,12 @@ import { lstat, readdir } from "node:fs/promises"
 import path from "node:path"
 import type { SeenFolder } from "../../../shared/foundProjects.js"
 import { readFileHead } from "../../core/folders.js"
+import { isClaudeSessionId } from "./claudeHeadless.js"
 
 // Setup's "Your projects": the folders Claude Code worked in, read-only. Claude Code keeps each folder's sessions in
 // <config>/projects/<key>/<session>.jsonl, and each line records its working folder as "cwd". Only the newest session file
-// of each folder is opened, only its first lines, and only "cwd" is kept; chat text is never read out.
+// of each folder is opened, only its first lines, and only "cwd" is kept; chat text is never read out. The file's name (the
+// session id) is kept too, so a row can offer to resume it.
 
 const MAX_FOLDERS = 500
 const HEAD_BYTES = 64 * 1024
@@ -58,7 +60,8 @@ export async function claudeRecentFolders(home: ClaudeHome, since: number): Prom
     if (newest === null || newest.mtime < since) continue
     const head = await readFileHead(newest.file, HEAD_BYTES)
     const cwd = head === null ? null : cwdFromHead(head)
-    if (cwd !== null) found.push({ folder: cwd, agent: LABEL, lastUsed: newest.mtime })
+    const session = path.basename(newest.file, ".jsonl")
+    if (cwd !== null) found.push({ folder: cwd, agent: LABEL, lastUsed: newest.mtime, ...(isClaudeSessionId(session) ? { session: { kind: "claude", id: session } } : {}) })
   }
   return found
 }

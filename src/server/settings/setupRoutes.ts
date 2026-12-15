@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify"
 import { CHECK_IDS, finished, isCheckId, SETUP_STEPS, shouldShowSetup, skippedAll, skippedNew, withOutcome, type CheckId, type HooksView, type SetupCheck, type SetupStep } from "../../shared/firstRun.js"
 import type { FoundProject } from "../../shared/foundProjects.js"
 import { isRecord } from "../../shared/guards.js"
+import type { FolderCheck } from "../repos/folderCheck.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { FirstRunStore } from "./firstRunStore.js"
 import { stringParam } from "../core/requestParams.js"
@@ -14,6 +15,8 @@ export interface SetupDeps {
   hooks?: { state(): Promise<HooksView>; apply(): Promise<string[]> }
   // "Your projects": folders agents worked in, offered as spaces; read-only. Without it the step shows nothing found.
   projects?: (spaceHomes: readonly string[]) => Promise<FoundProject[]>
+  // "Add a folder...": one typed path checked read-only; without it the box answers bad_folder.
+  folder?: (input: unknown, spaceHomes: readonly string[]) => Promise<FolderCheck>
 }
 
 export interface SetupRouteDeps {
@@ -74,6 +77,11 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps):
     if (!setup.projects) return reply.send({ projects: [] })
     const projects = await setup.projects(deps.spaceHomes?.() ?? []).catch((): FoundProject[] => [])
     return reply.send({ projects })
+  })
+
+  app.post("/api/setup/folder-check", { bodyLimit: SETUP_BODY_LIMIT }, async (request, reply) => {
+    const done = await (setup.folder?.(isRecord(request.body) ? request.body.path : undefined, deps.spaceHomes?.() ?? []) ?? Promise.resolve<FolderCheck>({ ok: false, error: "bad_folder" })).catch((): FolderCheck => ({ ok: false, error: "bad_folder" }))
+    return done.ok ? reply.send({ project: done.project }) : reply.code(400).send({ error: done.error })
   })
 
   app.get("/api/setup/hooks", async (_request, reply) => {

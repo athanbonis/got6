@@ -368,3 +368,15 @@
     width: 100%;
   }
 }
+
+/* Resume box and the approval line under a project row. */
+.setup-project .resume {
+  display: block;
+  margin-top: 4px;
+  cursor: pointer;
+}
+
+.setup-approval {
+  display: block;
+  margin-top: 2px;
+}

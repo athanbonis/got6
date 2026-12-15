@@ -37,7 +37,7 @@ test("clones, creates, then sets the emoji and a mode other than the default", a
   const calls: string[] = []
   const phases: string[] = []
   const result = await createNewSpace({ ok: true, name: "shop", emoji: "🛒", repo: "acme/shop" }, "ask", deps(calls), (phase) => phases.push(phase))
-  expect(result).toEqual({ ok: true, workspaceId: "w1", modeSaved: true })
+  expect(result).toEqual({ ok: true, workspaceId: "w1", modeSaved: true, resumed: null })
   expect(calls).toEqual(["clone acme/shop", "create shop /f/shop", "emoji w1 🛒", "mode w1 ask"])
   expect(phases).toEqual(["cloning", "creating"])
 })
@@ -54,7 +54,7 @@ test("a failed clone stops before creating; a failed mode save keeps the space",
   expect(failedClone).toEqual({ ok: false, error: "Could not reach that repo. Sign in with gh or git first." })
   expect(calls).toEqual([])
   const noMode = await createNewSpace({ ok: true, name: "shop", emoji: "", repo: null }, "edits", deps([], { setMode: async () => ({ ok: false }) }))
-  expect(noMode).toEqual({ ok: true, workspaceId: "w1", modeSaved: false })
+  expect(noMode).toEqual({ ok: true, workspaceId: "w1", modeSaved: false, resumed: null })
   const failedCreate = await createNewSpace({ ok: true, name: "shop", emoji: "", repo: null }, "auto", deps([], { create: async () => ({ ok: false, error: "name_taken" }) }))
   expect(failedCreate).toEqual({ ok: false, error: "A space with that name already exists." })
 })

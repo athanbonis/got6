@@ -1,6 +1,7 @@
-import { foundKey, groupTitle, plural, splitRecent, SOURCE_ORDER, type FoundProject, type SourceId } from "../../src/shared/foundProjects.js"
+import { foundKey, groupTitle, plural, splitRecent, stateText, SOURCE_ORDER, type FoundProject, type SourceId } from "../../src/shared/foundProjects.js"
 import { MAX_JOB_TEXT } from "../../src/shared/leadDesk.js"
 import { checkSpaceName } from "../../src/shared/spaceName.js"
+import type { FolderCheckError } from "./setupApi.js"
 
 // What Setup's "Your projects" shows, as plain data: rows by source, the recent ones first and the rest behind "More".
 
@@ -28,8 +29,32 @@ export function projectsView(found: readonly FoundProject[], showOlder: boolean,
 
 export const MORE_TEXT = (count: number): string => `More · ${count} older than 14 days`
 
-// The note by the button; resume is not offered yet.
-export const MAKE_HELP = "Each ticked project gets a new, empty space."
+// The note by the button.
+export const MAKE_HELP = "Ticked sessions resume in their new space (if available). The rest start empty."
+
+export const RESUME_TEXT = "Resume this session in the space"
+// One line under a row that will be made on its own folder; the tick is the approval.
+export const APPROVAL_TEXT = "Ticking approves using this folder where it is. Each agent works in its own worktree in it, never in your checkout."
+export const ADD_FOLDER_HELP = "A git folder on this computer. Got6 only looks at it; nothing is made until you press the button."
+
+export const FOLDER_CHECK_TEXT: Record<FolderCheckError, string> = {
+  bad_folder: "Got6 could not find that folder.",
+  folder_refused: "Got6 can't use that folder: it is your home folder, or one of Got6's own.",
+  not_a_repo: "That folder is not a git repository, so Got6 can't use it.",
+  network: "Could not reach Got6. Try again.",
+}
+
+// The right-hand note on a row; a row made on its own folder says so.
+export function rowNote(project: FoundProject, outside: boolean): string {
+  return outside && project.state !== "has_space" ? "your folder, used in place · new space" : stateText(project)
+}
+
+// A folder the owner typed: added to the list once, by its key; a repeat changes nothing.
+export function withTyped(found: readonly FoundProject[], typed: readonly FoundProject[], project: FoundProject): { typed: FoundProject[]; key: string; repeat: boolean } {
+  const key = foundKey(project)
+  const repeat = [...found, ...typed].some((other) => foundKey(other) === key)
+  return { typed: repeat ? [...typed] : [project, ...typed], key, repeat }
+}
 
 // A row's name field: the name to use, or why it can't be.
 export function nameProblem(name: string): string | null {

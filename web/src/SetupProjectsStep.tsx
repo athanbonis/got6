@@ -1,26 +1,37 @@
-import { Fragment, useEffect, useRef, useState } from "react"
-import { defaultTicked, foundKey, rowChips, stateText, type FoundProject } from "../../src/shared/foundProjects.js"
-import { cloneRepo, createSpace } from "./api.js"
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react"
+import { defaultTicked, foundKey, plural, rowChips, type FoundProject } from "../../src/shared/foundProjects.js"
+import { cloneRepo, createSpace, startAgent } from "./api.js"
 import { setSpaceEmoji } from "./groupApi.js"
 import { leadDeskErrorText, jobSentText } from "./leadDesk.js"
 import { sendJob } from "./leadDeskApi.js"
-import { importAll, importOne, importRows, importText, type ImportRow } from "./projectImport.js"
-import { leadImportText, liveSources, MAKE_HELP, MORE_TEXT, nameProblem, projectsView } from "./projectsView.js"
-import { fetchFoundProjects } from "./setupApi.js"
+import { importAll, importOne, importRows, importText, makesOutside, resumeOn, type ImportChoices, type ImportRow } from "./projectImport.js"
+import { ADD_FOLDER_HELP, APPROVAL_TEXT, FOLDER_CHECK_TEXT, leadImportText, liveSources, MAKE_HELP, MORE_TEXT, nameProblem, projectsView, RESUME_TEXT, rowNote, withTyped } from "./projectsView.js"
+import { checkFolder, fetchFoundProjects, type FolderCheckError } from "./setupApi.js"
 import { BackButton, type StepProps } from "./SetupSteps.js"
 
-const DEPS = { clone: cloneRepo, create: createSpace, setEmoji: setSpaceEmoji }
+// A resumed session is the space's first agent, started once; the server checks the folder, the id and the kind again.
+const FIRST_AGENT = "main"
+const DEPS = {
+  clone: cloneRepo,
+  create: createSpace,
+  setEmoji: setSpaceEmoji,
+  resume: (workspaceId: string, session: { kind: string; id: string }) => startAgent(workspaceId, FIRST_AGENT, session.kind, false, null, true, null, null, null, session.id),
+}
 
 interface RowProps {
   project: FoundProject
   ticked: boolean
   name: string
+  resume: boolean
+  // Made on its own folder: the resume box is on, or the owner typed the folder in.
+  outside: boolean
   onToggle: () => void
   onName: (name: string) => void
+  onResume: () => void
   now: number
 }
 
-function ProjectRow({ project, ticked, name, onToggle, onName, now }: RowProps) {
+function ProjectRow({ project, ticked, name, resume, outside, onToggle, onName, onResume, now }: RowProps) {
   const taken = project.state === "has_space"
   const problem = ticked && !taken ? nameProblem(name) : null
   return (
@@ -37,9 +48,15 @@ function ProjectRow({ project, ticked, name, onToggle, onName, now }: RowProps) 
               </span>
             ))}
           </span>
+          {ticked && !taken && project.session !== undefined && (
+            <label className="checkbox small resume">
+              <input type="checkbox" checked={resume} onChange={onResume} /> {RESUME_TEXT} <span className="muted">(if available)</span>
+            </label>
+          )}
+          {ticked && !taken && outside && <span className="muted small setup-approval">{APPROVAL_TEXT}</span>}
           {problem !== null && <span className="inline-error small">{problem}</span>}
         </span>
-        <span className="what muted small">{stateText(project)}</span>
+        <span className="what muted small">{rowNote(project, outside)}</span>
       </div>
     </li>
   )
@@ -71,6 +88,51 @@ function ImportList({ rows, onRetry }: { rows: ImportRow[]; onRetry: (row: Impor
   )
 }
 
+function AddFolder({ onAdded }: { onAdded: (project: FoundProject) => void }) {
+  const [open, setOpen] = useState(false)
+  const [path, setPath] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<FolderCheckError | null>(null)
+  const submit = async (event: FormEvent): Promise<void> => {
+    event.preventDefault()
+    if (busy || path.trim() === "") return
+    setBusy(true)
+    const result = await checkFolder(path.trim())
+    setBusy(false)
+    if (!result.ok) return setError(result.error)
+    setError(null)
+    setPath("")
+    setOpen(false)
+    onAdded(result.project)
+  }
+  if (!open) {
+    return (
+      <p className="small">
+        <button type="button" className="link-button" onClick={() => setOpen(true)}>
+          Add a folder…
+        </button>
+      </p>
+    )
+  }
+  return (
+    <form className="setup-command" onSubmit={(event) => void submit(event)}>
+      <input className="field" value={path} placeholder="~/Work/my-project" aria-label="Folder path" aria-invalid={error !== null} onChange={(event) => setPath(event.target.value)} />
+      <button type="submit" className="btn" disabled={busy || path.trim() === ""}>
+        {busy ? "Checking…" : "Check"}
+      </button>
+      <button type="button" className="btn" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+      <span className="muted small">{ADD_FOLDER_HELP}</span>
+      {error !== null && (
+        <span className="inline-error small" role="alert">
+          {FOLDER_CHECK_TEXT[error]}
+        </span>
+      )}
+    </form>
+  )
+}
+
 type Handoff = { phase: "idle" } | { phase: "sending" } | { phase: "sent"; note: string } | { phase: "failed"; note: string }
 
 // What the owner already works with: herdr workspaces, tmux sessions, git repos and agent history, offered as spaces.
@@ -80,6 +142,10 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [names, setNames] = useState<Map<string, string>>(new Map())
   const [older, setOlder] = useState(false)
+  // Resume boxes the owner turned off (they start on), folders added by hand, and the rows made from them.
+  const [resumeOff, setResumeOff] = useState<Set<string>>(new Set())
+  const [typedKeys, setTypedKeys] = useState<Set<string>>(new Set())
+  const [typedRows, setTypedRows] = useState<FoundProject[]>([])
   const [rows, setRows] = useState<ImportRow[] | null>(null)
   const [handoff, setHandoff] = useState<Handoff>({ phase: "idle" })
   const now = useRef(Date.now()).current
@@ -94,7 +160,9 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
     })
   }, [])
 
-  const list = Array.isArray(found) ? found : []
+  const foundList = Array.isArray(found) ? found : []
+  const list = [...typedRows, ...foundList]
+  const choices: ImportChoices = { names, resumeOff, typed: typedKeys }
   const nameOf = (project: FoundProject): string => names.get(foundKey(project)) ?? project.name
   const picked = list.filter((project) => ticked.has(foundKey(project)) && project.state !== "has_space")
   const bad = picked.some((project) => nameProblem(nameOf(project)) !== null)
@@ -104,7 +172,7 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
     if (started.current || !Array.isArray(found) || bad) return
     if (picked.length === 0) return onDone()
     started.current = true
-    const first = importRows(picked, names)
+    const first = importRows(picked, choices)
     setRows(first)
     void importAll(first, DEPS, report)
   }
@@ -116,6 +184,20 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
       else next.add(key)
       return next
     })
+  const flip = (key: string): void =>
+    setResumeOff((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  // A typed folder is ticked at once and made on itself; one already in the list is only ticked.
+  const addTyped = (project: FoundProject): void => {
+    const added = withTyped(foundList, typedRows, project)
+    setTypedRows(added.typed)
+    setTypedKeys((current) => new Set(current).add(added.key))
+    setTicked((current) => new Set(current).add(added.key))
+  }
   const rename = (key: string, name: string): void => setNames((current) => new Map(current).set(key, name))
   // The job goes to the lead once; on a failure the owner may try again.
   const askLead = async (): Promise<void> => {
@@ -166,6 +248,7 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
               ? "That is fine. Make spaces any time from the Lead page."
               : "Got6 found no herdr workspaces, tmux sessions, git repos in common folders or Claude and Codex history. That is fine. Spaces come later, from the Lead page, when you start work."}
           </p>
+          <AddFolder onAdded={addTyped} />
         </div>
         <div className="dialog-actions setup-actions">
           <BackButton onBack={onBack} />
@@ -180,9 +263,23 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
     )
   }
 
-  const view = projectsView(list, older, now)
-  const live = liveSources(list)
-  const hasHerdr = list.some((project) => project.source === "herdr" && project.state !== "has_space")
+  const renderRow = (project: FoundProject) => (
+    <ProjectRow
+      key={foundKey(project)}
+      project={project}
+      ticked={ticked.has(foundKey(project))}
+      name={nameOf(project)}
+      resume={resumeOn(project, resumeOff)}
+      outside={makesOutside(project, choices)}
+      onToggle={() => toggle(foundKey(project))}
+      onName={(name) => rename(foundKey(project), name)}
+      onResume={() => flip(foundKey(project))}
+      now={now}
+    />
+  )
+  const view = projectsView(foundList, older, now)
+  const live = liveSources(foundList)
+  const hasHerdr = foundList.some((project) => project.source === "herdr" && project.state !== "has_space")
   const count = picked.length
   return (
     <>
@@ -205,15 +302,23 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
         </div>
       )}
       <p className="muted small setup-recent">{older ? "Showing everything found." : "Showing what was active in the last 14 days."}</p>
+      {typedRows.length > 0 && (
+        <>
+          <p className="setup-group">
+            <strong>Added by you</strong> · {plural(typedRows.length, "folder")}
+          </p>
+          <ul className="setup-list">
+            {typedRows.map(renderRow)}
+          </ul>
+        </>
+      )}
       {view.groups.map((group) => (
         <Fragment key={group.source}>
           <p className="setup-group">
             <strong>{group.title.split(" · ")[0]}</strong> · {group.title.split(" · ").slice(1).join(" · ")}
           </p>
           <ul className="setup-list">
-            {group.projects.map((project) => (
-              <ProjectRow key={foundKey(project)} project={project} ticked={ticked.has(foundKey(project))} name={nameOf(project)} onToggle={() => toggle(foundKey(project))} onName={(name) => rename(foundKey(project), name)} now={now} />
-            ))}
+            {group.projects.map(renderRow)}
           </ul>
         </Fragment>
       ))}
@@ -224,6 +329,7 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
           </button>
         </p>
       )}
+      <AddFolder onAdded={addTyped} />
       <div className="dialog-actions setup-actions">
         <BackButton onBack={onBack} />
         <span className="muted small setup-make-help">{MAKE_HELP}</span>

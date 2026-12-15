@@ -77,7 +77,9 @@ export async function findProjects(deps: FindProjectsDeps, spaceHomes: readonly 
       state = "has_space"
     }
     const name = suggestedName(item.name ?? (repo === null ? path.basename(base) : (repo.split("/")[1] ?? repo)))
-    projects.push({ name, repo, folder: base, lastUsed: item.lastUsed, seen: item.seen, notes, state, source: item.source, place: item.place, chips: item.chips, fold: null, worktrees })
+    // A session counts only for a git folder and when it ran in this very folder, not in a worktree of it.
+    const session = places !== null && same(folder, base) ? item.seen.find((entry) => entry.session !== undefined)?.session : undefined
+    projects.push({ name, repo, folder: base, ...(session === undefined ? {} : { session }), lastUsed: item.lastUsed, seen: item.seen, notes, state, source: item.source, place: item.place, chips: item.chips, fold: null, worktrees })
   }
   return foldProjects(projects)
 }

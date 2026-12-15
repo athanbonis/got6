@@ -20,7 +20,9 @@ import { createPermissionRequests } from "./permissions/permissions.js"
 import { createPoller } from "./engine/poller.js"
 import { openProfile } from "./settings/profile.js"
 import { createMemoryFirstRun } from "./settings/firstRunStore.js"
-import { projectFinder } from "./repos/projectFinder.js"
+import { folderChecker, projectFinder } from "./repos/projectFinder.js"
+import { resolveManagedRoot } from "./repos/managedRepo.js"
+import { defaultRules } from "./repos/outsideFolders.js"
 import { FLOW_VERSION, SETUP_STEPS, type CheckId, type SetupCheck } from "../shared/firstRun.js"
 import { openSpaceHomes } from "./spaces/spaceHomes.js"
 import { diskSpaceDecisions } from "./spaces/spaceDecisions.js"
@@ -418,6 +420,7 @@ async function run(): Promise<void> {
         firstRun: createMemoryFirstRun(undefined, { steps: Object.fromEntries(SETUP_STEPS.filter((step) => step !== "projects").map((step) => [step, "done"])), finished: true, version: FLOW_VERSION - 1 }),
         check: async (id: CheckId): Promise<SetupCheck> => ({ id, ok: true, text: "found", fix: null, command: null }),
         projects: projectFinder(),
+        folder: folderChecker(defaultRules(dir, resolveManagedRoot())),
       }
     : undefined
   const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { people: desk.people, leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })

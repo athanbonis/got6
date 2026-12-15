@@ -3,6 +3,16 @@ import { isRecord } from "./guards.js"
 // Setup's "Your projects": folders the owner already worked in with an agent, found read-only on this computer,
 // offered as spaces. Only folder paths, git remotes and dates are read, never chat text.
 
+// A saved session an agent kind can resume: its kind (as the start route names it) and id.
+export interface SessionRef {
+  kind: string
+  id: string
+}
+
+export function isSessionRef(value: unknown): value is SessionRef {
+  return isRecord(value) && typeof value.kind === "string" && typeof value.id === "string"
+}
+
 // One folder an agent's own history says it worked in.
 export interface SeenFolder {
   folder: string
@@ -10,6 +20,26 @@ export interface SeenFolder {
   agent: string
   // Milliseconds; the newest session there.
   lastUsed: number
+  // The newest session, when the agent can resume one (Claude Code); only the file's name, nothing from inside it.
+  session?: SessionRef
+}
+
+// What one agent's history says about a folder.
+export interface SeenAgent {
+  agent: string
+  lastUsed: number
+  session?: SessionRef
+}
+
+// Folds an entry into the list: the newest date per agent, and the session id that goes with the newest.
+function takeSeen(list: SeenAgent[], entry: SeenAgent): void {
+  const same = list.find((s) => s.agent === entry.agent)
+  if (same === undefined) return void list.push({ ...entry })
+  if (entry.lastUsed > same.lastUsed || (entry.lastUsed === same.lastUsed && same.session === undefined)) {
+    same.lastUsed = entry.lastUsed
+    if (entry.session !== undefined) same.session = entry.session
+    else delete same.session
+  }
 }
 
 // Where a find came from, best first: a row shows under its best source.
@@ -24,7 +54,7 @@ export interface SourceItem {
   name: string | null
   // Milliseconds; for a live herdr workspace, now.
   lastUsed: number
-  seen: { agent: string; lastUsed: number }[]
+  seen: SeenAgent[]
   // Short facts for the row, such as "3 tabs · 5 panes".
   chips: string[]
   // Where a git repo was found, such as "~/Work".
@@ -42,13 +72,15 @@ export interface FoundProject {
   folder: string
   lastUsed: number
   // Newest first, one per agent.
-  seen: { agent: string; lastUsed: number }[]
+  seen: SeenAgent[]
   // Instruction files at the folder's top, such as CLAUDE.md.
   notes: string[]
   state: FoundState
   source: SourceId
   place: string | null
   chips: string[]
+  // The newest resumable session in this very folder, to resume in an outside-folder space; absent when none.
+  session?: SessionRef
   // Worktrees or other clones of the same origin folded into this row.
   fold: { kind: "worktrees" | "clones"; count: number } | null
 }
@@ -66,16 +98,16 @@ export function foundSince(now: number): number {
 }
 
 // One entry per folder and agent, newest date kept; then newest folders first.
-export function mergeSeen(seen: readonly SeenFolder[]): { folder: string; lastUsed: number; seen: { agent: string; lastUsed: number }[] }[] {
-  const byFolder = new Map<string, Map<string, number>>()
+export function mergeSeen(seen: readonly SeenFolder[]): { folder: string; lastUsed: number; seen: SeenAgent[] }[] {
+  const byFolder = new Map<string, SeenAgent[]>()
   for (const entry of seen) {
-    const agents = byFolder.get(entry.folder) ?? new Map<string, number>()
-    agents.set(entry.agent, Math.max(agents.get(entry.agent) ?? 0, entry.lastUsed))
-    byFolder.set(entry.folder, agents)
+    const list = byFolder.get(entry.folder) ?? []
+    takeSeen(list, { agent: entry.agent, lastUsed: entry.lastUsed, ...(entry.session === undefined ? {} : { session: entry.session }) })
+    byFolder.set(entry.folder, list)
   }
   return [...byFolder]
-    .map(([folder, agents]) => {
-      const list = [...agents].map(([agent, lastUsed]) => ({ agent, lastUsed })).sort((a, b) => b.lastUsed - a.lastUsed)
+    .map(([folder, list]) => {
+      list.sort((a, b) => b.lastUsed - a.lastUsed)
       return { folder, lastUsed: list[0]?.lastUsed ?? 0, seen: list }
     })
     .sort((a, b) => b.lastUsed - a.lastUsed)
@@ -100,11 +132,7 @@ export function mergeItems(items: readonly SourceItem[]): SourceItem[] {
     kept.lastUsed = Math.max(kept.lastUsed, item.lastUsed)
     kept.name ??= item.name
     kept.place ??= item.place
-    for (const entry of item.seen) {
-      const same = kept.seen.find((s) => s.agent === entry.agent)
-      if (same === undefined) kept.seen.push({ ...entry })
-      else same.lastUsed = Math.max(same.lastUsed, entry.lastUsed)
-    }
+    for (const entry of item.seen) takeSeen(kept.seen, entry)
     kept.seen.sort((a, b) => b.lastUsed - a.lastUsed)
     for (const chip of item.chips) if (!kept.chips.includes(chip)) kept.chips.push(chip)
   }
@@ -126,7 +154,7 @@ export function foldProjects(projects: readonly ResolvedProject[]): FoundProject
     const sorted = [...members].sort((a, b) => rank(a.source) - rank(b.source) || b.lastUsed - a.lastUsed)
     const [first] = sorted
     const { worktrees: _own, ...head } = first
-    const seen: { agent: string; lastUsed: number }[] = []
+    const seen: SeenAgent[] = []
     for (const member of sorted) {
       for (const entry of member.seen) {
         const same = seen.find((s) => s.agent === entry.agent)
@@ -138,7 +166,9 @@ export function foldProjects(projects: readonly ResolvedProject[]): FoundProject
     const trees = new Set(members.flatMap((member) => member.worktrees))
     const clones = new Set(members.map((member) => member.folder)).size - 1
     const fold = trees.size > 0 ? { kind: "worktrees" as const, count: trees.size } : clones > 0 ? { kind: "clones" as const, count: clones } : null
-    out.push({ ...head, lastUsed: Math.max(...members.map((member) => member.lastUsed)), seen, notes: [...new Set(members.flatMap((member) => member.notes))], fold })
+    // A session counts only for the row's own folder: a clone's or worktree's session would resume in the wrong place.
+    const session = sorted.find((member) => member.folder === head.folder && member.session !== undefined)?.session
+    out.push({ ...head, ...(session === undefined ? {} : { session }), lastUsed: Math.max(...members.map((member) => member.lastUsed)), seen, notes: [...new Set(members.flatMap((member) => member.notes))], fold })
   }
   return out.sort((a, b) => b.lastUsed - a.lastUsed).slice(0, MAX_FOUND)
 }
@@ -224,8 +254,8 @@ export function nameTries(name: string): string[] {
 
 const STATES: readonly FoundState[] = ["new", "cloned", "has_space"]
 
-function isSeen(value: unknown): value is { agent: string; lastUsed: number } {
-  return isRecord(value) && typeof value.agent === "string" && typeof value.lastUsed === "number"
+function isSeen(value: unknown): value is SeenAgent {
+  return isRecord(value) && typeof value.agent === "string" && typeof value.lastUsed === "number" && (value.session === undefined || isSessionRef(value.session))
 }
 
 export function isFoundProject(value: unknown): value is FoundProject {
@@ -241,6 +271,7 @@ export function isFoundProject(value: unknown): value is FoundProject {
     value.notes.every((note) => typeof note === "string") &&
     STATES.some((state) => state === value.state) &&
     SOURCE_ORDER.some((source) => source === value.source) &&
+    (value.session === undefined || isSessionRef(value.session)) &&
     (value.place === null || typeof value.place === "string") &&
     Array.isArray(value.chips) &&
     value.chips.every((chip) => typeof chip === "string") &&

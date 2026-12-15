@@ -54,6 +54,10 @@ async function build(): Promise<void> {
     projectHomes.push(homes)
     return [{ name: "shop", repo: "acme/shop", folder: "/work/shop", lastUsed: 1, seen: [{ agent: "Claude Code", lastUsed: 1 }], notes: [], state: "new", source: "history", place: null, chips: [], fold: null }]
   }
+  setup.folder = async (input, homes) => {
+    projectHomes.push(homes)
+    return input === "~/Work/shop" ? { ok: true, project: (await setup.projects?.(homes))?.[0] as never } : { ok: false, error: "not_a_repo" }
+  }
   app = buildApp({ engine, store, poller, spaceHomes, profile, sessionKey: KEY, hookToken: "hook", webRoot: null, setup })
 }
 
@@ -182,4 +186,13 @@ test("old entries are listed, and removed only on an explicit confirm, through t
   expect(res.statusCode).toBe(200)
   expect(res.json()).toEqual({ state: "clean", items: [], lines: ["Removed old Got6 entries."] })
   expect(hooksApplied).toBe(1)
+})
+
+test("add a folder: a read-only check answers the row, or the reason; nothing is made", async () => {
+  const post = (path: string) => app.inject({ method: "POST", url: "/api/setup/folder-check", headers: COOKIE, payload: { path } })
+  const ok = await post("~/Work/shop")
+  expect([ok.statusCode, ok.json().project.name]).toEqual([200, "shop"])
+  const refused = await post("/x")
+  expect([refused.statusCode, refused.json()]).toEqual([400, { error: "not_a_repo" }])
+  expect(engine.workspaceCreates).toEqual([])
 })
