@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Message } from "../../src/shared/types.js"
 import { ownerMessages } from "../../src/shared/got6Notes.js"
-import { HEARD_CHARS, isQuietReply, latestForOwner, isQuietReplyTo, isQuietText, promptsSinceReply, QUIET_MARKER, quietHeard } from "../../src/shared/quietReply.js"
+import { HEARD_CHARS, isQuietReply, latestForOwner, isQuietText, promptsSinceReply, QUIET_MARKER, quietHeard } from "../../src/shared/quietReply.js"
 import { isUnreadMessage } from "../../src/shared/unread.js"
 import { waitsForYou } from "../../src/shared/needsYou.js"
 import { phoneMessages } from "../../src/shared/phone.js"
@@ -18,27 +18,6 @@ test("the marker is matched trimmed and in any case, alone", () => {
   expect(isQuietText("  (QUIET)\n")).toBe(true)
   expect(isQuietText("quiet")).toBe(false)
   expect(isQuietText("(quiet) all good")).toBe(false)
-})
-
-test("quiet only when every prompt it answers is a wake, notice or question note", () => {
-  expect(isQuietReplyTo("(quiet)", [wake("a")])).toBe(true)
-  expect(isQuietReplyTo("(quiet)", [prompt("a", { source: "got6", noteKind: "notice" }), prompt("b", { source: "got6", noteKind: "question" })])).toBe(true)
-  // The owner's own message, a held job with their words, or a card answer: never quiet.
-  expect(isQuietReplyTo("(quiet)", [prompt("a")])).toBe(false)
-  expect(isQuietReplyTo("(quiet)", [wake("a"), prompt("b")])).toBe(false)
-  expect(isQuietReplyTo("(quiet)", [prompt("a"), wake("b")])).toBe(false)
-  expect(isQuietReplyTo("(quiet)", [prompt("a", { source: "got6", noteKind: "held_job", ownerText: "Do it" })])).toBe(false)
-  expect(isQuietReplyTo("(quiet)", [prompt("a", { source: "got6", noteKind: "answer" })])).toBe(false)
-  expect(isQuietReplyTo("(quiet)", [])).toBe(false)
-  expect(isQuietReplyTo("Alpha is done.", [wake("a")])).toBe(false)
-})
-
-test("the owner's message the lead reacted to may be answered quietly; one without a reaction may not", () => {
-  const reacted = new Set(["a"])
-  expect(isQuietReplyTo("(quiet)", [prompt("a")], reacted)).toBe(true)
-  expect(isQuietReplyTo("(quiet)", [prompt("a"), wake("bb")], reacted)).toBe(true)
-  expect(isQuietReplyTo("(quiet)", [prompt("a"), prompt("bb")], reacted)).toBe(false)
-  expect(isQuietReplyTo("Done, merged.", [prompt("a")], reacted)).toBe(false)
 })
 
 test("the prompts a reply answers are those since the pane's previous reply", () => {
@@ -73,4 +52,17 @@ test("the latest for the owner skips quiet turns and their notes, but not a note
   expect(latestForOwner([shown, wake("w1"), reply("q1", "(quiet)", { quiet: true }), wake("w2")], "lead")).toBe("w2")
   expect(latestForOwner([shown, prompt("o1"), reply("q1", "(quiet)", { quiet: true })], "lead")).toBe("o1")
   expect(latestForOwner([shown], "other")).toBeUndefined()
+})
+
+test("a stored reply that is the marker alone is quiet even with the flag unset, whatever surrounds it", () => {
+  for (const text of ["(quiet)", "  (Quiet)\n", "\n\n(QUIET) "]) {
+    const stored = reply("u1", text)
+    const shown = reply("r1", "Done.")
+    expect(isQuietReply(stored)).toBe(true)
+    expect(ownerMessages([stored, shown]).map((one) => one.id)).toEqual(["r1"])
+    expect(isUnreadMessage(stored, null)).toBe(false)
+    expect(phoneMessages([stored, shown], "w1").map((one) => one.id)).toEqual(["r1"])
+    expect(latestForOwner([shown, stored], "lead")).toBe("r1")
+  }
+  expect(isQuietReply(reply("r2", "(quiet) done"))).toBe(false)
 })

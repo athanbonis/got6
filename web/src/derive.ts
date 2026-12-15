@@ -1,3 +1,4 @@
+import { isQuietReply } from "../../src/shared/quietReply.js"
 import { checkAgentName } from "../../src/shared/agentName.js"
 import { ownerWait, waitsForYou } from "../../src/shared/needsYou.js"
 import { SUPPORTED_AGENT_TYPES, type Agent, type Message } from "../../src/shared/types.js"
@@ -43,7 +44,7 @@ export function activity(messages: Message[]): Message[] {
 }
 
 export function isUnreadRow(message: Message, lastSeen: ReadonlyMap<string, string>): boolean {
-  if (message.kind === "reply" && message.quiet === true) return false
+  if (isQuietReply(message)) return false
   const seen = lastSeen.get(message.workspaceId)
   return seen === undefined || message.at > seen
 }

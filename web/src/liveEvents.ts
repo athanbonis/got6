@@ -1,3 +1,4 @@
+import { isQuietReply } from "../../src/shared/quietReply.js"
 import type { Agent, Message } from "../../src/shared/types.js"
 
 // What changed between two polls of the state, as dots on the lines and a line of text for the pill.
@@ -39,7 +40,7 @@ export function snapshotOf(agents: readonly Agent[], messages: readonly Message[
   const known = new Map(agents.map((agent) => [agent.paneId, { name: agent.name, status: agent.status, queued: agent.leadQueued !== undefined, helpers: agent.subagents.length }]))
   return {
     agents: known,
-    lastReply: newest(messages, (message) => message.kind === "reply" && message.quiet !== true),
+    lastReply: newest(messages, (message) => message.kind === "reply" && !isQuietReply(message)),
     lastLead: newest(messages, (message) => message.kind === "prompt" && message.lead !== undefined),
     needs,
   }
@@ -85,7 +86,7 @@ export function startEvent(agents: readonly Agent[], messages: readonly Message[
   const names = new Map(agents.map((agent) => [agent.paneId, agent.name]))
   let best: Message | null = null
   for (const message of messages) {
-    if (message.kind !== "reply" || message.quiet === true) continue
+    if (message.kind !== "reply" || isQuietReply(message)) continue
     if (best === null || message.at > best.at) best = message
   }
   if (best === null) return null
