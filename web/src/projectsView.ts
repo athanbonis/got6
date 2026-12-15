@@ -1,4 +1,4 @@
-import { agoText, foundKey, plural, splitRecent, type FoundProject, type SourceId } from "../../src/shared/foundProjects.js"
+import { agoText, defaultTicked, foundKey, plural, splitRecent, type FoundProject, type SourceId } from "../../src/shared/foundProjects.js"
 import { MAX_JOB_TEXT } from "../../src/shared/leadDesk.js"
 import { checkSpaceName } from "../../src/shared/spaceName.js"
 import type { FolderCheckError } from "./setupApi.js"
@@ -26,6 +26,12 @@ export function rowBatches(added: readonly FoundProject[], found: readonly Found
     { rows: open.length > 0 ? older : [], older: true },
   ]
   return batches.filter((batch) => batch.rows.length > 0)
+}
+
+// The ticks after a look. Only rows on screen start ticked, and only once: a row the owner already saw keeps what they chose.
+export function ticksAfterLook(ticked: ReadonlySet<string>, seen: ReadonlySet<string>, found: readonly FoundProject[], now: number): Set<string> {
+  const first = rowBatches([], found, now)[0]?.rows ?? []
+  return new Set([...ticked, ...[...defaultTicked(first, now)].filter((key) => !seen.has(key))])
 }
 
 export function moreLabel(next: RowBatch): string {

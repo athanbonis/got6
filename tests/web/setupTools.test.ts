@@ -65,7 +65,7 @@ test("optional tools never count or get a card; what is wrong shows in their own
   )
   expect(view.mark).toBe("ok")
   expect(view.optional.find((tool) => tool.id === "codex")).toEqual({ id: "codex", text: "Codex is not signed in. Run codex login.", command: "codex login", link: null, again: true })
-  expect(view.optional.find((tool) => tool.id === "tmux")).toEqual({ id: "tmux", text: "tmux is not installed.", command: "apt install tmux", link: null, again: false })
+  expect(view.optional.find((tool) => tool.id === "tmux")).toEqual({ id: "tmux", text: "Not installed. Setup can bring in its projects.", command: "apt install tmux", link: null, again: false })
   expect(view.optional.find((tool) => tool.id === "orca")?.text).toBe("Got6 did not answer.")
 })
 
@@ -81,4 +81,13 @@ test("two tools that need the owner are counted", () => {
   const view = toolsView(fine({ gh: "failed", claude: setupCheck("claude", "missing", "") }))
   expect(view.say).toBe("2 need you")
   expect(view.cards.map((card) => card.id)).toEqual(["claude", "gh"])
+})
+
+test("an optional row is short: no name again, and Orca's long note stays under Your projects", () => {
+  const text = (check: ReturnType<typeof setupCheck>): string | undefined => toolsView(fine({ [check.id]: check })).optional.find((tool) => tool.id === check.id)?.text
+  expect(text(setupCheck("codex", "missing", "codex not found. Optional: it adds Codex agents (beta).", { fix: "Install it.", command: "npm install -g @openai/codex" }))).toBe("Not installed. It adds Codex agents (beta).")
+  expect(text(setupCheck("herdr", "missing", "herdr not found. Optional: Setup can bring in its projects.", { link: "https://herdr.dev" }))).toBe("Not installed. Setup can bring in its projects.")
+  expect(text(setupCheck("orca", "missing", "Got6 can't read Orca on this system. Optional."))).toBe("Got6 can't read Orca on this system.")
+  expect(text(setupCheck("orca", "no-answer", "Orca is installed but did not answer. Open Orca, then look again."))).toBe("Installed, but Got6 can't read it yet.")
+  expect(text(setupCheck("tmux", "failed", "tmux is installed but did not run.", { fix: "Try it in a terminal." }))).toBe("tmux is installed but did not run. Try it in a terminal.")
 })

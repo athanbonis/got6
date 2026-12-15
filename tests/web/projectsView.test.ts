@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { FoundProject } from "../../src/shared/foundProjects.js"
 import { importRows } from "../../web/src/projectImport.js"
-import { approvalText, leadImportText, makeLabel, moreLabel, nameProblem, resumeLine, rowBatches, rowFacts, withTyped } from "../../web/src/projectsView.js"
+import { approvalText, leadImportText, makeLabel, moreLabel, nameProblem, resumeLine, rowBatches, rowFacts, ticksAfterLook, withTyped } from "../../web/src/projectsView.js"
 
 const DAY = 24 * 60 * 60_000
 const NOW = 1_000 * DAY
@@ -99,4 +99,16 @@ test("a typed folder goes on top once; one already found keeps its row and only 
   expect(withTyped([project({})], first.added, typed).added).toEqual([typed])
   const found = project({ source: "herdr" })
   expect(withTyped([found], [], project({ source: "git" }))).toEqual({ added: [found], key: "acme/shop" })
+})
+
+test("looking again keeps what the owner unticked or ticked, and only ticks rows they have not seen", () => {
+  const found = many(7, () => ({}))
+  const first = ticksAfterLook(new Set(["/w/typed"]), new Set(["/w/typed"]), found, NOW)
+  expect([...first]).toEqual(["/w/typed", "a/p0", "a/p1", "a/p2", "a/p3", "a/p4"])
+  // p1 unticked, p6 ticked after "Show more"; then a new project turns up.
+  const chosen = new Set(["/w/typed", "a/p0", "a/p2", "a/p3", "a/p4", "a/p6"])
+  const seen = new Set(["/w/typed", ...found.map((row) => row.repo ?? "")])
+  const again = ticksAfterLook(chosen, seen, [project({ name: "new", repo: "a/new" }), ...found], NOW)
+  expect([...again].sort()).toEqual([...chosen, "a/new"].sort())
+  expect(again.has("a/p1")).toBe(false)
 })
