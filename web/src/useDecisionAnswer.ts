@@ -1,8 +1,10 @@
 import { useState } from "react"
 import type { CardAction } from "../../src/shared/cardActions.js"
 import type { Decision } from "../../src/shared/leadDesk.js"
+import { cardBox } from "./keptText.js"
 import { confirmFor, leadDeskErrorText } from "./leadDesk.js"
 import { answerDecision, answerToLead, answerTyped, dismissDecision, type LeadDeskResult } from "./leadDeskApi.js"
+import { useKeptBox } from "./useKeptBox.js"
 
 export interface DecisionAnswer {
   busy: boolean
@@ -25,7 +27,7 @@ export interface DecisionAnswer {
 export function useDecisionAnswer(decision: Decision, onChanged: () => void): DecisionAnswer {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [typed, setTyped] = useState("")
+  const [typed, setTyped] = useKeptBox(cardBox(decision.id))
   const [confirming, setConfirming] = useState<number | null>(null)
   const act = async (run: () => Promise<LeadDeskResult>): Promise<boolean> => {
     setBusy(true)
@@ -36,7 +38,13 @@ export function useDecisionAnswer(decision: Decision, onChanged: () => void): De
     onChanged()
     return result.ok
   }
-  const answer = (option: number): Promise<boolean> => act(() => answerDecision(decision.id, option, decision.options[option] ?? ""))
+  // The card is settled: what was typed on it is no longer waiting.
+  const settle = async (run: () => Promise<LeadDeskResult>): Promise<boolean> => {
+    const ok = await act(run)
+    if (ok) setTyped("")
+    return ok
+  }
+  const answer = (option: number): Promise<boolean> => settle(() => answerDecision(decision.id, option, decision.options[option] ?? ""))
   return {
     busy,
     error,
@@ -44,9 +52,9 @@ export function useDecisionAnswer(decision: Decision, onChanged: () => void): De
     setTyped,
     choose: (option) => (confirmFor(decision, option) === null ? void answer(option) : setConfirming(option)),
     sendTyped: async () => {
-      if (await act(() => answerTyped(decision.id, typed))) setTyped("")
+      await settle(() => answerTyped(decision.id, typed))
     },
-    dismiss: () => act(() => dismissDecision(decision.id)),
+    dismiss: () => settle(() => dismissDecision(decision.id)),
     toLead: () => act(() => answerToLead(decision.id)),
     confirming,
     sure: confirming === null ? null : confirmFor(decision, confirming),

@@ -2,14 +2,32 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
+import type { DeviceScope } from "../../shared/phone.js"
 import { writeAtomically } from "../core/folders.js"
 
 // Phone access: the setting, paired devices and their log, in phone-access.json in the data folder.
 // Device tokens are kept only as SHA-256 hashes; codes and tokens are never logged.
 
 // A session ends after this long without use, and in any case this long after pairing.
+// Lead only: 4 hours idle, 7 days at most. Full access: 7 days idle, 30 days at most.
 export const DEVICE_IDLE_MS = 4 * 60 * 60_000
 export const DEVICE_MAX_AGE_MS = 7 * 24 * 60 * 60_000
+export const FULL_IDLE_MS = 7 * 24 * 60 * 60_000
+export const FULL_MAX_AGE_MS = 30 * 24 * 60 * 60_000
+
+export function sessionLimits(scope: DeviceScope): { idleMs: number; maxAgeMs: number } {
+  return scope === "full" ? { idleMs: FULL_IDLE_MS, maxAgeMs: FULL_MAX_AGE_MS } : { idleMs: DEVICE_IDLE_MS, maxAgeMs: DEVICE_MAX_AGE_MS }
+}
+
+// When a device's session ends without further use.
+export function sessionEndsAt(device: Pick<DeviceView, "lastSeen" | "pairedAt" | "scope">): number {
+  const { idleMs, maxAgeMs } = sessionLimits(device.scope)
+  return Math.min(device.lastSeen + idleMs, device.pairedAt + maxAgeMs)
+}
+
+export function scopeLabel(scope: DeviceScope): string {
+  return scope === "full" ? "Full access" : "Lead only"
+}
 // last-seen is exact in memory; written at most this often, so a restart can only make a session look older.
 const SEEN_WRITE_MS = 60_000
 const LOG_KEEP = 50
@@ -29,6 +47,7 @@ export interface DeviceView {
   pairedAt: number
   lastSeen: number
   lastIp: string
+  scope: DeviceScope
 }
 
 interface DeviceRecord extends DeviceView {
@@ -44,12 +63,14 @@ export interface PhoneStore {
   config(): PhoneConfig
   setConfig(config: PhoneConfig): Promise<void>
   // A new device and its token; the token is returned once and only its hash is kept.
-  add(name: string, ip: string): Promise<{ device: DeviceView; token: string }>
+  add(name: string, ip: string, scope: DeviceScope): Promise<{ device: DeviceView; token: string }>
   // The device for this token while its session lasts; an ended one is removed and logged.
   check(token: string): DeviceView | null
   // An allowed request: last-seen moves on.
   touch(id: string, ip: string): void
   remove(id: string): Promise<DeviceView | null>
+  // Saved and logged; null when there is no such device.
+  setScope(id: string, scope: DeviceScope): Promise<DeviceView | null>
   removeAll(): Promise<number>
   devices(): DeviceView[]
   log(text: string): void
@@ -75,10 +96,10 @@ function sameHash(a: string, b: string): boolean {
 
 function parseDevice(value: unknown): DeviceRecord | null {
   if (!isRecord(value)) return null
-  const { id, name, tokenHash, pairedAt, lastSeen, lastIp } = value
+  const { id, name, tokenHash, pairedAt, lastSeen, lastIp, scope } = value
   if (typeof id !== "string" || typeof tokenHash !== "string" || !/^[0-9a-f]{64}$/.test(tokenHash)) return null
   if (typeof pairedAt !== "number" || typeof lastSeen !== "number") return null
-  return { id, name: cleanDeviceName(name), tokenHash, pairedAt, lastSeen, lastIp: typeof lastIp === "string" ? lastIp : "" }
+  return { id, name: cleanDeviceName(name), tokenHash, pairedAt, lastSeen, lastIp: typeof lastIp === "string" ? lastIp : "", scope: scope === "full" ? "full" : "lead" }
 }
 
 function parseFile(text: string | null): { config: PhoneConfig; devices: DeviceRecord[]; log: PhoneLogEntry[] } {
@@ -98,7 +119,7 @@ function parseFile(text: string | null): { config: PhoneConfig; devices: DeviceR
 }
 
 function view(device: DeviceRecord): DeviceView {
-  return { id: device.id, name: device.name, pairedAt: device.pairedAt, lastSeen: device.lastSeen, lastIp: device.lastIp }
+  return { id: device.id, name: device.name, pairedAt: device.pairedAt, lastSeen: device.lastSeen, lastIp: device.lastIp, scope: device.scope }
 }
 
 export interface PhoneStoreDeps {
@@ -132,7 +153,8 @@ export function createPhoneStore(deps: PhoneStoreDeps): PhoneStore {
   // A clock that went back past pairing or last use ends the session too: its age can't be trusted then.
   const ended = (device: DeviceRecord): boolean => {
     const time = now()
-    return time < device.pairedAt || time < device.lastSeen || time - device.lastSeen >= DEVICE_IDLE_MS || time - device.pairedAt >= DEVICE_MAX_AGE_MS
+    const { idleMs, maxAgeMs } = sessionLimits(device.scope)
+    return time < device.pairedAt || time < device.lastSeen || time - device.lastSeen >= idleMs || time - device.pairedAt >= maxAgeMs
   }
   const prune = (): void => {
     const gone = devices.filter(ended)
@@ -147,11 +169,12 @@ export function createPhoneStore(deps: PhoneStoreDeps): PhoneStore {
       config = { on: next.on, address: next.address, adapter: next.adapter }
       await save()
     },
-    async add(name, ip) {
+    async add(name, ip, scope) {
       const token = randomBytes(32).toString("base64url")
       const time = now()
-      const device: DeviceRecord = { id: randomUUID(), name: cleanDeviceName(name), tokenHash: hashOf(token), pairedAt: time, lastSeen: time, lastIp: ip }
+      const device: DeviceRecord = { id: randomUUID(), name: cleanDeviceName(name), tokenHash: hashOf(token), pairedAt: time, lastSeen: time, lastIp: ip, scope: scope === "full" ? "full" : "lead" }
       devices = [...devices, device]
+      addLog(`"${device.name}" joined with ${scopeLabel(device.scope)}`)
       await save()
       return { device: view(device), token }
     },
@@ -176,7 +199,18 @@ export function createPhoneStore(deps: PhoneStoreDeps): PhoneStore {
       const device = devices.find((candidate) => candidate.id === id)
       if (device === undefined) return null
       devices = devices.filter((candidate) => candidate !== device)
-      addLog(`removed "${device.name}"`)
+      addLog(`removed "${device.name}" (${scopeLabel(device.scope)})`)
+      await save()
+      return view(device)
+    },
+    async setScope(id, scope) {
+      prune()
+      const device = devices.find((candidate) => candidate.id === id)
+      if (device === undefined) return null
+      if (device.scope !== scope) {
+        device.scope = scope
+        addLog(`"${device.name}" access changed to ${scopeLabel(scope)}`)
+      }
       await save()
       return view(device)
     },

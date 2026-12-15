@@ -56,7 +56,7 @@ export interface MessageRouteDeps {
   doneEntries?: () => DoneEntry[]
   // The desk's lead: the owner's messages to it lose a trailing reply template.
   isLead?: (agent: SnapshotAgent) => boolean
-  // A phone's request: it may message the lead only.
+  // A Lead-only device's request: it may message the lead only.
   leadOnly?: (request: FastifyRequest) => boolean
   // Talk mode (beta) is on in Settings; without it, off. A talk message counts only to the lead while it is on.
   talkOn?: () => boolean

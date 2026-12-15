@@ -157,13 +157,15 @@
   margin-left: 6px;
   color: var(--muted);
 }
-.settings-page .seg {
+.settings-page .seg,
+.device-seg {
   display: inline-flex;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
-.settings-page .seg button {
+.settings-page .seg button,
+.device-seg button {
   background: none;
   border: 0;
   padding: 4px 10px;
@@ -171,7 +173,8 @@
   color: var(--muted);
   font: inherit;
 }
-.settings-page .seg button[aria-pressed="true"] {
+.settings-page .seg button[aria-pressed="true"],
+.device-seg button[aria-pressed="true"] {
   background: var(--accent);
   color: var(--accent-ink);
 }

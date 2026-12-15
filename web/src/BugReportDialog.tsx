@@ -3,6 +3,8 @@ import { fileReport, previewReport } from "./bugReportApi.js"
 import { failureText, reportAsText, SCREENSHOT_NOTE, type PreviewView } from "./bugReportText.js"
 import { copyText } from "./clipboard.js"
 import { Dialog } from "./Dialog.js"
+import { BUG_EXPECTED_BOX, BUG_WHAT_BOX } from "./keptText.js"
+import { useKeptBox } from "./useKeptBox.js"
 
 type Step = { kind: "form" } | { kind: "preview"; view: PreviewView } | { kind: "done"; url: string }
 
@@ -10,8 +12,8 @@ type Step = { kind: "form" } | { kind: "preview"; view: PreviewView } | { kind: 
 // The text stays in the form until the report is filed.
 export function BugReportDialog({ onClose }: { onClose: () => void }) {
   const id = useId()
-  const [what, setWhat] = useState("")
-  const [expected, setExpected] = useState("")
+  const [what, setWhat] = useKeptBox(BUG_WHAT_BOX)
+  const [expected, setExpected] = useKeptBox(BUG_EXPECTED_BOX)
   const [step, setStep] = useState<Step>({ kind: "form" })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -19,7 +21,10 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
   const fields = { what, expected }
 
   const close = (): void => {
-    if (!busy) onClose()
+    if (busy) return
+    setWhat("")
+    setExpected("")
+    onClose()
   }
 
   const preview = async (event: FormEvent): Promise<void> => {

@@ -1,4 +1,5 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto"
+import type { DeviceScope } from "../../shared/phone.js"
 
 // One pairing code at a time, in memory only, never logged.
 
@@ -16,19 +17,20 @@ const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 // Addresses kept at most; past it the oldest go.
 const MAX_ADDRESSES = 1000
 
-export type StartResult = { ok: true; code: string; expiresAt: number }
+export type StartResult = { ok: true; code: string; expiresAt: number; scope: DeviceScope }
 // refused: wrong, used up, expired or none at all; one reply, so a prober can't tell a code is live.
 // pauses: this failure paused the address ("address") or everyone ("all"), for the log.
-export type RedeemResult = { ok: true } | { ok: false; error: "refused"; pauses?: "address" | "all" } | { ok: false; error: "paused"; until: number }
+export type RedeemResult = { ok: true; scope: DeviceScope } | { ok: false; error: "refused"; pauses?: "address" | "all" } | { ok: false; error: "paused"; until: number }
 
 export interface PairingStatus {
   expiresAt: number
+  scope: DeviceScope
   triesLeft: number
 }
 
 export interface Pairing {
-  // Desktop only: a new code replaces any live one. Never paused.
-  start(): StartResult
+  // Desktop only: a new code replaces any live one. Never paused. The device that uses it gets this scope.
+  start(scope: DeviceScope): StartResult
   cancel(): void
   // True once for the live code. Every failure counts against the address, and a wrong one against the code.
   redeem(given: string, ip: string): RedeemResult
@@ -47,7 +49,7 @@ function digest(text: string): Buffer {
 }
 
 export function createPairing(now: () => number = Date.now): Pairing {
-  let live: { code: string; expiresAt: number; wrong: number } | null = null
+  let live: { code: string; expiresAt: number; wrong: number; scope: DeviceScope } | null = null
   const byAddress = new Map<string, number[]>()
   let all: number[] = []
   const current = () => {
@@ -71,11 +73,11 @@ export function createPairing(now: () => number = Date.now): Pairing {
     return times.length === PAIRING_TRIES ? { ok: false, error: "refused", pauses: "address" } : { ok: false, error: "refused" }
   }
   return {
-    start() {
+    start(scope) {
       let code = ""
       for (let i = 0; i < CODE_LENGTH; i++) code += ALPHABET[randomInt(ALPHABET.length)]
-      live = { code, expiresAt: now() + PAIRING_TTL_MS, wrong: 0 }
-      return { ok: true, code, expiresAt: live.expiresAt }
+      live = { code, expiresAt: now() + PAIRING_TTL_MS, wrong: 0, scope: scope === "full" ? "full" : "lead" }
+      return { ok: true, code, expiresAt: live.expiresAt, scope: live.scope }
     },
     cancel() {
       live = null
@@ -90,7 +92,7 @@ export function createPairing(now: () => number = Date.now): Pairing {
       // Same-length digests, so the compare takes the same time whatever was typed.
       if (timingSafeEqual(digest(normalCode(given)), digest(code.code))) {
         live = null
-        return { ok: true }
+        return { ok: true, scope: code.scope }
       }
       code.wrong++
       if (code.wrong >= CODE_WRONG_MAX) live = null
@@ -98,7 +100,7 @@ export function createPairing(now: () => number = Date.now): Pairing {
     },
     status() {
       const code = current()
-      return code === null ? null : { expiresAt: code.expiresAt, triesLeft: CODE_WRONG_MAX - code.wrong }
+      return code === null ? null : { expiresAt: code.expiresAt, scope: code.scope, triesLeft: CODE_WRONG_MAX - code.wrong }
     },
     pausedUntil() {
       return globalPause()

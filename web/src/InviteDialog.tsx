@@ -4,8 +4,10 @@ import type { Agent, Message, Space } from "../../src/shared/types.js"
 import { defaultAgentKind } from "./agentKind.js"
 import { sendMessage } from "./api.js"
 import { Dialog } from "./Dialog.js"
+import { inviteBox } from "./keptText.js"
 import { accessIn, inviteJob, inviteResultText, peopleErrorText } from "./people.js"
 import { fetchPeople, startJob } from "./peopleApi.js"
+import { useKeptBox } from "./useKeptBox.js"
 import { readOwnWorktree, worktreeMode } from "./worktree.js"
 
 interface InviteDialogProps {
@@ -22,7 +24,7 @@ export function InviteDialog({ space, members, messages, onBusy, onInvited, onCl
   const id = useId()
   const [people, setPeople] = useState<Person[] | null>(null)
   const [personId, setPersonId] = useState("")
-  const [task, setTask] = useState("")
+  const [task, setTask] = useKeptBox(inviteBox(space.id))
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -37,7 +39,9 @@ export function InviteDialog({ space, members, messages, onBusy, onInvited, onCl
   const person = people?.find((candidate) => candidate.id === personId)
   const access = person ? accessIn(person, space.id) : null
   const close = (): void => {
-    if (!starting) onClose()
+    if (starting) return
+    setTask("")
+    onClose()
   }
 
   const submit = async (event: FormEvent): Promise<void> => {
@@ -56,7 +60,9 @@ export function InviteDialog({ space, members, messages, onBusy, onInvited, onCl
     onBusy(false)
     const text = inviteResultText(result)
     if (text !== null) return setError(text)
-    if (result.ok) onInvited(result.name)
+    if (!result.ok) return
+    setTask("")
+    onInvited(result.name)
   }
 
   return (

@@ -1,91 +1,74 @@
 import { useCallback, useEffect, useState } from "react"
 import type { PhoneAccessView } from "../../src/shared/phone.js"
-import { cancelPairing, fetchPhoneAccess, removeAllDevices, removeDevice, setPhoneAccess, startPairing } from "./phoneApi.js"
-import { addressPill, codeForDisplay, countdownText, defaultAddress, deviceState, minutesText, PLAIN_HTTP_WARNING, sessionLeftText, turnOnErrorText } from "./phoneView.js"
+import { Dialog } from "./Dialog.js"
+import { asksBeforeScope, codeLeftText, type DeviceRow, deviceLine, type DeviceScope, FULL_ACCESS_WARNING, pairAddress, pairingOutcome, SCOPE_LABEL, SCOPES, scopeOf, scopeText } from "./deviceView.js"
+import { cancelPairing, fetchPhoneAccess, type PairingStart, removeAllDevices, removeDevice, setDeviceScope, setPhoneAccess, startPairing } from "./phoneApi.js"
+import { addressPill, codeForDisplay, defaultAddress, minutesText, PLAIN_HTTP_WARNING, turnOnErrorText } from "./phoneView.js"
 import { qrPath } from "./qrPath.js"
 
-const POLL_MS = 2000
+const TICK_MS = 1000
 
-interface Pairing {
-  code: string
-  url: string
-  expiresAt: number
-  // Devices already paired when the code went up; a new id means the phone made it.
+type Pairing = PairingStart & {
+  // Devices already paired when the code went up; a new id means the device made it.
   before: readonly string[]
 }
 
-// Settings > Phone and other devices: off by default; one private address; pairing with a one-time code.
+type Result = { ok: true; value: unknown } | { ok: false; error: string }
+
+// Settings > Devices: off by default; one private address; devices added from this computer with a one-time code.
 export function PhoneSettings() {
   const [view, setView] = useState<PhoneAccessView | null>(null)
   const [failed, setFailed] = useState(false)
   const [address, setAddress] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [pairing, setPairing] = useState<Pairing | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [raising, setRaising] = useState<DeviceRow | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
-  const load = useCallback(async (): Promise<void> => {
+  const load = useCallback(async (): Promise<PhoneAccessView | null> => {
     const result = await fetchPhoneAccess()
     setFailed(!result.ok)
-    if (!result.ok) return
+    if (!result.ok) return null
     setView(result.value)
     setAddress((current) => current ?? defaultAddress(result.value.addresses, result.value.address))
+    return result.value
   }, [])
   useEffect(() => {
     void load()
   }, [load])
-  // While a code is up: tick the countdown and watch for the new phone.
+  // While Add device is open: tick the countdown and watch for the new device.
   useEffect(() => {
-    if (pairing === null) return
+    if (!adding) return
     const timer = window.setInterval(() => {
       setNow(Date.now())
       void load()
-    }, POLL_MS / 2)
+    }, TICK_MS)
     return () => window.clearInterval(timer)
-  }, [pairing, load])
-  useEffect(() => {
-    if (pairing === null || view === null) return
-    // Done when a phone paired, the code ran out, or wrong codes ended it (the server's code is no longer this one).
-    const ended = view.pairing?.expiresAt !== pairing.expiresAt
-    if (view.devices.some((device) => !pairing.before.includes(device.id)) || ended || now >= pairing.expiresAt) setPairing(null)
-  }, [pairing, view, now])
+  }, [adding, load])
 
-  const run = async (action: () => Promise<{ ok: true; value: PhoneAccessView } | { ok: false; error: string }>, failText: (error: string) => string): Promise<void> => {
+  const run = async (action: () => Promise<Result>, failText: (error: string) => string): Promise<void> => {
     if (busy) return
     setBusy(true)
     setError(null)
     const result = await action()
     setBusy(false)
-    if (result.ok) setView(result.value)
-    else setError(failText(result.error))
-  }
-  const pair = async (): Promise<void> => {
-    if (busy || view === null) return
-    setBusy(true)
-    setError(null)
-    const result = await startPairing()
-    setBusy(false)
-    if (result.ok) {
-      // The view first, so it already holds this code when the box opens.
-      await load()
-      setNow(Date.now())
-      setPairing({ ...result.value, before: view.devices.map((device) => device.id) })
-    } else setError("Could not start pairing. Try again.")
-  }
-  const stopPairing = (): void => {
-    setPairing(null)
-    void cancelPairing().then(() => load())
+    if (!result.ok) setError(failText(result.error))
+    await load()
   }
 
-  if (view === null) return failed ? <p className="inline-error small">Could not load phone access.</p> : <p className="muted">Loading…</p>
+  const changeScope = (id: string, scope: DeviceScope): void => void run(() => setDeviceScope(id, scope), () => "Could not change it. Try again.")
+
+  if (view === null) return failed ? <p className="inline-error small">Could not load devices.</p> : <p className="muted">Loading…</p>
   const allowed = view.addresses.filter((row) => row.allowed)
   const paused = view.pausedUntil !== null && view.pausedUntil > now
+  const devices = view.devices as DeviceRow[]
   return (
     <>
       <div className="card">
         <div className="row" id="settings-row-phoneAccess">
           <div>
-            <span className="name">Phone access</span>
+            <span className="name">Device access</span>
             <span className="tag">Beta</span>
           </div>
           <div className="ctl">
@@ -94,12 +77,12 @@ export function PhoneSettings() {
               className="sw"
               role="switch"
               aria-checked={view.on}
-              aria-label="Phone access"
+              aria-label="Device access"
               disabled={busy || (!view.on && address === null)}
               onClick={() => void run(() => setPhoneAccess(!view.on, address), turnOnErrorText)}
             />
           </div>
-          <div className="desc">Reach your Lead from a phone on your own network. Off by default. Phones see only the Lead: its chat, Decision cards and "Where we stand".</div>
+          <div className="desc">Reach Got6 from your other devices on your own network. Off by default. Each device gets Full access or Lead only.</div>
         </div>
         <div className="row">
           <div>
@@ -130,7 +113,7 @@ export function PhoneSettings() {
         {view.url !== null && (
           <div className="row">
             <div>
-              <span className="name">Phones open</span>
+              <span className="name">Devices open</span>
             </div>
             <div className="ctl">
               <code>{view.url}</code>
@@ -142,51 +125,49 @@ export function PhoneSettings() {
             {error}
           </p>
         )}
-        {view.on && (
-          <div className="row phone-pairing">
-            <div>
-              <span className="name">Pair a phone</span>
-            </div>
-            {pairing === null && (
-              <div className="ctl">
-                <button type="button" className="btn primary" disabled={busy || view.url === null} onClick={() => void pair()}>
-                  Pair a phone
-                </button>
-              </div>
-            )}
-            <div className="desc">One code, good for a short while. The phone types it, or scans the QR code.</div>
-            {pairing !== null && (
-              <div className="phone-wide">
-                <PairingBox pairing={pairing} now={now} triesLeft={view.pairing?.triesLeft ?? null} onCancel={stopPairing} />
-              </div>
-            )}
-            {paused && pairing === null && <p className="muted small phone-wide">Phones can't pair for {minutesText((view.pausedUntil ?? now) - now)}: too many wrong codes.</p>}
-          </div>
-        )}
+      </div>
+      <div className="card">
         <div className="row">
           <div>
-            <span className="name">Paired devices</span>
+            <span className="name">Devices</span>
           </div>
-          {view.devices.length > 1 && (
-            <div className="ctl">
+          <div className="ctl device-ctl">
+            {devices.length > 1 && (
               <button type="button" className="btn danger" disabled={busy} onClick={() => void run(removeAllDevices, () => "Could not remove. Try again.")}>
                 Remove all
               </button>
-            </div>
-          )}
-          <div className="desc">A phone stays signed in for 4 hours without use, and 7 days at most. Removing it signs it out at once.</div>
-          {view.devices.length === 0 && <p className="muted small phone-wide">None.</p>}
-          {view.devices.length > 0 && (
+            )}
+            <button type="button" className="btn primary" disabled={busy || !view.on || view.url === null} onClick={() => setAdding(true)}>
+              Add device
+            </button>
+          </div>
+          <div className="desc">{view.on ? "Only this computer can add devices or change what they reach. Removing one signs it out at once." : "Turn on device access to add one."}</div>
+          {paused && !adding && <p className="muted small phone-wide">Devices can't pair for {minutesText((view.pausedUntil ?? now) - now)}: too many wrong codes.</p>}
+          {devices.length === 0 && <p className="muted small phone-wide">None yet.</p>}
+          {devices.length > 0 && (
             <div className="phone-wide phone-devs">
-              {view.devices.map((device) => (
+              {devices.map((device) => (
                 <div className="phone-dev" key={device.id}>
                   <div>
                     {device.name}
-                    <small>
-                      Last seen {new Date(device.lastSeen).toLocaleString()} from {device.lastIp}; {sessionLeftText(device.endsAt, now)}.
-                    </small>
+                    <small>{deviceLine(device, now)}</small>
                   </div>
-                  <span className={`conn-pill ${deviceState(device, now) === "Active" ? "available" : "not_available"}`}>{deviceState(device, now)}</span>
+                  <select
+                    aria-label={`What ${device.name} reaches`}
+                    value={scopeOf(device.scope)}
+                    disabled={busy}
+                    onChange={(event) => {
+                      const next = scopeOf(event.target.value)
+                      if (asksBeforeScope(scopeOf(device.scope), next)) setRaising(device)
+                      else changeScope(device.id, next)
+                    }}
+                  >
+                    {SCOPES.map((scope) => (
+                      <option key={scope} value={scope}>
+                        {SCOPE_LABEL[scope]}
+                      </option>
+                    ))}
+                  </select>
                   <button type="button" className="btn danger" disabled={busy} onClick={() => void run(() => removeDevice(device.id), () => "Could not remove. Try again.")}>
                     Remove
                   </button>
@@ -197,7 +178,7 @@ export function PhoneSettings() {
         </div>
         {view.log.length > 0 && (
           <details className="row phone-log-row">
-            <summary>Recent phone access events</summary>
+            <summary>Recent</summary>
             <ul className="phone-log">
               {view.log.map((entry, index) => (
                 <li key={`${entry.at}-${index}`}>
@@ -208,28 +189,140 @@ export function PhoneSettings() {
           </details>
         )}
       </div>
+      {raising !== null && (
+        <Dialog label="Give Full access" size="narrow" onClose={() => setRaising(null)}>
+          <div className="device-add">
+            <h2 className="dialog-title">Give {raising.name} Full access?</h2>
+            <p className="banner warn small" role="note">
+              {FULL_ACCESS_WARNING}
+            </p>
+            <div className="dialog-actions">
+              <button type="button" className="btn ghost" onClick={() => setRaising(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy}
+                onClick={() => {
+                  changeScope(raising.id, "full")
+                  setRaising(null)
+                }}
+              >
+                Give Full access
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+      {adding && <AddDeviceDialog view={view} now={now} load={load} onTick={() => setNow(Date.now())} onClose={() => setAdding(false)} />}
     </>
   )
 }
 
-function PairingBox({ pairing, now, triesLeft, onCancel }: { pairing: Pairing; now: number; triesLeft: number | null; onCancel: () => void }) {
-  const qr = qrPath(pairing.url)
+function AddDeviceDialog({ view, now, load, onTick, onClose }: { view: PhoneAccessView; now: number; load: () => Promise<PhoneAccessView | null>; onTick: () => void; onClose: () => void }) {
+  const [scope, setScope] = useState<DeviceScope>("full")
+  const [pairing, setPairing] = useState<Pairing | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const start = useCallback(
+    async (chosen: DeviceScope): Promise<void> => {
+      setBusy(true)
+      setError(null)
+      const before = (await load())?.devices.map((device) => device.id) ?? []
+      const result = await startPairing(chosen)
+      if (result.ok) {
+        // The view first, so it already holds this code when the countdown starts.
+        await load()
+        onTick()
+        setPairing({ ...result.value, before })
+      } else setError("Could not make a code. Try again.")
+      setBusy(false)
+    },
+    [load, onTick],
+  )
+  const outcome = pairing === null ? null : pairingOutcome(pairing, view, now)
+  useEffect(() => {
+    if (outcome === "paired") onClose()
+  }, [outcome, onClose])
+
+  const close = (): void => {
+    if (outcome === "open") void cancelPairing().then(() => load())
+    onClose()
+  }
+  const pick = (chosen: DeviceScope): void => {
+    if (busy || chosen === scope) return
+    // A code for the other choice ends; the new one is only made when asked for, after its text is read.
+    if (outcome === "open") void cancelPairing().then(() => load())
+    setPairing(null)
+    setScope(chosen)
+  }
   return (
-    <div className="phone-pair-box">
-      <svg viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`} width="150" height="150" role="img" aria-label="QR code with the pairing link" shapeRendering="crispEdges">
-        <rect x="-2" y="-2" width={qr.size + 4} height={qr.size + 4} fill="#fff" />
-        <path d={qr.d} fill="#000" />
-      </svg>
+    <Dialog label="Add a device" size="wide" onClose={close}>
+      <div className="device-add">
+        <h2 className="dialog-title">Add a device</h2>
+        <p className="muted">Pick what it reaches and make a code. Then scan it with the device's camera, or open the address there and type the code.</p>
+        <span className="device-seg" role="group" aria-label="What it reaches">
+          {SCOPES.map((option) => (
+            <button key={option} type="button" aria-pressed={scope === option} disabled={busy} onClick={() => pick(option)}>
+              {SCOPE_LABEL[option]}
+            </button>
+          ))}
+        </span>
+        <p className="muted small">{scopeText(scope)}</p>
+        {scope === "full" && (
+          <p className="banner warn small" role="note">
+            {FULL_ACCESS_WARNING}
+          </p>
+        )}
+        {pairing !== null && <CodeBox pairing={pairing} now={now} ended={outcome === "ended"} triesLeft={view.pairing?.triesLeft ?? null} />}
+        {error !== null && (
+          <p className="inline-error small" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="dialog-actions">
+          <span className="muted small device-only-here">New devices can only be added from this computer.</span>
+          <button type="button" className={pairing === null ? "btn primary" : "btn"} disabled={busy} onClick={() => void start(scope)}>
+            {pairing === null ? "Make a code" : "New code"}
+          </button>
+          <button type="button" className="btn ghost" onClick={close}>
+            Close
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+function CodeBox({ pairing, now, ended, triesLeft }: { pairing: Pairing; now: number; ended: boolean; triesLeft: number | null }) {
+  const qr = pairing.pairUrl === null ? null : qrPath(pairing.pairUrl)
+  return (
+    <div className={`phone-pair-box${ended ? " ended" : ""}`}>
+      {qr !== null && (
+        <svg viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`} width="150" height="150" role="img" aria-label="QR code with the pairing link" shapeRendering="crispEdges">
+          <rect x="-2" y="-2" width={qr.size + 4} height={qr.size + 4} fill="#fff" />
+          <path d={qr.d} fill="#000" />
+        </svg>
+      )}
       <div>
+        <p className="muted small">Code</p>
         <p className="phone-code" aria-label="Pairing code">
           {codeForDisplay(pairing.code)}
         </p>
+        {pairing.pairUrl !== null && (
+          <>
+            <p className="muted small">Open on the device</p>
+            <p>
+              <code>{pairAddress(pairing.pairUrl)}</code>
+            </p>
+          </>
+        )}
         <p className="muted small">
-          Scan with the phone's camera, or open {pairing.url.split("#")[0]} and type the code. Works once, for {countdownText(pairing.expiresAt - now)} more{triesLeft === null ? "" : `, ${triesLeft} tries`}.
+          {ended ? "This code ended. Make a new one." : codeLeftText(pairing.expiresAt, now)}
+          {!ended && triesLeft !== null ? `, ${triesLeft} tries` : ""}
         </p>
-        <button type="button" className="btn ghost" onClick={onCancel}>
-          Cancel
-        </button>
       </div>
     </div>
   )
