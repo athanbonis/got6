@@ -144,7 +144,6 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
   const [older, setOlder] = useState(false)
   // Resume boxes the owner turned off (they start on), folders added by hand, and the rows made from them.
   const [resumeOff, setResumeOff] = useState<Set<string>>(new Set())
-  const [typedKeys, setTypedKeys] = useState<Set<string>>(new Set())
   const [typedRows, setTypedRows] = useState<FoundProject[]>([])
   const [rows, setRows] = useState<ImportRow[] | null>(null)
   const [handoff, setHandoff] = useState<Handoff>({ phase: "idle" })
@@ -162,7 +161,7 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
 
   const foundList = Array.isArray(found) ? found : []
   const list = [...typedRows, ...foundList]
-  const choices: ImportChoices = { names, resumeOff, typed: typedKeys }
+  const choices: ImportChoices = { names, resumeOff }
   const nameOf = (project: FoundProject): string => names.get(foundKey(project)) ?? project.name
   const picked = list.filter((project) => ticked.has(foundKey(project)) && project.state !== "has_space")
   const bad = picked.some((project) => nameProblem(nameOf(project)) !== null)
@@ -195,7 +194,6 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
   const addTyped = (project: FoundProject): void => {
     const added = withTyped(foundList, typedRows, project)
     setTypedRows(added.typed)
-    setTypedKeys((current) => new Set(current).add(added.key))
     setTicked((current) => new Set(current).add(added.key))
   }
   const rename = (key: string, name: string): void => setNames((current) => new Map(current).set(key, name))

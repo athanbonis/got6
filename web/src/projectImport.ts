@@ -23,12 +23,10 @@ export interface ImportRow {
   resumed: ResumeOutcome
 }
 
-// What the owner chose per row, by key: who resumes (the box shows only for a row with a session; on at first) and which rows
-// were typed in by hand.
+// What the owner chose per row, by key: names and who resumes (the box shows only for a row with a session; on at first).
 export interface ImportChoices {
   names?: ReadonlyMap<string, string>
   resumeOff?: ReadonlySet<string>
-  typed?: ReadonlySet<string>
 }
 
 // Whether a row's resume box is on.
