@@ -8,6 +8,15 @@ export function shimEntry(shimText: string, shimDir: string): string | null {
   return path.win32.join(shimDir, match[2])
 }
 
+// The program file a Windows cmd-shim runs directly when the package's bin is a native program (Claude Code's npm
+// package: bin/claude.exe), or null. Only a file named name.exe, so never a node.exe a script shim also names.
+export function shimProgram(shimText: string, shimDir: string, name: string): string | null {
+  for (const match of shimText.matchAll(/"(?:%~dp0|%dp0%)\\?([^"%]*\.exe)"/gi)) {
+    if (path.win32.basename(match[1]).toLowerCase() === `${name.toLowerCase()}.exe`) return path.win32.join(shimDir, match[1])
+  }
+  return null
+}
+
 // How to start a program without a shell: the file and the arguments before the program's own.
 export interface Launch {
   file: string
@@ -28,7 +37,8 @@ export function isRunnableFile(file: string, platform: NodeJS.Platform): boolean
 }
 
 // A program on PATH. Only absolute PATH folders, so never one in the current folder.
-// On Windows an npm-installed program is a .cmd shim, which needs a shell: run its script with this Node instead.
+// On Windows an npm-installed program is a .cmd shim, which needs a shell: run its script with this Node instead, or
+// the native program it names.
 export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform, execPath: string = process.execPath): FoundProgram {
   const folders = (env.PATH ?? env.Path ?? "").split(platform === "win32" ? ";" : ":").filter((folder) => folder !== "" && path.isAbsolute(folder))
   let refused = false
@@ -42,8 +52,11 @@ export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: Node
     if (isRunnableFile(exe, platform)) return { ok: true, launch: { file: exe, prefix: [] } }
     const shim = path.join(folder, `${name}.cmd`)
     if (isRunnableFile(shim, platform)) {
-      const entry = shimEntry(readFileSync(shim, "utf8"), folder)
+      const text = readFileSync(shim, "utf8")
+      const entry = shimEntry(text, folder)
       if (entry !== null && isRunnableFile(entry, platform)) return { ok: true, launch: { file: execPath, prefix: [entry] } }
+      const program = entry === null ? shimProgram(text, folder, name) : null
+      if (program !== null && isRunnableFile(program, platform)) return { ok: true, launch: { file: program, prefix: [] } }
       refused = true
     }
     if (isRunnableFile(path.join(folder, `${name}.bat`), platform)) refused = true

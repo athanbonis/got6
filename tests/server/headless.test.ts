@@ -71,6 +71,14 @@ test("the exit note says what happened", () => {
   expect(exitNote(null, "ENOENT")).toMatch(/^Its process could not run \(ENOENT\)\./)
 })
 
+test("a start that failed with ENOENT names the missing folder or program and how to fix it", () => {
+  const start = { program: "claude", folder: "C:/work/garden", folderMissing: false, installHint: "Install Claude Code (irm https://claude.ai/install.ps1 | iex), then restart Got6." }
+  expect(exitNote(null, "ENOENT", start)).toBe("Its process could not start: claude was not found on PATH. Install Claude Code (irm https://claude.ai/install.ps1 | iex), then restart Got6. A message resumes its session.")
+  expect(exitNote(null, "ENOENT", { ...start, installHint: null })).toContain("Install claude, then restart Got6.")
+  expect(exitNote(null, "ENOENT", { ...start, folderMissing: true })).toBe("Its process could not start: its folder C:/work/garden does not exist.")
+  expect(exitNote(null, "EACCES", start)).toMatch(/^Its process could not run \(EACCES\)\./)
+})
+
 test("lines are split across chunks, CRLF trimmed, and an overlong line skipped whole", () => {
   const split = createLineSplitter(10)
   expect(split("ab")).toEqual([])

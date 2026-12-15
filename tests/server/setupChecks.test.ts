@@ -116,3 +116,12 @@ test("withTimeout gives the fallback only when the work is late", async () => {
   expect(await withTimeout(Promise.resolve("on time"), 50, "late")).toBe("on time")
   expect(await withTimeout(never<string>(), 5, "late")).toBe("late")
 })
+
+test("claude passes only when Got6 can start it; a lone .cmd it cannot run says so", async () => {
+  const gh = async () => ({ code: 0, stdout: "", stderr: "", missing: false })
+  const deps = (runnable: "found" | "missing" | "refused") => ({ find: async (name: string) => `C:\\npm\\${name}.cmd`, runnable: () => runnable, gh })
+  expect(await runCheck("claude", deps("refused"), "win32")).toMatchObject({ ok: false, text: "claude is only a .cmd file here, which Got6 cannot start.", command: "irm https://claude.ai/install.ps1 | iex" })
+  expect(await runCheck("claude", deps("missing"), "win32")).toMatchObject({ ok: false, text: "claude not found on PATH." })
+  expect(await runCheck("claude", deps("found"), "win32")).toMatchObject({ ok: true })
+  expect((await runChecks(deps("refused"))).claudeFound).toBe(false)
+})

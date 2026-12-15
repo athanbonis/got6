@@ -27,7 +27,7 @@ import { sessionHeaders } from "./session.js"
 // The whole process engine against a fake `claude` (a node script, never the real binary), with Got6 listening on a free 127.0.0.1 port.
 const FAKE_CLAUDE = fileURLToPath(new URL("../fixtures/fake-claude.mjs", import.meta.url))
 const KEY = "session-key-e2e"
-const FAKE_HEADLESS: HeadlessAgent = { ...CLAUDE_HEADLESS, command: process.execPath, args: (resumeId, extra) => [FAKE_CLAUDE, ...CLAUDE_HEADLESS.args(resumeId, extra)] }
+const FAKE_HEADLESS: HeadlessAgent = { ...CLAUDE_HEADLESS, launch: undefined, command: process.execPath, args: (resumeId, extra) => [FAKE_CLAUDE, ...CLAUDE_HEADLESS.args(resumeId, extra)] }
 
 let dir: string
 let app: FastifyInstance

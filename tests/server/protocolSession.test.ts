@@ -230,7 +230,7 @@ test("a launcher that finds nothing refuses the start", async () => {
   if (!space.ok) throw new Error("no space")
   const tab = await env.engine.createTab(space.workspaceId, "C:/work/garden", "fixer")
   if (!tab.ok) throw new Error("no tab")
-  expect(await env.engine.startAgent("fixer", "echo", tab.paneId)).toEqual({ ok: false, detail: "echo-agent was not found on PATH." })
+  expect(await env.engine.startAgent("fixer", "echo", tab.paneId)).toEqual({ ok: false, detail: "echo-agent was not found on PATH. Install echo-agent, then restart Got6." })
   expect(env.spawned).toEqual([])
 })
 

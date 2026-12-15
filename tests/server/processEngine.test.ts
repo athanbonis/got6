@@ -334,6 +334,13 @@ test("a crash before the session started leaves nothing to resume", async () => 
   expect(await env.engine.prompt(paneId, "hello?")).toMatchObject({ ok: false, error: "not_found" })
 })
 
+test("a start that fails with ENOENT says which folder is missing", async () => {
+  const env = setup()
+  await startOne(env)
+  env.spawned[0].end(null, "ENOENT")
+  expect(env.pushed.filter((event) => event.kind === "note").map((event) => (event as { text: string }).text)).toContain("Its process could not start: its folder C:/work/garden does not exist.")
+})
+
 test("ending an agent closes its input, kills the tree and forgets it, without a crash note", async () => {
   const env = setup()
   const { tabId } = await startOne(env)
