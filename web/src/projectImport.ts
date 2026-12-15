@@ -21,6 +21,23 @@ export interface ImportRow {
   outside: OutsideFolder | null
   // What came of the resume, once the space exists.
   resumed: ResumeOutcome
+  // A create whose answer was lost: the name asked for and the spaces there before. A retry looks for that space first.
+  lost?: LostCreate
+}
+
+export interface LostCreate {
+  name: string
+  before: string[]
+}
+
+export interface SpaceRef {
+  id: string
+  label: string
+}
+
+export interface ImportDeps extends NewSpaceDeps {
+  // Every space now; null when Got6 could not be asked.
+  spaces: () => Promise<SpaceRef[] | null>
 }
 
 // What the owner chose per row, by key: names and who resumes (the box shows only for a row with a session; on at first).
@@ -47,33 +64,54 @@ export function importRows(projects: readonly FoundProject[], choices: ImportCho
   })
 }
 
-// A taken name gets -2 to -5 before it counts as a failure; other errors stop at once.
-export function withFreeName(create: NewSpaceDeps["create"]): NewSpaceDeps["create"] {
+const NO_ANSWER: CreateSpaceResult = { ok: false, error: "network" }
+
+// A taken name gets -2 to -5 before it counts as a failure; other errors stop at once. When the answer is lost the space
+// may still be there, so that is noted, and the next try takes the space it finds instead of making a second one.
+export function createOnce(deps: Pick<ImportDeps, "create" | "spaces">, lost: LostCreate | undefined, onLost: (lost: LostCreate | undefined) => void): NewSpaceDeps["create"] {
   return async (name, folder, grant, approve) => {
+    const now = await deps.spaces()
+    if (now === null) return NO_ANSWER
+    if (lost !== undefined) {
+      const { before, name: asked } = lost
+      const made = now.find((space) => space.label === asked && !before.includes(space.id))
+      if (made !== undefined) {
+        onLost(undefined)
+        return { ok: true, workspaceId: made.id }
+      }
+    }
     let last: CreateSpaceResult = { ok: false, error: "name_taken" }
     for (const tried of nameTries(name)) {
-      last = await create(tried, folder, grant, approve)
-      if (last.ok || last.error !== "name_taken") return last
+      last = await deps.create(tried, folder, grant, approve).catch(() => NO_ANSWER)
+      if (last.ok) {
+        onLost(undefined)
+        return last
+      }
+      if (last.error === "network" || last.error === "unknown") onLost({ name: tried, before: now.map((space) => space.id) })
+      if (last.error !== "name_taken") return last
     }
     return last
   }
 }
 
 // One row; reports each change. Never throws.
-export async function importOne(row: ImportRow, deps: NewSpaceDeps, report: (row: ImportRow) => void): Promise<ImportRow> {
+export async function importOne(row: ImportRow, deps: ImportDeps, report: (row: ImportRow) => void): Promise<ImportRow> {
   const set = (patch: Partial<ImportRow>): ImportRow => {
     row = { ...row, ...patch }
     report(row)
     return row
   }
-  const result = await createNewSpace({ ok: true, name: row.name, emoji: "", repo: row.repo, ...(row.outside === null ? {} : { outside: row.outside }) }, DEFAULT_PERMISSION_MODE, { ...deps, create: withFreeName(deps.create) }, (phase) => set({ status: phase, error: null })).catch(
+  const create = createOnce(deps, row.lost, (lost) => {
+    row = { ...row, lost }
+  })
+  const result = await createNewSpace({ ok: true, name: row.name, emoji: "", repo: row.repo, ...(row.outside === null ? {} : { outside: row.outside }) }, DEFAULT_PERMISSION_MODE, { ...deps, create }, (phase) => set({ status: phase, error: null })).catch(
     () => ({ ok: false as const, error: "Something went wrong. Check the board before trying again." }),
   )
   return result.ok ? set({ status: "done", error: null, resumed: result.resumed }) : set({ status: "failed", error: result.error })
 }
 
 // In order, one at a time, so two clones never race for one folder.
-export async function importAll(rows: readonly ImportRow[], deps: NewSpaceDeps, report: (row: ImportRow) => void): Promise<ImportRow[]> {
+export async function importAll(rows: readonly ImportRow[], deps: ImportDeps, report: (row: ImportRow) => void): Promise<ImportRow[]> {
   const out: ImportRow[] = []
   for (const row of rows) out.push(row.status === "waiting" ? await importOne(row, deps, report) : row)
   return out
@@ -84,13 +122,13 @@ export function importText(row: ImportRow): string {
     case "waiting":
       return "waiting"
     case "cloning":
-      return `cloning ${row.repo ?? ""}…`
+      return "cloning…"
     case "creating":
       return "making the space…"
     case "done":
-      if (row.resumed === "started") return "space made, session resumed"
-      if (row.resumed !== null) return `space made, session not resumed: ${row.resumed.failed}`
-      return row.outside !== null ? "space made on your folder" : row.repo === null ? "plain space made" : "space made"
+      if (row.resumed === "started") return "made, session resumed"
+      if (row.resumed !== null) return `made, session not resumed: ${row.resumed.failed}`
+      return row.outside !== null ? "made on your folder" : row.repo === null ? "empty space made" : "made"
     case "failed":
       return row.error ?? "failed"
   }

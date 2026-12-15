@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react"
 import { defaultTicked, foundKey, plural, rowChips, type FoundProject } from "../../src/shared/foundProjects.js"
-import { cloneRepo, createSpace, startAgent } from "./api.js"
+import { cloneRepo, createSpace, fetchState, startAgent } from "./api.js"
 import { setSpaceEmoji } from "./groupApi.js"
 import { leadDeskErrorText, jobSentText } from "./leadDesk.js"
 import { sendJob } from "./leadDeskApi.js"
@@ -16,6 +16,10 @@ const DEPS = {
   clone: cloneRepo,
   create: createSpace,
   setEmoji: setSpaceEmoji,
+  spaces: async () => {
+    const state = await fetchState()
+    return state === null || state === "signed_out" ? null : state.spaces.map(({ id, label }) => ({ id, label }))
+  },
   resume: (workspaceId: string, session: { kind: string; id: string }) => startAgent(workspaceId, FIRST_AGENT, session.kind, false, null, true, null, null, null, session.id),
 }
 
