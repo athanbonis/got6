@@ -132,6 +132,15 @@ test("Skip setup marks the open steps skipped, finishes, and remembers it was sk
   expect(firstRun.progress().skippedAll).toBeUndefined()
 })
 
+test("finishing new steps on a skipped desk keeps the skip, so checks stay quiet", async () => {
+  await firstRun.save({ steps: { checks: "skipped", you: "skipped", look: "skipped", extras: "skipped" }, finished: true, version: 2, skippedAll: true })
+  expect((await get("/api/setup")).json()).toMatchObject({ show: true })
+  await put("/api/setup/progress", { step: "projects", outcome: "done" })
+  await put("/api/setup/progress", { finished: true })
+  expect(firstRun.progress()).toMatchObject({ finished: true, version: FLOW_VERSION, skippedAll: true })
+  expect((await get("/api/setup")).json()).toMatchObject({ show: false })
+})
+
 test("a desk that finished before the look and extras steps is shown only those", async () => {
   await firstRun.save({ steps: { checks: "done" }, finished: true })
   expect((await get("/api/setup")).json()).toMatchObject({ show: true })

@@ -45,8 +45,10 @@ export function withOutcome(progress: SetupProgress, step: SetupStep, outcome: S
   return { ...progress, steps: { ...progress.steps, [step]: outcome } }
 }
 
+// Keeps skippedAll (quiet checks) unless the owner went through the checks step, e.g. a skipped desk finishing only new steps.
 export function finished(progress: SetupProgress): SetupProgress {
-  return { steps: { ...progress.steps }, finished: true, version: FLOW_VERSION }
+  const quiet = progress.skippedAll === true && progress.steps.checks !== "done"
+  return { steps: { ...progress.steps }, finished: true, version: FLOW_VERSION, ...(quiet ? { skippedAll: true } : {}) }
 }
 
 // "Skip setup": every step still open counts as skipped, so each keeps its default.
