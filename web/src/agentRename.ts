@@ -2,7 +2,7 @@ import { checkAgentName } from "../../src/shared/agentName.js"
 import type { Agent, Message } from "../../src/shared/types.js"
 import type { AgentRenameError } from "./api.js"
 import { STANDUP_BUSY_TEXT } from "./standup.js"
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT } from "./access.js"
 
 export type AgentRenameOutcome = { kind: "unchanged" } | { kind: "send"; name: string } | { kind: "error"; error: "bad_name" | "name_taken" }
 
@@ -14,7 +14,7 @@ const ERRORS: Record<AgentRenameError, string> = {
   standup: STANDUP_BUSY_TEXT,
   rename_failed: "Got6 could not rename the agent.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   unknown: "Something went wrong. Check the board before trying again.",
 }
 

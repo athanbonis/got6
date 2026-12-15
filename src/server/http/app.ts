@@ -181,6 +181,7 @@ import { memorySpaceDecisions, type SpaceDecisions } from "../spaces/spaceDecisi
 import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../previews/htmlPreviewRoutes.js"
 import { registerMdPreviewRoute } from "../previews/mdPreviewRoutes.js"
 import { createPreviewServer, createPreviewTokens } from "../previews/previewServer.js"
+import { deviceFrameSources, NO_DEVICE_PREVIEWS, previewFrameAncestors, type DevicePreviewConfig } from "../previews/devicePreviews.js"
 import type { NetworkInterfaceInfo } from "node:os"
 import { createDeviceGate, trackRoutes } from "../phone/deviceGate.js"
 import { createDeviceListener } from "../phone/deviceListener.js"
@@ -332,6 +333,8 @@ export interface AppDeps {
   bugReports?: BugReports
   // Loopback host for the HTML preview listener; one host, no fallback: 127.0.0.2 (127.0.0.1 on macOS) when not given.
   previewHosts?: string[]
+  // How other devices reach previews: a public preview origin and an extra frame ancestor. Unset: previews only on the PC.
+  devicePreviews?: () => DevicePreviewConfig
   // Update when idle and the update notice; without it, those routes do not exist and nothing is held.
   // checkEveryMs: check now and then this often; no checks by themselves when not given.
   updates?: Omit<SelfUpdateDeps, "heldCount" | "allIdle" | "deliver"> & { held: HeldPrompts; checkEveryMs?: number }
@@ -411,8 +414,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({ logger: false })
   trackRoutes(app)
   const phoneStore = deps.phone?.store
+  // The device page's own origin counts as the frame ancestor, so a public preview origin equal to it is refused.
+  const devicePreviews = (): DevicePreviewConfig => {
+    const config = deps.devicePreviews?.() ?? NO_DEVICE_PREVIEWS
+    return { ...config, frameAncestor: config.frameAncestor ?? deviceListener?.expected()?.origin ?? null }
+  }
   const deviceListener = phoneStore ? createDeviceListener(() => app.routing, { allowAddress: deps.phone?.allowAddress }) : null
-  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES }) : undefined
+  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES, frameSources: () => deviceFrameSources(devicePreviews()) }) : undefined
 
   const startContext = createStartContext(now)
   const notebooks = deps.notebooks ?? memoryNotebooks()
@@ -760,7 +768,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
       return { command: wait.label, at: new Date(wait.since).toISOString(), waitingFor: wait.holders.map((holder) => names.get(holder) ?? holder), busy: wait.busy, slots: wait.slots }
-    }, update: updates ? updates.view : undefined, stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor } : undefined })
+    }, onHost: (req) => deviceGate?.isDevice(req) !== true, update: updates ? updates.view : undefined, stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor } : undefined })
   // The login each running agent started on (Usage tab); empty while the setting is off.
   const agentAccounts = (): Map<string, AgentAccountView> => {
     const found = new Map<string, AgentAccountView>()
@@ -989,10 +997,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.launch) registerOpenPathRoute(app, { launch: deps.launch, findEditor: deps.findEditor })
   // Started on the first preview; ends with the app, and its tokens with it.
   const previewTokens = createPreviewTokens(now)
-  const previewServer = createPreviewServer({ tokens: previewTokens, hosts: deps.previewHosts, frameAncestors: () => got6Origins(app.server.address()) })
+  // The device page's own origin, so it may frame a public preview.
+  const devicePageOrigin = (): string | null => deviceListener?.expected()?.origin ?? null
+  const previewServer = createPreviewServer({ tokens: previewTokens, hosts: deps.previewHosts, devicePreviews, frameAncestors: () => previewFrameAncestors(got6Origins(app.server.address()), devicePreviews(), devicePageOrigin()) })
   app.addHook("onClose", async () => previewServer.close())
   const previewRoots = (): string[] => previewRootsOf(poller.current(), { managedRoot: deps.managed?.root, homeOf: (space) => spaceHomes.get(space), extraFoldersOf: (agent) => (worktrees.find(agent)?.extras ?? []).map((extra) => extra.folder) })
-  registerHtmlPreviewRoute(app, { server: previewServer, tokens: previewTokens, roots: previewRoots })
+  registerHtmlPreviewRoute(app, { server: previewServer, tokens: previewTokens, roots: previewRoots, devicePreviews, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
   registerMdPreviewRoute(app, { roots: previewRoots })
   manage = registerManageRoutes(app, { engine, poller, previewRoots, spaceHomes, groups, formerNames, withFreshSnapshot, refreshSnapshot, settings, worktrees, worktreeCleaner, addNote, folderAgents, repoRecords, isIdle, ...(deps.accounts ? { accounts: deps.accounts } : {}) })
   registerGroupRoutes(app, { groups, poller, withFreshSnapshot })

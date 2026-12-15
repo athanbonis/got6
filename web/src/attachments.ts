@@ -1,3 +1,4 @@
+import { ACCESS_TEXT, type AccessError } from "./access.js"
 import { MAX_HTML_BYTES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE } from "../../src/shared/imageId.js"
 
 // One image or HTML page in the composer (an HTML page has no preview: it is empty), from pick or paste until the message is sent.
@@ -6,13 +7,13 @@ export type Attachment =
   | { key: string; name: string; preview: string; status: "ready"; id: string }
   | { key: string; name: string; preview: string; status: "failed"; error: string }
 
-export type UploadError = "not_an_image" | "too_large" | "network" | "signed_out" | "failed"
+export type UploadError = "not_an_image" | "too_large" | "network" | AccessError | "failed"
 
 export const UPLOAD_ERRORS: Record<UploadError, string> = {
   not_an_image: "Not a PNG, JPEG, GIF or WebP image, or an HTML file.",
   too_large: "Images can be up to 10 MB, HTML files up to 5 MB.",
   network: "Could not reach Got6.",
-  signed_out: "Signed out. Open Got6 from the terminal again.",
+  ...ACCESS_TEXT,
   failed: "Upload failed.",
 }
 

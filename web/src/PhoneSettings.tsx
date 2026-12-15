@@ -1,3 +1,5 @@
+import { HOME_SCREEN_HINT, isStandalone, showsHomeScreenHint } from "./homeScreen.js"
+import { isHandheld } from "./phoneScreen.js"
 import { useCallback, useEffect, useState } from "react"
 import type { PhoneAccessView } from "../../src/shared/phone.js"
 import type { HostSetup, PhoneMode } from "../../src/shared/phoneServe.js"
@@ -5,6 +7,7 @@ import { Dialog } from "./Dialog.js"
 import { asksBeforeScope, codeLeftText, type DeviceRow, deviceLine, type DeviceScope, FULL_ACCESS_WARNING, pairAddress, pairingOutcome, SCOPE_LABEL, SCOPES, scopeOf, scopeText } from "./deviceView.js"
 import { cancelPairing, fetchPhoneAccess, fetchTailscale, type PairingStart, removeAllDevices, removeDevice, setDeviceScope, setPhoneAccess, setServeAccess, startPairing } from "./phoneApi.js"
 import { addressPill, codeForDisplay, defaultAddress, minutesText, moveStep, PLAIN_HTTP_WARNING, turnOnErrorText } from "./phoneView.js"
+import { HOST_ONLY_TIP, useOnHost } from "./onHost.js"
 import { qrPath } from "./qrPath.js"
 import { CopyCommand, ServeSetup } from "./ServeSetup.js"
 import { firewallStep, MODE_LABEL } from "./serveSetupView.js"
@@ -22,6 +25,7 @@ type Result = { ok: true; value: unknown } | { ok: false; error: string }
 
 // Settings > Devices: off by default; one private address; devices added from this computer with a one-time code.
 export function PhoneSettings() {
+  const onHost = useOnHost()
   const [view, setView] = useState<PhoneAccessView | null>(null)
   const [failed, setFailed] = useState(false)
   const [address, setAddress] = useState<string | null>(null)
@@ -82,7 +86,7 @@ export function PhoneSettings() {
     else if (view.hostName !== null) void run(() => setServeAccess(view.hostName ?? ""), turnOnErrorText)
     else setSetup(true)
   }
-  const move = moveStep(view, shown, address)
+  const move = onHost ? moveStep(view, shown, address) : null
   const switchPlace = (): void => {
     if (move?.action === "setup") setSetup(true)
     else void run(() => (serve ? setServeAccess(view.hostName ?? "") : setPhoneAccess(true, address)), (error) => `Not switched. ${turnOnErrorText(error)}`)
@@ -106,7 +110,18 @@ export function PhoneSettings() {
   const paused = view.pausedUntil !== null && view.pausedUntil > now
   const devices = view.devices as DeviceRow[]
   return (
-    <>
+    <fieldset className="device-here" disabled={!onHost}>
+      {!onHost && <p className="banner small">{HOST_ONLY_TIP}: adding, removing and changing devices.</p>}
+      {showsHomeScreenHint({ onHost, handheld: isHandheld(), standalone: isStandalone() }) && (
+        <div className="card home-hint">
+          <div className="row">
+            <div>
+              <span className="name">Add to Home Screen</span>
+            </div>
+            <div className="desc">{HOME_SCREEN_HINT}</div>
+          </div>
+        </div>
+      )}
       <div className="card">
         <div className="row" id="settings-row-phoneAccess">
           <div>
@@ -318,7 +333,7 @@ export function PhoneSettings() {
         </Dialog>
       )}
       {adding && <AddDeviceDialog view={view} now={now} load={load} onTick={() => setNow(Date.now())} onClose={() => setAdding(false)} />}
-    </>
+    </fieldset>
   )
 }
 

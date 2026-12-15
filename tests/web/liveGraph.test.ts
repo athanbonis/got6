@@ -204,6 +204,8 @@ test("the Activity tab defaults to Live, and survives blocked storage", () => {
   const data = new Map<string, string>()
   const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) }
   expect(readActivityMode(store)).toBe("live")
+  // A phone starts on List; a tab picked there stays.
+  expect(readActivityMode(store, "list")).toBe("list")
   writeActivityMode("list", store)
   expect(readActivityMode(store)).toBe("list")
   writeActivityMode("jobs", store)

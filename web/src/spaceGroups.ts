@@ -1,4 +1,4 @@
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT, type AccessError } from "./access.js"
 import { MAX_GROUP_NAME, type SpaceGroup } from "../../src/shared/spaceGroups.js"
 import type { Space } from "../../src/shared/types.js"
 import { STANDUP_BUSY_TEXT } from "./standup.js"
@@ -21,7 +21,7 @@ export interface SidebarSections {
 
 export type GroupItemId = "rename" | "emoji" | "moveUp" | "moveDown" | "delete"
 
-export type GroupErrorCode = "bad_name" | "bad_emoji" | "name_taken" | "too_many" | "not_found" | "busy" | "standup" | "save_failed" | "network" | "signed_out" | "unknown"
+export type GroupErrorCode = "bad_name" | "bad_emoji" | "name_taken" | "too_many" | "not_found" | "busy" | "standup" | "save_failed" | "network" | AccessError | "unknown"
 
 const GROUP_ERRORS: Record<GroupErrorCode, string> = {
   bad_name: "Use 1 to 40 characters on one line.",
@@ -33,7 +33,7 @@ const GROUP_ERRORS: Record<GroupErrorCode, string> = {
   standup: STANDUP_BUSY_TEXT,
   save_failed: "Got6 could not save the groups.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   unknown: "Something went wrong. Try again.",
 }
 

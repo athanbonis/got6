@@ -1,7 +1,7 @@
 import { checkEmoji } from "../../src/shared/emoji.js"
 import { DEFAULT_PERMISSION_MODE, type PermissionMode } from "../../src/shared/permissionMode.js"
 import { parseRepoSpec } from "../../src/shared/repoSpec.js"
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT } from "./access.js"
 import { checkSpaceName } from "../../src/shared/spaceName.js"
 import type { CloneRepoError, CloneRepoResult, CreateSpaceResult, SpaceError, StartResult } from "./api.js"
 import { START_ERROR_TEXT } from "./startErrors.js"
@@ -23,7 +23,7 @@ export const SPACE_ERROR_TEXT: Record<SpaceError, string> = {
   save_failed: "Got6 could not save the folder's approval.",
   needs_approval: "That folder needs your approval first.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   unknown: "Something went wrong. Check the board before trying again.",
 }
 
@@ -34,7 +34,7 @@ export const CLONE_ERROR_TEXT: Record<CloneRepoError, string> = {
   auth: "Could not reach that repo. Sign in with gh or git first.",
   clone_failed: "Could not clone that repo.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   unknown: "Something went wrong while cloning.",
 }
 

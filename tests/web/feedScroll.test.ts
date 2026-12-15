@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { arrivedAfter, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled } from "../../web/src/feedScroll.js"
+import { arrivedAfter, followsAfterScroll, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled } from "../../web/src/feedScroll.js"
 import { leadNewId } from "../../web/src/leadChat.js"
 
 const reply = (id: string) => ({ id, kind: "reply" as const, lead: undefined })
@@ -63,4 +63,11 @@ test("the Lead chat's unread starts at the lead's first message since Lead was l
   expect(leadNewId(messages, seen)).toBe("new")
   expect(leadNewId(messages, null)).toBe(null)
   expect(leadNewId(messages, Date.UTC(2026, 11, 1, 11, 0))).toBe(null)
+})
+
+test("a picture that loads after the view went to the bottom keeps it following; a scroll up stops it", () => {
+  expect(followsAfterScroll(true, 900, 900, false)).toBe(true)
+  expect(followsAfterScroll(true, 700, 900, false)).toBe(false)
+  expect(followsAfterScroll(false, 950, 900, false)).toBe(false)
+  expect(followsAfterScroll(false, 1200, 900, true)).toBe(true)
 })

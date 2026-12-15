@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
+import { layoutMode } from "./layout.js"
 import { ACTIVITY_TABS, tabName } from "./activityTabs.js"
 import { fetchSchedule } from "./schedulerApi.js"
 import { useVisible } from "./useVisible.js"
@@ -33,9 +34,9 @@ function useMissedRuns(): number {
   return missed
 }
 
-// Tabs: Live (the graph, the default), List (what agents said, and beside it what the lead did), Usage (tokens and resources) and Jobs (scheduled jobs and what agents left running).
+// Tabs: Live (the graph, the default; on a phone List is, the graph is too small to read there), List (what agents said, and beside it what the lead did), Usage (tokens and resources) and Jobs (scheduled jobs and what agents left running).
 export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace }: { list: ReactNode; live?: ReactNode; leadName: string; onOpenAgent: (paneId: string) => void; onOpenSpace: (workspaceId: string) => void }) {
-  const [mode, setMode] = useState<ActivityMode>(readActivityMode)
+  const [mode, setMode] = useState<ActivityMode>(() => readActivityMode(undefined, layoutMode(window.innerWidth) === "compact" ? "list" : "live"))
   const show = live === undefined && mode === "live" ? "list" : mode
   const choose = (next: ActivityMode): void => {
     writeActivityMode(next)

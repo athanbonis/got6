@@ -89,7 +89,10 @@ export function phoneMessages(all: readonly (Message | Note)[], workspaceId: str
     if (message.kind === "reply" && isQuietReply(message)) continue
     if (message.kind === "reply") rows.push({ id: message.id, from: "lead", name: message.agentName, text: message.text, at: message.at })
     else if (message.kind === "note") rows.push({ id: message.id, from: "note", name: message.agentName, text: message.text, at: message.at })
-    else if (message.kind === "prompt" && message.source === "got6") rows.push({ id: message.id, from: "note", name: "Got6", text: message.ownerText ?? message.text, at: message.at })
+    else if (message.kind === "prompt" && message.source === "got6") {
+      // Got6's own words to the lead are not for reading; the owner's inside them are.
+      if (message.ownerText !== undefined) rows.push({ id: message.id, from: "note", name: "Got6", text: message.ownerText, at: message.at })
+    }
     else if (message.kind === "prompt" && message.lead === undefined) rows.push({ id: message.id, from: "me", name: "You", text: message.text, at: message.at })
   }
   return rows.slice(-limit)

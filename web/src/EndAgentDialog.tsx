@@ -1,4 +1,4 @@
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT } from "./access.js"
 import { useState } from "react"
 import type { Agent } from "../../src/shared/types.js"
 import { endAgent, fetchAgentWorktree, type EndError } from "./api.js"
@@ -17,7 +17,7 @@ const ERRORS: Record<EndError, string> = {
   standup: STANDUP_BUSY_TEXT,
   engine: "Got6 could not end the agent. Try again.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
 }
 
 interface EndAgentDialogProps {

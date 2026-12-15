@@ -5,13 +5,14 @@ import { App } from "./App.js"
 import { Avatar } from "./Avatar.js"
 import { loadCustomThemes } from "./customThemesStore.js"
 import { afterScopeCheck, afterUnauthorized, type DeviceScope, type DeviceScreen, deviceScreen, pairCodeFromLocation, pairedText, scopeOf, SIGNED_OUT_NOTE, signedInText } from "./deviceView.js"
+import { codeFromInput, isStandalone } from "./homeScreen.js"
 import { copyText } from "./clipboard.js"
 import { FormattedText } from "./FormattedText.js"
 import { cardBox, keepBox, type KeptText, keptText, PHONE_LEAD_BOX, unsentTexts } from "./keptText.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { leadDeskErrorText } from "./leadDesk.js"
 import { answerCard, answerCardTyped, dismissCard, fetchMe, fetchPhoneLead, pairPhone, sendLeadJob, sendToLeadPane } from "./phoneApi.js"
-import { aboutPrefix, cleanCode, guessDeviceName, NO_VOICE_HINT, pairErrorText, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, sendRoute, showsHttpWarning } from "./phoneView.js"
+import { aboutPrefix, guessDeviceName, NO_VOICE_HINT, pairErrorText, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, sendRoute, showsHttpWarning } from "./phoneView.js"
 import { STAND_QUESTION } from "./standAsk.js"
 import { KeptTextContext } from "./useKeptBox.js"
 
@@ -124,7 +125,7 @@ function PairScreen({ note, unsent, onPaired }: { note: string | null; unsent: s
       <p className="muted">Type the code shown on your computer under Settings, Devices.</p>
       <label className="phone-digits">
         <span className="visually-hidden">Code</span>
-        <input value={code} onChange={(event) => setCode(cleanCode(event.target.value))} inputMode="text" autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false} maxLength={9} />
+        <input value={code} onChange={(event) => setCode(codeFromInput(event.target.value))} inputMode="text" autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false} />
         {Array.from({ length: 8 }, (_, at) => (
           <span key={at} className={code[at] !== undefined ? "f" : ""} aria-hidden="true">
             {code[at] ?? ""}
@@ -143,7 +144,7 @@ function PairScreen({ note, unsent, onPaired }: { note: string | null; unsent: s
       <button type="submit" className="btn primary phone-big" disabled={busy || code.length !== 8}>
         {busy ? "Pairing…" : "Pair"}
       </button>
-      <p className="muted small">Scanned the QR code? The code fills in by itself.</p>
+      <p className="muted small">{isStandalone() ? "A scanned QR code opens your browser, not this app. Type or paste the code here." : "Scanned the QR code? The code fills in by itself."}</p>
       <UnsentText texts={unsent} where="It goes back in its box when you pair again in this tab." />
     </form>
   )

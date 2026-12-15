@@ -80,6 +80,7 @@ import { sidebarOrder } from "./spaceGroups.js"
 import { useSpaceGroups } from "./useSpaceGroups.js"
 import { renameOutcome } from "./spaceManage.js"
 import { LeadGraphToggle } from "./LeadGraphToggle.js"
+import { useSwipeShut } from "./sideDrawer.js"
 import { TopBar } from "./TopBar.js"
 import { useAppNavigation } from "./useAppNavigation.js"
 import { useAppNotifications } from "./useAppNotifications.js"
@@ -167,6 +168,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const panelsOpen = panelsOpenState && panelsShown(panels.view)
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>(readActivityFilter)
   const mode = useLayoutMode()
+  const [railSlot, setRailSlot] = useState<HTMLDivElement | null>(null)
   const [spacesCollapsed, setSpacesCollapsed] = useState(readSpacesCollapsed)
   const dialogOpen = useRef(false)
   const openSpaceId = useRef<string | null>(null)
@@ -260,6 +262,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     setFocusRequest((count) => count + 1)
   }, [routeKey(route)])
   const { listColumn, onListClick, onListKey } = useFoldedList(listShown, closeList, requestFocus)
+  useSwipeShut(listShown, () => closeList(true))
   const [reactFailure, setReactFailure] = useReactFailure(currentSpaceId)
 
 
@@ -926,7 +929,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           onPick={pick}
           onOpenChange={setSearchOpen}
           accounts={state?.accounts ?? NO_ACCOUNTS}
-          start={tab === "spaces" && mode !== "compact" ? <SpacesToggle expanded={mode === "wide" ? !spacesCollapsed : listShown} onToggle={toggleSpaces} /> : null}
+          start={tab === "spaces" && mode !== "compact" ? <SpacesToggle expanded={mode === "wide" ? !spacesCollapsed : listShown} onToggle={toggleSpaces} /> : mode === "compact" && leadOpen ? <div ref={setRailSlot} className="topbar-rail" /> : null}
           nav={mode === "compact" ? null : tabs("top")}
           end={
             <>
@@ -990,6 +993,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               renderGraph={renderGraph}
               graphOpen={leadGraph}
               onCloseGraph={() => setLeadGraph(false)}
+              railSlot={mode === "compact" ? railSlot : undefined}
               loaded={state !== null}
               engineUp={engineUp}
               now={Date.now()}

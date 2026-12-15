@@ -18,7 +18,10 @@ import "./leadDesk.css"
 import "./decisionLog.css"
 import "./phone.css"
 import "./gatePanel.css"
+// Last: phone rules win over every component's own.
+import "./phoneLayout.css"
 import { loadCustomThemes, subscribeCustom } from "./customThemesStore.js"
+import { watchKeyboard } from "./phoneScreen.js"
 import { applyTheme, readTheme, saveTheme, themeFromUrl } from "./theme.js"
 import { withoutKey } from "./url.js"
 
@@ -38,6 +41,8 @@ applyTheme(themeParam?.theme ?? readTheme())
 subscribeCustom(() => applyTheme(readTheme()))
 // Phones reach only the Lead's routes; custom themes stay on the computer.
 if (!phoneMode) void loadCustomThemes()
+
+watchKeyboard()
 
 const root = document.getElementById("root")
 if (root) {

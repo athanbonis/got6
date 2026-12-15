@@ -1,5 +1,5 @@
 import { isRecord } from "../../src/shared/guards.js"
-import { SIGNED_OUT_STATUS } from "../../src/shared/signedOut.js"
+import { accessErrorOf } from "./access.js"
 import { apiFetch } from "./apiFetch.js"
 import { isStandupBusy } from "./standup.js"
 import type { GroupErrorCode } from "./spaceGroups.js"
@@ -11,7 +11,8 @@ export type GroupPatch = { name: string; emoji?: string } | { emoji: string } | 
 const GROUP_ERRORS: readonly GroupErrorCode[] = ["bad_name", "bad_emoji", "name_taken", "too_many", "not_found", "busy", "save_failed"]
 
 export function groupErrorFrom(status: number, body: unknown): GroupErrorCode {
-  if (status === SIGNED_OUT_STATUS) return "signed_out"
+  const access = accessErrorOf(status)
+  if (access !== null) return access
   if (isStandupBusy(body)) return "standup"
   const code = isRecord(body) ? body.error : undefined
   return GROUP_ERRORS.find((error) => error === code) ?? "unknown"

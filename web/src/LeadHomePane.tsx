@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
+import { ProjectsDrawer } from "./ProjectsDrawer.js"
 import type { BoardCard } from "./boardCards.js"
 import type { ExtraLine } from "./Channel.js"
 import { HeldJobs } from "./HeldJobs.js"
@@ -98,6 +99,8 @@ interface LeadHomeProps {
   // The top bar's graph button: the full graph in place of the chat.
   graphOpen?: boolean
   onCloseGraph?: () => void
+  // Phones: the place in the top bar for the Projects button; null until it is mounted. Absent elsewhere: they get their own rail.
+  railSlot?: HTMLElement | null
 }
 
 // The "Where we stand" button and /status: ask the lead in its chat through the normal send; one ask at a time.
@@ -381,8 +384,9 @@ export function LeadHome(props: LeadHomeProps) {
       </main>
     )
   const sentence = leadSentence(props.counts)
+  const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
   return (
-    <main className={`channel lead-home${projects.length > 0 ? " with-rail" : ""}`} aria-label="Lead">
+    <main className={`channel lead-home${projects.length > 0 && props.railSlot === undefined ? " with-rail" : ""}`} aria-label="Lead">
       {props.renderGraph && !(landing.shown && loaded) && <ChatBackground render={props.renderGraph} />}
       <div className={`lead-main${props.graphOpen ? " graph-open" : ""}${liveBackground ? " graph-fade" : ""}`}>
         {!props.engineUp && (
@@ -424,7 +428,11 @@ export function LeadHome(props: LeadHomeProps) {
           </>
         )}
       </div>
-      <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} onAdd={() => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))} />
+      {props.railSlot === undefined ? (
+        <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} onAdd={addProject} />
+      ) : (
+        <ProjectsDrawer lines={projects} slot={props.railSlot} tile={(line) => <ProjectTile line={line} folded={false} />} onOpenSpace={props.onOpenSpace} onAdd={addProject} />
+      )}
     </main>
   )
 }

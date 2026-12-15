@@ -6,6 +6,7 @@ import { pageCsp } from "../core/pageCsp.js"
 import { PUBLIC_FILES } from "../core/publicFiles.js"
 import { isSameOrigin } from "../core/sameOrigin.js"
 import { isFullRoute } from "./fullAccess.js"
+import { isHostOnly } from "./hostOnly.js"
 
 // The rules for requests that arrived on the phone listener. Desktop (loopback) rules are not touched here.
 
@@ -68,12 +69,12 @@ export const DESKTOP_ONLY_PHONE_ROUTES: readonly DeniedRoute[] = [
 ]
 
 // Account sign-in and login folders on this computer (docs/invariants.md, 17): the owner's desktop page only.
+// The terminal sign-in is in HOST_ONLY_ROUTES (hostOnly.ts).
 export const DESKTOP_ONLY_ACCOUNT_ROUTES: readonly DeniedRoute[] = [
   { method: "GET", route: "/api/accounts/status" },
   { method: "GET", route: "/api/accounts/:kind/found" },
   { method: "POST", route: "/api/accounts/:kind/found-status" },
   { method: "POST", route: "/api/accounts/:kind/folder" },
-  { method: "POST", route: "/api/accounts/:kind/:id/sign-in" },
   { method: "*", route: "/api/accounts/:kind/:id/browser-sign-in" },
   { method: "POST", route: "/api/accounts/:kind/:id/delete-login-data" },
 ]
@@ -125,6 +126,8 @@ export interface DeviceGateDeps {
   now: () => number
   // What a Full access device may never reach.
   fullDenied: readonly DeniedRoute[]
+  // More origins the device page may frame: the public preview origin, when set.
+  frameSources?: () => string[]
 }
 
 export interface DeviceGate {
@@ -202,10 +205,12 @@ export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
         logOnce(`scope:${ip}`, `refused ${request.method} outside the phone's scope from ${ip} on ${listenerName()}`)
         return forbid(reply)
       }
-      if (access === "none") return outside()
+      // Opens something on the PC: refused for every device, but only a signed-in one is told why.
+      const hostOnly = isHostOnly(request.method, route)
+      if (access === "none" && !hostOnly) return outside()
       const rule = deviceRule(request.method, route)
       const page = rule?.page === true
-      if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(false), "cache-control": "no-store" })
+      if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(false, deps.frameSources?.() ?? []), "cache-control": "no-store" })
       const origin = { method: request.method, host, origin: headerValue(request, "origin"), fetchSite: headerValue(request, "sec-fetch-site"), fetchMode: headerValue(request, "sec-fetch-mode"), expectedOrigin: expected.origin }
       if (!isSameOrigin(origin, page)) return forbid(reply)
       if (route?.startsWith("/api/") && headerValue(request, APP_HEADER) !== "1") return forbid(reply)
@@ -224,6 +229,7 @@ export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
         logOnce(`auth:${ip}`, `refused a request without a valid device sign-in from ${ip} on ${listenerName()}`)
         return reply.code(401).send({ error: "signed_out" })
       }
+      if (hostOnly) return reply.code(403).send({ error: "host_only" })
       // A Lead-only device stays on its list; refused without moving its last-seen on.
       if (access === "full" && device.scope !== "full") return outside()
       devices.set(request, device)

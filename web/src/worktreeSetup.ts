@@ -1,8 +1,8 @@
 import { isRecord } from "../../src/shared/guards.js"
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT, type AccessError } from "./access.js"
 import { checkSetupCommand, MAX_SETUP_COMMAND, type WorktreeSetupView } from "../../src/shared/worktreeSetup.js"
 
-export type SetupSaveError = "bad_file" | "bad_command" | "too_many_files" | "no_repo" | "busy" | "not_found" | "failed" | "network" | "signed_out"
+export type SetupSaveError = "bad_file" | "bad_command" | "too_many_files" | "no_repo" | "busy" | "not_found" | "failed" | "network" | AccessError
 
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string")
 
@@ -41,7 +41,8 @@ export function setupSaveText(error: SetupSaveError): string {
     case "network":
       return "Could not reach Got6. Try again."
     case "signed_out":
-      return SIGNED_OUT_TEXT
+    case "refused":
+      return ACCESS_TEXT[error]
     case "failed":
       return "Could not save. Try again."
   }

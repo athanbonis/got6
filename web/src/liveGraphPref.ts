@@ -118,12 +118,12 @@ export function syncLivePrefs(): Promise<void> {
   return syncing
 }
 
-export function readActivityMode(store: Store | null = defaultStore()): ActivityMode {
+export function readActivityMode(store: Store | null = defaultStore(), fallback: ActivityMode = "live"): ActivityMode {
   try {
     const saved = store?.getItem(MODE_KEY)
-    return MODES.find((mode) => mode === saved) ?? "live"
+    return MODES.find((mode) => mode === saved) ?? fallback
   } catch {
-    return "live"
+    return fallback
   }
 }
 

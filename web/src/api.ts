@@ -5,11 +5,12 @@ import type { AppState, Message, MessagePage, ReactionEmoji, TranscriptItem, Wor
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import { isWorktreeInfo } from "./worktreeCleanup.js"
 import { isStandupBusy } from "./standup.js"
-import { SIGNED_OUT_STATUS } from "../../src/shared/signedOut.js"
+import { accessErrorOf, type AccessError } from "./access.js"
 import type { AboutError, SpaceAbout } from "../../src/shared/spaceAbout.js"
 import { isImageId } from "../../src/shared/imageId.js"
 import { isSeenTime } from "../../src/shared/unread.js"
 import type { UploadError } from "./attachments.js"
+import { isOnHost, onHostFrom, setOnHost } from "./onHost.js"
 import { editorFoundFrom, openPathErrorFrom, type OpenApp, type OpenPathError } from "./localPaths.js"
 import type { WorktreeSetup, WorktreeSetupView } from "../../src/shared/worktreeSetup.js"
 import { isSetupView, setupSaveErrorFrom, type SetupSaveError } from "./worktreeSetup.js"
@@ -23,7 +24,7 @@ import { isDuplicatesView, type DuplicatesView } from "./sharedClones.js"
 import { isCloneHealth, type CloneHealth } from "../../src/shared/cloneHealth.js"
 import { attachErrorFrom, type AttachResult, type RepoActionError } from "./spaceRepos.js"
 
-export type SendError = "invalid" | "setting_up" | "image_missing" | "images_unsupported" | "reply_missing" | "not_latest" | "agent_changed" | "switch_pending" | "handover_pending" | "got6_command" | "hold_failed" | "gone" | "blocked" | "unsupported" | "engine" | "network" | "signed_out"
+export type SendError = "invalid" | "setting_up" | "image_missing" | "images_unsupported" | "reply_missing" | "not_latest" | "agent_changed" | "switch_pending" | "handover_pending" | "got6_command" | "hold_failed" | "gone" | "blocked" | "unsupported" | "engine" | "network" | AccessError
 export type SendResult = { ok: true } | { ok: false; error: SendError }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -38,10 +39,12 @@ async function readJson(response: Response): Promise<unknown> {
 export async function fetchState(): Promise<AppState | "signed_out" | null> {
   try {
     const response = await apiFetch("/api/state", { cache: "no-store" })
-    if (response.status === SIGNED_OUT_STATUS) return "signed_out"
+    if (accessErrorOf(response.status) === "signed_out") return "signed_out"
     if (!response.ok) return null
     const body = await readJson(response)
-    return isAppState(body) ? body : null
+    if (!isAppState(body)) return null
+    setOnHost(onHostFrom(body))
+    return body
   } catch {
     return null
   }
@@ -101,7 +104,8 @@ export async function markSpaceUnread(spaceId: string, beforeMessageId?: string)
 }
 
 export function sendErrorFrom(status: number, body: unknown): SendError {
-  if (status === SIGNED_OUT_STATUS) return "signed_out"
+  const access = accessErrorOf(status)
+  if (access !== null) return access
   const code = isRecord(body) ? body.error : undefined
   if (code === "bad_reply_to") return "reply_missing"
   if (code === "image_missing") return "image_missing"
@@ -137,7 +141,8 @@ export async function sendMessage(paneId: string, text: string, replyTo: string 
 export type UploadResult = { ok: true; id: string } | { ok: false; error: UploadError }
 
 export function uploadErrorFrom(status: number): UploadError {
-  if (status === SIGNED_OUT_STATUS) return "signed_out"
+  const access = accessErrorOf(status)
+  if (access !== null) return access
   if (status === 413) return "too_large"
   if (status === 415 || status === 400) return "not_an_image"
   return "failed"
@@ -231,7 +236,7 @@ export type StartError =
   | "resume_needs_folder"
   | "folder_changed"
   | "network"
-  | "signed_out"
+  | AccessError
   | "unknown"
 // paneId is null when the server did not say. argsDropped: an integration's start arguments were left out, as this agent kind cannot take them.
 export type StartResult = { ok: true; paneId: string | null; argsDropped?: boolean } | { ok: false; error: StartError }
@@ -284,14 +289,15 @@ export async function startAgent(workspaceId: string, name: string, kind: string
       const paneId = isRecord(body) && typeof body.paneId === "string" ? body.paneId : null
       return isRecord(body) && body.integrationArgs === "dropped" ? { ok: true, paneId, argsDropped: true } : { ok: true, paneId }
     }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: startErrorFrom(await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
   }
 }
 
-export type SpaceError = "bad_name" | "name_taken" | "bad_folder" | "project_failed" | "folder_failed" | "busy" | "standup" | "create_failed" | "bad_grant" | "folder_refused" | "not_a_repo" | "list_full" | "save_failed" | "needs_approval" | "network" | "signed_out" | "unknown"
+export type SpaceError = "bad_name" | "name_taken" | "bad_folder" | "project_failed" | "folder_failed" | "busy" | "standup" | "create_failed" | "bad_grant" | "folder_refused" | "not_a_repo" | "list_full" | "save_failed" | "needs_approval" | "network" | AccessError | "unknown"
 export type CreateSpaceResult = { ok: true; workspaceId: string } | { ok: false; error: SpaceError }
 
 const SPACE_ERRORS: readonly SpaceError[] = ["bad_name", "name_taken", "bad_folder", "project_failed", "folder_failed", "busy", "create_failed", "bad_grant", "folder_refused", "not_a_repo", "list_full", "save_failed", "needs_approval"]
@@ -311,7 +317,8 @@ export async function createSpace(name: string, cwd: string | null, grant: strin
       headers: { "content-type": "application/json" },
       body: JSON.stringify(cwd === null ? { name } : { name, cwd, ...(grant === null ? {} : { grant }), ...(approve ? { approve: true } : {}) }),
     })
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     const body = await readJson(response)
     if (!response.ok) return { ok: false, error: spaceErrorFrom(body) }
     return isRecord(body) && typeof body.workspaceId === "string" ? { ok: true, workspaceId: body.workspaceId } : { ok: false, error: "unknown" }
@@ -320,7 +327,7 @@ export async function createSpace(name: string, cwd: string | null, grant: strin
   }
 }
 
-export type CloneRepoError = "bad_repo" | "cloning" | "other_remote" | "auth" | "clone_failed" | "network" | "signed_out" | "unknown"
+export type CloneRepoError = "bad_repo" | "cloning" | "other_remote" | "auth" | "clone_failed" | "network" | AccessError | "unknown"
 export type CloneRepoResult = { ok: true; path: string } | { ok: false; error: CloneRepoError }
 const CLONE_ERRORS: readonly CloneRepoError[] = ["bad_repo", "cloning", "other_remote", "auth", "clone_failed"]
 
@@ -337,7 +344,8 @@ export async function cloneRepo(repo: string): Promise<CloneRepoResult> {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ repo }),
     })
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     const body = await readJson(response)
     if (!response.ok) return { ok: false, error: cloneErrorFrom(body) }
     return isRecord(body) && typeof body.path === "string" ? { ok: true, path: body.path } : { ok: false, error: "unknown" }
@@ -346,7 +354,7 @@ export async function cloneRepo(repo: string): Promise<CloneRepoResult> {
   }
 }
 
-export type EndError = "not_found" | "changed" | "busy" | "standup" | "engine" | "network" | "signed_out"
+export type EndError = "not_found" | "changed" | "busy" | "standup" | "engine" | "network" | AccessError
 export type EndResult = { ok: true } | { ok: false; error: EndError }
 
 // expectName is the name the user confirmed; the server refuses if the pane now holds another agent.
@@ -387,14 +395,15 @@ export async function endAgent(paneId: string, expectName: string, worktree = { 
 }
 
 export function endErrorFrom(status: number, body: unknown): EndError {
-  if (status === SIGNED_OUT_STATUS) return "signed_out"
+  const access = accessErrorOf(status)
+  if (access !== null) return access
   if (status === 404) return "not_found"
   if (isStandupBusy(body)) return "standup"
   const code = isRecord(body) ? body.error : undefined
   return code === "changed" || code === "busy" ? code : "engine"
 }
 
-export type RenameError = "bad_name" | "name_taken" | "not_found" | "busy" | "standup" | "rename_failed" | "network" | "signed_out" | "unknown"
+export type RenameError = "bad_name" | "name_taken" | "not_found" | "busy" | "standup" | "rename_failed" | "network" | AccessError | "unknown"
 export type RenameResult = { ok: true } | { ok: false; error: RenameError }
 const RENAME_ERRORS: readonly RenameError[] = ["bad_name", "name_taken", "not_found", "busy", "rename_failed"]
 
@@ -412,14 +421,15 @@ export async function renameSpace(workspaceId: string, name: string): Promise<Re
       body: JSON.stringify({ name }),
     })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: renameErrorFrom(await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
   }
 }
 
-export type AgentRenameError = "bad_name" | "name_taken" | "not_found" | "busy" | "standup" | "rename_failed" | "network" | "signed_out" | "unknown"
+export type AgentRenameError = "bad_name" | "name_taken" | "not_found" | "busy" | "standup" | "rename_failed" | "network" | AccessError | "unknown"
 export type AgentRenameResult = { ok: true } | { ok: false; error: AgentRenameError }
 const AGENT_RENAME_ERRORS: readonly AgentRenameError[] = ["bad_name", "name_taken", "not_found", "busy", "rename_failed"]
 
@@ -437,14 +447,15 @@ export async function renameAgent(paneId: string, name: string): Promise<AgentRe
       body: JSON.stringify({ name }),
     })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: agentRenameErrorFrom(await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
   }
 }
 
-export type CloseSpaceError = "confirm_mismatch" | "busy" | "standup" | "not_found" | "close_failed" | "network" | "signed_out" | "unknown"
+export type CloseSpaceError = "confirm_mismatch" | "busy" | "standup" | "not_found" | "close_failed" | "network" | AccessError | "unknown"
 export type CloseSpaceResult = { ok: true } | { ok: false; error: CloseSpaceError }
 const CLOSE_SPACE_ERRORS: readonly CloseSpaceError[] = ["confirm_mismatch", "busy", "not_found", "close_failed"]
 
@@ -462,14 +473,15 @@ export async function closeSpace(workspaceId: string, confirmName: string, workt
       body: JSON.stringify({ confirmName, removeWorktrees: worktrees.remove, removeAnyway: worktrees.anyway }),
     })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: closeSpaceErrorFrom(await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
   }
 }
 
-export type AboutSaveError = AboutError | "not_found" | "busy" | "standup" | "save_failed" | "network" | "signed_out" | "unknown"
+export type AboutSaveError = AboutError | "not_found" | "busy" | "standup" | "save_failed" | "network" | AccessError | "unknown"
 export type AboutSaveResult = { ok: true } | { ok: false; error: AboutSaveError; index?: number }
 const ABOUT_SAVE_ERRORS: readonly AboutSaveError[] = ["bad_body", "bad_topic", "too_many_links", "bad_label", "bad_url", "not_found", "busy", "save_failed"]
 
@@ -490,7 +502,8 @@ export async function saveSpaceAbout(workspaceId: string, about: SpaceAbout, aut
       body: JSON.stringify(auto === undefined ? about : { ...about, autoSeen: auto.seen, autoKept: auto.kept }),
     })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, ...aboutSaveErrorFrom(await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
@@ -506,7 +519,8 @@ export async function restoreSpaceTopic(workspaceId: string, index: number): Pro
       body: JSON.stringify({ index }),
     })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, ...aboutSaveErrorFrom(await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
@@ -536,7 +550,7 @@ export async function fetchActivity(messageId: string, from: number): Promise<Ac
   }
 }
 
-export type ProfileError = "bad_name" | "network" | "signed_out" | "unknown"
+export type ProfileError = "bad_name" | "network" | AccessError | "unknown"
 export type ProfileResult = { ok: true } | { ok: false; error: ProfileError }
 
 export function profileErrorFrom(body: unknown): ProfileError {
@@ -552,7 +566,8 @@ export async function saveDisplayName(displayName: string): Promise<ProfileResul
       body: JSON.stringify({ displayName }),
     })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: profileErrorFrom(await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
@@ -574,6 +589,7 @@ let codeCheck: Promise<boolean> | null = null
 
 // Asked once per page load; a network failure is asked again next time.
 export function vsCodeFound(): Promise<boolean> {
+  if (!isOnHost()) return Promise.resolve(false)
   codeCheck ??= apiFetch("/api/open-path/editor").then(
     async (response) => response.ok && editorFoundFrom(await readJson(response)),
     () => {
@@ -603,7 +619,8 @@ export async function saveWorktreeSetup(workspaceId: string, setup: WorktreeSetu
       body: JSON.stringify(setup),
     })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: setupSaveErrorFrom(response.status, await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
@@ -630,7 +647,8 @@ export async function savePermissionMode(workspaceId: string, mode: PermissionMo
       body: JSON.stringify({ mode }),
     })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: setupSaveErrorFrom(response.status, await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
@@ -642,7 +660,8 @@ export async function clearSpaceLimits(workspaceId: string): Promise<{ ok: true 
   try {
     const response = await apiFetch(`/api/spaces/${encodeURIComponent(workspaceId)}/limits`, { method: "DELETE" })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: setupSaveErrorFrom(response.status, await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
@@ -668,7 +687,8 @@ export async function saveStartInMain(workspaceId: string, on: boolean): Promise
       body: JSON.stringify({ on }),
     })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: setupSaveErrorFrom(response.status, await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
@@ -691,8 +711,12 @@ async function repoAction(url: string, method: "POST" | "DELETE", payload: Recor
   try {
     const response = await apiFetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(payload) })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
-    return { ok: false, ...attachErrorFrom(response.status, await readJson(response)) }
+    const failed = attachErrorFrom(response.status, await readJson(response))
+    // Its own 403: the folder must be approved on the PC, and the text says so.
+    if (failed.error === "outside_on_pc") return { ok: false, ...failed }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
+    return { ok: false, ...failed }
   } catch {
     return { ok: false, error: "network" }
   }
@@ -721,7 +745,8 @@ export async function saveRepoSettings(repoId: string, setup: WorktreeSetup): Pr
   try {
     const response = await apiFetch(`/api/repos/${encodeURIComponent(repoId)}/settings`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(setup) })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: setupSaveErrorFrom(response.status, await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
@@ -747,7 +772,8 @@ export async function saveExtraRepos(workspaceId: string, repos: readonly string
       body: JSON.stringify({ repos }),
     })
     if (response.ok) return { ok: true }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, ...extraReposErrorFrom(response.status, await readJson(response)) }
   } catch {
     return { ok: false, error: "network" }
@@ -782,7 +808,8 @@ export async function saveBranchPrefix(workspaceId: string, prefix: string): Pro
     const response = await apiFetch(`/api/spaces/${encodeURIComponent(workspaceId)}/branch-prefix`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ prefix }) })
     const body = await readJson(response)
     if (response.ok) return { ok: true, prefix: isRecord(body) && typeof body.prefix === "string" ? body.prefix : prefix }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: attachErrorFrom(response.status, body).error }
   } catch {
     return { ok: false, error: "network" }
@@ -811,7 +838,8 @@ export async function mergeDuplicates(github: string): Promise<MergeDuplicatesRe
       const blocked = Array.isArray(body.blocked) ? body.blocked.flatMap((item) => (isRecord(item) && typeof item.path === "string" && typeof item.why === "string" ? [{ path: item.path, why: item.why }] : [])) : []
       return { ok: true, moved: names(body.moved), failed: names(body.failed), blocked }
     }
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     return { ok: false, error: attachErrorFrom(response.status, body).error }
   } catch {
     return { ok: false, error: "network" }

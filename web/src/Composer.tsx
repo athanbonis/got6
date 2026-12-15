@@ -6,6 +6,8 @@ import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { agentRenameErrorText } from "./agentRename.js"
 import { chatWindowRoom, composerHeight } from "./chatLayout.js"
 import { layoutMode } from "./layout.js"
+import { useLayoutMode } from "./useLayoutMode.js"
+import { shownHeight } from "./phoneScreen.js"
 import { parseInviteCommand } from "../../src/shared/people.js"
 import { briefDispatch, hintKeyAction, oldCommandNote, parseBriefCommand, parseCommand, parseStatusCommand, resolveEndTarget, resolveRenameTarget } from "./commands.js"
 import { commandWarning, got6Action, got6Entries, groupStarts, LEAD_OWN_COMMANDS, ownCommandOf, slashMenu, slashQuery, type SlashEntry } from "./slashMenu.js"
@@ -23,7 +25,7 @@ import { AttachmentChips } from "./AttachmentChips.js"
 import { Avatar } from "./Avatar.js"
 import { useAttachments } from "./useAttachments.js"
 import { activeStyles, applyEdit, continueList, formatEdit, formatForKey, type FormatStyle, type Selection, type TextEdit } from "./composeFormat.js"
-import { FormatBar } from "./FormatBar.js"
+import { FormatBar, SELECTION_STYLES } from "./FormatBar.js"
 import { insideOpenFence } from "./codeFence.js"
 import { expandPastes, isLongPaste, normalizePaste, pasteToken, pasteTokens, tokenDeleteEdit, type PasteToken } from "./pastedText.js"
 import { isKeptPaste, keepPaste, keptPaste } from "./pasteStore.js"
@@ -112,7 +114,7 @@ interface ComposerProps {
 
 // Measured on a hidden copy, so the real box never collapses and the list above keeps its scroll.
 // Measured again when the box changes width, and in a chat window when the conversation above it changes height.
-function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: RefObject<HTMLTextAreaElement | null>, text: string, room: RefObject<HTMLElement | null> | undefined): void {
+function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: RefObject<HTMLTextAreaElement | null>, text: string, room: RefObject<HTMLElement | null> | undefined, rows: number): void {
   useLayoutEffect(() => {
     const element = input.current
     const copy = mirror.current
@@ -123,7 +125,7 @@ function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: Ref
       const { height, scrolls } = composerHeight({
         contentHeight: copy.scrollHeight,
         minHeight: copy.clientHeight,
-        windowHeight: panel === null ? window.innerHeight : panel.clientHeight,
+        windowHeight: panel === null ? shownHeight() : panel.clientHeight,
         compact: layoutMode(window.innerWidth) === "compact",
         room: feed === null ? undefined : chatWindowRoom({ boxHeight: element.clientHeight, feedHeight: feed.clientHeight }),
       })
@@ -141,7 +143,7 @@ function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: Ref
       window.removeEventListener("resize", fit)
       observer?.disconnect()
     }
-  }, [input, mirror, text, room])
+  }, [input, mirror, text, room, rows])
 }
 
 // Goes through the browser's own typing so Ctrl+Z undoes it; the change event then updates the text.
@@ -252,7 +254,13 @@ export function Composer(props: ComposerProps) {
   const pick = (agent: Agent): void => change(`@${agent.name} `)
   const complete = (entry: SlashEntry): void => change(entry.insert)
 
-  useAutoHeight(input, mirror, text, props.room)
+  // A phone's box starts one line high. Formatting shows only over selected text; on the Lead, "+" holds images and the chart.
+  const phone = useLayoutMode() === "compact"
+  const rows = phone ? 1 : 2
+  const [toolsWanted, setToolsOpen] = useState(false)
+  const hasTools = phone && props.formatAside !== undefined
+  const toolsOpen = hasTools && toolsWanted
+  useAutoHeight(input, mirror, text, props.room, rows)
 
   useLayoutEffect(() => {
     const element = input.current
@@ -266,6 +274,23 @@ export function Composer(props: ComposerProps) {
     const element = input.current
     if (element) setSelection({ start: element.selectionStart, end: element.selectionEnd })
   }
+
+  // The phone's row over selected text follows the browser's own events: dragging iOS's handles fires no key or mouse event.
+  useEffect(() => {
+    const element = input.current
+    if (!phone || element === null) return
+    const read = (): void => {
+      if (document.activeElement !== element) return
+      const { selectionStart: start, selectionEnd: end } = element
+      setSelection((now) => (now.start === start && now.end === end ? now : { start, end }))
+    }
+    document.addEventListener("selectionchange", read)
+    element.addEventListener("select", read)
+    return () => {
+      document.removeEventListener("selectionchange", read)
+      element.removeEventListener("select", read)
+    }
+  }, [phone])
 
   const edit = (next: TextEdit): void => {
     const element = input.current
@@ -531,6 +556,7 @@ export function Composer(props: ComposerProps) {
 
   const submit = async (confirmed = false): Promise<void> => {
     if (disabled || sending || (!text.trim() && !hasImages)) return
+    setToolsOpen(false)
     const commandLike = parseCommand(text).kind !== "none" || (props.onStatus !== undefined && (parseStatusCommand(text) || parseBriefCommand(text))) || ownCommandOf(text, ownCommands) !== null || (props.onInvite !== undefined && parseInviteCommand(text) !== null) || shellAsk !== null
     if (pasted.length > 0 && commandLike) return setError("Pasted text can only go in a message to an agent.")
     const oldForm = oldCommandNote(text)
@@ -821,7 +847,7 @@ export function Composer(props: ComposerProps) {
         </ul>
       )}
       <div
-        className="composer-box"
+        className={`composer-box${toolsOpen ? " tools-open" : ""}`}
         onDragOver={(event) => {
           if (!disabled && event.dataTransfer.types.includes("Files")) event.preventDefault()
         }}
@@ -831,22 +857,39 @@ export function Composer(props: ComposerProps) {
           attach([...event.dataTransfer.files])
         }}
       >
-        <FormatBar active={activeStyles(text, selection)} disabled={disabled} onFormat={format} aside={props.formatAside} />
+        {!phone && <FormatBar active={activeStyles(text, selection)} disabled={disabled} onFormat={format} aside={props.formatAside} />}
+        {phone && !disabled && selection.end > selection.start && (
+          <div className="selection-format">
+            <FormatBar active={activeStyles(text, selection)} disabled={false} onFormat={format} only={SELECTION_STYLES} />
+          </div>
+        )}
         <label htmlFor={`${id}-input`} className="visually-hidden">
           {props.placeholder ?? `Message ${channelLabel}`}
         </label>
+        {hasTools && (
+          <button type="button" className="icon-btn composer-tools" aria-expanded={toolsOpen} aria-label={toolsOpen ? "Hide images and status" : "Images and status"} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => setToolsOpen(!toolsOpen)}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        )}
+        {toolsOpen && (
+          <span className="composer-aside" onMouseDown={(event) => event.preventDefault()} onClick={() => setToolsOpen(false)}>
+            {props.formatAside}
+          </span>
+        )}
         <div className="composer-field">
-          <textarea ref={mirror} className="composer-mirror" rows={2} value={text} readOnly tabIndex={-1} aria-hidden="true" />
+          <textarea ref={mirror} className="composer-mirror" rows={rows} value={text} readOnly tabIndex={-1} aria-hidden="true" />
           <ComposeHighlight input={input} text={text} names={names} ghost={ac.ghost === null || ac.picker !== null ? null : { at: ac.ghost.to, text: ac.ghost.text, replace: ac.ghost.replace }} />
           <textarea
             ref={input}
             id={`${id}-input`}
             className="composer-input"
-            rows={2}
+            rows={rows}
             value={text}
             maxLength={MAX_TEXT_LENGTH}
             disabled={disabled}
-            placeholder={disabled ? ENGINE_DOWN_TEXT : (props.placeholder ?? composerHint(channelLabel, agents))}
+            placeholder={disabled ? ENGINE_DOWN_TEXT : (props.placeholder ?? composerHint(channelLabel, agents, phone))}
             role="combobox"
             aria-expanded={listOpen}
             aria-controls={listOpen ? openListId : undefined}
@@ -867,6 +910,10 @@ export function Composer(props: ComposerProps) {
             }}
             onKeyDown={onKeyDown}
             onSelect={readSelection}
+            onBlur={() => {
+              // iOS drops the highlight with the keyboard; the row over it goes too.
+              if (phone) setSelection((now) => ({ start: now.end, end: now.end }))
+            }}
             onPaste={(event) => {
               const images = pastedImages([...event.clipboardData.types], [...event.clipboardData.files])
               if (images.length > 0) {
@@ -894,15 +941,16 @@ export function Composer(props: ComposerProps) {
           hidden
           onChange={(event) => {
             attach([...(event.target.files ?? [])])
+            setToolsOpen(false)
             // Picking the same file again must fire a change too.
             event.target.value = ""
           }}
         />
-        <button type="button" className="icon-btn attach" aria-label="Attach images" title="Attach images (or paste or drop them)" disabled={disabled} onClick={() => picker.current?.click()}>
+        {(!hasTools || toolsOpen) && <button type="button" className="icon-btn attach" aria-label="Attach images" title="Attach images (or paste or drop them)" disabled={disabled} onClick={() => picker.current?.click()}>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
           </svg>
-        </button>
+        </button>}
         <MicButton voice={voice} disabled={disabled} />
         <VoiceNote voice={voice} />
         {props.beside}

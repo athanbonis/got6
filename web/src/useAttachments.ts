@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { uploadImage } from "./api.js"
+import { isHandheld } from "./phoneScreen.js"
+import { asJpeg, needsJpeg } from "./photoUpload.js"
 import { capText, isHtmlFile, markFailed, markReady, precheck, roomFor, UPLOAD_ERRORS, without, type Attachment } from "./attachments.js"
 
 export interface Attachments {
@@ -29,7 +31,8 @@ export function useAttachments(): Attachments {
     const notices: string[] = []
     const added: Attachment[] = []
     for (const file of files.slice(0, room)) {
-      const problem = precheck(file)
+      const convert = isHandheld() && needsJpeg(file)
+      const problem = convert ? null : precheck(file)
       if (problem !== null) {
         notices.push(`${file.name || "That file"}: ${UPLOAD_ERRORS[problem]}`)
         continue
@@ -37,9 +40,11 @@ export function useAttachments(): Attachments {
       const key = `image-${nextKey++}`
       const html = isHtmlFile(file)
       added.push({ key, name: file.name, preview: html ? "" : URL.createObjectURL(file), status: "uploading" })
-      void uploadImage(file, html).then((result) => {
+      void (async () => {
+        const photo = convert ? await asJpeg(file) : file
+        const result = photo === null ? { ok: false as const, error: precheck(file) ?? ("failed" as const) } : await uploadImage(photo, html)
         setItems((list) => (result.ok ? markReady(list, key, result.id) : markFailed(list, key, UPLOAD_ERRORS[result.error])))
-      })
+      })()
     }
     if (files.length > room) notices.push(capText())
     // Kept in step at once, so a second add in the same event sees these.

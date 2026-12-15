@@ -1,5 +1,5 @@
 import type { ActionAnswer } from "../../src/shared/extensions.js"
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT, type AccessError } from "./access.js"
 import type { Space } from "../../src/shared/types.js"
 import type { CreateSpaceResult, SendResult, StartResult } from "./api.js"
 import { sendErrorText } from "./sendErrors.js"
@@ -9,7 +9,7 @@ import { dispatchName } from "../../src/shared/jobName.js"
 // Extensions (beta): an item's action button. The extension prepares a folder; then the space for it, the normal start there
 // (no worktree of Got6's) and the prompt as the first message, sent once.
 
-export type PrepareResult = ActionAnswer | { ok: false; error: "network" | "signed_out" | "extensions_off" | "invalid_body"; message?: string }
+export type PrepareResult = ActionAnswer | { ok: false; error: "network" | AccessError | "extensions_off" | "invalid_body"; message?: string }
 
 export interface ExtensionActionInput {
   extension: string
@@ -35,7 +35,7 @@ export type ExtensionActionResult = { ok: true; spaceId: string; name: string; n
 
 const LOCAL_TEXT: Record<string, string> = {
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   extensions_off: "Extensions (beta) is off.",
   invalid_body: "Got6 could not run that action.",
 }

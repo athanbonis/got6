@@ -1,5 +1,5 @@
 import { checkLinkUrl, checkSpaceAbout, MAX_LINK_LABEL, MAX_LINKS, MAX_TOPIC, type AboutError, type SpaceAbout, type SpaceLink } from "../../src/shared/spaceAbout.js"
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT } from "./access.js"
 import type { AboutSaveError, AboutSaveResult } from "./api.js"
 import { STANDUP_BUSY_TEXT } from "./standup.js"
 import { linkKind, type LinkBrand } from "./linkBrand.js"
@@ -96,7 +96,7 @@ const SAVE_ERRORS: Record<Exclude<AboutSaveError, AboutError>, string> = {
   standup: STANDUP_BUSY_TEXT,
   save_failed: "Could not save. Try again.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   unknown: "Something went wrong. Try again.",
 }
 

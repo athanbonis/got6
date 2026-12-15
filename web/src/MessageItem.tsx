@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import type { Agent, LeadReactionEmoji, Message, ReactionEmoji } from "../../src/shared/types.js"
 import { LEAD_REACTION_LABEL } from "../../src/shared/leadReact.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
@@ -19,6 +19,7 @@ import { collapsedText, dotState, hasDetails, type Receipt, type ReplyMessage } 
 import { formatClock, formatFull } from "./format.js"
 import { standupLine, type StandupEntry } from "./standup.js"
 import { shownLeadName, shownLeadText } from "./leadDesk.js"
+import { isHandheld } from "./phoneScreen.js"
 import { selectedProps, useSelectedItem } from "./keyboard.js"
 import { linkAccessibleName } from "../../src/shared/linkKinds.js"
 import { MAX_LINK_BUTTONS, visibleLinkButtons } from "./linkKinds.js"
@@ -435,6 +436,11 @@ export function MessageItem(props: MessageItemProps) {
       if (!row || !feed || !bar) return
       setBarAt(actionBarPlacement(row.getBoundingClientRect().top, feed.getBoundingClientRect().top, bar.getBoundingClientRect().height))
     }
+    // No pointer to hover with: a tap on the message shows its actions, like focus does.
+    const showActions = (event: MouseEvent<HTMLLIElement>): void => {
+      if (event.target instanceof Element && event.target.closest("a, button, input, textarea, summary, [tabindex='0']")) return
+      ref.current?.focus({ preventScroll: true })
+    }
     return (
       <li
         ref={ref}
@@ -445,6 +451,7 @@ export function MessageItem(props: MessageItemProps) {
         onKeyDown={menu.onKeyDown}
         onMouseEnter={placeBar}
         onFocus={placeBar}
+        {...(isHandheld() ? { tabIndex: -1, onClick: showActions } : {})}
       >
         {bubble.side === "theirs" && <div className="msg-gutter">{bubble.avatar && avatarSlot}</div>}
         <div className="bubble-col">

@@ -496,6 +496,8 @@ test("the box hint: one live agent needs no @name; several do", () => {
   expect(composerHint("api", [one, gone])).toBe("Message alpha")
   expect(composerHint("api", [one, two])).toBe("Message api, @name to pick an agent")
   expect(composerHint("api", [])).toBe("Message api")
+  expect(composerHint("api", [one, two], true)).toBe("@name, then your message")
+  expect(composerHint("api", [one], true)).toBe("Message alpha")
 })
 
 test("the lead's quiet turn shows on Activity but is never an unread row", () => {

@@ -1,4 +1,4 @@
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT } from "./access.js"
 import type { SendError } from "./api.js"
 
 export const SEND_ERRORS: Record<Exclude<SendError, "switch_pending" | "handover_pending">, string> = {
@@ -16,7 +16,7 @@ export const SEND_ERRORS: Record<Exclude<SendError, "switch_pending" | "handover
   unsupported: "This agent type can't be messaged yet.",
   engine: "The engine did not take the message. Try again.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
 }
 
 export function sendErrorText(error: SendError, name: string): string {

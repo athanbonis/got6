@@ -1,13 +1,13 @@
 import { useRef, useState, type KeyboardEvent } from "react"
 import { checkDisplayName } from "../../src/shared/displayName.js"
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT } from "./access.js"
 import type { ProfileError, ProfileResult } from "./api.js"
 import { draftAfterEscape } from "./nameDraft.js"
 
 const NAME_ERRORS: Record<ProfileError, string> = {
   bad_name: "Use 1 to 40 visible characters, no line breaks.",
   network: "Could not save the name.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   unknown: "Could not save the name.",
 }
 

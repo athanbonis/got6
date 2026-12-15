@@ -1,4 +1,4 @@
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT } from "./access.js"
 import { useId, useState, type FormEvent } from "react"
 import type { Agent, Space } from "../../src/shared/types.js"
 import { closeSpace, fetchSpaceWorktrees, type CloseSpaceError } from "./api.js"
@@ -14,7 +14,7 @@ const ERRORS: Record<CloseSpaceError, string> = {
   not_found: "This space is already closed.",
   close_failed: "Got6 could not close the space.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   unknown: "Something went wrong. Check the board before trying again.",
 }
 

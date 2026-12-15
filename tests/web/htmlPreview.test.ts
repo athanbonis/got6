@@ -62,6 +62,19 @@ describe("preview helpers", () => {
     expect(previewStateFrom(null)).toEqual({ kind: "hidden" })
   })
 
+  test("on another device: a public preview origin, or a note that previews open on the PC", () => {
+    const token = "A".repeat(22)
+    const url = `https://pc.example.ts.net:8443/p/${token}/a.html`
+    expect(previewStateFrom({ url, title: null, bytes: 1 }, "http://192.168.1.5:4518")).toMatchObject({ kind: "ready", url })
+    expect(previewStateFrom({ error: "on_pc" })).toEqual({ kind: "on_pc" })
+    // Never the app's own origin, never plain http elsewhere, never a short token.
+    expect(previewStateFrom({ url }, "https://pc.example.ts.net:8443")).toEqual({ kind: "hidden" })
+    expect(previewStateFrom({ url: "http://127.0.0.1:5000/p/t/a.html" }, "http://127.0.0.1:5000")).toEqual({ kind: "hidden" })
+    expect(previewStateFrom({ url: `http://pc.example.ts.net/p/${token}/a.html` })).toEqual({ kind: "hidden" })
+    expect(previewStateFrom({ url: "https://pc.example.ts.net/p/x/a.html" })).toEqual({ kind: "hidden" })
+    expect(previewStateFrom({ url: `https://u@pc.example.ts.net/p/${token}/a.html` })).toEqual({ kind: "hidden" })
+  })
+
   test("accepts Esc only from its own frame", () => {
     const frame = {}
     expect(isPreviewEsc({ data: PREVIEW_ESC_MESSAGE, source: frame }, frame)).toBe(true)

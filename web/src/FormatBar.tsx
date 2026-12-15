@@ -40,9 +40,13 @@ const BUTTONS: readonly Button[] = [
   { style: "numbered", label: "Numbered list", keys: "Ctrl+Shift+7", aria: "Control+Shift+7", icon: LIST_ICON(true) },
 ]
 
+// The phone's row over selected text: typing "- " or "1. " starts a list there.
+export const SELECTION_STYLES: readonly FormatStyle[] = ["bold", "italic", "strike", "code", "link"]
+
 const STEP: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 }
 
-export function FormatBar({ active, disabled, onFormat, aside }: { active: ReadonlySet<FormatStyle>; disabled: boolean; onFormat: (style: FormatStyle) => void; aside?: ReactNode }) {
+export function FormatBar({ active, disabled, onFormat, aside, only }: { active: ReadonlySet<FormatStyle>; disabled: boolean; onFormat: (style: FormatStyle) => void; aside?: ReactNode; only?: readonly FormatStyle[] }) {
+  const shown = only === undefined ? BUTTONS : BUTTONS.filter((button) => only.includes(button.style))
   const [current, setCurrent] = useState(0)
   const buttons = useRef<Array<HTMLButtonElement | null>>([])
   const move = (index: number): void => {
@@ -51,15 +55,15 @@ export function FormatBar({ active, disabled, onFormat, aside }: { active: Reado
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const step = STEP[event.key]
-    if (step !== undefined) move((current + step + BUTTONS.length) % BUTTONS.length)
+    if (step !== undefined) move((current + step + shown.length) % shown.length)
     else if (event.key === "Home") move(0)
-    else if (event.key === "End") move(BUTTONS.length - 1)
+    else if (event.key === "End") move(shown.length - 1)
     else return
     event.preventDefault()
   }
   const bar = (
     <div className="format-bar" role="toolbar" aria-label="Formatting" onKeyDown={onKeyDown}>
-      {BUTTONS.map((button, index) => (
+      {shown.map((button, index) => (
         <button
           key={button.style}
           ref={(element) => {
