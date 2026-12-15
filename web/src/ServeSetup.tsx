@@ -1,31 +1,37 @@
 import { useEffect, useState } from "react"
 import type { PhoneAccessView } from "../../src/shared/phone.js"
-import type { TailscaleInfo } from "../../src/shared/phoneServe.js"
+import { type SetupInfo, TAILSCALE_DOWNLOAD } from "../../src/shared/phoneServe.js"
 import { copyText } from "./clipboard.js"
 import "./serveSetup.css"
 import { fetchServeHealth, fetchTailscale, setServeAccess } from "./phoneApi.js"
 import { turnOnErrorText } from "./phoneView.js"
-import { commandStep, nameChanged, nameStep, prefillName, reachLine, SERVE_CHECK_MS, tailscaleStep } from "./serveSetupView.js"
+import { qrPath } from "./qrPath.js"
+import { commandStep, nameChanged, nameStep, phoneStep, prefillName, reachLine, SERVE_CHECK_MS, tailscaleStep } from "./serveSetupView.js"
 
 // Settings > Devices > Setup: reach this PC over Tailscale HTTPS. Got6 shows the command; the owner runs it.
 export function ServeSetup({ view, load, onLater, onAdd }: { view: PhoneAccessView; load: () => Promise<PhoneAccessView | null>; onLater: () => void; onAdd: () => void }) {
-  const [info, setInfo] = useState<TailscaleInfo | null>(null)
+  const [info, setInfo] = useState<SetupInfo | null>(null)
   const [typed, setTyped] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [health, setHealth] = useState<{ reachable: boolean } | null>(null)
-  const [copied, setCopied] = useState(false)
 
-  const look = async (): Promise<void> => {
-    setInfo(null)
-    const result = await fetchTailscale()
-    setInfo(result.ok ? result.value : { found: false, dnsName: null, machine: null, ips: [] })
-  }
+  // Tailscale is read every few seconds while this is open, so each step ticks by itself once done.
   useEffect(() => {
+    let stopped = false
+    const look = async (): Promise<void> => {
+      const result = await fetchTailscale()
+      if (!stopped && result.ok) setInfo(result.value)
+    }
     void look()
+    const timer = window.setInterval(() => void look(), SERVE_CHECK_MS)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+    }
   }, [])
 
-  const command = commandStep(view)
+  const command = commandStep(view, info?.host.platform)
   // While the command shows: ask every few seconds whether https://<name> answers.
   useEffect(() => {
     if (command === null) return
@@ -55,6 +61,7 @@ export function ServeSetup({ view, load, onLater, onAdd }: { view: PhoneAccessVi
     await load()
   }
   const reach = view.hostName === null ? null : reachLine(view.hostName, health)
+  const phone = phoneStep(info)
   return (
     <div className="card serve-setup">
       <p className="serve-kicker">Devices · Setup</p>
@@ -65,11 +72,8 @@ export function ServeSetup({ view, load, onLater, onAdd }: { view: PhoneAccessVi
         <div>
           <strong>{ts.title}</strong>
           {ts.line !== "" && <p className="muted small">{ts.line}</p>}
-          {info !== null && !info.found && (
-            <button type="button" className="btn" onClick={() => void look()}>
-              Check again
-            </button>
-          )}
+          {ts.command !== null && <CopyCommand command={ts.command} />}
+          {ts.link !== null && <OutLink {...ts.link} />}
         </div>
       </div>
       <div className={`serve-step${name.done ? " done" : ""}`}>
@@ -77,6 +81,7 @@ export function ServeSetup({ view, load, onLater, onAdd }: { view: PhoneAccessVi
         <div>
           <strong>HTTPS name</strong>
           <p className="muted small">{name.line}</p>
+          {name.link !== null && <OutLink {...name.link} />}
           <div className="serve-name">
             <input
               type="text"
@@ -102,21 +107,7 @@ export function ServeSetup({ view, load, onLater, onAdd }: { view: PhoneAccessVi
           <p className="muted small">Got6 doesn't change your network settings itself.</p>
           {command !== null && (
             <>
-              <div className="serve-cmd">
-                <code>{command}</code>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() =>
-                    void copyText(command).then((ok) => {
-                      setCopied(ok)
-                      window.setTimeout(() => setCopied(false), 1500)
-                    })
-                  }
-                >
-                  {copied ? "Copied" : "Copy"}
-                </button>
-              </div>
+              <CopyCommand command={command} />
               {reach !== null && (
                 <p className={`serve-reach ${reach.tone}`} role="status">
                   {reach.text}
@@ -124,6 +115,14 @@ export function ServeSetup({ view, load, onLater, onAdd }: { view: PhoneAccessVi
               )}
             </>
           )}
+        </div>
+      </div>
+      <div className={`serve-step${phone.done ? " done" : reach?.tone === "ok" ? "" : " later"}`}>
+        <span className="serve-mark">{phone.done ? "✓" : "4"}</span>
+        <div>
+          <strong>Tailscale on your phone</strong>
+          <p className="muted small">{phone.line}</p>
+          {!phone.done && <DownloadQr />}
         </div>
       </div>
       {error !== null && (
@@ -140,5 +139,45 @@ export function ServeSetup({ view, load, onLater, onAdd }: { view: PhoneAccessVi
         </button>
       </div>
     </div>
+  )
+}
+
+export function CopyCommand({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="serve-cmd">
+      <code>{command}</code>
+      <button
+        type="button"
+        className="btn"
+        onClick={() =>
+          void copyText(command).then((ok) => {
+            setCopied(ok)
+            window.setTimeout(() => setCopied(false), 1500)
+          })
+        }
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
+  )
+}
+
+function OutLink({ href, text }: { href: string; text: string }) {
+  return (
+    <a className="btn serve-link" href={href} target="_blank" rel="noopener noreferrer">
+      {text}
+    </a>
+  )
+}
+
+// The phone app's download page as a QR code, for the phone's camera.
+function DownloadQr() {
+  const qr = qrPath(TAILSCALE_DOWNLOAD)
+  return (
+    <svg className="serve-qr" viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`} width="120" height="120" role="img" aria-label="QR code for the Tailscale download page" shapeRendering="crispEdges">
+      <rect x="-2" y="-2" width={qr.size + 4} height={qr.size + 4} fill="#fff" />
+      <path d={qr.d} fill="#000" />
+    </svg>
   )
 }

@@ -86,3 +86,16 @@
   content: "✓";
   color: var(--ok, var(--accent));
 }
+
+.settings-page .serve-link {
+  justify-self: start;
+  display: inline-block;
+  margin-top: 8px;
+  text-decoration: none;
+}
+
+.settings-page .serve-qr {
+  display: block;
+  margin-top: 8px;
+  border-radius: 6px;
+}

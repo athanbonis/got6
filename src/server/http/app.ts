@@ -180,6 +180,7 @@ import type { PhoneStore } from "../phone/deviceStore.js"
 import { createPairing, type Pairing } from "../phone/pairing.js"
 import { registerPhoneRoutes } from "../phone/phoneRoutes.js"
 import type { PingFetch, TailscaleStatusRunner } from "../phone/tailscale.js"
+import type { HostSetup } from "../../shared/phoneServe.js"
 import { phoneDecisions, phoneMessages, type PhoneLeadView } from "../../shared/phone.js"
 
 // How often the device listener is checked against codes and sessions that ended.
@@ -337,6 +338,7 @@ export interface AppDeps {
     servePorts?: readonly number[]
     portFree?: (port: number) => Promise<boolean>
     tailscale?: TailscaleStatusRunner
+    hostSetup?: () => Promise<HostSetup>
     ping?: PingFetch
   }
 }
@@ -1053,7 +1055,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const address = app.server.address()
       return typeof address === "object" && address !== null ? address.port : null
     }
-    const phone = registerPhoneRoutes(app, { store: phoneStore, pairing: deps.phone.pairing ?? createPairing(deps.phone.now ?? now), listener: deviceListener, gate: deviceGate, interfaces: deps.phone.interfaces, port, allowAddress: deps.phone.allowAddress, portFor: deps.phone.portFor, lead: phoneLead, now: deps.phone.now ?? now, servePorts: deps.phone.servePorts, portFree: deps.phone.portFree, tailscale: deps.phone.tailscale, ping: deps.phone.ping })
+    const phone = registerPhoneRoutes(app, { store: phoneStore, pairing: deps.phone.pairing ?? createPairing(deps.phone.now ?? now), listener: deviceListener, gate: deviceGate, interfaces: deps.phone.interfaces, port, allowAddress: deps.phone.allowAddress, portFor: deps.phone.portFor, lead: phoneLead, now: deps.phone.now ?? now, servePorts: deps.phone.servePorts, portFree: deps.phone.portFree, tailscale: deps.phone.tailscale, hostSetup: deps.phone.hostSetup, ping: deps.phone.ping })
     // Once the desktop listener has its port: the saved phone listener comes back, or turns off with a note.
     app.addHook("onListen", async () => {
       await phone.restore().catch(() => undefined)
