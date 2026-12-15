@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
+import { readItems } from "../../shared/stepItems.js"
 import type { AgentSteps } from "../../shared/types.js"
 import { readOptional, writeAtomically } from "../core/folders.js"
 import type { StepList } from "./stepTools.js"
@@ -37,10 +38,12 @@ function readList(value: unknown): SavedList | null {
 
 function readProgress(value: unknown): AgentSteps | null {
   if (!isRecord(value) || !count(value.done) || !count(value.total) || value.total === 0) return null
+  const items = readItems(value.items)
   return {
     done: value.done,
     total: value.total,
     ...(typeof value.now === "string" ? { now: value.now } : {}),
+    ...(items === null ? {} : { items }),
     ...(count(value.grewFrom) ? { grewFrom: value.grewFrom } : {}),
     ...(typeof value.at === "number" && Number.isFinite(value.at) ? { at: value.at } : {}),
   }

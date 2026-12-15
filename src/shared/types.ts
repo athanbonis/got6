@@ -392,11 +392,19 @@ export const DELEGATE_INSTRUCTION: string =
 
 export const STANDUP_PROMPT: string = "Quick stand-up: in one or two sentences, where are you right now and is anything blocking you?"
 
+// One step as the agent wrote it.
+export interface StepItem {
+  text: string
+  state: "done" | "now" | "open"
+}
+
 // done of total steps; now is the step in progress; grewFrom is the size the list had before it grew.
 export interface AgentSteps {
   done: number
   total: number
   now?: string
+  // The steps themselves, in order; left out when the agent's tool gave only counts.
+  items?: StepItem[]
   grewFrom?: number
   // When the list was last written (ms); a running job ignores a list older than its turn.
   at?: number

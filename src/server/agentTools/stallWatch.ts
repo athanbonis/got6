@@ -1,6 +1,6 @@
 import { isOpenDecision, type Decision } from "../../shared/leadDesk.js"
 import { openQuestionOf } from "../../shared/openQuestion.js"
-import type { AgentSteps, Message } from "../../shared/types.js"
+import type { AgentSteps, Message, StepItem } from "../../shared/types.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { EngineEvents } from "../engine/engineEvents.js"
 import type { RunFresh } from "../engine/freshGuard.js"
@@ -79,7 +79,7 @@ export function agentAsks(agent: Pick<SnapshotAgent, "paneId">, messages: readon
 }
 
 export interface OpenSteps {
-  set(paneId: string, sessionId: string | null, open: number, progress?: { done: number; total: number; now?: string }): void
+  set(paneId: string, sessionId: string | null, open: number, progress?: { done: number; total: number; now?: string; items?: StepItem[] }): void
   // The agent's count in its current session; null when unknown.
   get(agent: Pick<SnapshotAgent, "paneId" | "sessionId">): number | null
   // Its step list as last written, with the size it grew from; null when unknown or empty.
@@ -123,7 +123,7 @@ export function createOpenSteps(now: () => number = Date.now, keeping?: StepsKee
 // Keeps each agent's open step count the engine pushes. Returns unsubscribe.
 export function trackEngineTodos(events: Pick<EngineEvents, "subscribe">, steps: Pick<OpenSteps, "set">): () => void {
   return events.subscribe((event) => {
-    if (event.kind === "todos") steps.set(event.paneId, event.sessionId, event.open, event.total === undefined ? undefined : { done: event.done ?? 0, total: event.total, ...(event.now === undefined ? {} : { now: event.now }) })
+    if (event.kind === "todos") steps.set(event.paneId, event.sessionId, event.open, event.total === undefined ? undefined : { done: event.done ?? 0, total: event.total, ...(event.now === undefined ? {} : { now: event.now }), ...(event.items === undefined ? {} : { items: event.items }) })
   })
 }
 

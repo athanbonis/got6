@@ -78,6 +78,90 @@
   color: var(--muted);
 }
 
+/* A running job's steps: tick when done, spinner on the current one, dotted ring when open. */
+.pg-steps {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.pg-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.pg-step-ic {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border-radius: 50%;
+}
+
+.pg-step.open .pg-step-ic {
+  border: 1.5px dashed var(--idle);
+}
+
+.pg-step.now {
+  font-weight: 600;
+}
+
+.pg-step.now .pg-step-ic {
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--working);
+  animation: pg-spin 0.9s linear infinite;
+}
+
+.pg-step.done {
+  color: var(--muted);
+}
+
+.pg-step.done .pg-step-text {
+  text-decoration: line-through;
+  text-decoration-color: var(--idle);
+}
+
+.pg-step.done .pg-step-ic {
+  background: var(--working);
+}
+
+.pg-step.done .pg-step-ic::after {
+  content: "";
+  position: absolute;
+  left: 4.5px;
+  top: 2px;
+  width: 3px;
+  height: 6px;
+  border: solid var(--panel);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
+
+.pg-more {
+  padding: 4px 0 0 24px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pg-more:hover {
+  color: var(--text);
+}
+
+@keyframes pg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .pg-nolist {
   margin-top: 4px;
   font-size: 13px;
@@ -181,5 +265,9 @@
 @media (prefers-reduced-motion: reduce) {
   .pg-bar > i {
     transition: none;
+  }
+
+  .pg-step.now .pg-step-ic {
+    animation: none;
   }
 }

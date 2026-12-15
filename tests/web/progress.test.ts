@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
-import type { Agent, Message, Space } from "../../src/shared/types.js"
-import { chipText, DONE_LISTED_MS, grewNote, jobGroups, jobsOfSpace, minutesText, overviewChips, ringOf, runningFor, stepLabel, stepPercent, tookText } from "../../web/src/progress.js"
+import type { Agent, AgentSteps, Message, Space } from "../../src/shared/types.js"
+import { checklistOf, chipText, DONE_LISTED_MS, grewNote, jobGroups, jobsOfSpace, minutesText, overviewChips, ringOf, runningFor, stepLabel, stepPercent, tookText } from "../../web/src/progress.js"
 
 const NOW = Date.parse("2026-12-02T15:00:00Z")
 const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString()
@@ -121,4 +121,27 @@ test("strip: a closed agent leaves no chip", () => {
 
 test("strip: a new session without a list shows no chip", () => {
   expect(strip([agent({ sessionId: "s2" })], [prompt("p1", 5)])).toEqual([])
+})
+
+const items = (states: string): AgentSteps["items"] => [...states].map((c, i) => ({ text: `step ${i + 1}`, state: c === "d" ? "done" : c === "n" ? "now" : "open" }))
+const steps = (states: string): AgentSteps => ({ done: [...states].filter((c) => c === "d").length, total: states.length, items: items(states) })
+const shown = (list: ReturnType<typeof checklistOf>): string => (list === null ? "none" : list.rows.map((row) => row.state[0]).join("") + `+${list.hidden}`)
+
+test("checklistOf: null without items", () => {
+  expect(checklistOf(null, false)).toBeNull()
+  expect(checklistOf({ done: 1, total: 3 }, false)).toBeNull()
+})
+
+test("checklistOf: short lists show whole, first open step is current when none is", () => {
+  expect(shown(checklistOf(steps("ddoo"), false))).toBe("ddno+0")
+  expect(shown(checklistOf(steps("dno"), false))).toBe("dno+0")
+})
+
+test("checklistOf: long lists keep two done above the current and fold the rest", () => {
+  expect(shown(checklistOf(steps("ddddnoooooo"), false))).toBe("ddnooo+5")
+  expect(checklistOf(steps("ddddnoooooo"), false)?.rows[0]?.text).toBe("step 3")
+  expect(shown(checklistOf(steps("noooooooo"), false))).toBe("nooooo+3")
+  expect(shown(checklistOf(steps("ddddddddon"), false))).toBe("ddddon+4")
+  expect(shown(checklistOf(steps("dddddddd"), false))).toBe("dddddd+2")
+  expect(shown(checklistOf(steps("ddddnoooooo"), true))).toBe("ddddnoooooo+0")
 })

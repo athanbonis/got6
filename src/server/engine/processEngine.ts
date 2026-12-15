@@ -231,7 +231,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         events.push({ kind: "toolCalls", paneId: run.paneId, sessionId: run.state.sessionId, count: out.count })
         return
       case "todos":
-        events.push({ kind: "todos", paneId: run.paneId, sessionId: run.state.sessionId, open: out.open, done: out.done, total: out.total, ...(out.now === undefined ? {} : { now: out.now }) })
+        events.push({ kind: "todos", paneId: run.paneId, sessionId: run.state.sessionId, open: out.open, done: out.done, total: out.total, ...(out.now === undefined ? {} : { now: out.now }), ...(out.items === undefined ? {} : { items: out.items }) })
         return
     }
   }
