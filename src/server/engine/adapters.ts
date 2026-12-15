@@ -7,7 +7,8 @@ import type { PlanAccount, PlanUsageSource } from "./planUsage.js"
 import { accountOwnerLabel, type AccountStatus } from "../../shared/accounts.js"
 import { COMMAND_NAME, type AgentCommand, type Got6Action } from "../../shared/agentCommand.js"
 import type { ContextMeter, ContextReading } from "../../shared/contextMeter.js"
-import { claudeConfigDir, claudeGot6Command, listClaudeCommands } from "./claude/claudeCommands.js"
+import { claudeGot6Command, createClaudeCommands } from "./claude/claudeCommands.js"
+import { claudeFolder } from "./claude/claudeFolderSource.js"
 import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravity/antigravityHeadless.js"
 import { agyLaunch } from "./antigravity/antigravityProgram.js"
 import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote } from "./claude/claudeHeadless.js"
@@ -118,6 +119,8 @@ export interface AgentAdapter {
   // Setup's "Your projects": folders the agent's own history says it worked in since then, read-only. Only folder
   // paths and dates; never chat text. Absent means none are found for this kind.
   recentFolders?: (since: number) => Promise<SeenFolder[]>
+  // Extra environment for reading the Default login's plan usage, read at each poll; absent means the process environment.
+  defaultLoginEnv?: () => Record<string, string>
 }
 
 // used_percentage is Claude's own number (input tokens of the last reply against the full window, per
@@ -138,9 +141,10 @@ export function claudeIsRawCommand(text: string): boolean {
 
 // User skills and installed plugins (their cache; a marketplace copy alone is not installed). The settings file is never read.
 // A plugin's skill runs as /plugin:skill; the cache holds <marketplace>/<plugin>/<version>/skills/<skill>.
-export function claudeSkillCommand(home: string): (name: string) => Promise<string | null> {
-  const root = path.join(home, ".claude")
+// folder: the Claude folder to read, now; default ~/.claude.
+export function claudeSkillCommand(home: string, folder: () => string = () => path.join(home, ".claude")): (name: string) => Promise<string | null> {
   return async (name) => {
+    const root = folder()
     const found = await findSkill(name, { direct: [path.join(root, "skills")], nested: [path.join(root, "plugins", "cache")] })
     if (found === null) return null
     const plugin = found.kind === "nested" ? found.between[1] : undefined
@@ -149,9 +153,9 @@ export function claudeSkillCommand(home: string): (name: string) => Promise<stri
 }
 
 // Installed skills (user and plugin cache), by their SKILL.md name and description. A plugin's skill runs as /plugin:skill.
-export function claudeListSkills(home: string): () => Promise<InstalledSkill[]> {
-  const root = path.join(home, ".claude")
+export function claudeListSkills(home: string, folder: () => string = () => path.join(home, ".claude")): () => Promise<InstalledSkill[]> {
   return async () => {
+    const root = folder()
     const files = await listSkillFiles({ direct: [path.join(root, "skills")], nested: [path.join(root, "plugins", "cache")] })
     const skills = new Map<string, InstalledSkill>()
     for (const entry of files) {
@@ -278,8 +282,8 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       readLastText: readLastAssistantText,
       readTranscript,
       worktreeArgs: (name) => ["--worktree", name],
-      folderMoved: async (from, to) => void (await copyClaudeSessions(claudeConfigDir(process.env, os.homedir()), from, to)),
-      recentFolders: (since) => claudeRecentFolders({ env: process.env, homedir: os.homedir() }, since),
+      folderMoved: async (from, to) => void (await copyClaudeSessions(claudeFolder(), from, to)),
+      recentFolders: (since) => claudeRecentFolders({ env: { ...process.env, CLAUDE_CONFIG_DIR: claudeFolder() }, homedir: os.homedir() }, since),
       // Claude names the worktree's new branch worktree-<name>.
       worktreeBranch: (name) => `worktree-${name}`,
       // https://code.claude.com/docs/en/worktrees: .claude/worktrees/<name>; it copies .worktreeinclude matches itself.
@@ -297,11 +301,12 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       efforts: CLAUDE_EFFORTS,
       withImages: claudeWithImages,
       planUsage: CLAUDE_PLAN_USAGE,
-      commands: listClaudeCommands,
+      defaultLoginEnv: () => ({ CLAUDE_CONFIG_DIR: claudeFolder() }),
+      commands: createClaudeCommands({ configDir: claudeFolder }),
       isRawCommand: claudeIsRawCommand,
       got6Command: claudeGot6Command,
-      skillCommand: claudeSkillCommand(os.homedir()),
-      listSkills: claudeListSkills(os.homedir()),
+      skillCommand: claudeSkillCommand(os.homedir(), claudeFolder),
+      listSkills: claudeListSkills(os.homedir(), claudeFolder),
       headless: CLAUDE_HEADLESS,
       // stream-json input takes a user line mid-turn; Claude reads it once, after the current step.
       takesMidTurn: true,
@@ -557,7 +562,10 @@ export function usageOwner(agentType: string): string | null {
 export function planAccounts(): PlanAccount[] {
   return SUPPORTED_AGENT_TYPES.flatMap((kind) => {
     const adapter = adapterFor(kind)
-    return adapter?.planUsage ? [{ accountLabel: adapter.label, kind, source: adapter.planUsage }] : []
+    const source = adapter?.planUsage
+    if (adapter === null || source === undefined) return []
+    const env = adapter.defaultLoginEnv
+    return [{ accountLabel: adapter.label, kind, source: env === undefined ? source : { ...source, read: (deps) => source.read({ ...deps, env: { ...deps.env, ...env() } }) } }]
   })
 }
 

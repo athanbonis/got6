@@ -15,3 +15,24 @@ export function repoStatusText(repos: readonly SpaceRepo[], trusted: boolean): s
   const more = repos.length > MOST ? `; +${repos.length - MOST} more` : ""
   return ` · repo: ${shown.join("; ")}${more}${trusted ? "" : " · untrusted"}`
 }
+
+// What is on disk in a space's folder when no repo record covers it. Display only: a git remote is local config anyone
+// can set, so it proves nothing about where the code came from. Never trusted, never a clone source.
+export interface FoundRepo {
+  root: string
+  remote: string | null
+}
+
+const MAX_REMOTE = 120
+
+// The remote as one short plain line: no credentials, no control characters.
+export function plainRemote(remote: string): string {
+  const flat = remote.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().replace(/\/\/[^/@\s]*@/, "//")
+  return flat.length > MAX_REMOTE ? `${flat.slice(0, MAX_REMOTE)}…` : flat
+}
+
+export function unrecordedRepoText(found: FoundRepo | null): string {
+  if (found === null) return ""
+  const remote = found.remote === null || plainRemote(found.remote) === "" ? "no remote" : `remote ${plainRemote(found.remote)}, not proof of origin`
+  return ` · repo on disk, no record: ${plainRemote(found.root)} (${remote}) · untrusted, not approved`
+}
