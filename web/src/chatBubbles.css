@@ -518,3 +518,41 @@
   padding: 0 8px;
   border-radius: 12px;
 }
+
+/* Space chips in a lead message's meta line (SpaceChips.tsx): tiny, muted, always shown. */
+.bubble-chat .space-chips {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bubble-chat .space-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 160px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mention-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bubble-chat button.space-chip {
+  cursor: pointer;
+}
+
+.bubble-chat button.space-chip:hover {
+  color: var(--text);
+}
+
+.bubble-chat button.space-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}

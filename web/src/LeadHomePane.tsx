@@ -19,6 +19,8 @@ import { BackToChat } from "./BackToChat.js"
 import { ChatBackground, LandingGraph, type RenderGraph } from "./LiveGraphLayers.js"
 import { LeadLanding, type SendOutcome } from "./LeadLanding.js"
 import { LeadChatContext } from "./leadMention.js"
+import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
+import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { useAwayMs } from "./useAwayMs.js"
 import "./chatBubbles.css"
@@ -339,6 +341,9 @@ export function LeadHome(props: LeadHomeProps) {
     </>
   )
   const extraLines = NO_LINES
+  const doneEntries = useDone()
+  const chipSets = useMemo(() => messageSpaces(props.leadMessages, doneEntries, props.spaces, props.deskId), [props.leadMessages, doneEntries, props.spaces, props.deskId])
+  const spaceChips = useMemo(() => ({ sets: chipSets, open: props.onOpenSpace }), [chipSets, props.onOpenSpace])
   const projects = projectLines({ spaces: props.spaces, deskId: props.deskId, cards: props.cards, asks: props.asks, decisions })
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
   const reveal = (key: string | null, text: string): void => {
@@ -376,7 +381,9 @@ export function LeadHome(props: LeadHomeProps) {
           <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />
           {props.renderGraph && <ChatBackground render={props.renderGraph} />}
           {props.chatReady ? (
-            <LeadChatContext.Provider value={leadName}>{props.renderChat({ extraLines, prefill, deck, statusAside, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadChatContext.Provider>
+            <LeadChatContext.Provider value={leadName}>
+              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
+            </LeadChatContext.Provider>
           ) : (
             <>
               <ol className="feed lead-feed-plain">
