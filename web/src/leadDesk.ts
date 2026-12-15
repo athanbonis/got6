@@ -41,7 +41,7 @@ export function leadQueuedText(agent: Pick<Agent, "name" | "leadQueued">): strin
   return `Queued from lead for ${agent.name}, sent when it can take it: "${shown}"`
 }
 
-// The per-space switch in About.
+// The per-space switch in Settings.
 export const LEAD_MESSAGES_LABEL = "Let the lead message agents here"
 export const LEAD_MESSAGES_NOTE = "On for new spaces. Off: agents here in Auto mode are read only to the lead. Ask and Edits agents can always get its tasks."
 

@@ -2,7 +2,7 @@ import { isRecord } from "../../src/shared/guards.js"
 import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
 import { ATTACH_ERRORS, type AttachError } from "../../src/shared/spaceRepos.js"
 
-// Spaces as folders: attach and detach answers as the About panel shows them. Display only.
+// Spaces as folders: attach and detach answers as the Settings tab shows them. Display only.
 
 export type RepoActionError = AttachError | "network" | "signed_out"
 export type AttachResult = { ok: true } | { ok: false; error: RepoActionError; path?: string; agents?: string[] }

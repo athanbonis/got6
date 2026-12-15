@@ -52,7 +52,7 @@ async function allTrusted(folders: readonly string[], repoTrust: NewRepoTrust | 
   return true
 }
 
-// A space's extra repos, edited only from its About panel. Read when an agent next starts in its own worktree.
+// A space's extra repos, edited only from its Settings tab. Read when an agent next starts in its own worktree.
 export function registerExtraReposRoutes(app: FastifyInstance, deps: ExtraReposRouteDeps): void {
   const { poller, withFreshSnapshot, spaceHomes, homes, git, clone, repoTrust, cloneSourceOf } = deps
 

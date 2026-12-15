@@ -99,7 +99,7 @@ async function listNewAgent(cwd: string): Promise<void> {
   await poller.tick()
 }
 
-test("the About panel reads and saves the setup; only ignored files may be ticked", async () => {
+test("the Settings tab reads and saves the setup; only ignored files may be ticked", async () => {
   const empty = await app.inject({ method: "GET", url: "/api/spaces/w1/worktree-setup", headers: COOKIE })
   expect(empty.json()).toEqual({ available: true, files: [], command: "", candidates: [".env"], otherLines: [] })
 

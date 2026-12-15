@@ -1,6 +1,6 @@
 import { isRecord } from "./guards.js"
 
-// Spaces as folders (beta): the repos attached to a plain-folder space, as the About panel shows them.
+// Spaces as folders (beta): the repos attached to a plain-folder space, as the Settings tab shows them.
 export interface AttachedRepo {
   id: string
   // The name agents and the owner use: the repo part of org/repo, else the folder name.

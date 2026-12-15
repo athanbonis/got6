@@ -8,10 +8,10 @@ export interface LeadPause {
   onToggle: () => void
 }
 
-// Given by the app; the desk space's About page reads it.
+// Given by the app; the desk space's Settings tab reads it.
 export const LeadPauseContext = createContext<LeadPause | null>(null)
 
-// On the desk space's About page: what the lead is doing, and Pause / Resume.
+// On the desk space's Settings tab: what the lead is doing, and Pause / Resume.
 export function LeadPauseSection({ disabled }: { disabled: boolean }) {
   const pause = useContext(LeadPauseContext)
   if (pause === null) return null

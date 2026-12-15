@@ -19,7 +19,7 @@ export interface RepoTrustRouteDeps {
 
 const BODY_LIMIT = 1024
 
-// A space's "Trust this repo's agent settings" switch, from its About panel. Trusting gives a repo's own hooks and MCP
+// A space's "Trust this repo's agent settings" switch, from its Settings tab. Trusting gives a repo's own hooks and MCP
 // servers the owner's power, so only the owner's page sets it: never the lead (its calls carry the lead header), and
 // agents' hook tokens don't reach these routes (sessionGate.ts). A change applies from each agent's next run.
 export function registerRepoTrustRoutes(app: FastifyInstance, deps: RepoTrustRouteDeps): void {

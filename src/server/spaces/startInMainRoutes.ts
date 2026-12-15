@@ -15,7 +15,7 @@ export interface StartInMainRouteDeps {
 
 const BODY_LIMIT = 1024
 
-// A space's "Start in main checkout" switch, edited from its About panel. Read when an agent starts.
+// A space's "Start in main checkout" switch, edited from its Settings tab. Read when an agent starts.
 export function registerStartInMainRoutes(app: FastifyInstance, deps: StartInMainRouteDeps): void {
   const { poller, withFreshSnapshot, spaceHomes } = deps
 

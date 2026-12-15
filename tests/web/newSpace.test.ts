@@ -60,5 +60,5 @@ test("a failed clone stops before creating; a failed mode save keeps the space",
 })
 
 test("a space without a repo is always a plain folder", () => {
-  expect(EMPTY_SPACE_TEXT).toEqual({ option: "A plain folder, no repo", hint: "Leave empty for a plain folder with SPACE.md. Attach repos later in About." })
+  expect(EMPTY_SPACE_TEXT).toEqual({ option: "A plain folder, no repo", hint: "Leave empty for a plain folder with SPACE.md. Attach repos later in Settings." })
 })

@@ -14,7 +14,7 @@ export interface LeadMessagesRouteDeps {
 
 const BODY_LIMIT = 1024
 
-// A space's "Let the lead message agents here" switch, edited from its About panel. Off: the lead can't send to auto-mode agents there.
+// A space's "Let the lead message agents here" switch, edited from its Settings tab. Off: the lead can't send to auto-mode agents there.
 export function registerLeadMessagesRoutes(app: FastifyInstance, deps: LeadMessagesRouteDeps): void {
   const { poller, withFreshSnapshot, spaceHomes } = deps
 

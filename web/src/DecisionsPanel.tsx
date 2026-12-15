@@ -188,7 +188,7 @@ export function DecisionsPanel({ view, lead, engineUp, onOpenSpace, onStart, sta
             <strong>Can:</strong> read status and replies, put cards here, send tasks and review requests (shown in their chat), start up to 6 agents of its own, end idle agents, keeping worktrees with work (at most 20 sends per agent per 10 minutes; 60 in all pauses it).
           </p>
           <p>
-            <strong>Never:</strong> agents you mark "mine" (it reads them only), Auto-mode agents in spaces that opt out (About), Allow / Deny, merges.
+            <strong>Never:</strong> agents you mark "mine" (it reads them only), Auto-mode agents in spaces that opt out (Settings), Allow / Deny, merges.
           </p>
           <p className="muted">{leadStateText(view, lead)}</p>
           <HeldJobs view={view} lead={lead} engineUp={engineUp} starting={starting} onStart={onStart} onChanged={onChanged} />
