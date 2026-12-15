@@ -10,7 +10,7 @@ import { anyLocked, buildGroups, choiceLabel, formatTokens, parseNumberInput, sh
 import { CheckForUpdates } from "./CheckForUpdates.js"
 import { useLivePausedNote } from "./LiveGraphLayers.js"
 import { useSettings, type SettingsState } from "./useSettings.js"
-import { Licences, ModesPicker, ThemePicker } from "./SettingsExtras.js"
+import { AboutSection, ModesPicker, ThemePicker } from "./SettingsExtras.js"
 import { ConnectionsSection } from "./ConnectionsSection.js"
 import { GateSettings } from "./GateSettings.js"
 import { ThemeMaker } from "./ThemeMaker.js"
@@ -240,7 +240,7 @@ function KindSectionView({ section, state }: { section: KindSection; state: Sett
 }
 
 // Got6's settings: a section nav, one section at a time, and a search (Ctrl K).
-export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, onBack, kindFacts, usage }: { target: { section: string; n: number } | null; profile: ProfileSettingsProps; onOpenSpaces: () => void; onUpdateChecked: () => void; onBack: () => void; kindFacts: Readonly<Record<string, KindFacts>>; usage: readonly AccountUsage[] }) {
+export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, onBack, kindFacts, usage, version }: { target: { section: string; n: number } | null; profile: ProfileSettingsProps; onOpenSpaces: () => void; onUpdateChecked: () => void; onBack: () => void; kindFacts: Readonly<Record<string, KindFacts>>; usage: readonly AccountUsage[]; version: string | null }) {
   const state = useSettings()
   const paused = useLivePausedNote()
   const sections = useMemo(() => buildSections(buildGroups(state.view)), [state.view])
@@ -370,7 +370,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
                 </>
               )}
               {active.def.id === "agents" && <ConnectionsSection />}
-              {active.def.id === "look" && <Licences />}
+              {active.def.id === "about" && <AboutSection version={version} />}
             </section>
           )}
         </div>
