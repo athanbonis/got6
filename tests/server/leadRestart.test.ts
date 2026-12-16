@@ -226,3 +226,7 @@ test("the start rule lists at most three messages, each cut, and only from befor
   expect(text.split("[cut]")).toHaveLength(4)
   expect(NOTEBOOK_ASK).not.toContain("(quiet)")
 })
+
+test("the start rule lists an owner message of the same millisecond as the handover", () => {
+  expect(leadQuietStart([owner(9, "same moment")], [], "l", at(9))).toContain("same moment")
+})
