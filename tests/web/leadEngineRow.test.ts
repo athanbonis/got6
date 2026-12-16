@@ -86,7 +86,7 @@ test("the view is read strictly and holds no key", () => {
 test("a kind whose lead runs held says so, from the server's flag alone", () => {
   const held = choices().map((one) => (one.kind === "codex" ? { ...one, held: true, login: true, ready: true } : one))
   const model = leadRowModel(view({ choices: held }), false)
-  expect(by(model, "codex/")).toMatchObject({ status: "signed in, asks before each command, no edits", bad: false, disabled: false })
+  expect(by(model, "codex/")).toMatchObject({ status: "signed in, asks before most commands, no edits", bad: false, disabled: false })
   expect(by(model, "claude/")?.status).toBe("signed in")
 })
 

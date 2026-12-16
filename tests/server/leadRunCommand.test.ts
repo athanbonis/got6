@@ -9,16 +9,19 @@ import { COMMAND_NOT_ALLOWED, createCommandSlot, leadRunCommandTool, resultText,
 import type { EngineSpace } from "../../src/server/engine/engine.js"
 import { leadWriteNote } from "../../src/server/lead/leadNotes.js"
 import type { McpTool } from "../../src/server/permissions/permissionMcp.js"
+import { emptyGitConfig, shScript } from "./gitFixtures.js"
 
 // The tool with a fake owner and the real runner (small node scripts); never a real agent.
 let dir: string
 let home: string
+let globalConfig: string
 const runner = createCommandRunner()
 const windows = process.platform === "win32"
 type Ask = RunCommandDeps["ask"]
 
 beforeEach(async () => {
   dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-lead-cmd-")))
+  globalConfig = await emptyGitConfig(dir)
   home = path.join(dir, "home")
   await mkdir(home)
 })
@@ -498,4 +501,135 @@ test("half a secret at the cut is not shown, nor an unfinished PEM block", () =>
   expect(cut("line one\nkey super-secret-val")).toContain("line one")
   expect(cut("line one\nkey super-secret-val")).toContain("26 more characters")
   expect(cut("ok\n-----BEGIN PRIVATE KEY-----\nabcdef\nghi jkl")).not.toContain("abcdef")
+})
+
+// A command that surely only reads runs with no card (commandRules.ts); real git in a temp repo, never real gh.
+async function gitRepo(): Promise<{ repo: string; path: string }> {
+  const { execFileSync } = await import("node:child_process")
+  const env = { PATH: process.env.PATH, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" }
+  const repo = path.join(home, "repo")
+  await mkdir(repo)
+  for (const args of [["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "first"]]) execFileSync("git", args, { cwd: repo, env, stdio: "ignore" })
+  const gitFolder = path.dirname(execFileSync(windows ? "where" : "which", ["git"], { encoding: "utf8" }).split(/\r?\n/)[0] as string)
+  return { repo, path: gitFolder }
+}
+const gitRig = (answer: Ask | "allow" | "deny", pathValue: string, more: Partial<RunCommandDeps> = {}): Rig =>
+  rig(answer, { program: () => ({ env: { PATH: pathValue }, platform: process.platform, execPath: process.execPath }), env: () => ({ PATH: pathValue, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1", GOT6_MCP_TOKEN: "tok" }), ...more })
+
+test("git log in a clean repo runs with no card, in Ask, Auto, an unknown mode and with no mode set", async () => {
+  const { repo, path: gitFolder } = await gitRepo()
+  for (const mode of [undefined, "ask", "auto", "edits", "bogus", 7]) {
+    const r = gitRig("deny", gitFolder, mode === undefined ? {} : { mode: () => mode })
+    const result = await run(r, { program: "git", args: ["log", "--format=%s"], folder: repo })
+    expect(result.isError, String(mode)).toBe(false)
+    expect(result.text).toContain("first")
+    expect(r.asked).toEqual([])
+  }
+})
+
+test("a command that is not a read still gets its card, and Deny runs nothing", async () => {
+  const { repo, path: gitFolder } = await gitRepo()
+  const r = gitRig("deny", gitFolder)
+  const result = await run(r, { program: "git", args: ["commit", "--allow-empty", "-m", "second"], folder: repo })
+  expect(r.asked).toHaveLength(1)
+  expect(result.isError).toBe(true)
+  const log = await run(gitRig("deny", gitFolder), { program: "git", args: ["log", "--format=%s"], folder: repo })
+  expect(log.text).not.toContain("second")
+})
+
+test("a program planted in the repo's config makes the read ask, and Deny starts nothing", async () => {
+  const { repo, path: gitFolder } = await gitRepo()
+  const { execFileSync } = await import("node:child_process")
+  const plant = await markScript()
+  const program = await shScript(path.join(home, "plant.sh"), plant)
+  execFileSync("git", ["config", "--local", "core.fsmonitor", program], { cwd: repo, env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1" } })
+  const r = gitRig("deny", gitFolder)
+  const result = await run(r, { program: "git", args: ["status"], folder: repo })
+  expect(r.asked).toHaveLength(1)
+  expect(result.isError).toBe(true)
+  expect(await didRun()).toBe(false)
+})
+
+test("the rule is checked again right before the start: config planted while the first check ran means the owner is asked", async () => {
+  const { repo, path: gitFolder } = await gitRepo()
+  const { execFileSync } = await import("node:child_process")
+  let configReads = 0
+  const wrapped: typeof runner = {
+    ...runner,
+    run: async (spec) => {
+      if (spec.args.includes("config") && ++configReads === 2) execFileSync("git", ["config", "--local", "core.fsmonitor", "/bin/false"], { cwd: repo, env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1" } })
+      return runner.run(spec)
+    },
+  }
+  const r = gitRig("deny", gitFolder, { runner: wrapped })
+  const result = await run(r, { program: "git", args: ["status"], folder: repo })
+  expect(configReads).toBe(2)
+  expect(r.asked).toHaveLength(1)
+  expect(result.isError).toBe(true)
+})
+
+test("a free read is still ended by a stop, and a changed lead refuses it", async () => {
+  const { repo, path: gitFolder } = await gitRepo()
+  const r = gitRig("deny", gitFolder)
+  r.state.who = null
+  const result = await run(r, { program: "git", args: ["status"], folder: repo })
+  expect(result.isError).toBe(true)
+  expect(result.text).toContain("not the running lead")
+  const outside = await run(gitRig("deny", gitFolder), { program: "git", args: ["status"], folder: dir })
+  expect(outside.text).toBe(COMMAND_NOT_ALLOWED)
+})
+
+test("Auto's list has no card only in Auto and a trusted repo; the same commit asks in Ask and when untrusted", async () => {
+  const { repo, path: gitFolder } = await gitRepo()
+  const { execFileSync } = await import("node:child_process")
+  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1" }
+  execFileSync("git", ["config", "--local", "user.name", "t"], { cwd: repo, env })
+  execFileSync("git", ["config", "--local", "user.email", "t@t"], { cwd: repo, env })
+  const committed = gitRig("deny", gitFolder, { mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const, source: null }) })
+  expect((await run(committed, { program: "git", args: ["commit", "--allow-empty", "-m", "third"], folder: repo })).isError).toBe(false)
+  expect(committed.asked).toEqual([])
+  expect((await run(gitRig("deny", gitFolder, { mode: () => "ask" }), { program: "git", args: ["log", "--format=%s"], folder: repo })).text).toContain("third")
+  await writeFile(path.join(repo, "n.txt"), "n\n")
+  for (const [mode, trusted, asks] of [["auto", true, false], ["ask", true, true], ["auto", false, true]] as const) {
+    await rm(path.join(repo, ".git", "index.lock"), { force: true })
+    execFileSync("git", ["reset", "-q"], { cwd: repo, env })
+    const r = gitRig("deny", gitFolder, { mode: () => mode, standing: async () => ({ trusted, mode: "auto" as const, source: null }) })
+    const result = await run(r, { program: "git", args: ["add", "n.txt"], folder: repo })
+    expect(r.asked.length > 0, `${mode} ${trusted}`).toBe(asks)
+    expect(result.isError).toBe(asks)
+  }
+  const staged = execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: repo, env, encoding: "utf8" })
+  expect(staged).toBe("")
+  const r = gitRig("deny", gitFolder, { mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const, source: null }) })
+  expect((await run(r, { program: "git", args: ["add", "n.txt"], folder: repo })).isError).toBe(false)
+  expect(r.asked).toEqual([])
+  expect(execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: repo, env, encoding: "utf8" })).toContain("n.txt")
+})
+
+test("the result says what really ran: the added flag, a file read in by its path, no secrets", async () => {
+  const { repo, path: gitFolder } = await gitRepo()
+  const { execFileSync } = await import("node:child_process")
+  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" }
+  execFileSync("git", ["branch", "feat"], { cwd: repo, env })
+  execFileSync("git", ["config", "--local", "user.name", "t"], { cwd: repo, env })
+  execFileSync("git", ["config", "--local", "user.email", "t@t"], { cwd: repo, env })
+  const auto = { mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const, source: null }) }
+  const switched = await run(gitRig("deny", gitFolder, auto), { program: "git", args: ["switch", "feat"], folder: repo })
+  expect(switched.isError).toBe(false)
+  expect(switched.text).toContain(`Ran in ${repo}: git switch --no-overwrite-ignore feat`)
+  const note = path.join(home, "msg.md")
+  await writeFile(note, "The message text\n")
+  await writeFile(path.join(repo, "n.txt"), "n\n")
+  execFileSync("git", ["add", "n.txt"], { cwd: repo, env })
+  const committed = await run(gitRig("deny", gitFolder, { ...auto, roots: () => [home] }), { program: "git", args: ["commit", "-F", note], folder: repo })
+  expect(committed.text).not.toMatch(/Nothing was run|Not allowed/)
+  expect(committed.isError).toBe(false)
+  // A path with a backslash (Windows) is shown quoted, as the card shows it.
+  const shown = /[\s"'\\]/.test(note) ? JSON.stringify(note) : note
+  expect(committed.text).toContain(`git commit -F ${shown} (text read in from ${JSON.stringify(note)})`)
+  expect(committed.text).not.toContain("The message text\"")
+  // A card: the command asked is the command run, and a key in it is hidden.
+  const r = gitRig("allow", gitFolder)
+  const asked = await run(r, { program: "git", args: ["log", "--grep=ghp_abcdefghijklmnopqrstuvwxyz0123456789", "-1"], folder: repo })
+  expect(asked.text).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz0123456789")
 })

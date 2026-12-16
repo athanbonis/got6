@@ -340,6 +340,8 @@ lines.on("line", (line) => {
   }
   const { id, method, params } = message
   if (process.env.FAKE_CODEX_LOG) appendFileSync(process.env.FAKE_CODEX_LOG, `${method}\n`)
+  // The reviewer each request asked for, one line each, for a test.
+  if (process.env.FAKE_CODEX_REVIEWERS && ["thread/start", "thread/resume", "turn/start"].includes(method)) appendFileSync(process.env.FAKE_CODEX_REVIEWERS, `${method} ${params?.approvalsReviewer ?? "none"}\n`)
   if (method === "initialize") return send({ id, result: { userAgent: "fake-codex/0" } })
   if (method === "initialized") return
   if (method === "account/rateLimits/read") {

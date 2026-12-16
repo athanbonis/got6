@@ -40,6 +40,7 @@ import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
 import { leadListFilesTool, leadSearchFilesTool } from "./leadFindFiles.js"
 import { leadReadFileTool } from "./leadReadFile.js"
+import type { Standing } from "./repoStanding.js"
 import { createCommandSlot, leadRunCommandTool, type RunCommandDeps } from "./leadRunCommand.js"
 import type { SearchRunner } from "./searchRunner.js"
 import { leadWebSearchTool, type WebSearchDeps } from "./leadWebSearch.js"
@@ -68,8 +69,9 @@ export const LEAD_AVATAR: AvatarChoice = "star"
 export interface LeadDeskRuntimeDeps {
   // A held lead (no shell of its own) gets read_file, list_files and search_files: the folders it may read, and which agent kinds are held.
   fileReads?: { roots: () => readonly string[]; held: (kind: string) => boolean }
-  // A held lead also gets run_command, in the same folders: what runs it, and the owner's card (never a mode or a rule).
-  runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
+  // A held lead also gets run_command, in the same folders: what runs it, and the owner's card. mode: the lead's permission
+  // mode for the space it sits in (Settings' lead mode, or the space's if that is stricter); a command that surely only reads has no card.
+  runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { mode: (space: EngineSpace | null) => unknown; standing: (top: string) => Promise<Standing | null> } & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
   // A held lead also gets web_search, when its kind can search this way: what runs it, the lead's model arguments and the
   // owner's card. Its own start shows it the tool only in the modes that need it (heldLeadToolNames).
   webSearches?: { runner: SearchRunner; args: (agent: SnapshotAgent) => readonly string[]; secrets: () => readonly string[]; ask: (paneId: string, ask: Parameters<WebSearchDeps["ask"]>[0], options: Parameters<WebSearchDeps["ask"]>[1]) => ReturnType<WebSearchDeps["ask"]> }
@@ -452,6 +454,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     const fileDeps = deps.fileReads && held ? { roots: deps.fileReads.roots, active } : null
     const fileTools = fileDeps ? [leadReadFileTool(fileDeps), leadListFilesTool(fileDeps), leadSearchFilesTool(fileDeps)] : []
     const commands = deps.runCommands
+    // The space the lead sits in now, read at each call.
+    const spaceOfLead = (): EngineSpace | null => {
+      const snapshot = deps.current()
+      const workspaceId = snapshot?.agents.find((candidate) => candidate.paneId === paneId)?.workspaceId
+      const space = snapshot?.spaces.find((candidate) => candidate.id === workspaceId)
+      return space === undefined ? null : { id: space.id, label: space.label }
+    }
     const leadNow = (): SnapshotAgent | undefined => (isLead(paneId) ? deps.current()?.agents.find((candidate) => candidate.paneId === paneId) : undefined)
     const identity = (): string | null => {
       const agent = leadNow()
@@ -461,7 +470,17 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       deps.fileReads && commands && held
         ? [
             leadRunCommandTool({
-              ...commands,
+              runner: commands.runner,
+              program: commands.program,
+              env: commands.env,
+              secrets: commands.secrets,
+              // Read at each call; no snapshot or no space means Ask.
+              mode: () => {
+                const space = spaceOfLead()
+                return space === null ? "ask" : commands.mode(space)
+              },
+              // Auto's list needs the repo the command runs in to be trusted, by Got6's records.
+              standing: commands.standing,
               roots: deps.fileReads.roots,
               active,
               slot: commandSlot,

@@ -108,7 +108,7 @@ test("Allow in Auto mode: the card still appears, and the command runs only afte
   expect(await didRun()).toBe(false)
   expect(requests.answer(card?.id ?? "", "allow")).toBe(true)
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
-  expect(replies(paneId)[0]).toMatch(/^result: Exit code: 0\./)
+  expect(replies(paneId)[0]).toMatch(/^result: Ran in .*\nExit code: 0\./)
   expect(replies(paneId)[0]).toContain("ok-output")
   expect(await didRun()).toBe(true)
 }, 30_000)
@@ -122,7 +122,7 @@ test("a first turn whose session id becomes known while the card waits: the card
   await new Promise((resolve) => setTimeout(resolve, 200))
   expect(requests.answer(requests.pending()[0]?.id ?? "", "allow")).toBe(true)
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
-  expect(replies(paneId)[0]).toMatch(/^result: Exit code: 0\./)
+  expect(replies(paneId)[0]).toMatch(/^result: Ran in .*\nExit code: 0\./)
   expect(await didRun()).toBe(true)
 }, 30_000)
 

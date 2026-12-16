@@ -64,7 +64,7 @@ export const LEAD_READ_FILE_TOOL = "read_file"
 // How such a lead finds files (lead/leadFindFiles.ts).
 export const LEAD_LIST_FILES_TOOL = "list_files"
 export const LEAD_SEARCH_FILES_TOOL = "search_files"
-// The lead's command tool (lead/leadRunCommand.ts), only for a held lead, which has no shell. Every call asks the owner.
+// The lead's command tool (lead/leadRunCommand.ts), only for a held lead, which has no shell. A card asks the owner, except for what lead/commandRules.ts lets through.
 export const LEAD_RUN_COMMAND_TOOL = "run_command"
 // The lead's web search (lead/leadWebSearch.ts), only for a held lead whose own web search is off. Every call asks the owner.
 export const LEAD_WEB_SEARCH_TOOL = "web_search"
@@ -78,7 +78,7 @@ export const LEAD_TOOL_NAMES: readonly string[] = [LEAD_STATUS_TOOL, LEAD_READ_R
 
 // What a held lead is shown on Got6's server, all pre-approved: the lead's tools, the file
 // tools, run_command, and record_decision and save_notebook (agent tools the lead has too).
-// Got6's card is the only gate for run_command, so Codex's own approval is switched off for it like the rest.
+// Got6 alone decides on run_command (a card, or lead/commandRules.ts), so Codex's own approval is switched off for it like the rest.
 export const HELD_LEAD_TOOL_NAMES: readonly string[] = [...LEAD_TOOL_NAMES, LEAD_READ_FILE_TOOL, LEAD_LIST_FILES_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_RUN_COMMAND_TOOL, RECORD_DECISION_TOOL, SAVE_NOTEBOOK_TOOL]
 // In Auto a held lead has its own web search; in any other mode, or none known, it gets Got6's, which asks on a card.
 export function heldLeadToolNames(mode: PermissionMode | null): readonly string[] {
