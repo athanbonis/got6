@@ -1072,6 +1072,24 @@ test("an agent on an added account gets its login folder in its own run environm
   expect(process.env.CLAUDE_CONFIG_DIR).toBe(before)
 })
 
+test("a resume the account refuses never starts a process, and says why in plain words", async () => {
+  let spawned = 0
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      spawned += 1
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: () => CLAUDE_HEADLESS,
+    accountOf: () => ({ folder: null, refuse: "gone" }),
+  })
+  const result = await engine.prompt("m1", "hi")
+  expect(result).toMatchObject({ ok: false, detail: expect.stringContaining("login was deleted") })
+  expect(spawned).toBe(0)
+})
+
 const PROVIDER_KEY = "sk-test-0123456789abcdef"
 
 function providerEngine(providerOf: NonNullable<Parameters<typeof createProcessEngine>[0]["providerOf"]>) {

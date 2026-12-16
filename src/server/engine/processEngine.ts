@@ -94,7 +94,7 @@ export interface ProcessEngineDeps {
   // Whether a run's folder exists, to explain a start that failed with ENOENT. Default: the file system.
   folderExists?: (folder: string) => boolean
   // Multiple accounts (beta): the login folder this run uses (null: the default account) and a quiet note to write when fallback moved it. Read at each start and resume.
-  accountOf?: (run: { kind: string; agent: { paneId: string; name: string }; space: { id: string; label: string }; lead: boolean; fresh: boolean }) => { folder: string | null; note?: string }
+  accountOf?: (run: { kind: string; agent: { paneId: string; name: string }; space: { id: string; label: string }; lead: boolean; fresh: boolean }) => { folder: string | null; note?: string; refuse?: "gone" | "off" }
   // API providers (beta): what this run starts with. null is the normal login; else the provider's environment (given to
   // this one process only, after secrets are removed) and its key, or a plain note on why the run cannot start. The key is
   // removed from everything the run writes. Read at each start and resume.
@@ -182,7 +182,10 @@ export interface ProcessEngine extends Engine {
 }
 
 // A provider that cannot start: its own plain note (names only). Other start failures are not this.
-class ProviderRefused extends Error {}
+class StartRefused extends Error {}
+const ACCOUNT_GONE_NOTE = "This agent's account login was deleted, so it cannot resume. Start a fresh session instead."
+const ACCOUNT_OFF_NOTE = "This agent runs on an added account, and Multiple accounts is off. Turn it on to resume, or start a fresh session."
+
 
 export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const { sessions, spaces, events } = deps
@@ -407,11 +410,14 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       const tokenEnv: Record<string, string> = mcpToken === null ? {} : { [GOT6_MCP_TOKEN_ENV]: mcpToken }
       const tokenRun = { lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}), guidance: guidance.text, cwd }
       const account = headless.accountEnv ? deps.accountOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : undefined
+      // A resume that cannot use its account never starts on another login (it would lose its chat): a plain refusal.
+      if (account?.refuse === "gone") throw new StartRefused(ACCOUNT_GONE_NOTE)
+      if (account?.refuse === "off") throw new StartRefused(ACCOUNT_OFF_NOTE)
       const accountFolder = account?.folder ?? null
       if (account?.note) events.push({ kind: "note", paneId: session.paneId, workspaceId: session.workspaceId, agentName: session.name, text: account.note })
       const provider = headless.apiProviders ? deps.providerOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : null
       // A provider that cannot start refuses: never a quiet fall back to the owner's login.
-      if (provider && !provider.ok) throw new ProviderRefused(provider.note)
+      if (provider && !provider.ok) throw new StartRefused(provider.note)
       const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
       const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...heldLeadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgsFor(provider?.ok ? provider.provider : null), ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
       const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
@@ -602,7 +608,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         // saved stays off: the start arguments already carry what a first start needs, as for a fresh one.
         startRun(session, headless, resumeId ?? null, agentArgs ?? [], false)
       } catch (error) {
-        return { ok: false, detail: error instanceof Error ? error.message : String(error), ...(error instanceof ProviderRefused ? { providerNote: error.message } : {}) }
+        return { ok: false, detail: error instanceof Error ? error.message : String(error), ...(error instanceof StartRefused ? { providerNote: error.message } : {}) }
       }
       slots.delete(paneId)
       await sessions.add(session)

@@ -410,7 +410,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   })
   // Multiple accounts (beta): accounts.json is only touched while this setting is on.
   let accountsChanged: () => void = () => undefined
-  const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list), defaultFolder: accountDefaultFolder })
+  const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list), defaultFolder: accountDefaultFolder, followsSession: (kind) => adapterFor(kind)?.headless?.accountFollowsSession === true })
   // API providers (beta): providers.json holds names only; keys are read from the environment at each run start.
   // What runs the lead: its choice is names only; automatic picks the first way that works on this computer.
   const leadEngineStore = openLeadEngineStore(dir, () => leadFacts({ loginWorks: async () => null, providerReady: () => false }))

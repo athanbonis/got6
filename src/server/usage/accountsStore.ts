@@ -52,7 +52,9 @@ export interface AccountsStore {
   // The login folder a run of this agent starts with: null for the default account or when the setting is off.
   // A new session decides the account (agent, space, default, then fallback when the chosen one is full) and pins it;
   // a resume uses the account the agent started on. note: the quiet line to write once, when fallback moved the start.
-  folderFor(run: { kind: string; agent: AgentKey; space: SpaceKey; lead: boolean; fresh: boolean }): { folder: string | null; note?: string }
+  // refuse: the run must not start (a kind that cannot start on an existing session, resumed on an account it cannot use):
+  // "gone" when the account's login data was deleted, "off" when the setting is off. Never a quiet move to another login.
+  folderFor(run: { kind: string; agent: AgentKey; space: SpaceKey; lead: boolean; fresh: boolean }): { folder: string | null; note?: string; refuse?: "gone" | "off" }
   // The account the agent started on, when it is not the default; removed accounts count.
   startedAccount(agent: AgentKey, kind: string): Account | null
   // The login folder a new session of this agent would start with, with no fallback and nothing pinned (a start on an
@@ -132,6 +134,9 @@ export interface AccountsDeps {
   isFolder?: (folder: string) => Promise<boolean>
   platform?: NodeJS.Platform
   homedir?: string
+  // True for a kind that cannot start on an existing session (its resumes belong to an agent that already ran, and a wrong
+  // login would lose the chat): its resumes stay on the account the agent started on, and its pins outlive deleted login data.
+  followsSession?: (kind: string) => boolean
 }
 
 const realIsFolder = async (folder: string): Promise<boolean> => {
@@ -230,7 +235,9 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       // An added existing folder is the owner's: only forgotten, never deleted.
       if (k.kept.find((a) => a.id === id)?.folder === undefined) await rm(ownFolder(kind, id), { recursive: true, force: true })
       const d = load()
-      await save({ ...withKind(d, kind, { ...k, kept: k.kept.filter((a) => a.id !== id) }), agents: d.agents.filter((a) => !(a.kind === kind && a.id === id)), spaces: d.spaces.filter((s) => !(s.kind === kind && s.accountId === id)) })
+      // A kind whose resumes follow their account keeps its agents' pins: a resume then finds the account gone and is refused.
+      const keepPins = deps.followsSession?.(kind) === true
+      await save({ ...withKind(d, kind, { ...k, kept: k.kept.filter((a) => a.id !== id) }), agents: keepPins ? d.agents : d.agents.filter((a) => !(a.kind === kind && a.id === id)), spaces: d.spaces.filter((s) => !(s.kind === kind && s.accountId === id)) })
       return true
     },
     async setFallback(kind, on) {
@@ -284,10 +291,21 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       return id === null ? null : folder(run.kind, id)
     },
     folderFor(run) {
-      if (!deps.enabled()) return { folder: null }
+      const follows = deps.followsSession?.(run.kind) === true && !run.fresh
+      if (!deps.enabled() && !follows) return { folder: null }
       const d = load()
       const k = kindOf(d, run.kind)
       const pinned = d.agents.find((a) => a.paneId === run.agent.paneId && a.name === run.agent.name && a.kind === run.kind)
+      if (follows) {
+        // A resume stays on the account the agent started on. Never the space or default choice, never a fallback.
+        if (pinned?.started === true && pinned.id !== null) {
+          if (!deps.enabled()) return { folder: null, refuse: "off" }
+          return known(run.kind, pinned.id) ? { folder: folder(run.kind, pinned.id) } : { folder: null, refuse: "gone" }
+        }
+        // Started on the usual login, or before accounts existed: the usual login, and it is pinned so it stays there.
+        if (deps.enabled() && pinned?.started !== true) void save({ ...d, agents: [...d.agents.filter((a) => a !== pinned), { ...run.agent, kind: run.kind, id: null, started: true as const }].slice(-MAX_AGENTS) }).catch(() => undefined)
+        return { folder: null }
+      }
       // A removed account still counts for the agent that started on it (resume); a new choice needs a live one.
       const live = (id: string): boolean => k.accounts.some((a) => a.id === id)
       const space = d.spaces.find((s) => s.id === run.space.id && s.label === run.space.label && s.kind === run.kind)?.accountId ?? null
