@@ -1,10 +1,12 @@
 import { stat } from "node:fs/promises"
 import path from "node:path"
-import type { CheckId, SetupCheck } from "../../shared/firstRun.js"
+import { setupCheck, type CheckAccount, type SetupCheck, type SetupCheckId } from "../../shared/firstRun.js"
 import type { GhResult, GhRunner } from "../core/gh.js"
 import { claudeInstallCommand } from "../engine/claude/claudeLaunch.js"
+import { installHelp, type LinuxFamily } from "./installCommands.js"
+import { checkOrca, checkTerminalTool, type SourceCheckDeps } from "./sourceChecks.js"
 
-// Read-only checks for the first-run setup. Nothing here runs claude.
+// Read-only checks for the first-run setup. The only claude run is its own read-only status command, for the account.
 
 function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const key = Object.keys(env).find((candidate) => candidate.toUpperCase() === name)
@@ -50,13 +52,27 @@ export interface CheckDeps {
   // Whether claude is signed in; null when unknown. Without it only PATH is checked.
   claudeSignedIn?: () => Promise<boolean | null>
   // The optional agy row (Antigravity, beta), from its own adapter; without it, agy is not checked.
-  agy?: () => Promise<Omit<SetupCheck, "id">>
+  agy?: () => Promise<SetupCheck>
   // The same for codex (beta); only whether its login file exists.
   codexSignedIn?: () => Promise<boolean | null>
   // Whether the file found on PATH is a shim (mise) whose tool is not installed; never runs the shim.
   shimNotInstalled?: (name: string, file: string) => Promise<boolean>
+  // Who Claude is signed in as, from its own status command, which prints no token. Asked only when the account is wanted.
+  claudeAccount?: () => Promise<ClaudeAnswer | null>
+  // gh signs in from a token in our environment, so the name in its config may be someone else's.
+  ghTokenInEnv?: boolean
+  // Which Linux, for the install commands; null when not known.
+  linux?: LinuxFamily | null
+  // herdr, tmux and Orca; without it they are not checked.
+  sources?: Omit<SourceCheckDeps, "find" | "shimNotInstalled">
   // Override for tests; the default keeps a stuck gh from holding up setup.
   ghTimeoutMs?: number
+}
+
+export interface ClaudeAnswer {
+  loggedIn: boolean
+  email: string | null
+  plan: string | null
 }
 
 // gh auth status asks GitHub over the network.
@@ -94,14 +110,37 @@ export async function runChecks(deps: CheckDeps): Promise<CheckFacts> {
   return { claudeFound: claude === "found", ...gh, gitFound: git !== null }
 }
 
-// One check on its own, so the page can show each as it finishes.
-export async function runCheck(id: CheckId, deps: CheckDeps, platform: NodeJS.Platform): Promise<SetupCheck> {
-  if (id === "gh") return describeGh(await ghFacts(deps), platform)
-  if (id === "agy") return { id, ...(deps.agy ? await deps.agy() : { ok: true, text: "agy not checked.", fix: null, command: null }) }
+// gh's own config names the account; it prints only that, never a token, and asks no network.
+async function ghAccount(deps: CheckDeps): Promise<CheckAccount | null> {
+  if (deps.ghTokenInEnv === true) return null
+  const answer = await withTimeout<GhResult | null>(deps.gh(["config", "get", "-h", "github.com", "user"]).catch(() => null), deps.ghTimeoutMs ?? GH_CHECK_TIMEOUT_MS, null)
+  const name = answer !== null && answer.code === 0 ? answer.stdout.trim() : ""
+  return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(name) ? { name, plan: null } : null
+}
+
+const CLAUDE_ACCOUNT_TIMEOUT_MS = 8000
+
+// One check on its own, so the page can show each as it finishes. account: also say who is signed in.
+export async function runCheck(id: SetupCheckId, deps: CheckDeps, platform: NodeJS.Platform, want: { account: boolean } = { account: false }): Promise<SetupCheck> {
+  const linux = deps.linux ?? null
+  if (id === "herdr" || id === "tmux" || id === "orca") {
+    if (!deps.sources) return setupCheck(id, "missing", `${id} not checked.`)
+    const sources: SourceCheckDeps = { ...deps.sources, find: deps.find, ...(deps.shimNotInstalled ? { shimNotInstalled: deps.shimNotInstalled } : {}) }
+    return id === "orca" ? checkOrca(sources, platform, linux) : checkTerminalTool(id, sources, platform, linux)
+  }
+  if (id === "gh") {
+    const check = describeGh(await ghFacts(deps), platform, linux)
+    return want.account && check.state === "ready" ? { ...check, account: await ghAccount(deps) } : check
+  }
+  if (id === "agy") return deps.agy ? deps.agy() : setupCheck(id, "missing", "agy not checked.")
   if (id === "claude") {
     const found = await claudeRunnable(deps)
     const signedIn = found === "found" && deps.claudeSignedIn ? await deps.claudeSignedIn().catch(() => null) : null
-    return describeClaude(found, platform, signedIn)
+    if (found !== "found" || signedIn === false || !want.account || !deps.claudeAccount) return describeClaude(found, platform, signedIn)
+    const answer = await withTimeout(deps.claudeAccount().catch(() => null), CLAUDE_ACCOUNT_TIMEOUT_MS, null)
+    // Claude's own answer settles a sign-in that could not be told from its files (macOS keeps it in the Keychain).
+    const check = describeClaude(found, platform, signedIn ?? answer?.loggedIn ?? null)
+    return check.state === "ready" && answer?.loggedIn === true && answer.email !== null ? { ...check, account: { name: answer.email, plan: answer.plan } } : check
   }
   if (id === "codex") {
     const file = await deps.find("codex")
@@ -109,49 +148,40 @@ export async function runCheck(id: CheckId, deps: CheckDeps, platform: NodeJS.Pl
     const signedIn = file !== null && deps.codexSignedIn ? await deps.codexSignedIn().catch(() => null) : null
     return describeCodex(file !== null, signedIn)
   }
-  return describeGit((await deps.find("git")) !== null, platform)
+  return describeGit((await deps.find("git")) !== null, platform, linux)
 }
 
-function ghInstall(platform: NodeJS.Platform): string | null {
-  if (platform === "win32") return "winget install --id GitHub.cli -e"
-  return platform === "darwin" ? "brew install gh" : null
-}
-
-function gitInstall(platform: NodeJS.Platform): string | null {
-  if (platform === "win32") return "winget install --id Git.Git -e"
-  return platform === "darwin" ? "brew install git" : null
-}
-
-const OK = { ok: true, fix: null, command: null }
+const CLAUDE_LINK = "https://code.claude.com/docs/en/setup"
+const CODEX_LINK = "https://github.com/openai/codex#readme"
 
 // signedIn null: not known, so only PATH counts.
-function describeClaude(found: boolean | Runnable, platform: NodeJS.Platform, signedIn: boolean | null = null): SetupCheck {
-  if (found === "refused") return { id: "claude", ok: false, text: "claude is only a .cmd file here, which Got6 cannot start.", fix: "Install Claude Code with its native installer, then restart Got6.", command: claudeInstallCommand(platform) }
-  if (found === false || found === "missing") return { id: "claude", ok: false, text: "claude not found on PATH.", fix: "Install Claude Code, then open a new terminal.", command: claudeInstallCommand(platform) }
-  if (signedIn === false) return { id: "claude", ok: false, text: "claude is not signed in.", fix: "Run claude in a terminal and sign in.", command: "claude" }
-  return { id: "claude", text: signedIn === true ? "claude is signed in." : "claude found on PATH.", ...OK }
+function describeClaude(found: Runnable, platform: NodeJS.Platform, signedIn: boolean | null = null): SetupCheck {
+  if (found === "refused") return setupCheck("claude", "failed", "claude is only a .cmd file here, which Got6 cannot start.", { fix: "Install Claude Code with its native installer, then restart Got6.", command: claudeInstallCommand(platform), link: CLAUDE_LINK })
+  if (found === "missing") return setupCheck("claude", "missing", "claude not found on PATH.", { fix: "Install Claude Code, then open a new terminal.", command: claudeInstallCommand(platform), link: CLAUDE_LINK })
+  if (signedIn === false) return setupCheck("claude", "sign-in", "claude is not signed in.", { fix: "Run claude in a terminal and sign in.", command: "claude" })
+  return setupCheck("claude", "ready", signedIn === true ? "claude is signed in." : "claude found on PATH.")
 }
 
-const CODEX_NOT_INSTALLED: SetupCheck = { id: "codex", ok: true, text: "codex is on PATH (mise) but not installed. Optional: it adds Codex agents (beta).", fix: "Install it with mise, then open a new terminal.", command: "mise install" }
+const CODEX_NOT_INSTALLED: SetupCheck = setupCheck("codex", "missing", "codex is on PATH (mise) but not installed. Optional: it adds Codex agents (beta).", { fix: "Install it with mise, then open a new terminal.", command: "mise install" })
 
 // Optional: Codex agents (beta) are offered only when codex is on PATH.
 function describeCodex(found: boolean, signedIn: boolean | null): SetupCheck {
-  if (!found) return { id: "codex", ok: true, text: "codex not found. Optional: it adds Codex agents (beta).", fix: "Install the Codex CLI to use them, then open a new terminal.", command: "npm install -g @openai/codex" }
-  if (signedIn === false) return { id: "codex", ok: false, text: "codex is not signed in.", fix: "Run codex login in a terminal.", command: "codex login" }
-  return { id: "codex", text: signedIn === true ? "codex is signed in (beta)." : "codex found on PATH (beta).", ...OK }
+  if (!found) return setupCheck("codex", "missing", "codex not found. Optional: it adds Codex agents (beta).", { fix: "Install the Codex CLI to use them, then open a new terminal.", command: "npm install -g @openai/codex", link: CODEX_LINK })
+  if (signedIn === false) return setupCheck("codex", "sign-in", "codex is not signed in.", { fix: "Run codex login in a terminal.", command: "codex login" })
+  return setupCheck("codex", "ready", signedIn === true ? "codex is signed in (beta)." : "codex found on PATH (beta).")
 }
 
-function describeGh(facts: Pick<CheckFacts, "ghFound" | "ghSignedIn">, platform: NodeJS.Platform): SetupCheck {
-  if (!facts.ghFound) return { id: "gh", ok: false, text: "gh not found.", fix: "Install the GitHub CLI (cli.github.com).", command: ghInstall(platform) }
-  if (facts.ghSignedIn === null) return { id: "gh", ok: false, text: "gh did not answer in time.", fix: "Check its sign-in in a terminal.", command: "gh auth status" }
-  if (!facts.ghSignedIn) return { id: "gh", ok: false, text: "gh is not signed in.", fix: "Sign in to GitHub.", command: "gh auth login" }
-  return { id: "gh", text: "gh is signed in.", ...OK }
+function describeGh(facts: Pick<CheckFacts, "ghFound" | "ghSignedIn">, platform: NodeJS.Platform, linux: LinuxFamily | null): SetupCheck {
+  if (!facts.ghFound) return setupCheck("gh", "missing", "gh not found.", { fix: "Install the GitHub CLI (cli.github.com).", ...installHelp("gh", platform, linux) })
+  if (facts.ghSignedIn === null) return setupCheck("gh", "no-answer", "gh did not answer in time.", { fix: "Check its sign-in in a terminal.", command: "gh auth status" })
+  if (!facts.ghSignedIn) return setupCheck("gh", "sign-in", "gh is not signed in.", { fix: "Sign in to GitHub.", command: "gh auth login" })
+  return setupCheck("gh", "ready", "gh is signed in.")
 }
 
-function describeGit(found: boolean, platform: NodeJS.Platform): SetupCheck {
-  return found ? { id: "git", text: "git found.", ...OK } : { id: "git", ok: false, text: "git not found.", fix: "Install git (git-scm.com).", command: gitInstall(platform) }
+function describeGit(found: boolean, platform: NodeJS.Platform, linux: LinuxFamily | null): SetupCheck {
+  return found ? setupCheck("git", "ready", "git found.") : setupCheck("git", "missing", "git not found.", { fix: "Install git (git-scm.com).", ...installHelp("git", platform, linux) })
 }
 
-export function describeChecks(facts: CheckFacts, platform: NodeJS.Platform): SetupCheck[] {
-  return [describeClaude(facts.claudeFound, platform), describeGh(facts, platform), describeGit(facts.gitFound, platform)]
+export function describeChecks(facts: CheckFacts, platform: NodeJS.Platform, linux: LinuxFamily | null = null): SetupCheck[] {
+  return [describeClaude(facts.claudeFound ? "found" : "missing", platform), describeGh(facts, platform, linux), describeGit(facts.gitFound, platform, linux)]
 }

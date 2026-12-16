@@ -52,3 +52,10 @@ test("providers are a group of Agents & providers; the old id and old names stil
   expect(searchSettings(items, "api providers")[0]).toMatchObject({ key: "providersGroup", section: "agents" })
   expect(searchSettings(items, "agents and models").map((item) => item.key)).toContain("agentsSection")
 })
+
+test("About is the last section, and search finds it by licences and version", () => {
+  expect(SECTION_DEFS.at(-1)?.id).toBe("about")
+  const items = searchItems(buildSections(buildGroups(null)))
+  expect(searchSettings(items, "licences")[0]).toMatchObject({ key: "about", section: "about" })
+  expect(searchSettings(items, "version").map((item) => item.key)).toContain("about")
+})

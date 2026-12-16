@@ -6,11 +6,12 @@ import { afterEach, beforeEach, expect, test } from "vitest"
 import { buildApp } from "../../src/server/http/app.js"
 import { createMemoryFirstRun, type FirstRunStore } from "../../src/server/settings/firstRunStore.js"
 import { createPoller } from "../../src/server/engine/poller.js"
+import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { openProfile, type Profile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import type { SetupDeps } from "../../src/server/settings/setupRoutes.js"
 import { openStore } from "../../src/server/messages/store.js"
-import { FLOW_VERSION, type HooksState, type SetupCheck } from "../../src/shared/firstRun.js"
+import { ALL_CHECK_IDS, FLOW_VERSION, setupCheck, type HooksState, type SetupCheck } from "../../src/shared/firstRun.js"
 import { SIGNED_OUT_STATUS } from "../../src/shared/signedOut.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
@@ -27,9 +28,10 @@ let firstRun: FirstRunStore
 let hooksState: HooksState
 let hooksApplied: number
 let checksRun: number
+let accountsAsked: number
 let projectHomes: (readonly string[])[]
 
-const OK_CHECK: SetupCheck = { id: "git", ok: true, text: "git found.", fix: null, command: null }
+const OK_CHECK: SetupCheck = setupCheck("git", "ready", "git found.")
 
 async function build(): Promise<void> {
   const store = await openStore(dir)
@@ -37,8 +39,9 @@ async function build(): Promise<void> {
   await poller.tick()
   const setup: SetupDeps = {
     firstRun,
-    check: async (id) => {
+    check: async (id, want) => {
       checksRun++
+      if (want.account) accountsAsked++
       return { ...OK_CHECK, id }
     },
     hooks: {
@@ -66,6 +69,7 @@ beforeEach(async () => {
   hooksState = "found"
   hooksApplied = 0
   checksRun = 0
+  accountsAsked = 0
   projectHomes = []
   spaceHomes = await openSpaceHomes(dir)
   profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
@@ -169,7 +173,7 @@ test("a desk with spaces does not open setup by itself", async () => {
 })
 
 test("checks come back as a list, or one at a time by id", async () => {
-  expect((await get("/api/setup/checks")).json()).toEqual({ checks: ["claude", "gh", "git", "agy", "codex"].map((id) => ({ ...OK_CHECK, id })) })
+  expect((await get("/api/setup/checks")).json()).toEqual({ checks: ALL_CHECK_IDS.map((id) => ({ ...OK_CHECK, id })) })
   checksRun = 0
   expect((await get("/api/setup/checks/gh")).json()).toEqual({ ...OK_CHECK, id: "gh" })
   expect(checksRun).toBe(1)
@@ -186,6 +190,14 @@ test("old entries are listed, and removed only on an explicit confirm, through t
   expect(res.statusCode).toBe(200)
   expect(res.json()).toEqual({ state: "clean", items: [], lines: ["Removed old Got6 entries."] })
   expect(hooksApplied).toBe(1)
+})
+
+test("the lead gets the checks without who is signed in, and it is not asked for", async () => {
+  const lead = await app.inject({ method: "GET", url: "/api/setup/checks", headers: { ...COOKIE, [LEAD_HEADER]: "1" } })
+  expect(lead.statusCode).toBe(200)
+  expect(accountsAsked).toBe(0)
+  await get("/api/setup/checks/gh")
+  expect(accountsAsked).toBe(1)
 })
 
 test("add a folder: a read-only check answers the row, or the reason; nothing is made", async () => {

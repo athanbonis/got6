@@ -39,7 +39,7 @@ test("each missing piece gets one line to fix it and a command where there is on
   expect(byId.get("claude")).toMatchObject({ ok: false, text: "claude not found on PATH." })
   expect(byId.get("claude")?.command).toContain("install")
   expect(byId.get("gh")).toMatchObject({ ok: false, text: "gh is not signed in.", command: "gh auth login" })
-  expect(byId.get("git")).toMatchObject({ ok: false, command: "winget install --id Git.Git -e" })
+  expect(byId.get("git")).toMatchObject({ ok: false, command: "winget install --id Git.Git -e --source winget" })
   for (const check of checks) expect(check.fix).not.toBeNull()
 })
 
@@ -124,4 +124,51 @@ test("claude passes only when Got6 can start it; a lone .cmd it cannot run says 
   expect(await runCheck("claude", deps("missing"), "win32")).toMatchObject({ ok: false, text: "claude not found on PATH." })
   expect(await runCheck("claude", deps("found"), "win32")).toMatchObject({ ok: true })
   expect((await runChecks(deps("refused"))).claudeFound).toBe(false)
+})
+
+const ghAnswers = (user: string, calls: string[][] = []) => async (args: string[]) => {
+  calls.push(args)
+  return { code: 0, stdout: args[0] === "config" ? user : "", stderr: "", missing: false }
+}
+const everything = async (name: string) => `/bin/${name}`
+
+test("the GitHub account comes from gh's config, only when wanted and signed in", async () => {
+  const calls: string[][] = []
+  const deps = { find: everything, gh: ghAnswers("octo-cat\n", calls) }
+  expect((await runCheck("gh", deps, "linux", { account: true })).account).toEqual({ name: "octo-cat", plan: null })
+  expect(calls).toEqual([["auth", "status"], ["config", "get", "-h", "github.com", "user"]])
+  expect((await runCheck("gh", deps, "linux")).account).toBeNull()
+  expect((await runCheck("gh", { ...deps, gh: ghAnswers("not a name!") }, "linux", { account: true })).account).toBeNull()
+  // A token in the environment may belong to someone else than the config names.
+  expect((await runCheck("gh", { ...deps, ghTokenInEnv: true }, "linux", { account: true })).account).toBeNull()
+})
+
+test("the Claude account is asked only when wanted, and a failed answer changes nothing", async () => {
+  let asked = 0
+  const deps = (signedIn: boolean | null, answer: { loggedIn: boolean; email: string | null; plan: string | null } | null) => ({
+    find: everything,
+    gh: ghAnswers(""),
+    claudeSignedIn: async () => signedIn,
+    claudeAccount: async () => {
+      asked++
+      return answer
+    },
+  })
+  const me = { loggedIn: true, email: "a@example.com", plan: "max" }
+  expect((await runCheck("claude", deps(true, me), "linux")).account).toBeNull()
+  expect((await runCheck("claude", deps(false, me), "linux", { account: true })).state).toBe("sign-in")
+  expect(asked).toBe(0)
+  expect(await runCheck("claude", deps(true, me), "linux", { account: true })).toMatchObject({ state: "ready", account: { name: "a@example.com", plan: "max" } })
+  expect(await runCheck("claude", deps(true, null), "linux", { account: true })).toMatchObject({ state: "ready", text: "claude is signed in.", account: null })
+  // macOS: the files can't tell, so Claude's own answer does.
+  expect(await runCheck("claude", deps(null, { loggedIn: false, email: null, plan: null }), "darwin", { account: true })).toMatchObject({ state: "sign-in", ok: false })
+})
+
+test("each state is its own: missing needed, missing optional, signed out, no answer, cannot run", async () => {
+  const none = { find: async () => null, gh: ghAnswers("") }
+  expect(await runCheck("git", none, "linux")).toMatchObject({ state: "missing", optional: false, ok: false })
+  expect(await runCheck("codex", none, "linux")).toMatchObject({ state: "missing", optional: true, ok: true })
+  expect(await runCheck("codex", { ...none, find: everything, codexSignedIn: async () => false }, "linux")).toMatchObject({ state: "sign-in", optional: true, ok: false })
+  expect(await runCheck("gh", { find: everything, gh: never, ghTimeoutMs: 5 }, "linux")).toMatchObject({ state: "no-answer", ok: false })
+  expect(await runCheck("claude", { ...none, runnable: () => "refused" as const }, "win32")).toMatchObject({ state: "failed", ok: false })
 })

@@ -87,9 +87,8 @@ export interface FoundProject {
 
 // How far back setup looks, and which are ticked at first.
 export const FOUND_DAYS = 90
-// Rows shown first; older ones sit behind "More".
+// Older rows sit behind "Show more".
 export const RECENT_DAYS = 14
-export const MAX_TICKED = 10
 export const MAX_FOUND = 60
 const DAY_MS = 24 * 60 * 60_000
 
@@ -179,11 +178,9 @@ export function splitRecent(projects: readonly FoundProject[], now: number): { r
   return { recent: projects.filter((p) => p.lastUsed >= since), older: projects.filter((p) => p.lastUsed < since) }
 }
 
-// Ticked at first: recent finds with no space yet, newest first. A herdr workspace counts as chosen; the rest need a GitHub repo.
+// Ticked at first, out of the rows on screen: recent finds with no space yet. A herdr workspace counts as chosen; the rest need a GitHub repo.
 export function defaultTicked(projects: readonly FoundProject[], now: number): Set<string> {
-  const picked = splitRecent(projects, now)
-    .recent.filter((p) => p.state !== "has_space" && (p.source === "herdr" || p.repo !== null))
-    .slice(0, MAX_TICKED)
+  const picked = splitRecent(projects, now).recent.filter((p) => p.state !== "has_space" && (p.source === "herdr" || p.repo !== null))
   return new Set(picked.map(foundKey))
 }
 
@@ -207,46 +204,8 @@ export function suggestedName(raw: string): string {
   return cleaned === "" ? "project" : cleaned
 }
 
-// The right-hand note on a row.
-export function stateText(project: FoundProject): string {
-  if (project.state === "has_space") return "has a space already"
-  if (project.repo === null) return "plain space · your folder stays where it is"
-  return project.state === "cloned" ? "already in Got6 · reuses the clone" : "clone · new space"
-}
-
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`
-}
-
-// The small facts under a row's name; "strong" marks the fold count.
-export function rowChips(project: FoundProject, now: number): { text: string; strong: boolean }[] {
-  const out: { text: string; strong: boolean }[] = []
-  if (project.fold !== null) out.push({ text: `+${plural(project.fold.count, project.fold.kind === "worktrees" ? "worktree" : "clone")}`, strong: true })
-  if (project.source === "tmux") out.push({ text: `active ${agoText(project.lastUsed, now)}`, strong: false })
-  if (project.source === "git") out.push({ text: `last commit ${agoText(project.lastUsed, now)}`, strong: false })
-  for (const chip of project.chips) out.push({ text: chip, strong: false })
-  for (const seen of project.seen) out.push({ text: `${seen.agent} · ${agoText(seen.lastUsed, now)}`, strong: false })
-  for (const note of project.notes) out.push({ text: note, strong: false })
-  return out
-}
-
-// The heading of one source's rows.
-export function groupTitle(source: SourceId, projects: readonly FoundProject[]): string {
-  const count = projects.length
-  switch (source) {
-    case "herdr":
-      return `From herdr · ${plural(count, "workspace")}`
-    case "orca":
-      return `From Orca · ${plural(count, "project")}`
-    case "tmux":
-      return `From tmux · ${plural(count, "session")}`
-    case "git": {
-      const places = [...new Set(projects.flatMap((p) => (p.place === null ? [] : [p.place])))].slice(0, 3)
-      return `Git repos in ${places.length === 0 ? "common folders" : places.join(", ")} · ${plural(count, "repo")}`
-    }
-    case "history":
-      return `From Claude and Codex history · ${plural(count, "project")}`
-  }
 }
 
 // Names to try for a new space when one is taken: the name, then -2 to -5.

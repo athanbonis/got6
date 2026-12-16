@@ -1,6 +1,6 @@
 import type { Group, Row } from "./settingsRows.js"
 
-export type IconKey = "general" | "lead" | "agents" | "accounts" | "notify" | "look" | "privacy" | "spend"
+export type IconKey = "general" | "lead" | "agents" | "accounts" | "notify" | "look" | "privacy" | "spend" | "about"
 export interface SectionDef {
   id: string
   title: string
@@ -25,6 +25,7 @@ export const SECTION_DEFS: readonly SectionDef[] = [
   { id: "look", title: "Appearance", lede: "How Got6 looks.", icon: "look", rows: ["theme", "liveBackground", "liveOnBattery"] },
   { id: "gate", title: "Quality gate", lede: "Which checks fill each slot of a PR.", icon: "privacy", rows: [] },
   { id: "privacy", title: "Privacy and security", lede: "What Got6 checks before it shares.", icon: "privacy", rows: ["prSlopCheck", "bugReportRepo"] },
+  { id: "about", title: "About", lede: "This Got6, and the work of others in it.", icon: "about", rows: [] },
 ]
 
 // Old section ids that now live inside another section: where a link to the old id lands.
@@ -93,6 +94,7 @@ export const EXTRA_ITEMS: readonly SearchItem[] = [
   { key: "agentsSection", section: "agents", name: "Agents", note: "Agents and models. Agents & providers. Claude Code, Codex, Kimi, Grok" },
   { key: "providersGroup", section: "agents", name: "Providers (beta)", note: "API providers. OpenRouter, Amazon Bedrock, your own API" },
   { key: "connectionsGroup", section: "agents", name: "Connections", note: "GitHub, Jira, Slack, Calendar, Gmail. What each agent can reach. MCP connectors, sign-in" },
+  { key: "about", section: "about", name: "About", note: "Version, licences, credits, logos, themes by others" },
 ]
 
 export function searchItems(sections: readonly Section[]): SearchItem[] {

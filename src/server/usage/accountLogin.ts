@@ -11,6 +11,8 @@ export const LOGIN_TIMEOUT_MS = 5 * 60_000
 // How long a start waits for the link before it answers without one (the browser opens anyway).
 export const LINK_WAIT_MS = 15_000
 export const STATUS_TIMEOUT_MS = 20_000
+// How long a status command's last output may take after its exit; something it left running can hold the pipe open.
+export const STATUS_OUTPUT_WAIT_MS = 1000
 const MAX_OUTPUT = 64 * 1024
 
 export type Cancel = () => void
@@ -158,8 +160,9 @@ export function createAccountProcesses(deps: AccountProcessDeps): AccountProcess
           void proc.kill()
         }, deps.statusTimeoutMs ?? STATUS_TIMEOUT_MS)
         // A status command may exit non-zero when signed out and still print its answer, so the output decides.
-        proc.onExit((_code, error) => {
-          if (error !== null || text.length > MAX_OUTPUT) return finish(null)
+        const readAll = (): void => {
+          if (done) return
+          if (text.length > MAX_OUTPUT) return finish(null)
           let value: T | null = null
           try {
             value = read(text)
@@ -167,6 +170,15 @@ export function createAccountProcesses(deps: AccountProcessDeps): AccountProcess
             value = null
           }
           finish(value)
+        }
+        // The exit can come before the last output, so the answer is read once the output has ended.
+        proc.onClose?.(readAll)
+        proc.onExit((_code, error) => {
+          if (done) return
+          if (error !== null) return finish(null)
+          if (!proc.onClose) return readAll()
+          cancel()
+          cancel = schedule(readAll, STATUS_OUTPUT_WAIT_MS)
         })
       })
     },

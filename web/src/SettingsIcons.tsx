@@ -9,6 +9,7 @@ const PATHS: Readonly<Record<IconKey, string>> = {
   look: "M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM8 2.5v11M8 2.5a5.5 5.5 0 010 11",
   privacy: "M8 2l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V4z",
   spend: "M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM8 5v6M6.5 6.5c0-.8.7-1.2 1.5-1.2s1.5.4 1.5 1.1c0 1.5-3 .8-3 2.3 0 .7.7 1.2 1.5 1.2s1.5-.4 1.5-1.2",
+  about: "M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM8 7.5v3.5M8 5.2h.01",
 }
 
 export function SettingsIcon({ name }: { name: IconKey }) {

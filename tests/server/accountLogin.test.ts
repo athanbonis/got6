@@ -1,6 +1,7 @@
 import { expect, test } from "vitest"
+import { spawnOwnedProcess } from "../../src/server/engine/ownedProcess.js"
 import type { OwnedProcess } from "../../src/server/engine/ownedProcess.js"
-import { createAccountProcesses, LINK_WAIT_MS, LOGIN_TIMEOUT_MS, type Schedule } from "../../src/server/usage/accountLogin.js"
+import { createAccountProcesses, LINK_WAIT_MS, LOGIN_TIMEOUT_MS, STATUS_OUTPUT_WAIT_MS, type Schedule } from "../../src/server/usage/accountLogin.js"
 
 // A stand-in for the agent's login command: never the real one.
 class FakeProc implements OwnedProcess {
@@ -168,4 +169,38 @@ test("runOnce hands the output to the reader only, and gives up after its timeou
   const missing = processes.runOnce({ command: "claude", args: [], env: {} }, () => "x")
   procs[2]!.exit(null, "ENOENT")
   expect(await missing).toBeNull()
+})
+
+test("runOnce waits for output that comes after the exit, but not for ever", async () => {
+  const { procs, processes, fire } = setup()
+  const run = { command: "claude", args: ["auth", "status", "--json"], env: {} }
+  const closes: (() => void)[] = []
+  const start = () => {
+    const read = processes.runOnce(run, (out) => out || null)
+    return { read, proc: procs.at(-1)! }
+  }
+  Object.assign(FakeProc.prototype, { onClose: (listener: () => void) => void closes.push(listener) })
+  try {
+    const late = start()
+    late.proc.exit(0)
+    late.proc.print("answer")
+    closes[0]!()
+    expect(await late.read).toBe("answer")
+
+    const held = start()
+    held.proc.print("answer")
+    held.proc.exit(0)
+    fire(STATUS_OUTPUT_WAIT_MS)
+    expect(await held.read).toBe("answer")
+  } finally {
+    delete (FakeProc.prototype as { onClose?: unknown }).onClose
+  }
+})
+
+test("a real process's output is whole when it closes, also when something else prints it after the exit", async () => {
+  const processes = createAccountProcesses({ spawn: spawnOwnedProcess, cwd: process.cwd() })
+  // The child prints after its parent has gone.
+  const child = `setTimeout(() => console.log("late"), 150)`
+  const script = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(child)}], { stdio: ["ignore", "inherit", "ignore"] }).unref()`
+  expect(await processes.runOnce({ command: process.execPath, args: ["-e", script], env: {} }, (out) => out.trim() || null)).toBe("late")
 })
