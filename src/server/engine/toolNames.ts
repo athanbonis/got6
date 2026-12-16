@@ -21,6 +21,10 @@ export const REPORT_STEPS_TOOL = "report_steps"
 // report_gate (gates/gateTools.ts) is also every agent's, but only when the owner asked for a gate check.
 export const REPORT_GATE_TOOL = "report_gate"
 
+// save_notebook (agentTools/saveNotebookTool.ts): an agent of a kind that compacts mid-turn saves its notebook before it does.
+// Not in PRE_ALLOWED_AGENT_TOOLS or AGENT_TOOL_NAMES: those reach every kind, this one only the kinds that need it.
+export const SAVE_NOTEBOOK_TOOL = "save_notebook"
+
 // The agent tools an agent may call without an Allow / Deny card, the same for every kind that has them. The rest ask.
 export const PRE_ALLOWED_AGENT_TOOLS: readonly string[] = [ASK_OWNER_TOOL, ATTACH_REPO_TOOL, RECORD_DECISION_TOOL, REPORT_STEPS_TOOL]
 // Every tool an agent (never the lead) is shown on Got6's server.
@@ -67,6 +71,6 @@ export const LEAD_TOOL_NAMES: readonly string[] = [LEAD_STATUS_TOOL, LEAD_READ_R
 // What a held lead is shown on Got6's server, all pre-approved: the lead's tools, the read
 // tool and record_decision (the one agent tool the lead has too).
 // Got6's card is the only gate for run_command, so Codex's own approval is switched off for it like the rest.
-export const HELD_LEAD_TOOL_NAMES: readonly string[] = [...LEAD_TOOL_NAMES, LEAD_READ_FILE_TOOL, LEAD_RUN_COMMAND_TOOL, RECORD_DECISION_TOOL]
+export const HELD_LEAD_TOOL_NAMES: readonly string[] = [...LEAD_TOOL_NAMES, LEAD_READ_FILE_TOOL, LEAD_RUN_COMMAND_TOOL, RECORD_DECISION_TOOL, SAVE_NOTEBOOK_TOOL]
 // The time limit for any tool call of a held lead's server: the card's wait, the run and a minute to spare.
 export const HELD_LEAD_TOOL_TIMEOUT_SEC = Math.ceil((LEAD_COMMAND_ASK_MS + LEAD_COMMAND_RUN_MS) / 1000) + 60

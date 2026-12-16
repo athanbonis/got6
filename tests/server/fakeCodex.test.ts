@@ -239,10 +239,10 @@ test("a Codex agent gets Got6's tools: the token only in its environment, never 
 test("only the tools Claude agents also have without an ask are pre-approved; the model sees no others", async () => {
   const paneId = await startAgent("fixer")
   const config = await configOf(paneId)
-  expect(config).toContain(`mcp_servers.got6.enabled_tools=${JSON.stringify(AGENT_TOOL_NAMES)}`)
+  expect(config).toContain(`mcp_servers.got6.enabled_tools=${JSON.stringify([...AGENT_TOOL_NAMES, "save_notebook"])}`)
   expect(config).toContain('mcp_servers.got6.default_tools_approval_mode="prompt"')
   const approved = config.filter((entry) => entry.endsWith('.approval_mode="approve"')).map((entry) => entry.replace(/^mcp_servers\.got6\.tools\./, "").replace(/\.approval_mode.*$/, ""))
-  expect(approved).toEqual([...PRE_ALLOWED_AGENT_TOOLS])
+  expect(approved).toEqual([...PRE_ALLOWED_AGENT_TOOLS, "save_notebook"])
   expect(approved).not.toContain("report_gate")
   expect(AGENT_TOOL_NAMES).toContain("report_gate")
   // The prompt tool and the lead's tools are never shown or approved.

@@ -9,6 +9,7 @@
 
 ### New
 
+- A Codex agent or Codex lead saves its notebook before Codex compacts in a long turn. Got6 asks once, mid-turn, with a new `save_notebook` tool and the agent works on; after the compaction the agent gets its notebook back once, and the chat says whether it was saved first. Codex's own limit is only read, never changed. Off with the auto handover switches.
 - Pictures you attach to a Codex agent now really reach it, as image inputs beside the text (on a new turn and in a mid-turn message), not as a path in the text. A picture whose file is gone is refused with a plain note. Held messages keep their pictures. Tried signed in on Linux.
 - A message you send to a Codex agent while it works now reaches it at once, as a steer into the running turn, and gets its ✓✓ when Codex accepts it. If Codex refuses it, it waits and goes as its own turn, in order. Slash commands still wait for their own turn. Tried signed in on Linux.
 - Setup asks which agents you use: Antigravity, Claude Code, Codex, Grok, OpenRouter or your own API. One that works is enough, and Claude Code is no longer needed to finish. Each row says what it still needs, and the page says what the lead will run on, or that none of your agents can run it yet. Under Codex it says what a Codex lead can't do yet.

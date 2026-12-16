@@ -102,6 +102,8 @@ Anything that sends to an agent or changes one takes the shared guard, decides o
 - `server/app.test.ts`: "start with resume: the id goes to the engine once, under the guard"; "start with resume: no support is 422, a bad id 400, an id another agent holds 409, a missing id 422; nothing starts"
 - `server/leadSend.test.ts`: "send_task sends once, under the guard, marked as from the lead, with a line in the desk"; "paused or replaced between the call and the guard, nothing is sent"
 - `server/heldPrompts.test.ts`: "a guard held elsewhere waits for a later tick"
+- Got6's own mid-turn ask to save a notebook (Codex) follows it too: decided on a fresh snapshot under the guard, once a context window, sent only into a running turn with no owner message waiting, and never retried after the engine refuses it. It is not an owner message. `save_notebook` writes only the caller's own notebook, for the session running now.
+- `server/compactionSave.test.ts`: "once per window", "retry after a refused steer", "session checks"
 
 ## 10. The lead leaves the owner's agents alone
 
@@ -202,6 +204,7 @@ A 👍 on the last reply the owner sees works during and after a handover Got6 m
 - `server/engineReplies.test.ts`: "the lead's notebook reply is stored quiet; an interim one is not"
 - `server/reactionInHandover.test.ts`: the 👍 during and after a Got6 handover: held once, sent to the new session, refused for a newer message or another session replacement
 - `server/leadRestart.test.ts`: the lead's handover through the app: good, cut, odd, late, failed, unsaved, with messages typed before and during it
+- `server/compactionSave.test.ts`, `server/saveNotebookTool.test.ts`, `server/fakeCodexCompaction.test.ts`, `server/codexCompaction.test.ts`: one ask a context window before a mid-turn compaction, never an owner message, never twice; the tool writes only the caller's own notebook; the notebook comes back once
 - `server/notebookFit.test.ts`: what an over-long notebook keeps
 - `shared/leadReact.test.ts`: "chips per message in a fixed order; 👀 alone is not an answer"; "a message still waiting for its turn is not the one the lead means"
 - `web/notify.test.ts`: "shouldNotify: never for the lead's quiet turn, even on Lead"
