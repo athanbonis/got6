@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:f
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { commandMode, decide, readPlan, type RulesDeps } from "../../src/server/lead/commandRules.js"
+import { commandMode, decide, freePlan, type RulesDeps } from "../../src/server/lead/commandRules.js"
 import { resolveProgram } from "../../src/server/lead/commandProgram.js"
 import { createCommandRunner } from "../../src/server/lead/commandRunner.js"
 
@@ -52,16 +52,19 @@ function rules(more: Partial<RulesDeps> & { path?: string } = {}): RulesDeps {
   const { path: _unused, ...rest } = more
   return { roots: () => [path.join(dir, "work")], program: () => ({ env: { PATH: pathValue }, platform: process.platform, execPath: process.execPath }), runner, env: () => ({ PATH: pathValue, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" }), mode: () => "ask", ...rest }
 }
-const plan = async (deps: RulesDeps, program: string, args: string[], folder = repo) => readPlan({ program, args, folder, found: await resolveProgram(program, deps.program()) }, deps)
+const plan = async (deps: RulesDeps, program: string, args: string[], folder = repo) => freePlan({ program, args, folder, found: await resolveProgram(program, deps.program()) }, deps)
 
-test("the mode: unknown or unreadable is Ask; Auto decides like Ask for now", () => {
+test("the mode: unknown or unreadable is Ask; only Auto has a second rule, and only for the listed forms", () => {
   expect(commandMode("auto")).toBe("auto")
   expect(commandMode("edits")).toBe("edits")
   for (const value of [undefined, null, "", "AUTO", "yolo", 3, {}]) expect(commandMode(value)).toBe("ask")
   for (const mode of ["ask", "edits", "auto"] as const) {
-    expect(decide(mode, true)).toBe("run")
-    expect(decide(mode, false)).toBe("card")
+    expect(decide(mode, { reads: true, listed: false })).toBe("read")
+    expect(decide(mode, { reads: false, listed: false })).toBe("card")
   }
+  expect(decide("auto", { reads: false, listed: true })).toBe("auto")
+  expect(decide("ask", { reads: false, listed: true })).toBe("card")
+  expect(decide("edits", { reads: false, listed: true })).toBe("card")
 })
 
 test("a reading git command in a clean repo has no card, and runs with the safe environment", async () => {

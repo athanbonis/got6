@@ -579,3 +579,30 @@ test("a free read is still ended by a stop, and a changed lead refuses it", asyn
   const outside = await run(gitRig("deny", gitFolder), { program: "git", args: ["status"], folder: dir })
   expect(outside.text).toBe(COMMAND_NOT_ALLOWED)
 })
+
+test("Auto's list has no card only in Auto and a trusted repo; the same commit asks in Ask and when untrusted", async () => {
+  const { repo, path: gitFolder } = await gitRepo()
+  const { execFileSync } = await import("node:child_process")
+  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" }
+  execFileSync("git", ["config", "--local", "user.name", "t"], { cwd: repo, env })
+  execFileSync("git", ["config", "--local", "user.email", "t@t"], { cwd: repo, env })
+  const committed = gitRig("deny", gitFolder, { mode: () => "auto", trusted: () => true, knownRepo: () => null })
+  expect((await run(committed, { program: "git", args: ["commit", "--allow-empty", "-m", "third"], folder: repo })).isError).toBe(false)
+  expect(committed.asked).toEqual([])
+  expect((await run(gitRig("deny", gitFolder, { mode: () => "ask" }), { program: "git", args: ["log", "--format=%s"], folder: repo })).text).toContain("third")
+  await writeFile(path.join(repo, "n.txt"), "n\n")
+  for (const [mode, trusted, asks] of [["auto", true, false], ["ask", true, true], ["auto", false, true]] as const) {
+    await rm(path.join(repo, ".git", "index.lock"), { force: true })
+    execFileSync("git", ["reset", "-q"], { cwd: repo, env })
+    const r = gitRig("deny", gitFolder, { mode: () => mode, trusted: () => trusted, knownRepo: () => null })
+    const result = await run(r, { program: "git", args: ["add", "n.txt"], folder: repo })
+    expect(r.asked.length > 0, `${mode} ${trusted}`).toBe(asks)
+    expect(result.isError).toBe(asks)
+  }
+  const staged = execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: repo, env, encoding: "utf8" })
+  expect(staged).toBe("")
+  const r = gitRig("deny", gitFolder, { mode: () => "auto", trusted: () => true, knownRepo: () => null })
+  expect((await run(r, { program: "git", args: ["add", "n.txt"], folder: repo })).isError).toBe(false)
+  expect(r.asked).toEqual([])
+  expect(execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: repo, env, encoding: "utf8" })).toContain("n.txt")
+})

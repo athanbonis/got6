@@ -547,7 +547,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.commandRunner
-                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), trusted: (space) => spaceHomes.trusted(space), knownRepo: (folders) => folders.map((folder) => recordedSource(repoRecords.all(), folder)).find((source) => source !== null) ?? null, ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),

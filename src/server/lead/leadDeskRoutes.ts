@@ -67,7 +67,7 @@ export interface LeadDeskRuntimeDeps {
   fileReads?: { roots: () => readonly string[]; held: (kind: string) => boolean }
   // A held lead also gets run_command, in the same folders: what runs it, and the owner's card. mode: the lead's permission
   // mode for the space it sits in (Settings' lead mode, or the space's if that is stricter); a command that surely only reads has no card.
-  runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { mode: (space: EngineSpace | null) => unknown } & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
+  runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { mode: (space: EngineSpace | null) => unknown; trusted: (space: EngineSpace) => boolean; knownRepo: (folders: readonly string[]) => string | null } & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
   // New spending heads-ups for the lead from this snapshot; each is given once.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
   // The owner's character mode now; a change is told once to a running lead.
@@ -439,6 +439,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     const held = deps.fileReads !== undefined && kind !== undefined && deps.fileReads.held(kind)
     const readTool = deps.fileReads && held ? [leadReadFileTool({ roots: deps.fileReads.roots, active })] : []
     const commands = deps.runCommands
+    // The space the lead sits in now, read at each call.
+    const spaceOfLead = (): EngineSpace | null => {
+      const snapshot = deps.current()
+      const workspaceId = snapshot?.agents.find((candidate) => candidate.paneId === paneId)?.workspaceId
+      const space = snapshot?.spaces.find((candidate) => candidate.id === workspaceId)
+      return space === undefined ? null : { id: space.id, label: space.label }
+    }
     const commandTool =
       deps.fileReads && commands && held
         ? [
@@ -449,11 +456,15 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
               secrets: commands.secrets,
               // Read at each call; no snapshot or no space means Ask.
               mode: () => {
-                const snapshot = deps.current()
-                const workspaceId = snapshot?.agents.find((candidate) => candidate.paneId === paneId)?.workspaceId
-                const space = snapshot?.spaces.find((candidate) => candidate.id === workspaceId)
-                return space === undefined ? "ask" : commands.mode({ id: space.id, label: space.label })
+                const space = spaceOfLead()
+                return space === null ? "ask" : commands.mode(space)
               },
+              // Only a trusted space's repo gets Auto's list; the repo Got6 knows comes from its own records.
+              trusted: () => {
+                const space = spaceOfLead()
+                return space !== null && commands.trusted(space)
+              },
+              knownRepo: commands.knownRepo,
               roots: deps.fileReads.roots,
               active,
               slot: commandSlot,
