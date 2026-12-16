@@ -4,10 +4,12 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "vitest"
 import { spawnOwnedProcess } from "../../src/server/engine/ownedProcess.js"
+import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
+import { readingsFrom } from "../../src/server/usage/accountUsage.js"
 import { createAccountProcesses } from "../../src/server/usage/accountLogin.js"
 import { CODEX_AUTH_STATUS, CODEX_LOGIN, codexAccountEnv, codexAccountFolderLabel, codexAccountNote, parseCodexAuthStatus } from "../../src/server/engine/codex/codexAccounts.js"
 import { findSignInUrl } from "../../src/server/usage/signInUrl.js"
-import { accountDefaultFolder, accountFolderLabel, accountKinds, accountLoginRun, accountNote, accountStatusRun } from "../../src/server/engine/adapters.js"
+import { accountOwner, accountDefaultFolder, accountFolderLabel, accountKinds, accountLoginRun, accountNote, accountStatusRun } from "../../src/server/engine/adapters.js"
 
 test("an account env only points CODEX_HOME at the folder", () => {
   expect(codexAccountEnv("/x/y")).toEqual({ CODEX_HOME: "/x/y" })
@@ -109,3 +111,28 @@ test("a failed login is a failure, and the status stays signed out", async () =>
     await rm(folder, { recursive: true, force: true })
   }
 }, 20_000)
+
+// #155: an agent stopped by its limit waits for the limit of the account it runs on, not the usual login's.
+test("a Codex agent on an account reports and waits under that account's own owner label", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-codex-owner-"))
+  try {
+    const store = openAccountsStore({ dir, enabled: () => true, newId: () => "acc0001", followsSession: () => true })
+    const work = (await store.add("codex", "Work"))!
+    const onWork = { paneId: "p1", name: "a", agentType: "codex" }
+    const usual = { paneId: "p2", name: "b", agentType: "codex" }
+    await store.setAgent(onWork, "codex", work.id)
+    store.folderFor({ kind: "codex", agent: onWork, space: { id: "w", label: "w" }, lead: false, fresh: true })
+    store.folderFor({ kind: "codex", agent: usual, space: { id: "w", label: "w" }, lead: false, fresh: true })
+    expect(accountOwner(store, onWork)).toBe("Codex - Work")
+    expect(accountOwner(store, usual)).toBeUndefined()
+    // The account's own full window is what its agents wait for; the usual login's reading is not used.
+    const usage = [{ owner: "Codex - Work", fiveHour: { percent: 100, resetsAt: 9 }, sevenDay: null, at: 1, problem: null }, { owner: "Codex", fiveHour: { percent: 1, resetsAt: 5 }, sevenDay: null, at: 1, problem: null }]
+    expect(readingsFrom(usage, "Codex", [{ id: null, label: "Default" }, { id: work.id, label: "Work" }])).toEqual([
+      { id: null, windows: [{ percent: 1, resetsAt: 5 }, null] },
+      { id: work.id, windows: [{ percent: 100, resetsAt: 9 }, null] },
+    ])
+    await store.settled()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
