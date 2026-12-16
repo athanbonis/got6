@@ -52,23 +52,23 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps):
 
   app.put("/api/setup/progress", { bodyLimit: SETUP_BODY_LIMIT }, async (request, reply) => {
     const body = isRecord(request.body) ? request.body : {}
-    const current = firstRun.progress()
     if (body.skipAll === true) {
       const shown = Array.isArray(body.shown) ? body.shown.filter(isStep) : []
-      await firstRun.save(skippedAll(current, shown))
+      await firstRun.update((current) => skippedAll(current, shown))
       return reply.send(firstRun.progress())
     }
     if (body.skipNew === true) {
       const shown = Array.isArray(body.shown) ? body.shown.filter(isStep) : []
-      await firstRun.save(skippedNew(current, shown))
+      await firstRun.update((current) => skippedNew(current, shown))
       return reply.send(firstRun.progress())
     }
     if (body.finished === true) {
-      await firstRun.save(finished(current))
+      await firstRun.update(finished)
       return reply.send(firstRun.progress())
     }
     if (!isStep(body.step) || (body.outcome !== "done" && body.outcome !== "skipped")) return reply.code(400).send({ error: "bad_request" })
-    await firstRun.save(withOutcome(current, body.step, body.outcome))
+    const { step, outcome } = body
+    await firstRun.update((current) => withOutcome(current, step, outcome))
     return reply.send(firstRun.progress())
   })
 
@@ -105,7 +105,8 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps):
     const raw = isRecord(request.body) ? request.body.picks : undefined
     const known = setup.choices?.ids() ?? []
     if (!Array.isArray(raw) || raw.length > known.length || !raw.every((id) => typeof id === "string" && known.includes(id))) return reply.code(400).send({ error: "bad_request" })
-    await firstRun.save(withPicks(firstRun.progress(), raw.filter((id): id is string => typeof id === "string")))
+    const picks = raw.filter((id): id is string => typeof id === "string")
+    await firstRun.update((current) => withPicks(current, picks))
     return reply.send({ picks: picksNow() })
   })
 

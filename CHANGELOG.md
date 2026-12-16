@@ -22,6 +22,7 @@
 ### Fixed
 
 - The double check mark (Read) now appears when the agent has really taken your message in, also in the middle of its work (Claude) or when your message's turn starts (Codex, Kimi and Grok); Antigravity can't tell, so nothing changes there.
+- Leaving Setup with "Not now" no longer sometimes loses which agents you picked.
 - A Codex agent in Auto or Edits no longer makes Codex save the repo as trusted in your own Codex config. A repo's own `.codex` settings and hooks load only if you trusted it in Codex yourself. Repos saved by earlier agents stay in your config: look for `[projects…]` in `~/.codex/config.toml` and remove the ones you did not choose.
 
 ## v0.9.2
