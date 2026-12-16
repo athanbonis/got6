@@ -10,6 +10,7 @@
 ### Changed
 
 - The lead puts 👀 on your message before it starts on longer work, and still replies after; it can also react to an earlier message it hasn't answered.
+- The top bar shows Claude's plan usage and its sign-in note only when you use Claude's own login: you picked it in Setup, or the lead or an agent runs on it.
 
 ### Fixed
 

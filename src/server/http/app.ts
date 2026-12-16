@@ -1,6 +1,6 @@
 import os from "node:os"
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify"
-import { SUPPORTED_AGENT_TYPES, type NoteHandover, type NoteJob, type Reaction } from "../../shared/types.js"
+import { SUPPORTED_AGENT_TYPES, type AccountUsage, type NoteHandover, type NoteJob, type Reaction } from "../../shared/types.js"
 import { readingTokens } from "../../shared/handoverLine.js"
 import { registerAgentRoutes } from "../engine/agentRoutes.js"
 import { registerCommandRoute } from "../engine/commandRoutes.js"
@@ -81,7 +81,7 @@ import { createReposOf } from "../repos/spaceRepos.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
 import { redactSecrets } from "../messages/activityLog.js"
-import { adapterFor, canWorkInFolder, worktreeIncludeFile } from "../engine/adapters.js"
+import { adapterFor, canWorkInFolder, planAccounts, worktreeIncludeFile } from "../engine/adapters.js"
 import { freshFolder } from "../handover/freshStart.js"
 import { isDirectory } from "../core/folders.js"
 import { copyIntoWorktree, includedFiles, mainCheckout } from "../worktrees/worktreeFiles.js"
@@ -104,6 +104,7 @@ import type { TerminalResult } from "../shell/terminalWindow.js"
 import type { AccountsStore } from "../usage/accountsStore.js"
 import { agentAccount, type AgentAccountView } from "../usage/agentAccounts.js"
 import { PROVIDER_IDS } from "../engine/claude/claudeProviders.js"
+import { runsOnProvider, shownAccounts } from "../usage/shownAccounts.js"
 import { resolveLeadEngine, type LeadFacts } from "../settings/leadEngine.js"
 import { registerLeadEngineRoutes } from "../settings/leadEngineRoutes.js"
 import { leadFacts } from "../settings/leadFacts.js"
@@ -816,7 +817,28 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   poller.onTick?.(async (snapshot) => {
     if (viewChanged(JSON.stringify([snapshot, deps.permissions?.requests.pending().map((ask) => ask.id) ?? []]))) stateEvents.changed()
   })
-  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
+  // A kind's own login (its plan usage and sign-in note) shows only while the owner uses it.
+  const leadEngine = deps.leadEngine
+  const shownLogins = leadEngine && ((accounts: AccountUsage[], snapshot: EngineSnapshot | null) => {
+    const facts = leadEngine.facts()
+    const providers = deps.providers
+    return shownAccounts(accounts, planAccounts(), {
+      picks: deps.setup?.firstRun.progress().picks ?? [],
+      leadChoice: leadEngine.store.get(),
+      automaticKind: async () => {
+        const resolved = await resolveLeadEngine(null, facts, leadEngine.store.unusable())
+        return resolved.ok ? resolved.run.kind : null
+      },
+      agents: snapshot?.agents ?? [],
+      past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })),
+      onProvider: (agent) => {
+        const space = snapshot?.spaces.find((one) => one.id === agent.workspaceId)
+        return providers !== undefined && runsOnProvider(agent, { providerKind: facts.providerKind(agent.agentType), started: providers.hasStarted(agent), startedOn: providers.startedProvider(agent), first: () => (space ? (providers.firstRun(agent, space)?.id ?? null) : providers.agentChoice(agent)) })
+      },
+      startedOnProvider: (agent) => (providers?.startedProvider(agent) ?? null) !== null,
+    })
+  })
+  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
