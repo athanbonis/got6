@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import type { InstallTool } from "../../src/shared/install.js"
 import { openSignIn } from "./installApi.js"
 import { elapsed, lastLines, type InstallUi } from "./installView.js"
 import { CopyCommand, Spinner } from "./SetupParts.js"
-import { copyText } from "./clipboard.js"
 
 function Output({ text }: { text: string }) {
   if (text.trim() === "") return null
@@ -38,7 +37,8 @@ function Running({ name, ui, onCancel }: { name: string; ui: Extract<InstallUi, 
   )
 }
 
-export function SignIn({ tool, name, onOpened }: { tool: InstallTool; name: string; onOpened: (tool: InstallTool) => void }) {
+// Opens the tool's own sign-in in a terminal window on the PC. text: what it says first. children: more buttons beside it.
+export function SignIn({ tool, text, onOpened, children }: { tool: InstallTool; text: string; onOpened: (tool: InstallTool) => void; children?: ReactNode }) {
   const [say, setSay] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const press = (): void => {
@@ -51,24 +51,27 @@ export function SignIn({ tool, name, onOpened }: { tool: InstallTool; name: stri
     })
   }
   return (
-    <p className="setup-install-line">
-      <span>{name} is installed. Sign in next.</span>
-      <button type="button" className="btn small primary" aria-disabled={busy || undefined} onClick={press}>
-        Sign in
-      </button>
+    <>
+      <p>{text}</p>
+      <div className="ag-acts">
+        <button type="button" className="btn small primary" aria-disabled={busy || undefined} onClick={press}>
+          Sign in
+        </button>
+        {children}
+      </div>
       {say !== null && (
-        <span className="muted small" role="status">
+        <p className="muted" role="status">
           {say}
-        </span>
+        </p>
       )}
-    </p>
+    </>
   )
 }
 
 type Offer = Extract<InstallUi, { kind: "offer" }>
 
 // The Install button. While another install runs it stays greyed, the reason in title and read out, not printed.
-export function InstallButton({ tool, name, ui, onStart }: { tool: InstallTool; name: string; ui: Offer; onStart: () => void }) {
+function InstallButton({ tool, name, ui, onStart }: { tool: InstallTool; name: string; ui: Offer; onStart: () => void }) {
   const why = `install-why-${tool}`
   return (
     <>
@@ -84,79 +87,72 @@ export function InstallButton({ tool, name, ui, onStart }: { tool: InstallTool; 
   )
 }
 
-// A short command line with a small Copy, for the pick block.
-function CommandLine({ command }: { command: string }) {
-  const [copied, setCopied] = useState<boolean | null>(null)
-  return (
-    <span className="setup-pick-cmd">
-      <code>{command}</code>
-      <button type="button" className="btn small" onClick={() => void copyText(command).then(setCopied)}>
-        {copied === true ? "Copied" : copied === false ? "Copy failed" : "Copy"}
-      </button>
-    </span>
+const Problem = ({ text }: { text: string | null }) =>
+  text === null ? null : (
+    <p className="setup-failed" role="alert">
+      {text}
+    </p>
   )
-}
 
 // Install for one tool: the exact command, one click, then progress and a plain result. Only on the PC.
-// slim: in the pick block the Install button sits in the row's head (InstallButton), so only the rest is here.
-export function InstallControl({ tool, name, ui, problem, slim = false, onStart, onCancel }: { tool: InstallTool; name: string; ui: InstallUi; problem: string | null; slim?: boolean; onStart: () => void; onCancel: () => void }) {
-  if (ui.kind === "none") return null
+// text: the line above an offer. children: more buttons beside it.
+export function InstallControl({ tool, name, ui, text, problem, onStart, onCancel, children }: { tool: InstallTool; name: string; ui: InstallUi; text: string; problem: string | null; onStart: () => void; onCancel: () => void; children?: ReactNode }) {
+  // "Done" shows as the sign-in step, in the row itself.
+  if (ui.kind === "none" || ui.kind === "done") return null
   if (ui.kind === "running") return <Running name={name} ui={ui} onCancel={onCancel} />
-  // "Done" has its own place in the main view (SignInCard); never inside a row.
-  if (ui.kind === "done") return null
   if (ui.kind === "link") {
     return (
-      <div className="setup-install">
-        <p className="small">{ui.why}</p>
-        <a className="link-button" href={ui.link} target="_blank" rel="noopener noreferrer">
-          {name} install page
-        </a>
-      </div>
+      <>
+        <p>{ui.why}</p>
+        <div className="ag-acts">
+          <a className="link-button" href={ui.link} target="_blank" rel="noopener noreferrer">
+            {name} install page
+          </a>
+          {children}
+        </div>
+      </>
     )
   }
   if (ui.kind === "copy") {
     return (
-      <div className="setup-install">
-        <p className="small">{ui.why}</p>
-        {slim ? <CommandLine command={ui.command} /> : <CopyCommand command={ui.command} />}
-        {ui.edits !== null && <p className="muted small">{ui.edits}</p>}
-      </div>
+      <>
+        <p>{ui.why}</p>
+        <div className="ag-acts">
+          <CopyCommand command={ui.command} />
+          {children}
+        </div>
+        {ui.edits !== null && <p className="muted">{ui.edits}</p>}
+      </>
     )
   }
   if (ui.kind === "ended") {
     return (
-      <div className="setup-install">
-        <p className="small setup-failed" role="alert">
+      <>
+        <p className="setup-failed" role="alert">
           {ui.how === "cancelled" ? "Install stopped." : "Install failed."} {ui.reason}
         </p>
-        {slim ? (
-          ui.command !== null && <CommandLine command={ui.command} />
-        ) : (
-          <div className="setup-card-row">
-            <button type="button" className="btn small" onClick={onStart}>
-              Try again
-            </button>
-            {ui.command !== null && <CopyCommand command={ui.command} />}
-          </div>
-        )}
-        {problem !== null && <p className="small setup-failed" role="alert">{problem}</p>}
+        <div className="ag-acts">
+          <button type="button" className="btn small" onClick={onStart}>
+            Try again
+          </button>
+          {ui.command !== null && <CopyCommand command={ui.command} />}
+          {children}
+        </div>
+        <Problem text={problem} />
         <Output text={ui.output} />
-      </div>
+      </>
     )
   }
   return (
-    <div className="setup-install">
-      {ui.note !== null && <p className="small">{ui.note}</p>}
-      {slim ? (
-        <CommandLine command={ui.command} />
-      ) : (
-        <div className="setup-card-row">
-          <CopyCommand command={ui.command} />
-          <InstallButton tool={tool} name={name} ui={ui} onStart={onStart} />
-        </div>
-      )}
-      {problem !== null && <p className="small setup-failed" role="alert">{problem}</p>}
-      {ui.edits !== null && <p className="muted small">{ui.edits}</p>}
-    </div>
+    <>
+      <p>{ui.note ?? text}</p>
+      <div className="ag-acts">
+        <InstallButton tool={tool} name={name} ui={ui} onStart={onStart} />
+        <CopyCommand command={ui.command} />
+        {children}
+      </div>
+      <Problem text={problem} />
+      {ui.edits !== null && <p className="muted">{ui.edits}</p>}
+    </>
   )
 }
