@@ -26,7 +26,7 @@ interface GroupDef {
 }
 
 export const LEAD_NOTES_NAME = "Let the lead write its own notes without asking"
-export const LEAD_NOTES_NOTE = "The lead's write_note tool: .md and .txt files in the notes and docs folders of plain spaces (not repos). Its other writes: only in spaces\\lead-desk and its memory folder. Everything else still asks. Owner only, from the browser, logged on Activity."
+export const LEAD_NOTES_NOTE = "Covers .md and .txt files in the notes and docs folders of plain spaces; everything else still asks."
 
 export const REPO_TRUST_ALL_NAME = "Trust all repos by default"
 export const REPO_TRUST_ALL_NOTE = "Warning: a trusted repo's hooks and MCP servers run code on your machine. Off: a new clone is trusted only when it is from your own GitHub account or a trusted org below; others start untrusted."
@@ -36,24 +36,24 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
     id: "all-agents",
     title: "All agents",
     rows: [
-      { id: "autoHandover", name: "Auto handover", note: "Start a fresh agent with a summary at the threshold. Only for a kind that reports its context size.", kind: "switch" },
-      { id: "handoverTokens", name: "Handover threshold", note: "Context size, in tokens, an agent works within. Claude compacts about 33k below it.", kind: "number", unit: { divisor: 1000, suffix: "k" } },
-      { id: "handoverPercent", name: "Handover mark", note: "At the end of a turn, once an agent is this far toward where it compacts, it hands over to a fresh one. Never mid-task.", kind: "number", unit: { divisor: 1, suffix: "%" } },
-      { id: "hibernate", name: "Sleep when idle", note: "Stops an idle agent's process to free memory and keeps its session. Its next message wakes it where it left off. Never while it works, asks or has helpers, or for one marked mine. Claude and Codex only.", kind: "switch" },
-      { id: "hibernateMinutes", name: "Sleep after", note: "Minutes idle before an agent sleeps. Never sooner than the prompt cache lasts: 60 min with the 1h cache, 5 min with the 5m one.", kind: "number", unit: { divisor: 1, suffix: " min" } },
-      { id: "resumeAfterLimit", name: "Go on after a usage limit", note: "An agent stopped by its plan's usage limit goes on by itself once it resets. Claude and Codex only.", kind: "switch" },
-      { id: "commandQueue", name: "Queue heavy commands", note: "Test runs, builds and installs wait for a free slot, so only a few run at once across agents. One that waits 20 minutes is refused with a message. Claude only; applies to agents started after you switch it on.", kind: "switch" },
-      { id: "commandQueueSlots", name: "Heavy commands at once", note: "How many run at the same time. 0 is automatic: a quarter of the cores, at least 2.", kind: "number", unit: { divisor: 1, suffix: "" } },
+      { id: "autoHandover", name: "Auto handover", note: "Starts a fresh agent with a summary before the context fills up.", kind: "switch" },
+      { id: "handoverTokens", name: "Handover threshold", note: "The context an agent works within; Claude compacts about 33k below it.", kind: "number", unit: { divisor: 1000, suffix: "k" } },
+      { id: "handoverPercent", name: "Handover mark", note: "How close to compacting an agent gets before it hands over.", kind: "number", unit: { divisor: 1, suffix: "%" } },
+      { id: "hibernate", name: "Sleep when idle", note: "Stops an idle Claude or Codex agent to free memory; its next message wakes it.", kind: "switch" },
+      { id: "hibernateMinutes", name: "Sleep after", note: "Minutes idle before an agent sleeps, never sooner than its prompt cache lasts.", kind: "number", unit: { divisor: 1, suffix: " min" } },
+      { id: "resumeAfterLimit", name: "Go on after a usage limit", note: "A Claude or Codex agent stopped by its usage limit goes on by itself after the reset.", kind: "switch" },
+      { id: "commandQueue", name: "Queue heavy commands", note: "Claude agents started from now on take turns with tests, builds and installs.", kind: "switch" },
+      { id: "commandQueueSlots", name: "Heavy commands at once", note: "How many run at the same time; 0 picks it from this computer's cores.", kind: "number", unit: { divisor: 1, suffix: "" } },
       { id: "repoTrustDefault", name: REPO_TRUST_ALL_NAME, note: REPO_TRUST_ALL_NOTE, kind: "switch" },
       { id: "multiAccounts", name: "Multiple accounts", note: "Several logins per agent kind, each in its own folder under Got6's data folder. Off: one account per kind, as before. Using several accounts may be against a provider's terms.", kind: "switch", beta: true },
-      { id: "leadPermissionMode", name: "Lead permission mode", note: "Ask: the lead asks before each action. Auto: it acts alone and you review after. Auto is faster, with less control. It replaces the lead's job mode; a stricter space still wins. The lead runs only on a kind with Got6 tools.", kind: "segment" },
-      { id: "leadTrimmed", name: "Trimmed lead", note: "The lead starts without your skills, commands and project settings, so each turn costs less. Applies at the lead's next start.", kind: "switch" },
-      { id: "leadConnectors", name: "Lead uses my connectors", note: "Whether the lead keeps your connectors and MCP servers. Off: it hands connector work to agents, and each turn costs a little less. Applies at the lead's next start.", kind: "switch" },
+      { id: "leadPermissionMode", name: "Lead permission mode", note: "Ask: the lead asks before each action. Auto: it acts alone and you review after; faster, with less control. A stricter space still wins.", kind: "segment" },
+      { id: "leadTrimmed", name: "Trimmed lead", note: "From its next start, the lead skips your skills, commands and project settings, so each turn costs less.", kind: "switch" },
+      { id: "leadConnectors", name: "Lead uses my connectors", note: "From its next start, the lead keeps your connectors and MCP servers; off, agents do that work.", kind: "switch" },
       { id: "leadNotesWithoutAsking", name: LEAD_NOTES_NAME, note: LEAD_NOTES_NOTE, kind: "switch" },
       { id: "leadMessagesAutoAgents", name: "Lead messaging to Auto agents", note: "The lead can type into agents that run in Auto mode.", kind: "switch" },
-      { id: "leadMode", name: "Character mode", note: "How your lead sounds. Tone only: facts and rules stay the same. A running lead is told; a new session starts with it.", kind: "select" },
-      { link: "agentModel", name: "Agent model and effort", note: "Per space or per kind. Set from an agent's model switch in the sidebar." },
-      { link: "permissionMode", name: "Permission mode", note: "Per space. Set in each space's settings." },
+      { id: "leadMode", name: "Character mode", note: "How your lead sounds; facts and rules stay the same.", kind: "select" },
+      { link: "agentModel", name: "Agent model and effort", note: "Set from an agent's model switch in the sidebar." },
+      { link: "permissionMode", name: "Permission mode", note: "Set in each space's settings." },
     ],
   },
   {
@@ -69,8 +69,8 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
     id: "appearance",
     title: "Appearance",
     rows: [
-      { id: "theme", name: "Theme", note: "Colours for Got6. System follows your computer's light or dark mode.", kind: "select" },
-      { id: "liveBackground", name: "Live background", note: "Soft animated background behind Lead's chat. Uses a little CPU.", kind: "switch" },
+      { id: "theme", name: "Theme", note: "System follows your computer's light or dark mode.", kind: "select" },
+      { id: "liveBackground", name: "Live background", note: "A soft animation behind Lead's chat that uses a little CPU.", kind: "switch" },
       { id: "liveOnBattery", name: "Show on battery too", note: "Keep the Live background running while unplugged.", kind: "switch" },
     ],
   },
@@ -79,14 +79,14 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
     title: "Privacy and security",
     rows: [
       { id: "prSlopCheck", name: "PR slop check", note: "Check a PR description for filler before it is opened.", kind: "switch" },
-      { id: "bugReportRepo", name: "Report bugs to", note: "The GitHub repo (org/repo) that Report a bug files issues in, with your own gh login.", kind: "text" },
+      { id: "bugReportRepo", name: "Report bugs to", note: "The GitHub repo (org/repo) where Report a bug files issues, with your own gh login.", kind: "text" },
     ],
   },
   {
     id: "spending",
     title: "Spending",
     rows: [
-      { id: "spendingOn", name: "Spending warning", note: "Tell the lead when an agent or space nears its daily token budget (80%) and again at 100%. The lead tells you. Nothing is stopped.", kind: "switch" },
+      { id: "spendingOn", name: "Spending warning", note: "The lead tells you at 80% and 100% of a daily token budget; nothing is stopped.", kind: "switch" },
       { id: "spendingAgentTokens", name: "Budget per agent", note: "Tokens an agent may use in a day before the warning.", kind: "number", unit: { divisor: 1000, suffix: "k" } },
       { id: "spendingSpaceTokens", name: "Budget per space", note: "Tokens all agents in a space may use in a day before the warning.", kind: "number", unit: { divisor: 1000, suffix: "k" } },
     ],
@@ -95,7 +95,7 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
     id: "updates",
     title: "Updates",
     rows: [
-      { id: "updateChannel", name: "Update channel", note: "Stable gets releases. Preview also gets preview builds of the next release (main, in a git checkout) and may break.", kind: "segment" },
+      { id: "updateChannel", name: "Update channel", note: "Preview gets builds of the next release early and may break.", kind: "segment" },
       { id: "autoUpdate", name: "Auto update", note: "Update by itself once no agent or helper is working.", kind: "switch" },
     ],
   },
@@ -103,9 +103,9 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
 
 // The Got6 settings that belong to one agent feature; they sit in that kind's section, not in All agents.
 export const FEATURE_SETTINGS: Readonly<Partial<Record<KindFeature, SettingDef>>> = {
-  subagentModel: { id: "subagentModel", name: "Sub-agent default model", note: "Used when an agent starts a helper and picks none. A model named on the call wins.", kind: "select" },
-  helperCap: { id: "helperCap", name: "Helper cap", note: "Most helpers one agent runs at once.", kind: "number" },
-  cacheTtl: { id: "cacheTtl", name: "Cache TTL", note: "How long the conversation stays cached; helpers always use 5m. 1h costs less on long work.", kind: "select" },
+  subagentModel: { id: "subagentModel", name: "Sub-agent default model", note: "The model for helpers when the agent names none.", kind: "select" },
+  helperCap: { id: "helperCap", name: "Helper cap", note: "The most helpers one agent runs at once.", kind: "number" },
+  cacheTtl: { id: "cacheTtl", name: "Cache TTL", note: "How long the conversation stays cached; 1h costs less on long work.", kind: "select" },
   chrome: { id: "claudeInChrome", name: "Claude in Chrome", note: "Lets agents use your browser with your sign-ins.", kind: "switch" },
 }
 

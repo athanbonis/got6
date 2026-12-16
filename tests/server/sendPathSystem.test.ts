@@ -39,3 +39,44 @@ test("context goes to the agent before the text and is never stored", async () =
   expect(prompts[0]).toBe("Replying to your 11:43 message (Got6): Ready?\n\nYes, do it")
   expect(sent.ok && sent.message.kind === "prompt" && sent.message.text).toBe("Yes, do it")
 })
+
+test("what a compaction owes the agent goes once with its next own message, never with Got6's own, and is given back on a refusal", async () => {
+  const snap = sampleSnapshot()
+  const engine = fakeEngine(snap)
+  const prompts: string[] = []
+  const original = engine.prompt.bind(engine)
+  let refuse = false
+  engine.prompt = async (paneId, text) => (prompts.push(text), refuse ? { ok: false, error: "not_found", detail: "gone" } : original(paneId, text))
+  let owed: string | null = "Your context was compacted."
+  const given: string[] = []
+  const restore = {
+    take: () => {
+      const text = owed
+      owed = null
+      return text
+    },
+    giveBack: (_agent: unknown, text: string) => {
+      given.push(text)
+      owed = text
+    },
+  }
+  const path_ = createSendPath({ engine, store, subagents: createSubagentTracker(), startContext: createStartContext(), spaceContextOf: () => null, instructionOf: () => null, restore })
+  const agent = snap.agents[0]
+  await path_.sendSystem(agent, "Continue with your next step.")
+  expect(prompts[0]).toBe("Continue with your next step.")
+  refuse = true
+  await path_.sendPrompt(agent, "Hello", undefined)
+  expect(prompts[1]).toBe("Hello\n\nYour context was compacted.")
+  expect(given).toEqual(["Your context was compacted."])
+  refuse = false
+  await path_.sendPrompt(agent, "Hello", undefined)
+  expect(prompts[2]).toBe("Hello\n\nYour context was compacted.")
+  await path_.sendPrompt(agent, "Again", undefined)
+  expect(prompts[3]).toBe("Again")
+  // The one message of Got6's that makes the agent go on carries it too.
+  owed = "Save your notebook."
+  await path_.sendSystem(agent, "Go on.", { restore: true })
+  expect(prompts[4]).toBe("Go on.\n\nSave your notebook.")
+  const stored = store.all().filter((message) => message.kind === "prompt").map((message) => (message.kind === "prompt" ? message.text : ""))
+  expect(stored).not.toContain("Hello\n\nYour context was compacted.")
+})

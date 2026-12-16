@@ -42,6 +42,8 @@ import { leadListFilesTool, leadSearchFilesTool } from "./leadFindFiles.js"
 import { leadReadFileTool } from "./leadReadFile.js"
 import type { Standing } from "./repoStanding.js"
 import { createCommandSlot, leadRunCommandTool, type RunCommandDeps } from "./leadRunCommand.js"
+import type { SearchRunner } from "./searchRunner.js"
+import { leadWebSearchTool, type WebSearchDeps } from "./leadWebSearch.js"
 import { leadWriteNote, type LeadNoteDeps } from "./leadNotes.js"
 import { draftTheme } from "../settings/themeDraft.js"
 import { createLeadSettings, type AgentSettingsNow } from "./leadSettings.js"
@@ -70,6 +72,9 @@ export interface LeadDeskRuntimeDeps {
   // A held lead also gets run_command, in the same folders: what runs it, and the owner's card. mode: the lead's permission
   // mode for the space it sits in (Settings' lead mode, or the space's if that is stricter); a command that surely only reads has no card.
   runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { mode: (space: EngineSpace | null) => unknown; standing: (top: string) => Promise<Standing | null> } & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
+  // A held lead also gets web_search, when its kind can search this way: what runs it, the lead's model arguments and the
+  // owner's card. Its own start shows it the tool only in the modes that need it (heldLeadToolNames).
+  webSearches?: { runner: SearchRunner; args: (agent: SnapshotAgent) => readonly string[]; secrets: () => readonly string[]; ask: (paneId: string, ask: Parameters<WebSearchDeps["ask"]>[0], options: Parameters<WebSearchDeps["ask"]>[1]) => ReturnType<WebSearchDeps["ask"]> }
   // New spending heads-ups for the lead from this snapshot; each is given once.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
   // The owner's character mode now; a change is told once to a running lead.
@@ -437,6 +442,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   const spaceNotes = deps.spaceNotes
   const noteLimiter = createNoteLimiter(sends?.now)
   const commandSlot = createCommandSlot()
+  const searchSlot = createCommandSlot()
   const toolsFor = (paneId: string): McpTool[] => {
     if (!isLead(paneId)) return []
     const sessionId = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.sessionId ?? null
@@ -454,6 +460,11 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       const workspaceId = snapshot?.agents.find((candidate) => candidate.paneId === paneId)?.workspaceId
       const space = snapshot?.spaces.find((candidate) => candidate.id === workspaceId)
       return space === undefined ? null : { id: space.id, label: space.label }
+    }
+    const leadNow = (): SnapshotAgent | undefined => (isLead(paneId) ? deps.current()?.agents.find((candidate) => candidate.paneId === paneId) : undefined)
+    const identity = (): string | null => {
+      const agent = leadNow()
+      return agent === undefined ? null : (agent.sessionId ?? "")
     }
     const commandTool =
       deps.fileReads && commands && held
@@ -473,15 +484,29 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
               roots: deps.fileReads.roots,
               active,
               slot: commandSlot,
-              identity: () => {
-                const agent = isLead(paneId) ? deps.current()?.agents.find((candidate) => candidate.paneId === paneId) : undefined
-                return agent === undefined ? null : (agent.sessionId ?? "")
-              },
+              identity,
               ask: (ask, options) => commands.ask(paneId, ask, options),
             }),
           ]
         : []
-    return [...fileTools, ...commandTool, ...leadMcpTools({
+    const searches = deps.webSearches
+    const searchTool =
+      searches && held && searches.runner.can(kind)
+        ? [
+            leadWebSearchTool({
+              active,
+              identity,
+              slot: searchSlot,
+              secrets: searches.secrets,
+              ask: (ask, options) => searches.ask(paneId, ask, options),
+              search: async (run) => {
+                const agent = leadNow()
+                return agent === undefined ? { ok: false, note: "The lead is not running." } : searches.runner.run(kind, { ...run, args: searches.args(agent) })
+              },
+            }),
+          ]
+        : []
+    return [...fileTools, ...commandTool, ...searchTool, ...leadMcpTools({
       replyTraffic,
       statusMemory: memoryFor(paneId, sessionId),
       active,
@@ -692,6 +717,8 @@ export interface LeadDeskRouteDeps {
   leadReady: (run: { provider: ProviderId | null }) => boolean
   // The kind's lead has no shell and reads files only with Got6's file tools; its role text says so.
   leadHeld: (kind: string) => boolean
+  // "Lead uses my connectors" is on (default when absent).
+  leadConnectors?: () => boolean
   // Remembers the provider and model a new lead starts on, before its first run; false when the provider is off.
   pinLead: (agent: { paneId: string; name: string }, run: { provider: ProviderId | null; model: string | null }) => Promise<boolean>
   // The normal send path to the lead, for Got6's own notes to it.
@@ -814,7 +841,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     // Saved before the start: each run reads whether it is the lead, which is always read-only and asking first.
     await desk.setDesk({ paneId: tab.paneId })
     const [memory, styleNotes, mode] = [await deps.memoryOf(personId), await runtime.styleNotesForStart(), runtime.modeForStart()]
-    runtime.setIntro(tab.paneId, (onProvider) => leadIntroText(name.name, memory, mode, styleNotes, { held: deps.leadHeld(kind), onProvider }))
+    runtime.setIntro(tab.paneId, (onProvider) => leadIntroText(name.name, memory, mode, styleNotes, { held: deps.leadHeld(kind), onProvider, connectors: deps.leadConnectors?.() !== false }))
     const started = await engine.startAgent(name.name, kind, tab.paneId)
     if (!started.ok) {
       runtime.setIntro(tab.paneId, null)

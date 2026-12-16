@@ -3,9 +3,8 @@ import { checkSettingValue, SETTING_DEFAULTS, type SettingId, type SettingValue 
 import type { AccountUsage, KindFacts } from "../../src/shared/types.js"
 import { AccountsSection } from "./AccountsSection.js"
 import { useStripEdges } from "./scrollEdges.js"
-import { INSTALL_HELP_URL } from "./agentKind.js"
 import { BackToChat } from "./BackToChat.js"
-import { buildKindSections, sectionId, type FactRow, type KindSection } from "./settingsAgents.js"
+import { buildKindSections, sectionId, type KindSection } from "./settingsAgents.js"
 import { anyLocked, buildGroups, choiceLabel, formatTokens, parseNumberInput, shownNumber, sourceLabel, type LinkRow, type Row, type SettingRow } from "./settingsRows.js"
 import { CheckForUpdates } from "./CheckForUpdates.js"
 import { useLivePausedNote } from "./LiveGraphLayers.js"
@@ -25,8 +24,10 @@ import { fetchLeadEngine } from "./leadEngineApi.js"
 import { connectorsRowNote, type LeadEngineView } from "./leadEngineRow.js"
 import { ProvidersSettings } from "./ProvidersSettings.js"
 import { SettingsIcon } from "./SettingsIcons.js"
+import { AdvancedSettings } from "./AdvancedSettings.js"
+import { revealSetting } from "./settingsReveal.js"
 import { SettingsSearch } from "./SettingsSearch.js"
-import { buildSections, resolveSection, searchItems, SECTION_DEFS, type SearchItem } from "./settingsSections.js"
+import { buildSections, resolveSection, rowsNote, searchItems, SECTION_DEFS, type SearchItem } from "./settingsSections.js"
 import { readSettingsSection, writeSettingsSection } from "./settingsSection.js"
 import { ExtensionsSection, NotificationsRow, ProfileSection, type ProfileSettingsProps } from "./ProfileSettings.js"
 import { TrustedOrgsSettings } from "./TrustedOrgsSettings.js"
@@ -149,10 +150,12 @@ function SettingRowView({ row, state, pausedNote }: { row: SettingRow; state: Se
       </div>
       <div className="desc">{pausedNote ?? row.note}</div>
       <div className="meta">
-        <span className={`src ${row.source}`}>
-          {row.locked && <LockIcon />}
-          {sourceLabel(row.source)}
-        </span>
+        {row.source !== "got6" && (
+          <span className={`src ${row.source}`}>
+            {row.locked && <LockIcon />}
+            {sourceLabel(row.source)}
+          </span>
+        )}
         {row.lockedWhy !== null && <span className="why">{row.lockedWhy}</span>}
         {row.changed && !disabled && (
           <button type="button" className="reset" onClick={() => void state.save(row.id, SETTING_DEFAULTS[row.id])}>
@@ -202,41 +205,18 @@ function LockIcon() {
   )
 }
 
-function FactRowView({ row }: { row: FactRow }) {
-  return (
-    <div className={`row${row.supported ? "" : " no"}`}>
-      <div>
-        <span className="name">{row.name}</span>
-      </div>
-      <div className="ctl">{row.supported ? <span className="fact-val">{row.value}</span> : row.value}</div>
-      <div className="desc">{row.note}</div>
-      {row.source !== "" && (
-        <div className="meta">
-          <span className="src">{row.source}</span>
-        </div>
-      )}
-    </div>
-  )
-}
-
 function KindSectionView({ section, state }: { section: KindSection; state: SettingsState }) {
   const id = sectionId(section.kind)
   return (
-    <section className={`grp${section.installed ? "" : " dim"}`} id={id} aria-labelledby={`${id}-h`}>
+    <section className="grp" id={id} aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`}>
         {section.label}
         {section.beta && <span className="tag beta">Beta</span>}
       </h2>
-      {!section.installed && (
-        <div className="banner install">
-          <b>Not installed</b> ·{" "}
-          <a href={INSTALL_HELP_URL} target="_blank" rel="noopener noreferrer">
-            how to install
-          </a>
-        </div>
-      )}
       <div className="card">
-        {section.rows.map((row) => (row.kind === "fact" ? <FactRowView key={row.key} row={row} /> : <SettingRowView key={row.id} row={row} state={state} />))}
+        {section.rows.map((row) => (
+          <SettingRowView key={row.id} row={row} state={state} />
+        ))}
       </div>
     </section>
   )
@@ -256,7 +236,9 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
     void loadEngine()
   }, [loadEngine])
   const sections = useMemo(() => buildSections(buildGroups(state.view)), [state.view])
-  const kinds = buildKindSections(state.view, kindFacts)
+  const kinds = useMemo(() => buildKindSections(state.view, kindFacts), [state.view, kindFacts])
+  const kindRows = useMemo(() => kinds.flatMap((kind) => kind.rows), [kinds])
+  const [orgs, setOrgs] = useState(0)
   const [current, setCurrent] = useState(() => readSettingsSection(SECTION_DEFS.map((def) => def.id)))
   useEffect(() => writeSettingsSection(current), [current])
   // Narrow, the section list is a strip: the open section stays in view.
@@ -267,9 +249,9 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
     if (target === null) return
     const { section, anchor } = resolveSection(target.section)
     setCurrent(section)
-    if (anchor !== null) window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ block: "start" }), 0)
+    if (anchor !== null) return revealSetting(anchor, "start", false)
   }, [target])
-  const items = useMemo(() => searchItems(sections), [sections])
+  const items = useMemo(() => searchItems(sections, kindRows), [sections, kindRows])
   const titles = Object.fromEntries(sections.map((section) => [section.def.id, section.def.title]))
   const active = sections.find((section) => section.def.id === current) ?? sections[0]
   const theme = state.view?.settings.find((setting) => setting.id === "theme")
@@ -289,13 +271,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
   const pick = (item: SearchItem): void => {
     setSearching(false)
     setCurrent(item.section)
-    const target = item.key === "modes" ? "settings-modes" : `settings-row-${item.key}`
-    window.setTimeout(() => {
-      const element = document.getElementById(target)
-      element?.scrollIntoView({ block: "center" })
-      element?.classList.add("flash")
-      window.setTimeout(() => element?.classList.remove("flash"), 1600)
-    }, 0)
+    revealSetting(`settings-row-${item.key}`, "center", true)
   }
 
   const rowView = (row: Row) => (row.kind === "link" ? <LinkRowView key={row.link} row={row} onOpenSpaces={onOpenSpaces} /> : <SettingRowView key={row.id} row={row} state={state} pausedNote={row.id === "liveBackground" ? paused : row.id === "leadConnectors" ? connectorsRowNote(row.note, engine) : null} />)
@@ -361,27 +337,36 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
               {active.def.id === "gate" && <GateSettings />}
               {active.def.id === "voice" && <TalkSetup />}
               {active.def.id === "voice" && (
-                <details className="voice-advanced">
-                  <summary>Advanced: speech model, language, voices, timings</summary>
+                <AdvancedSettings key="voice" what="speech model, language, voices, timings">
                   <VoiceSettings />
                   <SpeakSettings />
                   <TalkSettings />
-                </details>
+                </AdvancedSettings>
               )}
               {active.def.id === "phone" && <PhoneSettings />}
               {active.def.id === "lead" && leadMode !== undefined && <ModesPicker value={leadMode.value} disabled={leadMode.locked || state.saving !== null} save={state.save} />}
               {active.def.id === "lead" && <StyleNotesPanel />}
-              {active.def.id === "agents" && <TrustedOrgsSettings />}
-              {active.def.id === "agents" && kinds.map((kind) => <KindSectionView key={kind.kind} section={kind} state={state} />)}
+              {active.def.id === "lead" && (
+                <AdvancedSettings key="lead" what="notes, messages, what it starts with" note={rowsNote(active.advanced)}>
+                  <div className="card">{active.advanced.map(rowView)}</div>
+                </AdvancedSettings>
+              )}
               {active.def.id === "agents" && (
                 <>
                   <h3 className="grp-sub" id="settings-row-providersGroup">
                     Providers <span className="tag beta">Beta</span>
                   </h3>
                   <ProvidersSettings />
+                  <AdvancedSettings key="agents" what="handover, sleep, queue, trust, per agent, connections" note={rowsNote([...active.advanced, ...kindRows], orgs)}>
+                    <div className="card">{active.advanced.map(rowView)}</div>
+                    <TrustedOrgsSettings onCount={setOrgs} />
+                    {kinds.map((kind) => (
+                      <KindSectionView key={kind.kind} section={kind} state={state} />
+                    ))}
+                    <ConnectionsSection />
+                  </AdvancedSettings>
                 </>
               )}
-              {active.def.id === "agents" && <ConnectionsSection />}
               {active.def.id === "about" && <AboutSection version={version} />}
             </section>
           )}

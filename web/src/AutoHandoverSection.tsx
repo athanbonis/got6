@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react"
 import { fetchAutoHandover, saveAutoHandover } from "./agentApi.js"
 import { AUTO_HANDOVER_LABEL, AUTO_HANDOVER_NOTE } from "./handover.js"
+import { useReportChanged } from "./advancedChanges.js"
 
 // The space's "Hand over at 85%" switch: on by default.
 // onSaved refreshes the app's state, so context hovers name the new limit.
@@ -17,6 +18,7 @@ export function AutoHandoverSection({ spaceId, disabled, onSaved }: { spaceId: s
   useEffect(() => {
     void load()
   }, [load])
+  useReportChanged("autoHandover", on === false)
 
   if (on === null) return null
 

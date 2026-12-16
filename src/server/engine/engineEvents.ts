@@ -22,6 +22,10 @@ export type EngineEvent =
   | { kind: "toolCalls"; paneId: string; sessionId: string | null; count: number }
   // The agent took these messages in (PromptResult.pickup ids).
   | { kind: "taken"; paneId: string; ids: string[] }
+  // While a turn runs: the tokens in the agent's context, its window and where it compacts on its own. Not stored.
+  | { kind: "contextLive"; paneId: string; sessionId: string | null; tokens: number; windowSize: number; compactAt: number }
+  // The agent's own compaction began or ended.
+  | { kind: "compaction"; paneId: string; sessionId: string | null; phase: "started" | "ended" }
 
 export type EngineEventListener = (event: EngineEvent) => void | Promise<void>
 

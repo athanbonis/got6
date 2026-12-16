@@ -161,7 +161,7 @@ export function leadRowModel(view: LeadEngineView, readOnly: boolean): LeadRowMo
 
 export const LEAD_ENGINE_NAME = "What runs the lead"
 export const LEAD_ENGINE_NOTE = "Automatic uses the first agent that is signed in. An API key is used only when you pick it here."
-export const LEAD_ENGINE_LATER = "A change takes effect at the lead's next fresh start. A running lead keeps what it started on."
+export const LEAD_ENGINE_LATER = "A change takes effect at the lead's next fresh start."
 export const LEAD_ENGINE_LOAD_FAILED = "Could not load this. Try again."
 // Nothing while it loads the first time; after a failed load the row stays with a retry.
 export function leadEngineStage(view: LeadEngineView | null, tried: boolean): "loading" | "failed" | "ready" {
