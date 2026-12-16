@@ -5,6 +5,9 @@
 //   "edit <file>"    asks item/fileChange/requestApproval for that file
 //   "helper"         spawns a sub-agent (collabAgentToolCall) that finishes within the turn
 //   "tool"           runs a command without asking, with output
+//   "mcp <server> <tool>"  asks mcpServer/elicitation/request for that tool call (as 0.178.0 does), then reports the answer
+//   "mcpbad <what>"        asks an elicitation that is not an mcp_tool_call approval ("kind"), has a form it should not ("field"), or another mode ("mode")
+//   "env"                  reports the value of GOT6_MCP_TOKEN in its own environment
 //   "crash"          exits with code 3
 //   "unauth"         fails the turn with an unauthorized error
 // FAKE_CODEX_NOAUTH=1 refuses thread/start as not signed in. FAKE_CODEX_GONE=1 refuses thread/resume as a missing thread.
@@ -89,6 +92,17 @@ async function runTurn(turnId, text) {
     reply(turnId, `config: ${config.join(" | ")}`)
   } else if (text === "instructions") {
     reply(turnId, `instructions: ${developerInstructions ?? "none"}`)
+  } else if (text === "env") {
+    reply(turnId, `token: ${process.env.GOT6_MCP_TOKEN ?? "none"}`)
+  } else if (text.startsWith("mcp ") || text.startsWith("mcpbad ")) {
+    const [word, first, second] = text.split(" ")
+    const meta = { codex_approval_kind: "mcp_tool_call", tool_name: second ?? first, tool_description: "A tool.", tool_params: { a: 1 }, tool_params_display: [], persist: ["session", "always"] }
+    const base = { threadId, turnId, serverName: word === "mcp" ? first : "got6", environmentId: null, mode: "form", message: `Allow the tool?`, _meta: meta }
+    if (word === "mcpbad" && first === "kind") base._meta = { ...meta, codex_approval_kind: "other" }
+    if (word === "mcpbad" && first === "field") base.extra = true
+    if (word === "mcpbad" && first === "mode") base.mode = "url"
+    const answer = await request("mcpServer/elicitation/request", base)
+    reply(turnId, `answer: ${JSON.stringify(answer)}`)
   } else if (text.startsWith("ask ")) {
     const command = text.slice(4)
     const id = `cmd-${turnId}`

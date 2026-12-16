@@ -13,6 +13,7 @@ import { redactSecrets } from "../core/redactText.js"
 import { readableImagesFolder } from "../messages/images.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
+import { AGENT_TOOL_NAMES, PRE_ALLOWED_AGENT_TOOLS } from "./toolNames.js"
 import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidance.js"
 
 // Runs agents as processes Got6 owns, with no terminal. See docs/engines.md.
@@ -354,10 +355,12 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     // A read-only job gets no worktree tool: it may not edit anywhere.
     const folderArgs = folder !== null && job?.readOnly !== true ? (headless.folderSpaceArgs?.() ?? []) : []
     // Without a prompt tool, an agent reaches Got6's MCP endpoint only for the worktree tool; its token goes in the environment.
-    const wantsMcp = folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined
+    // A kind marked agentTools reaches the agent tools on every run but the lead's (the lead has no such kind yet).
+    const wantsAgentTools = headless.mcp?.agentTools === true && !headless.permissions && job?.readOnly !== true && !isLead
+    const wantsMcp = (folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined) || wantsAgentTools
     // A run with a prompt tool loads a config file that names the token variable; the token itself is only in the environment.
     const mcpToken = (wantsMcp || (channel !== null && channel.configFile !== "")) && channel?.url && channel.token ? channel.token : null
-    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV) : []
+    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsAgentTools ? { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS } : undefined) : []
     // Only a read-only lead: its tools are pre-allowed, so it must not also be able to edit without asking.
     const leadArgs = deps.leadOf?.(session.paneId) === true && job?.readOnly === true && headless.leadArgs ? headless.leadArgs() : []
     // Talk mode: the lead's reply text as it is written. Kinds without it give their reply at turn end.

@@ -103,7 +103,10 @@ export interface HeadlessPermissions {
 // Got6's MCP tools (such as the worktree tool) for an agent that asks for permission another way (no prompt tool).
 // The run's token is passed in the environment variable named tokenEnv, never in an argument.
 export interface HeadlessMcp {
-  args(url: string, tokenEnv: string): string[]
+  // tools: given when the run reaches the agent tools; shown is all it may see, preApproved the ones that never ask.
+  args(url: string, tokenEnv: string, tools?: { shown: readonly string[]; preApproved: readonly string[] }): string[]
+  // Every run of this kind reaches the agent tools (ask_owner and the rest) with no prompt tool. The kind must ask for the others itself.
+  agentTools?: boolean
 }
 
 // The environment variable that carries the run's MCP token for HeadlessMcp.

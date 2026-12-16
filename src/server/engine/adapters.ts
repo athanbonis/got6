@@ -566,7 +566,8 @@ export function canLead(kind: string): boolean {
 
 // Every run of this kind reaches Got6's MCP tools (ask_owner among them); others ask the owner in their replies.
 export function hasGot6Tools(kind: string): boolean {
-  return adapterFor(kind)?.headless?.permissions !== undefined
+  const headless = adapterFor(kind)?.headless
+  return headless?.permissions !== undefined || headless?.mcp?.agentTools === true
 }
 
 // The first kind that can lead and can start on this machine; null when none.

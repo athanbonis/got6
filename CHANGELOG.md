@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New
+
+- Codex agents now have Got6's own tools, as Claude agents do: `ask_owner`, `attach_repo`, `record_decision`, `report_steps` and `report_gate`. The first four run without asking; `report_gate` asks with Allow / Deny. Your own MCP servers in Codex now ask on the same card, with the server's and the tool's name. Codex agents you already have get the tools but not the text about them.
+
 ### Changed
 
 - New Codex agents are told Got6's working rules at the start, as Claude agents are: short reports to the lead and carrying on until the work is done. Your own `developer_instructions` in Codex's config are kept. Codex agents you already have keep going without them.

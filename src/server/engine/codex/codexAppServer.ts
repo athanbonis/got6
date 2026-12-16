@@ -114,11 +114,14 @@ export function codexIntegrationArgs(args: readonly string[]): string[] | null {
 }
 
 // Got6's MCP endpoint for this run, as a streamable HTTP server; the token is read from the named variable, which is
-// kept from the commands Codex runs (shell_environment_policy.exclude in codex-rs/config/src/shell_environment_policy.rs;
-// it replaces the owner's own exclude list for this run). Per-run MCP servers through -c are not documented: unverified.
-export function codexMcpArgs(url: string, tokenEnv: string): string[] {
+// kept from the commands Codex runs (shell_environment_policy.exclude, here every GOT6_* variable; it replaces the owner's
+// own exclude list for this run). Seen working with codex 0.178.0.
+// tools: the model sees only `shown` (enabled_tools); a tool in `preApproved` never asks, every other one asks the owner
+// (approval_mode "prompt"; the ask arrives as mcpServer/elicitation/request).
+export function codexMcpArgs(url: string, tokenEnv: string, tools?: { shown: readonly string[]; preApproved: readonly string[] }): string[] {
   const key = `mcp_servers.${PERMISSION_MCP_SERVER}`
-  return [...codexConfig(`${key}.url`, url), ...codexConfig(`${key}.bearer_token_env_var`, tokenEnv), ...codexConfig("shell_environment_policy.exclude", [tokenEnv])]
+  const perTool = tools === undefined ? [] : [...codexConfig(`${key}.enabled_tools`, tools.shown), ...codexConfig(`${key}.default_tools_approval_mode`, "prompt"), ...tools.preApproved.flatMap((name) => codexConfig(`${key}.tools.${name}.approval_mode`, "approve"))]
+  return [...codexConfig(`${key}.url`, url), ...codexConfig(`${key}.bearer_token_env_var`, tokenEnv), ...perTool, ...codexConfig("shell_environment_policy.exclude", ["GOT6_*"])]
 }
 
 // Strictest first. Any other value (danger-full-access) is dropped.
@@ -689,6 +692,12 @@ const PROFILE_FIELDS = new Set(["network", "fileSystem"])
 const NETWORK_FIELDS = new Set(["enabled"])
 const FILE_SYSTEM_FIELDS = new Set(["read", "write", "globScanMaxDepth", "entries"])
 
+// An MCP tool call that needs approval (McpServerElicitationRequestParams; seen with codex 0.178.0). Any other field,
+// mode or kind is declined unseen.
+export const ELICITATION_METHOD = "mcpServer/elicitation/request"
+const ELICITATION_FIELDS = new Set(["threadId", "turnId", "serverName", "environmentId", "mode", "message", "_meta"])
+const ELICITATION_META_FIELDS = new Set(["codex_approval_kind", "tool_name", "tool_description", "tool_params", "tool_params_display", "tool_annotations", "persist"])
+
 export const UNKNOWN_REQUEST_NOTE = "Codex asked for something Got6 can't show in full, so it was declined without asking you."
 
 type Refused = { refused: string }
@@ -760,6 +769,15 @@ export function approvalAsk(method: string, params: Record<string, unknown>, fil
     const root = typeof params.grantRoot === "string" ? [`Allow also lets it write anything in ${params.grantRoot} for the rest of this session.`] : []
     return { toolName: "File change", description: wholeText([...root, ...changed, ...why].join("\n\n")) }
   }
+  if (method === ELICITATION_METHOD) {
+    const meta = params._meta
+    if (!onlyKnown(params, ELICITATION_FIELDS) || params.mode !== "form" || !isRecord(meta) || !onlyKnown(meta, ELICITATION_META_FIELDS)) return refused
+    if (meta.codex_approval_kind !== "mcp_tool_call" || typeof params.serverName !== "string" || typeof meta.tool_name !== "string") return refused
+    const about = typeof meta.tool_description === "string" && meta.tool_description.trim() !== "" ? [meta.tool_description.trim()] : []
+    const asked = typeof params.message === "string" && params.message.trim() !== "" ? [`Codex says: ${params.message.trim()}`] : []
+    const given = meta.tool_params === undefined || meta.tool_params === null ? [] : [`Arguments:\n${json(meta.tool_params)}`]
+    return { toolName: `${params.serverName}: ${meta.tool_name}`, description: wholeText([`MCP server: ${params.serverName}\nTool: ${meta.tool_name}`, ...about, ...asked, ...given].join("\n\n")) }
+  }
   if (method === "item/permissions/requestApproval") {
     if (!onlyKnown(params, PERMISSION_FIELDS)) return refused
     const lines = profileLines(params.permissions)
@@ -773,6 +791,8 @@ export function approvalAsk(method: string, params: Record<string, unknown>, fil
 // Allow is one approval for this call only (accept, never acceptForSession; or the asked permissions for this turn);
 // Deny declines and the turn goes on.
 export function approvalAnswer(method: string, params: Record<string, unknown>, allow: boolean): Record<string, unknown> {
+  // This call only: nothing that persists (no _meta, so no "session" or "always").
+  if (method === ELICITATION_METHOD) return { action: allow ? "accept" : "decline", content: null, _meta: null }
   if (method === "item/permissions/requestApproval") return { permissions: allow && isRecord(params.permissions) ? params.permissions : {}, scope: "turn" }
   return { decision: allow ? "accept" : "decline" }
 }
@@ -789,5 +809,5 @@ export const CODEX_HEADLESS = {
   session: createCodexSession,
   takesGuidance: true,
   guidanceAtStartOnly: true,
-  mcp: { args: codexMcpArgs },
+  mcp: { args: codexMcpArgs, agentTools: true },
 } satisfies HeadlessAgent

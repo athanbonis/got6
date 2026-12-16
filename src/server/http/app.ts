@@ -1081,7 +1081,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     spaceHomes,
     kinds: SUPPORTED_AGENT_TYPES.map((kind) => {
       const headless = adapterFor(kind)?.headless
-      return { kind, delivered: headless?.takesGuidance === true, session: headless?.session !== undefined, tools: headless?.permissions !== undefined }
+      return { kind, delivered: headless?.takesGuidance === true, session: headless?.session !== undefined, tools: hasGot6Tools(kind) }
     }),
     ...(deps.guidanceSent ? { sent: deps.guidanceSent } : {}),
   })

@@ -111,6 +111,19 @@ test("always there, but nothing is made or started until the owner first opens t
   expect(people.list()).toEqual([])
 })
 
+test("a run with no prompt tool (Codex) is listed the agent tools only, and can neither see nor call the lead's", async () => {
+  const paneId = await startLead()
+  const tokenOf = (pane: string): string => host.open(pane, null, () => undefined)?.token ?? ""
+  const agentToken = tokenOf("w1:p1")
+  expect(await toolNames(agentToken)).toEqual(["ask_owner", "attach_repo", "record_decision", "report_steps"])
+  for (const tool of ["status", "decide", "start_agent", "approve", "send_task"]) {
+    const out = (await mcp(agentToken, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: tool, arguments: {} } })).json()
+    expect(out.error?.message).toBe("Unknown tool")
+  }
+  // The lead's own token still gets its tools; only the desk's pane does.
+  expect(await toolNames(tokenOf(paneId))).toContain("decide")
+})
+
 test("start makes the desk folder, the lead person and starts it read-only, once", async () => {
   const paneId = await startLead()
   const folder = path.join(root, "spaces", "lead-desk")
@@ -990,10 +1003,10 @@ test("an agent without Got6's tools: a question in its reply goes to the lead on
   const paneId = await startLead()
   const gamma = engine.snap?.agents.find((agent) => agent.paneId === "w1:p3")
   if (!gamma) throw new Error("no gamma")
-  gamma.agentType = "codex"
+  gamma.agentType = "antigravity"
   gamma.sessionId = "s-3"
   await poller.tick()
-  const source = { ...messageSource(sampleSnapshot().agents[2]!), agentType: "codex" }
+  const source = { ...messageSource(sampleSnapshot().agents[2]!), agentType: "antigravity" }
   await store.add({ kind: "reply", ...source, text: "Done.\nShould I add tests too?", transcriptPath: "" })
   await poller.tick()
   await poller.tick()
