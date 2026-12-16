@@ -104,7 +104,8 @@ import type { TerminalResult } from "../shell/terminalWindow.js"
 import type { AccountsStore } from "../usage/accountsStore.js"
 import { agentAccount, type AgentAccountView } from "../usage/agentAccounts.js"
 import { PROVIDER_IDS } from "../engine/claude/claudeProviders.js"
-import { runsOnProvider, shownAccounts } from "../usage/shownAccounts.js"
+import { ownLoginFacts } from "./ownLoginFacts.js"
+import { shownAccounts } from "../usage/shownAccounts.js"
 import { resolveLeadEngine, type LeadFacts } from "../settings/leadEngine.js"
 import { registerLeadEngineRoutes } from "../settings/leadEngineRoutes.js"
 import { leadFacts } from "../settings/leadFacts.js"
@@ -822,23 +823,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // A kind's own login (its plan usage and sign-in note) shows only while the owner uses it.
   const leadEngine = deps.leadEngine
   const shownLogins = leadEngine && ((accounts: AccountUsage[], snapshot: EngineSnapshot | null) => {
-    const facts = leadEngine.facts()
-    const providers = deps.providers
-    return shownAccounts(accounts, planAccounts(), {
-      picks: deps.setup?.firstRun.progress().picks ?? [],
-      leadChoice: leadEngine.store.get(),
-      automaticKind: async () => {
-        const resolved = await resolveLeadEngine(null, facts, leadEngine.store.unusable())
-        return resolved.ok ? resolved.run.kind : null
-      },
-      agents: snapshot?.agents ?? [],
-      past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })),
-      onProvider: (agent) => {
-        const space = snapshot?.spaces.find((one) => one.id === agent.workspaceId)
-        return providers !== undefined && runsOnProvider(agent, { providerKind: facts.providerKind(agent.agentType), started: providers.hasStarted(agent), startedOn: providers.startedProvider(agent), first: () => (space ? (providers.firstRun(agent, space)?.id ?? null) : providers.agentChoice(agent)) })
-      },
-      startedOnProvider: (agent) => (providers?.startedProvider(agent) ?? null) !== null,
-    })
+    const sources = { picks: () => deps.setup?.firstRun.progress().picks ?? [], leadEngine, ...(deps.providers ? { providers: deps.providers } : {}), past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })) }
+    return shownAccounts(accounts, planAccounts(), ownLoginFacts(sources, snapshot))
   })
   registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
