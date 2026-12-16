@@ -201,7 +201,8 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       if (clean === null || k.accounts.length >= MAX_ACCOUNTS_PER_KIND) return null
       const account = { id: newId(), label: clean }
       if (!isAccountId(account.id)) return null
-      await mkdir(ownFolder(kind, account.id), { recursive: true })
+      // Private to the owner (a login folder holds the account's login): never wider than 0700.
+      await mkdir(ownFolder(kind, account.id), { recursive: true, mode: 0o700 })
       await save(withKind(load(), kind, { ...kindOf(load(), kind), accounts: [...kindOf(load(), kind).accounts, account] }))
       return account
     },

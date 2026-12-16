@@ -30,15 +30,48 @@
 // FAKE_CODEX_SERVERS (JSON) is the owner's mcp_servers in config/read; FAKE_CODEX_ON names one more feature listed as on.
 // config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions and OWN_* as their excluded variables; FAKE_CODEX_NO_CONFIG=1 refuses it.
 // The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
-import { appendFileSync } from "node:fs"
+// Accounts: CODEX_HOME is the account's folder. With FAKE_CODEX_HOMES=1 a thread exists only in the folder it was started in
+// (a marker file under $CODEX_HOME/sessions), so a resume on another folder is "no rollout found". $CODEX_HOME/fake-config.json
+// ({"mcp_servers": {...}}) is that folder's own config in config/read. The text "home" reports $CODEX_HOME ("none" when unset).
+// `login status` (as `codex login status`: its answer on stderr) is "Logged in using ChatGPT" (exit 0) when $CODEX_HOME/fake-auth
+// exists, else "Not logged in" (exit 1). `login` prints a localhost link, then the sign-in link, writes fake-auth after
+// FAKE_CODEX_LOGIN_MS (default 50) and exits 0 (1 with FAKE_CODEX_LOGIN_FAIL=1). It never opens a browser or any network.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import path from "node:path"
 import { createInterface } from "node:readline"
 
 const args = process.argv.slice(2)
+const HOME = process.env.CODEX_HOME
+if (args[0] === "login") {
+  const authFile = HOME ? path.join(HOME, "fake-auth") : null
+  if (args[1] === "status") {
+    const signedIn = authFile !== null && existsSync(authFile)
+    process.stderr.write(signedIn ? "Logged in using ChatGPT\n" : "Not logged in\n")
+    process.exit(signedIn ? 0 : 1)
+  }
+  process.stdout.write("Starting local login server on http://localhost:1455.\nIf your browser did not open, navigate to this URL to authenticate:\n\nhttps://auth.openai.com/oauth/authorize?client_id=fake&state=abc\n\n")
+  // Top-level await: the rest of the file never runs for a login (it ends in the timer).
+  await new Promise(() => {
+    setTimeout(() => {
+      if (process.env.FAKE_CODEX_LOGIN_FAIL === "1") process.exit(1)
+      if (authFile !== null) writeFileSync(authFile, "x")
+      process.exit(0)
+    }, Number(process.env.FAKE_CODEX_LOGIN_MS ?? 50))
+  })
+}
+
 const config = []
 for (let at = 0; at < args.length; at++) if (args[at] === "-c") config.push(args[++at])
 const disabled = []
 for (let at = 0; at < args.indexOf("app-server"); at++) if (args[at] === "--disable") disabled.push(args[++at])
 if (!args.includes("app-server")) process.exit(2)
+
+// The MCP servers config/read reports: the folder's own (fake-config.json) when it has one, else FAKE_CODEX_SERVERS.
+const ownServers = () => {
+  const file = HOME ? path.join(HOME, "fake-config.json") : null
+  if (file !== null && existsSync(file)) return JSON.parse(readFileSync(file, "utf8")).mcp_servers
+  return process.env.FAKE_CODEX_SERVERS ? JSON.parse(process.env.FAKE_CODEX_SERVERS) : null
+}
 
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
 const notify = (method, params) => send({ method, params })
@@ -111,6 +144,8 @@ async function runTurn(turnId, text) {
     reply(turnId, `config: ${[...config, ...threadConfig].join(" | ")}`)
   } else if (text === "instructions") {
     reply(turnId, `instructions: ${developerInstructions ?? "none"}`)
+  } else if (text === "home") {
+    reply(turnId, `home: ${HOME ?? "none"}`)
   } else if (text === "env") {
     reply(turnId, `token: ${process.env.GOT6_MCP_TOKEN ?? "none"}`)
   } else if (text.startsWith("call ")) {
@@ -237,7 +272,7 @@ lines.on("line", (line) => {
   }
   if (method === "config/read") {
     if (process.env.FAKE_CODEX_NO_CONFIG === "1") return send({ id, error: { code: -32600, message: "Invalid request: unknown variant `config/read`" } })
-    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, shell_environment_policy: { exclude: ["OWN_*"] }, ...(process.env.FAKE_CODEX_SERVERS ? { mcp_servers: JSON.parse(process.env.FAKE_CODEX_SERVERS) } : {}) }, origins: {}, layers: null } })
+    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, shell_environment_policy: { exclude: ["OWN_*"] }, ...(ownServers() ? { mcp_servers: ownServers() } : {}) }, origins: {}, layers: null } })
   }
   if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
     return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })
@@ -247,11 +282,16 @@ lines.on("line", (line) => {
   if (method === "thread/start" || method === "thread/resume") developerInstructions = typeof params.developerInstructions === "string" ? params.developerInstructions : null
   if (method === "thread/start") {
     threadId = `thr-${process.pid}`
+    if (process.env.FAKE_CODEX_HOMES === "1" && HOME) {
+      mkdirSync(path.join(HOME, "sessions"), { recursive: true })
+      writeFileSync(path.join(HOME, "sessions", threadId), "x")
+    }
     send({ id, result: { thread: { id: threadId }, model: "gpt-fake", modelProvider: "openai", cwd: params.cwd, ...settings(params) } })
     return notify("thread/started", { thread: { id: threadId } })
   }
   if (method === "thread/resume") {
     if (process.env.FAKE_CODEX_GONE === "1") return send({ id, error: { code: -32600, message: `no rollout found for thread id ${params.threadId}` } })
+    if (process.env.FAKE_CODEX_HOMES === "1" && !(HOME && existsSync(path.join(HOME, "sessions", params.threadId)))) return send({ id, error: { code: -32600, message: `no rollout found for thread id ${params.threadId}` } })
     threadId = params.threadId
     return send({ id, result: { thread: { id: threadId }, model: "gpt-fake", modelProvider: "openai", ...settings(params) } })
   }
