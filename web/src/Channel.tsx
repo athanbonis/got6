@@ -26,7 +26,7 @@ import { MessageItem, messageDomId } from "./MessageItem.js"
 import { namesAgents } from "./bubbles.js"
 import "./chatBubbles.css"
 import { goAheadPromptIds } from "../../src/shared/goAhead.js"
-import { latestPerPane, quoteFor } from "./replies.js"
+import { foldedIds, heldPanes, latestPerPane, quoteFor } from "./replies.js"
 import { SpaceAboutPanel } from "./SpaceAboutPanel.js"
 import { SpaceSettingsPanel } from "./SpaceSettingsPanel.js"
 import { usePageInStep, type PhoneSpace } from "./PhoneSpace.js"
@@ -509,8 +509,8 @@ export function Channel(props: ChannelProps) {
   const tab = props.inDrawer ? "messages" : phone !== null ? tabOfPage(props.page) : spaceTab.tab
   const Root = props.inDrawer ? "section" : "main"
   // Only an unanswered agent message is waiting, and only it can take a 👍.
-  const latest = latestPerPane(messages)
   const byPane = new Map(members.map((agent) => [agent.paneId, agent]))
+  const latest = latestPerPane(messages, foldedIds(props.notes, byPane.values()), heldPanes(byPane.values()))
   const liveCount = members.filter((agent) => !agent.gone).length
   const named = namesAgents(members.map((agent) => agent.paneId), messages)
   const today = localDay(new Date().toISOString())
@@ -605,7 +605,7 @@ export function Channel(props: ChannelProps) {
             first={row.first}
             named={named}
             waiting={latest.has(row.message.id) && waitsForYou(row.message, acknowledged)}
-            latest={latest.has(row.message.id) && sameSession(row.message, byPane.get(row.message.paneId))}
+            latest={latest.has(row.message.id) && sameSession(row.message, byPane.get(row.message.paneId), props.notes)}
             receipt={standups.members.has(row.message.id) ? null : receipt(row.message, messages, byPane.get(row.message.paneId))}
             standup={standupEntries(row.message.id)}
             engineUp={engineUp}

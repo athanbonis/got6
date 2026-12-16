@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A 👍 on the last reply you can see now works while Got6 hands the agent over to a fresh session, and after it. During a handover it waits and goes once to the new session, with the reply it answers. Got6's own handover messages no longer count as newer. A newer message from you or the agent, or a session replaced any other way, still refuses it.
+
 ### New
 
 - Settings, Lead has a "What runs the lead" row: pick Automatic, an agent's own login or an API provider. It shows from the computer's own data what each can do now (signed in, no key, turned off, can't lead yet; a held lead such as Codex's is marked "no commands or edits"), says plainly why a chosen one won't start, and says a change applies at the lead's next fresh start. It is read-only on a paired device.
