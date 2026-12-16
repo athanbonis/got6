@@ -216,3 +216,73 @@ test("two readings at once ask once", async () => {
   await Promise.all([save.event(reading(201_000)), save.event(reading(202_000))])
   expect(sent).toHaveLength(1)
 })
+
+const limit = (sessionId = "s1"): EngineEvent => ({ kind: "limit", paneId: "p1", workspaceId: "w1", agentName: "fixer", sessionId, resetsAt: null, window: null })
+const ASK = notebookSaveAsk("/d/decisions.md", true)
+
+test("a usage limit before the agent read the ask: it goes once more with the next message, and is not steered again", async () => {
+  await save.event(reading(201_000))
+  await save.event(limit())
+  expect(save.takeRestore(current)).toBe(ASK)
+  expect(save.takeRestore(current)).toBeNull()
+  await save.event(reading(202_000))
+  await save.event(reading(203_000))
+  expect(sent).toEqual([ASK])
+  // Refused again before it did anything: the message that carried it is in its session, so no further copy.
+  await save.event(limit())
+  expect(save.takeRestore(current)).toBeNull()
+})
+
+test("a usage limit after the agent read the ask, or after it saved, brings no second ask, and the save counts", async () => {
+  await save.event(reading(201_000))
+  await save.event(reading(202_000))
+  await save.event(reading(203_000))
+  await save.event(limit())
+  expect(save.takeRestore(current)).toBeNull()
+
+  current = agent({ sessionId: "s2" })
+  await save.event(reading(201_000, { sessionId: "s2" }))
+  await save.save(current, "s2", "# Goal\nShip it")
+  await save.event(limit("s2"))
+  expect(save.takeRestore(current)).toBeNull()
+  await save.event(compaction("started", "s2"))
+  await save.event(compaction("ended", "s2"))
+  expect(notes.map((note) => note.text)).toEqual(["fixer compacted its context; its notebook was saved first."])
+})
+
+test("a notebook given back just before a usage limit is given back with the next message", async () => {
+  await save.event(reading(201_000))
+  await save.save(current, "s1", "# Goal\nShip it")
+  await save.event(compaction("started"))
+  await save.event(compaction("ended"))
+  await save.event(limit())
+  expect(save.takeRestore(current)).toContain("# Goal\nShip it")
+  expect(save.takeRestore(current)).toBeNull()
+})
+
+test("the ask that goes with the next message is not doubled by a compaction before it is read", async () => {
+  await save.event(reading(201_000))
+  await save.event(limit())
+  expect(save.takeRestore(current)).toBe(ASK)
+  await save.event(compaction("started"))
+  await save.event(compaction("ended"))
+  expect(sent).toEqual([ASK])
+  expect(save.takeRestore(current)).toBeNull()
+})
+
+test("a compaction the usage limit cut off leaves no trace: the save still counts for the next one", async () => {
+  await save.event(reading(201_000))
+  await save.save(current, "s1", "# Goal\nShip it")
+  await save.event(compaction("started"))
+  await save.event(limit())
+  await save.event(reading(205_000))
+  await save.event(compaction("started"))
+  await save.event(compaction("ended"))
+  expect(notes).toEqual([{ text: "fixer compacted its context; its notebook was saved first.", handover: { kind: "compact", tokens: 205_000 } }])
+})
+
+test("a usage limit of another session changes nothing", async () => {
+  await save.event(reading(201_000))
+  await save.event(limit("s9"))
+  expect(save.takeRestore(current)).toBeNull()
+})

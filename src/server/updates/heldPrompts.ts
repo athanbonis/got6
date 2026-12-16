@@ -83,11 +83,18 @@ export async function openHeldPrompts(dir: string): Promise<HeldPrompts> {
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
+// Agents whose start was refused with a plain reason (their account or provider cannot be used now), in memory.
+export type RefusedStarts = Map<string, { sessionId: string | null; at: number }>
+const REFUSED_RETRY_MS = 60_000
+
 export interface DeliverDeps {
   held: HeldPrompts
   run: RunFresh
   takesMessage: (agent: SnapshotAgent) => boolean
-  prompt: (paneId: string, text: string, images?: readonly string[]) => Promise<PromptResult>
+  // quiet: this agent's start was refused before, so the same reason is not written in its chat again.
+  prompt: (paneId: string, text: string, images: readonly string[] | undefined, quiet: boolean) => Promise<PromptResult>
+  refused: RefusedStarts
+  now: () => number
   log: (line: string) => void
 }
 
@@ -99,9 +106,20 @@ export async function deliverOneHeld(deps: DeliverDeps): Promise<"sent" | "none"
       const agent = fresh.agents.find((candidate) => candidate.paneId === held.paneId)
       // Still the same agent, and free; else it waits for a later tick.
       if (agent === undefined || agent.name !== held.name || !deps.takesMessage(agent)) continue
+      // Refused before: tried again after a minute, or at once on another session (a fresh one).
+      const before = deps.refused.get(held.paneId)
+      const sameSession = before !== undefined && before.sessionId === agent.sessionId
+      if (sameSession && deps.now() - before.at < REFUSED_RETRY_MS) continue
       if (!(await deps.held.take(held.id))) continue
-      const result = await deps.prompt(held.paneId, held.text, held.images)
+      const result = await deps.prompt(held.paneId, held.text, held.images, sameSession)
+      if (result.ok || result.refused !== true) deps.refused.delete(held.paneId)
       if (result.ok) return "sent"
+      // The run never started, so nothing was typed: held again.
+      if (result.refused === true) {
+        deps.refused.set(held.paneId, { sessionId: agent.sessionId, at: deps.now() })
+        await deps.held.putBack(held)
+        return "sent"
+      }
       // Refused before typing: held again. Any other failure may have typed it, so it is never sent twice.
       if (result.error === "agent_blocked") await deps.held.putBack(held)
       else deps.log(`A held prompt for ${held.name} was not delivered: ${result.detail}`)

@@ -30,6 +30,16 @@ export interface LoginRun {
   env: Readonly<Record<string, string>>
   // The hosts the printed link may point at.
   hosts: readonly string[]
+  // Logins of the same group never run together (the agent's sign-in page uses one fixed local port): a second is busy.
+  exclusive?: string
+}
+
+export interface StatusRun {
+  command: string
+  args: readonly string[]
+  env: Readonly<Record<string, string>>
+  // Read the error stream instead of the output (the agent prints its answer there).
+  stderr?: true
 }
 
 export type LoginState = { state: "none" } | { state: "waiting" } | { state: "done" } | { state: "failed"; error: "timeout" | "failed" }
@@ -43,7 +53,8 @@ export interface AccountProcesses {
   cancelLogin(key: string): void
   // Runs a read-only command and gives its output to read, in memory; null when it could not run or took too long.
   // The output is never logged or kept: only what read returns leaves.
-  runOnce<T>(run: { command: string; args: readonly string[]; env: Readonly<Record<string, string>> }, read: (output: string) => T | null): Promise<T | null>
+  // read also gets the exit code (null when it is not known).
+  runOnce<T>(run: StatusRun, read: (output: string, code: number | null) => T | null): Promise<T | null>
   // When Got6 exits: every process stopped now, synchronously.
   stopAll(): void
 }
@@ -61,7 +72,7 @@ export interface AccountProcessDeps {
 export function createAccountProcesses(deps: AccountProcessDeps): AccountProcesses {
   const schedule = deps.schedule ?? realSchedule
   const live = new Set<OwnedProcess>()
-  const logins = new Map<string, { proc: OwnedProcess | null; state: LoginState }>()
+  const logins = new Map<string, { proc: OwnedProcess | null; state: LoginState; group?: string }>()
 
   const start = (run: { command: string; args: readonly string[]; env: Readonly<Record<string, string>> }): OwnedProcess | null => {
     try {
@@ -79,8 +90,11 @@ export function createAccountProcesses(deps: AccountProcessDeps): AccountProcess
   return {
     startLogin(key, run, onDone) {
       if (logins.get(key)?.state.state === "waiting") return Promise.resolve({ ok: false, error: "busy" })
+      if (run.exclusive !== undefined) {
+        for (const [other, entry] of logins) if (other !== key && entry.group === run.exclusive && entry.state.state === "waiting") return Promise.resolve({ ok: false, error: "busy" })
+      }
       const proc = start(run)
-      const entry: { proc: OwnedProcess | null; state: LoginState } = { proc, state: proc === null ? { state: "failed", error: "failed" } : { state: "waiting" } }
+      const entry: { proc: OwnedProcess | null; state: LoginState; group?: string } = { proc, ...(run.exclusive === undefined ? {} : { group: run.exclusive }), state: proc === null ? { state: "failed", error: "failed" } : { state: "waiting" } }
       logins.set(key, entry)
       if (proc === null) return Promise.resolve({ ok: true, url: null, state: "failed" })
       return new Promise((resolve) => {
@@ -138,7 +152,7 @@ export function createAccountProcesses(deps: AccountProcessDeps): AccountProcess
       logins.delete(key)
       if (entry?.proc && entry.state.state === "waiting") void entry.proc.kill()
     },
-    runOnce<T>(run: { command: string; args: readonly string[]; env: Readonly<Record<string, string>> }, read: (output: string) => T | null): Promise<T | null> {
+    runOnce<T>(run: StatusRun, read: (output: string, code: number | null) => T | null): Promise<T | null> {
       const proc = start(run)
       if (proc === null) return Promise.resolve(null)
       return new Promise((resolve) => {
@@ -152,9 +166,12 @@ export function createAccountProcesses(deps: AccountProcessDeps): AccountProcess
           text = ""
           resolve(value)
         }
-        proc.onOutput((chunk) => {
+        let exitCode: number | null = null
+        const keep = (chunk: string): void => {
           if (text.length < MAX_OUTPUT) text = (text + chunk).slice(0, MAX_OUTPUT + 1)
-        })
+        }
+        if (run.stderr) proc.onErrorOutput?.(keep)
+        else proc.onOutput(keep)
         cancel = schedule(() => {
           finish(null)
           void proc.kill()
@@ -165,7 +182,7 @@ export function createAccountProcesses(deps: AccountProcessDeps): AccountProcess
           if (text.length > MAX_OUTPUT) return finish(null)
           let value: T | null = null
           try {
-            value = read(text)
+            value = read(text, exitCode)
           } catch {
             value = null
           }
@@ -173,8 +190,9 @@ export function createAccountProcesses(deps: AccountProcessDeps): AccountProcess
         }
         // The exit can come before the last output, so the answer is read once the output has ended.
         proc.onClose?.(readAll)
-        proc.onExit((_code, error) => {
+        proc.onExit((code, error) => {
           if (done) return
+          exitCode = code
           if (error !== null) return finish(null)
           if (!proc.onClose) return readAll()
           cancel()

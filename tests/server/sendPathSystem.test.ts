@@ -27,6 +27,20 @@ test("sendSystem stores the prompt marked system; sendPrompt does not", async ()
   expect(own.ok && own.message.kind === "prompt" && own.message.system).toBeUndefined()
 })
 
+test("a resume its account refuses stores nothing, and gives the reason", async () => {
+  const snap = sampleSnapshot()
+  const engine = fakeEngine(snap)
+  engine.prompt = async () => ({ ok: false, error: "not_found", detail: "This agent's account login was deleted.", refused: true })
+  const agent = snap.agents[0]
+  const path_ = createSendPath({ engine, store, subagents: createSubagentTracker(), startContext: createStartContext(), spaceContextOf: () => null, instructionOf: () => null })
+  const sent = await path_.sendPrompt(agent, "Hello", undefined)
+  expect(sent).toEqual({ ok: false, status: 404, error: "start_refused", note: "This agent's account login was deleted." })
+  expect(store.all().filter((m) => m.kind === "prompt")).toHaveLength(0)
+  // Another not_found has no note.
+  engine.prompt = async () => ({ ok: false, error: "not_found", detail: "No such agent." })
+  expect(await path_.sendPrompt(agent, "Hello", undefined)).toEqual({ ok: false, status: 404, error: "not_found" })
+})
+
 test("context goes to the agent before the text and is never stored", async () => {
   const snap = sampleSnapshot()
   const engine = fakeEngine(snap)
@@ -73,6 +87,10 @@ test("what a compaction owes the agent goes once with its next own message, neve
   expect(prompts[2]).toBe("Hello\n\nYour context was compacted.")
   await path_.sendPrompt(agent, "Again", undefined)
   expect(prompts[3]).toBe("Again")
+  // The one message of Got6's that makes the agent go on carries it too.
+  owed = "Save your notebook."
+  await path_.sendSystem(agent, "Go on.", { restore: true })
+  expect(prompts[4]).toBe("Go on.\n\nSave your notebook.")
   const stored = store.all().filter((message) => message.kind === "prompt").map((message) => (message.kind === "prompt" ? message.text : ""))
   expect(stored).not.toContain("Hello\n\nYour context was compacted.")
 })

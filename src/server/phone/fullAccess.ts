@@ -99,6 +99,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/repos/duplicates/plan": ["POST"],
   "/api/repos/old-copies": ["DELETE"],
   "/api/resources": ["GET"],
+  "/api/limit-waits/:id": ["DELETE"],
   "/api/schedule": ["GET"],
   "/api/schedule/jobs": ["POST"],
   "/api/schedule/jobs/:id": ["DELETE"],

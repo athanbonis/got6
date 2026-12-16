@@ -29,6 +29,8 @@ function latestFor(paneId: string, messages: Message[]): Message | undefined {
 export { waitsForYou }
 
 export function needsYou(agent: Agent, messages: Message[], acknowledged: ReadonlySet<string>): boolean {
+  // Stopped at its usage limit, it goes on by itself.
+  if (agent.limitWait !== undefined && agent.status !== "blocked") return false
   return ownerWait(agent.status, latestFor(agent.paneId, messages), acknowledged, 0, agent.leadQueued?.at ?? null) !== null
 }
 

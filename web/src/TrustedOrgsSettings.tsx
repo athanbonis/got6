@@ -4,7 +4,7 @@ import { fetchTrustedOrgs, removeTrustedOrg } from "./trustedOrgsApi.js"
 export const TRUSTED_ORGS_NOTE = "New clones from these GitHub orgs start trusted. Removing one changes only later clones; spaces keep their own switch."
 
 // Settings: the trusted GitHub orgs, each with Remove. Orgs are added from a space's "Trust everything from <org>".
-export function TrustedOrgsSettings() {
+export function TrustedOrgsSettings({ onCount }: { onCount?: (orgs: number) => void }) {
   const [orgs, setOrgs] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -12,6 +12,7 @@ export function TrustedOrgsSettings() {
   useEffect(() => {
     void load()
   }, [load])
+  useEffect(() => onCount?.(orgs?.length ?? 0), [orgs, onCount])
 
   const remove = async (org: string): Promise<void> => {
     setBusy(true)

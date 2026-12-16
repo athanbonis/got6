@@ -19,7 +19,7 @@ export interface EngineReplyDeps {
   // The lead's notebook reply for a handover: kept, marked quiet, so it is never shown, chimed or unread. Never interim.
   keepQuiet?: (agent: SnapshotAgent, text: string) => boolean
   // What the reply keeps as its transcript path for this agent's session; absent or empty means none.
-  transcriptRef?: (agentType: string, sessionId: string) => string
+  transcriptRef?: (agentType: string, sessionId: string, agent: { paneId: string; name: string }) => string
   // The spaces the pane's tool calls touched this turn (the lead's); taken for every reply.
   turnSpaces?: (paneId: string) => string[]
   // After the reply is stored; must not throw.
@@ -62,7 +62,7 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
         ...messageSource(agent),
         kind: "reply",
         text: event.text,
-        transcriptPath: sessionId === null ? "" : (deps.transcriptRef?.(agent.agentType, sessionId) ?? ""),
+        transcriptPath: sessionId === null ? "" : (deps.transcriptRef?.(agent.agentType, sessionId, agent) ?? ""),
         ...(replyTo === undefined ? {} : { replyTo }),
         ...(sessionId === null ? {} : { sessionId }),
         ...(event.activity === undefined ? {} : { activity: event.activity }),

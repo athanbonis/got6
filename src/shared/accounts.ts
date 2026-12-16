@@ -4,7 +4,7 @@ export interface Account {
   id: string
   label: string
   // An existing login folder the owner added by path (absolute). Absent: Got6's own folder under its data folder.
-  // Got6 reads only its login file, read-only, for plan usage; it never writes or deletes there. Removing only forgets it.
+  // Got6 reads there only what plan usage and chat history need, read-only; it never writes or deletes there. Removing only forgets it.
   folder?: string
 }
 
@@ -82,13 +82,13 @@ export function accountOwnerLabel(kindLabel: string, accountLabel: string | null
   return accountLabel === null ? kindLabel : `${kindLabel} - ${accountLabel}`
 }
 
-export function fullWindow(reading: AccountReading | undefined, now: number): { name: "5h" | "7d"; resetsAt: number } | null {
-  if (reading === undefined) return null
+export function fullWindows(reading: AccountReading | undefined, now: number): { name: "5h" | "7d"; resetsAt: number }[] {
   const names = ["5h", "7d"] as const
-  for (const [index, w] of reading.windows.entries()) {
-    if (w !== null && w.percent >= 100 && w.resetsAt > now) return { name: names[index] ?? "5h", resetsAt: w.resetsAt }
-  }
-  return null
+  return (reading?.windows ?? []).flatMap((w, index) => (w !== null && w.percent >= 100 && w.resetsAt > now ? [{ name: names[index] ?? "5h", resetsAt: w.resetsAt }] : []))
+}
+
+export function fullWindow(reading: AccountReading | undefined, now: number): { name: "5h" | "7d"; resetsAt: number } | null {
+  return fullWindows(reading, now)[0] ?? null
 }
 
 // The quiet line written once in an agent's chat when fallback started it on another account.

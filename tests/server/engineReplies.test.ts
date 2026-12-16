@@ -46,6 +46,15 @@ test("a reply keeps the agent kind's history reference for its session; none wit
   expect(store.all()[0]).toMatchObject({ transcriptPath: "ref:s1" })
 })
 
+test("the reference is given the agent, so it can name the account the agent runs on", async () => {
+  await store.setManaged("m1")
+  const events = createMemoryEngineEvents()
+  storeEngineReplies(events, { store, findAgent: () => AGENT, transcriptRef: (_kind, session, agent) => `ref:${session}@${agent.paneId}/${agent.name}` })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "one", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(1))
+  expect(store.all()[0]).toMatchObject({ transcriptPath: "ref:s1@m1/fixer" })
+})
+
 test("replies from unknown, unmanaged, other-session or empty turns are dropped; status stores nothing", async () => {
   await store.setManaged("m1")
   const events = connect()

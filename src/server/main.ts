@@ -9,6 +9,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { FastifyInstance } from "fastify"
 import { claudeFolderNow } from "./cli/claudeFolderNow.js"
+import { defaultAccountEnvNow } from "./cli/accountEnvNow.js"
 import { setClaudeFolderSource } from "./engine/claude/claudeFolderSource.js"
 import { openAgentSettings, type AgentSettings } from "./engine/agentSettings.js"
 import { readClaudeSources, readTextFile } from "./engine/claude/claudeSettingsRead.js"
@@ -116,6 +117,8 @@ import { openExtensions } from "./extensions/extensions.js"
 import { openLeadDesk, type LeadDesk } from "./lead/leadDesk.js"
 import { openLeadDone } from "./lead/leadDone.js"
 import { openLeadWake } from "./lead/leadWakeStore.js"
+import { openLeadQueue } from "./lead/leadQueueStore.js"
+import { openLimitWaits } from "./engine/limitWaitStore.js"
 import { openPrSnapshots } from "./prs/prSnapshotStore.js"
 import { openStepStore } from "./agentTools/stepStore.js"
 import { openSchedule } from "./lead/scheduleStore.js"
@@ -125,7 +128,7 @@ import { openStyleNotes } from "./settings/styleNotes.js"
 import { openFolderAgents, type FolderAgents } from "./worktrees/folderAgents.js"
 import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
-import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
+import { accountDefaultFolder, accountKindFacts, bindAccountFolders, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
 import { ownLoginUsed } from "./http/ownLoginFacts.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
@@ -243,7 +246,7 @@ async function setupDeps(dir: string, processes: AccountProcesses, providers: Pr
           runnable: runnableNow,
           gh: runGh,
           shimNotInstalled: (name, file) => shimNotInstalled(name, file, miseDeps(process.env, process.platform)),
-          codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,
+          codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: { ...process.env, ...defaultAccountEnvNow(dir, "codex") }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,
           agy: async () => describeAgy(findAgy(process.env, process.platform, os.homedir()) !== null, process.platform, process.env),
           claudeAccount: async () => {
             const folder = claudeFolderNow(dir)
@@ -274,7 +277,7 @@ function modelArgs(settings: AgentSettings, agent: { paneId: string; name: strin
 
 // Whether the kind's own login is there: false only when known missing, null when it cannot be told.
 async function signedInFor(kind: string, dir: string): Promise<boolean | null> {
-  const env = kind === "claude" ? { ...process.env, CLAUDE_CONFIG_DIR: claudeFolderNow(dir) } : process.env
+  const env = kind === "claude" ? { ...process.env, CLAUDE_CONFIG_DIR: claudeFolderNow(dir) } : { ...process.env, ...defaultAccountEnvNow(dir, kind) }
   return (await adapterFor(kind)?.planUsage?.signedIn?.({ env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile }).catch(() => null)) ?? null
 }
 
@@ -409,7 +412,8 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   })
   // Multiple accounts (beta): accounts.json is only touched while this setting is on.
   let accountsChanged: () => void = () => undefined
-  const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list), defaultFolder: accountDefaultFolder })
+  const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list), defaultFolder: accountDefaultFolder, followsSession: (kind) => adapterFor(kind)?.headless?.accountFollowsSession === true })
+  bindAccountFolders((kind, id) => accounts.folderOf(kind, id))
   // API providers (beta): providers.json holds names only; keys are read from the environment at each run start.
   // What runs the lead: its choice is names only; automatic picks the first way that works on this computer.
   const leadEngineStore = openLeadEngineStore(dir, () => leadFacts({ loginWorks: async () => null, providerReady: () => false }))
@@ -418,13 +422,15 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
     store: leadEngineStore,
     facts: () => leadFacts({ loginWorks: (kind) => signedInFor(kind, dir), providerReady: (id) => providers.ready(id) }),
   }
-  const limitsFile = openLimitsFile(dir)
+  const limitsFile = openLimitsFile(dir, accountKindFacts().map((facts) => facts.label))
   const usage = createUsageTracker({ saved: await limitsFile.load(), onLimits: limitsFile.save, ownerOfAgent: (agent) => accountOwner(accounts, agent), onProvider: (agent) => providers.startedProvider(agent) !== null })
   const subagents = createSubagentTracker()
   const sessionKey = hello?.sessionKey ?? newSecret()
   const hookToken = newSecret()
   const leadDone = await openLeadDone(dir, () => [sessionKey, hookToken])
   const leadWakeState = await openLeadWake(dir)
+  const leadQueue = await openLeadQueue(dir)
+  const limitWaits = await openLimitWaits(dir)
   const prSnapshots = await openPrSnapshots(dir)
   const stepStore = await openStepStore(dir)
   const schedule = await openSchedule(dir)
@@ -491,7 +497,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   })
   // Phone access (opt-in): its setting, paired devices (token hashes only) and log.
   const phoneStore = await openPhoneStore(dir, (line) => console.log(`Phone access: ${line}`))
-  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => (await runUpdateStep("git", ["fetch", "origin"], folder)).code === 0, agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), subagents, permissions, commandRunner: leadCommands, searchRunner: leadSearches, setup, activity, replies, install, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, leadMemory: (id) => readLeadMemory(dir, id), got6Settings, trustedOrgs, approvedFolders: { store: approvedFolders, dataDir: dir, keep: [claudeFolderNow(dir)] }, accounts, providers, leadEngine, accountsChanged: () => accountsChanged(), openTerminal: (run) => openTerminalWindow(run, realTerminalDeps(shellEnv(process.env, [sessionKey, hookToken]))), accountTools: { processes: accountProcesses, usageSignedIn: async (kind, env) => (await adapterFor(kind)?.planUsage?.signedIn?.({ env: { ...process.env, ...env }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? false, homeEntries: () => listHomeEntries(os.homedir()), dataDir: dir, homedir: os.homedir(), platform: process.platform }, leadDone, leadWakeState, stepStore, schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true, kokoroOn: () => kokoroChosen((id) => got6Settings.value(id)) }) })
+  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => (await runUpdateStep("git", ["fetch", "origin"], folder)).code === 0, agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), subagents, permissions, commandRunner: leadCommands, searchRunner: leadSearches, setup, activity, replies, install, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, leadMemory: (id) => readLeadMemory(dir, id), got6Settings, trustedOrgs, approvedFolders: { store: approvedFolders, dataDir: dir, keep: [claudeFolderNow(dir)] }, accounts, providers, leadEngine, accountsChanged: () => accountsChanged(), openTerminal: (run) => openTerminalWindow(run, realTerminalDeps(shellEnv(process.env, [sessionKey, hookToken]))), accountTools: { processes: accountProcesses, usageSignedIn: async (kind, env) => (await adapterFor(kind)?.planUsage?.signedIn?.({ env: { ...process.env, ...env }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? false, homeEntries: () => listHomeEntries(os.homedir()), dataDir: dir, homedir: os.homedir(), platform: process.platform }, leadDone, leadWakeState, leadQueue, limitWaits, stepStore, schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true, kokoroOn: () => kokoroChosen((id) => got6Settings.value(id)) }) })
   const port = await listenOnFreePort(app, hello?.port ?? null)
   tell(process.send?.bind(process), { kind: "listening", port })
   listening(port)

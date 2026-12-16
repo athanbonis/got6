@@ -8,7 +8,7 @@
 .settings-page .grp h2 { font-size: 22px; margin-bottom: 4px; }
 .settings-page .search-open { display: inline-flex; align-items: center; }
 .settings-page .search-open kbd { font: 11px var(--font-mono); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 5px; margin-left: 6px; }
-.settings-page .row.flash { animation: settings-flash 1.6s; }
+.settings-page .flash { animation: settings-flash 1.6s; }
 @keyframes settings-flash { 0%, 60% { background: var(--needs-soft); } 100% { background: transparent; } }
 .settings-page .modes-wrap { margin-top: 20px; min-width: 0; overflow-wrap: anywhere; }
 .settings-page .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; margin: 12px 0; }
@@ -70,6 +70,9 @@
 @media (max-width: 520px) {
   /* Narrow: the control goes under its label, so labels and segment buttons never squeeze. */
   .settings-page .settings-v2 .row { grid-template-columns: minmax(0, 1fr); }
+  /* A switch is small: it stays at the right of its label, the text below both. */
+  .settings-page .settings-v2 .row:has(> .ctl > [role="switch"]) { grid-template-columns: minmax(0, 1fr) auto; }
+  .settings-page .settings-v2 .row:has(> .ctl > [role="switch"]) > .desc { grid-column: 1 / -1; }
   /* Phones have no Ctrl K. */
   .settings-page .search-open kbd { display: none; }
 }

@@ -18,6 +18,7 @@ export type SettingId =
   | "autoHandover"
   | "hibernate"
   | "hibernateMinutes"
+  | "resumeAfterLimit"
   | "commandQueue"
   | "commandQueueSlots"
   | "leadPermissionMode"
@@ -73,6 +74,8 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   autoHandover: true,
   hibernate: true,
   hibernateMinutes: 60,
+  // An agent stopped by its plan's usage limit goes on by itself once it resets.
+  resumeAfterLimit: true,
   // Heavy commands (tests, builds, installs) wait for a free slot. Off by default. Slots: 0 is automatic (a quarter of the cores, at least 2).
   commandQueue: false,
   commandQueueSlots: 0,

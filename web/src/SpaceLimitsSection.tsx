@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useReportChanged } from "./advancedChanges.js"
 import { clearSpaceLimits } from "./api.js"
 import { setupSaveText } from "./worktreeSetup.js"
 
@@ -14,6 +15,7 @@ interface SpaceLimitsSectionProps {
 export function SpaceLimitsSection({ spaceId, limitedBy, disabled, onSaved }: SpaceLimitsSectionProps) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useReportChanged("spaceLimits", limitedBy !== undefined)
   if (limitedBy === undefined) return null
 
   const clear = async (): Promise<void> => {

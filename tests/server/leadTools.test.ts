@@ -399,7 +399,7 @@ test("a held lead's role text names read_file and no shell, commands or web sear
   expect(held).toContain("read text files with read_file")
   expect(held).toContain("find them with list_files (by name) and search_files (by text)")
   expect(held).toContain("You have no shell. For gh or git use run_command")
-  expect(held).toContain("each call needs their Allow")
+  expect(held).toContain("it needs their Allow")
   expect(held).toContain("You can't edit files")
   expect(held).toContain("To search the web, use your own web search when you have it, else web_search")
   expect(held).toContain("write_note")

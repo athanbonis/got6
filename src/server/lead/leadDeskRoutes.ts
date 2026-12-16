@@ -22,7 +22,7 @@ import { isLeadCard, phoneMayPick } from "../../shared/phone.js"
 import { applyCardAction, type CardActionSetters } from "../spaces/cardActionApply.js"
 import { cardActionLabel, type CardAction } from "../../shared/cardActions.js"
 import { createAnswerDelivery, fateDelivery, type AnswerDelivery } from "./leadAnswers.js"
-import { createLeadQueue, type QueuedTask } from "./leadQueue.js"
+import { createLeadQueue, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
 import { createLeadSender, type LeadSender } from "./leadSend.js"
 import { createLeadWake, type WakeState } from "./leadWake.js"
 import { createLeadReminder, toneReminder } from "./leadReminder.js"
@@ -40,6 +40,7 @@ import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
 import { leadListFilesTool, leadSearchFilesTool } from "./leadFindFiles.js"
 import { leadReadFileTool } from "./leadReadFile.js"
+import type { Standing } from "./repoStanding.js"
 import { createCommandSlot, leadRunCommandTool, type RunCommandDeps } from "./leadRunCommand.js"
 import type { SearchRunner } from "./searchRunner.js"
 import { leadWebSearchTool, type WebSearchDeps } from "./leadWebSearch.js"
@@ -68,11 +69,12 @@ export const LEAD_AVATAR: AvatarChoice = "star"
 export interface LeadDeskRuntimeDeps {
   // A held lead (no shell of its own) gets read_file, list_files and search_files: the folders it may read, and which agent kinds are held.
   fileReads?: { roots: () => readonly string[]; held: (kind: string) => boolean }
-  // A held lead also gets run_command, in the same folders: what runs it, and the owner's card (never a mode or a rule).
-  runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
+  // A held lead also gets run_command, in the same folders: what runs it, and the owner's card. mode: the lead's permission
+  // mode for the space it sits in (Settings' lead mode, or the space's if that is stricter); a command that surely only reads has no card.
+  runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { mode: (space: EngineSpace | null) => unknown; standing: (top: string) => Promise<Standing | null> } & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
   // A held lead also gets web_search, when its kind can search this way: what runs it, the lead's model arguments and the
   // owner's card. Its own start shows it the tool only in the modes that need it (heldLeadToolNames).
-  webSearches?: { runner: SearchRunner; args: (agent: SnapshotAgent) => readonly string[]; secrets: () => readonly string[]; ask: (paneId: string, ask: Parameters<WebSearchDeps["ask"]>[0], options: Parameters<WebSearchDeps["ask"]>[1]) => ReturnType<WebSearchDeps["ask"]> }
+  webSearches?: { runner: SearchRunner; args: (agent: SnapshotAgent) => readonly string[]; accountFolder: (paneId: string) => string | null | undefined; secrets: () => readonly string[]; ask: (paneId: string, ask: Parameters<WebSearchDeps["ask"]>[0], options: Parameters<WebSearchDeps["ask"]>[1]) => ReturnType<WebSearchDeps["ask"]> }
   // New spending heads-ups for the lead from this snapshot; each is given once.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
   // The owner's character mode now; a change is told once to a running lead.
@@ -148,6 +150,10 @@ export interface LeadDeskRuntimeDeps {
   openSteps?: (agent: SnapshotAgent) => number | null
   // The agent waits on a background job it started itself; the stall watchdog leaves it alone then.
   waitingOnJob?: (agent: SnapshotAgent) => boolean
+  // The agent stopped at its usage limit and has not gone on since; the stall watchdog leaves it alone then.
+  atLimit?: (paneId: string) => boolean
+  // The lead's held messages kept on disk; without it a restart forgets them.
+  queueStore?: LeadQueueStore
 }
 
 export interface LeadDeskRuntime {
@@ -178,6 +184,8 @@ export interface LeadDeskRuntime {
   notice(text: string): void
   // The lead's message waiting for this agent, shown in its chat until sent.
   queuedFor(paneId: string): QueuedTask | null
+  // Something waits for this agent that goes by itself once it is free: a lead message, an answer, a job.
+  heldFor(paneId: string): boolean
   // Sends the oldest held job to the lead now, if it is there, idle and not paused.
   deliverJobs(): Promise<JobDelivery>
   // The owner takes a held job back, unless it is being sent right now.
@@ -274,7 +282,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         },
       })
     : null
-  const queue = createLeadQueue()
+  const queue = createLeadQueue(deps.queueStore)
   const owner = sends?.owner
   const answers = sends && owner ? createAnswerDelivery({ desk, run: sends.run, takesMessage, send: owner, notice: wake?.notice, now: sends.now ?? Date.now, done: record }) : null
   const openSteps = deps.openSteps
@@ -285,7 +293,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         openSteps,
         watched: (agent) => agent.workspaceId !== desk.data().workspaceId && !isLead(agent.paneId) && !sends.isMine(agent),
         isIdle: sends.isIdle,
-        waiting: (agent) => queue.get(agent.paneId) !== null || answers?.waiting(agent.paneId) === true || deps.waitingOnJob?.(agent) === true,
+        waiting: (agent) => queue.get(agent.paneId) !== null || answers?.waiting(agent.paneId) === true || deps.atLimit?.(agent.paneId) === true || deps.waitingOnJob?.(agent) === true,
         asks: (agent) => agentAsks(agent, deps.messages(), deps.acknowledged(), desk.data().decisions, deps.pending(), queue.get(agent.paneId)?.at ?? null),
         send: sends.watchdog ?? owner,
         wakeLead: (agent, open) => {
@@ -446,6 +454,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     const fileDeps = deps.fileReads && held ? { roots: deps.fileReads.roots, active } : null
     const fileTools = fileDeps ? [leadReadFileTool(fileDeps), leadListFilesTool(fileDeps), leadSearchFilesTool(fileDeps)] : []
     const commands = deps.runCommands
+    // The space the lead sits in now, read at each call.
+    const spaceOfLead = (): EngineSpace | null => {
+      const snapshot = deps.current()
+      const workspaceId = snapshot?.agents.find((candidate) => candidate.paneId === paneId)?.workspaceId
+      const space = snapshot?.spaces.find((candidate) => candidate.id === workspaceId)
+      return space === undefined ? null : { id: space.id, label: space.label }
+    }
     const leadNow = (): SnapshotAgent | undefined => (isLead(paneId) ? deps.current()?.agents.find((candidate) => candidate.paneId === paneId) : undefined)
     const identity = (): string | null => {
       const agent = leadNow()
@@ -455,7 +470,17 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       deps.fileReads && commands && held
         ? [
             leadRunCommandTool({
-              ...commands,
+              runner: commands.runner,
+              program: commands.program,
+              env: commands.env,
+              secrets: commands.secrets,
+              // Read at each call; no snapshot or no space means Ask.
+              mode: () => {
+                const space = spaceOfLead()
+                return space === null ? "ask" : commands.mode(space)
+              },
+              // Auto's list needs the repo the command runs in to be trusted, by Got6's records.
+              standing: commands.standing,
               roots: deps.fileReads.roots,
               active,
               slot: commandSlot,
@@ -476,7 +501,9 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
               ask: (ask, options) => searches.ask(paneId, ask, options),
               search: async (run) => {
                 const agent = leadNow()
-                return agent === undefined ? { ok: false, note: "The lead is not running." } : searches.runner.run(kind, { ...run, args: searches.args(agent) })
+                // The lead's own account, as its running process started on it; not known means no search.
+                const accountFolder = searches.accountFolder(paneId)
+                return agent === undefined || accountFolder === undefined ? { ok: false, note: "The lead is not running." } : searches.runner.run(kind, { ...run, args: searches.args(agent), accountFolder })
               },
             }),
           ]
@@ -653,6 +680,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     },
     notice: (text) => wake?.notice(text),
     queuedFor: (paneId) => queue.get(paneId),
+    heldFor: (paneId) => queue.get(paneId) !== null || answers?.waiting(paneId) === true || (isLead(paneId) && desk.data().held.length > 0),
     answers,
     resumed: () => limiter.reset(),
     record,

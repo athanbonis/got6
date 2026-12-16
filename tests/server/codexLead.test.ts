@@ -500,7 +500,8 @@ for (const now of PERMISSION_MODES) {
   }, 30_000)
 }
 
-for (const reviewer of ["auto_review", "none"]) {
+// Codex not naming a reviewer (older versions) is not a confirmation: the servers fall back to off.
+for (const reviewer of ["none"]) {
   test(`Codex not confirming approvalsReviewer user (${reviewer}): the lead starts with the servers off and says why`, async () => {
     runEnv.FAKE_CODEX_SERVERS = SERVERS
     runEnv.FAKE_CODEX_REVIEWER = reviewer
@@ -519,6 +520,17 @@ for (const reviewer of ["auto_review", "none"]) {
     expect(replies(paneId)[2]).toBe('answer: {"action":"decline","content":null,"_meta":null}')
   }, 30_000)
 }
+
+// Codex naming another reviewer stops the lead before anything is sent (reviewerProblem), servers or not.
+test("Codex naming another approvalsReviewer (auto_review): the lead stops before sending anything", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  runEnv.FAKE_CODEX_REVIEWER = "auto_review"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "hi")
+  await vi.waitFor(() => expect(notes().some((text) => text.includes("Codex did not take Got6's approval setting (approvals reviewer auto_review instead of user)"))).toBe(true), { timeout: 10_000 })
+  expect((await logOf()).filter((line) => line === "turn/start")).toHaveLength(0)
+  expect(replies(paneId)).toEqual([])
+}, 30_000)
 
 test("connectors on and a tool name Got6 can't write: the servers are off, with a note", () => {
   const plan = leadServers({ mcp_servers: { mine: { tools: { "a.b": {} } } } }, true)
@@ -553,7 +565,7 @@ test("the call ledger: a call that ran needs a let-through; one that did not run
 
 test("when the servers fall back to off on a new thread, the lead's first message tells it so", async () => {
   runEnv.FAKE_CODEX_SERVERS = SERVERS
-  runEnv.FAKE_CODEX_REVIEWER = "auto_review"
+  runEnv.FAKE_CODEX_REVIEWER = "none"
   const paneId = await startAgent("lead")
   await engine.prompt(paneId, "hello")
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
@@ -570,7 +582,7 @@ test("a resume that Codex does not confirm is refused: no second resume, nothing
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: first"]), { timeout: 10_000 })
   await engine.prompt(paneId, "crash")
   await vi.waitFor(() => expect(notes().some((text) => /exit code 3/.test(text))).toBe(true), { timeout: 10_000 })
-  runEnv.FAKE_CODEX_REVIEWER = "auto_review"
+  runEnv.FAKE_CODEX_REVIEWER = "none"
   const before = (await logOf()).filter((line) => line === "turn/start").length
   const processes = exits.length
   await engine.prompt(paneId, "again")

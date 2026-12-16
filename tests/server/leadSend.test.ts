@@ -90,10 +90,13 @@ test("the limit counts sends that may have arrived, and a refusal is final for t
   expect(sends).toHaveLength(1)
   setAnswer({ ok: false, status: 409, error: "agent_blocked" })
   expect(await sender.sendTask({ agent: "alpha", space: null, text: "x" })).toMatchObject({ ok: false, error: "alpha is waiting for the owner. Not sent." })
+  // A resume its account refuses: the plain reason, not "gone", and it is not held to be tried again.
+  setAnswer({ ok: false, status: 404, error: "start_refused", note: "Its login was deleted." })
+  expect(await sender.sendTask({ agent: "alpha", space: null, text: "x" })).toEqual({ ok: false, error: "alpha: Its login was deleted. Not sent." })
   setAnswer({ ok: true, message: { kind: "blocked", id: "b", workspaceId: "w1", paneId: "w1:p1", agentName: "alpha", agentType: "claude", at: "t" } })
   for (let index = 1; index < SENDS_PER_AGENT; index++) expect((await sender.sendTask({ agent: "alpha", space: null, text: "x" })).ok).toBe(true)
   expect(await sender.sendTask({ agent: "alpha", space: null, text: "x" })).toMatchObject({ ok: false, error: expect.stringContaining("Limit reached") })
-  expect(sends).toHaveLength(SENDS_PER_AGENT + 1)
+  expect(sends).toHaveLength(SENDS_PER_AGENT + 2)
 })
 
 test("ask_review sends the review request for a PR or another agent's work, never the reviewer's own", async () => {

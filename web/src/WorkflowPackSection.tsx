@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react"
 import { fetchGuidance, guidanceKindName, guidanceSourceText, saveWorkflowPack, WORKFLOW_PACK_LABEL, WORKFLOW_PACK_NOTE, type GuidanceView } from "./workflowPackApi.js"
+import { useReportChanged } from "./advancedChanges.js"
 
 // The space's workflow pack switch and a read-only "What Got6 adds for agents", collapsed.
 export function WorkflowPackSection({ spaceId, disabled }: { spaceId: string; disabled: boolean }) {
@@ -15,6 +16,7 @@ export function WorkflowPackSection({ spaceId, disabled }: { spaceId: string; di
   useEffect(() => {
     void load()
   }, [load])
+  useReportChanged("workflowPack", view?.source === "set")
 
   if (view === null) return null
 

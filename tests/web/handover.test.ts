@@ -35,6 +35,8 @@ test("errors read plainly", () => {
 })
 
 test("a send refused during a handover says so", () => {
+  expect(sendErrorFrom(404, { error: "start_refused" })).toBe("start_refused")
+  expect(sendErrorFrom(404, { error: "not_found" })).toBe("gone")
   expect(sendErrorFrom(409, { error: "handover_pending" })).toBe("handover_pending")
   expect(sendErrorText("handover_pending", "fixer")).toContain("handing over")
 })

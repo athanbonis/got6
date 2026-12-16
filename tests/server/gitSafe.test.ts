@@ -55,6 +55,11 @@ test("status, rev-list and stash list in a nested repo run no program from its c
   expect(await ran()).toBe("")
 })
 
+test("plain git branch does run the repo's hooks (the setup works, on Windows too)", () => {
+  execFileSync("git", ["-C", repo, "-c", "core.fsmonitor=false", "branch", "plain"], { stdio: "pipe" })
+  expect(readFileSync(marker, "utf8")).toContain("reference-transaction")
+})
+
 test("worktree add and branch delete run no hook, fsmonitor or repo filter", async () => {
   expect(await addWorktree(repo, path.join(dir, "tree"), "feature", runGit)).toBe(true)
   expect(await readFile(path.join(dir, "tree", "a.txt"), "utf8")).toMatch(/^hello\r?\n$/)
