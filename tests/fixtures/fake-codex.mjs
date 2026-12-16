@@ -97,9 +97,9 @@ async function runTurn(turnId, text) {
   } else if (text.startsWith("mcp ") || text.startsWith("mcpbad ")) {
     const [word, first, second] = text.split(" ")
     const meta = { codex_approval_kind: "mcp_tool_call", tool_name: second ?? first, tool_description: "A tool.", tool_params: { a: 1 }, tool_params_display: [], persist: ["session", "always"] }
-    const base = { threadId, turnId, serverName: word === "mcp" ? first : "got6", environmentId: null, mode: "form", message: `Allow the tool?`, _meta: meta }
+    const base = { threadId, turnId, serverName: word === "mcp" ? first : "got6", environmentId: null, mode: "form", message: `Allow the tool?`, requestedSchema: { type: "object", properties: {} }, _meta: meta }
     if (word === "mcpbad" && first === "kind") base._meta = { ...meta, codex_approval_kind: "other" }
-    if (word === "mcpbad" && first === "field") base.extra = true
+    if (word === "mcpbad" && first === "field") base.requestedSchema = { type: "object", properties: { name: { type: "string" } } }
     if (word === "mcpbad" && first === "mode") base.mode = "url"
     const answer = await request("mcpServer/elicitation/request", base)
     reply(turnId, `answer: ${JSON.stringify(answer)}`)

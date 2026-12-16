@@ -502,7 +502,7 @@ test("codexErrorKind reads the string and the one-key object forms", () => {
 
 const ELICIT = "mcpServer/elicitation/request"
 const elicit = (over: Record<string, unknown> = {}, meta: Record<string, unknown> = {}) => ({
-  threadId: "t", turnId: "u", serverName: "got6", environmentId: null, mode: "form", message: "Allow?",
+  threadId: "t", turnId: "u", serverName: "got6", environmentId: null, mode: "form", message: "Allow?", requestedSchema: { type: "object", properties: {} },
   _meta: { codex_approval_kind: "mcp_tool_call", tool_name: "report_gate", tool_description: "Hands back a gate result.", tool_params: { slot: "tests" }, tool_params_display: [], persist: ["session", "always"], ...meta },
   ...over,
 })
@@ -519,6 +519,7 @@ test("an elicitation that is no tool approval, or has an unknown field, mode or 
   expect(approvalAsk(ELICIT, elicit({ extra: 1 }))).toEqual(refused)
   expect(approvalAsk(ELICIT, elicit({ mode: "url" }))).toEqual(refused)
   expect(approvalAsk(ELICIT, elicit({ requestedSchema: {} }))).toEqual(refused)
+  expect(approvalAsk(ELICIT, elicit({ requestedSchema: { type: "object", properties: { name: { type: "string" } } } }))).toEqual(refused)
   expect(approvalAsk(ELICIT, elicit({}, { codex_approval_kind: "other" }))).toEqual(refused)
   expect(approvalAsk(ELICIT, elicit({}, { somethingNew: true }))).toEqual(refused)
   expect(approvalAsk(ELICIT, elicit({ serverName: 5 }))).toEqual(refused)

@@ -695,8 +695,15 @@ const FILE_SYSTEM_FIELDS = new Set(["read", "write", "globScanMaxDepth", "entrie
 // An MCP tool call that needs approval (McpServerElicitationRequestParams; seen with codex 0.178.0). Any other field,
 // mode or kind is declined unseen.
 export const ELICITATION_METHOD = "mcpServer/elicitation/request"
-const ELICITATION_FIELDS = new Set(["threadId", "turnId", "serverName", "environmentId", "mode", "message", "_meta"])
+const ELICITATION_FIELDS = new Set(["threadId", "turnId", "serverName", "environmentId", "mode", "message", "requestedSchema", "_meta"])
 const ELICITATION_META_FIELDS = new Set(["codex_approval_kind", "tool_name", "tool_description", "tool_params", "tool_params_display", "tool_annotations", "persist"])
+
+// An approval sends an empty form ({type: "object", properties: {}}); one with questions needs more than Allow or Deny.
+function asksNothingMore(schema: unknown): boolean {
+  if (schema === undefined || schema === null) return true
+  return isRecord(schema) && onlyKnown(schema, SCHEMA_FIELDS) && schema.type === "object" && isRecord(schema.properties) && Object.keys(schema.properties).length === 0
+}
+const SCHEMA_FIELDS = new Set(["type", "properties"])
 
 export const UNKNOWN_REQUEST_NOTE = "Codex asked for something Got6 can't show in full, so it was declined without asking you."
 
@@ -772,6 +779,7 @@ export function approvalAsk(method: string, params: Record<string, unknown>, fil
   if (method === ELICITATION_METHOD) {
     const meta = params._meta
     if (!onlyKnown(params, ELICITATION_FIELDS) || params.mode !== "form" || !isRecord(meta) || !onlyKnown(meta, ELICITATION_META_FIELDS)) return refused
+    if (!asksNothingMore(params.requestedSchema)) return refused
     if (meta.codex_approval_kind !== "mcp_tool_call" || typeof params.serverName !== "string" || typeof meta.tool_name !== "string") return refused
     const about = typeof meta.tool_description === "string" && meta.tool_description.trim() !== "" ? [meta.tool_description.trim()] : []
     const asked = typeof params.message === "string" && params.message.trim() !== "" ? [`Codex says: ${params.message.trim()}`] : []
