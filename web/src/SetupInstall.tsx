@@ -96,7 +96,7 @@ const Problem = ({ text }: { text: string | null }) =>
 
 // Install for one tool: the exact command, one click, then progress and a plain result. Only on the PC.
 // text: the line above an offer. children: more buttons beside it.
-export function InstallControl({ tool, name, ui, text, problem, onStart, onCancel, children }: { tool: InstallTool; name: string; ui: InstallUi; text: string; problem: string | null; onStart: () => void; onCancel: () => void; children?: ReactNode }) {
+export function InstallControl({ tool, name, ui, text, problem, onStart, onCancel, children }: { tool: InstallTool; name: string; ui: InstallUi; text: ReactNode; problem: string | null; onStart: () => void; onCancel: () => void; children?: ReactNode }) {
   // "Done" shows as the sign-in step, in the row itself.
   if (ui.kind === "none" || ui.kind === "done") return null
   if (ui.kind === "running") return <Running name={name} ui={ui} onCancel={onCancel} />

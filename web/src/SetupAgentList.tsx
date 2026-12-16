@@ -11,6 +11,8 @@ import {
   AGENTS_LOADING,
   AGENTS_TITLE,
   BETA_CHIP,
+  INSTALL_PAGE,
+  INSTALL_PAGE_LEAD,
   installText,
   KEY_EXAMPLE,
   KEY_HELP,
@@ -73,7 +75,22 @@ function Install({ choice, agents, ui }: RowProps & { ui: InstallUi }) {
   const tool = toolOf(choice, agents.engine)
   if (tool === null) return null
   const name = nameOf(choice, agents) ?? choice.label
-  const text = choice.kind === "provider" ? choice.text : installText(name)
+  const page = (
+    <>
+      {installText(name)}
+      {choice.link !== null && (
+        <>
+          {" "}
+          {INSTALL_PAGE_LEAD}{" "}
+          <a className="link" href={choice.link} target="_blank" rel="noopener noreferrer">
+            {INSTALL_PAGE}
+          </a>
+          .
+        </>
+      )}
+    </>
+  )
+  const text = choice.kind === "provider" ? choice.text : page
   return (
     <InstallControl tool={tool} name={name} ui={ui} text={text} problem={agents.installProblem(tool)} onStart={() => agents.install(tool)} onCancel={agents.cancelInstall}>
       <Again choice={choice} agents={agents} />

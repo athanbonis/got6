@@ -26,9 +26,11 @@ export const LOGIN_UNKNOWN = "Got6 can't tell if you are signed in."
 export const ON_THE_PC = "The terminal is on the PC."
 export const signedInAs = (name: string): string => `Signed in as ${name}.`
 export const signInText = (name: string): string => `Sign in to ${name}. A terminal window opens; come back here after.`
-export const installText = (name: string): string => `Install ${name} here, or from its install page.`
+export const installText = (name: string): string => `Install ${name} here.`
+export const INSTALL_PAGE_LEAD = "Or use its"
+export const INSTALL_PAGE = "install page"
 
-export const runsThrough = (program: string, keyEnv: string): string => `Runs through the ${program} program (installed; no ${program} login needed). ${keyEnv} is set; Got6 does not try the key here.`
+export const runsThrough = (program: string, keyEnv: string): string => `Runs through the ${program} program (no ${program} login needed). ${keyEnv} is set; Got6 does not try the key.`
 export const providerNeeds = (program: string): string => `Runs through the ${program} program with your own key. No ${program} login needed.`
 export const PROVIDER_BETA = "Beta: not tried on a real install."
 export const ADDRESS_LABEL = "Address (Anthropic-compatible)"

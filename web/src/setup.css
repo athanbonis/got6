@@ -702,6 +702,23 @@ details[open] > summary .setup-chev,
     min-height: 48px;
   }
 
+  .ag-git {
+    padding-top: 6px;
+  }
+
+  /* Who is signed in goes under the line, so "Ready" stays at its end. */
+  .ag-git .small {
+    order: 1;
+    flex-basis: 100%;
+    margin-bottom: 8px;
+  }
+
+  .setup-open {
+    width: 44px;
+    height: 44px;
+    margin-right: -15px;
+  }
+
   .ag-field {
     flex-basis: 100%;
     max-width: none;
