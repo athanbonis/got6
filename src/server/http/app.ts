@@ -184,6 +184,7 @@ import { accountsLine, spaceAccountText, type LeadAccountKind } from "../lead/le
 import { LEAD_HEADER } from "../core/leadHeader.js"
 import { memorySpaceDecisions, type SpaceDecisions } from "../spaces/spaceDecisions.js"
 import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../previews/htmlPreviewRoutes.js"
+import { registerLocalImageRoute } from "../previews/localImageRoutes.js"
 import { registerMdPreviewRoute } from "../previews/mdPreviewRoutes.js"
 import { createPreviewServer, createPreviewTokens } from "../previews/previewServer.js"
 import { deviceFrameSources, NO_DEVICE_PREVIEWS, previewFrameAncestors, type DevicePreviewConfig } from "../previews/devicePreviews.js"
@@ -1045,6 +1046,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.addHook("onClose", async () => previewServer.close())
   const previewRoots = (): string[] => previewRootsOf(poller.current(), { managedRoot: deps.managed?.root, homeOf: (space) => spaceHomes.get(space), extraFoldersOf: (agent) => (worktrees.find(agent)?.extras ?? []).map((extra) => extra.folder) })
   registerHtmlPreviewRoute(app, { server: previewServer, tokens: previewTokens, roots: previewRoots, devicePreviews, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
+  registerLocalImageRoute(app, { roots: previewRoots, devicePreviews, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
   registerMdPreviewRoute(app, { roots: previewRoots })
   manage = registerManageRoutes(app, { engine, poller, previewRoots, spaceHomes, groups, formerNames, withFreshSnapshot, refreshSnapshot, settings, worktrees, worktreeCleaner, addNote, folderAgents, repoRecords, isIdle, ...(deps.accounts ? { accounts: deps.accounts } : {}) })
   registerGroupRoutes(app, { groups, poller, withFreshSnapshot })
