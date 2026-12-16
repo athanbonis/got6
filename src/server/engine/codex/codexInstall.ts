@@ -1,5 +1,5 @@
 import path from "node:path"
-import type { InstallRow, InstallSpec } from "../../install/installTypes.js"
+import type { InstallRow, InstallSpec } from "../../shell/installTypes.js"
 
 // Codex's own installer, from https://github.com/openai/codex (README, "Install").
 export const CODEX_LINK = "https://github.com/openai/codex#readme"

@@ -1,5 +1,5 @@
 import path from "node:path"
-import type { InstallRow, InstallSpec } from "../../install/installTypes.js"
+import type { InstallRow, InstallSpec } from "../../shell/installTypes.js"
 
 // Antigravity CLI's own installer, from https://antigravity.google/docs/getting-started?tab=cli.
 export const AGY_LINK = "https://antigravity.google/docs/getting-started?tab=cli"

@@ -2,7 +2,7 @@ import { INSTALL_TOOLS, IDLE_INSTALL, isInstallTool, type InstallPlanView, type 
 import { createOutputKeeper, type ShellLaunch, type ShellProcess, type SpawnShell } from "../shell/shellCommand.js"
 import { planView } from "./installPlan.js"
 import { installReason, plainOutput } from "./installReason.js"
-import type { InstallRow, InstallSpec } from "./installTypes.js"
+import type { InstallRow, InstallSpec } from "../shell/installTypes.js"
 
 // Runs one vendor installer at a time: a click starts it, one fixed command per tool and OS, never anything from the request.
 // Success is the tool being found afterwards, not the exit code: `curl ... | bash` ends 0 when the download failed.

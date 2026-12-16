@@ -30,7 +30,7 @@ test("outside Windows claude starts by its name, as before", () => {
 
 test("on Windows with nothing runnable, the plain name, so the start note says what is missing", () => {
   expect(claudeLaunch({ Path: "C:\\nowhere" }, "win32")).toEqual({ file: "claude", prefix: [] })
-  expect(claudeInstallHint("win32")).toBe("Install Claude Code (irm https://claude.ai/install.ps1 | iex), then restart Got6.")
+  expect(claudeInstallHint("win32")).toBe("Install Claude Code (irm https://claude.ai/install.ps1 | iex), then check again in Setup.")
 })
 
 // The file checks skip the executable bit only on Windows, and shim paths are Windows paths.

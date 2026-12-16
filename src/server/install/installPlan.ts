@@ -1,5 +1,5 @@
 import type { InstallPlanView } from "../../shared/install.js"
-import type { InstallSpec } from "./installTypes.js"
+import type { InstallSpec } from "../shell/installTypes.js"
 
 const NO_COMMAND = "No official installer for this system."
 

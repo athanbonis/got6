@@ -7,7 +7,7 @@ import { findProgram } from "../shell/programPath.js"
 import { spawnShell, shellEnv, type ShellLaunch } from "../shell/shellCommand.js"
 import { createInstaller, type Installer, type InstallMarker } from "./installRunner.js"
 import { openInstallMarker } from "./installMarker.js"
-import type { InstallRow } from "./installTypes.js"
+import type { InstallRow } from "../shell/installTypes.js"
 
 // The real parts of the installer: where a tool is looked for, how a row's shell starts, and the sign-in window's program.
 

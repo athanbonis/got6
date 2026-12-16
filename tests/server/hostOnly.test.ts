@@ -13,6 +13,7 @@ import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
 import type { DevicePreviewConfig } from "../../src/server/previews/devicePreviews.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
+import { IDLE_INSTALL } from "../../src/shared/install.js"
 import { makeTempDir, removeTempDir } from "./tempDir.js"
 
 // PC-only actions through two real listeners on loopback. Nothing is launched: the launcher and terminal are fakes.
@@ -26,6 +27,7 @@ let phonePort: number
 let launched: number
 let terminals: number
 let delivered: number
+let installs: number
 let previews: DevicePreviewConfig
 
 function send(port: number, method: string, url: string, headers: Record<string, string>, body?: unknown): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }> {
@@ -50,6 +52,8 @@ const phoneHeaders = (): Record<string, string> => {
 // A concrete URL for each listed route.
 const URLS: Record<string, string> = {
   "/api/accounts/:kind/:id/sign-in": "/api/accounts/claude/a1/sign-in",
+  "/api/setup/install/:tool": "/api/setup/install/claude",
+  "/api/setup/sign-in/:tool": "/api/setup/sign-in/claude",
 }
 const urlOf = (route: string): string => URLS[route] ?? route
 
@@ -58,6 +62,7 @@ beforeEach(async () => {
   launched = 0
   terminals = 0
   delivered = 0
+  installs = 0
   previews = { publicOrigin: null, frameAncestor: null }
   const store = await openStore(dir)
   const engine = fakeEngine(sampleSnapshot())
@@ -76,6 +81,19 @@ beforeEach(async () => {
       return { ok: true }
     },
     devicePreviews: () => previews,
+    // Stand-ins: nothing installs; a start is only counted.
+    install: {
+      installer: {
+        view: () => ({ plans: [], job: IDLE_INSTALL }),
+        start: async () => {
+          installs++
+          return { ok: true }
+        },
+        cancel: () => false,
+        stopAll: () => undefined,
+      },
+      signInRun: () => ({ command: "claude", env: {} }),
+    },
     phone: { store: createPhoneStore({ file: null, now: () => 1_000_000 }), interfaces: () => ({}), allowAddress: () => true, portFor: () => 0 },
   })
   await app.listen({ host: "127.0.0.1", port: 0 })
@@ -109,7 +127,7 @@ test("each PC-only route is refused on the device listener", async () => {
     // Another Host never gets that far.
     expect(JSON.parse((await send(phonePort, rule.method, urlOf(rule.route), { ...phoneHeaders(), host: "evil.example" })).body), rule.route).toEqual({ error: "forbidden" })
   }
-  expect({ launched, terminals, delivered }).toEqual({ launched: 0, terminals: 0, delivered: 0 })
+  expect({ launched, terminals, delivered, installs }).toEqual({ launched: 0, terminals: 0, delivered: 0, installs: 0 })
 })
 
 test("each still works on the desk", async () => {
@@ -121,6 +139,10 @@ test("each still works on the desk", async () => {
   expect((await desk("POST", "/api/accounts/claude/a1/sign-in", {}, {})).json()).not.toEqual({ error: "host_only" })
   expect((await app.inject({ method: "POST", url: "/api/open-request", headers: { host: "127.0.0.1:4517", "x-hook-token": HOOK } })).statusCode).toBe(200)
   expect(delivered).toBe(1)
+  expect((await desk("POST", "/api/setup/install/claude")).statusCode).toBe(202)
+  expect(installs).toBe(1)
+  expect((await desk("POST", "/api/setup/sign-in/claude")).statusCode).toBe(204)
+  expect(terminals).toBe(1)
 })
 
 test("the desk's state says it runs on the PC", async () => {
@@ -158,7 +180,7 @@ test.each(["full", "lead"] as const)("PC-only routes are refused for a %s device
     expect(JSON.parse(res.body), rule.route).toEqual({ error: "host_only" })
   }
   expect((await send(phonePort, "POST", "/api/open-request", headers)).status).toBe(403)
-  expect({ launched, terminals, delivered }).toEqual({ launched: 0, terminals: 0, delivered: 0 })
+  expect({ launched, terminals, delivered, installs }).toEqual({ launched: 0, terminals: 0, delivered: 0, installs: 0 })
   expect((await app.inject({ method: "POST", url: "/api/open-path", headers: sessionHeaders(KEY), payload: { path: dir } })).statusCode).toBe(204)
   expect(launched).toBe(1)
 })

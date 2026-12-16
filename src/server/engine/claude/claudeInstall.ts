@@ -1,5 +1,5 @@
 import path from "node:path"
-import type { InstallRow, InstallSpec } from "../../install/installTypes.js"
+import type { InstallRow, InstallSpec } from "../../shell/installTypes.js"
 
 // Claude Code's own installer, from https://code.claude.com/docs/en/setup (Native Install).
 export const CLAUDE_LINK = "https://code.claude.com/docs/en/setup"
