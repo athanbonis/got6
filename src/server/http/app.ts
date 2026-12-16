@@ -834,7 +834,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       prAdded: (space) => spaceStatus.soon(space),
     })
     if (pickups) followPickups(deps.replies.events, pickups)
-    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
+    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
   }
 
   registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)), device: deviceGate })

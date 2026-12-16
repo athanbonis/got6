@@ -126,7 +126,7 @@ import { openStyleNotes } from "./settings/styleNotes.js"
 import { openFolderAgents, type FolderAgents } from "./worktrees/folderAgents.js"
 import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
-import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
+import { accountDefaultFolder, accountKindFacts, bindAccountFolders, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
 import { ownLoginUsed } from "./http/ownLoginFacts.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
@@ -411,6 +411,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   // Multiple accounts (beta): accounts.json is only touched while this setting is on.
   let accountsChanged: () => void = () => undefined
   const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list), defaultFolder: accountDefaultFolder, followsSession: (kind) => adapterFor(kind)?.headless?.accountFollowsSession === true })
+  bindAccountFolders((kind, id) => accounts.folderOf(kind, id))
   // API providers (beta): providers.json holds names only; keys are read from the environment at each run start.
   // What runs the lead: its choice is names only; automatic picks the first way that works on this computer.
   const leadEngineStore = openLeadEngineStore(dir, () => leadFacts({ loginWorks: async () => null, providerReady: () => false }))

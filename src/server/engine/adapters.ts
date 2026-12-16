@@ -62,7 +62,8 @@ export interface AgentAdapter {
   readTranscript(path: string): Promise<TranscriptItem[]>
   // What a stored reply keeps as its transcript path for a session, when the agent's history is found by session id
   // rather than a path; absent or empty means no history link.
-  transcriptRef?: (sessionId: string) => string
+  // accountId: the added account the session ran on (none: the usual login), so its history is read from that account's own folder.
+  transcriptRef?: (sessionId: string, accountId?: string) => string
   worktreeArgs?: (name: string) => string[]
   // The new branch the agent creates for its worktree; required with worktreeArgs for Got6 to offer cleanup.
   worktreeBranch?: (name: string) => string
@@ -281,7 +282,13 @@ const CODEX_EFFORTS: AgentEfforts = {
   startArgs: (id) => codexConfig("model_reasoning_effort", id),
 }
 
-const CODEX_SESSIONS = codexSessionReader({ env: process.env, homedir: os.homedir() })
+// Where an added account's login folder is, for the history of an agent that ran on it. Bound once at start (main.ts) to the
+// accounts store; until then, and for an id the store does not know, nothing is read.
+let accountFolders: (kind: string, id: string) => string | null = () => null
+export function bindAccountFolders(find: (kind: string, id: string) => string | null): void {
+  accountFolders = find
+}
+const CODEX_SESSIONS = codexSessionReader({ env: process.env, homedir: os.homedir(), accountFolder: (id) => accountFolders("codex", id) })
 
 const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter>([
   [
