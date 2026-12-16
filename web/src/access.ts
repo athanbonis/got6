@@ -10,6 +10,8 @@ export const REFUSED_TEXT = "This device can't do that. Do it on the PC."
 // The server marks the page it serves to devices; it never changes while the page is open.
 const devicePage = typeof document !== "undefined" && document.documentElement?.dataset?.got6Mode === "phone"
 
+export const onDevicePage = devicePage
+
 export function accessErrorOf(status: number, onDevice: boolean = devicePage): AccessError | null {
   if (onDevice) return status === 401 ? "signed_out" : status === 403 ? "refused" : null
   return status === SIGNED_OUT_STATUS ? "signed_out" : null

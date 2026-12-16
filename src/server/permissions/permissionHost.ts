@@ -128,15 +128,15 @@ export function createPermissionHost(deps: PermissionHostDeps): PermissionHost &
       if (!channel || permissions === null) return null
       return async (args) => {
         const ask = permissions.parse(args)
-        if (ask === null) return permissions.answer(false, UNREADABLE_REQUEST)
+        if (ask === null) return permissions.answer(false, UNREADABLE_REQUEST, "got6")
         const outcome = await askOwner(channel, ask)
-        return permissions.answer(outcome.allow, outcome.reason)
+        return permissions.answer(outcome.allow, outcome.reason, outcome.by)
       }
     },
   }
 
   async function askOwner(channel: Channel, ask: PermissionAsk): Promise<PermissionOutcome> {
-    if (!channel.open) return { allow: false, reason: CLOSED_CHANNEL }
+    if (!channel.open) return { allow: false, reason: CLOSED_CHANNEL, by: "got6" }
     // Without the rule, the request is queued in this same tick.
     const why = deps.autoAllow ? await deps.autoAllow(channel.paneId, ask).catch(() => null) : null
     const outcome = typeof why === "string" ? { allow: true, reason: why } : await deps.requests.ask(channel.paneId, ask)

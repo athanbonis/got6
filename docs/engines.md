@@ -234,7 +234,7 @@ grok agent stdio
 - The docs list no flag that starts Grok in a mode, so read-only comes from Ask mode, which the docs say refuses file edits, deletes and shell commands. Layers:
   1. The session must offer an `ask` mode and take it, else Got6 refuses to run and says why.
   2. No file writing or terminal is offered in `clientCapabilities`; `fs/` and `terminal/` requests get an error.
-  3. Every `session/request_permission` is rejected without a card (the note says "Denied"). `--always-approve` is never passed.
+  3. Every `session/request_permission` is rejected without a card (the note says Got6 blocked it and names the kind of call, never its title). `--always-approve` is never passed.
   4. A tool call whose kind is not read, search or think stops the run with a note. An MCP tool counts as `other`, so it stops too. Web reads (`fetch`) are off: a URL could carry repo content out.
 - Resume: `session/load`, only when `initialize` reports `loadSession`; else Got6 stops with a note rather than start a new session. The replay a load sends is not shown.
 - Sign-in: whether signed in only, from the handshake. `XAI_API_KEY` is used only when it is in Got6's environment and offered (`xai.api_key`), else the cached login (`cached_token`); neither means a note to run `grok login`. Got6 never reads Grok's login files or the key's value, never logs or writes it, and the key reaches only the Grok process through its environment.
@@ -269,6 +269,8 @@ The documented way for `claude -p` to ask another program for permission is an M
 - The page answers with `POST /api/permissions/<id>` and `{"decision":"allow"|"deny"}`, behind the session gate. Only a request that is still waiting can be answered, once.
 - The tool returns `{"behavior":"allow"}` or `{"behavior":"deny","message":"..."}` ([format](https://code.claude.com/docs/en/errors#permission-prompt-tool-returned-an-invalid-result)).
 - Deny is the default: no answer within 10 minutes, the agent stopped, its process ended, or Got6 exits. The server entry sets `timeout` above Got6's own wait so Got6's deny always comes first.
+- When a turn ends with denied calls, the chat gets one plain line (`engine/deniedNote.ts`): who denied them (Claude Code, Got6, the owner, a hook, or nobody in time), else only that they were denied. Calls come from the result's `permission_denials`; who and "Nothing ran" from `tool_result_meta` (`non_execution_kind`, `refused_by`) on the call's result line, seen in 2.1.348 and not found in the docs. A version without it gives no "Nothing ran". Got6's own answers and hooks are known by their text (`engine/claude/refusals.ts`). The other agents report no proof, so they never get "Nothing ran".
+- The line never shows the command. Only a plain `git push` or `gh pr merge` is named, by its remote, branch, PR number and repo (`engine/deniedAction.ts`); quotes, several commands, unknown options, URLs or anything like a key give the tool's name instead.
 
 ## What it did
 
@@ -343,20 +345,20 @@ So Got6 uses the headless CLI, not the SDK, and keeps the login entirely inside 
 
 ## API providers (beta)
 
-Not tried on a real install. Claude agents can run on OpenRouter, Amazon Bedrock or a custom Anthropic-compatible address. It is the same `claude -p` run with different environment variables, not a new agent kind. Code: `src/server/engine/claude/claudeProviders.ts` (pure env and checks), `providersStore.ts`, `providerRoutes.ts`.
+Not tried on a real install. Claude agents can run on OpenRouter, Amazon Bedrock or your own API (an Anthropic-compatible address). It is the same `claude -p` run with different environment variables, not a new agent kind. Code: `src/server/engine/claude/claudeProviders.ts` (pure env and checks), `providersStore.ts`, `providerRoutes.ts`.
 
 - **Off by default.** Each provider is turned on in Settings. A space, or a new agent, picks one; the default is the normal Claude login. The lead follows its own setting, `lead-engine.json` (see "Lead engine" below): automatic by default, or a kind with an optional provider and model.
 - **Pinned on the first run.** An agent keeps what it started on, also on resume. An agent that started on the normal login stays on it. A pinned provider that is later turned off refuses to start; it never falls back to the owner's login.
 - **Key.** Only from an environment variable the owner names (Got6 saves the name in `providers.json`, never a value). The OS keychain is not supported yet: the candidate is `@napi-rs/keyring`, a native module, so it needs an owner decision on desktop packaging.
 - **Key flow.** `providersStore.startFor` (called by the engine in `startRun`) reads the variable at spawn. `ownedSpawn` drops that variable from every agent's inherited environment, then adds the provider's variables last, for that run only. The engine redacts the key from every output line of the run before parsing. Errors name the variable, never the value. Keys of 16 characters or more are also dropped by `shellEnv`; shorter ones rely on the engine's redaction.
-- **Custom address:** https only, or http for `localhost` and `127.0.0.1`; no user info, query or fragment.
+- **Your own API:** the address is https only, or http for `localhost` and `127.0.0.1`; no user info, query or fragment.
 - **No plan bars.** Cost comes only from the run's own total, a local list-price estimate.
 
 | Provider | Environment for the run |
 |---|---|
 | OpenRouter | `ANTHROPIC_BASE_URL=https://openrouter.ai/api`, `ANTHROPIC_AUTH_TOKEN=<key>`, `ANTHROPIC_API_KEY=""`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` |
 | Bedrock | `CLAUDE_CODE_USE_BEDROCK=1`, `AWS_REGION`, optional `AWS_PROFILE`, optional `AWS_BEARER_TOKEN_BEDROCK=<key>`; the AWS credential chain applies without a key |
-| Custom | `ANTHROPIC_BASE_URL=<address>`, `ANTHROPIC_AUTH_TOKEN=<key>`, `ANTHROPIC_API_KEY=""`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` |
+| Your own API | `ANTHROPIC_BASE_URL=<address>`, `ANTHROPIC_AUTH_TOKEN=<key>`, `ANTHROPIC_API_KEY=""`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` |
 
 An optional model per provider sets `ANTHROPIC_DEFAULT_OPUS_MODEL`, `_SONNET_`, `_HAIKU_` and `CLAUDE_CODE_SUBAGENT_MODEL`. Got6 never reads or edits the owner's Claude Code settings file and does not use `/setup-bedrock`.
 
@@ -366,9 +368,9 @@ Sources: https://openrouter.ai/docs/guides/guides/claude-code-integration, https
 
 ## Lead engine
 
-What runs the lead is one setting: `lead-engine.json` in the data folder holds a choice (`kind`, `provider` or null, `model` or null; names only) or nothing, which is automatic. Code: `src/server/settings/leadEngine.ts` (pure rules), `leadEngineStore.ts`, `leadEngineRoutes.ts` (`GET`/`PUT /api/lead-desk/engine`), `leadFacts.ts` (what this computer can do, from the adapters).
+What runs the lead is one setting: `lead-engine.json` in the data folder holds a choice (`kind`, `provider` or null, `model` or null; names only) or nothing, which is automatic. Code: `src/server/settings/leadEngine.ts` (pure rules), `leadEngineStore.ts`, `leadEngineRoutes.ts` (`GET`/`PUT /api/lead-desk/engine`), `leadFacts.ts` (what this computer can do, from the adapters). The Settings row is `web/src/LeadEngineChoice.tsx` over the pure `leadEngineRow.ts` (every status word comes from the view) and `leadEngineApi.ts`.
 
-- **Automatic** picks the first kind that can lead, is installed and whose own login is not known to be missing. If none, the first installed kind, as before. Automatic never picks a provider: an API key is used only when the owner chooses it (Setup saves that choice for a computer with only a key). A saved file that cannot be read, or names a kind that cannot lead, refuses the start with a plain note; it is never read as automatic. An install from before the setting gets what it had.
+- **Automatic** picks the first kind that can lead, is installed and whose own login is not known to be missing. If none, the first installed kind, as before. Automatic never picks a provider: an API key is used only when the owner chooses it (Setup saves that choice, with its main button, when the picked agent that will lead is a provider). A saved file that cannot be read, or names a kind that cannot lead, refuses the start with a plain note; it is never read as automatic. An install from before the setting gets what it had.
 - **A choice** is used as it is. A provider that is off or has no key refuses the start; it never falls back to another login or provider.
 - **Codex can lead** (held, see Codex above). Automatic still picks Claude first.
 - **A refused start says why.** `POST /api/lead-desk/start` answers `provider_off` (409, before anything is created) or `start_failed` with a plain `note` when a provider's run could not start (for example its key variable is empty). The note holds names only, never a key. A normal-login failure keeps only the generic code.
@@ -376,5 +378,5 @@ What runs the lead is one setting: `lead-engine.json` in the data folder holds a
 - **Fresh starts decide.** A new lead start and a fresh session of the same lead (handover) read the setting; a resume keeps what the lead started on. For automatic, a fresh session of a running lead keeps what it started on.
 - **The view** (`choices`) says per row whether it could lead and is ready, and for each own login `login`: true, false, or null when it cannot be told (macOS keeps Claude's login in the Keychain, so it reads null there, never signed out).
 - **A model** is only saved with a provider; a model without one is refused (its own id, for example `anthropic/claude-sonnet-4.5`); it replaces the provider's saved model for the lead.
-- **What a provider run drops.** Its status-line limits never reach the Claude plan bars (`onProvider` in the usage tracker); the saved effort stays, and a saved model alias (for example `sonnet`) stays because the provider's own model answers to it. A full Claude id is left out on OpenRouter and Bedrock, which do not know it, and on a custom address when a model is set for it (that one wins, for the lead the one chosen for it); a custom address with no model set may be a gateway that takes plain ids, so it keeps the id. One rule (`savedRunArgs`) serves a first start and a resume; the lead's role text does not send the owner to claude.ai connector settings (both texts are kept at the start; the one for the login the session runs on now is sent, so a handover that changes login gets the right one).
+- **What a provider run drops.** Its status-line limits never reach the Claude plan bars (`onProvider` in the usage tracker); the saved effort stays, and a saved model alias (for example `sonnet`) stays because the provider's own model answers to it. A full Claude id is left out on OpenRouter and Bedrock, which do not know it, and on your own API when a model is set for it (that one wins, for the lead the one chosen for it); your own API with no model set may be a gateway that takes plain ids, so it keeps the id. One rule (`savedRunArgs`) serves a first start and a resume; the lead's role text does not send the owner to claude.ai connector settings (both texts are kept at the start; the one for the login the session runs on now is sent, so a handover that changes login gets the right one).
 - **Owner only on this computer.** The lead's calls get 403; a paired device may read it but not change it. Replies hold names and flags, never a key.

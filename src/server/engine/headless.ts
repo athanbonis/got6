@@ -1,3 +1,4 @@
+import { deniedNote, deniedToolNames, type DeniedBy, type DeniedCall, type DeniedWho } from "./deniedNote.js"
 import type { ActivityStep } from "../../shared/activity.js"
 import type { PermissionMode } from "../../shared/permissionMode.js"
 import type { AgentStatus, StepItem } from "../../shared/types.js"
@@ -21,7 +22,9 @@ export type HeadlessEvent =
   // Tokens the latest model call read and wrote: how full the context is now.
   | { kind: "context"; inputTokens: number; outputTokens: number }
   // A tool call the agent was not allowed to make, and nobody could approve.
-  | { kind: "denied"; toolUseId: string; toolName: string }
+  | ({ kind: "denied"; toolUseId: string } & DeniedCall)
+  // What is known about a refused call. Only evidence: it counts when the call is also reported as denied.
+  | { kind: "refused"; toolUseId: string; by?: DeniedBy; nothingRan: boolean }
   // A helper (subagent) started; toolUseId is the call that started it, when known.
   | { kind: "helperStart"; helperId: string; toolUseId: string | null; name: string; background: boolean; task?: string; model?: string; type?: string }
   // A helper moved to the background (background set), or ended.
@@ -49,7 +52,7 @@ export type HeadlessEvent =
       ok: boolean
       // The turn's final text, when the agent gives it.
       text: string | null
-      denied: { toolUseId: string; toolName: string }[]
+      denied: ({ toolUseId: string } & DeniedCall)[]
       costUsd: number | null
       // Tokens this turn used, as the owner counts them: input, output and cache writes, not cache reads. Absent or null when unknown.
       spentTokens?: number | null
@@ -101,7 +104,7 @@ export interface HeadlessPermissions {
   // The tool call's arguments to what Got6 shows; null when unreadable.
   parse(args: unknown): PermissionAsk | null
   // The tool's result text for an answer.
-  answer(allow: boolean, reason: string): string
+  answer(allow: boolean, reason: string, by?: DeniedBy): string
 }
 
 // Got6's MCP tools (such as the worktree tool) for an agent that asks for permission another way (no prompt tool).
@@ -120,6 +123,8 @@ export const GOT6_MCP_TOKEN_ENV = "GOT6_MCP_TOKEN"
 export interface PermissionOutcome {
   allow: boolean
   reason: string
+  // Who denied it; absent on an allow.
+  by?: DeniedBy
 }
 
 // A run's way to ask the owner, opened by the permission host (permissions/permissionHost.ts).
@@ -154,7 +159,7 @@ export interface HeadlessIo {
   // Writes once to the agent's input; false when it is closed, so nothing was written.
   write(text: string): boolean
   // Asks the owner on a permission card; resolves once, with a deny when Got6 cannot ask or the run stops.
-  ask(ask: PermissionAsk): Promise<{ allow: boolean; reason: string }>
+  ask(ask: PermissionAsk): Promise<PermissionOutcome>
   // What the session found outside a line it read (after an answer came back); ignored once the run is over.
   emit(line: HeadlessLine): void
   // Ends the run now with this note (such as settings the agent did not take); the session is kept for a later resume.
@@ -196,6 +201,8 @@ export interface HeadlessLaunch {
 // How Got6 runs one kind of agent as a process it owns.
 export interface HeadlessAgent {
   command: string
+  // The product's name, for a line that says its own rules blocked something; absent: "the agent's own program".
+  productName?: string
   // A stopped run can be resumed on the same session with nothing lost, so Got6 may stop it when idle (hibernate). Absent: never stopped for that.
   resumes?: true
   // Where the command is found; absent runs command as is. Null: not found, so the run cannot start.
@@ -337,7 +344,11 @@ export interface RunState {
   model: string | null
   lastText: string | null
   context: { inputTokens: number; outputTokens: number } | null
-  denied: ReadonlyMap<string, string>
+  denied: ReadonlyMap<string, DeniedCall>
+  // This turn's refused calls by tool use id; read only at the turn's end.
+  refusals: ReadonlyMap<string, { by?: DeniedBy; nothingRan: boolean }>
+  // How the chat's line about denied calls names the agent.
+  who: DeniedWho
   turns: number
   // Got6 answers this run's permission prompts, so a denial was the owner's answer or a timeout.
   askHost: boolean
@@ -447,8 +458,8 @@ export type RunInput = HeadlessEvent | { kind: "sent"; id?: string } | { kind: "
 // Helpers kept per run; the oldest go first.
 export const MAX_HELPERS = 50
 
-export function newRunState(sessionId: string | null = null, askHost = false): RunState {
-  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", limits: null, draft: null, open: false, sends: 0, settledSends: 0, settledTurns: 0, waiting: 0, byId: "unknown", pickupSeen: false, answering: [], unanswered: [], ended: [] }
+export function newRunState(sessionId: string | null = null, askHost = false, who: DeniedWho = { lead: false }): RunState {
+  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), refusals: new Map(), who, turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", limits: null, draft: null, open: false, sends: 0, settledSends: 0, settledTurns: 0, waiting: 0, byId: "unknown", pickupSeen: false, answering: [], unanswered: [], ended: [] }
 }
 
 // A draft longer than this stops growing; Talk mode only needs its first sentences.
@@ -465,11 +476,12 @@ function contextWindowOf(windows: Record<string, number>, model: string | null):
   return sizes.length > 0 ? Math.max(...sizes) : null
 }
 
-function deniedNote(tools: readonly string[], askHost: boolean): string {
-  const names = [...new Set(tools)].join(", ")
-  const calls = tools.length === 1 ? "a tool call" : `${tools.length} tool calls`
-  if (askHost) return `Denied: ${calls} (${names}).`
-  return `Blocked, needs you: ${calls} (${names}) needed your approval and were denied. ${BLOCKED_NOTE_TAIL}`
+// Kept refusals per turn; the oldest go first.
+const MAX_REFUSALS = 200
+
+function blockedNote(denied: readonly DeniedCall[]): string {
+  const calls = denied.length === 1 ? "a tool call" : `${denied.length} tool calls`
+  return `Blocked, needs you: ${calls} (${deniedToolNames(denied)}) needed your approval and were denied. ${BLOCKED_NOTE_TAIL}`
 }
 
 function endHelpers(state: RunState, ids: readonly string[]): { state: RunState; out: RunOutput[] } {
@@ -541,8 +553,14 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       return { state: { ...state, context: { inputTokens: input.inputTokens, outputTokens: input.outputTokens } }, out: [] }
     case "denied": {
       const denied = new Map(state.denied)
-      denied.set(input.toolUseId, input.toolName)
+      denied.set(input.toolUseId, { toolName: input.toolName, by: input.by, action: input.action, nothingRan: input.nothingRan })
       return { state: { ...state, denied }, out: [] }
+    }
+    case "refused": {
+      const refusals = new Map(state.refusals)
+      refusals.set(input.toolUseId, { ...(input.by === undefined ? {} : { by: input.by }), nothingRan: input.nothingRan })
+      if (refusals.size > MAX_REFUSALS) for (const oldest of [...refusals.keys()].slice(0, refusals.size - MAX_REFUSALS)) refusals.delete(oldest)
+      return { state: { ...state, refusals }, out: [] }
     }
     case "helperStart":
       return startHelper(state, input)
@@ -579,14 +597,15 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       const sessionId = input.sessionId ?? state.sessionId
       if (sessionId !== null && sessionId !== state.sessionId) out.push({ kind: "session", sessionId })
       const denied = new Map(state.denied)
-      for (const call of input.denied) denied.set(call.toolUseId, call.toolName)
+      for (const { toolUseId, ...call } of input.denied) denied.set(toolUseId, call)
+      const calls = [...denied].map(([id, call]): DeniedCall => ({ ...call, ...state.refusals.get(id) }))
       const turns = state.turns + 1
       const text = (input.text?.trim() ? input.text : state.lastText) ?? ""
       const answered = (input.answered ?? []).filter((id) => !state.answering.includes(id))
       if (answered.length > 0) out.push({ kind: "taken", ids: answered })
       if (text.trim()) out.push({ kind: "reply", replyId: input.replyId ?? `${sessionId ?? "run"}:${turns}`, text, sessionId })
       if (!input.ok) out.push({ kind: "note", text: "The agent's turn ended with an error." })
-      if (denied.size > 0) out.push({ kind: "note", text: deniedNote([...denied.values()], state.askHost) })
+      if (denied.size > 0) out.push({ kind: "note", text: state.askHost ? deniedNote(calls, state.who) : blockedNote(calls) })
       // A helper in the foreground cannot outlive the turn that started it; background ones stay until their notice or the run's exit.
       const left = endHelpers(state, [...state.helpers].filter(([, helper]) => !helper.background).map(([id]) => id))
       out.push(...left.out)
@@ -608,7 +627,7 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       const unanswered = state.unanswered.filter((id) => !ids.includes(id) && !dropped.includes(id))
       const byId = ids.length > 0 ? "yes" : state.byId === "unknown" && unanswered.length > 0 ? "no" : state.byId
       const ended = [...state.ended, { turn: turns, ids, reply: text.trim() ? text : null }].slice(-KEPT_TURNS)
-      return { state: { ...left.state, sessionId, lastText: null, denied: new Map(), turns, draft: null, open: false, waiting: Math.max(0, state.waiting - 1), byId, answering: [], unanswered, ended }, out }
+      return { state: { ...left.state, sessionId, lastText: null, denied: new Map(), refusals: new Map(), turns, draft: null, open: false, waiting: Math.max(0, state.waiting - 1), byId, answering: [], unanswered, ended }, out }
     }
   }
 }

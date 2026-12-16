@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { checkEndpointUrl, checkEnvName, checkProviderConfig, EMPTY_PROVIDER, providerStartEnv, type ProviderConfig } from "../../src/server/engine/claude/claudeProviders.js"
+import { checkEndpointUrl, checkEnvName, checkProviderConfig, EMPTY_PROVIDER, PROVIDER_LABELS, providerStartEnv, type ProviderConfig } from "../../src/server/engine/claude/claudeProviders.js"
 import { redactSecrets } from "../../src/server/core/redactText.js"
 
 const KEY = "sk-test-0123456789abcdef"
@@ -70,4 +70,9 @@ test("redaction removes the key and bearer tokens from any text", () => {
   expect(redactSecrets("Authorization: Bearer abcdef1234567890xyz", [])).toBe("Authorization: Bearer [redacted]")
   expect(redactSecrets("nothing here", [KEY, ""])).toBe("nothing here")
   expect(redactSecrets("a.b+c-key", ["a.b+c-key"])).toBe("[redacted]")
+})
+
+test("the owner's own address has one name, in Settings, Setup and a refused start", () => {
+  expect(PROVIDER_LABELS.custom).toBe("Your own API")
+  expect(providerStartEnv("custom", EMPTY_PROVIDER, {})).toMatchObject({ ok: false, note: expect.stringContaining("Your own API is off in Settings.") })
 })

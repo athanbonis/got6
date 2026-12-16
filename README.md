@@ -23,8 +23,7 @@ Desktop app coming soon.
 - Windows 11, Linux (tested on Omarchy) or macOS (beta).
 - Node 22 or later (and pnpm, to run from source)
 - git, and the GitHub CLI (`gh`) for PRs
-- Claude Code installed (`claude` on `PATH`) and signed in with your own account. Run `claude` once in a terminal first.
-- Optional, beta: Antigravity (`agy`) or Codex (`codex`), signed in once in a terminal. See [docs/engines.md](docs/engines.md).
+- One coding agent that works: Claude Code (`claude`), or, in beta, Antigravity (`agy`), Codex (`codex`) or Grok (`grok`), signed in with your own account. OpenRouter and your own API (beta) run the Claude Code program with your key. Setup can install some of them. The lead runs on Claude Code, one of those keys or, in beta, Codex, which can't run commands or edit files as the lead yet. See [docs/engines.md](docs/engines.md).
 
 ## Getting started
 
@@ -45,7 +44,7 @@ Then, from anywhere:
 
 Got6 starts on `127.0.0.1` and opens your browser with a sign-in link. The link works once, within a minute. `got6 --no-open` prints it instead. If you skip `npm link`, use `node dist/server/main.js`.
 
-The first time, a short setup opens on the Lead page. It checks `claude` (installed and signed in), git and `gh`, lists the projects you already worked in so you can make them spaces in one go, and lets you set your name and look. It is one page, and "Not now" closes it with the defaults; it is also under the profile menu, "Setup...".
+The first time, a short setup opens on the Lead page. It asks which agents you use (one that works is enough), says what each still needs, checks git and `gh`, lists the projects you already worked in so you can make them spaces in one go, and lets you set your name and look. It is one page, and "Not now" closes it with the defaults; it is also under the profile menu, "Setup...".
 
 Other commands: `got6 open` (a fresh sign-in link for the running app), `got6 status` (`--json` for scripts and agents), `got6 setup`, `got6 uninstall`, `got6 update`.
 
@@ -102,7 +101,7 @@ Voice input (Settings): off by default, runs on this computer.
 
 ![Settings, Voice input](docs/screenshots/settings-light.png)
 
-Setup: what Got6 needs, and your projects, on one page.
+Setup: your agents and your projects, on one page.
 
 ![Setup on one page](docs/screenshots/welcome-light.png)
 

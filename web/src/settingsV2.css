@@ -122,3 +122,11 @@
 .device-here:disabled :is(.device-seg, select) {
   opacity: 0.5;
 }
+
+/* What runs the lead (Settings, Lead) */
+.settings-page .lead-engine { display: block; }
+.settings-page .lead-engine .mode:disabled { opacity: 0.55; cursor: not-allowed; }
+.settings-page .lead-engine .mode small.bad { color: var(--warn-text); }
+.settings-page .lead-engine .problem { color: var(--warn-text); font-size: 13px; margin: 4px 0 0; }
+.settings-page .lead-engine .lead-note { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+.settings-page .lead-engine .pill { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 400; border: 1px solid var(--border); border-radius: 99px; padding: 1px 8px; color: var(--muted); background: var(--surface-2); }
