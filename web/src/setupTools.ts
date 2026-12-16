@@ -29,16 +29,13 @@ export interface OptionalTool {
   again: boolean
 }
 
-// A row in the choice block: one agent to start with.
+// A row in the choice block: one agent to start with. Only shown when all three are missing.
 export interface ChoiceRow {
   id: SetupCheckId
-  // The real state when it is not just "not installed"; null for a missing tool.
-  tag: string | null
   line: string
   missing: boolean
   command: string | null
   link: string | null
-  again: boolean
 }
 
 export interface ToolsView {
@@ -69,6 +66,7 @@ const TAGS: Record<Exclude<SetupCheck["state"], "ready">, string> = { "sign-in":
 
 // What does not work without it.
 const WITHOUT: Partial<Record<SetupCheckId, string>> = {
+  claude: "Without it, Claude agents and the lead can't run.",
   gh: "Without it, pull requests don't show and private repos may not clone.",
   git: "Without it, Got6 can't clone repos or make spaces.",
 }
@@ -127,6 +125,9 @@ function signedIn(states: ToolStates): string | null {
 }
 
 const isReady = (state: CheckState): boolean => typeof state === "object" && state.state === "ready"
+const isMissing = (state: CheckState): boolean => typeof state === "object" && state.state === "missing"
+// There, but not ready: needs sign-in, can't run, did not answer (also "Got6 did not answer").
+const isThereNotReady = (state: CheckState): boolean => state !== "pending" && !isReady(state) && !isMissing(state)
 
 // One short line per agent in the choice block.
 const AGENT_LINE: Partial<Record<SetupCheckId, string>> = {
@@ -136,30 +137,31 @@ const AGENT_LINE: Partial<Record<SetupCheckId, string>> = {
 }
 
 function choiceRow(id: SetupCheckId, state: CheckState): ChoiceRow {
-  const line = AGENT_LINE[id] ?? ""
-  if (state === "pending") return { id, tag: null, line: "Checking…", missing: false, command: null, link: null, again: false }
-  if (state === "failed") return { id, tag: "Couldn't check", line: "Got6 did not answer.", missing: false, command: null, link: null, again: true }
-  if (state.state === "missing" && (state.command !== null || state.link !== null)) return { id, tag: null, line, missing: true, command: state.command, link: state.command === null ? state.link : null, again: false }
-  return { id, tag: TAGS[state.state as Exclude<SetupCheck["state"], "ready">] ?? null, line: optionalText(state), missing: state.state === "missing", command: state.command, link: state.command === null ? state.link : null, again: state.state !== "missing" }
+  const missing = typeof state === "object" && state.state === "missing"
+  const command = typeof state === "object" ? state.command : null
+  const link = typeof state === "object" && state.command === null ? state.link : null
+  return { id, line: AGENT_LINE[id] ?? "", missing, command, link }
 }
 
 // justInstalled: agents whose install just finished and whose sign-in is not known yet.
 export function toolsView(states: ToolStates, justInstalled: readonly SetupCheckId[] = []): ToolsView {
   const signIn = AGENT_IDS.filter((id) => justInstalled.includes(id))
   const ready = AGENT_IDS.filter((id) => isReady(states[id]))
-  const pending = AGENT_IDS.filter((id) => states[id] === "pending")
+  const settled = AGENT_IDS.every((id) => states[id] !== "pending")
   const chosen = ready.length > 0 || signIn.length > 0
-  // While agents are still being checked and none is ready, it is "Checking", not the block.
-  const choice = !chosen && pending.length === 0 ? AGENT_IDS.map((id) => choiceRow(id, states[id])) : null
-  const cards = PLAIN_NEEDED.flatMap((id) => card(id, states[id]) ?? [])
-  const agentNames = AGENT_IDS.filter((id) => (ready.includes(id) || (!chosen && pending.includes(id)))).map((id) => ({ id, busy: states[id] === "pending" }))
+  // The block only when none of the three is there: three missing, nothing more to say. Not while still checking.
+  const choice = !chosen && settled && AGENT_IDS.every((id) => isMissing(states[id])) ? AGENT_IDS.map((id) => choiceRow(id, states[id])) : null
+  // An agent that is there but not ready gets its own card. Claude always (the lead needs it); the others only while no agent is ready.
+  const agentCards = AGENT_IDS.filter((id) => !signIn.includes(id) && isThereNotReady(states[id]) && (id === "claude" || (settled && !chosen)))
+  const cards = ALL_CHECK_IDS.filter((id) => PLAIN_NEEDED.includes(id) || agentCards.includes(id)).flatMap((id) => card(id, states[id]) ?? [])
+  const agentNames = AGENT_IDS.filter((id) => ready.includes(id) || (!chosen && states[id] === "pending")).map((id) => ({ id, busy: states[id] === "pending" }))
   const plainNames = PLAIN_NEEDED.filter((id) => !cards.some((shown) => shown.id === id)).map((id) => ({ id, busy: states[id] === "pending" }))
   const names = [...agentNames, ...plainNames]
   const need = cards.length + (choice !== null ? 1 : 0) + signIn.length
   const mark = need > 0 ? "needs" : names.some((name) => name.busy) ? "checking" : "ok"
   const say = mark === "ok" ? "All ready" : mark === "checking" ? "Checking" : need === 1 ? "1 needs you" : `${need} need you`
-  // Once one agent is chosen the others wait here, each with its Install. Before that they are in the block or being checked.
-  const folded = chosen ? AGENT_IDS.filter((id) => !ready.includes(id) && !signIn.includes(id)) : []
-  const optional = [...folded, ...OTHER_OPTIONAL].map((id) => optionalTool(id, states[id]))
+  // The other agents wait under the optional tools once the choice is made or they have no card. While being checked with none ready, they stay out.
+  const folded = AGENT_IDS.filter((id) => !ready.includes(id) && !signIn.includes(id) && !agentCards.includes(id) && choice === null && (chosen || settled))
+  const optional = ALL_CHECK_IDS.filter((id) => folded.includes(id) || OTHER_OPTIONAL.includes(id)).map((id) => optionalTool(id, states[id]))
   return { mark, say, names, cards, choice, signIn, optional, signedIn: signedIn(states) }
 }

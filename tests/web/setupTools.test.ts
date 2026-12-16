@@ -90,7 +90,7 @@ test("an optional row is short: no name again, and Orca's long note stays under 
   expect(text(setupCheck("tmux", "failed", "tmux is installed but did not run.", { fix: "Try it in a terminal." }))).toBe("tmux is installed but did not run. Try it in a terminal.")
 })
 
-// The three agents: none ready is one block, never three cards.
+// The three agents. The block only when none is there; one that is there but not ready gets a card.
 const none = (over: Partial<ToolStates> = {}): ToolStates =>
   fine({
     claude: setupCheck("claude", "missing", "", { command: "curl -fsSL https://claude.ai/install.sh | bash" }),
@@ -99,9 +99,9 @@ const none = (over: Partial<ToolStates> = {}): ToolStates =>
     ...over,
   })
 
-test("no agent ready: one block with the three, no agent card, counted as one", () => {
+test("all three missing: one block with the three, no agent card, counted as one", () => {
   const view = toolsView(none())
-  expect(view.choice?.map((row) => [row.id, row.missing, row.tag, row.command !== null])).toEqual([["claude", true, null, true], ["codex", true, null, true], ["agy", true, null, true]])
+  expect(view.choice?.map((row) => [row.id, row.missing, row.command !== null])).toEqual([["claude", true, true], ["codex", true, true], ["agy", true, true]])
   expect(view.choice?.[0].line).toBe("Runs agents and the lead.")
   expect(view.cards).toEqual([])
   expect(view.names.map((name) => name.id)).toEqual(["gh", "git"])
@@ -112,13 +112,12 @@ test("no agent ready: one block with the three, no agent card, counted as one", 
 
 test("each agent alone is enough: the block goes and the other two fold into optional with their Install", () => {
   for (const id of ["claude", "codex", "agy"] as const) {
-    const states = none({ [id]: setupCheck(id, "ready", "") })
-    const view = toolsView(states)
+    const view = toolsView(none({ [id]: setupCheck(id, "ready", "") }))
     expect(view.choice).toBeNull()
     expect(view.names.map((name) => name.id)).toEqual([id, "gh", "git"])
     expect(view).toMatchObject({ mark: "ok", say: "All ready" })
     const folded = view.optional.filter((tool) => ["claude", "codex", "agy"].includes(tool.id))
-    expect(folded.map((tool) => tool.id)).toEqual((["claude", "codex", "agy"] as const).filter((other) => other !== id))
+    expect(folded.map((tool) => tool.id)).toEqual((["claude", "agy", "codex"] as const).filter((other) => other !== id))
     expect(folded.every((tool) => tool.missing && tool.command !== null)).toBe(true)
   }
 })
@@ -128,10 +127,31 @@ test("claude folded away says what is lost: the lead", () => {
   expect(claude?.text).toBe("Not installed. Without it, the lead can't run.")
 })
 
-test("an agent that needs sign-in, can't run or did not answer shows its real state in its row", () => {
-  const view = toolsView(none({ claude: setupCheck("claude", "sign-in", "Claude Code is not signed in.", { fix: "Run claude." }), codex: setupCheck("codex", "failed", "codex did not run."), agy: "failed" }))
-  expect(view.choice?.map((row) => [row.id, row.tag, row.again])).toEqual([["claude", "Needs sign-in", true], ["codex", "Can't run", true], ["agy", "Couldn't check", true]])
-  expect(view.choice?.[0].line).toBe("Claude Code is not signed in. Run claude.")
+test("an agent that is there but not ready, with none ready, gets its own card; the missing ones fold, no block", () => {
+  const view = toolsView(none({ codex: setupCheck("codex", "sign-in", "Codex is not signed in.", { fix: "Run codex login.", command: "codex login" }) }))
+  expect(view.choice).toBeNull()
+  expect(view.cards.map((card) => [card.id, card.tag])).toEqual([["codex", "Needs sign-in"]])
+  expect(view).toMatchObject({ mark: "needs", say: "1 needs you" })
+  expect(view.optional.map((tool) => [tool.id, tool.missing])).toEqual([["claude", true], ["agy", true], ["herdr", false], ["tmux", false], ["orca", false]])
+  const two = toolsView(none({ claude: setupCheck("claude", "sign-in", "Claude Code is not signed in."), agy: "failed" }))
+  expect(two.cards.map((card) => [card.id, card.tag])).toEqual([["claude", "Needs sign-in"], ["agy", "Couldn't check"]])
+  expect(two.say).toBe("2 need you")
+})
+
+test("claude that is there but not ready always gets a card, even when codex or agy is ready", () => {
+  const view = toolsView(fine({ claude: setupCheck("claude", "failed", "Got6 can't run this claude.", { fix: "Install the native one." }) }))
+  expect(view.cards).toMatchObject([{ id: "claude", tag: "Can't run", text: "Got6 can't run this claude. Install the native one." }])
+  expect(view).toMatchObject({ mark: "needs", say: "1 needs you" })
+  expect(view.names.map((name) => name.id)).toEqual(["codex", "agy", "gh", "git"])
+  expect(toolsView(fine({ claude: setupCheck("claude", "sign-in", "") })).cards[0].tag).toBe("Needs sign-in")
+  expect(toolsView(fine({ claude: "failed" })).cards[0]).toMatchObject({ id: "claude", tag: "Couldn't check" })
+})
+
+test("codex signed out with another agent ready stays folded under optional", () => {
+  const view = toolsView(fine({ codex: setupCheck("codex", "sign-in", "Codex is not signed in.", { command: "codex login" }) }))
+  expect(view.cards).toEqual([])
+  expect(view.mark).toBe("ok")
+  expect(view.optional.find((tool) => tool.id === "codex")).toMatchObject({ missing: false, again: true })
 })
 
 test("while an agent check is pending and none is ready, it says Checking and shows no block", () => {
@@ -140,6 +160,8 @@ test("while an agent check is pending and none is ready, it says Checking and sh
   expect(view).toMatchObject({ mark: "checking", say: "Checking" })
   expect(view.names).toEqual([{ id: "codex", busy: true }, { id: "gh", busy: false }, { id: "git", busy: false }])
   expect(toolsView(none({ codex: "pending", agy: setupCheck("agy", "ready", "") })).choice).toBeNull()
+  // a signed-out codex waits for the rest before it gets a card
+  expect(toolsView(none({ codex: setupCheck("codex", "sign-in", ""), agy: "pending" })).cards).toEqual([])
 })
 
 test("all three ready: all in the line, nothing in the block or folded", () => {
@@ -151,9 +173,10 @@ test("all three ready: all in the line, nothing in the block or folded", () => {
 test("an agent just installed and waiting for sign-in stays in the main view, and the others fold", () => {
   const view = toolsView(none({ claude: setupCheck("claude", "sign-in", "Claude Code is not signed in.") }), ["claude"])
   expect(view.choice).toBeNull()
+  expect(view.cards).toEqual([])
   expect(view.signIn).toEqual(["claude"])
   expect(view).toMatchObject({ mark: "needs", say: "1 needs you" })
-  expect(view.optional.map((tool) => tool.id)).toEqual(["codex", "agy", "herdr", "tmux", "orca"])
+  expect(view.optional.map((tool) => tool.id)).toEqual(["agy", "codex", "herdr", "tmux", "orca"])
   const ready = toolsView(none({ agy: setupCheck("agy", "ready", "") }), ["agy"])
   expect(ready.signIn).toEqual(["agy"])
   expect(ready.names.map((name) => name.id)).toContain("agy")

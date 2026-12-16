@@ -56,8 +56,7 @@ export function useInstall(onEnded: (tool: InstallTool) => void): { view: Instal
         const answer = await startInstall(tool)
         if (answer.ok) return take(answer.view)
         // Already there, or one runs: look again.
-        const text = startErrorText(answer.error)
-        if (text !== null && alive.current) setProblem({ tool, text })
+        if (alive.current) setProblem({ tool, text: startErrorText(answer.error, tool) })
         take(await fetchInstall())
         if (answer.error === "already") ended.current(tool)
       } finally {

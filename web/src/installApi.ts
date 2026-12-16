@@ -1,6 +1,7 @@
 import { parseInstallView, type InstallTool, type InstallView } from "../../src/shared/install.js"
 import { isRecord } from "../../src/shared/guards.js"
 import { apiFetch } from "./apiFetch.js"
+import { startErrorFor, type StartError } from "./installView.js"
 
 // Setup's install calls. The page names a tool; the commands live on the server.
 
@@ -20,15 +21,14 @@ export async function fetchInstall(): Promise<InstallView | null> {
   return result?.ok ? parseInstallView(result.body) : null
 }
 
-export type StartAnswer = { ok: true; view: InstallView } | { ok: false; error: "busy" | "already" | "not_run" | "network" | "refused" }
+export type StartAnswer = { ok: true; view: InstallView } | { ok: false; error: StartError }
 
 export async function startInstall(tool: InstallTool): Promise<StartAnswer> {
   const result = await call("POST", `/api/setup/install/${tool}`)
   if (result === null) return { ok: false, error: "network" }
   const view = result.ok ? parseInstallView(result.body) : null
   if (view !== null) return { ok: true, view }
-  const code = isRecord(result.body) ? result.body.error : undefined
-  return { ok: false, error: code === "busy" || code === "already" || code === "not_run" ? code : "refused" }
+  return { ok: false, error: startErrorFor(result.status, result.body) }
 }
 
 export async function cancelInstall(): Promise<InstallView | null> {

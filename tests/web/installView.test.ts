@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { DONE_FOR_MS, createReturnWatch, elapsed, installUi, lastLines, shouldRecheck, startErrorText } from "../../web/src/installView.js"
+import { DONE_FOR_MS, createReturnWatch, elapsed, installUi, lastLines, shouldRecheck, startErrorFor, startErrorText } from "../../web/src/installView.js"
 import { IDLE_INSTALL, type InstallPlanView, type InstallState, type InstallView } from "../../src/shared/install.js"
 
 const run = (tool: "claude" | "codex" | "agy"): InstallPlanView => ({ tool, mode: "run", command: `install ${tool}`, why: null, link: "https://example.test", edits: "It may edit your shell file." })
@@ -70,12 +70,14 @@ test("done goes away once the check knows the account is signed in", () => {
   expect(installUi(done, "claude", false, true, NOW, true)).toEqual({ kind: "none" })
 })
 
-test("a start that did not go out says why in one short line; already says nothing", () => {
-  expect(startErrorText("network")).toMatch(/reach Got6/)
-  expect(startErrorText("refused")).toMatch(/PC/)
-  expect(startErrorText("busy")).toMatch(/Another install/)
-  expect(startErrorText("not_run")).toMatch(/could not be started/)
-  expect(startErrorText("already")).toBeNull()
+test("a start that did not go out says why in one short line; only a real refusal blames the device", () => {
+  expect(startErrorText("network", "codex")).toMatch(/reach Got6/)
+  expect(startErrorText("refused", "codex")).toMatch(/PC/)
+  expect(startErrorText("busy", "codex")).toMatch(/Another install/)
+  expect(startErrorText("not_run", "codex")).toMatch(/could not be started/)
+  expect(startErrorText("failed", "codex")).toMatch(/could not be started/)
+  expect(startErrorText("failed", "codex")).not.toMatch(/PC/)
+  expect(startErrorText("already", "codex")).toBe("Something named codex is already there, so Got6 won't install over it.")
 })
 
 test("after a sign-in window opened, the tool is checked once when the owner returns", () => {
@@ -91,4 +93,14 @@ test("after a sign-in window opened, the tool is checked once when the owner ret
   again.away()
   again.opened("agy")
   expect(again.back()).toEqual([])
+})
+
+test("only a 403 is a refusal; a 500 or a lost session is a plain failure; known codes keep their meaning", () => {
+  expect(startErrorFor(403, { error: "host_only" })).toBe("refused")
+  expect(startErrorFor(403, { error: "owner_only" })).toBe("refused")
+  expect(startErrorFor(500, { error: "boom" })).toBe("failed")
+  expect(startErrorFor(401, null)).toBe("failed")
+  expect(startErrorFor(409, { error: "already" })).toBe("already")
+  expect(startErrorFor(409, { error: "busy" })).toBe("busy")
+  expect(startErrorFor(409, { error: "not_run" })).toBe("not_run")
 })

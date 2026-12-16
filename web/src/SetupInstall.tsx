@@ -3,6 +3,7 @@ import type { InstallTool } from "../../src/shared/install.js"
 import { openSignIn } from "./installApi.js"
 import { elapsed, lastLines, type InstallUi } from "./installView.js"
 import { CopyCommand, Spinner } from "./SetupParts.js"
+import { copyText } from "./clipboard.js"
 
 function Output({ text }: { text: string }) {
   if (text.trim() === "") return null
@@ -64,8 +65,41 @@ export function SignIn({ tool, name, onOpened }: { tool: InstallTool; name: stri
   )
 }
 
+type Offer = Extract<InstallUi, { kind: "offer" }>
+
+// The Install button. While another install runs it stays greyed, the reason in title and read out, not printed.
+export function InstallButton({ tool, name, ui, onStart }: { tool: InstallTool; name: string; ui: Offer; onStart: () => void }) {
+  const why = `install-why-${tool}`
+  return (
+    <>
+      <button type="button" className="btn small primary" aria-label={`Install ${name}`} aria-disabled={ui.blocked !== null || undefined} aria-describedby={ui.blocked !== null ? why : undefined} title={ui.blocked ?? undefined} onClick={() => ui.blocked === null && onStart()}>
+        Install
+      </button>
+      {ui.blocked !== null && (
+        <span id={why} className="visually-hidden">
+          {ui.blocked}
+        </span>
+      )}
+    </>
+  )
+}
+
+// A short command line with a small Copy, for the pick block.
+function CommandLine({ command }: { command: string }) {
+  const [copied, setCopied] = useState<boolean | null>(null)
+  return (
+    <span className="setup-pick-cmd">
+      <code>{command}</code>
+      <button type="button" className="btn small" onClick={() => void copyText(command).then(setCopied)}>
+        {copied === true ? "Copied" : copied === false ? "Copy failed" : "Copy"}
+      </button>
+    </span>
+  )
+}
+
 // Install for one tool: the exact command, one click, then progress and a plain result. Only on the PC.
-export function InstallControl({ tool, name, ui, problem, onStart, onCancel }: { tool: InstallTool; name: string; ui: InstallUi; problem: string | null; onStart: () => void; onCancel: () => void }) {
+// slim: in the pick block the Install button sits in the row's head (InstallButton), so only the rest is here.
+export function InstallControl({ tool, name, ui, problem, slim = false, onStart, onCancel }: { tool: InstallTool; name: string; ui: InstallUi; problem: string | null; slim?: boolean; onStart: () => void; onCancel: () => void }) {
   if (ui.kind === "none") return null
   if (ui.kind === "running") return <Running name={name} ui={ui} onCancel={onCancel} />
   // "Done" has its own place in the main view (SignInCard); never inside a row.
@@ -84,7 +118,7 @@ export function InstallControl({ tool, name, ui, problem, onStart, onCancel }: {
     return (
       <div className="setup-install">
         <p className="small">{ui.why}</p>
-        <CopyCommand command={ui.command} />
+        {slim ? <CommandLine command={ui.command} /> : <CopyCommand command={ui.command} />}
         {ui.edits !== null && <p className="muted small">{ui.edits}</p>}
       </div>
     )
@@ -95,12 +129,16 @@ export function InstallControl({ tool, name, ui, problem, onStart, onCancel }: {
         <p className="small setup-failed" role="alert">
           {ui.how === "cancelled" ? "Install stopped." : "Install failed."} {ui.reason}
         </p>
-        <div className="setup-card-row">
-          <button type="button" className="btn small" onClick={onStart}>
-            Try again
-          </button>
-          {ui.command !== null && <CopyCommand command={ui.command} />}
-        </div>
+        {slim ? (
+          ui.command !== null && <CommandLine command={ui.command} />
+        ) : (
+          <div className="setup-card-row">
+            <button type="button" className="btn small" onClick={onStart}>
+              Try again
+            </button>
+            {ui.command !== null && <CopyCommand command={ui.command} />}
+          </div>
+        )}
         {problem !== null && <p className="small setup-failed" role="alert">{problem}</p>}
         <Output text={ui.output} />
       </div>
@@ -109,14 +147,15 @@ export function InstallControl({ tool, name, ui, problem, onStart, onCancel }: {
   return (
     <div className="setup-install">
       {ui.note !== null && <p className="small">{ui.note}</p>}
-      <div className="setup-card-row">
-        <CopyCommand command={ui.command} />
-        <button type="button" className="btn small primary" aria-label={`Install ${name}`} aria-disabled={ui.blocked !== null || undefined} title={ui.blocked ?? undefined} onClick={() => ui.blocked === null && onStart()}>
-          Install
-        </button>
-      </div>
+      {slim ? (
+        <CommandLine command={ui.command} />
+      ) : (
+        <div className="setup-card-row">
+          <CopyCommand command={ui.command} />
+          <InstallButton tool={tool} name={name} ui={ui} onStart={onStart} />
+        </div>
+      )}
       {problem !== null && <p className="small setup-failed" role="alert">{problem}</p>}
-      {ui.blocked !== null && <p className="muted small">{ui.blocked}</p>}
       {ui.edits !== null && <p className="muted small">{ui.edits}</p>}
     </div>
   )

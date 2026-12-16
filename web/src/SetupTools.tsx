@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { ALL_CHECK_IDS, type SetupCheckId } from "../../src/shared/firstRun.js"
-import { InstallControl, SignIn } from "./SetupInstall.js"
+import { InstallButton, InstallControl, SignIn } from "./SetupInstall.js"
 import { createReturnWatch, installUi, isToolId, type InstallUi } from "./installView.js"
 import { useInstall } from "./useInstall.js"
 import { useOnHost } from "./onHost.js"
@@ -26,12 +26,9 @@ interface InstallProps {
   cancel: () => void
 }
 
-// Install shows its own command, so the plain one is left out while it does.
-const showsCommand = (ui: InstallUi): boolean => ui.kind === "offer" || ui.kind === "copy" || ui.kind === "ended"
-
-function Control({ id, ui, install }: { id: SetupCheckId; ui: InstallUi; install: InstallProps }) {
+function Control({ id, ui, install, slim = false }: { id: SetupCheckId; ui: InstallUi; install: InstallProps; slim?: boolean }) {
   if (!isToolId(id)) return null
-  return <InstallControl tool={id} name={TOOL_MARKS[id].name} ui={ui} problem={install.problem(id)} onStart={() => install.start(id)} onCancel={install.cancel} />
+  return <InstallControl tool={id} name={TOOL_MARKS[id].name} ui={ui} problem={install.problem(id)} slim={slim} onStart={() => install.start(id)} onCancel={install.cancel} />
 }
 
 // Git and the GitHub CLI: a card only when one needs the owner.
@@ -63,43 +60,43 @@ function NeedsCard({ card, dark, busy, onCheck }: { card: ToolCard; dark: boolea
 }
 
 // No agent yet: one block, the three as choices. One is enough.
-function ChoiceBlock({ rows, dark, again, onCheck, install }: { rows: ChoiceRow[]; dark: boolean; again: ReadonlySet<SetupCheckId>; onCheck: (id: SetupCheckId) => void; install: InstallProps }) {
+function ChoiceBlock({ rows, dark, install }: { rows: ChoiceRow[]; dark: boolean; install: InstallProps }) {
   return (
-    <div className="setup-card setup-choice" role="group" aria-label="Choose an agent">
-      <SetupIcon name="warn" className="setup-needs" />
-      <div className="setup-card-body">
-        <p className="setup-card-title">
-          <b>Choose an agent to start with</b>
-          <span className="muted small">One is enough.</span>
-        </p>
-        <ul className="setup-choice-rows">
-          {rows.map((row) => {
-            const name = TOOL_MARKS[row.id].name
-            const ui = install.ui(row.id, row.missing)
-            const own = ui.kind !== "none" && ui.kind !== "link"
-            return (
-              <li key={row.id}>
-                <ToolMark id={row.id} dark={dark} size={20} />
-                <div className="setup-choice-main">
-                  <p className="setup-choice-line">
+    <div className="setup-pick" role="group" aria-label="Choose an agent">
+      <p className="setup-pick-title">
+        <b>Choose an agent to start with</b>
+        <span className="muted small">One is enough.</span>
+      </p>
+      <ul className="setup-pick-rows">
+        {rows.map((row) => {
+          const name = TOOL_MARKS[row.id].name
+          const ui = install.ui(row.id, row.missing)
+          // The command is in the offer, the copy fallback and the failed result; otherwise it is here.
+          const shown = ui.kind === "offer" || ui.kind === "copy" || ui.kind === "ended"
+          return (
+            <li key={row.id}>
+              <ToolMark id={row.id} dark={dark} size={20} />
+              <div className="setup-pick-main">
+                <div className="setup-pick-head">
+                  <span className="setup-pick-name">
                     <b>{name}</b>
-                    {row.tag !== null && <span className="setup-needs small">{row.tag}</span>}
                     <span className="muted small">{row.line}</span>
-                    {row.again && (
-                      <button type="button" className="link-button" aria-label={`Check ${name} again`} aria-disabled={again.has(row.id) || undefined} onClick={() => !again.has(row.id) && onCheck(row.id)}>
-                        {again.has(row.id) ? "Checking…" : "Check again"}
-                      </button>
-                    )}
-                  </p>
-                  {row.command !== null && !(own && showsCommand(ui)) && ui.kind !== "running" && <CopyCommand command={row.command} />}
-                  {row.link !== null && ui.kind === "none" && <InstallLink id={row.id} link={row.link} />}
-                  <Control id={row.id} ui={ui} install={install} />
+                  </span>
+                  {ui.kind === "ended" && (
+                    <button type="button" className="btn small" onClick={() => install.start(row.id)}>
+                      Try again
+                    </button>
+                  )}
+                  {ui.kind === "offer" && isToolId(row.id) && <InstallButton tool={row.id} name={name} ui={ui} onStart={() => install.start(row.id)} />}
                 </div>
-              </li>
-            )
-          })}
-        </ul>
-      </div>
+                {row.command !== null && !shown && ui.kind !== "running" && <CopyCommand command={row.command} />}
+                {row.link !== null && ui.kind === "none" && <InstallLink id={row.id} link={row.link} />}
+                <Control id={row.id} ui={ui} install={install} slim />
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -237,7 +234,7 @@ export function SetupTools({ dark }: { dark: boolean }) {
           </ul>
         </div>
       </details>
-      {view.choice !== null && <ChoiceBlock rows={view.choice} dark={dark} again={again} onCheck={checkAgain} install={installProps} />}
+      {view.choice !== null && <ChoiceBlock rows={view.choice} dark={dark} install={installProps} />}
       {view.signIn.map((id) => (
         <SignInCard key={id} id={id} dark={dark} onOpened={(tool) => isToolId(tool) && watch.current.opened(tool)} />
       ))}

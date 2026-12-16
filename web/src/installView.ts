@@ -60,13 +60,20 @@ export function lastLines(output: string, count: number): string {
 }
 
 // One short line for a start that did not go out or was refused.
-export type StartError = "busy" | "already" | "not_run" | "network" | "refused"
-export function startErrorText(error: StartError): string | null {
-  if (error === "already") return null
+export type StartError = "busy" | "already" | "not_run" | "network" | "refused" | "failed"
+// Only a 403 is a refusal ("not on this device"); a 500 or a lost session is just a failure.
+export function startErrorFor(status: number, body: unknown): StartError {
+  const code = typeof body === "object" && body !== null && "error" in body ? (body as { error: unknown }).error : undefined
+  if (code === "busy" || code === "already" || code === "not_run") return code
+  return status === 403 ? "refused" : "failed"
+}
+
+export function startErrorText(error: StartError, tool: InstallTool): string {
+  if (error === "already") return `Something named ${tool} is already there, so Got6 won't install over it.`
   if (error === "busy") return "Another install is running."
-  if (error === "not_run") return "It could not be started. Try again, or run the command yourself."
   if (error === "network") return "Could not reach Got6. Try again."
-  return "Installing works only from the PC."
+  if (error === "refused") return "Installing works only from the PC."
+  return "It could not be started. Try again, or run the command yourself."
 }
 
 // After a sign-in window was opened: the tools to check again once the owner comes back to this page, one time per return.

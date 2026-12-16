@@ -83,5 +83,5 @@ test("what an installer says it edits, as seen in a real run on Linux: claude no
   const { AGY_INSTALL } = await import("../../src/server/engine/antigravity/antigravityInstall.js")
   expect(CLAUDE_INSTALL.edits("linux")).toBeNull()
   expect(CODEX_INSTALL.edits("linux")).toMatch(/shell startup file/)
-  expect(AGY_INSTALL.edits("linux")).toMatch(/\.zshrc/)
+  expect(AGY_INSTALL.edits("linux")).toMatch(/startup files/)
 })

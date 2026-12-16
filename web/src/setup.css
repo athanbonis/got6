@@ -696,33 +696,80 @@ details[open] > summary .setup-chev,
   }
 }
 
-/* The choice block: three agents, one is enough. */
-.setup-choice-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 10px;
+/* The pick block: three agents when none is there, one is enough. Its own names, not .setup-choice (the pill buttons). */
+.setup-pick {
+  margin: 0 0 18px;
+  padding: 12px 18px 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--panel);
 }
 
-.setup-choice-rows > li {
-  display: flex;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--needs-line);
-}
-
-.setup-choice-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.setup-choice-line {
+.setup-pick-title {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
+  padding-bottom: 6px;
+  font-size: 15px;
 }
 
-.setup-choice-main .setup-install {
-  margin-top: 6px;
+.setup-pick-rows > li {
+  display: flex;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.setup-pick-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.setup-pick-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setup-pick-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  min-width: 0;
+}
+
+.setup-pick-head .btn {
+  flex: none;
+}
+
+.setup-pick-cmd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.setup-pick-cmd code {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  font: 12px ui-monospace, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.setup-pick-cmd .btn {
+  flex: none;
+}
+
+.setup-pick-main .setup-install {
+  margin-top: 2px;
+}
+
+.setup-pick-main .setup-install p {
+  margin-top: 2px;
 }

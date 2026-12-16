@@ -29,7 +29,7 @@ export const AGY_INSTALL: InstallSpec = {
   link: AGY_LINK,
   // Run for real on Linux in a throwaway home: if ~/.local/bin is not on PATH it adds a PATH line to .bashrc, .bash_profile,
   // .profile, .zshrc, .zprofile and the fish config. Windows is not tried.
-  edits: (platform) => (platform === "win32" ? "Its installer may change your user PATH." : "If ~/.local/bin is not on your PATH, its installer adds it to your shell startup files (.bashrc, .profile, .zshrc and others)."),
+  edits: (platform) => (platform === "win32" ? "Its installer may change your user PATH." : "Adds itself to your shell startup files if needed."),
   row: agyRow,
   folders: agyFolders,
 }
