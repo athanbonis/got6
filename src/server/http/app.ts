@@ -632,6 +632,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups })
   const { sendPrompt, sendSystem, paneBusy } = send
   const handovers = createHandovers({
+    linkSession: (paneId, from, to) => store.linkHandoverSession(paneId, from, to),
     run: runFreshUnderGuard(guard, poller),
     isIdle: (agent) => !switching.has(agent.paneId) && send.isIdle(agent),
     switching,
@@ -847,7 +848,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })
   registerConnectionsRoutes(app, { store: deps.connections ?? createConnectionsStore(), gh: deps.prStatusGh ?? null, adapters: connectionAdapters })
   const talkWaits = createTalkWaits()
-  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, doneEntries: leadRuntime ? () => leadRuntime.done() : undefined, leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined, talkOn, talkSent: talkWaits.add, deviceName: deviceGate ? (request) => deviceGate.deviceOf(request)?.name : undefined })
+  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, handoverUnderway: handovers.underway, isLead: isDeskLead, doneEntries: leadRuntime ? () => leadRuntime.done() : undefined, leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined, talkOn, talkSent: talkWaits.add, deviceName: deviceGate ? (request) => deviceGate.deviceOf(request)?.name : undefined })
   const setup = {
     gate: setupGate,
     run: deps.runSetup ?? createSetupRunner(),

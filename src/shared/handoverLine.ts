@@ -52,3 +52,16 @@ export function visibleNotes(notes: readonly Note[]): Note[] {
     return next?.handover?.kind !== "handover"
   })
 }
+
+// The old session's reply may still take a 👍 when the session now in the pane is reached from it by Got6's own handovers
+// alone (each note names the session it ended and the one it started); any other replacement, or an unknown link, is not.
+// Nothing but Got6's own handover messages may have come since (the caller checks the latest).
+export function handedOverTo(notes: readonly Note[], paneId: string, from: string, current: string): boolean {
+  let session = from
+  for (let step = 0; step < 50 && session !== current; step++) {
+    const next = notes.find((note) => note.paneId === paneId && note.handover?.kind === "handover" && note.handover.sessionId === session)?.handover?.toSessionId
+    if (next === undefined) return false
+    session = next
+  }
+  return session === current
+}

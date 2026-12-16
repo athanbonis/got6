@@ -50,12 +50,15 @@ export function isQuietReply(message: Message): boolean {
 }
 
 // The pane's latest message as the owner sees it: quiet replies, and the notes they answered, are skipped. A note with
-// no quiet reply after it yet (the lead is still on it) is not skipped, so nothing slips in mid-turn.
-export function latestForOwner(messages: readonly Message[], paneId: string): string | undefined {
+// no quiet reply after it yet (the lead is still on it) is not skipped, so nothing slips in mid-turn. folded: the
+// messages a handover line folds away (the ask, the notebook reply, the first message); Got6 wrote them, so they never
+// count as newer than the reply the owner sees.
+export function latestForOwner(messages: readonly Message[], paneId: string, folded?: ReadonlySet<string>): string | undefined {
   let skipping = false
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]
     if (message.paneId !== paneId) continue
+    if (folded?.has(message.id) === true) continue
     if (isQuietReply(message)) {
       skipping = true
       continue
