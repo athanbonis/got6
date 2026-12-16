@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -60,10 +60,10 @@ afterEach(async () => {
 function rules(more: Partial<RulesDeps> & { path?: string } = {}): RulesDeps {
   const pathValue = more.path ?? gitDir
   const { path: _unused, ...rest } = more
-  return { roots: () => [path.join(dir, "work")], program: () => ({ env: { PATH: pathValue }, platform: process.platform, execPath: process.execPath }), runner, env: () => ({ PATH: pathValue, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" }), mode: () => "auto", trusted: () => true, knownRepo: () => "acme/garden", ...rest }
+  return { roots: () => [path.join(dir, "work")], program: () => ({ env: { PATH: pathValue }, platform: process.platform, execPath: process.execPath }), runner, env: () => ({ PATH: pathValue, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" }), mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const }), knownRepo: () => "acme/garden", ...rest }
 }
 const plan = async (program: string, args: string[], deps: RulesDeps = rules(), folder = repo) => freePlan({ program, args, folder, found: await resolveProgram(program, deps.program()) }, deps)
-const free = async (program: string, args: string[], deps?: RulesDeps): Promise<boolean> => (await plan(program, args, deps)) !== null
+const free = async (program: string, args: string[], deps?: RulesDeps, folder?: string): Promise<boolean> => (await plan(program, args, deps, folder)) !== null
 const cards = async (program: string, forms: string[][], deps?: RulesDeps): Promise<void> => {
   for (const form of forms) expect(await free(program, form, deps), `${program} ${form.join(" ")}`).toBe(false)
 }
@@ -98,8 +98,8 @@ test("Ask, edits, an unknown mode, a missing mode: the same commands are a card"
 
 test("an untrusted or unknown space, no record, another repo's record, or a lookup that fails: a card for every writing command", async () => {
   const forms = [["add", "-A"], ["commit", "-m", "x"], ["branch", "t"], ["switch", "feat"], ["push", "origin", "feat"], ["fetch"]]
-  await cards("git", forms, rules({ trusted: () => false }))
-  const { trusted: _t, ...noTrust } = rules()
+  await cards("git", forms, rules({ standing: async () => ({ trusted: false, mode: "auto" as const }) }))
+  const { standing: _t, ...noTrust } = rules()
   await cards("git", forms, noTrust)
   // The record only matters where the remote does: fetch, push and gh. Add, commit and branch work on the folder alone.
   await cards("git", [["fetch"], ["push", "origin", "feat"]], rules({ knownRepo: () => null }))
@@ -134,7 +134,7 @@ test("origin is judged by what git resolves: another repo, a second remote, a di
 
 test("force, delete, tags, mirror, hooks off, another place or remote: a card for push", async () => {
   await cards("git", [
-    ["push"], ["push", "origin"], ["push", "-f", "origin", "feat"], ["push", "--force", "origin", "feat"], ["push", "--force-with-lease", "origin", "feat"], ["push", "--force-with-lease=feat", "origin", "feat"], ["push", "origin", "+feat"], ["push", "origin", "+feat:feat"], ["push", "origin", ":feat"], ["push", "origin", "feat:main"], ["push", "origin", "feat", "main"],
+    ["push", "-f", "origin", "feat"], ["push", "--force", "origin", "feat"], ["push", "--force-with-lease", "origin", "feat"], ["push", "--force-with-lease=feat", "origin", "feat"], ["push", "origin", "+feat"], ["push", "origin", "+feat:feat"], ["push", "origin", ":feat"], ["push", "origin", "feat:main"], ["push", "origin", "feat", "main"],
     ["push", "--delete", "origin", "feat"], ["push", "-d", "origin", "feat"], ["push", "--all", "origin"], ["push", "--tags", "origin"], ["push", "--follow-tags", "origin", "feat"], ["push", "--mirror", "origin"], ["push", "--prune", "origin", "feat"], ["push", "--no-verify", "origin", "feat"],
     ["push", "--push-option=x", "origin", "feat"], ["push", "-o", "x", "origin", "feat"], ["push", "--exec=evil", "origin", "feat"], ["push", "--repo=https://x/y", "origin", "feat"], ["push", "--receive-pack=evil", "origin", "feat"], ["push", "other", "feat"], ["push", "https://github.com/acme/garden.git", "feat"], ["push", "origin", "-f"], ["push", "origin", "nope"], ["push", "origin", "refs/heads/feat"], ["push", "origin", "HEAD"], ["push", "origin", "v1"], ["push", "-uf", "origin", "feat"],
   ])
@@ -269,8 +269,8 @@ test("git hooks: they run for an Auto write in a trusted repo, never for a read,
   execFileSync("git", ["diff"], { cwd: repo, env: read?.env as NodeJS.ProcessEnv, stdio: "ignore" })
   expect(await ran()).toBe(false)
   // Untrusted: a card, nothing run.
-  expect(await plan("git", ["add", "-A"], rules({ trusted: () => false }))).toBeNull()
-  expect(await plan("git", ["commit", "-m", "x"], rules({ trusted: () => false }))).toBeNull()
+  expect(await plan("git", ["add", "-A"], rules({ standing: async () => ({ trusted: false, mode: "auto" as const }) }))).toBeNull()
+  expect(await plan("git", ["commit", "-m", "x"], rules({ standing: async () => ({ trusted: false, mode: "auto" as const }) }))).toBeNull()
   expect(await ran()).toBe(false)
   // Trusted: the repo's own hooks are allowed to run (that is what trusted means).
   const add = await plan("git", ["add", "-A"])
@@ -339,7 +339,7 @@ test("gh: pull requests and issues, with a known repo", async () => {
   }
   // Mode and trust.
   expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", mode: () => "ask" }))).toBe(false)
-  expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", trusted: () => false }))).toBe(false)
+  expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", standing: async () => ({ trusted: false, mode: "auto" as const }) }))).toBe(false)
   expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", knownRepo: () => null }))).toBe(false)
   expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", knownRepo: () => "acme/other" }))).toBe(false)
 })
@@ -433,7 +433,7 @@ test("the parts: names that look like secrets, deploy branches, bot text, and th
   for (const name of ["main", "master", "feat", "fix/login", "products", "reproduce-bug", "delivery"]) expect(deployLike(name), name).toBe(false)
   expect(botSafeText("a normal sentence")).toBe(true)
   expect(botSafeText("/retest")).toBe(false)
-  expect(gitIntent(["push", "origin", "feat"])).toEqual({ kind: "push", branch: "feat", setUpstream: false })
+  expect(gitIntent(["push", "origin", "feat"])).toEqual({ kind: "push", branch: "feat", setUpstream: false, quiet: false })
   expect(gitIntent(["push", "origin", "-feat"])).toBeNull()
   expect(ghIntent(["pr", "create", "--head", "x"])).toBeNull()
 })
@@ -450,4 +450,163 @@ test("a body file is limited by bytes: Greek text of 60,000 characters is over 1
   await cards("git", [["commit", "-F", greek]])
   await writeFile(greek, "α".repeat(40_000))
   expect((await plan("git", ["commit", "-F", greek]))?.args[0]).toBe("commit")
+})
+
+// A push is run as one full refspec, so config can't send it elsewhere or add tags. The plan is made in `repo` (a GitHub url on
+// paper); its arguments are then run in a repo with a real bare origin and the same risky config.
+const PUSH_FLAGS = ["--no-follow-tags", "--recurse-submodules=no", "origin"]
+const globalEnv = (file: string): (() => Record<string, string>) => () => ({ PATH: gitDir, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: file, GIT_CONFIG_NOSYSTEM: "1" })
+
+async function localOrigin(globalFile: string): Promise<{ work: string; bare: string; run: (...args: string[]) => string }> {
+  const bare = path.join(dir, "origin.git")
+  const work = path.join(dir, "work2")
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare], { env: gitEnv() })
+  await mkdir(work)
+  const run = (...args: string[]): string => execFileSync("git", args, { cwd: work, encoding: "utf8", env: { ...gitEnv(), GIT_CONFIG_GLOBAL: globalFile }, stdio: ["ignore", "pipe", "pipe"] })
+  run("init", "-q", "-b", "main")
+  run("config", "user.name", "t")
+  run("config", "user.email", "t@t")
+  await writeFile(path.join(work, "a.txt"), "one\n")
+  run("add", "a.txt")
+  run("commit", "-q", "-m", "first")
+  run("branch", "feat")
+  run("remote", "add", "origin", bare)
+  return { work, bare, run }
+}
+const bareRefs = (bare: string): string[] => execFileSync("git", ["for-each-ref", "--format=%(refname)"], { cwd: bare, encoding: "utf8", env: gitEnv() }).split("\n").filter(Boolean)
+
+test("push: remote.origin.push or push.default can't send it to another branch; the whole refspec is named", async () => {
+  git(repo, "config", "remote.origin.push", "+refs/heads/feat:refs/heads/production")
+  const planned = await plan("git", ["push", "origin", "feat"])
+  expect(planned?.args).toEqual(["push", ...PUSH_FLAGS, "refs/heads/feat:refs/heads/feat"])
+  expect((await plan("git", ["push", "-u", "-q", "origin", "feat"]))?.args).toEqual(["push", "-u", "-q", ...PUSH_FLAGS, "refs/heads/feat:refs/heads/feat"])
+  // Run in a repo with the same config and a real origin.
+  const { work, bare, run } = await localOrigin(os.devNull)
+  run("config", "remote.origin.push", "+refs/heads/feat:refs/heads/production")
+  // Without the whole refspec the config wins: production moves.
+  run("push", "origin", "feat")
+  expect(bareRefs(bare)).toEqual(["refs/heads/production"])
+  run("push", "origin", "--delete", "production")
+  run("config", "push.default", "upstream")
+  run("config", "--unset", "remote.origin.push")
+  run("config", "branch.feat.remote", "origin")
+  run("config", "branch.feat.merge", "refs/heads/production")
+  run("switch", "-q", "feat")
+  run("push", "origin", "feat")
+  expect(bareRefs(bare)).toEqual(["refs/heads/production"])
+  run("push", "origin", "--delete", "production")
+  expect(work).toBeTruthy()
+  // With the planned arguments: feat lands on feat, nothing else.
+  run(...(planned?.args as string[]))
+  expect(bareRefs(bare)).toEqual(["refs/heads/feat"])
+})
+
+test("a bare push or `push origin` pushes the current branch by name; a detached HEAD, a deploy-like branch or a mirror is a card", async () => {
+  git(repo, "switch", "-q", "feat")
+  expect((await plan("git", ["push"]))?.args).toEqual(["push", ...PUSH_FLAGS, "refs/heads/feat:refs/heads/feat"])
+  expect((await plan("git", ["push", "-u", "origin"]))?.args).toEqual(["push", "-u", ...PUSH_FLAGS, "refs/heads/feat:refs/heads/feat"])
+  git(repo, "switch", "-q", "--detach")
+  await cards("git", [["push"], ["push", "origin"]])
+  git(repo, "switch", "-q", "-c", "production")
+  await cards("git", [["push"], ["push", "origin"], ["push", "origin", "production"]])
+  git(repo, "switch", "-q", "feat")
+  git(repo, "config", "remote.origin.mirror", "true")
+  await cards("git", [["push"], ["push", "origin", "feat"]])
+  git(repo, "config", "--unset", "remote.origin.mirror")
+  expect(await free("git", ["push"])).toBe(true)
+  // A mirror in the owner's global config counts too.
+  const global = path.join(dir, "global-mirror.gitconfig")
+  await writeFile(global, "[remote \"origin\"]\n\tmirror = true\n")
+  expect(await free("git", ["push", "origin", "feat"], rules({ env: globalEnv(global) }))).toBe(false)
+})
+
+test("push.followTags in the owner's global config sends no tag along", async () => {
+  const global = path.join(dir, "global.gitconfig")
+  await writeFile(global, "[push]\n\tfollowTags = true\n")
+  const planned = await plan("git", ["push", "origin", "feat"], rules({ env: globalEnv(global) }))
+  expect(planned?.args).toContain("--no-follow-tags")
+  const { bare, run } = await localOrigin(global)
+  run("switch", "-q", "feat")
+  run("tag", "-a", "-m", "v", "v1")
+  // Without the flag the tag goes along.
+  run("push", "origin", "refs/heads/feat:refs/heads/feat")
+  expect(bareRefs(bare)).toContain("refs/tags/v1")
+  run("push", "origin", "--delete", "feat", "v1")
+  run(...(planned?.args as string[]))
+  expect(bareRefs(bare)).toEqual(["refs/heads/feat"])
+})
+
+test("switch and checkout never overwrite an ignored local file the other branch tracks", async () => {
+  const planned = await plan("git", ["switch", "feat"])
+  expect(planned?.args).toEqual(["switch", "--no-overwrite-ignore", "feat"])
+  expect((await plan("git", ["switch", "-c", "topic"]))?.args).toEqual(["switch", "--no-overwrite-ignore", "-c", "topic"])
+  expect((await plan("git", ["checkout", "feat"]))?.args).toEqual(["checkout", "--no-overwrite-ignore", "feat"])
+  expect((await plan("git", ["checkout", "-b", "topic"]))?.args).toEqual(["checkout", "--no-overwrite-ignore", "-b", "topic"])
+  const { work, run } = await localOrigin(os.devNull)
+  run("switch", "-q", "feat")
+  await writeFile(path.join(work, ".env.local"), "from feat\n")
+  run("add", "-f", ".env.local")
+  run("commit", "-q", "-m", "tracks it")
+  run("switch", "-q", "main")
+  await writeFile(path.join(work, ".gitignore"), ".env.local\n")
+  await writeFile(path.join(work, ".env.local"), "mine\n")
+  // Without the flag git replaces it silently.
+  run("switch", "-q", "feat")
+  expect(await readFile(path.join(work, ".env.local"), "utf8")).toBe("from feat\n")
+  run("switch", "-q", "main")
+  await writeFile(path.join(work, ".env.local"), "mine\n")
+  expect(() => run(...(planned?.args as string[]))).toThrow()
+  expect(await readFile(path.join(work, ".env.local"), "utf8")).toBe("mine\n")
+})
+
+test("switch is a card while a merge, rebase, cherry-pick, revert or bisect is going on, and on commits nothing else holds", async () => {
+  expect(await free("git", ["switch", "feat"])).toBe(true)
+  for (const marker of ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"]) {
+    const file = path.join(repo, ".git", marker)
+    await writeFile(file, "x\n")
+    await cards("git", [["switch", "feat"], ["switch", "-c", "t"], ["checkout", "feat"], ["checkout", "-b", "t"]])
+    await rm(file)
+  }
+  for (const marker of ["rebase-merge", "rebase-apply"]) {
+    await mkdir(path.join(repo, ".git", marker))
+    await cards("git", [["switch", "feat"]])
+    await rm(path.join(repo, ".git", marker), { recursive: true })
+  }
+  expect(await free("git", ["switch", "feat"])).toBe(true)
+  // Detached on a commit a branch has: fine. On one no branch has: a card.
+  git(repo, "switch", "-q", "--detach")
+  expect(await free("git", ["switch", "feat"])).toBe(true)
+  await writeFile(path.join(repo, "lonely.txt"), "x\n")
+  git(repo, "add", "lonely.txt")
+  git(repo, "commit", "-q", "-m", "lonely")
+  await cards("git", [["switch", "feat"], ["switch", "-c", "t"], ["checkout", "feat"]])
+})
+
+// Trust and mode come from the repo the command runs in, by Got6's records, not from the lead's own space.
+test("trust is judged on the main checkout the command runs in: untrusted, unknown, a symlink, a linked worktree", async () => {
+  const seen: string[] = []
+  const standing = (answer: { trusted: boolean; mode: "auto" | "ask" | "edits" } | null): RulesDeps["standing"] => async (top) => {
+    seen.push(top)
+    return top === repo ? answer : { trusted: true, mode: "auto" }
+  }
+  // A lead in a trusted space, a folder in an untrusted repo.
+  expect(await free("git", ["branch", "t"], rules({ standing: standing({ trusted: false, mode: "auto" }) }))).toBe(false)
+  // No record, or a lookup that fails.
+  expect(await free("git", ["branch", "t"], rules({ standing: standing(null) }))).toBe(false)
+  expect(await free("git", ["branch", "t"], rules({ standing: async () => { throw new Error("x") } }))).toBe(false)
+  // The repo's spaces are stricter than the lead.
+  expect(await free("git", ["branch", "t"], rules({ standing: standing({ trusted: true, mode: "ask" }) }))).toBe(false)
+  expect(await free("git", ["branch", "t"], rules({ standing: standing({ trusted: true, mode: "auto" }) }))).toBe(true)
+  if (windows) return
+  seen.length = 0
+  const link = path.join(dir, "work", "link")
+  await symlink(repo, link)
+  expect(await free("git", ["branch", "t2"], rules({ standing: standing({ trusted: false, mode: "auto" }) }), link)).toBe(false)
+  expect(seen).toEqual([repo])
+  const tree = path.join(dir, "work", "tree")
+  git(repo, "worktree", "add", "-q", tree, "feat")
+  seen.length = 0
+  expect(await free("git", ["add", "-A"], rules({ standing: standing({ trusted: false, mode: "auto" }) }), tree)).toBe(false)
+  expect(seen).toEqual([repo])
+  expect(await free("git", ["add", "-A"], rules({ standing: standing({ trusted: true, mode: "auto" }) }), tree)).toBe(true)
 })

@@ -39,6 +39,7 @@ import { describeSchedule, type Job } from "../../shared/schedule.js"
 import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
 import { leadReadFileTool } from "./leadReadFile.js"
+import type { Standing } from "./repoStanding.js"
 import { createCommandSlot, leadRunCommandTool, type RunCommandDeps } from "./leadRunCommand.js"
 import { leadWriteNote, type LeadNoteDeps } from "./leadNotes.js"
 import { draftTheme } from "../settings/themeDraft.js"
@@ -67,7 +68,7 @@ export interface LeadDeskRuntimeDeps {
   fileReads?: { roots: () => readonly string[]; held: (kind: string) => boolean }
   // A held lead also gets run_command, in the same folders: what runs it, and the owner's card. mode: the lead's permission
   // mode for the space it sits in (Settings' lead mode, or the space's if that is stricter); a command that surely only reads has no card.
-  runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { mode: (space: EngineSpace | null) => unknown; trusted: (space: EngineSpace) => boolean; knownRepo: (folders: readonly string[]) => string | null } & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
+  runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { mode: (space: EngineSpace | null) => unknown; standing: (top: string) => Promise<Standing | null>; knownRepo: (folders: readonly string[]) => string | null } & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
   // New spending heads-ups for the lead from this snapshot; each is given once.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
   // The owner's character mode now; a change is told once to a running lead.
@@ -459,11 +460,8 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
                 const space = spaceOfLead()
                 return space === null ? "ask" : commands.mode(space)
               },
-              // Only a trusted space's repo gets Auto's list; the repo Got6 knows comes from its own records.
-              trusted: () => {
-                const space = spaceOfLead()
-                return space !== null && commands.trusted(space)
-              },
+              // Auto's list needs the repo the command runs in to be trusted, by Got6's records.
+              standing: commands.standing,
               knownRepo: commands.knownRepo,
               roots: deps.fileReads.roots,
               active,

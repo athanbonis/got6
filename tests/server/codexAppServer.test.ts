@@ -584,3 +584,11 @@ test("the reviewer in a reply: the owner or none is fine, anything else is a pro
   expect(reviewerProblem({ approvalsReviewer: "guardian_subagent" })).toMatch(/guardian_subagent/)
   expect(reviewerProblem({ approvalsReviewer: { x: 1 } })).toMatch(/unknown/)
 })
+
+test("a tool call's arguments in What it did have key shapes taken out", () => {
+  const env = session()
+  const line = env.read({ method: "item/started", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "mcpToolCall", id: "m1", server: "got6", tool: "run_command", arguments: { program: "gh", args: ["api", "-H", "Authorization: token ghp_abcdefghijklmnopqrstuvwxyz0123456789"] }, status: "inProgress" } } })
+  const input = (line.steps[0] as { input: string }).input
+  expect(input).toContain("run_command".length > 0 ? "gh" : "")
+  expect(input).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz0123456789")
+})

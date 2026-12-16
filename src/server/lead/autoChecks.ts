@@ -3,6 +3,7 @@ import path from "node:path"
 import { remoteRepoSpec } from "../../shared/repoSpec.js"
 import { redactKeyShapes } from "../core/keyShapes.js"
 import { deployLike, publishable, secretLooking } from "./autoText.js"
+import { plainBranch } from "./autoGit.js"
 import type { GhIntent } from "./autoGh.js"
 import type { GitIntent } from "./autoGit.js"
 import type { Resolved } from "./commandProgram.js"
@@ -21,6 +22,8 @@ export interface AutoCtx {
   env: Record<string, string>
   runner: CommandRunner
   roots: readonly string[]
+  // The main checkout's top folder (never a linked worktree's), real path.
+  top: string
   // The "org/repo" Got6 knows for this repo from its own records (never from the folder's own remote); null for none.
   knownRepo: (folders: readonly string[]) => string | null
 }
@@ -49,12 +52,18 @@ async function cleanList(ctx: AutoCtx, args: string[]): Promise<boolean> {
   return text !== null && !names(text).some(secretLooking)
 }
 
+// What will run, and what is shown for it: a body file is read in, so the shown one keeps the file's name, not its text.
+export interface Checked {
+  args: string[]
+  shown: string[]
+  // Files whose text was read in (their real paths).
+  readIn: string[]
+}
+const same = (args: readonly string[]): Checked => ({ args: [...args], shown: [...args], readIn: [] })
+
 // The one remote is "origin", and it (to fetch from and to push to, as git resolves it) is the repo Got6 knows.
 async function originKnown(ctx: AutoCtx): Promise<string | null> {
-  const top = await ok(ctx, ["rev-parse", "--show-toplevel"])
-  if (top === null) return null
-  const toplevel = top.trim()
-  const known = ctx.knownRepo([toplevel, await realpath(toplevel).catch(() => toplevel)])
+  const known = ctx.knownRepo([ctx.top, await realpath(ctx.top).catch(() => ctx.top)])
   if (known === null) return null
   const remotes = await ok(ctx, ["remote"])
   if (remotes === null || lines(remotes).join() !== "origin") return null
@@ -79,42 +88,76 @@ async function refExists(ctx: AutoCtx, ref: string): Promise<boolean> {
   return out !== null && out.code === 0
 }
 
-export async function gitChecks(intent: GitIntent, args: readonly string[], ctx: AutoCtx): Promise<string[] | null> {
+// A merge, rebase, cherry-pick, revert or bisect is under way: git's own marker files.
+async function inProgress(ctx: AutoCtx): Promise<boolean> {
+  for (const marker of ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer", "BISECT_LOG", "BISECT_START"]) {
+    const where = await ok(ctx, ["rev-parse", "--git-path", marker])
+    if (where === null) return true
+    if (await lstat(path.resolve(ctx.folder, where.trim())).then(() => true, () => false)) return true
+  }
+  return false
+}
+
+// HEAD is on a branch, or on commits some branch (local or remote) has. Otherwise leaving would lose them.
+async function headSafe(ctx: AutoCtx): Promise<boolean> {
+  if ((await git(ctx, ["symbolic-ref", "--quiet", "HEAD"]))?.code === 0) return true
+  const held = await ok(ctx, ["for-each-ref", "--count=1", "--format=%(refname)", "--contains", "HEAD", "refs/heads", "refs/remotes"])
+  return held !== null && held.trim() !== ""
+}
+
+// Every push names its whole refspec, so remote.origin.push, push.default and push.followTags can't send anything elsewhere or more.
+// Never with a mirror remote, in any scope.
+async function pushChecked(intent: Extract<GitIntent, { kind: "push" }>, ctx: AutoCtx): Promise<Checked | null> {
+  let branch = intent.branch
+  if (branch === null) {
+    const head = await ok(ctx, ["symbolic-ref", "--quiet", "--short", "HEAD"])
+    branch = head === null ? null : head.trim()
+    if (branch === null || !plainBranch(branch)) return null
+  }
+  if (deployLike(branch) || (await originKnown(ctx)) === null) return null
+  const mirror = await git(ctx, ["config", "--get-all", "remote.origin.mirror"])
+  if (mirror === null || mirror.code !== 1) return null
+  if (!(await refExists(ctx, `refs/heads/${branch}`)) || (await refExists(ctx, `refs/tags/${branch}`))) return null
+  // The commits that would go and are not on origin yet must not add a secret-looking file.
+  const sent = ["log", "--no-renames", "--diff-filter=ACMR", "--name-only", "-z", "--format=", `refs/heads/${branch}`, "--not", "--remotes=origin"]
+  if (!(await cleanList(ctx, sent))) return null
+  return same(["push", ...(intent.setUpstream ? ["-u"] : []), ...(intent.quiet ? ["-q"] : []), "--no-follow-tags", "--recurse-submodules=no", "origin", `refs/heads/${branch}:refs/heads/${branch}`])
+}
+
+export async function gitChecks(intent: GitIntent, args: readonly string[], ctx: AutoCtx): Promise<Checked | null> {
   switch (intent.kind) {
     case "add": {
       const where = intent.specs.length > 0 ? ["--", ...intent.specs] : ["--", ":/"]
       const list = ["ls-files", "-z", "-m", ...(intent.update ? [] : ["-o", "--exclude-standard"]), ...where]
-      return (await cleanList(ctx, list)) ? [...args] : null
+      return (await cleanList(ctx, list)) ? same(args) : null
     }
     case "commit": {
       const staged = ["diff", "--cached", "--name-only", "-z", "--no-renames"]
       if (!(await cleanList(ctx, staged)) || (intent.all && !(await cleanList(ctx, ["diff", "--name-only", "-z", "--no-renames"])))) return null
       if (intent.messages.some((text) => redactKeyShapes(text) !== text)) return null
-      if (intent.file === null) return [...args]
+      if (intent.file === null) return same(args)
       const text = await bodyText(intent.file, ctx.roots, false)
-      return text === null ? null : inlineFile(args, text, { "-F": "-m", "--file": "--message" })
+      return text === null ? null : await inlineFile(args, text, { "-F": "-m", "--file": "--message" }, intent.file)
     }
     case "fetch":
-      return (await originKnown(ctx)) !== null && (await fetchIsPlain(ctx)) ? [...args] : null
+      return (await originKnown(ctx)) !== null && (await fetchIsPlain(ctx)) ? same(args) : null
     case "branch":
-      return [...args]
+      return same(args)
     case "switch": {
-      if (intent.create) return [...args]
+      // Never over an ignored file, never in the middle of a merge or the like, never away from commits nothing else has.
+      if ((await inProgress(ctx)) || !(await headSafe(ctx))) return null
+      const run = (): Checked => same([args[0] as string, "--no-overwrite-ignore", ...args.slice(1)])
+      if (intent.create) return run()
       if (!(await refExists(ctx, `refs/heads/${intent.name}`))) return null
-      if (intent.via === "switch") return [...args]
+      if (intent.via === "switch") return run()
       // checkout takes a word for a file too: no file or tag of that name.
       if (await refExists(ctx, `refs/tags/${intent.name}`)) return null
       if (await lstat(path.join(ctx.folder, intent.name)).then(() => true, () => false)) return null
       const tracked = await ok(ctx, ["ls-files", "-z", "--", intent.name])
-      return tracked !== null && tracked === "" ? [...args] : null
+      return tracked !== null && tracked === "" ? run() : null
     }
-    case "push": {
-      if (deployLike(intent.branch) || (await originKnown(ctx)) === null) return null
-      if (!(await refExists(ctx, `refs/heads/${intent.branch}`)) || (await refExists(ctx, `refs/tags/${intent.branch}`))) return null
-      // The commits that would go and are not on origin yet must not add a secret-looking file.
-      const sent = ["log", "--no-renames", "--diff-filter=ACMR", "--name-only", "-z", "--format=", `refs/heads/${intent.branch}`, "--not", "--remotes=origin"]
-      return (await cleanList(ctx, sent)) ? [...args] : null
-    }
+    case "push":
+      return pushChecked(intent, ctx)
   }
 }
 
@@ -137,8 +180,8 @@ async function bodyText(file: string, roots: readonly string[], bot: boolean): P
   return bot && !publishable(read.text) ? null : read.text
 }
 
-// --body-file <file> and -F <file> become the text itself.
-function inlineFile(args: readonly string[], text: string, rename: Record<string, string>): string[] {
+// --body-file <file> and -F <file> become the text itself; what is shown keeps the file's name.
+async function inlineFile(args: readonly string[], text: string, rename: Record<string, string>, file: string): Promise<Checked> {
   const out: string[] = []
   for (let at = 0; at < args.length; at += 1) {
     const word = args[at] as string
@@ -152,13 +195,13 @@ function inlineFile(args: readonly string[], text: string, rename: Record<string
       at += 1
     }
   }
-  return out
+  return { args: out, shown: [...args], readIn: [await realpath(file).catch(() => file)] }
 }
 
-export async function ghChecks(intent: GhIntent, args: readonly string[], ctx: AutoCtx): Promise<string[] | null> {
+export async function ghChecks(intent: GhIntent, args: readonly string[], ctx: AutoCtx): Promise<Checked | null> {
   if (!(await ghRepoKnown(ctx, intent))) return null
   if (!intent.texts.every(publishable)) return null
-  if (intent.bodyFile === null) return [...args]
+  if (intent.bodyFile === null) return same(args)
   const text = await bodyText(intent.bodyFile, ctx.roots, true)
-  return text === null ? null : inlineFile(args, text, { "--body-file": "--body", "-F": "--body" })
+  return text === null ? null : inlineFile(args, text, { "--body-file": "--body", "-F": "--body" }, intent.bodyFile)
 }

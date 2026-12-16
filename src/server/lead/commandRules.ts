@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises"
 import path from "node:path"
-import { DEFAULT_PERMISSION_MODE, isPermissionMode, type PermissionMode } from "../../shared/permissionMode.js"
+import { DEFAULT_PERMISSION_MODE, isPermissionMode, stricterMode, type PermissionMode } from "../../shared/permissionMode.js"
 import { isBelow } from "../previews/htmlPreview.js"
 import { ghChecks, gitChecks, type AutoCtx } from "./autoChecks.js"
 import { ghIntent, type GhIntent } from "./autoGh.js"
@@ -9,6 +9,7 @@ import { readsOnly } from "./commandReads.js"
 import { resolveProgram, type ProgramEnv, type Resolved } from "./commandProgram.js"
 import type { CommandRunner } from "./commandRunner.js"
 import { readOnlyEnv } from "./readEnv.js"
+import type { Standing } from "./repoStanding.js"
 import { hasSubmodule, repoConfigVerdict } from "./repoConfig.js"
 
 // When does run_command skip the owner's card? Here, and only here. Two rules, both ending in the same checks: the real git
@@ -40,8 +41,9 @@ export interface RulesDeps {
   // The command environment before the git settings (commandEnv's).
   env: () => Record<string, string>
   mode: () => unknown
-  // Is the lead's space a trusted repo (its agent settings and hooks)? Unknown means no.
-  trusted?: () => boolean
+  // Where the repo (its main checkout's top folder, real path) stands in Got6's records: trusted or not, and the mode of its
+  // spaces. null for no record or any error. Without it Auto has nothing to run.
+  standing?: (top: string) => Promise<Standing | null>
   // The "org/repo" in Got6's own records for a repo folder; null for none.
   knownRepo?: (folders: readonly string[]) => string | null
 }
@@ -71,6 +73,10 @@ async function gitOutput(git: Extract<Resolved, { ok: true }>, args: string[], c
 export interface FreePlan {
   env: Record<string, string>
   args: string[]
+  // The same arguments as shown to the owner: a file read in keeps its name, not its text.
+  shown: string[]
+  // Files whose text was read into the arguments.
+  readIn: string[]
 }
 
 // Every PATH entry is outside the approved folders: no program git or gh starts (ssh, gpg, a credential helper) can be one an agent put there.
@@ -94,8 +100,8 @@ export async function freePlan(input: { program: string; args: readonly string[]
   const git = program === "git" ? found : await resolveProgram("git", io)
   if (!git.ok || !(await outsideFolders(git, roots))) return null
   const auto = kind === "auto"
-  // A change to the repo runs the repo's hooks: only in a trusted repo, with nothing planted on PATH.
-  if (auto && (deps.trusted?.() !== true || !(await pathOutside(deps.env(), io.platform, roots)))) return null
+  // A change to the repo runs the repo's hooks: only with nothing planted on PATH, and (below) in a repo Got6 trusts.
+  if (auto && !(await pathOutside(deps.env(), io.platform, roots))) return null
   const env = readOnlyEnv(deps.env(), io.platform, auto)
   // The checks themselves run nothing from the repo: no hooks, no locks.
   const quiet = { ...readOnlyEnv(deps.env(), io.platform), LC_ALL: "C", LANGUAGE: "C" }
@@ -104,17 +110,29 @@ export async function freePlan(input: { program: string; args: readonly string[]
   if (config.code !== 0) {
     // Outside any repo there is no repo config; for a git or gh read that is only fine for gh.
     const noRepo = config.code === 128 && /not a git repository/i.test(config.text)
-    return noRepo && program === "gh" && !auto ? { env, args: [...args] } : null
+    return noRepo && program === "gh" && !auto ? { env, args: [...args], shown: [...args], readIn: [] } : null
   }
   if (!repoConfigVerdict(config.text).ok) return null
   if (program === "git" || auto) {
     const files = await gitOutput(git, ["ls-files", "--stage", "-z"], folder, quiet, deps.runner)
     if (files === null || files.code !== 0 || hasSubmodule(files.text)) return null
   }
-  if (!auto) return { env, args: [...args] }
-  const ctx: AutoCtx = { git, folder, env: quiet, runner: deps.runner, roots, knownRepo: (folders) => deps.knownRepo?.(folders) ?? null }
+  if (!auto) return { env, args: [...args], shown: [...args], readIn: [] }
+  // The repo the command really runs in: its main checkout (a linked worktree is its main checkout's), with symlinks resolved.
+  const top = await mainCheckout(git, folder, quiet, deps.runner)
+  const standing = top === null ? null : await deps.standing?.(top).catch(() => null)
+  if (top === null || !standing?.trusted || stricterMode(commandMode(deps.mode()), standing.mode) !== "auto") return null
+  const ctx: AutoCtx = { git, folder, top, env: quiet, runner: deps.runner, roots, knownRepo: (folders) => deps.knownRepo?.(folders) ?? null }
   const checked = intent === null ? null : "what" in intent ? await ghChecks(intent, args, ctx) : await gitChecks(intent, args, ctx)
-  return checked === null ? null : { env, args: checked }
+  return checked === null ? null : { env, ...checked }
+}
+
+// The main checkout's top folder, real path: the parent of the common git dir. Null when it can't be told (bare, a separate git dir).
+async function mainCheckout(git: Extract<Resolved, { ok: true }>, folder: string, env: Record<string, string>, runner: CommandRunner): Promise<string | null> {
+  const out = await gitOutput(git, ["rev-parse", "--path-format=absolute", "--git-common-dir"], folder, env, runner)
+  if (out === null || out.code !== 0) return null
+  const common = await realpath(out.text.trim()).catch(() => null)
+  return common !== null && path.basename(common) === ".git" ? path.dirname(common) : null
 }
 
 function autoIntent(program: string, args: readonly string[]): GitIntent | GhIntent | null {

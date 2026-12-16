@@ -51,6 +51,7 @@ import { runFreshUnderGuard } from "../engine/freshGuard.js"
 import { registerLeadMessagesRoutes } from "../lead/leadMessagesRoutes.js"
 import { createTalkWaits, registerTalkRoutes } from "../lead/talkRoutes.js"
 import { registerRepoTrustRoutes } from "../repos/repoTrustRoutes.js"
+import { repoStanding } from "../lead/repoStanding.js"
 import { createCloneApprovals } from "../repos/repoTrust.js"
 import { createCloneSources, recordedSource, createGhLogin, gitRemoteOf, createNewRepoTrust } from "../repos/repoTrustPolicy.js"
 import type { TrustedOrgs } from "../repos/trustedOrgs.js"
@@ -419,6 +420,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const attached = repoRecords.attached(space.id)
     return attached.length > 0 ? attached : repoRecords.all().filter((repo) => home !== null && repo.path === home)
   }
+  // What Got6's records say of the repos and spaces, for run_command's Auto list (repoStanding.ts). Read at each call.
+  const standingFacts = (): Parameters<typeof repoStanding>[1] => ({
+    spaces: () => (poller.current()?.spaces ?? []).map((space) => ({ id: space.id, home: spaceHomes.get(space), extraRepos: spaceHomes.extraRepos(space), trusted: spaceHomes.trusted(space), mode: spaceHomes.permissionMode(space), source: spaceHomes.source(space) })),
+    records: () => repoRecords.all().map((record) => ({ path: record.path, ...(record.github === undefined ? {} : { github: record.github }), users: repoRecords.users(record.id) })),
+    sourceTrusted: (source) => repoTrust.trusted(source),
+  })
   // What the lead sees of a space's repos. With no record, what is on disk is shown, never trusted. Other spaces are named.
   const repoStatus = (space: EngineSpace): string => {
     const records = recordsOf(space)
@@ -547,7 +554,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.commandRunner
-                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), trusted: (space) => spaceHomes.trusted(space), knownRepo: (folders) => folders.map((folder) => recordedSource(repoRecords.all(), folder)).find((source) => source !== null) ?? null, ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), standing: (top) => repoStanding(top, standingFacts()), knownRepo: (folders) => folders.map((folder) => recordedSource(repoRecords.all(), folder)).find((source) => source !== null) ?? null, ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),

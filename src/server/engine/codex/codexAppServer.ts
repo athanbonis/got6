@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto"
 import os from "node:os"
+import { redactKeyShapes } from "../../core/keyShapes.js"
 import { boundedText, type ActivityStep, type ToolCategory } from "../../../shared/activity.js"
 import { isRecord } from "../../../shared/guards.js"
 import type { PermissionMode } from "../../../shared/permissionMode.js"
@@ -606,7 +607,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (item.type === "fileChange" && id !== null) remember(id, changedFiles(item))
     const tool = toolOf(item)
     if (tool === null) return EMPTY
-    return { events: [], steps: [{ kind: "tool", toolUseId: id, name: tool.name, category: tool.category, input: boundedText(tool.input), helper: helperOf(params) }] }
+    return { events: [], steps: [{ kind: "tool", toolUseId: id, name: tool.name, category: tool.category, input: boundedText(redactKeyShapes(tool.input)), helper: helperOf(params) }] }
   }
 
   const collabEvents = (item: Record<string, unknown>): { events: HeadlessEvent[]; steps: ActivityStep[] } => {

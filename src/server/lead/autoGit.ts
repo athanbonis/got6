@@ -11,7 +11,8 @@ export type GitIntent =
   | { kind: "fetch" }
   | { kind: "branch"; name: string; start: string | null }
   | { kind: "switch"; via: "switch" | "checkout"; name: string; create: boolean; start: string | null }
-  | { kind: "push"; branch: string; setUpstream: boolean }
+  // branch null: a bare push, the current branch.
+  | { kind: "push"; branch: string | null; setUpstream: boolean; quiet: boolean }
 
 // A new or existing branch name, in the plain form only.
 export function plainBranch(name: string): boolean {
@@ -73,9 +74,10 @@ function switchIntent(via: "switch" | "checkout", rest: readonly string[]): GitI
 
 function pushIntent(rest: readonly string[]): GitIntent | null {
   const p = parseOptions(PUSH, rest)
-  if (p === null || !none(p) || p.positionals.length !== 2 || p.positionals[0] !== "origin") return null
-  const branch = p.positionals[1] as string
-  return plainBranch(branch) ? { kind: "push", branch, setUpstream: p.flags.has("-u") || p.flags.has("--set-upstream") } : null
+  if (p === null || !none(p) || p.positionals.length > 2 || (p.positionals.length > 0 && p.positionals[0] !== "origin")) return null
+  const branch = p.positionals[1] ?? null
+  if (branch !== null && !plainBranch(branch)) return null
+  return { kind: "push", branch, setUpstream: p.flags.has("-u") || p.flags.has("--set-upstream"), quiet: p.flags.has("-q") || p.flags.has("--quiet") }
 }
 
 export function gitIntent(args: readonly string[]): GitIntent | null {
