@@ -45,7 +45,9 @@ export function codexConfig(key: string, value: string | readonly string[]): str
 // AskForApproval::UnlessTrusted, but OpenAI's docs call it unsupported for app-server, so Edits uses on-request too.)
 // Ask: reads only, asks before any edit or command that needs more. The owner's own Codex allow rules run without a card in
 // every mode, as already allowed (seen with codex 0.178.0).
-// The same values go in thread/start and thread/resume, and the thread's reply is checked against them.
+// The approval policy goes in thread/start and thread/resume; the thread itself is always read-only, and a mode that may
+// write gives each turn its sandbox (turnSandbox). A thread that may write makes Codex save the repo as trusted in the
+// owner's own config, which also turns on that repo's .codex settings and hooks (seen with codex 0.178.0).
 // No read-only People jobs: Codex can't turn off the user's own MCP servers for one run, so the engine refuses them.
 export const CODEX_MODES: Record<PermissionMode, { sandbox: "read-only" | "workspace-write"; approval: "on-request" }> = {
   auto: { sandbox: "workspace-write", approval: "on-request" },
@@ -63,17 +65,25 @@ const WORKSPACE_ONLY_ARGS = [
   "sandbox_workspace_write.exclude_slash_tmp=true",
 ]
 
+const THREAD_SANDBOX = "read-only"
+
 export function codexModeArgs(mode: PermissionMode): string[] {
   const { sandbox, approval } = CODEX_MODES[mode]
-  return [...codexConfig("sandbox_mode", sandbox), ...codexConfig("approval_policy", approval), ...(sandbox === "workspace-write" ? WORKSPACE_ONLY_ARGS : [])]
+  return [...codexConfig("sandbox_mode", THREAD_SANDBOX), ...codexConfig("approval_policy", approval), ...(sandbox === "workspace-write" ? WORKSPACE_ONLY_ARGS : [])]
 }
 
-// The thread's own sandbox (SandboxPolicy, tagged by type) and approval policy, strictest first.
-const THREAD_SANDBOX_ORDER = ["readOnly", "workspaceWrite"]
+// The turn's `sandboxPolicy` (SandboxPolicy::WorkspaceWrite in v2/permissions.rs) for a mode that may write: the agent's
+// folder only. A turn's policy replaces the owner's [sandbox_workspace_write], so their network choice (config/read) is kept.
+// null: the turn stays read-only, as its thread.
+export function turnSandbox(wanted: { sandbox: string } | null, config: unknown): Record<string, unknown> | null {
+  if (wanted?.sandbox !== "workspace-write") return null
+  const own = isRecord(config) && isRecord(config.sandbox_workspace_write) ? config.sandbox_workspace_write : {}
+  return { type: "workspaceWrite", writableRoots: [], networkAccess: own.network_access === true, excludeTmpdirEnvVar: true, excludeSlashTmp: true }
+}
+
+// Approval policies, strictest first.
 const APPROVAL_ORDER = ["untrusted", "on-request", "on-failure", "never"]
 
-// What the thread reply (ThreadStartResponse / ThreadResumeResponse: sandbox, approvalPolicy) says, when it is looser than
-// asked or missing; null when the thread is at least as strict.
 // Same folder: one slash style, no Windows long-path prefix, no trailing slash; lower case on Windows.
 export function samePlace(a: string, b: string, platform: NodeJS.Platform = process.platform): boolean {
   const norm = (value: string): string => {
@@ -83,26 +93,18 @@ export function samePlace(a: string, b: string, platform: NodeJS.Platform = proc
   return norm(a) === norm(b)
 }
 
-// A workspace-write thread must be rooted at the agent's folder and write nowhere else (SandboxPolicy::WorkspaceWrite in
-// v2/permissions.rs: writableRoots, excludeTmpdirEnvVar, excludeSlashTmp). Whether writableRoots lists the folder itself
-// is unconfirmed, so the folder alone is accepted.
-function workspaceProblem(sandbox: Record<string, unknown>, reply: Record<string, unknown>, cwd: string): string | null {
-  if (typeof reply.cwd !== "string" || !samePlace(reply.cwd, cwd)) return `folder ${typeof reply.cwd === "string" ? reply.cwd : "not confirmed"} instead of ${cwd}`
-  const roots = sandbox.writableRoots
-  if (roots !== undefined && !(Array.isArray(roots) && roots.every((root) => typeof root === "string" && samePlace(root, cwd)))) return "writable folders beyond the agent's own"
-  if (sandbox.excludeTmpdirEnvVar !== true || sandbox.excludeSlashTmp !== true) return "temp folders writable"
-  return null
-}
-
-export function codexSettingsProblem(asked: { sandbox: string; approval: string }, reply: Record<string, unknown>, cwd: string | null = null): string | null {
+// What the thread reply (ThreadStartResponse / ThreadResumeResponse: sandbox, approvalPolicy, cwd) says, when it is looser
+// than asked or missing; null when the thread is read-only, at least as strict, and in the agent's folder (cwd; null when
+// nothing may be written there).
+export function codexSettingsProblem(asked: { approval: string }, reply: Record<string, unknown>, cwd: string | null = null): string | null {
   const sandbox = isRecord(reply.sandbox) && typeof reply.sandbox.type === "string" ? reply.sandbox.type : null
   const approval = typeof reply.approvalPolicy === "string" ? reply.approvalPolicy : null
-  const askedSandbox = asked.sandbox === "read-only" ? 0 : 1
-  const gotSandbox = sandbox === null ? -1 : THREAD_SANDBOX_ORDER.indexOf(sandbox)
-  if (gotSandbox === -1 || gotSandbox > askedSandbox) return `sandbox ${sandbox ?? "not confirmed"} instead of ${asked.sandbox}`
+  if (sandbox !== "readOnly") return `sandbox ${sandbox ?? "not confirmed"} instead of ${THREAD_SANDBOX}`
   const gotApproval = approval === null ? -1 : APPROVAL_ORDER.indexOf(approval)
   if (gotApproval === -1 || gotApproval > APPROVAL_ORDER.indexOf(asked.approval)) return `approval policy ${approval ?? "not confirmed"} instead of ${asked.approval}`
-  return sandbox === "workspaceWrite" && cwd !== null && isRecord(reply.sandbox) ? workspaceProblem(reply.sandbox, reply, cwd) : null
+  // A turn's sandbox is rooted at the thread's folder.
+  if (cwd !== null && (typeof reply.cwd !== "string" || !samePlace(reply.cwd, cwd))) return `folder ${typeof reply.cwd === "string" ? reply.cwd : "not confirmed"} instead of ${cwd}`
+  return null
 }
 
 // Integration start limits for Codex: none is known safe yet, so every one is refused. Named here so a later allow-list
@@ -339,6 +341,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   const lead = start.lead === true
   const wanted = lead ? CODEX_MODES.ask : start.mode === null ? null : CODEX_MODES[start.mode]
   const instructions = lead ? CODEX_LEAD_GUIDANCE : start.instructions
+  // Set again once the owner's config is read, before the thread starts.
+  let sandboxPolicy = turnSandbox(wanted, null)
   const run: CodexRun = {
     nextId: 1,
     nextSideId: SIDE_ID_START,
@@ -381,7 +385,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (run.threadId === null) return false
     run.turnActive = true
     run.lastText = null
-    return request("turn/start", { threadId: run.threadId, input: [{ type: "text", text: codexInputText(text) }] }, "turn")
+    return request("turn/start", { threadId: run.threadId, input: [{ type: "text", text: codexInputText(text) }], ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
   }
 
   // One message at a time: the next waits until the turn before it ends.
@@ -427,7 +431,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   }
 
   // ThreadStartParams / ThreadResumeParams: sandbox (SandboxMode) and approvalPolicy (AskForApproval), as in the -c overrides.
-  const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
+  const settings = wanted === null ? {} : { sandbox: THREAD_SANDBOX, approvalPolicy: wanted.approval }
 
   // The thread's own config overrides, known once the owner's config was read.
   let threadConfig: Record<string, unknown> = {}
@@ -519,6 +523,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       const own = config === null ? null : (config.developer_instructions ?? "")
       ownInstructions = typeof own === "string" ? own : null
       threadConfig = { ...codexEnvPolicy(config), ...held }
+      sandboxPolicy = turnSandbox(wanted, config)
       if (start.resumeId === null) return newThread(ownInstructions)
       // A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
       request("thread/resume", { threadId: start.resumeId, ...threadParams() }, "thread")
@@ -534,7 +539,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       const thread = isRecord(result.thread) ? boundedId(result.thread.id) : null
       if (error !== null || thread === null || !THREAD_ID.test(thread)) return fail(`Codex could not ${start.resumeId === null ? "start" : "resume"} the thread${error === null ? "." : `: ${error}`}`, errorKind)
       // The thread must run at least as strictly as asked; otherwise nothing is sent and the run ends.
-      const problem = wanted === null ? null : codexSettingsProblem(wanted, result, start.cwd)
+      const problem = wanted === null ? null : codexSettingsProblem(wanted, result, sandboxPolicy === null ? null : start.cwd)
       if (problem !== null) {
         run.broken = true
         run.queue = []

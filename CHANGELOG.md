@@ -13,6 +13,10 @@
 
 - New Codex agents are told Got6's working rules at the start, as Claude agents are: short reports to the lead and carrying on until the work is done. Your own `developer_instructions` in Codex's config are kept. Codex agents you already have keep going without them.
 
+### Fixed
+
+- A Codex agent in Auto or Edits no longer makes Codex save the repo as trusted in your own Codex config. A repo's own `.codex` settings and hooks load only if you trusted it in Codex yourself. Repos saved by earlier agents stay in your config: look for `[projects…]` in `~/.codex/config.toml` and remove the ones you did not choose.
+
 ## v0.9.1
 
 ### New

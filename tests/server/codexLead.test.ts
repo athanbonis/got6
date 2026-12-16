@@ -7,7 +7,7 @@ import { CODEX_HEADLESS, CODEX_NO_GUIDANCE_NOTE, CODEX_SIGN_IN_NOTE } from "../.
 import { createMemoryEngineEvents, type EngineEvent } from "../../src/server/engine/engineEvents.js"
 import { trackEngineHelpers } from "../../src/server/engine/engineReplies.js"
 import { createMemoryEngineSessions, createMemoryEngineSpaces, type EngineSessions } from "../../src/server/engine/engineSessions.js"
-import type { HeadlessAgent } from "../../src/server/engine/headless.js"
+import type { HeadlessAgent, HeadlessIo } from "../../src/server/engine/headless.js"
 import { spawnOwnedProcess, type OwnedProcess } from "../../src/server/engine/ownedProcess.js"
 import { createPermissionHost } from "../../src/server/permissions/permissionHost.js"
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
@@ -164,6 +164,25 @@ test("a saved lead is refused the same way on resume: no thread/resume", async (
   expect(await logOf()).not.toContain("thread/resume")
   expect(replies(paneId)).toEqual(["echo: first"])
 }, 30_000)
+
+test("a lead's turns stay read-only in every mode, also when the owner's config allows writing; an ordinary agent's do not", () => {
+  const turnOf = (isLead: boolean, spaceMode: PermissionMode) => {
+    const written: { id?: number; method?: string; params?: Record<string, unknown> }[] = []
+    const io: HeadlessIo = { write: (text) => (written.push(JSON.parse(text)), true), ask: async () => ({ allow: false, reason: "" }), emit: () => undefined, stop: () => undefined }
+    const codex = CODEX_HEADLESS.session?.({ resumeId: null, cwd: "/work/garden", mode: spaceMode, readOnly: false, lead: isLead }, io)
+    const answer = (method: string, result: unknown) => codex?.readLine(JSON.stringify({ id: written.findLast((message) => message.method === method)?.id, result }))
+    codex?.send("hello")
+    answer("initialize", {})
+    if (isLead) answer("experimentalFeature/list", { data: ["shell_tool", ...CODEX_LEAD_OFF_FEATURES].map((name) => ({ name, enabled: false })), nextCursor: null })
+    answer("config/read", { config: { sandbox_mode: "workspace-write", sandbox_workspace_write: { network_access: true } } })
+    answer("thread/start", { thread: { id: "thr_1" }, approvalPolicy: "on-request", sandbox: { type: "readOnly" }, cwd: "/work/garden" })
+    const turn = written.at(-1)
+    expect(turn?.method).toBe("turn/start")
+    return turn?.params?.sandboxPolicy
+  }
+  for (const spaceMode of ["auto", "edits", "ask"] as const) expect(turnOf(true, spaceMode)).toBeUndefined()
+  expect(turnOf(false, "auto")).toMatchObject({ type: "workspaceWrite" })
+})
 
 test("a command, a patch, a permission request and a foreign MCP call are declined without a card", async () => {
   const paneId = await startAgent("lead")

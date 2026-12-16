@@ -180,15 +180,12 @@ test("an unauthorized turn says to sign in", async () => {
   await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: CODEX_SIGN_IN_NOTE })), { timeout: 10_000 })
 }, 30_000)
 
-test("another writable root, or writable temp folders, stops the run before the message goes", async () => {
-  for (const flag of ["FAKE_CODEX_WIDE", "FAKE_CODEX_TMP"]) {
-    runEnv[flag] = "1"
-    const paneId = await startAgent(`fixer-${flag.slice(-4).toLowerCase()}`)
-    expect(await engine.prompt(paneId, "hello")).toMatchObject({ ok: true })
-    await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: expect.stringMatching(/^Codex did not take the space's permission mode \((writable folders beyond|temp folders writable)/) })), { timeout: 10_000 })
-    expect(replies(paneId)).toEqual([])
-    delete runEnv[flag]
-  }
+test("a thread that may write stops the run before the message goes", async () => {
+  runEnv.FAKE_CODEX_WIDE = "1"
+  const paneId = await startAgent("fixer")
+  expect(await engine.prompt(paneId, "hello")).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: expect.stringMatching(/^Codex did not take the space's permission mode \(sandbox workspaceWrite/) })), { timeout: 10_000 })
+  expect(replies(paneId)).toEqual([])
 }, 30_000)
 
 test("a thread that is gone starts a fresh one and the chat says so once; the message goes to the new thread", async () => {
