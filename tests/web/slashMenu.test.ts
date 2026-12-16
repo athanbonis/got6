@@ -52,17 +52,16 @@ test("/ lists only the agent's commands, every one, grouped and tagged with any 
   expect(entries[2]).toMatchObject({ tag: "user", note: null })
 })
 
-test("$ lists Got6's own commands; $invite only with People on", () => {
-  expect(got6Entries("$", false).map((entry) => entry.label)).toEqual(["$new [name]", "$end [@name]", "$rename [@agent] <new name>", "$close", "$standup [question]"])
-  expect(got6Entries("$", false)[0]).toMatchObject({ group: "Got6", insert: "$new ", tag: null })
-  expect(got6Entries("$in", true).map((entry) => entry.label)).toEqual(["$invite @name <task>"])
-  expect(got6Entries("$in", false)).toEqual([])
-  expect(got6Entries("/n", false)).toEqual([])
-  expect(got6Entries("$new x", false)).toEqual([])
+test("$ lists Got6's own commands", () => {
+  expect(got6Entries("$").map((entry) => entry.label)).toEqual(["$new [name]", "$end [@name]", "$rename [@agent] <new name>", "$close", "$standup [question]"])
+  expect(got6Entries("$")[0]).toMatchObject({ group: "Got6", insert: "$new ", tag: null })
+  expect(got6Entries("$in")).toEqual([])
+  expect(got6Entries("/n")).toEqual([])
+  expect(got6Entries("$new x")).toEqual([])
 })
 
 test("each group starts a heading once", () => {
-  const entries = [...got6Entries("$", false), ...slashEntries({ agent: null, lead: "", word: "/" }, COMMANDS, GROUP)]
+  const entries = [...got6Entries("$"), ...slashEntries({ agent: null, lead: "", word: "/" }, COMMANDS, GROUP)]
   expect(groupStarts(entries)).toEqual([0, 5])
   expect(groupStarts([])).toEqual([])
 })

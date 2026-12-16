@@ -211,7 +211,7 @@ test("a command item on a lead run stops the run", async () => {
   expect(replies(paneId)).not.toContain("listed")
 }, 30_000)
 
-test("a read-only People job on Codex is still refused", async () => {
+test("a read-only run on Codex is still refused when it is not the lead", async () => {
   lead = false
   jobReadOnly = true
   const space = await engine.createWorkspace("Garden", dir)

@@ -13,7 +13,6 @@ import { LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL } from "../shared/leadDesk.js"
 import { createMemoryLeadDesk, type LeadDesk } from "./lead/leadDesk.js"
 import { createLeadDone, type LeadDone } from "./lead/leadDone.js"
 import type { DoneEntry } from "../shared/leadDone.js"
-import { memoryPeopleFiles, openPeople, type People } from "./lead/people.js"
 import type { Engine, EngineSnapshot } from "./engine/engine.js"
 import type { PermissionRouteDeps } from "./permissions/permissionRoutes.js"
 import { createPermissionRequests } from "./permissions/permissions.js"
@@ -261,7 +260,7 @@ const LEAD_PANE = "w9:p1"
 
 // --lead-first-run: only the desk and its lead, nothing said yet.
 // --no-lead (with --lead-desk): the desk is saved but its lead is not in the snapshot, as right after a restart.
-async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstRun: boolean): Promise<{ people: People; leadDesk: LeadDesk; messages: Message[]; leadDone: LeadDone; reacted?: string }> {
+async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstRun: boolean): Promise<{ leadDesk: LeadDesk; messages: Message[]; leadDone: LeadDone; reacted?: string }> {
   if (firstRun && snapshot) {
     snapshot.spaces = []
     snapshot.agents = []
@@ -269,14 +268,11 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
   snapshot?.spaces.push({ id: DESK_ID, label: LEAD_SPACE_LABEL })
   // --no-lead: the desk is saved but its lead's pane isn't in the snapshot, as right after a restart.
   if (!process.argv.includes("--no-lead")) snapshot?.agents.push({ paneId: LEAD_PANE, tabId: "w9:t1", workspaceId: DESK_ID, name: LEAD_DEFAULT_NAME, agentType: "claude", status: "idle", sessionId: "s-9", cwd: PREVIEW_ROOT ?? "C:/Got6/spaces/lead-desk" })
-  const people = await openPeople(memoryPeopleFiles())
-  const lead = await people.add({ name: LEAD_DEFAULT_NAME, role: "lead", avatar: "star", spaces: [{ workspaceId: DESK_ID, label: LEAD_SPACE_LABEL, access: "read" }], mode: "ask" })
-  if (lead.ok) await people.addJob({ paneId: LEAD_PANE, personId: lead.person.id, workspaceId: DESK_ID, access: "read", mode: "ask", at: now })
   // Cards are made at this clock, so they land in the Lead chat at their own times.
   let clock = now
   const leadDesk = createMemoryLeadDesk(undefined, undefined, undefined, () => clock)
-  await leadDesk.setDesk({ workspaceId: DESK_ID, paneId: LEAD_PANE, personId: lead.ok ? lead.person.id : null })
-  if (firstRun) return { people, leadDesk, messages: [], leadDone: createLeadDone({ append: async () => undefined }) }
+  await leadDesk.setDesk({ workspaceId: DESK_ID, paneId: LEAD_PANE, personId: "demo" })
+  if (firstRun) return { leadDesk, messages: [], leadDone: createLeadDone({ append: async () => undefined }) }
   clock = now - 62 * MINUTE_MS
   const banner = await leadDesk.addDecision({ title: "Retry notice: staff first or customers first?", options: ["Staff first", "Customers first"], pick: 0, why: "Staff can catch wording issues.", assumed: [], priority: "today", about: { workspaceId: "w3", space: "web-app", paneId: "w3:p1", agent: "ui-polish", sessionId: null, pr: null } })
   if (banner.ok) await leadDesk.answer(banner.decision.id, 0, new Date(now - 60 * MINUTE_MS).toISOString(), "Staff first")
@@ -335,7 +331,7 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
       done(50, "note", "done", "test-fixer found nothing new in PR #128", [agent("w1:p2", "test-fixer", "w1")]),
     ],
   })
-  return { people, leadDesk, messages, leadDone, reacted }
+  return { leadDesk, messages, leadDone, reacted }
 }
 
 // --lead-desk: a few logged decisions, one from a space that is gone (archived) and one line edited by hand afterwards.
@@ -423,7 +419,7 @@ async function run(): Promise<void> {
         folder: folderChecker(defaultRules(dir, resolveManagedRoot())),
       }
     : undefined
-  const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { people: desk.people, leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)

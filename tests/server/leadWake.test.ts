@@ -6,7 +6,6 @@ import { createLeadWake, EXCERPT_CHARS, INLINE_REPLIES, NUDGE_GAP_MS, NUDGES_PER
 import type { SendOutcome } from "../../src/server/engine/sendPath.js"
 import { notebookAsk, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
 import { retryPrompt } from "../../src/server/gates/gatePrompt.js"
-import { handoffRequestText } from "../../src/server/lead/personJob.js"
 import { NUDGE_TEXT } from "../../src/server/agentTools/stallWatch.js"
 import { STEPS_NUDGE_TEXT } from "../../src/server/engine/stepNudge.js"
 
@@ -444,7 +443,6 @@ const SYSTEM_TEXTS: [string, string][] = [
   ["step list nudge", STEPS_NUDGE_TEXT],
   ["stall watchdog nudge", NUDGE_TEXT],
   ["gate retry", retryPrompt("lint failed")],
-  ["people handoff request", handoffRequestText(null)],
 ]
 test.each(SYSTEM_TEXTS)("lead prompt, %s (system), then a final reply still wakes the lead", async (_name, text) => {
   const { messages, sends, tick } = setup()

@@ -25,7 +25,7 @@ import { SettingsIcon } from "./SettingsIcons.js"
 import { SettingsSearch } from "./SettingsSearch.js"
 import { buildSections, resolveSection, searchItems, SECTION_DEFS, type SearchItem } from "./settingsSections.js"
 import { readSettingsSection, writeSettingsSection } from "./settingsSection.js"
-import { ExtensionsSection, NotificationsRow, PeopleSection, ProfileSection, type ProfileSettingsProps } from "./ProfileSettings.js"
+import { ExtensionsSection, NotificationsRow, ProfileSection, type ProfileSettingsProps } from "./ProfileSettings.js"
 import { TrustedOrgsSettings } from "./TrustedOrgsSettings.js"
 import "./settings.css"
 import "./settingsV2.css"
@@ -344,7 +344,6 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
                 </div>
               )}
               {active.def.id === "profile" && <ProfileSection name={profile.name} avatar={profile.avatar} onSaveName={profile.onSaveName} onChangeAvatar={profile.onChangeAvatar} />}
-              {active.def.id === "people" && <PeopleSection onOpen={profile.onOpenPeople} />}
               {active.def.id === "extensions" && <ExtensionsSection onOpen={profile.onOpenExtensions} />}
               {active.def.id === "gate" && <GateSettings />}
               {active.def.id === "voice" && <TalkSetup />}

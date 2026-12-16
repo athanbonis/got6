@@ -48,7 +48,7 @@ export function codexConfig(key: string, value: string | readonly string[]): str
 // The approval policy goes in thread/start and thread/resume; the thread itself is always read-only, and a mode that may
 // write gives each turn its sandbox (turnSandbox). A thread that may write makes Codex save the repo as trusted in the
 // owner's own config, which also turns on that repo's .codex settings and hooks (seen with codex 0.178.0).
-// No read-only People jobs: Codex can't turn off the user's own MCP servers for one run, so the engine refuses them.
+// No read-only runs (the lead's): Codex can't turn off the user's own MCP servers for one run, so the engine refuses them.
 export const CODEX_MODES: Record<PermissionMode, { sandbox: "read-only" | "workspace-write"; approval: "on-request" }> = {
   auto: { sandbox: "workspace-write", approval: "on-request" },
   edits: { sandbox: "workspace-write", approval: "on-request" },

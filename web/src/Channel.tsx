@@ -107,7 +107,6 @@ interface ChannelProps {
   onAboutSaved: () => Promise<void>
   onRenameAgent: (agent: Agent, typed: string) => Promise<AgentRenameResult>
   onStandup: (spaceId: string, question: string | null) => Promise<StandupResult>
-  onInvite?: (spaceId: string, name: string, task: string) => Promise<string | null>
   onSwitchSettings?: (agent: Agent, preset: SwitchPreset) => void
   onStartFresh?: (agent: Agent) => Promise<string | null>
   // Each agent type's kind word, which heads its commands in the / list.
@@ -734,7 +733,6 @@ export function Channel(props: ChannelProps) {
           onRenameAgent={onRenameAgent}
           onStandup={props.onStandup}
           onShell={onShell}
-          onInvite={props.onInvite}
           onSwitchSettings={props.onSwitchSettings}
           onStartFresh={props.onStartFresh}
           kinds={props.kinds}
