@@ -272,9 +272,10 @@ export function claudeTokenEnv(run: { lead?: boolean; settings?: TokenSettings }
 // https://code.claude.com/docs/en/memory: with this set, CLAUDE.md files in --add-dir folders load too.
 export const CLAUDE_FOLDER_SPACE_ENV: Readonly<Record<string, string>> = { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" }
 
-// messageId: the message's uuid. Claude Code echoes it as user_message_uuid(s) on the turn that answers it (its first
-// reply, the reply after a message picked up mid-turn, and the result), so Got6 can tell which turn answers which
-// message (https://code.claude.com/docs/en/agent-sdk/typescript#user_message_uuid). Older versions echo nothing.
+// messageId: the message's uuid. Claude Code echoes it as user_message_uuid(s) on the turn that answers it, so Got6 can
+// tell which turn answers which message (https://code.claude.com/docs/en/agent-sdk/typescript#user_message_uuid). A
+// message picked up mid-turn may be named only on the result; takenEvents below says when it was picked up. Older versions
+// echo nothing.
 export function claudeUserLine(text: string, messageId?: string): string {
   return `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text }] }, parent_tool_use_id: null, ...(messageId === undefined ? {} : { uuid: messageId }) })}\n`
 }
@@ -290,6 +291,13 @@ export function answeredIds(line: Record<string, unknown>): string[] | null {
 function answeringEvents(line: Record<string, unknown>): HeadlessEvent[] {
   const ids = answeredIds(line)
   return ids === null ? [] : [{ kind: "answering", ids }]
+}
+
+// command_lifecycle names a message by its uuid as it goes queued, started, completed. "started" comes when Claude Code
+// takes the message in: at once when idle, between tool calls when it is working. Seen in real runs of 2.1.348, with no
+// extra flag; not in the docs as far as we know, so a version without it simply reports nothing here.
+function takenEvents(line: Record<string, unknown>): HeadlessEvent[] {
+  return line.state === "started" && typeof line.command_uuid === "string" ? [{ kind: "taken", ids: [line.command_uuid] }] : []
 }
 
 function count(value: unknown): number {
@@ -567,6 +575,7 @@ function lineEvents(line: Record<string, unknown>): HeadlessEvent[] {
     return [{ kind: "denied", toolUseId: line.tool_use_id, toolName: line.tool_name }]
   }
   if (line.type === "system") return taskEvents(line)
+  if (line.type === "command_lifecycle") return takenEvents(line)
   if (line.type === "rate_limit_event") return rateLimitEvents(line)
   if (line.type === "user") return userEvents(line)
   if (line.type === "assistant") return [...answeringEvents(line), ...assistantEvents(line)]
@@ -791,6 +800,7 @@ export const CLAUDE_HEADLESS = {
   prepareLeadFolder: (folder: string) => prepareClaudeLeadFolder(folder),
   draftArgs: claudeDraftArgs,
   answersById: true,
+  reportsPickup: true,
   compactHookArgs: claudeCompactHookArgs,
   queueHookArgs: claudeQueueHookArgs,
   compactionPoint: claudeCompactionPoint,

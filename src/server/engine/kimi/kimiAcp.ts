@@ -141,6 +141,12 @@ function errorOf(message: Record<string, unknown>): { text: string; auth: boolea
 
 type Pending = "initialize" | "session" | "mode" | "prompt"
 
+// A message waiting for its turn; id when Got6 wants to know it was taken in.
+interface Waiting {
+  text: string
+  id: string | undefined
+}
+
 interface KimiRun {
   nextId: number
   pending: Map<number, Pending>
@@ -150,7 +156,7 @@ interface KimiRun {
   turnActive: boolean
   // session/load replays the old conversation as updates; none of it is shown.
   replaying: boolean
-  queue: string[]
+  queue: Waiting[]
   // The reply being streamed: its chunks, and the message id they share (when Kimi gives one).
   chunks: string[]
   messageId: string | null
@@ -198,13 +204,16 @@ export function createKimiSession(start: HeadlessSessionStart, io: HeadlessIo): 
     return send({ id, method, params })
   }
 
-  const startTurn = (text: string): boolean => {
+  const startTurn = ({ text, id }: Waiting): boolean => {
     if (run.sessionId === null) return false
     run.turnActive = true
     run.lastText = null
     run.chunks = []
     run.messageId = null
-    return request("session/prompt", { sessionId: run.sessionId, prompt: [{ type: "text", text }] }, "prompt")
+    const sent = request("session/prompt", { sessionId: run.sessionId, prompt: [{ type: "text", text }] }, "prompt")
+    // The answer to session/prompt comes only when the turn ends, so the turn's start is when the message is taken in.
+    if (sent && id !== undefined) io.emit({ events: [{ kind: "taken", ids: [id] }], steps: [] })
+    return sent
   }
 
   // One message at a time: the next waits until the turn before it ends.
@@ -428,13 +437,13 @@ export function createKimiSession(start: HeadlessSessionStart, io: HeadlessIo): 
   request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: "got6", title: "Got6", version: "1.0.0" } }, "initialize")
 
   return {
-    send(text) {
+    send(text, id) {
       if (run.broken) return false
       if (!run.ready || run.turnActive) {
-        run.queue.push(text)
+        run.queue.push({ text, id })
         return true
       }
-      return startTurn(text)
+      return startTurn({ text, id })
     },
     readLine(raw) {
       let message: unknown
@@ -463,4 +472,5 @@ export const KIMI_HEADLESS = {
   launch: () => kimiLaunch(),
   args: kimiArgs,
   session: createKimiSession,
+  reportsPickup: true,
 } satisfies HeadlessAgent

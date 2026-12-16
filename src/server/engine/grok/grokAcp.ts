@@ -66,6 +66,12 @@ function contentText(content: unknown): string {
 
 type Pending = "initialize" | "authenticate" | "session" | "mode" | "turn"
 
+// A message waiting for its turn; id when Got6 wants to know it was taken in.
+interface Waiting {
+  text: string
+  id: string | undefined
+}
+
 interface GrokRun {
   nextId: number
   pending: Map<number, Pending>
@@ -77,7 +83,7 @@ interface GrokRun {
   // Ended or refused: every later line is ignored and nothing more is sent.
   stopped: boolean
   turnActive: boolean
-  queue: string[]
+  queue: Waiting[]
   text: string
   nonce: string
   turns: number
@@ -118,11 +124,14 @@ export function createGrokSession(start: HeadlessSessionStart, io: HeadlessIo): 
     return EMPTY
   }
 
-  const startTurn = (text: string): boolean => {
+  const startTurn = ({ text, id }: Waiting): boolean => {
     if (run.sessionId === null) return false
     run.turnActive = true
     run.text = ""
-    return request("session/prompt", { sessionId: run.sessionId, prompt: [{ type: "text", text }] }, "turn")
+    const sent = request("session/prompt", { sessionId: run.sessionId, prompt: [{ type: "text", text }] }, "turn")
+    // The answer to session/prompt comes only when the turn ends, so the turn's start is when the message is taken in.
+    if (sent && id !== undefined) io.emit({ events: [{ kind: "taken", ids: [id] }], steps: [] })
+    return sent
   }
 
   const flush = (): void => {
@@ -258,13 +267,13 @@ export function createGrokSession(start: HeadlessSessionStart, io: HeadlessIo): 
   )
 
   return {
-    send(text) {
+    send(text, id) {
       if (run.stopped) return false
       if (!run.ready || run.turnActive) {
-        run.queue.push(text)
+        run.queue.push({ text, id })
         return true
       }
-      return startTurn(text)
+      return startTurn({ text, id })
     },
     readLine(raw) {
       if (run.stopped) return EMPTY
@@ -298,4 +307,5 @@ export const GROK_HEADLESS = {
   launch: () => grokLaunch(),
   args: grokArgs,
   session: createGrokSession,
+  reportsPickup: true,
 } satisfies HeadlessAgent

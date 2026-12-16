@@ -18,6 +18,8 @@ export type EngineEvent =
   | { kind: "todos"; paneId: string; sessionId: string | null; open: number; done?: number; total?: number; now?: string; items?: StepItem[] }
   // The agent's turn has made this many tool calls (sent once, at the nudge threshold).
   | { kind: "toolCalls"; paneId: string; sessionId: string | null; count: number }
+  // The agent took these messages in (PromptResult.pickup ids).
+  | { kind: "taken"; paneId: string; ids: string[] }
 
 export type EngineEventListener = (event: EngineEvent) => void | Promise<void>
 

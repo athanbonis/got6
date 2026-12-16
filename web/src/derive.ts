@@ -122,18 +122,26 @@ export function hasDetails(message: ReplyMessage): boolean {
   return message.transcriptPath !== ""
 }
 
+// Prompts their agent reported as taken in; changes when one more is.
+export function takenCount(messages: readonly Message[]): number {
+  return messages.filter((message) => message.kind === "prompt" && message.taken === true).length
+}
+
 export type Receipt = "sent" | "seen" | "queued"
 
 function isLatestPrompt(prompt: Message, messages: Message[]): boolean {
   return !messages.some((message) => message.kind === "prompt" && message.paneId === prompt.paneId && message.at > prompt.at)
 }
 
+// "seen" (✓✓) is never a guess for a prompt whose agent reports taking it in (pickup): only that report, or a reply to a
+// prompt nothing was ahead of. Other prompts go by the agent's status and replies.
 export function receipt(prompt: Message, messages: Message[], agent: Agent | undefined): Receipt | null {
   if (prompt.kind !== "prompt" || !isLatestPrompt(prompt, messages)) return null
   const later = messages.filter((message) => message.paneId === prompt.paneId && message.kind !== "prompt" && message.at > prompt.at).length
   const working = agent !== undefined && !agent.gone && agent.status === "working"
   // An agent command may never get a reply, so it shows only while the agent works on it.
-  if (prompt.command === true) return later === 0 && working ? "seen" : null
+  if (prompt.command === true) return later === 0 && working && (prompt.pickup !== true || prompt.taken === true) ? "seen" : null
+  if (prompt.pickup === true) return prompt.taken === true || (!prompt.queued && later > 0) ? "seen" : prompt.queued ? "queued" : "sent"
   // A reply proves the prompt was read, so it stays read.
   if (!prompt.queued) return later > 0 ? "seen" : working ? "seen" : "sent"
   if (later === 0) return "queued"
