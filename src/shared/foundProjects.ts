@@ -119,13 +119,19 @@ export function itemsFromSeen(seen: readonly SeenFolder[]): SourceItem[] {
 
 const rank = (source: SourceId): number => SOURCE_ORDER.indexOf(source)
 
+// One text for a Windows drive path however it is spelled: herdr may say C:\x, git C:/x and a history c:\x. Others stay as they are.
+export function folderKey(folder: string): string {
+  return /^[A-Za-z]:[\\/]/.test(folder) ? folder.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase() : folder
+}
+
 // One item per folder: the best source and its name, every agent's newest date, every chip.
 export function mergeItems(items: readonly SourceItem[]): SourceItem[] {
   const byFolder = new Map<string, SourceItem>()
   for (const item of [...items].sort((a, b) => rank(a.source) - rank(b.source))) {
-    const kept = byFolder.get(item.folder)
+    const key = folderKey(item.folder)
+    const kept = byFolder.get(key)
     if (kept === undefined) {
-      byFolder.set(item.folder, { ...item, seen: item.seen.map((s) => ({ ...s })), chips: [...item.chips] })
+      byFolder.set(key, { ...item, seen: item.seen.map((s) => ({ ...s })), chips: [...item.chips] })
       continue
     }
     kept.lastUsed = Math.max(kept.lastUsed, item.lastUsed)
