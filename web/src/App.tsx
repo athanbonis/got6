@@ -1070,6 +1070,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               starting={leadStarting}
               onStartLead={() => void onStartLead(true)}
               onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })}
+              onOpenSpaces={() => navigateTo({ view: "spaces" })}
               onOpenProgress={(spaceId) => {
                 if (phone) return navigateTo({ view: "space", id: spaceId, page: "progress" })
                 saveChosenTab({ spaceId, tab: "progress" })
