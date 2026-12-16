@@ -25,7 +25,7 @@ export interface AutoCtx {
   // The main checkout's top folder (never a linked worktree's), real path.
   top: string
   // The "org/repo" Got6 knows for this repo from its own records (never from the folder's own remote); null for none.
-  knownRepo: (folders: readonly string[]) => string | null
+  source: string | null
 }
 
 type Out = { code: number | null; text: string } | null
@@ -63,7 +63,7 @@ const same = (args: readonly string[]): Checked => ({ args: [...args], shown: [.
 
 // The one remote is "origin", and it (to fetch from and to push to, as git resolves it) is the repo Got6 knows.
 async function originKnown(ctx: AutoCtx): Promise<string | null> {
-  const known = ctx.knownRepo([ctx.top, await realpath(ctx.top).catch(() => ctx.top)])
+  const known = ctx.source
   if (known === null) return null
   const remotes = await ok(ctx, ["remote"])
   if (remotes === null || lines(remotes).join() !== "origin") return null

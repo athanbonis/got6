@@ -65,9 +65,8 @@ export interface RunCommandDeps {
   secrets: () => readonly string[]
   // The lead's permission mode now, read at each call (anything unknown or unreadable means Ask).
   mode?: () => unknown
-  // Auto only: where a repo (its main checkout's top folder) stands in Got6's records, and which "org/repo" they give a repo folder.
+  // Auto only: where a repo (its main checkout's top folder) stands in Got6's records, its "org/repo" too.
   standing?: RulesDeps["standing"]
-  knownRepo?: (folders: readonly string[]) => string | null
   limits?: { askMs?: number; runMs?: number; maxChars?: number; watchMs?: number }
 }
 
@@ -165,7 +164,7 @@ export function leadRunCommandTool(deps: RunCommandDeps): McpTool {
       try {
         const secrets = deps.secrets()
         // The mode and the rules are read fresh each time they are used.
-        const rules: RulesDeps = { roots: deps.roots, program: deps.program, runner: deps.runner, env: () => commandEnv(deps.env(), secrets), mode: () => deps.mode?.(), ...(deps.standing ? { standing: deps.standing } : {}), ...(deps.knownRepo ? { knownRepo: deps.knownRepo } : {}) }
+        const rules: RulesDeps = { roots: deps.roots, program: deps.program, runner: deps.runner, env: () => commandEnv(deps.env(), secrets), mode: () => deps.mode?.(), ...(deps.standing ? { standing: deps.standing } : {}) }
         // The same lead, folder and program as when the command was first judged; null when so.
         const unchanged = async (): Promise<string | null> => {
           if (signal.aborted || deps.active() !== "ok" || !sameLead()) return GONE

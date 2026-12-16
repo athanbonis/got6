@@ -100,15 +100,15 @@ export function samePlace(a: string, b: string, platform: NodeJS.Platform = proc
   return norm(a) === norm(b)
 }
 
-// What the thread reply (ThreadStartResponse / ThreadResumeResponse: sandbox, approvalPolicy, cwd) says, when it is looser
-// than asked or missing; null when the thread is read-only, at least as strict, and in the agent's folder (cwd; null when
-// nothing may be written there).
 // A reply that names another reviewer (one that is not named is as asked: older Codex versions do not say).
 export function reviewerProblem(reply: Record<string, unknown>): string | null {
   const got = reply.approvalsReviewer
   return got === undefined || got === APPROVALS_REVIEWER ? null : `approvals reviewer ${typeof got === "string" ? got.slice(0, 40) : "unknown"} instead of ${APPROVALS_REVIEWER}`
 }
 
+// What the thread reply (ThreadStartResponse / ThreadResumeResponse: sandbox, approvalPolicy, cwd) says, when it is looser
+// than asked or missing; null when the thread is read-only, at least as strict, and in the agent's folder (cwd; null when
+// nothing may be written there).
 export function codexSettingsProblem(asked: { approval: string }, reply: Record<string, unknown>, cwd: string | null = null): string | null {
   const sandbox = isRecord(reply.sandbox) && typeof reply.sandbox.type === "string" ? reply.sandbox.type : null
   const approval = typeof reply.approvalPolicy === "string" ? reply.approvalPolicy : null

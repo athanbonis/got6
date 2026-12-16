@@ -108,7 +108,6 @@ async function plantedKeys(): Promise<Array<[string, string]>> {
     ["core.fsmonitor", program],
     ["core.pager", program],
     ["core.sshCommand", program],
-    ["core.hooksPath", tools],
     ["core.editor", program],
     ["core.askPass", program],
     ["core.gitProxy", program],
@@ -142,6 +141,29 @@ test("a program planted in the repo's own config never runs and never gets a no-
   expect(await ran()).toBe(false)
   // Back to clean: free again.
   expect(await plan(rules(), "git", ["status"])).not.toBeNull()
+})
+
+test("a hooks folder in the repo's own config (husky): a read runs with no card and no hook; another planted key is still a card", async () => {
+  const program = await planted()
+  await writeFile(path.join(tools, "post-index-change"), `#!/bin/sh\n"${program}"\n`)
+  await chmod(path.join(tools, "post-index-change"), 0o755)
+  git(repo, "config", "--local", "core.hooksPath", tools)
+  await writeFile(path.join(repo, "a.txt"), "one\n")
+  // Control: a plain git status refreshes the index and runs the hook.
+  git(repo, "status")
+  if (!windows) expect(await ran()).toBe(true)
+  await rm(marker(), { force: true })
+  for (const mode of ["ask", "auto"]) {
+    for (const args of [["status"], ["status", "--short"], ["diff"], ["log", "-1"]]) {
+      await writeFile(path.join(repo, "a.txt"), "one\n")
+      const free = await plan(rules({ mode: () => mode }), "git", args)
+      expect(free, `${mode}: ${args.join(" ")}`).not.toBeNull()
+      execFileSync("git", free?.args ?? [], { cwd: repo, env: free?.env, stdio: "ignore" })
+    }
+  }
+  expect(await ran()).toBe(false)
+  git(repo, "config", "--local", "core.pager", program)
+  expect(await plan(rules(), "git", ["status"])).toBeNull()
 })
 
 test("the worktree-scope config is read too", async () => {

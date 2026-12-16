@@ -41,11 +41,9 @@ export interface RulesDeps {
   // The command environment before the git settings (commandEnv's).
   env: () => Record<string, string>
   mode: () => unknown
-  // Where the repo (its main checkout's top folder, real path) stands in Got6's records: trusted or not, and the mode of its
-  // spaces. null for no record or any error. Without it Auto has nothing to run.
+  // Where the repo (its main checkout's top folder, real path) stands in Got6's records: trusted or not, the mode of its
+  // spaces, and its "org/repo". null for no record or any error. Without it Auto has nothing to run.
   standing?: (top: string) => Promise<Standing | null>
-  // The "org/repo" in Got6's own records for a repo folder; null for none.
-  knownRepo?: (folders: readonly string[]) => string | null
 }
 
 const inside = async (file: string, roots: readonly string[]): Promise<boolean> => {
@@ -112,7 +110,8 @@ export async function freePlan(input: { program: string; args: readonly string[]
     const noRepo = config.code === 128 && /not a git repository/i.test(config.text)
     return noRepo && program === "gh" && !auto ? { env, args: [...args], shown: [...args], readIn: [] } : null
   }
-  if (!repoConfigVerdict(config.text).ok) return null
+  // A read runs with hooks off, so a hooks folder of the repo's own (husky) is no matter; a change would run those hooks.
+  if (!repoConfigVerdict(config.text, !auto).ok) return null
   if (program === "git" || auto) {
     const files = await gitOutput(git, ["ls-files", "--stage", "-z"], folder, quiet, deps.runner)
     if (files === null || files.code !== 0 || hasSubmodule(files.text)) return null
@@ -122,7 +121,7 @@ export async function freePlan(input: { program: string; args: readonly string[]
   const top = await mainCheckout(git, folder, quiet, deps.runner)
   const standing = top === null ? null : await deps.standing?.(top).catch(() => null)
   if (top === null || !standing?.trusted || stricterMode(commandMode(deps.mode()), standing.mode) !== "auto") return null
-  const ctx: AutoCtx = { git, folder, top, env: quiet, runner: deps.runner, roots, knownRepo: (folders) => deps.knownRepo?.(folders) ?? null }
+  const ctx: AutoCtx = { git, folder, top, env: quiet, runner: deps.runner, roots, source: standing.source }
   const checked = intent === null ? null : "what" in intent ? await ghChecks(intent, args, ctx) : await gitChecks(intent, args, ctx)
   return checked === null ? null : { env, ...checked }
 }

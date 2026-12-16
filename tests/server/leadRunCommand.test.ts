@@ -586,7 +586,7 @@ test("Auto's list has no card only in Auto and a trusted repo; the same commit a
   const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" }
   execFileSync("git", ["config", "--local", "user.name", "t"], { cwd: repo, env })
   execFileSync("git", ["config", "--local", "user.email", "t@t"], { cwd: repo, env })
-  const committed = gitRig("deny", gitFolder, { mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const }), knownRepo: () => null })
+  const committed = gitRig("deny", gitFolder, { mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const, source: null }) })
   expect((await run(committed, { program: "git", args: ["commit", "--allow-empty", "-m", "third"], folder: repo })).isError).toBe(false)
   expect(committed.asked).toEqual([])
   expect((await run(gitRig("deny", gitFolder, { mode: () => "ask" }), { program: "git", args: ["log", "--format=%s"], folder: repo })).text).toContain("third")
@@ -594,14 +594,14 @@ test("Auto's list has no card only in Auto and a trusted repo; the same commit a
   for (const [mode, trusted, asks] of [["auto", true, false], ["ask", true, true], ["auto", false, true]] as const) {
     await rm(path.join(repo, ".git", "index.lock"), { force: true })
     execFileSync("git", ["reset", "-q"], { cwd: repo, env })
-    const r = gitRig("deny", gitFolder, { mode: () => mode, standing: async () => ({ trusted, mode: "auto" as const }), knownRepo: () => null })
+    const r = gitRig("deny", gitFolder, { mode: () => mode, standing: async () => ({ trusted, mode: "auto" as const, source: null }) })
     const result = await run(r, { program: "git", args: ["add", "n.txt"], folder: repo })
     expect(r.asked.length > 0, `${mode} ${trusted}`).toBe(asks)
     expect(result.isError).toBe(asks)
   }
   const staged = execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: repo, env, encoding: "utf8" })
   expect(staged).toBe("")
-  const r = gitRig("deny", gitFolder, { mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const }), knownRepo: () => null })
+  const r = gitRig("deny", gitFolder, { mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const, source: null }) })
   expect((await run(r, { program: "git", args: ["add", "n.txt"], folder: repo })).isError).toBe(false)
   expect(r.asked).toEqual([])
   expect(execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: repo, env, encoding: "utf8" })).toContain("n.txt")
@@ -614,7 +614,7 @@ test("the result says what really ran: the added flag, a file read in by its pat
   execFileSync("git", ["branch", "feat"], { cwd: repo, env })
   execFileSync("git", ["config", "--local", "user.name", "t"], { cwd: repo, env })
   execFileSync("git", ["config", "--local", "user.email", "t@t"], { cwd: repo, env })
-  const auto = { mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const }), knownRepo: () => null }
+  const auto = { mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const, source: null }) }
   const switched = await run(gitRig("deny", gitFolder, auto), { program: "git", args: ["switch", "feat"], folder: repo })
   expect(switched.isError).toBe(false)
   expect(switched.text).toContain(`Ran in ${repo}: git switch --no-overwrite-ignore feat`)

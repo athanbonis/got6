@@ -21,8 +21,12 @@ const HELPER_URL = /^[A-Za-z0-9+.-]+::/
 
 export type ConfigVerdict = { ok: true } | { ok: false; key: string }
 
+// A hooks folder in the repo's own config (husky): fine only for a run that has hooks turned off (readOnlyEnv's fixed core.hooksPath wins over it).
+const HOOKS_KEY = "core.hookspath"
+
 // output: the text of `git config --list --show-scope -z`: for each entry "scope", NUL, "key", newline, "value", NUL.
-export function repoConfigVerdict(output: string): ConfigVerdict {
+// hooksOff: the command, and every git it starts, runs with the fixed core.hooksPath.
+export function repoConfigVerdict(output: string, hooksOff = false): ConfigVerdict {
   const parts = output.split("\0")
   for (let at = 0; at + 1 < parts.length; at += 2) {
     const scope = parts[at] as string
@@ -35,6 +39,7 @@ export function repoConfigVerdict(output: string): ConfigVerdict {
     const newline = entry.indexOf("\n")
     const key = (newline < 0 ? entry : entry.slice(0, newline)).toLowerCase()
     const value = newline < 0 ? "" : entry.slice(newline + 1)
+    if (hooksOff && key === HOOKS_KEY) continue
     if (!SAFE_KEYS.some((pattern) => pattern.test(key))) return { ok: false, key }
     if (/\.(url|pushurl)$/.test(key) && HELPER_URL.test(value)) return { ok: false, key }
   }

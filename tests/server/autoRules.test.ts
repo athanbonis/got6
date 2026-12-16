@@ -5,6 +5,7 @@ import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { maxTextBytes } from "../../src/server/lead/autoChecks.js"
 import { freePlan, type RulesDeps } from "../../src/server/lead/commandRules.js"
+import { repoStanding, type StandingSpace } from "../../src/server/lead/repoStanding.js"
 import { resolveProgram } from "../../src/server/lead/commandProgram.js"
 import { createCommandRunner } from "../../src/server/lead/commandRunner.js"
 import { botSafeText, deployLike, secretLooking } from "../../src/server/lead/autoText.js"
@@ -57,10 +58,11 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+const standingWith = (source: string | null) => async () => ({ trusted: true, mode: "auto" as const, source })
 function rules(more: Partial<RulesDeps> & { path?: string } = {}): RulesDeps {
   const pathValue = more.path ?? gitDir
   const { path: _unused, ...rest } = more
-  return { roots: () => [path.join(dir, "work")], program: () => ({ env: { PATH: pathValue }, platform: process.platform, execPath: process.execPath }), runner, env: () => ({ PATH: pathValue, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" }), mode: () => "auto", standing: async () => ({ trusted: true, mode: "auto" as const }), knownRepo: () => "acme/garden", ...rest }
+  return { roots: () => [path.join(dir, "work")], program: () => ({ env: { PATH: pathValue }, platform: process.platform, execPath: process.execPath }), runner, env: () => ({ PATH: pathValue, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" }), mode: () => "auto", standing: standingWith("acme/garden"), ...rest }
 }
 const plan = async (program: string, args: string[], deps: RulesDeps = rules(), folder = repo) => freePlan({ program, args, folder, found: await resolveProgram(program, deps.program()) }, deps)
 const free = async (program: string, args: string[], deps?: RulesDeps, folder?: string): Promise<boolean> => (await plan(program, args, deps, folder)) !== null
@@ -98,14 +100,14 @@ test("Ask, edits, an unknown mode, a missing mode: the same commands are a card"
 
 test("an untrusted or unknown space, no record, another repo's record, or a lookup that fails: a card for every writing command", async () => {
   const forms = [["add", "-A"], ["commit", "-m", "x"], ["branch", "t"], ["switch", "feat"], ["push", "origin", "feat"], ["fetch"]]
-  await cards("git", forms, rules({ standing: async () => ({ trusted: false, mode: "auto" as const }) }))
+  await cards("git", forms, rules({ standing: async () => ({ trusted: false, mode: "auto" as const, source: "acme/garden" }) }))
   const { standing: _t, ...noTrust } = rules()
   await cards("git", forms, noTrust)
   // The record only matters where the remote does: fetch, push and gh. Add, commit and branch work on the folder alone.
-  await cards("git", [["fetch"], ["push", "origin", "feat"]], rules({ knownRepo: () => null }))
-  await cards("git", [["fetch"], ["push", "origin", "feat"]], rules({ knownRepo: () => "acme/other" }))
+  await cards("git", [["fetch"], ["push", "origin", "feat"]], rules({ standing: standingWith(null) }))
+  await cards("git", [["fetch"], ["push", "origin", "feat"]], rules({ standing: standingWith("acme/other") }))
   // Case does not matter on GitHub.
-  expect(await free("git", ["fetch"], rules({ knownRepo: () => "ACME/Garden" }))).toBe(true)
+  expect(await free("git", ["fetch"], rules({ standing: standingWith("ACME/Garden") }))).toBe(true)
 })
 
 test("origin is judged by what git resolves: another repo, a second remote, a different push url, a helper url, two urls", async () => {
@@ -269,8 +271,8 @@ test("git hooks: they run for an Auto write in a trusted repo, never for a read,
   execFileSync("git", ["diff"], { cwd: repo, env: read?.env as NodeJS.ProcessEnv, stdio: "ignore" })
   expect(await ran()).toBe(false)
   // Untrusted: a card, nothing run.
-  expect(await plan("git", ["add", "-A"], rules({ standing: async () => ({ trusted: false, mode: "auto" as const }) }))).toBeNull()
-  expect(await plan("git", ["commit", "-m", "x"], rules({ standing: async () => ({ trusted: false, mode: "auto" as const }) }))).toBeNull()
+  expect(await plan("git", ["add", "-A"], rules({ standing: async () => ({ trusted: false, mode: "auto" as const, source: "acme/garden" }) }))).toBeNull()
+  expect(await plan("git", ["commit", "-m", "x"], rules({ standing: async () => ({ trusted: false, mode: "auto" as const, source: "acme/garden" }) }))).toBeNull()
   expect(await ran()).toBe(false)
   // Trusted: the repo's own hooks are allowed to run (that is what trusted means).
   const add = await plan("git", ["add", "-A"])
@@ -339,9 +341,9 @@ test("gh: pull requests and issues, with a known repo", async () => {
   }
   // Mode and trust.
   expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", mode: () => "ask" }))).toBe(false)
-  expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", standing: async () => ({ trusted: false, mode: "auto" as const }) }))).toBe(false)
-  expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", knownRepo: () => null }))).toBe(false)
-  expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", knownRepo: () => "acme/other" }))).toBe(false)
+  expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", standing: async () => ({ trusted: false, mode: "auto" as const, source: "acme/garden" }) }))).toBe(false)
+  expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", standing: standingWith(null) }))).toBe(false)
+  expect(await free("gh", prCreate, rules({ path: deps.program().env.PATH ?? "", standing: standingWith("acme/other") }))).toBe(false)
 })
 
 test("gh: what stays a card", async () => {
@@ -587,7 +589,8 @@ test("trust is judged on the main checkout the command runs in: untrusted, unkno
   const seen: string[] = []
   const standing = (answer: { trusted: boolean; mode: "auto" | "ask" | "edits" } | null): RulesDeps["standing"] => async (top) => {
     seen.push(top)
-    return top === repo ? answer : { trusted: true, mode: "auto" }
+    const found = top === repo ? answer : { trusted: true, mode: "auto" as const }
+    return found === null ? null : { ...found, source: "acme/garden" }
   }
   // A lead in a trusted space, a folder in an untrusted repo.
   expect(await free("git", ["branch", "t"], rules({ standing: standing({ trusted: false, mode: "auto" }) }))).toBe(false)
@@ -609,4 +612,26 @@ test("trust is judged on the main checkout the command runs in: untrusted, unkno
   expect(await free("git", ["add", "-A"], rules({ standing: standing({ trusted: false, mode: "auto" }) }), tree)).toBe(false)
   expect(seen).toEqual([repo])
   expect(await free("git", ["add", "-A"], rules({ standing: standing({ trusted: true, mode: "auto" }) }), tree)).toBe(true)
+})
+
+test("a hooks folder in the repo's own config (husky): Auto's changes are a card, reads are not", async () => {
+  git(repo, "config", "--local", "core.hooksPath", tools)
+  await writeFile(path.join(repo, "a.txt"), "two\n")
+  await cards("git", [["add", "a.txt"], ["commit", "-a", "-m", "x"], ["branch", "t"], ["switch", "feat"], ["fetch"], ["push", "origin", "feat"]])
+  expect(await free("git", ["status"])).toBe(true)
+})
+
+test("fetch, push and gh with the source only on the space: no card; two different sources, none, or another origin: a card", async () => {
+  const space: StandingSpace = { id: "s1", home: repo, extraRepos: [], trusted: true, mode: "auto", source: "acme/garden" }
+  const ghPath = await fakeGh()
+  const withFacts = (spaces: StandingSpace[], records: Array<{ path: string; github?: string; users: string[] }> = []): RulesDeps => rules({ path: ghPath, standing: (top) => repoStanding(top, { spaces: () => spaces, records: () => records, sourceTrusted: async () => true }) })
+  const forms: Array<[string, string[]]> = [["git", ["fetch"]], ["git", ["push", "origin", "feat"]], ...(windows ? [] : [["gh", ["issue", "comment", "3", "--body", "hello"]] as [string, string[]]])]
+  for (const [program, form] of forms) {
+    const name = `${program} ${form.join(" ")}`
+    expect(await free(program, form, withFacts([space])), name).toBe(true)
+    expect(await free(program, form, withFacts([space], [{ path: repo, github: "acme/other", users: ["s1"] }])), `differs: ${name}`).toBe(false)
+    expect(await free(program, form, withFacts([{ ...space, source: null }])), `none: ${name}`).toBe(false)
+    expect(await free(program, form, withFacts([{ ...space, source: "acme/other" }])), `origin is another: ${name}`).toBe(false)
+    expect(await free(program, form, withFacts([{ ...space, trusted: false }])), `untrusted: ${name}`).toBe(false)
+  }
 })

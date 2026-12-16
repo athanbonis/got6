@@ -17,6 +17,14 @@ test("repo keys that start a program, or that are not known, are not fine", () =
   }
 })
 
+test("a repo's own hooks folder is fine only when hooks are off, and nothing else becomes fine", () => {
+  for (const scope of ["local", "worktree"]) {
+    expect(repoConfigVerdict(entry(scope, "core.hooksPath", ".husky/_"), true)).toEqual({ ok: true })
+    expect(repoConfigVerdict(entry(scope, "core.hooksPath", ".husky/_"))).toEqual({ ok: false, key: "core.hookspath" })
+  }
+  expect(repoConfigVerdict(entry("local", "core.hooksPath", "x") + entry("local", "core.pager", "x"), true)).toEqual({ ok: false, key: "core.pager" })
+})
+
 test("the owner's own system and global config is trusted, the repo's is not", () => {
   expect(repoConfigVerdict(entry("global", "core.fsmonitor", "x") + entry("system", "filter.lfs.clean", "git-lfs clean"))).toEqual({ ok: true })
   expect(repoConfigVerdict(entry("local", "filter.lfs.clean", "x"))).toMatchObject({ ok: false })
