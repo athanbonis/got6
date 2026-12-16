@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react"
 import { startInMainNote, type StartInMainView } from "../../src/shared/startInMain.js"
 import { fetchStartInMain, saveStartInMain } from "./api.js"
 import { setupSaveText } from "./worktreeSetup.js"
+import { useReportChanged } from "./advancedChanges.js"
 
 interface StartInMainSectionProps {
   spaceId: string
@@ -22,6 +23,7 @@ export function StartInMainSection({ spaceId, disabled }: StartInMainSectionProp
   useEffect(() => {
     void load()
   }, [load])
+  useReportChanged("startInMain", view?.on === true)
 
   if (view === null) return null
 
@@ -40,7 +42,7 @@ export function StartInMainSection({ spaceId, disabled }: StartInMainSectionProp
 
   return (
     <fieldset className="worktree-files" disabled={disabled || saving} aria-describedby={error !== null ? `${id}-error` : undefined}>
-      <legend className="space-panel-title">Worktrees</legend>
+      <legend className="space-panel-title">Where agents start</legend>
       <label className="small">
         <input type="checkbox" checked={view.on} onChange={(event) => void toggle(event.target.checked)} /> Start in main checkout
       </label>

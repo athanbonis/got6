@@ -5,7 +5,7 @@ import type { MenuEntry } from "./menuItems.js"
 
 export const HANDOVER_LABEL = "Hand over to a fresh session"
 export const AUTO_HANDOVER_LABEL = "Hand over at 85% context"
-export const AUTO_HANDOVER_NOTE = "Between turns, an agent that is 85% full writes its notebook and carries on in a fresh session. Once per session."
+export const AUTO_HANDOVER_NOTE = "At 85% full, an agent writes its notebook and carries on in a fresh session."
 
 // Needs the engine and a live agent that is not already handing over.
 export function handoverItems(agent: Agent, engineUp: boolean): MenuEntry<"handover">[] {

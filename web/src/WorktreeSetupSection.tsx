@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react"
 import { MAX_SETUP_COMMAND, type WorktreeSetup, type WorktreeSetupView } from "../../src/shared/worktreeSetup.js"
 import { fetchWorktreeSetup, saveWorktreeSetup } from "./api.js"
 import { commandProblem, setupSaveText, toggledFiles, type SetupSaveError } from "./worktreeSetup.js"
+import { useReportChanged } from "./advancedChanges.js"
 
 // Where the setup is read and saved, and how it is named: a space's own, or one attached repo's (Spaces as folders).
 export interface SetupSource {
@@ -61,6 +62,7 @@ function SetupForm({ source, disabled }: { source: SetupSource; disabled: boolea
   useEffect(() => {
     void load()
   }, [load])
+  useReportChanged("worktreeSetup", view !== null && (view.files.length > 0 || view.command !== ""))
 
   if (failed) return <p className="muted small">Could not load the worktree setup.</p>
   if (view === null) return null
