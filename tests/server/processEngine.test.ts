@@ -14,6 +14,7 @@ import { createProcessEngine, MAX_RUNNING, tooManyRunning } from "../../src/serv
 import type { PermissionHost } from "../../src/server/engine/headless.js"
 import type { EngineSpace } from "../../src/server/engine/engine.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { openProvidersStore } from "../../src/server/settings/providersStore.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 
 // Records what the engine asks of the permission host; tests drive the waiting count by hand.
@@ -627,7 +628,7 @@ test("the space's permission mode is passed on start and on resume, read each ti
   expect(asked[1]).toEqual({ id: "w1", label: "Garden" })
 })
 
-test("a person's job uses its own mode over the space's, and read-only takes the editing tools away on start and resume", async () => {
+test("a read-only limited run (the lead's) uses its limits' own mode over the space's, and read-only takes the editing tools away on start and resume", async () => {
   const env = setup([SESSION], undefined, () => "auto", undefined, (paneId) => (paneId === "m1" ? { mode: "ask", readOnly: true } : null))
   await startOne(env)
   expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--model", "sonnet"])
@@ -730,7 +731,7 @@ test("the queue hook is added to a run only while the queue switch is on at its 
   expect(seen[1]).toContain("--settings")
 })
 
-test("a person's job that starts in the main checkout gets both its limits and the worktree hooks, on start and resume", async () => {
+test("a read-only limited run (the lead's) that starts in the main checkout gets both its limits and the worktree hooks, on start and resume", async () => {
   const seen: (readonly string[])[] = []
   const engine = createProcessEngine({
     sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
@@ -1092,7 +1093,7 @@ function providerEngine(providerOf: NonNullable<Parameters<typeof createProcessE
 }
 
 test("a provider's env goes only in the late slot of that run's spawn, never the shared env; other agents get none", async () => {
-  const { engine, seen } = providerEngine((run) => (run.agent.paneId === "m1" ? { ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter" } : null))
+  const { engine, seen } = providerEngine((run) => (run.agent.paneId === "m1" ? { ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter", provider: { id: "openrouter", modelSet: false } } : null))
   expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(await engine.prompt("m2", "hi")).toMatchObject({ ok: true })
   expect(seen[0]?.late).toEqual({ ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY })
@@ -1107,14 +1108,94 @@ test("a provider that cannot start refuses with its plain note: nothing spawns",
   expect(seen).toHaveLength(0)
 })
 
+test("startAgent: only a provider's own refusal gives a providerNote; a spawn failure has none", async () => {
+  const start = async (providerOf: NonNullable<Parameters<typeof createProcessEngine>[0]["providerOf"]>, spawn?: () => never) => {
+    const engine = createProcessEngine({ sessions: createMemoryEngineSessions(async () => undefined, []), spaces: createMemoryEngineSpaces(), events: createMemoryEngineEvents(), spawn: spawn ?? ((command, args, cwd) => new FakeProcess(command, args, cwd)), headlessFor: () => CLAUDE_HEADLESS, providerOf })
+    const space = await engine.createWorkspace("S", "C:/work")
+    if (!space.ok) throw new Error("no space")
+    const tab = await engine.createTab(space.workspaceId, "C:/work", "a")
+    if (!tab.ok) throw new Error("no tab")
+    return engine.startAgent("a", "claude", tab.paneId)
+  }
+  const note = "OpenRouter needs its key in the environment variable OR_KEY."
+  expect(await start(() => ({ ok: false, note }))).toEqual({ ok: false, detail: note, providerNote: note })
+  const failed = await start(() => ({ ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter", provider: { id: "openrouter", modelSet: false } }), () => {
+    throw new Error("spawn /home/ada/bin/claude ENOENT")
+  })
+  expect(failed).toEqual({ ok: false, detail: "spawn /home/ada/bin/claude ENOENT" })
+})
+
 test("a key an agent's output echoes never reaches a reply, a note or an event", async () => {
-  const { engine, seen, pushed } = providerEngine(() => ({ ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter" }))
+  const { engine, seen, pushed } = providerEngine(() => ({ ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter", provider: { id: "openrouter", modelSet: false } }))
   await engine.prompt("m1", "hi")
   const line = JSON.stringify({ type: "result", subtype: "success", uuid: "r1", session_id: "s1", is_error: true, result: `401 bad key ${PROVIDER_KEY}`, total_cost_usd: 0, usage: {}, modelUsage: {}, permission_denials: [] })
   seen[0]?.proc.emit(`${line}\n`)
   seen[0]?.proc.end(1, null)
   expect(pushed.length).toBeGreaterThan(0)
   expect(JSON.stringify(pushed)).not.toContain(PROVIDER_KEY)
+})
+
+test("a lead on a provider: wake keeps it, a fresh handover follows the owner's choice only for its own kind", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-lead-provider-run-"))
+  let choice: { kind: string; provider: "openrouter" | null; model: string | null } = { kind: "claude", provider: "openrouter", model: "anthropic/claude-sonnet-4.5" }
+  const store = openProvidersStore({ dir, env: () => ({ OR_KEY: PROVIDER_KEY }), leadChoice: () => choice })
+  await store.setConfig("openrouter", { enabled: true, keyEnv: "OR_KEY" })
+  const spawned: { late: Readonly<Record<string, string>> | undefined; proc: FakeProcess }[] = []
+  const events = createMemoryEngineEvents()
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, []),
+    spaces: createMemoryEngineSpaces(),
+    events,
+    spawn: (command, args, cwd, _env, late) => {
+      const proc = new FakeProcess(command, args, cwd)
+      spawned.push({ late, proc })
+      return proc
+    },
+    headlessFor: () => PLAIN_CLAUDE,
+    leadOf: (paneId) => paneId === leadPane,
+    modelArgsOf: (_agent, provider) => (provider !== null && provider !== undefined ? ["--effort", "high"] : ["--model", "claude-opus-5-5", "--effort", "high"]),
+    providerOf: (run) => store.startFor(run),
+    memoryOf: async () => 1,
+  })
+  let leadPane = ""
+  const token = (index: number) => spawned[index]?.late?.ANTHROPIC_AUTH_TOKEN
+  const settle = async (index: number) => {
+    spawned[index]?.proc.emit(FIXTURE)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  try {
+    const space = await engine.createWorkspace("Lead desk", "C:/work/garden")
+    if (!space.ok) throw new Error("no space")
+    const tab = await engine.createTab(space.workspaceId, "C:/work/garden", "Got6")
+    if (!tab.ok) throw new Error("no tab")
+    leadPane = tab.paneId
+    expect(await engine.startAgent("Got6", "claude", leadPane)).toEqual({ ok: true })
+    expect(token(0)).toBe(PROVIDER_KEY)
+    // The lead's own chosen model is the one the run uses.
+    expect(spawned[0]?.late?.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe("anthropic/claude-sonnet-4.5")
+    await settle(0)
+    // Sleep and wake: a resume keeps the provider it started on, whatever is chosen now.
+    choice = { kind: "claude", provider: null, model: null }
+    await engine.hibernate?.(leadPane, "sess-0001")
+    expect(await engine.prompt(leadPane, "wake")).toMatchObject({ ok: true })
+    expect(token(1)).toBe(PROVIDER_KEY)
+    // A Claude model name saved for the agent must not override the provider's own model; the effort stays.
+    expect(spawned[1]?.proc.args).not.toContain("--model")
+    expect(spawned[1]?.proc.args).toContain("--effort")
+    await settle(1)
+    // The owner picked another kind: the Claude lead's fresh session keeps what it started on.
+    choice = { kind: "codex", provider: null, model: null }
+    expect(await engine.startFresh?.(leadPane, "C:/work/garden")).toEqual({ ok: true })
+    expect(token(2)).toBe(PROVIDER_KEY)
+    await settle(2)
+    // The owner picked Claude's own login: the next fresh session moves to it, never silently the other way round.
+    choice = { kind: "claude", provider: null, model: null }
+    expect(await engine.startFresh?.(leadPane, "C:/work/garden")).toEqual({ ok: true })
+    expect(spawned[3]?.late).toBeUndefined()
+  } finally {
+    await store.settled()
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 // Hibernate: an idle agent's process stops, its session stays, and its next message resumes it once.

@@ -424,7 +424,8 @@ export interface AgentHelper {
 }
 
 // Got6 features an agent kind takes part in, beyond what every kind gets.
-export type KindFeature = "subagentModel" | "helperCap" | "cacheTtl" | "keepGoing" | "autocompact" | "autoHandover" | "stepList" | "chrome"
+export const KIND_FEATURES = ["subagentModel", "helperCap", "cacheTtl", "keepGoing", "autocompact", "autoHandover", "stepList", "chrome"] as const
+export type KindFeature = (typeof KIND_FEATURES)[number]
 
 // What one agent kind can do, read from its adapter, for the Settings page.
 export interface KindFacts {

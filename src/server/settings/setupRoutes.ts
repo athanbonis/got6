@@ -1,10 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from "fastify"
-import { CHECK_IDS, finished, isCheckId, SETUP_STEPS, shouldShowSetup, skippedAll, skippedNew, withOutcome, type HooksView, type SetupCheck, type CheckId, type SetupStep } from "../../shared/firstRun.js"
+import { CHECK_IDS, finished, isCheckId, parsePicks, SETUP_STEPS, shouldShowSetup, skippedAll, skippedNew, withOutcome, withPicks, type HooksView, type SetupCheck, type CheckId, type SetupStep } from "../../shared/firstRun.js"
 import type { FoundProject } from "../../shared/foundProjects.js"
 import { isRecord } from "../../shared/guards.js"
 import type { FolderCheck } from "../repos/folderCheck.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { FirstRunStore } from "./firstRunStore.js"
+import type { Choices } from "./agentChoices.js"
 import { fromLead } from "../core/leadHeader.js"
 import { stringParam } from "../core/requestParams.js"
 
@@ -13,6 +14,8 @@ export interface SetupDeps {
   // One check; each answers on its own so a slow one does not hold up the rest.
   // account: also who is signed in, for the owner's page on this computer only.
   check: (id: CheckId, want: { account: boolean }) => Promise<SetupCheck>
+  // "Which agents do you use": the choices and their checks. Without it the routes answer an empty list.
+  choices?: Choices
   // The same code as `got6 setup`: old entries in the Claude Code settings, and their removal. Without it the page shows the command.
   hooks?: { state(): Promise<HooksView>; apply(): Promise<string[]> }
   // "Your projects": folders agents worked in, offered as spaces; read-only. Without it the step shows nothing found.
@@ -81,6 +84,29 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps):
     const id = stringParam(request, "id")
     if (!isCheckId(id)) return reply.code(404).send({ error: "not_found" })
     return reply.send(await check(id, request))
+  })
+
+  // Which agents and providers the owner uses. Choices carry no account name, so nothing here is hidden from a device or the lead.
+  const picksNow = (): string[] => {
+    const known = setup.choices?.ids() ?? []
+    return parsePicks(firstRun.progress().picks).filter((id) => known.includes(id))
+  }
+
+  app.get("/api/setup/choices", async (_request, reply) => reply.send({ choices: (await setup.choices?.all()) ?? [], picks: picksNow() }))
+
+  app.get("/api/setup/choices/:id", async (request, reply) => {
+    const choice = await setup.choices?.one(stringParam(request, "id"))
+    return choice === undefined || choice === null ? reply.code(404).send({ error: "not_found" }) : reply.send(choice)
+  })
+
+  // Saves the ids only; picking starts, installs and changes nothing else. The lead never changes it.
+  app.put("/api/setup/picks", { bodyLimit: SETUP_BODY_LIMIT }, async (request, reply) => {
+    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+    const raw = isRecord(request.body) ? request.body.picks : undefined
+    const known = setup.choices?.ids() ?? []
+    if (!Array.isArray(raw) || raw.length > known.length || !raw.every((id) => typeof id === "string" && known.includes(id))) return reply.code(400).send({ error: "bad_request" })
+    await firstRun.save(withPicks(firstRun.progress(), raw.filter((id): id is string => typeof id === "string")))
+    return reply.send({ picks: picksNow() })
   })
 
   app.get("/api/setup/projects", async (_request, reply) => {
