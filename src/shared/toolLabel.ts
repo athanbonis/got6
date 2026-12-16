@@ -63,6 +63,9 @@ function builtIn(toolName: string, input: Record<string, unknown> | undefined): 
       const first = field(input, ["command"]).split(" ")[0] ?? ""
       return first === "" ? "run a command" : `run a command (${first})`
     }
+    // The lead's run_command: its card shows the program and every argument.
+    case "Run command":
+      return "run a command"
     case "Edit":
     case "MultiEdit":
     case "Write":

@@ -39,6 +39,7 @@ import { describeSchedule, type Job } from "../../shared/schedule.js"
 import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
 import { leadReadFileTool } from "./leadReadFile.js"
+import { createCommandSlot, leadRunCommandTool, type RunCommandDeps } from "./leadRunCommand.js"
 import { leadWriteNote, type LeadNoteDeps } from "./leadNotes.js"
 import { draftTheme } from "../settings/themeDraft.js"
 import { createLeadSettings, type AgentSettingsNow } from "./leadSettings.js"
@@ -64,6 +65,8 @@ export const LEAD_AVATAR: AvatarChoice = "star"
 export interface LeadDeskRuntimeDeps {
   // A held lead (no shell of its own) gets read_file: the folders it may read, and which agent kinds are held.
   fileReads?: { roots: () => readonly string[]; held: (kind: string) => boolean }
+  // A held lead also gets run_command, in the same folders: what runs it, and the owner's card (never a mode or a rule).
+  runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
   // New spending heads-ups for the lead from this snapshot; each is given once.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
   // The owner's character mode now; a change is told once to a running lead.
@@ -424,6 +427,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   const styleNotes = deps.styleNotes
   const spaceNotes = deps.spaceNotes
   const noteLimiter = createNoteLimiter(sends?.now)
+  const commandSlot = createCommandSlot()
   const toolsFor = (paneId: string): McpTool[] => {
     if (!isLead(paneId)) return []
     const sessionId = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.sessionId ?? null
@@ -431,8 +435,26 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     const active = activeFor(paneId)
     const sender = senderFor(paneId)
     const kind = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.agentType
-    const readTool = deps.fileReads && kind !== undefined && deps.fileReads.held(kind) ? [leadReadFileTool({ roots: deps.fileReads.roots, active })] : []
-    return [...readTool, ...leadMcpTools({
+    const held = deps.fileReads !== undefined && kind !== undefined && deps.fileReads.held(kind)
+    const readTool = deps.fileReads && held ? [leadReadFileTool({ roots: deps.fileReads.roots, active })] : []
+    const commands = deps.runCommands
+    const commandTool =
+      deps.fileReads && commands && held
+        ? [
+            leadRunCommandTool({
+              ...commands,
+              roots: deps.fileReads.roots,
+              active,
+              slot: commandSlot,
+              identity: () => {
+                const agent = isLead(paneId) ? deps.current()?.agents.find((candidate) => candidate.paneId === paneId) : undefined
+                return agent === undefined ? null : (agent.sessionId ?? "")
+              },
+              ask: (ask, options) => commands.ask(paneId, ask, options),
+            }),
+          ]
+        : []
+    return [...readTool, ...commandTool, ...leadMcpTools({
       replyTraffic,
       statusMemory: memoryFor(paneId, sessionId),
       active,

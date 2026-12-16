@@ -108,10 +108,10 @@ function automaticLabel(view: LeadEngineView): string {
 function status(view: LeadEngineView, choice: LeadChoiceView, selected: boolean): { text: string; bad: boolean; disabled: boolean } {
   if (!choice.canLead) return { text: "can't lead yet", bad: true, disabled: true }
   if (choice.provider === null) {
-    if (choice.login === false) return { text: choice.held ? "not signed in, no commands or edits" : "not signed in", bad: true, disabled: false }
+    if (choice.login === false) return { text: choice.held ? "not signed in, asks before each command, no edits" : "not signed in", bad: true, disabled: false }
     if (!choice.ready) return { text: "not installed", bad: true, disabled: true }
     const base = choice.login === true ? "signed in" : "installed"
-    return { text: choice.held ? `${base}, no commands or edits` : base, bad: false, disabled: false }
+    return { text: choice.held ? `${base}, asks before each command, no edits` : base, bad: false, disabled: false }
   }
   const provider = view.providers.find((one) => one.id === choice.provider)
   if (provider === undefined || !provider.enabled) return { text: "turned off", bad: true, disabled: !selected }

@@ -128,6 +128,9 @@ import { createMemoryFolderAgents, type FolderAgents } from "../worktrees/folder
 import { agentRepos, createFolderGuard } from "../worktrees/folderGuard.js"
 import { createFolderWorktrees, worktreeMcpTool } from "../worktrees/folderWorktrees.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
+import type { CommandRunner } from "../lead/commandRunner.js"
+import type { PermissionAskOptions } from "../permissions/permissions.js"
+import type { PermissionAsk } from "../engine/headless.js"
 import { createCloneFetcher } from "../repos/cloneFetch.js"
 import { repoStatusText, unrecordedRepoText } from "../lead/leadRepoText.js"
 import { createRepoFacts } from "../lead/leadRepoFacts.js"
@@ -263,6 +266,8 @@ export interface AppDeps {
   managed?: ManagedWorkspace
   // Permission prompts from agents Got6 runs itself; without it, those routes do not exist.
   permissions?: PermissionRouteDeps
+  // Runs the held lead's run_command; without it (or without permissions) that tool does not exist.
+  commandRunner?: CommandRunner
   // First-run setup; without it, those routes do not exist.
   setup?: SetupDeps
   // The "What it did" logs of agents Got6 runs itself; without it, those routes ("What it did", the agent's screen) do not exist.
@@ -537,6 +542,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       ? createLeadDeskRuntime({
           desk: deps.leadDesk,
           fileReads: { roots: () => previewRoots(), held: leadIsHeld },
+          ...(deps.commandRunner && deps.permissions
+            ? (() => {
+                const { requests } = deps.permissions
+                const runner = deps.commandRunner
+                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+              })()
+            : {}),
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),
           ...(deps.got6Settings ? { leadMode: () => deps.got6Settings?.value("leadMode") } : {}),
           current: () => poller.current(),
