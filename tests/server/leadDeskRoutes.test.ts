@@ -900,7 +900,7 @@ test("a Codex lead is told it has no shell and reads with read_file", async () =
   expect(engine.prompts[0]?.[1]).not.toContain("got6 status --json")
 })
 
-test("only a held (Codex) lead is listed run_command, and only when Got6 has a command runner; its agents never are", async () => {
+test("only a held (Codex) lead is listed the file tools, and run_command when Got6 has a command runner; its agents never are", async () => {
   await app.close()
   poller = createPoller(engine, store)
   await poller.tick()
@@ -918,11 +918,15 @@ test("only a held (Codex) lead is listed run_command, and only when Got6 has a c
     const paneId = engine.starts[0]?.[2] ?? ""
     const token = host.open(paneId, null, () => undefined)?.token ?? ""
     listed[`${kind}${runner === undefined ? " without runner" : ""}`] = await toolNames(token)
-    expect(await toolNames(host.open("w1:p1", null, () => undefined)?.token ?? "")).not.toContain("run_command")
+    expect(await toolNames(host.open("w1:p1", null, () => undefined)?.token ?? "")).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(run_command|read_file|list_files|search_files)$/)]))
     await app.close()
   }
   expect(listed["codex"]).toContain("run_command")
-  expect(listed["codex"]).toContain("read_file")
+  for (const tool of ["read_file", "list_files", "search_files"]) {
+    expect(listed["codex"]).toContain(tool)
+    expect(listed["codex without runner"]).toContain(tool)
+    expect(listed["claude"]).not.toContain(tool)
+  }
   expect(listed["codex without runner"]).not.toContain("run_command")
   expect(listed["claude"]).not.toContain("run_command")
 })
