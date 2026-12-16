@@ -1093,7 +1093,7 @@ function providerEngine(providerOf: NonNullable<Parameters<typeof createProcessE
 }
 
 test("a provider's env goes only in the late slot of that run's spawn, never the shared env; other agents get none", async () => {
-  const { engine, seen } = providerEngine((run) => (run.agent.paneId === "m1" ? { ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter" } : null))
+  const { engine, seen } = providerEngine((run) => (run.agent.paneId === "m1" ? { ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter", provider: { id: "openrouter", modelSet: false } } : null))
   expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   expect(await engine.prompt("m2", "hi")).toMatchObject({ ok: true })
   expect(seen[0]?.late).toEqual({ ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY })
@@ -1119,14 +1119,14 @@ test("startAgent: only a provider's own refusal gives a providerNote; a spawn fa
   }
   const note = "OpenRouter needs its key in the environment variable OR_KEY."
   expect(await start(() => ({ ok: false, note }))).toEqual({ ok: false, detail: note, providerNote: note })
-  const failed = await start(() => ({ ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter" }), () => {
+  const failed = await start(() => ({ ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter", provider: { id: "openrouter", modelSet: false } }), () => {
     throw new Error("spawn /home/ada/bin/claude ENOENT")
   })
   expect(failed).toEqual({ ok: false, detail: "spawn /home/ada/bin/claude ENOENT" })
 })
 
 test("a key an agent's output echoes never reaches a reply, a note or an event", async () => {
-  const { engine, seen, pushed } = providerEngine(() => ({ ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter" }))
+  const { engine, seen, pushed } = providerEngine(() => ({ ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter", provider: { id: "openrouter", modelSet: false } }))
   await engine.prompt("m1", "hi")
   const line = JSON.stringify({ type: "result", subtype: "success", uuid: "r1", session_id: "s1", is_error: true, result: `401 bad key ${PROVIDER_KEY}`, total_cost_usd: 0, usage: {}, modelUsage: {}, permission_denials: [] })
   seen[0]?.proc.emit(`${line}\n`)
@@ -1153,7 +1153,7 @@ test("a lead on a provider: wake keeps it, a fresh handover follows the owner's 
     },
     headlessFor: () => PLAIN_CLAUDE,
     leadOf: (paneId) => paneId === leadPane,
-    modelArgsOf: (_agent, onProvider) => (onProvider ? ["--effort", "high"] : ["--model", "claude-opus-5-5", "--effort", "high"]),
+    modelArgsOf: (_agent, provider) => (provider !== null && provider !== undefined ? ["--effort", "high"] : ["--model", "claude-opus-5-5", "--effort", "high"]),
     providerOf: (run) => store.startFor(run),
     memoryOf: async () => 1,
   })

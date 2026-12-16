@@ -53,11 +53,20 @@ test("an old alias a saved agent holds gives the model that replaced it", () => 
   expect(modelOption("codex", "opus")).toBeNull()
 })
 
+const OPENROUTER = { id: "openrouter", modelSet: false }
+const CUSTOM = { id: "custom", modelSet: false }
+
 test("on a provider the effort stays, an alias stays, and a plain Claude id is left out", () => {
-  expect(savedRunArgs("claude", "claude-opus-5-5", "high", true)).toEqual(["--effort", "high"])
-  expect(savedRunArgs("claude", "sonnet", "high", true)).toEqual(["--model", "sonnet", "--effort", "high"])
-  expect(savedRunArgs("claude", "sonnet", null, true)).toEqual(["--model", "sonnet"])
+  expect(savedRunArgs("claude", "claude-opus-5-5", "high", OPENROUTER)).toEqual(["--effort", "high"])
+  expect(savedRunArgs("claude", "claude-opus-5-5", null, { id: "bedrock", modelSet: true })).toEqual([])
+  expect(savedRunArgs("claude", "sonnet", "high", OPENROUTER)).toEqual(["--model", "sonnet", "--effort", "high"])
   expect(savedRunArgs("claude", "claude-opus-5-5", "high")).toEqual(["--model", "claude-opus-5-5", "--effort", "high"])
+})
+
+test("a custom address keeps a picked Claude id unless a model is set for it", () => {
+  expect(savedRunArgs("claude", "claude-opus-5-5", null, CUSTOM)).toEqual(["--model", "claude-opus-5-5"])
+  expect(savedRunArgs("claude", "claude-opus-5-5", "low", { ...CUSTOM, modelSet: true })).toEqual(["--effort", "low"])
+  expect(savedRunArgs("claude", "sonnet", null, { ...CUSTOM, modelSet: true })).toEqual(["--model", "sonnet"])
 })
 
 test("modelLists has ids and labels per supported agent type", () => {
