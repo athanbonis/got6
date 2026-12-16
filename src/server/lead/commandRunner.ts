@@ -19,6 +19,8 @@ export interface CommandResult {
 
 export interface CommandSpec {
   file: string
+  // The name the program sees for itself (argv[0]); the file when left out. Windows has no such thing.
+  argv0?: string
   args: readonly string[]
   cwd: string
   env: Record<string, string>
@@ -39,16 +41,18 @@ export interface CommandRunner {
 const KILL_GRACE_MS = 2000
 // After the process exits, how long its pipes may stay open (a child holding them) before the run ends anyway.
 const CLOSE_GRACE_MS = 1000
+// When Got6 exits: how long a running tree has to end by itself.
+const EXIT_GRACE_MS = 300
 
 export function createCommandRunner(): CommandRunner {
   const windows = process.platform === "win32"
-  const live = new Set<() => void>()
+  const live = new Map<() => void, () => void>()
 
   return {
     run(spec) {
       return new Promise((resolve) => {
         if (spec.signal.aborted) return resolve({ end: "stopped", code: null, output: "", cut: 0, error: null })
-        const child = spawn(spec.file, [...spec.args], { cwd: spec.cwd, env: spec.env, shell: false, windowsHide: true, detached: !windows, stdio: ["ignore", "pipe", "pipe"] })
+        const child = spawn(spec.file, [...spec.args], { ...(spec.argv0 === undefined || windows ? {} : { argv0: spec.argv0 }), cwd: spec.cwd, env: spec.env, shell: false, windowsHide: true, detached: !windows, stdio: ["ignore", "pipe", "pipe"] })
         let output = ""
         let cut = 0
         let end: CommandEnd | null = null
@@ -58,6 +62,9 @@ export function createCommandRunner(): CommandRunner {
         const timers: NodeJS.Timeout[] = []
 
         const killNow = (): void => killTreeSync(child.pid)
+        const killForGood = (): void => {
+          if (!windows) signalGroup("SIGKILL")
+        }
         const signalGroup = (signal: NodeJS.Signals): void => {
           const pid = child.pid
           if (pid === undefined) return
@@ -128,11 +135,16 @@ export function createCommandRunner(): CommandRunner {
         child.on("close", (code) => finish(code ?? exitCode, null))
         spec.signal.addEventListener("abort", onAbort, { once: true })
         timers.push(setTimeout(() => stop("timeout"), spec.timeoutMs))
-        live.add(killNow)
+        live.set(killNow, killForGood)
       })
     },
     killAll() {
-      for (const kill of [...live]) kill()
+      if (live.size === 0) return
+      const all = [...live]
+      for (const [kill] of all) kill()
+      // Nothing can wait while Got6 exits, so this blocks for a moment, then ends what ignored the polite signal.
+      if (!windows) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, EXIT_GRACE_MS)
+      for (const [, forGood] of all) forGood()
     },
     running: () => live.size,
   }

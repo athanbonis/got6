@@ -373,10 +373,10 @@ test("secrets and key shapes in the output are taken out", async () => {
 
 test("output over the limit is cut and says how much", async () => {
   const r = rig("allow", { limits: { watchMs: 30, maxChars: 100 } })
-  const result = await run(r, { program: "node", args: ["-e", "process.stdout.write('z'.repeat(250))"], folder: home })
-  expect(result.text).toContain("Output was cut: 150 more characters")
-  expect(result.text).toContain("z".repeat(100))
-  expect(result.text).not.toContain("z".repeat(101))
+  const result = await run(r, { program: "node", args: ["-e", "process.stdout.write('zz '.repeat(84))"], folder: home })
+  expect(result.text).toContain("Output was cut: 153 more characters")
+  expect(result.text).toContain("zz ".repeat(33))
+  expect(result.text).not.toContain("zz ".repeat(34))
 })
 
 test("a failing command is an error result with its exit code", async () => {
@@ -404,4 +404,12 @@ test("Got6's wait for the card and the run always end before Codex's limit for o
   }, { limits: { watchMs: 30 } })
   await run(r, { program: "node", args: [], folder: home })
   expect(seen).toBe(LEAD_COMMAND_ASK_MS)
+})
+
+test("half a secret at the cut is not shown, nor an unfinished PEM block", () => {
+  const cut = (output: string): string => resultText({ end: "exit", code: 0, output, cut: 10, error: null }, ["super-secret-value-123"], { runMs: 1000 }).text
+  expect(cut("line one\nkey super-secret-val")).not.toContain("super-secret")
+  expect(cut("line one\nkey super-secret-val")).toContain("line one")
+  expect(cut("line one\nkey super-secret-val")).toContain("26 more characters")
+  expect(cut("ok\n-----BEGIN PRIVATE KEY-----\nabcdef\nghi jkl")).not.toContain("abcdef")
 })

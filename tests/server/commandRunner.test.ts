@@ -158,3 +158,19 @@ console.log("parent done")
   expect(result.output).toContain("parent done")
   await gone(pidFile)
 })
+
+test.runIf(!windows)("when Got6 exits, a child that ignores the polite end signal is ended too", async () => {
+  const pidFile = path.join(dir, "pid.txt")
+  const file = await script("tree.js", TREE)
+  const running = runner.run(spec(file, [pidFile, "ignore"]))
+  await vi.waitFor(async () => expect(Number(await readFile(pidFile, "utf8").catch(() => ""))).toBeGreaterThan(0), { timeout: 10_000 })
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  runner.killAll()
+  await running
+  await gone(pidFile)
+})
+
+test.runIf(!windows)("the program sees the name it was found by", async () => {
+  const file = await script("name.js", `console.log(process.argv0)`)
+  expect((await runner.run(spec(file, [], { argv0: "/shims/tool" }))).output).toBe("/shims/tool\n")
+})

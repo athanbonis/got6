@@ -4,7 +4,7 @@ import { shellEnv } from "../shell/shellCommand.js"
 // nothing waits for a person (no prompts, no pager, no editor).
 
 // API provider keys Got6 and its agents use. A value equal to one of Got6's own secrets is dropped too (shellEnv).
-const KEY_NAMES: ReadonlySet<string> = new Set(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "GROK_API_KEY", "KIMI_API_KEY", "MOONSHOT_API_KEY", "OPENROUTER_API_KEY", "AZURE_OPENAI_API_KEY"])
+const KEY_NAMES: ReadonlySet<string> = new Set(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "GROK_API_KEY", "KIMI_API_KEY", "MOONSHOT_API_KEY", "OPENROUTER_API_KEY", "AZURE_OPENAI_API_KEY", "AWS_BEARER_TOKEN_BEDROCK"])
 
 export const QUIET_ENV: Readonly<Record<string, string>> = {
   GIT_TERMINAL_PROMPT: "0",
@@ -17,6 +17,8 @@ export const QUIET_ENV: Readonly<Record<string, string>> = {
   PAGER: "cat",
   GIT_EDITOR: "true",
   GIT_SEQUENCE_EDITOR: "true",
+  // Empty: git opens no password window.
+  GIT_ASKPASS: "",
   SSH_ASKPASS_REQUIRE: "never",
   NO_COLOR: "1",
 }

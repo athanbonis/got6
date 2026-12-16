@@ -15,7 +15,7 @@ test("anything else in the shape is refused: a command line string, non-string a
 })
 
 test("control characters, text-direction marks and invisible characters are refused wherever they are", () => {
-  const bad = ["a\nb", "a\tb", "a\rb", "a\u0000b", "a\u001bb", "a\u007fb", "a\u202eb", "a\u2066b", "a\u200bb", "a\u200db", "a\u00adb", "a\ufeffb", "a\u3164b", "a\u00a0b", "a\u3000b", "a\u2028b", "a\u{e0041}b"]
+  const bad = ["a\nb", "a\tb", "a\rb", "a\u0000b", "a\u001bb", "a\u007fb", "a\u202eb", "a\u2066b", "a\u200bb", "a\u200db", "a\u00adb", "a\ufeffb", "a\u3164b", "a\u00a0b", "a\u3000b", "a\u2028b", "a\ud800b", "a\u{e0041}b"]
   for (const text of bad) {
     expect(hasHiddenChars(text), JSON.stringify(text)).toBe(true)
     expect(parseCommandInput({ ...base, args: ["ok", text] })).toEqual({ ok: false, message: REFUSED_HIDDEN })

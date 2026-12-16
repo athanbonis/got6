@@ -20,8 +20,8 @@ export const REFUSED_TOO_LONG = `Refused: the command is too long to show in ful
 export const REFUSED_SHAPE = "Refused: give program (a string), args (a list of strings, each one argument) and folder (an absolute path). There is no shell: pipes, quotes and globs are not interpreted."
 
 const HIDDEN_ONE = new RegExp(HIDDEN_CHARS.source, "u")
-// Controls, format marks (bidi, zero-width), private and unassigned code points, and every space but the plain one.
-const LOOKALIKE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Z}]/u
+// Controls, format marks (bidi, zero-width), private and unassigned code points, half characters (lone surrogates), and every space but the plain one.
+const LOOKALIKE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Z}]/u
 
 // True when the owner could not tell what the text says: any control character (a newline too), bidi or invisible character, or a space that is not a plain one.
 export function hasHiddenChars(text: string): boolean {
