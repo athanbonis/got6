@@ -39,10 +39,15 @@
 //                    message starting "nosteer"; "late" and "latefail" end the turn first and answer the steer after it; "crash" exits unanswered.
 //                    A steer "search <query>" runs a hosted web search in the open turn.
 //                    Each steer's text is also logged to FAKE_CODEX_LOG as "steer: <text>".
+//   "long <n,n,...>" is a "hold" that first reports the thread's context as each n tokens, 40 ms apart (last.totalTokens, in a
+//                    window of FAKE_CODEX_WINDOW, default 10000). An entry "compact" is a context compaction (a contextCompaction item
+//                    started and completed); one may follow it with the smaller size. A steer "go" ends it; each steer is logged.
+//                    With FAKE_CODEX_LIMIT_ON_STEER=1 the first steer of the process is accepted and the turn then fails on the usage limit.
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
 // FAKE_CODEX_SERVERS (JSON) is the owner's mcp_servers in config/read; FAKE_CODEX_ON names one more feature listed as on.
 // config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions and OWN_* as their excluded variables; FAKE_CODEX_NO_CONFIG=1 refuses it.
+// config/read also gives FAKE_CODEX_COMPACT_LIMIT as the owner's model_auto_compact_token_limit.
 // The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
 import { appendFileSync, readdirSync } from "node:fs"
 import { createInterface } from "node:readline"
@@ -59,6 +64,7 @@ const notify = (method, params) => send({ method, params })
 const searchRun = config.includes('web_search="indexed"') && !config.some((entry) => entry.startsWith("mcp_servers.got6."))
 const searchCase = searchRun ? process.env.FAKE_CODEX_SEARCH : undefined
 let threadId = null
+let limitHit = false
 // The developerInstructions the thread was started or resumed with; null when none.
 let developerInstructions = null
 let startParams = null
@@ -84,14 +90,14 @@ const done = (turnId, value) => {
   notify("item/completed", { item: value, threadId, turnId, completedAtMs: Date.now() })
 }
 
-const usage = (turnId) =>
+const usage = (turnId, tokens = 1200) =>
   notify("thread/tokenUsage/updated", {
     threadId,
     turnId,
     tokenUsage: {
-      total: { totalTokens: 1200, inputTokens: 1000, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
-      last: { totalTokens: 1200, inputTokens: 1000, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
-      modelContextWindow: 10000,
+      total: { totalTokens: tokens, inputTokens: tokens - 200, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
+      last: { totalTokens: tokens, inputTokens: tokens - 200, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
+      modelContextWindow: Number(process.env.FAKE_CODEX_WINDOW ?? 10000),
     },
   })
 
@@ -259,6 +265,26 @@ async function runTurn(turnId, text) {
     active = null
     reply(turnId, `held: ${steered.join(" | ")}`)
     if (outcome !== "completed") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: outcome, error: outcome === "failed" ? { message: "boom" } : null, durationMs: 5 } })
+  } else if (text.startsWith("long ")) {
+    const sizes = text.slice(5).split(",")
+    const outcome = new Promise((resolve) => {
+      const timer = setTimeout(() => resolve("completed"), 60000)
+      active = { turnId, steered: [], end: (status) => (clearTimeout(timer), resolve(status)) }
+    })
+    const mine = active
+    for (const size of sizes) {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      if (size === "compact") {
+        const marker = { type: "contextCompaction", id: `compact-${turnId}-${Date.now()}` }
+        item(turnId, marker)
+        done(turnId, marker)
+      } else usage(turnId, Number(size))
+    }
+    const status = await outcome
+    active = null
+    if (status === "limit") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "failed", error: { message: "You hit your usage limit", codexErrorInfo: "usageLimitExceeded" }, durationMs: 5 } })
+    reply(turnId, `held: ${mine.steered.join(" | ")}`)
+    if (status !== "completed") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status, error: null, durationMs: 5 } })
   } else if (text === "tool") {
     const run = { type: "commandExecution", id: `cmd-${turnId}`, command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] }
     item(turnId, run)
@@ -332,7 +358,7 @@ lines.on("line", (line) => {
   }
   if (method === "config/read") {
     if (process.env.FAKE_CODEX_NO_CONFIG === "1") return send({ id, error: { code: -32600, message: "Invalid request: unknown variant `config/read`" } })
-    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, shell_environment_policy: { exclude: ["OWN_*"] }, ...(process.env.FAKE_CODEX_SERVERS ? { mcp_servers: JSON.parse(process.env.FAKE_CODEX_SERVERS) } : {}) }, origins: {}, layers: null } })
+    return send({ id, result: { config: { ...(process.env.FAKE_CODEX_COMPACT_LIMIT ? { model_auto_compact_token_limit: Number(process.env.FAKE_CODEX_COMPACT_LIMIT) } : {}), developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, shell_environment_policy: { exclude: ["OWN_*"] }, ...(process.env.FAKE_CODEX_SERVERS ? { mcp_servers: JSON.parse(process.env.FAKE_CODEX_SERVERS) } : {}) }, origins: {}, layers: null } })
   }
   if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
     return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })
@@ -381,6 +407,10 @@ lines.on("line", (line) => {
     send({ id, result: { turnId } })
     // The running turn itself searches, as it would for a message it was steered with.
     if (said.startsWith("search ")) webSearch(turnId, said.slice(7), { type: "search", query: said.slice(7), queries: [said.slice(7)] })
+    if (process.env.FAKE_CODEX_LIMIT_ON_STEER && !limitHit) {
+      limitHit = true
+      return active.end("limit")
+    }
     if (said === "go") active.end("completed")
     if (said === "fail") active.end("failed")
     if (said === "interrupt") active.end("interrupted")

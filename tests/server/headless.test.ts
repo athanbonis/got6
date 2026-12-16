@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { TOOL_CALLS_BEFORE_NUDGE } from "../../src/server/engine/stepNudge.js"
-import { createLineSplitter, exitNote, MAX_DRAFT, MAX_HELPERS, newRunState, RATE_REJECTED_NOTE, RATE_WARNING_NOTE, KEPT_TURNS, markOfSend, settleAfter, SETTLE_BY_ID_MS, SETTLE_MS, stepRun, turnView, type RunInput, type RunOutput, type RunState } from "../../src/server/engine/headless.js"
+import { createLineSplitter, exitNote, MAX_DRAFT, MAX_HELPERS, newRunState, RATE_WARNING_NOTE, KEPT_TURNS, markOfSend, settleAfter, SETTLE_BY_ID_MS, SETTLE_MS, stepRun, turnView, type RunInput, type RunOutput, type RunState } from "../../src/server/engine/headless.js"
 
 function run(inputs: RunInput[], state: RunState = newRunState()): { state: RunState; out: RunOutput[] } {
   const out: RunOutput[] = []
@@ -113,7 +113,7 @@ test("helpers are capped per run; the oldest is dropped", () => {
   expect(out).toContainEqual({ kind: "helper", helperId: "h0", name: "", running: false })
 })
 
-test("a rate-limit warning or rejection leaves one note per change", () => {
+test("a rate-limit warning leaves one note per change; a refusal says nothing until the turn ends on it", () => {
   const { out } = run([
     { kind: "rateLimit", status: "allowed" },
     { kind: "rateLimit", status: "warning" },
@@ -121,10 +121,25 @@ test("a rate-limit warning or rejection leaves one note per change", () => {
     { kind: "rateLimit", status: "rejected" },
     { kind: "rateLimit", status: "allowed" },
   ])
-  expect(out).toEqual([
-    { kind: "note", text: RATE_WARNING_NOTE },
-    { kind: "note", text: RATE_REJECTED_NOTE },
-  ])
+  expect(out).toEqual([{ kind: "note", text: RATE_WARNING_NOTE }])
+})
+
+test("a turn that ends on a refusal tells the limit and its reset before the idle status", () => {
+  const { out, state } = run([{ kind: "sent" }, { kind: "rateLimit", status: "rejected", resetsAt: 5_000, window: "fiveHour" }, { ...END, text: null, ok: false }])
+  const kinds = out.map((one) => one.kind)
+  expect(out).toContainEqual({ kind: "limit", sessionId: END.sessionId ?? null, resetsAt: 5_000, window: "fiveHour" })
+  expect(kinds.lastIndexOf("limit")).toBe(kinds.length - 2)
+  expect(out.at(-1)).toEqual({ kind: "status", status: "idle" })
+  expect(out).not.toContainEqual({ kind: "note", text: "The agent's turn ended with an error." })
+  // The next turn works, so a later error is not taken for the limit.
+  const later = run([{ kind: "sent" }, END, { kind: "sent" }, { ...END, ok: false }], state)
+  expect(later.out.some((one) => one.kind === "limit")).toBe(false)
+})
+
+test("without a reset in the refusal, the plan's full windows tell it: the later one", () => {
+  const full = { usedPercentage: 100, resetsAt: 10 }
+  const { out } = run([{ kind: "limits", limits: { fiveHour: full, sevenDay: { ...full, resetsAt: 99 } } }, { kind: "rateLimit", status: "rejected" }, { ...END, ok: false }])
+  expect(out).toContainEqual(expect.objectContaining({ kind: "limit", resetsAt: 99_000, window: "sevenDay" }))
 })
 
 test("when Got6 answers permission prompts, a denial is a plain note and the agent goes idle", () => {
@@ -308,4 +323,10 @@ test("an end that gives up on a refused message leaves it unanswered, never take
   expect(out.filter((one) => one.kind === "taken")).toEqual([])
   expect(state.unanswered).toEqual([])
   expect(state.byId).toBe("unknown")
+})
+
+test("live context readings and a compaction pass through unchanged and do not change the state", () => {
+  const { out, state } = run([{ kind: "contextLive", tokens: 5, windowSize: 10, compactAt: 9 }, { kind: "compaction", phase: "started" }, { kind: "compaction", phase: "ended" }])
+  expect(out).toEqual([{ kind: "contextLive", tokens: 5, windowSize: 10, compactAt: 9 }, { kind: "compaction", phase: "started" }, { kind: "compaction", phase: "ended" }])
+  expect(state).toEqual(run([]).state)
 })

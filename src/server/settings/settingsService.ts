@@ -13,6 +13,7 @@ const LABELS: Readonly<Record<SettingId, string>> = {
   autoHandover: "auto handover",
   hibernate: "sleep when idle",
   hibernateMinutes: "sleep after minutes",
+  resumeAfterLimit: "go on after a usage limit",
   commandQueue: "heavy command queue",
   commandQueueSlots: "heavy command slots",
   leadPermissionMode: "lead permissions",

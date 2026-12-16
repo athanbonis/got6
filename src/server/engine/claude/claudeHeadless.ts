@@ -5,7 +5,7 @@ import type { StepItem } from "../../../shared/types.js"
 import { sourcesFromServers } from "../../../shared/connections.js"
 import type { PermissionMode } from "../../../shared/permissionMode.js"
 import { SETTING_DEFAULTS } from "../../../shared/got6Settings.js"
-import type { HeadlessAgent, HeadlessEvent, HeadlessLine, PermissionAsk, TokenSettings } from "../headless.js"
+import type { HeadlessAgent, HeadlessEvent, HeadlessLine, LimitWindow, PermissionAsk, TokenSettings } from "../headless.js"
 import { deniedAction } from "../deniedAction.js"
 import type { DeniedBy, DeniedCall } from "../deniedNote.js"
 import { helperName, plainLine } from "../helperName.js"
@@ -517,13 +517,23 @@ function taskEvents(line: Record<string, unknown>): HeadlessEvent[] {
   return []
 }
 
-// SDKRateLimitEvent: only the status is read; the other fields' units are not documented.
+const LIMIT_WINDOWS: Readonly<Record<string, LimitWindow>> = { five_hour: "fiveHour", seven_day: "sevenDay" }
+
+// SDKRateLimitEvent: the status, and on a refusal the reset. Its unit is not documented: seconds, as seen, or ms.
+// Extra usage paying for it means the agent goes on, so that is only a warning.
 function rateLimitEvents(line: Record<string, unknown>): HeadlessEvent[] {
   if (!isRecord(line.rate_limit_info)) return []
   const status = line.rate_limit_info.status
   if (status === "allowed") return [{ kind: "rateLimit", status: "allowed" }]
   if (status === "allowed_warning") return [{ kind: "rateLimit", status: "warning" }]
-  if (status === "rejected") return [{ kind: "rateLimit", status: "rejected" }]
+  if (status === "rejected") {
+    const { resetsAt, rateLimitType, isUsingOverage } = line.rate_limit_info
+    if (isUsingOverage === true) return [{ kind: "rateLimit", status: "warning" }]
+    const at = typeof resetsAt === "number" && Number.isFinite(resetsAt) && resetsAt > 0 ? Math.round(resetsAt > 1e12 ? resetsAt : resetsAt * 1000) : null
+    const type = typeof rateLimitType === "string" ? rateLimitType : ""
+    const window = LIMIT_WINDOWS[type] ?? (type.startsWith("seven_day") ? "sevenDay" : undefined)
+    return [{ kind: "rateLimit", status: "rejected", ...(at === null ? {} : { resetsAt: at }), ...(window === undefined ? {} : { window }) }]
+  }
   return []
 }
 

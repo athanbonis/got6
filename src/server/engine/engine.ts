@@ -34,6 +34,9 @@ export interface Engine {
   // Types text into the agent as if the user typed it and pressed Enter.
   // options.images: absolute paths of pictures, for a kind that takes them apart from the text (imagesApart); others ignore them.
   prompt(paneId: string, text: string, options?: PromptOptions): Promise<PromptResult>
+  // Got6's own text into the turn the agent is running now, as a steer. It is never stored, never starts a run or a turn,
+  // and never waits: true only when it was sent. Absent when the engine cannot.
+  steer?(paneId: string, text: string): Promise<boolean>
   // Ends the agent's process, if one runs, keeping its session: its next message resumes it with the start settings read again.
   stopRun(paneId: string): Promise<void>
   // Hibernate: ends the agent's process like stopRun and marks it sleeping; its next prompt resumes the same session first, then types

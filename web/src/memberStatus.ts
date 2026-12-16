@@ -1,6 +1,7 @@
 import { SUPPORTED_AGENT_TYPES, type Agent, type Message } from "../../src/shared/types.js"
 import { waitsForYou } from "./derive.js"
 import { durationWords } from "./format.js"
+import { limitWaitText } from "./limitWait.js"
 
 const PULL_NUMBER = /\/pull\/(\d+)/
 
@@ -30,6 +31,7 @@ function statusLine(agent: Agent, { message: last, reply }: PaneLatest, now: num
   if (agent.gone) return "closed"
   if (!SUPPORTED_AGENT_TYPES.includes(agent.agentType)) return "no replies yet"
   if (agent.status === "blocked") return "blocked, needs you"
+  if (agent.limitWait !== undefined && agent.status !== "working") return limitWaitText(agent.limitWait, now)
   if (last?.kind === "reply" && waitsForYou(last, acknowledged)) return `waiting on you for ${since(last.at, now)}`
   if (agent.status === "working" && last?.kind === "prompt") return `working for ${since(last.at, now)}`
   const pull = reply ? PULL_NUMBER.exec(reply.text) : null

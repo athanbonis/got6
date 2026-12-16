@@ -6,14 +6,14 @@ import type { ChangeResult, Engine, EngineAgent, EngineSnapshot, EngineSpace, Pr
 import type { EngineEvents } from "./engineEvents.js"
 import type { EngineSession, EngineSessions, EngineSpaces } from "./engineSessions.js"
 import { freshSession } from "./engineSessions.js"
-import { createLineSplitter, exitNote, notFoundNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, markOfSend, settleAfter, stepRun, turnView, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
+import { createLineSplitter, exitNote, notFoundNote, PROVIDER_LIMIT_NOTE, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, markOfSend, settleAfter, stepRun, turnView, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
 import type { OwnedProcess, SpawnProcess } from "./ownedProcess.js"
 import { runAll } from "../processes/treeKill.js"
 import { redactSecrets } from "../core/redactText.js"
 import { readableImagesFolder } from "../messages/images.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
-import { AGENT_TOOL_NAMES, heldLeadToolNames, HELD_LEAD_TOOL_TIMEOUT_SEC, PRE_ALLOWED_AGENT_TOOLS } from "./toolNames.js"
+import { AGENT_TOOL_NAMES, heldLeadToolNames, HELD_LEAD_TOOL_TIMEOUT_SEC, PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL } from "./toolNames.js"
 import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidance.js"
 
 // Runs agents as processes Got6 owns, with no terminal. See docs/engines.md.
@@ -225,6 +225,11 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       case "note":
         events.push({ kind: "note", paneId: run.paneId, workspaceId: session.workspaceId, agentName: session.name, text: out.text })
         return
+      case "limit":
+        // A provider's refusal (such as no credit) has no plan to wait for: a plain note, nothing goes on by itself.
+        if (run.viaProvider) events.push({ kind: "note", paneId: run.paneId, workspaceId: session.workspaceId, agentName: session.name, text: PROVIDER_LIMIT_NOTE })
+        else events.push({ kind: "limit", paneId: run.paneId, workspaceId: session.workspaceId, agentName: session.name, sessionId: out.sessionId, resetsAt: out.resetsAt, window: out.window })
+        return
       case "usage": {
         const { inputTokens, outputTokens, contextWindow: size } = out
         const usedPercentage = inputTokens !== null && size !== null ? Math.min(100, (inputTokens / size) * 100) : null
@@ -244,6 +249,12 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         return
       case "taken":
         events.push({ kind: "taken", paneId: run.paneId, ids: out.ids })
+        return
+      case "contextLive":
+        events.push({ kind: "contextLive", paneId: run.paneId, sessionId: run.state.sessionId, tokens: out.tokens, windowSize: out.windowSize, compactAt: out.compactAt })
+        return
+      case "compaction":
+        events.push({ kind: "compaction", paneId: run.paneId, sessionId: run.state.sessionId, phase: out.phase })
         return
       case "todos":
         events.push({ kind: "todos", paneId: run.paneId, sessionId: run.state.sessionId, open: out.open, done: out.done, total: out.total, ...(out.now === undefined ? {} : { now: out.now }), ...(out.items === undefined ? {} : { items: out.items }) })
@@ -371,7 +382,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const wantsMcp = (folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined) || wantsAgentTools || wantsLeadTools
     // A run with a prompt tool loads a config file that names the token variable; the token itself is only in the environment.
     const mcpToken = (wantsMcp || (channel !== null && channel.configFile !== "")) && channel?.url && channel.token ? channel.token : null
-    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: heldLeadToolNames(mode ?? null), preApproved: heldLeadToolNames(mode ?? null), toolTimeoutSec: HELD_LEAD_TOOL_TIMEOUT_SEC } : wantsAgentTools ? { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS } : undefined) : []
+    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: heldLeadToolNames(mode ?? null), preApproved: heldLeadToolNames(mode ?? null), toolTimeoutSec: HELD_LEAD_TOOL_TIMEOUT_SEC } : wantsAgentTools ? (headless.savesNotebookBeforeCompaction === true ? { shown: [...AGENT_TOOL_NAMES, SAVE_NOTEBOOK_TOOL], preApproved: [...PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL] } : { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS }) : undefined) : []
     // A held lead without Got6's tools would have nothing to work with: it does not start.
     if (wantsLeadTools && mcpArgs.length === 0) {
       channel?.close()
@@ -542,7 +553,14 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     return { ok: true, turn: { run: run.id, ...markOfSend(run.state, id) }, ...(run.headless.reportsPickup && messageId !== undefined && !silent ? { pickup: messageId } : {}) }
   }
 
+  // Got6's own text into the turn now running: never stored, never a run of its own, and false when nothing was sent.
+  const steer = async (paneId: string, text: string): Promise<boolean> => {
+    const run = runs.get(paneId)
+    return run !== undefined && !run.ending && !run.settled && run.session.steerNow?.(text) === true
+  }
+
   return {
+    steer,
     snapshot: async () =>
       processSnapshot(
         sessions.list(),
