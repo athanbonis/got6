@@ -5,6 +5,7 @@ import { TALK_NOTE } from "../../shared/talk.js"
 import type { Message } from "../../shared/types.js"
 import { adapterFor } from "./adapters.js"
 import type { Engine, EngineSnapshot, TurnTicket } from "./engine.js"
+import type { Pickups } from "./pickups.js"
 import type { ImageStore } from "../messages/images.js"
 import { messageSource, type Store } from "../messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
@@ -68,6 +69,8 @@ export interface SendPathDeps {
   handingOver?: (paneId: string) => boolean
   // An update waits or runs: prompts are kept on disk and typed after it, instead of now.
   hold?: PromptHold
+  // Told which stored prompt an engine's pickup id stands for.
+  pickups?: Pick<Pickups, "link">
 }
 
 export interface PromptHold {
@@ -178,6 +181,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
       if (result.error === "not_found") return { ok: false, status: 404, error: "not_found" }
       return { ok: false, status: 502, error: "engine_failed" }
     }
+    const pickup = "pickup" in result ? result.pickup : undefined
     onAccepted()
     await store.setManaged(agent.paneId)
     const message = await store.add({
@@ -194,8 +198,10 @@ export function createSendPath(deps: SendPathDeps): SendPath {
       ...(system ? { system } : {}),
       ...(talking ? { talk: true } : {}),
       ...(device === undefined ? {} : { device }),
+      ...(pickup === undefined || !deps.pickups ? {} : { pickup: true }),
       ...got6Fields(note),
     })
+    if (pickup !== undefined) deps.pickups?.link(pickup, message.id)
     return { ok: true, message, ...(!held && "turn" in result && result.turn !== undefined ? { turn: result.turn } : {}) }
   }
   // Every id must name a saved image; null when one is missing.

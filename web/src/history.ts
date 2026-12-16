@@ -38,9 +38,14 @@ export function nextTail(prev: Tail | undefined, serverStart: string | null, thr
   return { start: overlaps ? older(prev.start, serverStart) : serverStart, through }
 }
 
-// Adds new messages by id; the same object comes back when nothing was new.
+// A known prompt the agent has taken in since: the one thing about a message that changes later.
+function nowTaken(known: Message | undefined, message: Message): boolean {
+  return known?.kind === "prompt" && message.kind === "prompt" && message.taken === true && known.taken !== true
+}
+
+// Adds new messages by id and the ones just taken in; the same object comes back when nothing was new.
 export function mergeMessages(history: History, incoming: readonly Message[]): History {
-  const fresh = incoming.filter((message) => !history.known.has(message.id))
+  const fresh = incoming.filter((message) => !history.known.has(message.id) || nowTaken(history.known.get(message.id), message))
   if (fresh.length === 0) return history
   const known = new Map(history.known)
   for (const message of fresh) known.set(message.id, message)

@@ -213,6 +213,7 @@ const reply = (n: number, text: string): Message => ({ ...base, kind: "reply", i
 test("unanswered: after the last shown reply, without a reaction; not Got6's own prompts or another pane's", () => {
   const messages = [owner(1, "old"), reply(2, "yes"), owner(3, "open"), reply(4, "(quiet)"), owner(5, "thanks"), owner(6, "x", { system: true }), owner(7, "y", { source: "got6", noteKind: "wake" }), owner(8, "z", { paneId: "other" })]
   expect(unansweredByLead(messages, [{ messageId: "p5", emoji: "👍", at: at(5) }], "l").map((message) => message.text)).toEqual(["open"])
+  expect(unansweredByLead([owner(1, "on it")], [{ messageId: "p1", emoji: "👀", at: at(2) }], "l").map((message) => message.text)).toEqual(["on it"])
   expect(unansweredByLead([owner(1, "a"), reply(2, "b")], [], "l")).toEqual([])
 })
 

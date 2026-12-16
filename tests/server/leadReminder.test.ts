@@ -55,5 +55,7 @@ test("the reminder tells a resumed lead how to react, as its old role text may n
   const text = toneReminder("default", NOTES)
   expect(text).toContain("call react with 👍")
   expect(text).toContain("reply with just (quiet)")
+  expect(text).toContain("call react with 👀 first, before any other tool call")
+  expect(text).toContain("then do the work and reply as usual")
   expect(text).toContain("style notes about emojis don't rule it out")
 })

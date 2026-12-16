@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { isMessage, isRecord, isStoredLeadReaction, isStoredNote, isStoredReaction } from "../../shared/guards.js"
-import type { LeadReaction, LeadReactionEmoji, Message, Note, Reaction, ReactionEmoji, StoredLeadReaction, StoredReaction } from "../../shared/types.js"
+import { isMessage, isRecord, isStoredLeadReaction, isStoredNote, isStoredPickup, isStoredReaction } from "../../shared/guards.js"
+import type { LeadReaction, LeadReactionEmoji, Message, Note, Reaction, ReactionEmoji, StoredLeadReaction, StoredPickup, StoredReaction } from "../../shared/types.js"
 
 // Who a message came from, copied from the live agent so it outlives the pane.
 export function messageSource(
@@ -18,6 +18,8 @@ export interface Store {
   add(m: NewMessage): Promise<Message>
   all(): Message[]
   get(id: string): Message | undefined
+  // The agent took this prompt in; kept as its own line. Does nothing when already marked or not a tracked prompt.
+  markTaken(messageId: string): Promise<void>
   // Null when that emoji is already on the message.
   addReaction(messageId: string, emoji: ReactionEmoji): Promise<StoredReaction | null>
   reactions(): Reaction[]
@@ -61,10 +63,10 @@ function fromLegacy(value: unknown): Message | null {
   return isMessage(reply) ? reply : null
 }
 
-function parseLine(line: string): Message | StoredReaction | StoredLeadReaction | Note | null {
+function parseLine(line: string): Message | StoredReaction | StoredLeadReaction | StoredPickup | Note | null {
   try {
     const parsed: unknown = JSON.parse(line)
-    if (isStoredReaction(parsed) || isStoredLeadReaction(parsed) || isStoredNote(parsed)) return parsed
+    if (isStoredReaction(parsed) || isStoredLeadReaction(parsed) || isStoredPickup(parsed) || isStoredNote(parsed)) return parsed
     return isMessage(parsed) ? parsed : fromLegacy(parsed)
   } catch {
     return null
@@ -73,6 +75,21 @@ function parseLine(line: string): Message | StoredReaction | StoredLeadReaction 
 
 function reactionKey(messageId: string, emoji: ReactionEmoji | LeadReactionEmoji): string {
   return `${emoji}:${messageId}`
+}
+
+// Where the tracked prompt not yet taken in sits; from the end, since a pickup comes soon after its prompt. -1 when none.
+function untakenIndex(messages: readonly Message[], messageId: string): number {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]
+    if (message.id === messageId) return message.kind === "prompt" && message.pickup === true && message.taken !== true ? index : -1
+  }
+  return -1
+}
+
+// A new object, so a list handed out earlier does not change.
+function setTaken(messages: Message[], index: number): void {
+  const message = messages[index]
+  if (message?.kind === "prompt") messages[index] = { ...message, taken: true }
 }
 
 async function readOptional(file: string): Promise<string> {
@@ -110,6 +127,7 @@ export async function openStore(dir: string): Promise<Store> {
     const parsed = line.trim() ? parseLine(line) : null
     if (parsed === null) continue
     if (parsed.kind === "note") notes.push(parsed)
+    else if (parsed.kind === "pickup") setTaken(messages, untakenIndex(messages, parsed.messageId))
     else if (parsed.kind === "lead_reaction") {
       if (leadReacted.has(reactionKey(parsed.messageId, parsed.emoji))) continue
       leadReacted.add(reactionKey(parsed.messageId, parsed.emoji))
@@ -135,7 +153,7 @@ export async function openStore(dir: string): Promise<Store> {
     return next
   }
 
-  const appendLine = async (value: Message | StoredReaction | StoredLeadReaction | Note): Promise<void> => {
+  const appendLine = async (value: Message | StoredReaction | StoredLeadReaction | StoredPickup | Note): Promise<void> => {
     const prefix = needsNewline ? "\n" : ""
     await appendFile(messagesFile, `${prefix}${JSON.stringify(value)}\n`, "utf8")
     needsNewline = false
@@ -152,6 +170,14 @@ export async function openStore(dir: string): Promise<Store> {
     },
     all: () => [...messages],
     get: (id) => messages.find((message) => message.id === id),
+    markTaken(messageId) {
+      return enqueue(async () => {
+        const index = untakenIndex(messages, messageId)
+        if (index === -1) return
+        await appendLine({ kind: "pickup", id: randomUUID(), messageId, at: new Date().toISOString() })
+        setTaken(messages, index)
+      })
+    },
     addReaction(messageId, emoji) {
       return enqueue(async () => {
         const key = reactionKey(messageId, emoji)

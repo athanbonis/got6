@@ -1,4 +1,4 @@
-import { isOwnerPrompt, leadReactedIds } from "../../shared/leadReact.js"
+import { isOwnerPrompt, leadAnsweredIds } from "../../shared/leadReact.js"
 import { QUIET_MARKER, isQuietReply } from "../../shared/quietReply.js"
 import type { LeadReaction, Message } from "../../shared/types.js"
 
@@ -7,14 +7,14 @@ import type { LeadReaction, Message } from "../../shared/types.js"
 const MAX_LISTED = 3
 const MAX_TEXT = 500
 
-// The owner's messages with nothing shown after them: no reply the owner can see, and no reaction. Oldest first.
+// The owner's messages with nothing shown after them: no reply the owner can see, and no 👍 or ✅. Oldest first.
 export function unansweredByLead(messages: readonly Message[], reactions: readonly LeadReaction[], leadPaneId: string): Extract<Message, { kind: "prompt" }>[] {
-  const reacted = leadReactedIds(reactions)
+  const answered = leadAnsweredIds(reactions)
   const open: Extract<Message, { kind: "prompt" }>[] = []
   for (const message of messages.toReversed()) {
     if (message.paneId !== leadPaneId) continue
     if (message.kind === "reply" && !isQuietReply(message)) break
-    if (isOwnerPrompt(message) && !reacted.has(message.id)) open.unshift(message)
+    if (isOwnerPrompt(message) && !answered.has(message.id)) open.unshift(message)
   }
   return open
 }
@@ -27,7 +27,7 @@ function quoted(text: string): string {
 export const QUIET_START =
   "Your restart is not news for the owner. Check where things stand without telling them. " +
   `Write to the owner only if something changed, something needs them, something failed, or they asked something that is still unanswered. Otherwise reply with just ${QUIET_MARKER}: no "I've caught up" message. ` +
-  `Messages the owner sends after this one get an answer as usual; never answer one of theirs with ${QUIET_MARKER} alone unless you reacted to it.`
+  `Messages the owner sends after this one get an answer as usual; never answer one of theirs with ${QUIET_MARKER} alone unless you gave it a 👍 or ✅.`
 
 // The rule at the end of the lead's first message, with the owner's messages from before the handover (askedAt) that
 // look unanswered.

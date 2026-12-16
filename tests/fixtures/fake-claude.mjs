@@ -29,8 +29,11 @@ const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
 let answered = []
 let echoNext = { stream: false, assistant: false }
 const echo = () => (answered.length === 0 ? {} : { user_message_uuid: answered.at(-1), user_message_uuids: answered })
+// Like Claude Code 2.1.348: each message with a uuid is reported as queued, started (taken in) and completed.
+const lifecycle = (uuid, state) => uuid && emit({ type: "command_lifecycle", command_uuid: uuid, state, uuid: `c-${turn}-${state}`, session_id: sessionId })
 function answer(uuid) {
   if (!uuid) return
+  lifecycle(uuid, "started")
   answered = [...answered, uuid]
   echoNext = { stream: true, assistant: true }
 }
@@ -62,6 +65,7 @@ function assistant(text, parent = null) {
 }
 function result(text) {
   emit({ type: "result", subtype: "success", uuid: `r-${process.pid}-${turn}`, session_id: sessionId, is_error: false, result: text, total_cost_usd: 0.01 * turn, usage: { input_tokens: 100, output_tokens: 20 }, modelUsage: { [model]: { inputTokens: 100, outputTokens: 20, contextWindow: 10000 } }, permission_denials: [], ...echo() })
+  for (const uuid of answered) lifecycle(uuid, "completed")
   answered = []
 }
 
@@ -152,7 +156,9 @@ lines.on("line", (line) => {
   } catch {
     return
   }
-  pending.push({ text: message?.message?.content?.[0]?.text ?? "", uuid: typeof message?.uuid === "string" ? message.uuid : null })
+  const uuid = typeof message?.uuid === "string" ? message.uuid : null
+  pending.push({ text: message?.message?.content?.[0]?.text ?? "", uuid })
+  lifecycle(uuid, "queued")
   kick()
 })
 lines.on("close", async () => {
