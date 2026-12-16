@@ -191,6 +191,8 @@ export interface HeadlessSessionStart {
   // This run is the Lead desk's lead. A kind with heldLeadArgs must then hold it: no commands, no edits, reads only
   // through Got6's read tool.
   lead?: boolean
+  // The lead keeps the owner's MCP servers (Settings "Lead uses my connectors"); absent is on.
+  leadConnectors?: boolean
 }
 
 // How to start a program without a shell: the file and the arguments before the agent's own.

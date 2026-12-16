@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A Codex lead now keeps your own MCP servers from your Codex config when "Lead uses my connectors" is on (the same switch as for Claude). In Ask, every call of those servers asks you on a card, also a sub-agent's. In Auto, a call a server marks read-only (and not destructive) runs, and the rest ask. Off keeps today's behaviour. claude.ai connectors stay Claude-only.
+
 ### Fixed
 
 - A Codex agent whose sub-agents run no longer looks finished. Codex 0.178.0 reports sub-agents as `subAgentActivity`, which Got6 did not read; it now shows each one and counts it as running until it completes, is interrupted or its own thread ends, or the process ends. One sub-agent counts once, and it keeps counting after the agent's turn if Codex says it still runs. (Tried signed in on Linux with a small model: one agent.)

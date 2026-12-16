@@ -17,10 +17,11 @@ test("Claude on a provider: no claude.ai connectors at all; the switch still dro
   expect(note).toContain("MCP servers")
 })
 
-test("Codex: the switch does nothing, its lead always runs with the owner's MCP servers off", () => {
+test("Codex: the switch keeps the owner's Codex MCP servers, asked on every call; claude.ai is Claude-only", () => {
   const note = leadConnectorsNote("codex", false)
-  expect(note).toMatch(/does nothing/i)
-  expect(note).not.toContain("claude.ai")
+  expect(note).toMatch(/keeps your Codex MCP servers/)
+  expect(note).toMatch(/asks before every call/)
+  expect(note).toMatch(/claude\.ai connectors are Claude-only/)
 })
 
 test("a kind that cannot lead has no note", () => {

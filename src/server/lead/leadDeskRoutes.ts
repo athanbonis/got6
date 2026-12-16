@@ -691,6 +691,8 @@ export interface LeadDeskRouteDeps {
   leadReady: (run: { provider: ProviderId | null }) => boolean
   // The kind's lead has no shell and reads files only with Got6's file tools; its role text says so.
   leadHeld: (kind: string) => boolean
+  // "Lead uses my connectors" is on (default when absent).
+  leadConnectors?: () => boolean
   // Remembers the provider and model a new lead starts on, before its first run; false when the provider is off.
   pinLead: (agent: { paneId: string; name: string }, run: { provider: ProviderId | null; model: string | null }) => Promise<boolean>
   // The normal send path to the lead, for Got6's own notes to it.
@@ -813,7 +815,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     // Saved before the start: each run reads whether it is the lead, which is always read-only and asking first.
     await desk.setDesk({ paneId: tab.paneId })
     const [memory, styleNotes, mode] = [await deps.memoryOf(personId), await runtime.styleNotesForStart(), runtime.modeForStart()]
-    runtime.setIntro(tab.paneId, (onProvider) => leadIntroText(name.name, memory, mode, styleNotes, { held: deps.leadHeld(kind), onProvider }))
+    runtime.setIntro(tab.paneId, (onProvider) => leadIntroText(name.name, memory, mode, styleNotes, { held: deps.leadHeld(kind), onProvider, connectors: deps.leadConnectors?.() !== false }))
     const started = await engine.startAgent(name.name, kind, tab.paneId)
     if (!started.ok) {
       runtime.setIntro(tab.paneId, null)
