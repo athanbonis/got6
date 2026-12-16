@@ -170,7 +170,7 @@ import type { VoiceModels } from "../settings/voiceModels.js"
 import { registerThemeRoutes } from "../settings/themeRoutes.js"
 import { registerStyleNotesRoutes } from "../settings/styleNotesRoutes.js"
 import type { StyleNotes } from "../settings/styleNotes.js"
-import { takesLeadMessage } from "../../shared/agentIdle.js"
+import { inGot6Turn, takesLeadMessage } from "../../shared/agentIdle.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
 import { registerDecisionLogRoutes } from "../spaces/decisionLogRoutes.js"
 import type { ManageApi, RouteCall } from "../lead/leadAgents.js"
@@ -598,7 +598,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             isIdle: (agent) => !switching.has(agent.paneId) && idleForOthers(agent),
             // Held while it waits for its usage limit (limitWait.ts); they go once it resets.
             takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId) && !limitWaits.holds(agent.paneId),
-            leadTakes: (agent) => !limitWaits.holds(agent.paneId) && !switching.has(agent.paneId) && !handovers.active(agent.paneId) && !send.pendingWrites.has(agent.paneId) && takesLeadMessage(agent, adapterFor(agent.agentType)?.takesMidTurn === true),
+            leadTakes: (agent) => !limitWaits.holds(agent.paneId) && !switching.has(agent.paneId) && !handovers.active(agent.paneId) && !send.pendingWrites.has(agent.paneId) && takesLeadMessage(agent, adapterFor(agent.agentType)?.takesMidTurn === true && !inGot6Turn(store.all(), agent.paneId)),
+            background: (agent) => subagents.running(agent.paneId, agent.sessionId, Date.now()).length > 0 || subagents.shells(agent.paneId, agent.sessionId, Date.now()) > 0,
             permissionModeOf: (agent, space) => leadLimits(agent.paneId)?.mode ?? spaceHomes.permissionMode(space),
             leadMessagesIn: (space) => spaceHomes.leadMessages(space),
             send: (agent, text, leadName) => send.sendPrompt(agent, text, undefined, undefined, false, [], false, leadName),

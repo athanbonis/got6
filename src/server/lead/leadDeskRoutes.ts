@@ -107,6 +107,8 @@ export interface LeadDeskRuntimeDeps {
     // Takes a lead message now, also mid-turn when its kind queues typed input itself; never on an Allow / Deny.
     // takesMessage when left out.
     leadTakes?: (agent: SnapshotAgent) => boolean
+    // Helpers or background jobs still run for the agent.
+    background?: (agent: SnapshotAgent) => boolean
     permissionModeOf: (agent: SnapshotAgent, space: EngineSpace) => string
     leadMessagesIn: (space: EngineSpace) => boolean
     send: (agent: SnapshotAgent, text: string, leadName: string) => Promise<SendOutcome>
@@ -271,6 +273,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
             .data()
             .decisions.filter((decision) => decision.answer !== null && decision.about.paneId !== null && (decision.delivery?.state === "sent" || decision.delivery?.state === "unsure"))
             .map((decision) => ({ paneId: decision.about.paneId as string, at: decision.delivery?.at ?? "" })),
+        ...(sends.background ? { background: sends.background } : {}),
         questions: {
           waiting: () =>
             desk

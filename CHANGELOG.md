@@ -4,10 +4,12 @@
 
 ### Changed
 
+- Fewer wake-ups of the lead. An agent's reply that only says its work is still running (marked `(running)` on its last line) doesn't wake it; the next wake carries it as one line, and it wakes the lead after about 10 minutes if the agent sits idle with nothing running. After a handover, an agent with nothing open and nothing new replies `(quiet)`, which never wakes it. A question, a failure, an Allow / Deny or a digest still wakes it. Claude and Codex agents.
 - A Codex lead now keeps your own MCP servers from your Codex config when "Lead uses my connectors" is on (the same switch as for Claude). In Ask, every call of those servers asks you on a card, also a sub-agent's. In Auto, a call a server marks read-only (and not destructive) runs, and the rest ask. Off keeps today's behaviour. claude.ai connectors stay Claude-only.
 
 ### Fixed
 
+- A lead message queued while an agent handed over could be typed into the agent's first turn after the restart, so the agent's reply to the restart looked like the answer to the lead's job. It now waits for that turn to end.
 - With an added Claude account as the default, the usage menu showed that account's numbers for the usual login too, and new agents did not move to the usual login when the default was full. The usual login is now always read from its own folder, and its numbers saved by an older version are dropped once.
 - With an added Claude account as the default, starting an agent on a saved session in a space that uses the usual login said the session was not found. Got6 now looks in the usual login's own folder; on an added account it still looks in that account's.
 - A Codex agent whose sub-agents run no longer looks finished. Codex 0.178.0 reports sub-agents as `subAgentActivity`, which Got6 did not read; it now shows each one and counts it as running until it completes, is interrupted or its own thread ends, or the process ends. One sub-agent counts once, and it keeps counting after the agent's turn if Codex says it still runs. (Tried signed in on Linux with a small model: one agent.)
@@ -15,6 +17,8 @@
 - A 👍 on the last reply you can see now works while Got6 hands the agent over to a fresh session, and after it. During a handover it waits and goes once to the new session, with the reply it answers. Got6's own handover messages no longer count as newer. A newer message from you or the agent, or a session replaced any other way, still refuses it.
 
 ### New
+- The lead can write HTML pages under `previews/` with `write_note`.
+- While the lead works, its short update shows faintly in its chat.
 - Codex accounts: add more Codex sign-ins in Settings > Accounts. A new one starts clean (nothing is copied or linked from your Codex folder). An agent's restart stays on its account; if that login was deleted, the restart is refused and you can start a fresh session instead.
 - When a plan's usage limit stops an agent or the lead, it goes on by itself a minute after the limit resets, also if Got6 was closed meanwhile. The chat says when, with a Cancel, and messages held for it go first. Claude and Codex only; agents on an API provider don't. Settings, Agents has the switch, on by default.
 - The lead's messages waiting for a busy agent are kept over a restart.

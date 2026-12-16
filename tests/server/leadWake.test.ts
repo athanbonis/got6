@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { AgentStatus, Message } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { Guarded, RunFresh } from "../../src/server/engine/freshGuard.js"
-import { createLeadWake, EXCERPT_CHARS, INLINE_REPLIES, NUDGE_GAP_MS, NUDGES_PER_HOUR, nudgeAllowed, nudgeText, ownerLastAt, QUIET_LINE, parseWakeState, repliesForLead, replyExcerpt, type LeadWakeDeps, type WakeState } from "../../src/server/lead/leadWake.js"
+import { createLeadWake, EXCERPT_CHARS, HELD_STALL_MS, heldLine, INLINE_REPLIES, NUDGE_GAP_MS, NUDGES_PER_HOUR, nudgeAllowed, nudgeText, ownerLastAt, QUIET_LINE, parseWakeState, repliesForLead, replyExcerpt, type LeadWakeDeps, type WakeState } from "../../src/server/lead/leadWake.js"
 import type { SendOutcome } from "../../src/server/engine/sendPath.js"
 import { notebookAsk, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
 import { retryPrompt } from "../../src/server/gates/gatePrompt.js"
@@ -164,6 +164,7 @@ function setup(change: Partial<LeadWakeDeps> = {}) {
     runs,
     tick: () => wake.check(snapshot),
     setLead: (status: AgentStatus) => (snapshot = { ...snapshot, agents: snapshot.agents.map((agent) => (agent.paneId === "lead" ? { ...agent, status } : agent)) }),
+    setAgent: (paneId: string, status: AgentStatus) => (snapshot = { ...snapshot, agents: snapshot.agents.map((agent) => (agent.paneId === paneId ? { ...agent, status } : agent)) }),
     setPaused: (value: boolean) => (paused = value),
     later: (ms: number) => (now += ms),
     setAnswer: (value: SendOutcome) => (answer = value),
@@ -511,4 +512,161 @@ test("a paused desk does not wake for a final plain reply, and a reply never wak
   later(NUDGE_GAP_MS)
   await tick()
   expect(sends).toHaveLength(1)
+})
+
+const RUNNING = "Run 123 is still going; I check it when it ends.\n\n(running)"
+
+test("a quiet reply never wakes the lead, even after its own task (a restart with nothing new)", async () => {
+  const { wake, messages, sends, tick } = setup()
+  wake.tasked("p1", "2026-12-16T21:00:00Z")
+  messages.push(reply("p1", "alpha", "2026-12-16T21:07:00Z", { text: "(quiet)", quiet: true }))
+  await tick()
+  expect(sends).toEqual([])
+})
+
+test("a reply marked still running is held; the next nudge carries it as one line, once", async () => {
+  const { wake, messages, sends, tick, later } = setup()
+  wake.tasked("p1", "2026-12-16T21:00:00Z")
+  wake.tasked("p2", "2026-12-16T21:00:00Z")
+  messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+  await tick()
+  expect(sends).toEqual([])
+  messages.push(reply("p2", "beta", "2026-12-16T21:02:00Z"))
+  await tick()
+  expect(sends).toHaveLength(1)
+  expect(sends[0]?.text).toContain(`beta replied:\n${DIGEST}`)
+  expect(sends[0]?.text).toContain(heldLine("alpha", RUNNING))
+  expect(heldLine("alpha", RUNNING)).toBe("alpha, still running: Run 123 is still going; I check it when it ends.")
+  later(NUDGE_GAP_MS)
+  messages.push(reply("p2", "beta", "2026-12-16T21:03:00Z"))
+  await tick()
+  expect(sends).toHaveLength(2)
+  expect(sends[1]?.text).not.toContain("still running")
+})
+
+test("marked, it still wakes with a question, a digest or an Allow / Deny waiting; unmarked always wakes", async () => {
+  for (const [text, status] of [
+    ["Should I retry the run?\n(running)", "idle"],
+    [`Still going.\n\nDigest:\n${DIGEST}\n(running)`, "idle"],
+    [RUNNING, "blocked"],
+    ["The run is still going.", "idle"],
+  ] as const) {
+    const { wake, messages, sends, tick, setAgent } = setup()
+    setAgent("p1", status)
+    wake.tasked("p1", "2026-12-16T21:00:00Z")
+    messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text }))
+    await tick()
+    expect(sends, text).toHaveLength(1)
+  }
+})
+
+test("a held reply wakes the lead once its agent sat idle with no background work for 10 minutes", async () => {
+  let background = true
+  const { wake, messages, sends, tick, later, setAgent } = setup({ background: () => background })
+  wake.tasked("p1", "2026-12-16T21:00:00Z")
+  messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+  await tick()
+  later(HELD_STALL_MS * 2)
+  await tick()
+  // Its run still goes in the background: held.
+  expect(sends).toEqual([])
+  background = false
+  setAgent("p1", "working")
+  await tick()
+  setAgent("p1", "idle")
+  await tick()
+  later(HELD_STALL_MS - 1)
+  await tick()
+  expect(sends).toEqual([])
+  later(1)
+  await tick()
+  expect(sends).toHaveLength(1)
+  expect(sends[0]?.text).toContain("alpha replied:\nRun 123 is still going")
+})
+
+test("held replies survive a restart", async () => {
+  const states: WakeState[] = []
+  const save = (state: WakeState) => void states.push(structuredClone(state))
+  const first = setup({ state: { initial: null, save } })
+  first.wake.tasked("p1", "2026-12-16T21:00:00Z")
+  first.messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+  await first.tick()
+  expect(states.at(-1)?.held).toEqual({ alpha: { id: "r-p1-2026-12-16T21:01:00Z", told: false } })
+  // Got6 restarts: the held reply comes back and still wakes after the wait.
+  const second = setup({ state: { initial: parseWakeState(JSON.parse(JSON.stringify(states.at(-1)))), save } })
+  second.messages.push(...first.messages)
+  await second.tick()
+  second.later(HELD_STALL_MS)
+  await second.tick()
+  expect(second.sends).toHaveLength(1)
+})
+
+test("a quiet or interim reply after a held one keeps its watch: one wake once the agent sits idle", async () => {
+  for (const after of [{ text: "(quiet)", quiet: true }, { text: "Looking at the logs.", interim: true }] as Partial<Message>[]) {
+    const { wake, messages, sends, tick, later } = setup()
+    wake.tasked("p1", "2026-12-16T21:00:00Z")
+    messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+    await tick()
+    later(HELD_STALL_MS - 1)
+    await tick()
+    // A handover ended its run; the fresh session says nothing new. The 10 minutes start again from here.
+    messages.push(reply("p1", "alpha", "2026-12-16T21:11:00Z", after))
+    await tick()
+    later(HELD_STALL_MS - 1)
+    await tick()
+    expect(sends).toEqual([])
+    later(1)
+    await tick()
+    later(HELD_STALL_MS * 3)
+    await tick()
+    expect(sends).toHaveLength(1)
+    expect(sends[0]?.text).toContain("alpha replied:\nRun 123 is still going")
+  }
+})
+
+test("a held reply already named in a nudge still wakes once after a quiet reply and an idle agent", async () => {
+  const { wake, messages, sends, tick, later } = setup()
+  wake.tasked("p1", "2026-12-16T21:00:00Z")
+  wake.tasked("p2", "2026-12-16T21:00:00Z")
+  messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+  messages.push(reply("p2", "beta", "2026-12-16T21:02:00Z"))
+  await tick()
+  expect(sends).toHaveLength(1)
+  expect(sends[0]?.text).toContain(heldLine("alpha", RUNNING))
+  messages.push(reply("p1", "alpha", "2026-12-16T21:03:00Z", { text: "(quiet)", quiet: true }))
+  await tick()
+  later(HELD_STALL_MS)
+  await tick()
+  later(HELD_STALL_MS * 3)
+  await tick()
+  expect(sends).toHaveLength(2)
+  expect(sends[1]?.text).toContain("alpha replied:\nRun 123 is still going")
+})
+
+test("a waking reply after a held one drops it: one nudge, without the still running line", async () => {
+  const { wake, messages, sends, tick, later } = setup()
+  wake.tasked("p1", "2026-12-16T21:00:00Z")
+  messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+  messages.push(reply("p1", "alpha", "2026-12-16T21:05:00Z"))
+  await tick()
+  later(HELD_STALL_MS * 3)
+  await tick()
+  expect(sends).toHaveLength(1)
+  expect(sends[0]?.text).toContain(`alpha replied:\n${DIGEST}`)
+  expect(sends[0]?.text).not.toContain("still running")
+})
+
+test("a newer still running reply replaces the held one", async () => {
+  const { wake, messages, sends, tick, later } = setup()
+  wake.tasked("p1", "2026-12-16T21:00:00Z")
+  messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+  await tick()
+  messages.push(reply("p1", "alpha", "2026-12-16T21:05:00Z", { text: "Run 124 now.\n(running)" }))
+  await tick()
+  later(HELD_STALL_MS)
+  await tick()
+  later(HELD_STALL_MS * 3)
+  await tick()
+  expect(sends).toHaveLength(1)
+  expect(sends[0]?.text).toContain("alpha replied:\nRun 124 now.")
 })
