@@ -83,9 +83,10 @@ async function fetchIsPlain(ctx: AutoCtx): Promise<boolean> {
   return lines(out.text).every((line) => line === "+refs/heads/*:refs/remotes/origin/*")
 }
 
+// The ref by its exact name. Not rev-parse: on Windows and macOS a loose ref is a file, so it would find refs/heads/feat for Feat.
 async function refExists(ctx: AutoCtx, ref: string): Promise<boolean> {
-  const out = await git(ctx, ["rev-parse", "--verify", "--quiet", ref])
-  return out !== null && out.code === 0
+  const out = await ok(ctx, ["for-each-ref", "--format=%(refname)", ref])
+  return out !== null && lines(out).includes(ref)
 }
 
 // A merge, rebase, cherry-pick, revert or bisect is under way: git's own marker files.

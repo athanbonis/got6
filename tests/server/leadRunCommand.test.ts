@@ -510,7 +510,7 @@ async function gitRepo(): Promise<{ repo: string; path: string }> {
   const repo = path.join(home, "repo")
   await mkdir(repo)
   for (const args of [["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "first"]]) execFileSync("git", args, { cwd: repo, env, stdio: "ignore" })
-  const gitFolder = path.dirname(execFileSync(windows ? "where" : "which", ["git"], { encoding: "utf8", env }).split(/\r?\n/)[0] as string)
+  const gitFolder = path.dirname(execFileSync(windows ? "where" : "which", ["git"], { encoding: "utf8" }).split(/\r?\n/)[0] as string)
   return { repo, path: gitFolder }
 }
 const gitRig = (answer: Ask | "allow" | "deny", pathValue: string, more: Partial<RunCommandDeps> = {}): Rig =>

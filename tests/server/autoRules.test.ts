@@ -139,7 +139,11 @@ test("force, delete, tags, mirror, hooks off, another place or remote: a card fo
   for (const name of ["production", "prod", "gh-pages", "deploy", "release", "releases/1.0", "deploy-eu", "live", "Production", "hotfix/staging"]) {
     git(repo, "branch", name)
     expect(await free("git", ["push", "origin", name]), name).toBe(false)
+    // Branch names differ only in case: one file on Windows and macOS, so one at a time.
+    git(repo, "branch", "-D", name)
   }
+  // A branch only by its exact name: Feat is not feat, also where branch names are files that ignore case.
+  await cards("git", [["push", "origin", "Feat"], ["switch", "Feat"], ["checkout", "FEAT"]])
   git(repo, "tag", "feat2")
   git(repo, "branch", "feat2")
   expect(await free("git", ["push", "origin", "feat2"]), "a branch and a tag of one name").toBe(false)
