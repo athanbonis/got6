@@ -6,6 +6,7 @@
 .settings-v2 .side-nav button[aria-current="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
 .settings-page .lede { color: var(--muted); margin: 0 0 16px; }
 .settings-page .grp h2 { font-size: 22px; margin-bottom: 4px; }
+.settings-page .search-open { display: inline-flex; align-items: center; }
 .settings-page .search-open kbd { font: 11px var(--font-mono); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 5px; margin-left: 6px; }
 .settings-page .row.flash { animation: settings-flash 1.6s; }
 @keyframes settings-flash { 0%, 60% { background: var(--needs-soft); } 100% { background: transparent; } }

@@ -10,10 +10,9 @@ import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { DELEGATE_INSTRUCTION, REPLY_INSTRUCTION } from "../../src/shared/types.js"
-import { createMemoryEngineEvents, type EngineEvents } from "../../src/server/engine/engineEvents.js"
 import { createSubagentTracker, type SubagentTracker } from "../../src/server/engine/subagents.js"
 import { sessionHeaders } from "./session.js"
-import { fakeEngine, pushReply, type FakeEngine } from "./fakes.js"
+import { fakeEngine, type FakeEngine, fakeEvents, type FakeEvents, pushReply } from "./fakes.js"
 
 const KEY = "session-key-123"
 const TOKEN = "hook-token-456"
@@ -26,14 +25,14 @@ let store: Store
 let engine: FakeEngine
 let app: FastifyInstance
 let settings: AgentSettings
-let events: EngineEvents
+let events: FakeEvents
 let subagents: SubagentTracker
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "got6-delegate-"))
   store = await openStore(dir)
   engine = fakeEngine()
-  events = createMemoryEngineEvents()
+  events = fakeEvents()
   subagents = createSubagentTracker()
   const poller = createPoller(engine, store)
   await poller.tick()
