@@ -39,6 +39,7 @@ import { LeadHome, type AskResult, type ConversationTarget, type LeadChatSlot } 
 import { TalkButton } from "./TalkButton.js"
 import { TalkOverlay } from "./TalkOverlay.js"
 import { useTalk } from "./useTalk.js"
+import { devicesPill } from "./presence.js"
 import { appendTranscript } from "./voiceInsert.js"
 import { cardMessageId, homeCounts, homeSections, leadTabBadge, leadTabOpen } from "./leadHome.js"
 import { readOwnWorktree, worktreeMode } from "./worktree.js"
@@ -501,6 +502,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     paneId: lead?.paneId ?? null,
     leadName: lead?.name ?? "Got6",
     here: leadOpen,
+    held: state?.presence?.talk ?? null,
     onStart: lead === undefined ? () => void onStartLead(true) : undefined,
     onAnswer: () => void refresh(),
     onKeep: (text) => {
@@ -980,7 +982,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   )
 
   return (
-    <AppProviders openContextMenu={setContextMenu} markUnread={(spaceId, beforeMessageId) => void markUnread(spaceId, beforeMessageId)} myAvatar={myAvatar}>
+    <AppProviders openContextMenu={setContextMenu} markUnread={(spaceId, beforeMessageId) => void markUnread(spaceId, beforeMessageId)} myAvatar={myAvatar} presence={state?.presence ?? null}>
       <LeadNameContext.Provider value={lead?.name ?? null}>
       <LeadPauseContext.Provider value={leadPause}>
       <HandoverOffContext.Provider value={handoverOff}>
@@ -1001,6 +1003,11 @@ export function App({ kept }: { kept?: KeptText } = {}) {
             <>
               {tab === "lead" && <LeadGraphToggle open={leadGraph} onToggle={() => setLeadGraph(!leadGraph)} />}
               {panelsShown(panels.view) && <PanelsButton view={panels.view} open={panelsOpen} onToggle={() => setPanelsOpen(!panelsOpen)} />}
+              {devicesPill(state?.presence ?? null) !== null && (
+                <span className="devices-pill small" title={`In use: ${state?.presence?.devices.join(", ") ?? ""}`}>
+                  {devicesPill(state?.presence ?? null)}
+                </span>
+              )}
               <div className="topbar-profile">{profile}</div>
             </>
           }

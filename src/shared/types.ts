@@ -1,4 +1,5 @@
 import type { AvatarChoice } from "./avatars.js"
+import type { PresenceView } from "./presence.js"
 import type { Got6NoteKind } from "./got6Notes.js"
 import type { LeadDeskView } from "./leadDesk.js"
 import type { UpdateView } from "./update.js"
@@ -211,7 +212,8 @@ export type Message =
   // pastes: where long pastes sit in the text; the chat shows them collapsed.
   // source "got6": Got6 typed it into the lead itself (noteKind says what); ownerText: the owner's words in it.
   // talk: said to the lead in Talk mode (beta).
-  | (MessageBase & { kind: "prompt"; text: string; queued: boolean; replyTo?: string; standup?: boolean; images?: string[]; command?: boolean; lead?: string; pastes?: PastedRange[]; watchdog?: boolean; system?: boolean; source?: "got6"; noteKind?: Got6NoteKind; ownerText?: string; talk?: boolean })
+  // device: typed on a paired device (its name then), not on this computer.
+  | (MessageBase & { kind: "prompt"; text: string; queued: boolean; replyTo?: string; standup?: boolean; images?: string[]; command?: boolean; lead?: string; pastes?: PastedRange[]; watchdog?: boolean; system?: boolean; source?: "got6"; noteKind?: Got6NoteKind; ownerText?: string; talk?: boolean; device?: string })
   // sessionId: the agent session that wrote it, when known; older lines have none.
   // interim: written while the agent still had helpers running.
   // activity: the turn id of its "What it did" log; only agents Got6 runs itself have one.
@@ -302,6 +304,8 @@ export interface AppState {
   engineUp: boolean
   // False when this page runs on another device; the PC-only buttons are hidden then. Left out by older servers.
   onHost?: boolean
+  // Other pages in use (src/shared/presence.ts); left out by servers without it.
+  presence?: PresenceView
   // Agents sleeping now and the memory their stopped processes held; left out when none sleep. unknown: sleepers with no reading.
   hibernated?: { count: number; savedBytes: number; unknown: number }
   // In the sidebar's order.
