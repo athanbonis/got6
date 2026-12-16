@@ -1,5 +1,5 @@
 import type { ToolReader } from "../core/readTool.js"
-import { plural, suggestedName, type SourceItem } from "../../shared/foundProjects.js"
+import { folderKey, plural, suggestedName, type SourceItem } from "../../shared/foundProjects.js"
 import { isRecord } from "../../shared/guards.js"
 
 // Setup's "Your projects", from herdr: its workspaces, read with two list commands only (`herdr workspace list`,
@@ -34,10 +34,10 @@ function folderOf(value: string | null, platform: NodeJS.Platform): { key: strin
   if (value === null) return null
   const win = platform === "win32"
   if (win ? !DRIVE_PATH.test(value) : !value.startsWith("/")) return null
-  const trimmed = value.replace(/[\\/]+$/, "")
+  const trimmed = value.replace(win ? /[\\/]+$/ : /\/+$/, "")
   // A drive's or the file system's top keeps its slash.
   const folder = trimmed === "" || /^[A-Za-z]:$/.test(trimmed) ? value.slice(0, trimmed.length + 1) : trimmed
-  return { key: win ? folder.replaceAll("\\", "/").toLowerCase() : folder, folder }
+  return { key: folderKey(folder), folder }
 }
 
 const label = (agent: string): string => agent.charAt(0).toUpperCase() + agent.slice(1)

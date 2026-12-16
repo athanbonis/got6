@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- On Windows, Setup's "Your projects" now finds your herdr workspaces: their drive paths (such as `C:\Users\you\Work\app`) were dropped. Case and a trailing slash no longer split one folder in two, and a space on a folder written with another case or slash now shows as having a space.
+- On Windows, Setup's "Your projects" now finds your herdr workspaces; it dropped every folder with a drive path, such as `C:\Work\app`. A folder written with another case or slash is one row, and is matched to the space it already has.
 
 ## v0.9.1
 
