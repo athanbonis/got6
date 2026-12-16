@@ -141,8 +141,6 @@ export interface AgentAdapter {
   // Setup's "Your projects": folders the agent's own history says it worked in since then, read-only. Only folder
   // paths and dates; never chat text. Absent means none are found for this kind.
   recentFolders?: (since: number) => Promise<SeenFolder[]>
-  // Extra environment for reading the Default login's plan usage, read at each poll; absent means the process environment.
-  defaultLoginEnv?: () => Record<string, string>
 }
 
 // used_percentage is Claude's own number (input tokens of the last reply against the full window, per
@@ -320,7 +318,6 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       efforts: CLAUDE_EFFORTS,
       withImages: claudeWithImages,
       planUsage: CLAUDE_PLAN_USAGE,
-      defaultLoginEnv: () => ({ CLAUDE_CONFIG_DIR: claudeFolder() }),
       commands: createClaudeCommands({ configDir: claudeFolder }),
       isRawCommand: claudeIsRawCommand,
       got6Command: claudeGot6Command,
@@ -617,14 +614,14 @@ export function usageOwner(agentType: string): string | null {
   return adapterFor(agentType)?.label ?? null
 }
 
-// The default login of each agent kind that can read plan usage, labelled like its status line reports.
+// The usual login of each agent kind that can read plan usage, labelled like its status line reports. Read with Got6's own
+// environment, as an agent on the usual login runs, whichever account is the default: an added account has its own reading.
 export function planAccounts(): PlanAccount[] {
   return SUPPORTED_AGENT_TYPES.flatMap((kind) => {
     const adapter = adapterFor(kind)
     const source = adapter?.planUsage
     if (adapter === null || source === undefined) return []
-    const env = adapter.defaultLoginEnv
-    return [{ accountLabel: adapter.label, kind, source: env === undefined ? source : { ...source, read: (deps) => source.read({ ...deps, env: { ...deps.env, ...env() } }) } }]
+    return [{ accountLabel: adapter.label, kind, source }]
   })
 }
 
