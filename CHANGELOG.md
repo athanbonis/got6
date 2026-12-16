@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A Codex lead now keeps your own MCP servers from your Codex config when "Lead uses my connectors" is on (the same switch as for Claude). In Ask, every call of those servers asks you on a card, also a sub-agent's. In Auto, a call a server marks read-only (and not destructive) runs, and the rest ask. Off keeps today's behaviour. claude.ai connectors stay Claude-only.
+
 ### Fixed
 
 - With an added Claude account as the default, the usage menu showed that account's numbers for the usual login too, and new agents did not move to the usual login when the default was full. The usual login is now always read from its own folder, and its numbers saved by an older version are dropped once.

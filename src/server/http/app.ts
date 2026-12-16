@@ -1193,6 +1193,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       leadRun: () => resolveLeadEngine(deps.leadEngine?.store.get() ?? null, (deps.leadEngine?.facts ?? defaultLeadFacts)(), deps.leadEngine?.store.unusable() === true),
       leadReady: (run) => run.provider === null || deps.providers?.ready(run.provider) === true,
       leadHeld: leadIsHeld,
+      leadConnectors: () => deps.got6Settings?.tokenSettings().leadConnectors !== false,
       pinLead: async (agent, run) => (run.provider === null ? true : (deps.providers?.setAgent(agent, run.provider, run.model) ?? Promise.resolve(false))),
       send: (agent, text, tag) => sendPrompt(agent, text, undefined, undefined, false, [], false, undefined, [], tag),
       addNote,
