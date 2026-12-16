@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A Codex lead now keeps your own MCP servers from your Codex config when "Lead uses my connectors" is on (the same switch as for Claude). In Ask, every call of those servers asks you on a card, also a sub-agent's. In Auto, a call a server marks read-only (and not destructive) runs, and the rest ask. Off keeps today's behaviour. claude.ai connectors stay Claude-only.
+
 ### Fixed
 
 - A Codex agent whose sub-agents run no longer looks finished. Codex 0.178.0 reports sub-agents as `subAgentActivity`, which Got6 did not read; it now shows each one and counts it as running until it completes, is interrupted or its own thread ends, or the process ends. One sub-agent counts once, and it keeps counting after the agent's turn if Codex says it still runs. (Tried signed in on Linux with a small model: one agent.)
@@ -12,6 +16,7 @@
 
 - When a plan's usage limit stops an agent or the lead, it goes on by itself a minute after the limit resets, also if Got6 was closed meanwhile. The chat says when, with a Cancel, and messages held for it go first. Claude and Codex only; agents on an API provider don't. Settings, Agents has the switch, on by default.
 - The lead's messages waiting for a busy agent are kept over a restart.
+- A Codex agent or Codex lead saves its notebook before Codex compacts in a long turn. Got6 asks once, mid-turn, with a new `save_notebook` tool and the agent works on; after the compaction the agent gets its notebook back once, and the chat says whether it was saved first. Codex's own limit is only read, never changed. Off with the auto handover switches.
 - Pictures you attach to a Codex agent now really reach it, as image inputs beside the text (on a new turn and in a mid-turn message), not as a path in the text. A picture whose file is gone is refused with a plain note. Held messages keep their pictures. Tried signed in on Linux.
 - A message you send to a Codex agent while it works now reaches it at once, as a steer into the running turn, and gets its ✓✓ when Codex accepts it. If Codex refuses it, it waits and goes as its own turn, in order. Slash commands still wait for their own turn. Tried signed in on Linux.
 - Setup asks which agents you use: Antigravity, Claude Code, Codex, Grok, OpenRouter or your own API. One that works is enough, and Claude Code is no longer needed to finish. Each row says what it still needs, and the page says what the lead will run on, or that none of your agents can run it yet. Under Codex it says what a Codex lead can't do yet.

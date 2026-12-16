@@ -21,6 +21,11 @@ export type HeadlessEvent =
   | { kind: "draft"; text: string; fresh: boolean }
   // Tokens the latest model call read and wrote: how full the context is now.
   | { kind: "context"; inputTokens: number; outputTokens: number }
+  // The same, while a turn runs: tokens in the context now, the window, and the size where the agent compacts on its own
+  // (windowSize and compactAt in tokens). Only kinds that save their notebook before compacting report it.
+  | { kind: "contextLive"; tokens: number; windowSize: number; compactAt: number }
+  // The agent's own compaction of its context began or ended.
+  | { kind: "compaction"; phase: "started" | "ended" }
   // A tool call the agent was not allowed to make, and nobody could approve.
   | ({ kind: "denied"; toolUseId: string } & DeniedCall)
   // What is known about a refused call. Only evidence: it counts when the call is also reported as denied.
@@ -179,6 +184,9 @@ export interface HeadlessSession {
   send(text: string, messageId?: string, images?: readonly string[]): boolean
   // One line of the agent's output; may write answers through HeadlessIo.
   readLine(line: string): HeadlessLine
+  // Got6's own text into the turn now running, never stored and never its own turn. True only when it was sent; false
+  // when nothing was (no turn it can go into, or a message of the owner still waits), and then nothing is kept.
+  steerNow?(text: string): boolean
 }
 
 export interface HeadlessSessionStart {
@@ -195,6 +203,8 @@ export interface HeadlessSessionStart {
   // This run is the Lead desk's lead. A kind with heldLeadArgs must then hold it: no commands, no edits, reads only
   // through Got6's read tool.
   lead?: boolean
+  // The lead keeps the owner's MCP servers (Settings "Lead uses my connectors"); absent is on.
+  leadConnectors?: boolean
 }
 
 // How to start a program without a shell: the file and the arguments before the agent's own.
@@ -309,6 +319,9 @@ export interface HeadlessAgent {
   permissions?: HeadlessPermissions
   // Reaches Got6's MCP tools without the prompt tool; used only when the run has such tools.
   mcp?: HeadlessMcp
+  // The kind compacts mid-turn with no gap, so Got6 asks for the notebook earlier, through save_notebook (it reports
+  // contextLive and compaction events and takes steerNow). Absent: Got6 does nothing of this.
+  savesNotebookBeforeCompaction?: true
 }
 
 export interface SearchSource {
@@ -379,6 +392,8 @@ export type RunOutput =
   | { kind: "guidance"; text: string | null }
   // The agent took these messages in.
   | { kind: "taken"; ids: string[] }
+  | { kind: "contextLive"; tokens: number; windowSize: number; compactAt: number }
+  | { kind: "compaction"; phase: "started" | "ended" }
 
 type Helper = { toolUseId: string | null; background: boolean }
 
@@ -609,6 +624,10 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       return { state: { ...state, draft: grownDraft(state.draft, input), open: true }, out: [] }
     case "context":
       return { state: { ...state, context: { inputTokens: input.inputTokens, outputTokens: input.outputTokens } }, out: [] }
+    case "contextLive":
+      return { state, out: [{ kind: "contextLive", tokens: input.tokens, windowSize: input.windowSize, compactAt: input.compactAt }] }
+    case "compaction":
+      return { state, out: [{ kind: "compaction", phase: input.phase }] }
     case "denied": {
       const denied = new Map(state.denied)
       denied.set(input.toolUseId, { toolName: input.toolName, by: input.by, action: input.action, nothingRan: input.nothingRan })

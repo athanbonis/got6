@@ -20,3 +20,9 @@ export interface SteerFacts {
 export function mayTakeSteer(facts: SteerFacts, skill: boolean): boolean {
   return facts.ready && !facts.broken && facts.turnId !== null && !facts.starting && !facts.blocked && !facts.inFlight && !skill
 }
+
+// Got6's own message (never the owner's) may go into the running turn on the same terms, and only when no message of the
+// owner waits: it must never pass one, and it is not queued (a refusal drops it).
+export function mayTakeOwnSteer(facts: SteerFacts, queued: number): boolean {
+  return queued === 0 && mayTakeSteer(facts, false)
+}

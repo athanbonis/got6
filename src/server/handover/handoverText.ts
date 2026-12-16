@@ -1,5 +1,6 @@
 import { MAX_NOTEBOOK_LENGTH, NOTEBOOK_HEADINGS, NOTEBOOK_LIMIT_TEXT } from "../../shared/notebook.js"
 import type { Message } from "../../shared/types.js"
+import { SAVE_NOTEBOOK_TOOL } from "../engine/toolNames.js"
 import { fitNotebook, hasNotebookHeading } from "./notebookFit.js"
 
 // Pure text for the handover to a fresh session: the ask, the notebook check and the new session's first message.
@@ -9,6 +10,25 @@ export const NOTEBOOK_ASK = `Your session ends after this. Update your notebook 
 // The ask, with where the space's decisions are.
 export function notebookAsk(decisionsFile: string | null): string {
   return decisionsFile === null ? NOTEBOOK_ASK : `${NOTEBOOK_ASK} Check ${decisionsFile} and keep the decisions that still matter in your notebook's Decisions section.`
+}
+
+// Got6's own ask to an agent whose kind compacts mid-turn (see compactionSave.ts): save the notebook with the tool, then carry on.
+// before: the context is nearing the compaction; else it was just compacted and no notebook was saved first.
+export function notebookSaveAsk(decisionsFile: string | null, before: boolean): string {
+  const why = before ? "Your context will be compacted soon." : "Your context was just compacted."
+  const file = decisionsFile === null ? "" : ` Check ${decisionsFile} and keep the decisions that still matter in your notebook's Decisions section.`
+  return `${why} Update your notebook now: call ${SAVE_NOTEBOOK_TOOL} with it as text, in markdown, under these headings: ${NOTEBOOK_HEADINGS}. ${NOTEBOOK_LIMIT_TEXT}${file} Then go on with your task. Do not mention this in your reply.`
+}
+
+// What the compacted session is told once the compaction ended and its notebook is saved.
+export const RESTORE_TAIL = " Go on with your task. Do not mention this in your reply."
+
+export function savedBeforeCompactNoteText(name: string): string {
+  return `${name} compacted its context; its notebook was saved first.`
+}
+
+export function unsavedCompactNoteText(name: string, asked: boolean): string {
+  return `${name} compacted its context before it saved a notebook. ${asked ? "Got6 asked it to save one now." : "Got6 will ask for one with its next message."}`
 }
 
 export const TAKEOVER_LINE = "You are taking over from your earlier session. Continue from these notes; ask me if something is unclear."

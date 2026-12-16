@@ -62,6 +62,8 @@ import { createCloner, repoPresent, type ManagedWorkspace } from "../repos/manag
 import { isPlainSpaceFolder } from "../spaces/folderSpaces.js"
 import { followPickups, storePickups } from "../engine/pickups.js"
 import { createSendPath } from "../engine/sendPath.js"
+import { createCompactionSave, type CompactionSave } from "../handover/compactionSave.js"
+import { saveNotebookTool } from "../agentTools/saveNotebookTool.js"
 import { MAX_TEXT_LENGTH, registerMessageRoutes } from "../messages/messageRoutes.js"
 import { createStartSteps, registerStartRoutes } from "../spaces/startRoutes.js"
 import { registerRepoRoutes } from "../repos/repoRoutes.js"
@@ -176,7 +178,7 @@ import { createHandovers } from "../handover/handover.js"
 import { createHibernator, hibernateDelay, HIBERNATE_DEFAULT_MINUTES } from "../engine/hibernate.js"
 import { hibernatedTotal } from "./appState.js"
 import { autoHandoverPercent, HANDOVER_MARK_PERCENT, shouldAutoHandover } from "../handover/autoHandover.js"
-import { createCompactHook } from "../engine/claude/compactHook.js"
+import { compactContext, createCompactHook } from "../engine/claude/compactHook.js"
 import { registerCompactHookRoutes } from "../engine/claude/compactHookRoutes.js"
 import { createCommandQueue, defaultSlots, type CommandQueue } from "../gates/commandQueue.js"
 import { registerQueueCancelRoute, registerQueueHookRoutes } from "../engine/claude/queueHookRoutes.js"
@@ -663,8 +665,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const hold = held ? { on: () => updates?.holding() === true, put: async (prompt: { paneId: string; name: string; text: string; images?: string[] }) => void (await held.add({ ...prompt, at: new Date(now()).toISOString() })) } : undefined
   // Without the engine's events nothing would ever mark a prompt as taken in, so none is tracked.
   const pickups = deps.replies ? storePickups(store) : undefined
-  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups })
+  // Made below, once the handovers exist; the send path asks it for the text that restores a notebook after a compaction.
+  let compactionSave: CompactionSave | undefined
+  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, restore: { take: (agent) => compactionSave?.takeRestore(agent) ?? null, giveBack: (agent, text) => compactionSave?.giveBackRestore(agent, text) }, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups })
   const { sendPrompt, sendSystem, paneBusy } = send
+  // The share of the window at which the agent hands over: its kind's compaction point (Claude) or the token mark.
+  const handoverThresholdFor = (agent: SnapshotAgent, windowSize: number | null): number => {
+    const lead = deps.leadDesk?.data().paneId === agent.paneId
+    const point = adapterFor(agent.agentType)?.headless?.compactionPoint?.({ lead, ...(deps.got6Settings === undefined ? {} : { settings: deps.got6Settings.tokenSettings() }) }) ?? null
+    const markPercent = deps.got6Settings === undefined ? HANDOVER_MARK_PERCENT : Number(deps.got6Settings.value("handoverPercent"))
+    return autoHandoverPercent(windowSize, lead, deps.got6Settings === undefined ? undefined : Number(deps.got6Settings.value("handoverTokens")), { point, markPercent })
+  }
   const handovers = createHandovers({
     linkSession: (paneId, from, to) => store.linkHandoverSession(paneId, from, to),
     run: runFreshUnderGuard(guard, poller),
@@ -700,11 +711,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     leadStart: (agent, askedAt) => leadQuietStart(store.all(), store.leadReactions(), agent.paneId, askedAt),
     autoPercent: (agent, snapshot) => {
       const reading = usage.usage(agent.paneId, agent.sessionId)
-      const lead = deps.leadDesk?.data().paneId === agent.paneId
-      // A kind that compacts at a known point (Claude): hand over at the mark's share of it. Others: the token mark.
-      const point = adapterFor(agent.agentType)?.headless?.compactionPoint?.({ lead, ...(deps.got6Settings === undefined ? {} : { settings: deps.got6Settings.tokenSettings() }) }) ?? null
-      const markPercent = deps.got6Settings === undefined ? HANDOVER_MARK_PERCENT : Number(deps.got6Settings.value("handoverPercent"))
-      const threshold = reading === null ? null : autoHandoverPercent(reading.contextSize, lead, deps.got6Settings === undefined ? undefined : Number(deps.got6Settings.value("handoverTokens")), { point, markPercent })
+      const threshold = reading === null ? null : handoverThresholdFor(agent, reading.contextSize)
       if (reading === null || threshold === null || reading.contextPercent === null || reading.contextPercent < threshold) return null
       const space = snapshot.spaces.find((candidate) => candidate.id === agent.workspaceId)
       const lastPrompt = store.all().findLast((message) => message.kind === "prompt" && message.paneId === agent.paneId)
@@ -725,6 +732,32 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     },
   })
   poller.onTick?.((snapshot) => handovers.check(snapshot))
+  // A kind that compacts mid-turn with no gap (Codex) saves its notebook before it, by one steer a context window.
+  const savesBefore = (agent: SnapshotAgent): boolean => adapterFor(agent.agentType)?.headless?.savesNotebookBeforeCompaction === true
+  compactionSave = createCompactionSave({
+    run: runFreshUnderGuard(guard, poller),
+    on: (agent, snapshot) => {
+      const space = snapshot.spaces.find((candidate) => candidate.id === agent.workspaceId)
+      return savesBefore(agent) && engine.steer !== undefined && space !== undefined && spaceHomes.autoHandover(space) && deps.got6Settings?.value("autoHandover") !== false
+    },
+    handoverMark: (agent, windowSize) => (windowSize > 0 ? Math.floor((handoverThresholdFor(agent, windowSize) / 100) * windowSize) : null),
+    quickMark: (paneId, windowSize) => {
+      const agent = findAgent(paneId)
+      return agent === undefined || !savesBefore(agent) || windowSize <= 0 ? null : Math.floor((handoverThresholdFor(agent, windowSize) / 100) * windowSize)
+    },
+    busy: (agent) => handovers.active(agent.paneId) || switching.has(agent.paneId),
+    steer: (paneId, text) => engine.steer?.(paneId, text) ?? Promise.resolve(false),
+    notebooks,
+    restoreContext: (notebook, file) => compactContext(notebook, file, false),
+    decisionsFileOf: (agent) => {
+      const file = agent.workspaceId === deskWorkspaceId() ? null : decisionsFileOf(agent.workspaceId)
+      return file !== null && parseEntries(decisions.readNow(file)).length > 0 ? file : null
+    },
+    addNote,
+  })
+  deps.replies?.events.subscribe(async (event) => {
+    if (event.kind === "contextLive" || event.kind === "compaction" || event.kind === "limit") await compactionSave?.event(event)
+  })
   // Hibernate: an idle agent's process stops after a while and its next message resumes it. Not the lead, whose wake path is its own.
   const hibernator = createHibernator({
     run: runFreshUnderGuard(guard, poller),
@@ -771,7 +804,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const found = usage.accounts().find((account) => account.owner === owner)
       return found === undefined ? undefined : { id: null, windows: [found.fiveHour, found.sevenDay] }
     },
-    send: (agent, text) => sendSystem(agent, text),
+    send: (agent, text) => sendSystem(agent, text, { restore: true }),
     note: (source, text, limitId) => addNote(source, text, false, false, undefined, undefined, limitId === undefined ? undefined : { id: limitId }),
     now,
   })
@@ -1077,7 +1110,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
               },
             }),
           ]
-    return [...worktree, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, ...stepsTool, ...gateTool]
+    const saveTool = agent !== undefined && savesBefore(agent) ? [saveNotebookTool({ paneId, snapshot: () => poller.current(), save: (pane, session, text) => compactionSave?.save(findAgent(pane) ?? agent, session, text) ?? Promise.resolve(false) })] : []
+    return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, ...stepsTool, ...gateTool]
   }
   if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor)
   registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })
@@ -1228,6 +1262,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       leadRun: () => resolveLeadEngine(deps.leadEngine?.store.get() ?? null, (deps.leadEngine?.facts ?? defaultLeadFacts)(), deps.leadEngine?.store.unusable() === true),
       leadReady: (run) => run.provider === null || deps.providers?.ready(run.provider) === true,
       leadHeld: leadIsHeld,
+      leadConnectors: () => deps.got6Settings?.tokenSettings().leadConnectors !== false,
       pinLead: async (agent, run) => (run.provider === null ? true : (deps.providers?.setAgent(agent, run.provider, run.model) ?? Promise.resolve(false))),
       send: (agent, text, tag) => sendPrompt(agent, text, undefined, undefined, false, [], false, undefined, [], tag),
       addNote,
