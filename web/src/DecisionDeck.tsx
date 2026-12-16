@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react"
+import { useContext, useEffect, useRef, useState, type FormEvent, type RefObject } from "react"
 import { confirmText } from "../../src/shared/cardActions.js"
 import { MAX_ANSWER_TEXT, questionOf, type Decision } from "../../src/shared/leadDesk.js"
 import { answerPermission } from "./api.js"
 import { BugDraftPreview } from "./BugDraftPreview.js"
 import { CodeBlock } from "./CodeBlock.js"
 import { aboutText, askChoice, ASK_OPTIONS, canRetry, deckItems, deckKeyTarget, deckPlace, deliveryFailed, failureText, isTypingTarget, itemAbout, itemBlocking, itemFailed, MOTION, nextAfter, readDeckHidden, showAbout, type DeckAsk, type DeckItem, writeDeckHidden } from "./deckCards.js"
+import { cardBox, keepBox } from "./keptText.js"
 import { Menu } from "./Menu.js"
 import type { CardContext, ConversationTarget } from "./LeadCards.js"
 import { confirmFor, leadDeskErrorText } from "./leadDesk.js"
@@ -12,6 +13,7 @@ import { answerDecision, answerToLead, answerTyped, dismissDecision, retryDelive
 import { cardQuestion, optionButtons, whyLines } from "./leadHome.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { permissionAskText, permissionDetails } from "./permissionText.js"
+import { KeptTextContext, useKeptBox } from "./useKeptBox.js"
 import "./decisionDeck.css"
 
 // The Decisions deck right over the Lead box: one card at a time, paged with ‹ ›, the pips or ← →.
@@ -96,6 +98,7 @@ export function DecisionDeck({ decisions, asks, context, folded, startId = null 
     return () => window.removeEventListener("keydown", onKey)
   })
 
+  const kept = useContext(KeptTextContext)
   const setError = (id: string, text: string | null): void =>
     setErrors((current) => {
       const next = { ...current }
@@ -134,7 +137,7 @@ export function DecisionDeck({ decisions, asks, context, folded, startId = null 
         })
         setCurrentId(decision.id)
         setError(decision.id, leadDeskErrorText(result.error))
-      }
+      } else keepBox(kept, cardBox(decision.id), "")
       context.onChanged()
     })
   }
@@ -211,7 +214,13 @@ export function DecisionDeck({ decisions, asks, context, folded, startId = null 
           onTyped={(text) => answer(card, null, () => answerTyped(card.id, text))}
           onRetry={() => void act(card, () => retryDelivery(card.id))}
           onToLead={() => void act(card, () => answerToLead(card.id))}
-          onDismiss={() => void act(card, () => dismissDecision(card.id))}
+          onDismiss={() =>
+            void act(card, async () => {
+              const result = await dismissDecision(card.id)
+              if (result.ok) keepBox(kept, cardBox(card.id), "")
+              return result
+            })
+          }
           onHide={() => hide(card.id)}
         />
       ) : null}
@@ -315,7 +324,7 @@ function CardMenu({ target, context, leave, onLeave }: { target: ConversationTar
 }
 
 function TypedAnswer({ decision, disabled, onTyped }: { decision: Decision; disabled: boolean; onTyped: (text: string) => void }) {
-  const [text, setText] = useState("")
+  const [text, setText] = useKeptBox(cardBox(decision.id))
   const submit = (event: FormEvent): void => {
     event.preventDefault()
     if (text.trim() !== "") onTyped(text)

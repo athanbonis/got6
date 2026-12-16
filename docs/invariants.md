@@ -37,9 +37,10 @@ A Host other than `127.0.0.1` / `localhost` is refused, even with a valid cookie
 
 ## 5. The phone listener is opt-in, private and narrow
 
-It binds only a private address on this machine, never every address. It takes only its own Host, checks Origin and Fetch Metadata, refuses the desktop cookie and keys, and serves only its allowlist: the lead's chat and cards. Pairing codes and device tokens never reach its log.
+It binds only a private address on this machine, never every address. It takes only its own Host, checks Origin and Fetch Metadata, refuses the desktop cookie and keys. A Lead-only device gets only its allowlist: the lead's chat and cards. A Full access device gets the whole app, route by route from a list: a new route is closed to devices until it is added. Hook and token routes, pairing, scope changes, the phone setting, account sign-in and login folders, and the Claude Code settings clean-up stay off it; hook and token routes never answer on this listener. Only the desktop pairs devices or changes their access. Pairing codes and device tokens never reach its log.
 
-- `server/phoneAccess.test.ts`: "public, wildcard, loopback and link-local addresses are refused; a missing one too"; "the listener itself never binds every address"; "the phone listener takes only its own Host: loopback names and rebinding names are refused"; "Origin, Fetch Metadata and the app header are checked on the phone listener"; "the desktop's session cookie and sign-in keys are refused on the phone listener"; "every route not on the phone allowlist is 403 on the phone listener, even signed in"; "a phone messages the lead and reads its chat, never another agent's"; "pairing codes and tokens never reach the log"
+- `server/phoneAccess.test.ts`: "public, wildcard, loopback and link-local addresses are refused; a missing one too"; "the listener itself never binds every address"; "the phone listener takes only its own Host: loopback names and rebinding names are refused"; "Origin, Fetch Metadata and the app header are checked on the phone listener"; "the desktop's session cookie and sign-in keys are refused on the phone listener"; "every route not on the phone allowlist is 403 on the phone listener, even signed in"; "a phone messages the lead and reads its chat, never another agent's"; "pairing codes and tokens never reach the log"; "every deny-list route is 403 for a Full access device, and hook routes never answer on the phone listener"; "a Full access device reaches the whole app and messages any agent; a Lead-only one does not"; "scope changes from the desktop only; a full device lists and removes devices"; "failed sign-ins from an address don't lock out a paired device on the same address"
+- `server/deviceScope.test.ts`: "every /api/ route is sorted: Lead only, Full access or this computer only"; "a route on no list is closed to every device"; "account sign-in and login folders stay on this computer"; "looking for, checking and approving folders stay on this computer"
 
 ## 6. Agent runs and shell runs die when Got6 stops
 
@@ -64,7 +65,7 @@ A Claude Code agent's guard hook denies edits and writing commands in any main c
 
 ## 8. Typed text is never lost or duplicated
 
-A failed send puts the text back in its box, in front of anything typed since; a send that worked leaves no draft to send again. Prompts held during an update or a wake are saved first and typed once, in order.
+A failed send puts the text back in its box, in front of anything typed since; a send that worked leaves no draft to send again. Prompts held during an update or a wake are saved first and typed once, in order. On a device page, a sign-out or a scope change keeps unsent text for the tab: the pair page shows it to copy, and pairing again puts it back in its boxes.
 
 - `web/drafts.test.ts`: "success after switching away leaves no draft, so coming back cannot send it twice"; "failure keeps text typed meanwhile and puts the sent text back in front of new text"; "a failed send reopens the box with its draft only when that box was remounted"
 - `server/heldPrompts.test.ts`: "held prompts are saved before they count and typed once, in order"; "a refusal holds it again; any other failure never types it twice"; "held prompts survive a restart on disk; a broken file holds nothing"
@@ -73,6 +74,8 @@ A failed send puts the text back in its box, in front of anything typed since; a
 - `server/leadQueue.test.ts`: "at most 10 held per agent; more is refused and nothing is lost"
 - `web/talkLoop.test.ts` (Talk mode): "words that come after a stop go into the box once, never sent"; "stop from each phase: everything stops, and only what runs there is stopped"
 - `web/talkPieces.test.ts`: "unsent talk words go after what is in the box, never in place of it"
+- `web/useKeptBox.test.ts`: "a typed card answer is there again when the card or the whole app comes back"; "a sent text is gone from its box, and is not shown as unsent"
+- `web/keptText.test.ts`: "unsent text lists each text once and leaves blank boxes out"
 
 ## 9. A send or change to an agent is decided once, fresh, under the shared guard
 
@@ -191,8 +194,9 @@ A lead reply that is the marker `(quiet)` alone (any case, any whitespace around
 
 ## 20. A folder outside the managed root becomes a space only when the owner approved it
 
-Only the owner's page approves a folder (`POST /api/folders/approve`, or `approve` on `POST /api/spaces`); the lead and anything else gets `needs_approval`. The folder must be a git checkout; the real path is stored and matched exactly, never "inside". The root, the home folder (and its parents), the managed root, the data folder and the agents' settings folders are refused. The space is untrusted with no recorded source, and every agent in it works in a worktree in that repo, never in the owner's own checkout. At each start the folder must still resolve to the stored path and still be approved, else `folder_changed`.
+Only the owner's page approves a folder (`POST /api/folders/approve`, or `approve` on `POST /api/spaces`); the lead and anything else gets `needs_approval`. A paired device never approves one, whatever its scope: the approve, folder check and project search calls are 403 there, `approve` is ignored, and adding a checkout outside the managed root to a space is refused (`outside_on_pc`). The folder must be a git checkout; the real path is stored and matched exactly, never "inside". The root, the home folder (and its parents), the managed root, the data folder and the agents' settings folders are refused. The space is untrusted with no recorded source, and every agent in it works in a worktree in that repo, never in the owner's own checkout. At each start the folder must still resolve to the stored path and still be approved, else `folder_changed`.
 
+- `server/deviceFolders.test.ts`: "a Full access device never approves a folder outside the managed root"; "a space on a folder approved on the PC can be made from a device"; "a device never adds an outside checkout to a space, even confirmed"
 - `server/outsideFolders.test.ts`: "an unapproved folder needs the owner's approval; the lead cannot approve, even with the flag"; "approving and creating in one call stores the real path, marks the space outside and untrusted"; "non-git, missing, refused and root-managed paths are refused and nothing is made"; "every agent starts in a worktree of that repo, whatever the dialog asked"; "a folder swapped for a link elsewhere, or no longer approved, refuses with folder_changed and starts nothing"; "the root, home, its parents, the managed root, the data folder and agent settings folders are refused"
 
 ## Proposed tests

@@ -21,8 +21,9 @@ export interface Drafts {
 
 // Typed text per channel, space name and agent name; kept while their views are closed.
 // openKeys: the draft keys of the boxes on screen (see openComposerKeys).
-export function useDrafts(state: AppState | null, openKeys: RefObject<readonly string[]>): Drafts {
-  const drafts = useRef(new Map<string, string>())
+// store: a map that outlives the app (a device page's kept text); otherwise the drafts live with the app.
+export function useDrafts(state: AppState | null, openKeys: RefObject<readonly string[]>, store?: Map<string, string>): Drafts {
+  const drafts = useRef(store ?? new Map<string, string>())
   const renameDrafts = useRef(new Map<string, string>())
   const agentRenameDrafts = useRef(new Map<string, string>())
   const [composerEpoch, setComposerEpoch] = useState(0)

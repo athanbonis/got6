@@ -25,6 +25,8 @@ export function repoActionText(error: RepoActionError, agents: readonly string[]
       return "That folder does not exist."
     case "not_repo_top":
       return "That folder is not the top of a git repository's main checkout."
+    case "outside_on_pc":
+      return "That folder is outside Got6's own. Add it on the PC."
     case "confirm_outside":
       return "That clone is outside Got6's folder."
     case "too_many":

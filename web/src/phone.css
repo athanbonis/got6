@@ -79,6 +79,21 @@
   margin: 0;
 }
 
+.phone-paired {
+  align-items: center;
+  text-align: center;
+}
+
+.phone-paired-mark {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 1.5px solid var(--working-text);
+  border-radius: 50%;
+  color: var(--working-text);
+}
+
 .phone-digits {
   position: relative;
   display: flex;
@@ -405,7 +420,7 @@
   font-size: 11.5px;
 }
 
-/* Settings > Phone and other devices */
+/* Settings > Devices */
 .settings-page .phone-wide {
   grid-column: 1 / -1;
 }
@@ -510,4 +525,34 @@
   color: var(--muted);
   background: var(--code-bg);
   border-radius: var(--radius-sm);
+}
+
+/* Settings > Devices: the list's buttons and the Add device dialog. */
+.settings-page .device-ctl {
+  display: flex;
+  gap: 8px;
+}
+
+.device-add {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.device-add p {
+  margin: 0;
+}
+
+.phone-pair-box.ended svg,
+.phone-pair-box.ended .phone-code {
+  opacity: 0.35;
+}
+
+.device-only-here {
+  align-self: center;
+  margin-right: auto;
+}
+
+.device-seg {
+  align-self: flex-start;
 }

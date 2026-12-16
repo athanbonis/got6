@@ -36,7 +36,7 @@ import { createMemoryWorktreeRecords, type WorktreeRecords } from "../worktrees/
 import { createOpenLinks, type OpenLinks } from "../core/openLinks.js"
 import { registerOpenPathRoute, type Launcher } from "../shell/openPath.js"
 import type { EditorFinder } from "../shell/vsCode.js"
-import { COOKIE_NAME, registerSessionGate, type SignIn } from "./sessionGate.js"
+import { COOKIE_NAME, FULL_DENIED_ROUTES, registerSessionGate, type SignIn } from "./sessionGate.js"
 import { registerStateRoutes } from "./stateRoutes.js"
 import { registerProfileRoutes } from "../settings/profileRoutes.js"
 import { registerBugReportRoutes } from "../core/bugReportRoutes.js"
@@ -394,7 +394,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   trackRoutes(app)
   const phoneStore = deps.phone?.store
   const deviceListener = phoneStore ? createDeviceListener(() => app.routing) : null
-  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now }) : undefined
+  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES }) : undefined
 
   const startContext = createStartContext(now)
   const notebooks = deps.notebooks ?? memoryNotebooks()
@@ -764,7 +764,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })
   registerConnectionsRoutes(app, { store: deps.connections ?? createConnectionsStore(), gh: deps.prStatusGh ?? null, adapters: connectionAdapters })
   const talkWaits = createTalkWaits()
-  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, doneEntries: leadRuntime ? () => leadRuntime.done() : undefined, leadOnly: deviceGate ? (request) => deviceGate.isDevice(request.raw) : undefined, talkOn: () => deps.got6Settings?.value("talkOn") === true, talkSent: talkWaits.add })
+  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, isLead: isDeskLead, doneEntries: leadRuntime ? () => leadRuntime.done() : undefined, leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined, talkOn: () => deps.got6Settings?.value("talkOn") === true, talkSent: talkWaits.add })
   const setup = {
     gate: setupGate,
     run: deps.runSetup ?? createSetupRunner(),
@@ -787,7 +787,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const startInMain = { on: (space: { id: string; label: string }) => spaceHomes.startInMain(space), ready: worktreeHooksReady }
   const repoTrust = createNewRepoTrust({ trustAll: () => deps.got6Settings?.value("repoTrustDefault") === true, trustedOrgs: () => deps.trustedOrgs?.list() ?? [], ownLogin: createGhLogin(deps.prStatusGh ?? null) })
   const outside = deps.approvedFolders && deps.managed ? { store: deps.approvedFolders.store, rules: defaultRules(deps.approvedFolders.dataDir, deps.managed.root, deps.approvedFolders.keep), isOutside: (space: { id: string; label: string }) => spaceHomes.outside(space), homeOf: (space: { id: string; label: string }) => spaceHomes.get(space) } : undefined
-  registerStartRoutes(app, { outside, engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, jobs: jobs ?? undefined, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
+  registerStartRoutes(app, { outside, fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, jobs: jobs ?? undefined, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
       if (grant.action !== undefined) await deps.extensions?.started(grant.action.extension, grant.action.id, agent)
     }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, accountFolder: deps.accounts ? (kind, name, space) => deps.accounts?.folderPreview({ kind, agent: { paneId: "", name }, space }) ?? null : undefined, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
   const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
@@ -932,7 +932,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor)
   registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })
   registerDesignPageRoute(app, { poller, foldersOf: (space) => [...(spaceHomes.get(space) === null ? [] : [spaceHomes.get(space) ?? ""]), ...repoRecords.attached(space.id).map((repo) => repo.path)] })
-  registerSpaceRepoRoutes(app, { poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, managedRoot: deps.managed?.root, clone, fetcher: cloneFetcher, untrust: (space) => spaceHomes.setTrusted(space, false), includeFile: worktreeIncludeFile() })
+  registerSpaceRepoRoutes(app, { fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, managedRoot: deps.managed?.root, clone, fetcher: cloneFetcher, untrust: (space) => spaceHomes.setTrusted(space, false), includeFile: worktreeIncludeFile() })
   registerSharedCloneRoutes(app, { poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, slowGit: deps.git ?? runGitClone, fetch: deps.fetchClone ?? (async () => false), copyIncluded: async (from, to) => void (worktreeIncludeFile() === null ? undefined : await copyIntoWorktree(from, to, await includedFiles(from, worktreeIncludeFile() ?? "", git))), managedRoot: deps.managed?.root, now })
   registerWorktreeSetupRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, includeFile: worktreeIncludeFile() })
   registerPermissionModeRoutes(app, { poller, withFreshSnapshot, spaceHomes })
@@ -1080,7 +1080,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       leadNote: (source, text) => addNote(source, text, false, true),
       now,
       actions: { homes: spaceHomes, settings, clones: cloneApprovals, deletes: deleteApprovals, extras: extraAttacher, ...(deps.bugReports ? { bugs: deps.bugReports } : {}) },
-      fromDevice: deviceGate ? (request) => deviceGate.isDevice(request.raw) : undefined,
+      fromDevice: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined,
       answered: async (decision) => {
         const card = cardEntry(decision)
         if (card !== null) await recordDecision({ workspaceId: card.workspaceId, ...card.entry })

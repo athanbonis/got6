@@ -1,25 +1,71 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { PhoneDecision, PhoneLeadView } from "../../src/shared/phone.js"
+import { setRefusedHandler, setUnauthorizedHandler } from "./apiFetch.js"
+import { App } from "./App.js"
 import { Avatar } from "./Avatar.js"
+import { loadCustomThemes } from "./customThemesStore.js"
+import { afterScopeCheck, afterUnauthorized, type DeviceScope, type DeviceScreen, deviceScreen, pairCodeFromLocation, pairedText, scopeOf, SIGNED_OUT_NOTE, signedInText } from "./deviceView.js"
+import { copyText } from "./clipboard.js"
 import { FormattedText } from "./FormattedText.js"
+import { cardBox, keepBox, type KeptText, keptText, PHONE_LEAD_BOX, unsentTexts } from "./keptText.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { leadDeskErrorText } from "./leadDesk.js"
 import { answerCard, answerCardTyped, dismissCard, fetchMe, fetchPhoneLead, pairPhone, sendLeadJob, sendToLeadPane } from "./phoneApi.js"
-import { aboutPrefix, cleanCode, guessDeviceName, NO_VOICE_HINT, pairCodeFromHash, pairErrorText, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, sendRoute } from "./phoneView.js"
+import { aboutPrefix, cleanCode, guessDeviceName, NO_VOICE_HINT, pairErrorText, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, sendRoute } from "./phoneView.js"
 import { STAND_QUESTION } from "./standAsk.js"
+import { KeptTextContext } from "./useKeptBox.js"
 
 const POLL_MS = 3000
 
-type Screen = { kind: "loading" } | { kind: "pair"; note: string | null } | { kind: "lead" }
+type Screen = { kind: "loading" } | DeviceScreen | { kind: "paired"; name: string; scope: DeviceScope }
 
-// The phone page: pair once, then the Lead's chat, its open Decision cards and "Where we stand". No voice.
+// A device's page: pair once; then a Full access device gets the whole app, a Lead only one the Lead's chat, its open Decision cards and "Where we stand". No voice.
 export function PhoneApp() {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" })
   const [whyOpen, setWhyOpen] = useState(false)
-  useEffect(() => {
-    void fetchMe().then((me) => setScreen(me.ok ? { kind: "lead" } : { kind: "pair", note: me.error === "signed_out" ? null : pairErrorText(me.error, me, Date.now()) }))
+  // Typed text outlives the app and the Lead's page here, so a sign-out or a scope change never drops it.
+  const [kept] = useState(keptText)
+  const decide = useCallback(async (): Promise<void> => {
+    const me = await fetchMe()
+    setScreen(deviceScreen(me, Date.now()))
   }, [])
-  const signedOut = useCallback(() => setScreen({ kind: "pair", note: "You're signed out. Pair again from the computer." }), [])
+  const shown = useRef(screen.kind)
+  shown.current = screen.kind
+  const checking = useRef(false)
+  useEffect(() => {
+    void decide()
+    // Removed or timed out while in use: back to the pair screen, from any call.
+    setUnauthorizedHandler(() => setScreen((current) => afterUnauthorized(current) ?? current))
+    // Refused in the whole app: ask once whether the computer took this device down to Lead only.
+    setRefusedHandler(() => {
+      if (shown.current !== "full" || checking.current) return
+      checking.current = true
+      void fetchMe()
+        .then((me) => setScreen((current) => afterScopeCheck(current, me) ?? current))
+        .finally(() => {
+          checking.current = false
+        })
+    })
+    return () => {
+      setUnauthorizedHandler(null)
+      setRefusedHandler(null)
+    }
+  }, [decide])
+  useEffect(() => {
+    // Custom themes are the computer's; a Full access device shows them too.
+    if (screen.kind === "full") void loadCustomThemes()
+  }, [screen.kind])
+  const signedOut = useCallback(() => setScreen({ kind: "pair", note: SIGNED_OUT_NOTE }), [])
+  const open = (): void => {
+    if (/\/pair\/?$/.test(window.location.pathname)) window.history.replaceState(null, "", "/")
+    setScreen({ kind: "loading" })
+    void decide()
+  }
+  if (screen.kind === "full") return (
+    <KeptTextContext.Provider value={kept}>
+      <App kept={kept} />
+    </KeptTextContext.Provider>
+  )
   return (
     <div className="phone bubble-chat">
       <div className="banner phone-warn" role="note">
@@ -30,14 +76,15 @@ export function PhoneApp() {
         {whyOpen && <p>{PLAIN_HTTP_WARNING}</p>}
       </div>
       {screen.kind === "loading" && <p className="muted phone-loading">Loading…</p>}
-      {screen.kind === "pair" && <PairScreen note={screen.note} onPaired={() => setScreen({ kind: "lead" })} />}
-      {screen.kind === "lead" && <LeadScreen onSignedOut={signedOut} />}
+      {screen.kind === "pair" && <PairScreen note={screen.note} unsent={unsentTexts([kept.drafts, kept.boxes])} onPaired={(name, scope) => setScreen({ kind: "paired", name, scope })} />}
+      {screen.kind === "paired" && <PairedScreen name={screen.name} scope={screen.scope} onOpen={open} />}
+      {screen.kind === "lead" && <LeadScreen kept={kept} onSignedOut={signedOut} />}
     </div>
   )
 }
 
-function PairScreen({ note, onPaired }: { note: string | null; onPaired: () => void }) {
-  const [code, setCode] = useState(() => pairCodeFromHash(window.location.hash) ?? "")
+function PairScreen({ note, unsent, onPaired }: { note: string | null; unsent: string[]; onPaired: (name: string, scope: DeviceScope) => void }) {
+  const [code, setCode] = useState(() => pairCodeFromLocation(window.location.pathname, window.location.hash) ?? "")
   const [name, setName] = useState(() => guessDeviceName(navigator.userAgent))
   const [error, setError] = useState<string | null>(note)
   const [busy, setBusy] = useState(false)
@@ -48,11 +95,18 @@ function PairScreen({ note, onPaired }: { note: string | null; onPaired: () => v
   const submit = async (): Promise<void> => {
     if (busy || code.length !== 8) return
     setBusy(true)
+    setError(null)
     const result = await pairPhone(code, name.trim())
+    if (!result.ok) {
+      setBusy(false)
+      setError(pairErrorText(result.error, result, Date.now()))
+      if (result.error !== "wrong_code") setCode("")
+      return
+    }
+    // The device's scope is the computer's choice; ask for it rather than guess.
+    const me = await fetchMe()
     setBusy(false)
-    if (result.ok) return onPaired()
-    setError(pairErrorText(result.error, result, Date.now()))
-    if (result.error !== "wrong_code") setCode("")
+    onPaired(me.ok ? me.value.name : result.value.name, me.ok ? scopeOf(me.value.scope) : "lead")
   }
   return (
     <form
@@ -64,7 +118,8 @@ function PairScreen({ note, onPaired }: { note: string | null; onPaired: () => v
     >
       <Avatar name="Got6" size="large" lead />
       <h1>Pair with Got6</h1>
-      <p className="muted">Type the code shown on your computer, or scan its QR code.</p>
+      <p className="muted small">{window.location.host}</p>
+      <p className="muted">Type the code shown on your computer under Settings, Devices.</p>
       <label className="phone-digits">
         <span className="visually-hidden">Code</span>
         <input value={code} onChange={(event) => setCode(cleanCode(event.target.value))} inputMode="text" autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false} maxLength={9} />
@@ -86,11 +141,49 @@ function PairScreen({ note, onPaired }: { note: string | null; onPaired: () => v
       <button type="submit" className="btn primary phone-big" disabled={busy || code.length !== 8}>
         {busy ? "Pairing…" : "Pair"}
       </button>
+      <p className="muted small">Scanned the QR code? The code fills in by itself.</p>
+      <UnsentText texts={unsent} where="It goes back in its box when you pair again in this tab." />
     </form>
   )
 }
 
-function LeadScreen({ onSignedOut }: { onSignedOut: () => void }) {
+function PairedScreen({ name, scope, onOpen }: { name: string; scope: DeviceScope; onOpen: () => void }) {
+  return (
+    <div className="phone-pair phone-paired">
+      <span className="phone-paired-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+      </span>
+      <h1>Paired</h1>
+      <p>{pairedText(name, scope)}</p>
+      <p className="muted small">{signedInText(scope)} Remove it any time from Settings, Devices on the computer.</p>
+      <button type="button" className="btn primary phone-big" onClick={onOpen}>
+        Open Got6
+      </button>
+    </div>
+  )
+}
+
+// Text that wasn't sent, to copy: on the pair page after a sign-out, and on the Lead's page for text left in the whole app.
+function UnsentText({ texts, where }: { texts: string[]; where: string }) {
+  const [copied, setCopied] = useState(false)
+  if (texts.length === 0) return null
+  const all = texts.join("\n\n")
+  return (
+    <section className="phone-answer" aria-label="Unsent text">
+      <p className="muted small">
+        Not sent yet. {where}
+      </p>
+      <textarea readOnly value={all} rows={Math.min(6, all.split("\n").length + 1)} aria-label="Unsent text" />
+      <button type="button" className="btn small" onClick={() => void copyText(all).then(setCopied)}>
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </section>
+  )
+}
+
+function LeadScreen({ kept, onSignedOut }: { kept: KeptText; onSignedOut: () => void }) {
   const [view, setView] = useState<PhoneLeadView | null>(null)
   const [failed, setFailed] = useState(false)
   const load = useCallback(async (): Promise<void> => {
@@ -116,7 +209,8 @@ function LeadScreen({ onSignedOut }: { onSignedOut: () => void }) {
   const box = useRef<HTMLTextAreaElement>(null)
 
   // Text stays in the box until the server took it; one send at a time.
-  const [text, setText] = useState("")
+  const [text, setText] = useState(() => kept.boxes.get(PHONE_LEAD_BOX) ?? "")
+  useEffect(() => keepBox(kept, PHONE_LEAD_BOX, text), [kept, text])
   const [sending, setSending] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const send = async (words: string, fromBox: boolean): Promise<void> => {
@@ -182,7 +276,7 @@ function LeadScreen({ onSignedOut }: { onSignedOut: () => void }) {
       {decisions.length > 0 && (
         <section ref={cards} className="phone-cards" aria-label="Decisions">
           {decisions.map((decision) => (
-            <PhoneDecisionCard key={decision.id} decision={decision} onOther={other} onDone={() => void load()} onSignedOut={onSignedOut} />
+            <PhoneDecisionCard key={decision.id} decision={decision} kept={kept} onOther={other} onDone={() => void load()} onSignedOut={onSignedOut} />
           ))}
         </section>
       )}
@@ -211,17 +305,19 @@ function LeadScreen({ onSignedOut }: { onSignedOut: () => void }) {
           </button>
         </div>
         <p className="muted small">{note ?? NO_VOICE_HINT}</p>
+        <UnsentText texts={unsentTexts([kept.drafts])} where="This device now reaches the Lead only, so the box it was typed in is gone." />
       </form>
     </div>
   )
 }
 
 // The mockup's Decision card. The answers go the same ways as before (the same API calls).
-function PhoneDecisionCard({ decision, onOther, onDone, onSignedOut }: { decision: PhoneDecision; onOther: (title: string) => void; onDone: () => void; onSignedOut: () => void }) {
+function PhoneDecisionCard({ decision, kept, onOther, onDone, onSignedOut }: { decision: PhoneDecision; kept: KeptText; onOther: (title: string) => void; onDone: () => void; onSignedOut: () => void }) {
   const [busy, setBusy] = useState(false)
   const [picked, setPicked] = useState<number | null>(null)
-  const [typed, setTyped] = useState("")
-  const [typing, setTyping] = useState(decision.options.length === 0)
+  const [typed, setTyped] = useState(() => kept.boxes.get(cardBox(decision.id)) ?? "")
+  useEffect(() => keepBox(kept, cardBox(decision.id), typed), [kept, decision.id, typed])
+  const [typing, setTyping] = useState(decision.options.length === 0 || typed !== "")
   const [error, setError] = useState<string | null>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const act = async (run: () => ReturnType<typeof dismissCard>, option: number | null, clear: boolean): Promise<void> => {

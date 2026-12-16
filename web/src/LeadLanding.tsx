@@ -1,11 +1,13 @@
 import { withoutLeadMention } from "./leadMention.js"
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import type { Message } from "../../src/shared/types.js"
 import { dockLines, earlierParts, landingAskKey, LANDING_SUGGESTIONS, type ChatCard } from "./leadChat.js"
 import type { CardContext } from "./LeadCards.js"
+import { LEAD_LANDING_BOX } from "./keptText.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
+import { useKeptBox } from "./useKeptBox.js"
 
 // The calm view after time away: the chat's last lines faded, the state, the box and a few suggestions; a "Where we stand" button that asks the lead.
 
@@ -38,8 +40,16 @@ function clock(at: string): string {
   return new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
 }
 
-export function LeadLanding({ cards, messages, state, context, onReveal, onSend, graph, onStand }: LandingProps) {
-  const [text, setText] = useState("")
+export function LeadLanding({ cards, messages, state, context, onReveal: reveal, onSend, graph, onStand }: LandingProps) {
+  const [text, setText] = useKeptBox(LEAD_LANDING_BOX)
+  // The text goes to the chat box with the view, so it is not kept here too.
+  const onReveal = useCallback(
+    (key: string | null, words: string): void => {
+      setText("")
+      reveal(key, words)
+    },
+    [reveal, setText],
+  )
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
   const sending = useRef(false)

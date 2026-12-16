@@ -1,5 +1,5 @@
 import { realpath } from "node:fs/promises"
-import type { FastifyInstance, FastifyReply } from "fastify"
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { checkAgentName, isBranchSafeName } from "../../shared/agentName.js"
 import { isRecord } from "../../shared/guards.js"
 import { checkSpaceName } from "../../shared/spaceName.js"
@@ -164,6 +164,8 @@ export interface StartRouteDeps {
   startInMain?: { on: (space: EngineSpace) => boolean; ready: (kind: string) => Promise<boolean> }
   // Folders outside the managed root the owner approved (outsideFolders.ts); without it, such a folder is refused.
   outside?: { store: ApprovedFolders; rules: OutsideRules; isOutside: (space: EngineSpace) => boolean; homeOf: (space: EngineSpace) => string | null }
+  // A request from a paired device: it never approves a folder, whatever its scope.
+  fromDevice?: (request: FastifyRequest) => boolean
   // Agents in a plain space folder whose kind can be guarded there: recorded before the start, so each run gets its repos and the guard.
   folderAgents?: { started: FolderAgents["started"]; supports: (kind: string) => boolean }
   // An agent started on a grant, so its integration knows which agent its action started.
@@ -423,8 +425,8 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       const granted = body.grant !== undefined ? ((await deps.grants?.find(body.grant, cwd)) ?? null) : null
       if (body.grant !== undefined && granted === null) return reply.code(400).send({ error: "bad_grant" })
       const inside = project !== null || granted !== null || !managed || (await isReallyInsideAnyRoot([managed.root], cwd))
-      // Outside the root: only a git folder the owner approved, and only the owner's page approves.
-      const approved = inside ? null : deps.outside === undefined ? { ok: false as const, status: 400, error: "outside_workspace" } : await outsideFolderForSpace(cwd, { approve: body.approve, lead: fromLead(request), store: deps.outside.store, rules: deps.outside.rules })
+      // Outside the root: only a git folder the owner approved, and only the owner's page on this PC approves.
+      const approved = inside ? null : deps.outside === undefined ? { ok: false as const, status: 400, error: "outside_workspace" } : await outsideFolderForSpace(cwd, { approve: body.approve && deps.fromDevice?.(request) !== true, lead: fromLead(request), store: deps.outside.store, rules: deps.outside.rules })
       if (approved !== null && !approved.ok) return reply.code(approved.status).send({ error: approved.error })
       const home = approved === null ? cwd : approved.path
       const created = await engine.createWorkspace(checked.name, home)

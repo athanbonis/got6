@@ -34,10 +34,14 @@ export interface PhoneLeadView {
   decisions: PhoneDecision[]
 }
 
+// lead: the Lead-only phone view and its few routes. full: the whole app, as the owner, but for a short deny-list.
+export type DeviceScope = "lead" | "full"
+
 export interface PhoneMe {
   name: string
+  scope: DeviceScope
   pairedAt: number
-  // When the session ends without further use; it never lasts past pairing + 7 days.
+  // When the session ends without further use; never past pairing + 7 days (Lead only) or + 30 days (Full access).
   endsAt: number
 }
 
@@ -54,6 +58,7 @@ export interface PhoneDeviceRow {
   pairedAt: number
   lastSeen: number
   lastIp: string
+  scope: DeviceScope
   endsAt: number
 }
 
@@ -65,7 +70,7 @@ export interface PhoneAccessView {
   note: string | null
   addresses: PhoneAddressRow[]
   devices: PhoneDeviceRow[]
-  pairing: { expiresAt: number; triesLeft: number } | null
+  pairing: { expiresAt: number; scope: DeviceScope; triesLeft: number } | null
   pausedUntil: number | null
   log: { at: number; text: string }[]
 }

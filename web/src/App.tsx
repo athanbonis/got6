@@ -88,6 +88,7 @@ import { useFirstRun } from "./useFirstRun.js"
 import { useSetupNote } from "./useSetupNote.js"
 import { SetupNote } from "./SetupNote.js"
 import { useDrafts } from "./useDrafts.js"
+import { keepBox, type KeptText, LEAD_ASK_BOX } from "./keptText.js"
 import { useFoldedList } from "./useFoldedList.js"
 import { useJump } from "./useJump.js"
 import { useLayoutMode } from "./useLayoutMode.js"
@@ -132,7 +133,8 @@ function emptyMainText(loaded: boolean, spaceId: string | null): string {
 }
 
 // The composition root: wires server state, routing, read state and dialogs into the layout.
-export function App() {
+// kept: on a device page, typed text that must outlive this app (a sign-out or a scope change unmounts it).
+export function App({ kept }: { kept?: KeptText } = {}) {
   const { state, reachable, signedOut, engineUp, spaces, agents, refresh } = useServerState()
   const spaceGroups = useSpaceGroups(state?.groups ?? NO_GROUPS, spaces, refresh)
   const groupDialogOpen = spaceGroups.dialog !== null
@@ -151,7 +153,10 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false)
   // The Activity item opened last; marked in the list.
   const [recentItemId, setRecentItemId] = useState<string | null>(null)
-  const [jobText, setJobText] = useState("")
+  const [jobText, setJobText] = useState(() => kept?.boxes.get(LEAD_ASK_BOX) ?? "")
+  useEffect(() => {
+    if (kept !== undefined) keepBox(kept, LEAD_ASK_BOX, jobText)
+  }, [kept, jobText])
   // Lead shows the full graph instead of the chat; per session, not saved.
   const [leadGraph, setLeadGraph] = useState(false)
   // Bumped when extensions change, so the Lead panels reload.
@@ -166,7 +171,7 @@ export function App() {
   const dialogOpen = useRef(false)
   const openSpaceId = useRef<string | null>(null)
   const openDraftKeys = useRef<readonly string[]>([])
-  const drafts = useDrafts(state, openDraftKeys)
+  const drafts = useDrafts(state, openDraftKeys, kept?.drafts)
   const { saveDraft, saveRenameDraft, onDraftSend, replyTargets, setReplyTargets } = drafts
 
   const { navigateTo, takeFocus, go } = useAppNavigation(route, navigate, dialogOpen)

@@ -1,5 +1,5 @@
 import { realpath } from "node:fs/promises"
-import type { FastifyInstance, FastifyReply } from "fastify"
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import { checkExtraRepoPath, isRepoSpecEntry } from "../../shared/extraRepos.js"
 import { parseRepoSpec } from "../../shared/repoSpec.js"
@@ -40,6 +40,8 @@ export interface SpaceRepoRouteDeps {
   fetcher?: CloneFetcher
   // Turns off "Trust this repo's agent settings" for a space a GitHub repo is attached to; without it, trust is left alone.
   untrust?: (space: EngineSpace) => Promise<void>
+  // A request from a paired device: it never confirms a folder outside Got6's own.
+  fromDevice?: (request: FastifyRequest) => boolean
   // The agent's include file name; null when no agent kind has one, so no files can be set.
   includeFile: string | null
 }
@@ -71,13 +73,14 @@ export function registerSpaceRepoRoutes(app: FastifyInstance, deps: SpaceRepoRou
   }
 
   // A local folder: the top of a main checkout, real path; outside Got6's folder only after a confirm.
-  const resolveLocal = async (given: string, confirmed: boolean): Promise<Resolved> => {
+  const resolveLocal = async (given: string, confirmed: boolean, device: boolean): Promise<Resolved> => {
     if (!(await isDirectory(given))) return { ok: false, status: 400, body: { error: "missing" } }
     const real = await realpath(given).catch(() => null)
     const top = real === null ? null : await mainCheckout(real, git).catch(() => null)
     const realTop = top === null ? null : await realpath(top).catch(() => null)
     if (real === null || realTop === null || !isInside(real, realTop) || !isInside(realTop, real) || !(await isRepoTop(real, git))) return { ok: false, status: 400, body: { error: "not_repo_top" } }
     const inside = await isReallyInsideAnyRoot([managedRoot], real)
+    if (!inside && device) return { ok: false, status: 403, body: { error: "outside_on_pc" } }
     if (!inside && !confirmed) return { ok: false, status: 409, body: { error: "confirm_outside", path: real } }
     return { ok: true, path: real }
   }
@@ -156,7 +159,7 @@ export function registerSpaceRepoRoutes(app: FastifyInstance, deps: SpaceRepoRou
     const local = checkExtraRepoPath(entry)
     if (local === null && !isRepoSpecEntry(entry)) return reply.code(400).send({ error: "bad_repo" })
     // A clone can take minutes, so it runs before the shared guard is taken; the cloner refuses a second one for the same repo.
-    const resolved = local !== null ? await resolveLocal(local, body.confirm === true) : await resolveGitHub(entry)
+    const resolved = local !== null ? await resolveLocal(local, body.confirm === true, deps.fromDevice?.(request) === true) : await resolveGitHub(entry)
     if (!resolved.ok) return reply.code(resolved.status).send(resolved.body)
     // A clone another space already uses: bring it up to date first when the last fetch is old. A failure changes nothing.
     if (resolved.record !== undefined) await fetcher?.refreshIfStale(resolved.record).catch(() => undefined)
