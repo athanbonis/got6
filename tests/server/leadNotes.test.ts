@@ -1,14 +1,15 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { NewDoneEntry } from "../../src/shared/leadDone.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
-import { checkNoteInput, checkNotePath, checkNoteText, leadWriteNote, MAX_NOTE_FILE, MAX_NOTE_TEXT, writeSpaceNote, type NoteInput } from "../../src/server/lead/leadNotes.js"
+import { checkNoteInput, checkNotePath, checkNoteText, leadWriteNote, MAX_NOTE_FILE, MAX_NOTE_TEXT, MAX_PAGE_TEXT, writeSpaceNote, type NoteInput } from "../../src/server/lead/leadNotes.js"
 import { leadIntroText, leadMcpTools } from "../../src/server/lead/leadTools.js"
 import { LEAD_TOOL_NAMES, LEAD_WRITE_NOTE_TOOL } from "../../src/server/engine/toolNames.js"
 import { claudeLeadArgs, claudeReadOnlyArgs } from "../../src/server/engine/claude/claudeHeadless.js"
+import { checkPreviewPath } from "../../src/server/previews/htmlPreview.js"
 
 let root: string
 let home: string
@@ -185,4 +186,63 @@ test("write_note is offered only when wired, checks input first, and is pre-allo
   const intro = leadIntroText("Lead", "")
   expect(intro).toContain(LEAD_WRITE_NOTE_TOOL)
   expect(intro).toContain("got6 status --json")
+})
+
+test("pages: only .html under previews/, never in notes/ or docs/", () => {
+  expect(checkNotePath("previews/mockup.html")).toEqual({ ok: true, value: ["previews", "mockup.html"] })
+  expect(checkNotePath("previews/flows/login.html").ok).toBe(true)
+  for (const bad of ["docs/page.html", "notes/page.html", "previews/page.md", "previews/page.txt", "previews/page.htm", "previews/page.svg", "previews/.page.html", "previews/.html", "Previews/page.html", "previews/CLAUDE.md", "page.html"]) {
+    expect(checkNotePath(bad).ok, bad).toBe(false)
+  }
+  expect(checkNoteInput({ file: "previews/a.html", text: "x".repeat(MAX_PAGE_TEXT) }).ok).toBe(true)
+  expect(checkNoteInput({ file: "previews/a.html", text: "x".repeat(MAX_PAGE_TEXT + 1) }).ok).toBe(false)
+  expect(checkNoteInput({ file: "docs/a.md", text: "x".repeat(MAX_NOTE_TEXT + 1) }).ok).toBe(false)
+})
+
+test("a page is written under previews/ and opens through the HTML preview, its own folder only", async () => {
+  const page = "<!doctype html><title>Mockup</title><p>hi</p>"
+  expect(await writeSpaceNote(home, input("previews/mockup.html", page, "replace"))).toMatchObject({ ok: true, value: { created: true } })
+  const file = path.join(home, "previews", "mockup.html")
+  expect(await readFile(file, "utf8")).toBe(`${page}\n`)
+  const checked = await checkPreviewPath(file, [home])
+  expect(checked).toMatchObject({ ok: true, folder: await realpath(path.join(home, "previews")) })
+  await mkdir(path.join(home, ".git"))
+  expect((await writeSpaceNote(home, input("previews/other.html", page))).ok).toBe(false)
+})
+
+test("a link can't move a page into notes or docs, or a note into previews", async () => {
+  await mkdir(path.join(home, "docs"))
+  await mkdir(path.join(home, "previews"))
+  await writeFile(path.join(home, "docs", "plan.md"), "keep\n")
+  await writeFile(path.join(home, "previews", "page.html"), "<p>keep</p>\n")
+  try {
+    await symlink(path.join(home, "docs", "plan.md"), path.join(home, "previews", "to-plan.html"), "file")
+    await symlink(path.join(home, "previews", "page.html"), path.join(home, "docs", "to-page.md"), "file")
+  } catch {
+    return // Windows without the right to make file links.
+  }
+  expect((await writeSpaceNote(home, input("previews/to-plan.html", "<p>x</p>"))).ok).toBe(false)
+  expect((await writeSpaceNote(home, input("docs/to-page.md", "x"))).ok).toBe(false)
+  await symlink(path.join(home, "docs"), path.join(home, "previews", "docs"), "junction")
+  expect((await writeSpaceNote(home, input("previews/docs/page.html", "<p>x</p>"))).ok).toBe(false)
+  await expect(readFile(path.join(home, "docs", "page.html"), "utf8")).rejects.toThrow()
+  expect(await readFile(path.join(home, "docs", "plan.md"), "utf8")).toBe("keep\n")
+  expect(await readFile(path.join(home, "previews", "page.html"), "utf8")).toBe("<p>keep</p>\n")
+})
+
+test("the lead writes a page on the Lead desk under the switch; both leads are told how", async () => {
+  const done: NewDoneEntry[] = []
+  let on = true
+  const desk = path.join(root, "spaces", "lead-desk")
+  await mkdir(desk)
+  const deps = { on: () => on, plainHome: async (space: { id: string }) => (space.id === "desk" ? desk : null), deskWorkspaceId: () => "desk", done: async (entry: NewDoneEntry) => void done.push(entry) }
+  expect(await leadWriteNote(deps, input("previews/flow.html", "<p>flow</p>", "replace"), SNAPSHOT)).toMatchObject({ ok: true })
+  expect(await readFile(path.join(desk, "previews", "flow.html"), "utf8")).toBe("<p>flow</p>\n")
+  expect(done).toMatchObject([{ tool: "write_note", summary: "Created previews/flow.html" }])
+  on = false
+  expect(await leadWriteNote(deps, input("previews/flow2.html", "<p>x</p>"), SNAPSHOT)).toMatchObject({ ok: false })
+  for (const intro of [leadIntroText("Lead", ""), leadIntroText("Lead", "", undefined, "", { held: true })]) expect(intro).toContain(".html file under previews/")
+  const tool = tools(async () => ({ ok: true, text: "written" })).find((candidate) => candidate.name === LEAD_WRITE_NOTE_TOOL)
+  expect(await tool!.call({ file: "docs/page.html", text: "<p>x</p>" })).toMatchObject({ isError: true })
+  expect(await tool!.call({ file: "previews/page.html", text: "x".repeat(MAX_NOTE_TEXT + 1) })).toEqual({ text: "written", isError: false })
 })
