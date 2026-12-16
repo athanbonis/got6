@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { choiceLimits, choiceWork, summarizePicks, type ChoiceFacts } from "../../src/shared/agentChoices.js"
+import { cantYetLine, choiceLimits, choiceWork, summarizePicks, type ChoiceFacts } from "../../src/shared/agentChoices.js"
 import { KIND_FEATURES } from "../../src/shared/types.js"
 import { finished, parsePicks, parseProgress, skippedAll, skippedNew, withOutcome, withPicks } from "../../src/shared/firstRun.js"
 
@@ -21,6 +21,14 @@ test("each limit is read from one fact and goes when the fact changes", () => {
   expect(some.map((limit) => limit.code)).toEqual(["missing-features"])
   expect(some[0]?.features).toEqual(KIND_FEATURES.filter((feature) => feature !== "autoHandover"))
   expect(codes({ ...FULL, honours: [...KIND_FEATURES] })).toEqual([])
+})
+
+test("the short line says only what it can't do, and goes when nothing is left", () => {
+  const line = (facts: Partial<ChoiceFacts>): string | null => cantYetLine(choiceLimits({ ...FULL, ...facts }))
+  expect(line({ canLead: false })).toBe("Can't yet: run the lead.")
+  expect(line({ canLead: false, hasGot6Tools: false })).toBe("Can't yet: run the lead, or use Got6's tools.")
+  expect(line({ canLead: false, hasGot6Tools: false, readOnly: true })).toBe("Can't yet: run the lead, use Got6's tools, or edit files (it only reads).")
+  expect(line({ canLead: null, beta: true, honours: [] })).toBeNull()
 })
 
 test("what works, what is still unknown and what is broken are told apart", () => {

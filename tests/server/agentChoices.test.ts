@@ -37,10 +37,10 @@ function make(all: Partial<Omit<ChoicesDeps, "providers" | "program">> & { provi
   return { choices: createChoices(deps), calls }
 }
 
-test("the list is kinds from the adapters, then providers, in order; Kimi and Bedrock are not offered", async () => {
-  expect(setupKinds().map((kind) => kind.kind)).toEqual(["claude", "codex", "antigravity", "grok"])
+test("agents and providers are one list, by name; Kimi and Bedrock are not offered", async () => {
+  expect(setupKinds().map((kind) => kind.label).sort()).toEqual(["Antigravity", "Claude Code", "Codex", "Grok"])
   const { choices } = make({ kinds: setupKinds })
-  expect(choices.ids()).toEqual(["claude", "codex", "antigravity", "grok", "openrouter", "custom"])
+  expect(choices.ids()).toEqual(["antigravity", "claude", "codex", "grok", "openrouter", "custom"])
   expect(choices.ids()).not.toContain("kimi")
   expect(choices.ids()).not.toContain("bedrock")
   expect((await choices.all()).map((choice) => choice.kind)).toEqual(["agent", "agent", "agent", "agent", "provider", "provider"])
@@ -107,6 +107,7 @@ test("a provider needs its program, a complete config and a key with a value; no
   const noAddress = await make({ providers: [view("openrouter", {}, false), view("custom", { keyEnv: "GW_KEY" }, true)] }).choices.one("custom")
   expect(noAddress?.state).toBe("needs-config")
   expect(noAddress?.text).toContain("an address")
+  expect(`${noAddress?.text} ${noAddress?.fix}`).not.toContain("Settings")
   const noValue = await make({ providers: [view("openrouter", { keyEnv: "OR_KEY" }, false), view("custom", {}, false)] }).choices.one("openrouter")
   expect(noValue).toMatchObject({ state: "needs-config", provider: { keyEnv: "OR_KEY", keyPresent: false } })
   expect(noValue?.text).toContain("OR_KEY")

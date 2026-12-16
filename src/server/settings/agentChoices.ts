@@ -11,7 +11,7 @@ import type { Runnable } from "./setupChecks.js"
 export interface ChoicesDeps {
   platform: NodeJS.Platform
   env: () => NodeJS.ProcessEnv
-  // The kinds Setup offers, in order (from the adapters).
+  // The kinds Setup offers (from the adapters).
   kinds: () => SetupKind[]
   // The kind that runs providers through its program; null when none does.
   providerHost: () => SetupKind | null
@@ -39,8 +39,12 @@ function withLimits(base: Omit<AgentChoice, "limits">): AgentChoice {
 }
 
 export function createChoices(deps: ChoicesDeps): Choices {
-  const kindIds = (): string[] => deps.kinds().map((kind) => kind.kind)
-  const providerIds = (): string[] => (deps.providerHost() === null ? [] : SETUP_PROVIDER_IDS.map((id) => String(id)))
+  // By name: no choice comes before another for any other reason.
+  const ids = (): string[] => {
+    const kinds = deps.kinds().map((kind) => ({ id: kind.kind, label: kind.label }))
+    const providers = deps.providerHost() === null ? [] : SETUP_PROVIDER_IDS.map((id) => ({ id: String(id), label: PROVIDER_LABELS[id] ?? id }))
+    return [...kinds, ...providers].sort((a, b) => a.label.localeCompare(b.label, "en")).map((choice) => choice.id)
+  }
 
   const kindChoice = async (kind: SetupKind): Promise<AgentChoice> => {
     const answer = await deps.kindCheck(kind).catch((): ToolAnswer => ({ state: "no-answer", text: `${kind.label} did not answer.`, fix: null, command: null, link: null }))
@@ -63,9 +67,9 @@ export function createChoices(deps: ChoicesDeps): Choices {
     }
     const gaps = providerGaps(id, view.config)
     const where = id === "custom" ? "an address and the name of the environment variable that holds your key" : "the name of the environment variable that holds your key"
-    if (gaps.length > 0) return say("needs-config", `${label} needs ${where}. Add them in Settings.`, { fix: "Open Settings and fill them in." })
+    if (gaps.length > 0) return say("needs-config", `${label} needs ${where}.`, { fix: "Fill it in and save. Got6 saves only the name, never the key." })
     if (!view.keyPresent) return say("needs-config", `${view.config.keyEnv} has no value where Got6 started.`, { fix: `Set ${view.config.keyEnv} in the environment you start Got6 from, then restart it.` })
-    const off = view.config.enabled ? "" : " It is off in Settings; turn it on there to use it."
+    const off = view.config.enabled ? "" : " It is off in Settings."
     return say("ready", `${label} is set up: ${view.config.keyEnv} has a value. Got6 has not tried the key.${off}`)
   }
 
@@ -78,8 +82,8 @@ export function createChoices(deps: ChoicesDeps): Choices {
   }
 
   return {
-    ids: () => [...kindIds(), ...providerIds()],
+    ids,
     one,
-    all: async () => (await Promise.all([...kindIds(), ...providerIds()].map(one))).flatMap((choice) => (choice === null ? [] : [choice])),
+    all: async () => (await Promise.all(ids().map(one))).flatMap((choice) => (choice === null ? [] : [choice])),
   }
 }

@@ -119,9 +119,9 @@ export interface AgentAdapter {
   install?: InstallSpec
   // Still in beta: the New agent dialog marks it so.
   beta?: boolean
-  // Offered in Setup's "which agents do you use": its place in the list, and how it is checked. checkId: one of Setup's
-  // own checks; describe: its answer from whether its program can start (and the environment, never a login file).
-  setup?: { order: number; checkId?: CheckId; describe?: (found: Runnable, env: NodeJS.ProcessEnv) => ToolAnswer }
+  // Offered in Setup's "which agents do you use", and how it is checked. label: its name there, when not the usual
+  // one; checkId: one of Setup's own checks; describe: its answer from whether its program can start (and the environment, never a login file).
+  setup?: { label?: string; checkId?: CheckId; describe?: (found: Runnable, env: NodeJS.ProcessEnv) => ToolAnswer }
   // What Got6 can tell about its connectors (Settings > Connections); absent means it is not listed there.
   connections?: ConnectionsFacts
   // The Got6 features beyond the common ones that reach this kind (Settings page); absent means none.
@@ -287,7 +287,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     "claude",
     {
       label: "Claude",
-      setup: { order: 1, checkId: "claude" },
+      setup: { label: "Claude Code", checkId: "claude" },
       connections: {
         label: "Claude Code",
         learns: "reported",
@@ -340,7 +340,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     {
       label: "Codex",
       beta: true,
-      setup: { order: 2, checkId: "codex" },
+      setup: { checkId: "codex" },
       connections: { label: "Codex", learns: "unknown", unknownHint: "Unknown. Got6 can't see Codex's MCP servers. Check again." },
       available: () => codexLaunch() !== null,
       install: CODEX_INSTALL,
@@ -405,7 +405,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     {
       label: "Antigravity",
       beta: true,
-      setup: { order: 3, checkId: "agy" },
+      setup: { checkId: "agy" },
       // Run headless only: there is no transcript file Got6 reads.
       readLastText: async () => null,
       readTranscript: async () => [],
@@ -431,7 +431,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     {
       label: "Grok",
       beta: true,
-      setup: { order: 4, describe: describeGrok },
+      setup: { describe: describeGrok },
       // Got6 starts it with mcpServers: [].
       connections: { label: "Grok", learns: "none", noneHint: "Got6 starts Grok without connectors.", blocked: { sources: ["slack", "gmail"], hint: "Grok may not read Slack or Gmail. Got6 starts it without connectors." } },
       available: () => grokLaunch() !== null,
@@ -690,7 +690,7 @@ export function setupKindOf(kind: string, adapter: AgentAdapter): SetupKind | nu
   if (adapter.setup === undefined || adapter.headless === undefined) return null
   return {
     kind,
-    label: adapter.label,
+    label: adapter.setup.label ?? adapter.label,
     beta: adapter.beta === true,
     hasGot6Tools: adapter.headless.permissions !== undefined,
     readOnly: adapter.headless.readOnly === true,
@@ -701,20 +701,14 @@ export function setupKindOf(kind: string, adapter: AgentAdapter): SetupKind | nu
   }
 }
 
-// The kinds Setup offers, in their declared order.
+// The kinds Setup offers.
 export function setupKinds(): SetupKind[] {
-  return [...ADAPTERS.entries()]
-    .flatMap(([kind, adapter]) => {
-      const one = setupKindOf(kind, adapter)
-      return one === null || adapter.setup === undefined ? [] : [{ order: adapter.setup.order, one }]
-    })
-    .sort((a, b) => a.order - b.order)
-    .map((entry) => entry.one)
+  return [...ADAPTERS.entries()].flatMap(([kind, adapter]) => setupKindOf(kind, adapter) ?? [])
 }
 
 // The kind that runs API providers through its own program (providers use its facts), or null.
 export function providerHostKind(): SetupKind | null {
-  for (const [kind, adapter] of ADAPTERS) if (adapter.headless?.apiProviders === true) return setupKindOf(kind, { ...adapter, setup: adapter.setup ?? { order: 0 } })
+  for (const [kind, adapter] of ADAPTERS) if (adapter.headless?.apiProviders === true) return setupKindOf(kind, { ...adapter, setup: adapter.setup ?? {} })
   return null
 }
 

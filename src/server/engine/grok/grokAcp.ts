@@ -288,7 +288,8 @@ export function createGrokSession(start: HeadlessSessionStart, io: HeadlessIo): 
   }
 }
 
-// The one place that says Grok runs read-only; Setup reads it through the adapter. The layers above enforce it.
+// What Setup says of Grok, through the adapter. It only tells: the layers above enforce it, and a test keeps the two
+// the same, so lifting the limit means changing both.
 export const GROK_READ_ONLY = true
 
 export const GROK_HEADLESS = {

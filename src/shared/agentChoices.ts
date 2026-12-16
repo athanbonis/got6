@@ -75,6 +75,20 @@ export function choiceLimits(facts: ChoiceFacts): ChoiceLimit[] {
   return limits
 }
 
+const CANT_WORDS: Readonly<Partial<Record<LimitCode, string>>> = {
+  "cannot-lead": "run the lead",
+  "no-got6-tools": "use Got6's tools",
+  "read-only": "edit files (it only reads)",
+}
+
+// The short line under a picked choice: only a plain no. Beta is a mark by the name; missing settings stay in limits.
+export function cantYetLine(limits: readonly ChoiceLimit[]): string | null {
+  const words = limits.flatMap((limit) => CANT_WORDS[limit.code] ?? [])
+  if (words.length === 0) return null
+  const last = words[words.length - 1]
+  return `Can't yet: ${words.length === 1 ? last : `${words.slice(0, -1).join(", ")}, or ${last}`}.`
+}
+
 export type ChoiceWork = "works" | "unknown" | "broken"
 
 // ready works; no answer yet (none, pending, did not answer) is unknown; anything else is broken.
