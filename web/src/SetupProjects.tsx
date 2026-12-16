@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { foundKey, type FoundProject } from "../../src/shared/foundProjects.js"
 import { importLine, importText, makesOutside, resumeOn, type ImportRow } from "./projectImport.js"
-import { ADD_FOLDER_HELP, approvalText, FOLDER_CHECK_TEXT, moreLabel, nameProblem, rowFacts } from "./projectsView.js"
+import { ADD_FOLDER_HELP, approvalText, emptyTitle, FOLDER_CHECK_TEXT, moreLabel, nameProblem, rowFacts } from "./projectsView.js"
 import { checkFolder, type FolderCheckError } from "./setupApi.js"
 import { SetupIcon, Spinner } from "./SetupParts.js"
 import { ToolMark } from "./ToolMark.js"
@@ -176,6 +176,7 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
     if (handoff.phase === "sent" && (document.activeElement === null || document.activeElement === document.body)) heading.current?.focus()
   }, [handoff.phase])
   const listed = shown.length > 0
+  const noneTitle = emptyTitle(phase === "failed", projects.notes)
   // The lead can take the herdr rows once the owner has gone past the first few, or when those are all.
   const herdr = shown.some((project) => project.source === "herdr" && project.state !== "has_space")
   const offerLead = herdr && (projects.expanded || next === null)
@@ -267,9 +268,11 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
         <>
           {(phase === "failed" || (phase === "ready" && !listed)) && (
             <div className="setup-none">
-              <p>
-                <b>{phase === "failed" ? "Could not look for your projects" : "Nothing to import yet"}</b>
-              </p>
+              {noneTitle !== null && (
+                <p>
+                  <b>{noneTitle}</b>
+                </p>
+              )}
               <p className="muted small">Make spaces any time from the Lead page.</p>
             </div>
           )}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { autoDownload, talkSaves, talkSetupPhase, talkStatusText, talkSwitchOn } from "../../web/src/talkSetup.js"
+import { autoDownload, talkSaves, talkSetupPhase, talkStatusText, talkSwitchOn } from "../../web/src/talkSetupView.js"
 import { NO_DOWNLOAD, type DownloadStatus } from "../../web/src/voiceDownload.js"
 import { VOICE_SERVER_OFF, type VoiceServer } from "../../web/src/voiceServer.js"
 

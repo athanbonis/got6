@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { overlayView, withSaid } from "../../web/src/talkOverlay.js"
+import { overlayView, withSaid } from "../../web/src/talkOverlayView.js"
 
 test("the overlay shows your words until the lead speaks, then its answer", () => {
   expect(overlayView("listening", null, null)).toMatchObject({ label: "Listening", text: null, orb: "listening" })

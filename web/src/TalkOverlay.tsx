@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { overlayView } from "./talkOverlay.js"
+import { overlayView } from "./talkOverlayView.js"
 import type { Talk } from "./useTalk.js"
 
 // Talk mode, full screen over the chat while it runs: the state, the owner's words, the lead's answer as it is

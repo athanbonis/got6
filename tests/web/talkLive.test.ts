@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import { bargeStep, BARGE_START, type BargeState } from "../../web/src/bargeIn.js"
 import { downsample, joinChunks } from "../../web/src/pcm.js"
 import { talkStep, type TalkPhase } from "../../web/src/talkLoop.js"
-import { overlayView } from "../../web/src/talkOverlay.js"
+import { overlayView } from "../../web/src/talkOverlayView.js"
 
 test("mic samples are joined in order and brought down to 16 kHz", () => {
   expect(Array.from(joinChunks([new Float32Array([1, 2]), new Float32Array([3])]))).toEqual([1, 2, 3])

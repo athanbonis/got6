@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { setupCheck, type CheckId } from "../../src/shared/firstRun.js"
-import { ALL_PENDING, knownSignedIn, optionalLabel, toolsView, type ToolStates } from "../../web/src/setupTools.js"
+import { ALL_PENDING, knownSignedIn, optionalLabel, toolsView, type ToolStates } from "../../web/src/toolsView.js"
 
 const fine = (over: Partial<ToolStates> = {}): ToolStates => {
   const ready = (id: CheckId) => setupCheck(id, "ready", `${id} found.`)

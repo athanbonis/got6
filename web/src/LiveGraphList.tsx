@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react"
 import { BottomSheet, SheetRow } from "./BottomSheet.js"
-import { findAgent, helperText, type GraphList, type ListSpace } from "./liveGraphList.js"
+import { findAgent, helperText, type GraphList, type ListSpace } from "./liveGraphListView.js"
 import { summaryLine, type AgentFacts } from "./liveGraphModel.js"
 import "./liveGraphList.css"
 
@@ -13,7 +13,7 @@ interface LiveGraphListProps {
   onOpenSpace: (spaceId: string) => void
 }
 
-// The Live graph on a phone: the same spaces and agents as a list (liveGraphList.ts says why).
+// The Live graph on a phone: the same spaces and agents as a list (liveGraphListView.ts says why).
 export function LiveGraphList({ list, leadName, event, onOpenAgent, onOpenSpace }: LiveGraphListProps) {
   const [openPane, setOpenPane] = useState<string | null>(null)
   const opener = useRef<HTMLElement | null>(null)

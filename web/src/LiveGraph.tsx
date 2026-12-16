@@ -8,7 +8,7 @@ import { ambientDue, ambientPeriod, clusterMotion, flowingPanes, frameDue } from
 import { Satellites } from "./Satellites.js"
 import { useGraphList } from "./useGraphList.js"
 import { LiveGraphList } from "./LiveGraphList.js"
-import { buildList } from "./liveGraphList.js"
+import { buildList } from "./liveGraphListView.js"
 import { useVisible } from "./useVisible.js"
 import "./liveGraph.css"
 import "./progress.css"

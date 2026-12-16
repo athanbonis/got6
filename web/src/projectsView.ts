@@ -34,6 +34,12 @@ export function ticksAfterLook(ticked: ReadonlySet<string>, seen: ReadonlySet<st
   return new Set([...ticked, ...[...defaultTicked(first, now)].filter((key) => !seen.has(key))])
 }
 
+// The heading when there are no rows. A note already says why and what to do (Orca did not answer), so then there is none.
+export function emptyTitle(failed: boolean, notes: readonly string[]): string | null {
+  if (failed) return "Could not look for your projects"
+  return notes.length > 0 ? null : "Nothing to import yet"
+}
+
 export function moreLabel(next: RowBatch): string {
   return `Show ${next.rows.length} ${next.older ? "older" : "more"}`
 }
