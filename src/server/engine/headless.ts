@@ -34,6 +34,8 @@ export type HeadlessEvent =
   | { kind: "rateLimit"; status: "allowed" | "warning" | "rejected" }
   // The plan's usage windows, when the agent reports them in its stream; passed on with the turn's usage.
   | { kind: "limits"; limits: RunLimits }
+  // Got6's guidance as a new session was really told it; null when it was left out (guidanceAtStartOnly agents).
+  | { kind: "guidance"; text: string | null }
   // Something the owner should read, said by the agent outside its conversation (such as a sign-in error).
   | { kind: "notice"; text: string }
   // The running turn answers these messages from now on (ids Got6 gave them; answersById agents only).
@@ -103,7 +105,10 @@ export interface HeadlessPermissions {
 // Got6's MCP tools (such as the worktree tool) for an agent that asks for permission another way (no prompt tool).
 // The run's token is passed in the environment variable named tokenEnv, never in an argument.
 export interface HeadlessMcp {
-  args(url: string, tokenEnv: string): string[]
+  // tools: given when the run reaches the agent tools; shown is all it may see, preApproved the ones that never ask.
+  args(url: string, tokenEnv: string, tools?: { shown: readonly string[]; preApproved: readonly string[] }): string[]
+  // Every run of this kind reaches the agent tools (ask_owner and the rest) with no prompt tool. The kind must ask for the others itself.
+  agentTools?: boolean
 }
 
 // The environment variable that carries the run's MCP token for HeadlessMcp.
@@ -233,6 +238,8 @@ export interface HeadlessAgent {
   tokenArgs?(run: { lead: boolean; settings?: TokenSettings; guidance?: string; cwd?: string }): string[]
   // The run is told Got6's guidance at start (tokenArgs or its session's instructions); absent means it is not delivered.
   takesGuidance?: true
+  // Only a new session is told it, and says so with a guidance event; a resumed one keeps what it was first told.
+  guidanceAtStartOnly?: true
   tokenEnv?(run: { lead: boolean; settings?: TokenSettings }): Record<string, string>
   // A stdin line asking the agent for a fresh connector report (count: 1, 2, ...), answered on stdout as a connectors
   // event. Sent while a report still has sources connecting. Absent: only the start-up report counts.
@@ -308,6 +315,7 @@ export type RunOutput =
   | { kind: "todos"; open: number; done: number; total: number; now?: string; items?: StepItem[] }
   // The turn's main-conversation tool calls reached the nudge threshold; given once a turn.
   | { kind: "toolCalls"; count: number }
+  | { kind: "guidance"; text: string | null }
   // The agent took these messages in.
   | { kind: "taken"; ids: string[] }
 
@@ -548,6 +556,8 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       if (input.status === "allowed") return { state: next, out: [] }
       return { state: next, out: [{ kind: "note", text: input.status === "rejected" ? RATE_REJECTED_NOTE : RATE_WARNING_NOTE }] }
     }
+    case "guidance":
+      return { state, out: [{ kind: "guidance", text: input.text }] }
     case "limits":
       return { state: { ...state, limits: input.limits }, out: [] }
     case "todos":

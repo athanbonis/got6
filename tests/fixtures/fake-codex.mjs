@@ -5,12 +5,16 @@
 //   "edit <file>"    asks item/fileChange/requestApproval for that file
 //   "helper"         spawns a sub-agent (collabAgentToolCall) that finishes within the turn
 //   "tool"           runs a command without asking, with output
+//   "mcp <server> <tool>"  asks mcpServer/elicitation/request for that tool call (as 0.178.0 does), then reports the answer
+//   "mcpbad <what>"        asks an elicitation that is not an mcp_tool_call approval ("kind"), has a form it should not ("field"), or another mode ("mode")
+//   "env"                  reports the value of GOT6_MCP_TOKEN in its own environment
 //   "crash"          exits with code 3
 //   "unauth"         fails the turn with an unauthorized error
 // FAKE_CODEX_NOAUTH=1 refuses thread/start as not signed in. FAKE_CODEX_GONE=1 refuses thread/resume as a missing thread.
-// FAKE_CODEX_LOOSE, FAKE_CODEX_WIDE and FAKE_CODEX_TMP make the thread report a looser sandbox.
+// FAKE_CODEX_LOOSE and FAKE_CODEX_WIDE make the thread report a looser sandbox.
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
+// config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions and OWN_* as their excluded variables; FAKE_CODEX_NO_CONFIG=1 refuses it.
 // The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
 import { createInterface } from "node:readline"
 
@@ -24,6 +28,8 @@ const notify = (method, params) => send({ method, params })
 let threadId = null
 // The developerInstructions the thread was started or resumed with; null when none.
 let developerInstructions = null
+// The thread's own config overrides, reported with the -c ones.
+let threadConfig = []
 let turnNumber = 0
 let nextRequest = 1000
 const waiting = new Map()
@@ -60,17 +66,14 @@ const limits = () =>
 
 // The thread's effective sandbox and approval policy, as asked; FAKE_CODEX_LOOSE=1 reports full access instead.
 const SANDBOX_TYPES = { "read-only": "readOnly", "workspace-write": "workspaceWrite" }
-// FAKE_CODEX_WIDE=1 reports another writable root; FAKE_CODEX_TMP=1 leaves the temp folders writable.
+// FAKE_CODEX_WIDE=1 reports a thread that may write.
 const settings = (params) =>
   process.env.FAKE_CODEX_LOOSE === "1"
     ? { sandbox: { type: "dangerFullAccess" }, approvalPolicy: "never" }
     : {
         sandbox: {
-          type: SANDBOX_TYPES[params.sandbox] ?? "workspaceWrite",
-          writableRoots: process.env.FAKE_CODEX_WIDE === "1" ? ["/elsewhere"] : [],
+          type: process.env.FAKE_CODEX_WIDE === "1" ? "workspaceWrite" : (SANDBOX_TYPES[params.sandbox] ?? "workspaceWrite"),
           networkAccess: false,
-          excludeTmpdirEnvVar: process.env.FAKE_CODEX_TMP !== "1",
-          excludeSlashTmp: process.env.FAKE_CODEX_TMP !== "1",
         },
         approvalPolicy: params.approvalPolicy ?? "on-request",
         cwd: params.cwd ?? process.cwd(),
@@ -85,9 +88,20 @@ async function runTurn(turnId, text) {
     return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "failed", error: { message: "401", codexErrorInfo: "unauthorized" }, durationMs: 1 } })
   }
   if (text === "config") {
-    reply(turnId, `config: ${config.join(" | ")}`)
+    reply(turnId, `config: ${[...config, ...threadConfig].join(" | ")}`)
   } else if (text === "instructions") {
     reply(turnId, `instructions: ${developerInstructions ?? "none"}`)
+  } else if (text === "env") {
+    reply(turnId, `token: ${process.env.GOT6_MCP_TOKEN ?? "none"}`)
+  } else if (text.startsWith("mcp ") || text.startsWith("mcpbad ")) {
+    const [word, first, second] = text.split(" ")
+    const meta = { codex_approval_kind: "mcp_tool_call", tool_name: second ?? first, tool_description: "A tool.", tool_params: { a: 1 }, tool_params_display: [], persist: ["session", "always"] }
+    const base = { threadId, turnId, serverName: word === "mcp" ? first : "got6", environmentId: null, mode: "form", message: `Allow the tool?`, requestedSchema: { type: "object", properties: {} }, _meta: meta }
+    if (word === "mcpbad" && first === "kind") base._meta = { ...meta, codex_approval_kind: "other" }
+    if (word === "mcpbad" && first === "field") base.requestedSchema = { type: "object", properties: { name: { type: "string" } } }
+    if (word === "mcpbad" && first === "mode") base.mode = "url"
+    const answer = await request("mcpServer/elicitation/request", base)
+    reply(turnId, `answer: ${JSON.stringify(answer)}`)
   } else if (text.startsWith("ask ")) {
     const command = text.slice(4)
     const id = `cmd-${turnId}`
@@ -141,9 +155,14 @@ lines.on("line", (line) => {
     const codex = { limitId: "codex", primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 7, windowDurationMins: 10080, resetsAt: 1900500000 } }
     return send({ id, result: { rateLimits: codex, rateLimitsByLimitId: { codex } } })
   }
+  if (method === "config/read") {
+    if (process.env.FAKE_CODEX_NO_CONFIG === "1") return send({ id, error: { code: -32600, message: "Invalid request: unknown variant `config/read`" } })
+    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, shell_environment_policy: { exclude: ["OWN_*"] } }, origins: {}, layers: null } })
+  }
   if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
     return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })
   }
+  if (method === "thread/start" || method === "thread/resume") threadConfig = Object.entries(params.config ?? {}).map(([key, value]) => `thread ${key}=${JSON.stringify(value)}`)
   if (method === "thread/start" || method === "thread/resume") developerInstructions = typeof params.developerInstructions === "string" ? params.developerInstructions : null
   if (method === "thread/start") {
     threadId = `thr-${process.pid}`
