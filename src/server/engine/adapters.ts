@@ -491,12 +491,13 @@ export function accountSignIn(kind: string, folder: string): { command: string; 
 
 // Browser sign-in into an account's folder: the agent's own login command with the folder's env, and the hosts its
 // printed link may point at. null when the kind has none.
-export function accountLoginRun(kind: string, folder: string): { command: string; args: string[]; env: Record<string, string>; hosts: readonly string[] } | null {
+export function accountLoginRun(kind: string, folder: string): { command: string; args: string[]; env: Record<string, string>; hosts: readonly string[]; exclusive: string } | null {
   const headless = adapterFor(kind)?.headless
   const env = headless?.accountEnv?.(folder)
   if (!headless?.login || !env) return null
   const run = launched(headless, headless.login.command, headless.login.args)
-  return { ...run, env, hosts: headless.login.hosts }
+  // One sign-in per kind at a time: an agent's sign-in page may use one fixed local port, and a second would stop the first.
+  return { ...run, env, hosts: headless.login.hosts, exclusive: kind }
 }
 
 // The kind's own command started the way its runs are (launch: e.g. an npm shim's program on Windows), never a shell.
@@ -506,17 +507,22 @@ function launched(headless: HeadlessAgent, command: string, args: readonly strin
 }
 
 // Who is signed in: the agent's read-only status command, with the folder's env (null folder: the default account).
-export function accountStatusRun(kind: string, folder: string | null): { command: string; args: string[]; env: Record<string, string>; parse: (output: string) => AccountStatus | null } | null {
+export function accountStatusRun(kind: string, folder: string | null): { command: string; args: string[]; env: Record<string, string>; stderr?: true; parse: (output: string, code: number | null) => AccountStatus | null } | null {
   const headless = adapterFor(kind)?.headless
   const status = headless?.authStatus
   if (!status) return null
   const env = folder === null ? {} : headless.accountEnv?.(folder)
-  return env ? { ...launched(headless, status.command, status.args), env, parse: status.parse } : null
+  return env ? { ...launched(headless, status.command, status.args), env, ...(status.stderr ? { stderr: true as const } : {}), parse: status.parse } : null
 }
 
 // The account name a home folder entry's name suggests for the kind (".claude-smt": "smt"); null when it is not one.
 export function accountFolderLabel(kind: string, name: string): string | null {
   return adapterFor(kind)?.headless?.accountFolderLabel?.(name) ?? null
+}
+
+// The line shown once where accounts of the kind are added; null when the kind has none.
+export function accountNote(kind: string): string | null {
+  return adapterFor(kind)?.headless?.accountNote?.(process.env) ?? null
 }
 
 // The kind's default login folder (its main account), so it is not added again as an account; null when not known.

@@ -3,7 +3,8 @@ import os from "node:os"
 import { boundedText, type ActivityStep, type ToolCategory } from "../../../shared/activity.js"
 import { isRecord } from "../../../shared/guards.js"
 import type { PermissionMode } from "../../../shared/permissionMode.js"
-import { codexLimitReached, codexLimits } from "./codexPlanUsage.js"
+import { CODEX_AUTH_STATUS, CODEX_LOGIN, codexAccountEnv, codexAccountFolderLabel, codexAccountNote } from "./codexAccounts.js"
+import { codexHome, codexLimitReached, codexLimits } from "./codexPlanUsage.js"
 import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, HeadlessLine, HeadlessSession, HeadlessSessionStart, PermissionAsk } from "../headless.js"
 import { helperName } from "../helperName.js"
 import { PERMISSION_MCP_SERVER } from "../toolNames.js"
@@ -1013,4 +1014,11 @@ export const CODEX_HEADLESS = {
   answersById: true,
   mcp: { args: codexMcpArgs, agentTools: true },
   heldLeadArgs: codexHeldLeadArgs,
+  accountEnv: codexAccountEnv,
+  defaultAccountFolder: codexHome,
+  login: CODEX_LOGIN,
+  authStatus: CODEX_AUTH_STATUS,
+  accountFolderLabel: codexAccountFolderLabel,
+  accountNote: codexAccountNote,
+  accountFollowsSession: true,
 } satisfies HeadlessAgent

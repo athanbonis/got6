@@ -204,3 +204,42 @@ test("a real process's output is whole when it closes, also when something else 
   const script = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(child)}], { detached: true, windowsHide: true, stdio: ["ignore", "inherit", "ignore"] }).unref()`
   expect(await processes.runOnce({ command: process.execPath, args: ["-e", script], env: {} }, (out) => out.trim() || null)).toBe("late")
 })
+
+test("runOnce reads the error stream when asked, and passes the exit code", async () => {
+  const { procs, processes } = setup()
+  const read = processes.runOnce({ command: "codex", args: ["login", "status"], env: {}, stderr: true }, (out, code) => `${code}:${out.trim()}`)
+  procs[0]!.print("stdout text is not read\n")
+  procs[0]!.print("Not logged in\n", true)
+  procs[0]!.exit(1)
+  expect(await read).toBe("1:Not logged in")
+})
+
+test("runOnce without stderr ignores the error stream", async () => {
+  const { procs, processes } = setup()
+  const read = processes.runOnce({ command: "claude", args: [], env: {} }, (out) => out)
+  procs[0]!.print("warning\n", true)
+  procs[0]!.print("ok")
+  procs[0]!.exit(0)
+  expect(await read).toBe("ok")
+})
+
+test("logins of one exclusive group never run together; others and finished ones do", async () => {
+  const { procs, processes, fire } = setup()
+  const run = { ...RUN, exclusive: "codex" }
+  const first = processes.startLogin("codex/a", run)
+  expect(procs).toHaveLength(1)
+  expect(await processes.startLogin("codex/b", run)).toEqual({ ok: false, error: "busy" })
+  expect(procs).toHaveLength(1)
+  // Another group, or no group, is not held up.
+  const other = processes.startLogin("claude/a", { ...RUN, exclusive: "claude" })
+  expect(procs).toHaveLength(2)
+  procs[0]!.exit(0)
+  procs[1]!.exit(0)
+  await first
+  await other
+  void fire
+  const after = processes.startLogin("codex/b", run)
+  expect(procs).toHaveLength(3)
+  procs[2]!.exit(0)
+  await after
+})

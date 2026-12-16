@@ -282,7 +282,14 @@ export interface HeadlessAgent {
   login?: { command: string; args: readonly string[]; hosts: readonly string[] }
   // Who is signed in to a folder: the agent's own read-only status command, and a parser that keeps only
   // AccountStatus's fields (null when the output is not understood). Absent: not shown.
-  authStatus?: { command: string; args: readonly string[]; parse(output: string): AccountStatus | null }
+  // stderr: the answer is on the error stream (read instead of stdout); parse also gets the exit code (null: unknown).
+  authStatus?: { command: string; args: readonly string[]; stderr?: true; parse(output: string, code: number | null): AccountStatus | null }
+  // A short line shown once where an account of the kind is added (what a new account starts without, and what the environment
+  // may override); absent: none.
+  accountNote?(env: Readonly<Record<string, string | undefined>>): string
+  // The kind cannot start on an existing session, so a run that resumes one belongs to an agent that already ran: it stays on
+  // the account it started on (or the usual login if it began before accounts), and is refused if that login data is gone.
+  accountFollowsSession?: true
   // For a home folder entry's name: the account name it suggests when it looks like one of the kind's login folders
   // (".claude-smt" gives "smt"), else null. Only names are looked at. Absent: nothing is suggested.
   accountFolderLabel?(name: string): string | null
