@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { afterEach, beforeEach, expect, test } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { maxTextBytes } from "../../src/server/lead/autoChecks.js"
 import { emptyGitConfig, fakeProgram, shScript } from "./gitFixtures.js"
 import { freePlan, type RulesDeps } from "../../src/server/lead/commandRules.js"
@@ -12,6 +12,9 @@ import { createCommandRunner } from "../../src/server/lead/commandRunner.js"
 import { botSafeText, deployLike, secretLooking } from "../../src/server/lead/autoText.js"
 import { gitIntent } from "../../src/server/lead/autoGit.js"
 import { ghIntent } from "../../src/server/lead/autoGh.js"
+
+// Some tests start a hundred git commands; on Windows that takes longer than the default 15 seconds.
+vi.setConfig({ testTimeout: 60_000 })
 
 // Auto's list. Real git in temp folders (origin is a GitHub URL on paper; nothing here reaches the network), never real gh.
 const windows = process.platform === "win32"

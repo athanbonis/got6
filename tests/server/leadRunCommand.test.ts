@@ -624,7 +624,9 @@ test("the result says what really ran: the added flag, a file read in by its pat
   const committed = await run(gitRig("deny", gitFolder, { ...auto, roots: () => [home] }), { program: "git", args: ["commit", "-F", note], folder: repo })
   expect(committed.text).not.toMatch(/Nothing was run|Not allowed/)
   expect(committed.isError).toBe(false)
-  expect(committed.text).toContain(`git commit -F ${note} (text read in from "${note}")`)
+  // A path with a backslash (Windows) is shown quoted, as the card shows it.
+  const shown = /[\s"'\\]/.test(note) ? JSON.stringify(note) : note
+  expect(committed.text).toContain(`git commit -F ${shown} (text read in from ${JSON.stringify(note)})`)
   expect(committed.text).not.toContain("The message text\"")
   // A card: the command asked is the command run, and a key in it is hidden.
   const r = gitRig("allow", gitFolder)
