@@ -10,6 +10,8 @@ export interface LeadChoiceView {
   canLead: boolean
   ready: boolean
   login: boolean | null
+  // Its lead runs held: no commands, no edits.
+  held: boolean
 }
 export interface LeadEngineChoiceView {
   kind: string
@@ -36,7 +38,7 @@ function parseChoice(value: unknown): LeadChoiceView | null {
   if (!isRecord(value)) return null
   const { kind, label, canLead, ready } = value
   if (typeof kind !== "string" || typeof label !== "string" || typeof canLead !== "boolean" || typeof ready !== "boolean") return null
-  return { kind, provider: text(value.provider), label, canLead, ready, login: typeof value.login === "boolean" ? value.login : null }
+  return { kind, provider: text(value.provider), label, canLead, ready, login: typeof value.login === "boolean" ? value.login : null, held: value.held === true }
 }
 
 function parseProvider(value: unknown): LeadProviderView | null {
@@ -106,9 +108,10 @@ function automaticLabel(view: LeadEngineView): string {
 function status(view: LeadEngineView, choice: LeadChoiceView, selected: boolean): { text: string; bad: boolean; disabled: boolean } {
   if (!choice.canLead) return { text: "can't lead yet", bad: true, disabled: true }
   if (choice.provider === null) {
-    if (choice.login === false) return { text: "not signed in", bad: true, disabled: false }
+    if (choice.login === false) return { text: choice.held ? "not signed in, no commands or edits" : "not signed in", bad: true, disabled: false }
     if (!choice.ready) return { text: "not installed", bad: true, disabled: true }
-    return { text: choice.login === true ? "signed in" : "installed", bad: false, disabled: false }
+    const base = choice.login === true ? "signed in" : "installed"
+    return { text: choice.held ? `${base}, no commands or edits` : base, bad: false, disabled: false }
   }
   const provider = view.providers.find((one) => one.id === choice.provider)
   if (provider === undefined || !provider.enabled) return { text: "turned off", bad: true, disabled: !selected }

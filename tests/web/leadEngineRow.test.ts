@@ -82,3 +82,10 @@ test("the view is read strictly and holds no key", () => {
   expect(parseLeadEngineView({ choice: null, effective: run("claude", null, null, true), choices: [{ kind: 1 }], providers: [] })).toBeNull()
   expect(JSON.stringify(view({ providers: [{ id: "openrouter", label: "OpenRouter", enabled: true, ready: true, key: "sk-secret" }] }))).not.toContain("sk-secret")
 })
+
+test("a kind whose lead runs held says so, from the server's flag alone", () => {
+  const held = choices().map((one) => (one.kind === "codex" ? { ...one, held: true, login: true, ready: true } : one))
+  const model = leadRowModel(view({ choices: held }), false)
+  expect(by(model, "codex/")).toMatchObject({ status: "signed in, no commands or edits", bad: false, disabled: false })
+  expect(by(model, "claude/")?.status).toBe("signed in")
+})
