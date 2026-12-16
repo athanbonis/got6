@@ -131,6 +131,8 @@ export interface AgentHandover {
   // The session it ends and the messages the chat folds away so far; the 👍 on the last reply the owner sees still works.
   sessionId?: string
   foldIds?: string[]
+  // A message typed meanwhile waits for the new session, so a 👍 on an older reply is no longer the latest.
+  held?: true
 }
 
 export interface AgentFolder {
@@ -289,6 +291,8 @@ export interface NoteHandover {
   foldIds?: string[]
   // The session the handover ended; a reply it wrote still takes a 👍, which goes to the new session. Left out in older notes.
   sessionId?: string
+  // The session it started, saved when Got6 first sees it; left out until then. With sessionId it chains Got6's handovers.
+  toSessionId?: string
   // Why a handover that went through was not a good one; the lead's chat shows its line only then. Left out when it
   // was good, and in notes from before this was kept.
   // cut: the notebook was too long and got shortened. odd: the reply had none of the notebook's headings.

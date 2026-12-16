@@ -41,9 +41,10 @@ function shownText(message: Message): string {
 
 // The newest message to or from each pane; only that one can take a 👍.
 // folded: the messages handover lines fold away; Got6 wrote them, so they are not newer than the reply.
-export function latestPerPane(messages: Message[], folded?: ReadonlySet<string>): Set<string> {
+// held: panes whose handover holds a message typed meanwhile; that message is newer, so no reply there is the latest.
+export function latestPerPane(messages: Message[], folded?: ReadonlySet<string>, held: ReadonlySet<string> = new Set()): Set<string> {
   // The lead's quiet turns are skipped, as the server does for a 👍.
-  const panes = new Set(messages.map((message) => message.paneId))
+  const panes = new Set(messages.map((message) => message.paneId).filter((paneId) => !held.has(paneId)))
   return new Set([...panes].flatMap((paneId) => latestForOwner(messages, paneId, folded) ?? []))
 }
 
@@ -75,4 +76,8 @@ export function foldedIds(notes: readonly Note[], agents: Iterable<Agent>): Set<
   const ids = foldedReplyIds(notes)
   for (const agent of agents) for (const id of agent.handover?.foldIds ?? []) ids.add(id)
   return ids
+}
+
+export function heldPanes(agents: Iterable<Agent>): Set<string> {
+  return new Set([...agents].filter((agent) => agent.handover?.held === true).map((agent) => agent.paneId))
 }

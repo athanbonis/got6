@@ -103,3 +103,11 @@ test("quotes and the reply strip name a live agent by its current name, a closed
   const closed = new Map([["w1:p1", liveAgent("w1:p1", "fixer", true)]])
   expect(replyStripText(original, ME, closed)).toBe("Replying to alpha: Shall I merge it?")
 })
+
+test("a pane whose handover holds a typed message offers no 👍", async () => {
+  const { heldPanes, latestPerPane } = await import("../../web/src/replies.js")
+  const reply = { kind: "reply", id: "q", workspaceId: "w", paneId: "p1", agentName: "a", agentType: "claude", at: "", text: "?", transcriptPath: "" } as never
+  expect([...latestPerPane([reply])]).toEqual(["q"])
+  expect([...latestPerPane([reply], undefined, new Set(["p1"]))]).toEqual([])
+  expect([...heldPanes([{ paneId: "p1", handover: { phase: "starting", held: true } }, { paneId: "p2", handover: { phase: "starting" } }] as never)]).toEqual(["p1"])
+})

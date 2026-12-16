@@ -4,7 +4,7 @@ import { isReactionEmoji, isRecord } from "../../shared/guards.js"
 import { parseImageIds } from "../../shared/imageId.js"
 import { parsePastedRanges, type PastedRange } from "../../shared/pastedText.js"
 import { goAheadText } from "../../shared/goAhead.js"
-import { foldedReplyIds, handedOverFrom } from "../../shared/handoverLine.js"
+import { foldedReplyIds, handedOverTo } from "../../shared/handoverLine.js"
 import { leadMessageText } from "../../shared/replyTemplate.js"
 import type { Message, Reaction, ReactionEmoji } from "../../shared/types.js"
 import { adapterFor } from "../engine/adapters.js"
@@ -54,7 +54,7 @@ export interface MessageRouteDeps {
   // Keeps the owner's message for after a handover under way; false when none is.
   holdForHandover?: (agent: SnapshotAgent, message: HeldMessage) => Promise<boolean>
   // A handover under way in the pane: the session it ends and the messages it folds away.
-  handoverUnderway?: (paneId: string) => { sessionId: string | null; folded: readonly string[] } | undefined
+  handoverUnderway?: (paneId: string) => { sessionId: string | null; folded: readonly string[]; held: boolean } | undefined
   // The Done feed, for the header of a Reply to a lead message saved before replies kept their spaces.
   doneEntries?: () => DoneEntry[]
   // The desk's lead: the owner's messages to it lose a trailing reply template.
@@ -147,12 +147,12 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     // A handover Got6 made itself changes the session, not the agent: the old session's last reply still takes the 👍,
     // which then goes to the new session. Any other session in the pane, even under the same name, is not the agent that asked.
     const underway = deps.handoverUnderway?.(message.paneId)
-    const handedOver = underway !== undefined ? (underway.sessionId === null || message.sessionId === underway.sessionId) : message.sessionId !== undefined && agent.sessionId !== message.sessionId && handedOverFrom(store.notes(), message.paneId, message.sessionId)
+    const handedOver = underway !== undefined ? (underway.sessionId !== null && message.sessionId === underway.sessionId) : message.sessionId !== undefined && agent.sessionId !== null && agent.sessionId !== message.sessionId && handedOverTo(store.notes(), message.paneId, message.sessionId, agent.sessionId)
     if (message.sessionId !== undefined && message.sessionId !== agent.sessionId && !handedOver) return reply.code(409).send({ error: "agent_changed" })
     if (!formerNames.wrote(agent, message.agentName)) return reply.code(404).send({ error: "not_found" })
     const folded = foldedReplyIds(store.notes())
     for (const id of underway?.folded ?? []) folded.add(id)
-    if (pendingWrites.has(message.paneId) || !isLatestInPane(store.all(), message, folded)) return reply.code(409).send({ error: "not_latest" })
+    if (pendingWrites.has(message.paneId) || underway?.held === true || !isLatestInPane(store.all(), message, folded)) return reply.code(409).send({ error: "not_latest" })
     // The lead is told which message the 👍 answers, as with a typed Reply.
     // The same for a new session after a handover: it did not write that reply, so it is told which one.
     const context = deps.isLead?.(agent) === true || (handedOver && message.sessionId !== agent.sessionId) ? replyContext(message, fresh.spaces ?? [], savedSpaces(message, fresh.spaces ?? [])) : undefined

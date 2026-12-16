@@ -11,7 +11,7 @@ const QUESTION = { ...base, kind: "reply", id: "q", at: T(39, 48), text: "Shall 
 const ASK = { ...base, kind: "prompt", id: "ask", at: T(39, 50), text: "Update your notebook", queued: false, system: true } as Message
 const NOTEBOOK = { ...base, kind: "reply", id: "nb", at: T(40, 10), text: "# Notebook", transcriptPath: "", sessionId: "s1" } as Message
 const FIRST = { ...base, kind: "prompt", id: "first", at: T(40, 20), text: "You are fresh", queued: false, system: true } as Message
-const SHIFT = { kind: "note", id: "n1", workspaceId: "desk", paneId: "p1", agentName: "Lead", text: "New shift", at: T(40, 21), shift: true, handover: { kind: "handover", tokens: null, foldIds: ["ask", "nb", "first"], sessionId: "s1" } } as Note
+const SHIFT = { kind: "note", id: "n1", workspaceId: "desk", paneId: "p1", agentName: "Lead", text: "New shift", at: T(40, 21), shift: true, handover: { kind: "handover", tokens: null, foldIds: ["ask", "nb", "first"], sessionId: "s1", toSessionId: "s2" } } as Note
 
 let app: ReturnType<typeof Fastify>
 afterEach(() => app?.close())
@@ -20,7 +20,7 @@ interface Setup {
   messages: Message[]
   notes?: Note[]
   agentSession: string | null
-  underway?: { sessionId: string | null; folded: string[] }
+  underway?: { sessionId: string | null; folded: string[]; held: boolean }
   held?: boolean
 }
 
@@ -52,7 +52,7 @@ test("shared: the ask, the notebook reply and the first message do not count as 
 })
 
 test("during a handover the 👍 is held for the new session, once", async () => {
-  const { call, sent, held } = await thumbs({ messages: [QUESTION, ASK], agentSession: "s1", underway: { sessionId: "s1", folded: ["ask"] } })
+  const { call, sent, held } = await thumbs({ messages: [QUESTION, ASK], agentSession: "s1", underway: { sessionId: "s1", folded: ["ask"], held: false } })
   expect((await call()).statusCode).toBe(200)
   expect(held).toHaveLength(1)
   expect(held[0].replyTo).toBe("q")
@@ -63,14 +63,33 @@ test("during a handover the 👍 is held for the new session, once", async () =>
 })
 
 test("while the new session starts the agent has another session, and the 👍 is still held", async () => {
-  const { call, held } = await thumbs({ messages: [QUESTION, ASK, NOTEBOOK], agentSession: null, underway: { sessionId: "s1", folded: ["ask", "nb"] } })
+  const { call, held } = await thumbs({ messages: [QUESTION, ASK, NOTEBOOK], agentSession: null, underway: { sessionId: "s1", folded: ["ask", "nb"], held: false } })
   expect((await call()).statusCode).toBe(200)
   expect(held).toHaveLength(1)
 })
 
+test("during a handover a message typed meanwhile, held and not stored yet, refuses the 👍", async () => {
+  const { call, held } = await thumbs({ messages: [QUESTION, ASK], agentSession: "s1", underway: { sessionId: "s1", folded: ["ask"], held: true } })
+  const res = await call()
+  expect(res.statusCode).toBe(409)
+  expect(res.json()).toEqual({ error: "not_latest" })
+  expect(held).toHaveLength(0)
+})
+
+test("during a handover with an unknown session only a reply with no session is carried", async () => {
+  const unknown = { sessionId: null, folded: ["ask"], held: false }
+  const first = await thumbs({ messages: [QUESTION, ASK], agentSession: "s9", underway: unknown })
+  expect((await first.call()).json()).toEqual({ error: "agent_changed" })
+  await app.close()
+  const bare = { ...QUESTION, sessionId: undefined } as Message
+  const second = await thumbs({ messages: [bare, ASK], agentSession: null, underway: unknown })
+  expect((await second.call()).statusCode).toBe(200)
+  expect(second.held).toHaveLength(1)
+})
+
 test("during a handover a newer message from the owner still refuses it", async () => {
   const typed = { ...base, kind: "prompt", id: "typed", at: T(39, 55), text: "wait", queued: false } as Message
-  const { call, held } = await thumbs({ messages: [QUESTION, ASK, typed], agentSession: "s1", underway: { sessionId: "s1", folded: ["ask"] } })
+  const { call, held } = await thumbs({ messages: [QUESTION, ASK, typed], agentSession: "s1", underway: { sessionId: "s1", folded: ["ask"], held: false } })
   const res = await call()
   expect(res.statusCode).toBe(409)
   expect(res.json()).toEqual({ error: "not_latest" })
@@ -92,4 +111,23 @@ test("a session replaced any other way still refuses the 👍", async () => {
   expect(res.statusCode).toBe(409)
   expect(res.json()).toEqual({ error: "agent_changed" })
   expect(sent).toHaveLength(0)
+})
+
+const link = (from: string, to: string | undefined, id: string): Note => ({ ...SHIFT, id, handover: { kind: "handover", tokens: null, sessionId: from, ...(to === undefined ? {} : { toSessionId: to }) } }) as Note
+
+test("S1 to S2 to S3 by two Got6 handovers still takes the 👍; the new session gets it", async () => {
+  const { call, sent } = await thumbs({ messages: [QUESTION], notes: [link("s1", "s2", "a"), link("s2", "s3", "b")], agentSession: "s3" })
+  expect((await call()).statusCode).toBe(200)
+  expect(sent).toHaveLength(1)
+})
+
+test("S2 replaced another way by S3 refuses a 👍 on S1's reply", async () => {
+  const { call, sent } = await thumbs({ messages: [QUESTION], notes: [link("s1", "s2", "a")], agentSession: "s3" })
+  expect((await call()).json()).toEqual({ error: "agent_changed" })
+  expect(sent).toHaveLength(0)
+})
+
+test("a handover whose new session is not known yet refuses", async () => {
+  const { call } = await thumbs({ messages: [QUESTION], notes: [link("s1", undefined, "a")], agentSession: "s2" })
+  expect((await call()).json()).toEqual({ error: "agent_changed" })
 })

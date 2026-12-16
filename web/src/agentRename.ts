@@ -1,5 +1,5 @@
 import { checkAgentName } from "../../src/shared/agentName.js"
-import { handedOverFrom } from "../../src/shared/handoverLine.js"
+import { handedOverTo } from "../../src/shared/handoverLine.js"
 import type { Agent, Message, Note } from "../../src/shared/types.js"
 import type { AgentRenameError } from "./api.js"
 import { STANDUP_BUSY_TEXT } from "./standup.js"
@@ -30,7 +30,7 @@ export function sameSession(message: Message, agent: Agent | undefined, notes: r
   if (message.kind !== "reply" || message.sessionId === undefined || agent === undefined || agent.sessionId === null) return true
   if (message.sessionId === agent.sessionId) return true
   if (agent.handover !== undefined && agent.handover.sessionId === message.sessionId) return true
-  return handedOverFrom(notes, message.paneId, message.sessionId)
+  return handedOverTo(notes, message.paneId, message.sessionId, agent.sessionId)
 }
 
 // Checked here first, so a typo never round-trips; the server checks again on fresh data.
