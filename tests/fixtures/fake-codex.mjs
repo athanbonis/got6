@@ -17,6 +17,10 @@
 // experimentalFeature/list lists shell_tool (and view_image) as on unless a --disable flag turned it off. FAKE_CODEX_SHELL=on lists
 // shell_tool as on whatever the flags, missing leaves it out, error refuses the call and silent never answers.
 // Every method it gets is logged to the file in FAKE_CODEX_LOG, when set.
+//   "hold [ms]"      keeps the turn open until a steer says "go" (or "fail", "interrupt") or the time (default 60 s) is up, then
+//                    replies "held: <what was steered>". turn/steer is refused when the turn is not the active one, and for a
+//                    message starting "nosteer"; "late" and "latefail" end the turn first and answer the steer after it; "crash" exits unanswered.
+//                    Each steer's text is also logged to FAKE_CODEX_LOG as "steer: <text>".
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
 // FAKE_CODEX_SERVERS (JSON) is the owner's mcp_servers in config/read; FAKE_CODEX_ON names one more feature listed as on.
@@ -42,6 +46,8 @@ let startParams = null
 let threadConfig = []
 let turnNumber = 0
 let nextRequest = 1000
+// The running "hold" turn, when there is one.
+let active = null
 const waiting = new Map()
 
 const request = (method, params) =>
@@ -142,6 +148,16 @@ async function runTurn(turnId, text) {
     item(turnId, { ...wait, status: "inProgress" })
     done(turnId, wait)
     reply(turnId, "helper done")
+  } else if (text === "hold" || text.startsWith("hold ")) {
+    const ms = Number(text.slice(5)) || 60000
+    const outcome = await new Promise((resolve) => {
+      const timer = setTimeout(() => resolve("completed"), ms)
+      active = { turnId, steered: [], end: (status) => (clearTimeout(timer), resolve(status)) }
+    })
+    const steered = active.steered
+    active = null
+    reply(turnId, `held: ${steered.join(" | ")}`)
+    if (outcome !== "completed") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: outcome, error: outcome === "failed" ? { message: "boom" } : null, durationMs: 5 } })
   } else if (text === "tool") {
     const run = { type: "commandExecution", id: `cmd-${turnId}`, command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] }
     item(turnId, run)
@@ -207,6 +223,24 @@ lines.on("line", (line) => {
     send({ id, result: { turn: { id: turnId, items: [], status: "inProgress", error: null } } })
     notify("turn/started", { threadId, turn: { id: turnId } })
     void runTurn(turnId, params.input.map((part) => part.text ?? "").join(""))
+    return
+  }
+  if (method === "turn/steer") {
+    const said = params.input.map((part) => part.text ?? "").join("")
+    if (process.env.FAKE_CODEX_LOG) appendFileSync(process.env.FAKE_CODEX_LOG, `steer: ${said}\n`)
+    if (params.threadId !== threadId || active === null || params.expectedTurnId !== active.turnId) return send({ id, error: { code: -32600, message: "expected turn id does not match the active turn" } })
+    if (said.startsWith("nosteer")) return send({ id, error: { code: -32600, message: "this turn cannot be steered" } })
+    if (said === "crash") process.exit(3)
+    if (said !== "latefail") active.steered.push(said)
+    const turnId = active.turnId
+    if (said === "late" || said === "latefail") {
+      active.end("completed")
+      return void setTimeout(() => send(said === "late" ? { id, result: { turnId } } : { id, error: { code: -32600, message: "no active turn to steer" } }), 100)
+    }
+    send({ id, result: { turnId } })
+    if (said === "go") active.end("completed")
+    if (said === "fail") active.end("failed")
+    if (said === "interrupt") active.end("interrupted")
     return
   }
   if (id !== undefined) send({ id, error: { code: -32601, message: "unknown method" } })

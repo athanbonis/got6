@@ -286,10 +286,11 @@ Under a sent message: ✓ sent (or waiting), ✓✓ "Read". Where a kind can rep
 | Kind | ✓✓ comes when |
 |---|---|
 | Claude | it reports the message `started`, also in the middle of a turn |
-| Codex | the message's own turn starts (the answer to `turn/start`) |
+| Codex | Codex accepts it: the answer to its own `turn/start`, or to a `turn/steer` into the running turn |
 | Kimi, Grok | the message's own turn starts (Got6 sends `session/prompt`; its answer comes only at the end) |
 | Antigravity | no report: goes by the agent's status and replies, as before |
 
+- Codex: a message sent while a turn runs is sent at once with `turn/steer` (the head of the queue only, one at a time, once the turn id is known). If Codex refuses it, or the turn id is not known yet, it stays in the queue in its place and goes as its own turn; later steers wait until the turn ends. Plain text only: a `/skill` command always gets its own turn. A steered message is answered by the turn it joined. Not tried signed in: whether Codex steers while a permission card is open, the timing of the answer against the end of the turn, and `$skill` text.
 - Each tracked prompt is stored with `pickup: true`, and the report as its own `pickup` line in `messages.jsonl`, so it survives a reload and a restart.
 - A reply also counts as read when nothing was ahead of the message. Behind a running turn a reply proves nothing, since it may answer the earlier message.
 - An older Claude Code that reports neither pickups nor ids uses the status and reply rule from its first finished turn on. A message sent to it during that first turn can stay at ✓.

@@ -57,6 +57,8 @@ export type HeadlessEvent =
       contextWindows: Record<string, number>
       // The message ids this turn answered, when the agent reports them (answersById).
       answered?: string[]
+      // Message ids this end gives up on: the agent refused them, so nothing answers them and they were never taken in.
+      dropped?: string[]
     }
 
 // What Got6 shows for a permission request: the tool and a short description of the call.
@@ -513,8 +515,9 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
     case "answering": {
       // A new message being answered: what was written before was for another one.
       const same = input.ids.length === state.answering.length && input.ids.every((id) => state.answering.includes(id))
-      // Answering a message proves it was taken in, also where no pickup was reported.
-      return { state: { ...state, answering: input.ids, byId: "yes", draft: same ? state.draft : null, open: true }, out: same ? [] : [{ kind: "taken", ids: input.ids }] }
+      // Answering a message proves it was taken in, also where no pickup was reported. Said once for each id.
+      const fresh = input.ids.filter((id) => !state.answering.includes(id))
+      return { state: { ...state, answering: input.ids, byId: "yes", draft: same ? state.draft : null, open: true }, out: fresh.length === 0 ? [] : [{ kind: "taken", ids: fresh }] }
     }
     case "taken":
       return { state: { ...state, pickupSeen: true }, out: [{ kind: "taken", ids: input.ids }] }
@@ -600,9 +603,10 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       out.push({ kind: "status", status: denied.size > 0 && !state.askHost ? "blocked" : "idle" })
       // The ids it answered: from the turn's end, else from its replies; none when the agent reports none.
       const ids = input.answered && input.answered.length > 0 ? input.answered : state.answering
-      const byId = ids.length > 0 ? "yes" : state.byId === "unknown" && state.unanswered.length > 0 ? "no" : state.byId
+      const dropped = input.dropped ?? []
+      const unanswered = state.unanswered.filter((id) => !ids.includes(id) && !dropped.includes(id))
+      const byId = ids.length > 0 ? "yes" : state.byId === "unknown" && unanswered.length > 0 ? "no" : state.byId
       const ended = [...state.ended, { turn: turns, ids, reply: text.trim() ? text : null }].slice(-KEPT_TURNS)
-      const unanswered = state.unanswered.filter((id) => !ids.includes(id))
       return { state: { ...left.state, sessionId, lastText: null, denied: new Map(), turns, draft: null, open: false, waiting: Math.max(0, state.waiting - 1), byId, answering: [], unanswered, ended }, out }
     }
   }

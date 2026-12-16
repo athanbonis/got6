@@ -255,7 +255,8 @@ A prompt whose agent reports taking messages in shows ✓✓ only after that rep
 - `web/history.test.ts`: "a known prompt that was taken in since replaces the old one, and only then"
 - `server/pickups.test.ts`: "taken in is kept across a restart; only a tracked prompt is marked, and once"; "a sent prompt is tracked only when the engine will report it, and marked when it does"
 - `server/fakeClaude.test.ts`: "a message sent to a busy agent is taken in when it picks it up mid-turn, before the turn's reply"
-- `server/fakeCodex.test.ts`, `server/fakeKimi.test.ts`, `server/fakeGrok.test.ts`: "a message sent while a turn runs is taken in only when its own turn starts"
+- `server/fakeCodex.test.ts`, `server/fakeKimi.test.ts`, `server/fakeGrok.test.ts`: "a message sent while a turn runs is taken in only when its own turn starts" (Codex: or when Codex accepts it as a steer)
+- `server/fakeCodexSteer.test.ts`: all of it: a steer is taken in when Codex accepts it; a refused one stays first, goes as its own turn, never twice; order is kept
 
 ## 24. A Codex lead is held: no shell, no edits, files only through read_file
 
