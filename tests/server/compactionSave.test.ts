@@ -113,6 +113,8 @@ test("a compaction after a saved notebook hands the notebook back once, by steer
   expect(await save.save(current, "s1", "# Goal\nShip it")).toBe(true)
   sent.length = 0
   await save.event(compaction("started"))
+  // Codex reports the new, small size before it says the compaction ended: not the size for the note.
+  await save.event(reading(17_000))
   await save.event(compaction("ended"))
   expect(sent).toHaveLength(1)
   expect(sent[0]).toContain("# Goal\nShip it")
@@ -149,6 +151,26 @@ test("when that ask has to wait for the next message, the note says so", async (
   await save.event(compaction("ended"))
   expect(notes).toEqual([{ text: "fixer compacted its context before it saved a notebook. Got6 will ask for one with its next message." }])
   expect(save.takeRestore(current)).toBe(notebookSaveAsk("/d/decisions.md", false))
+})
+
+test("an ask that still waits when the compaction comes is not sent twice; one the agent had read is asked again", async () => {
+  await save.event(reading(201_000))
+  // Of the call the ask cancelled: it never saw it.
+  await save.event(reading(246_000))
+  await save.event(compaction("started"))
+  await save.event(reading(20_000))
+  await save.event(compaction("ended"))
+  expect(sent).toHaveLength(1)
+  expect(notes[0]?.text).toContain("Got6 asked it to save one now.")
+  expect(save.takeRestore(current)).toBeNull()
+  // The next window: the agent read the ask and did not save.
+  await save.event(reading(201_000))
+  await save.event(reading(210_000))
+  await save.event(reading(215_000))
+  await save.event(compaction("started"))
+  await save.event(compaction("ended"))
+  expect(sent).toHaveLength(3)
+  expect(sent[2]).toBe(notebookSaveAsk("/d/decisions.md", false))
 })
 
 test("switched off, a compaction brings no note and no text, now or later", async () => {

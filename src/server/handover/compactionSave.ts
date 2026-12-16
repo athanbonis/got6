@@ -20,6 +20,8 @@ export function askMarkTokens(handoverMark: number, compactAt: number): number {
   return Math.min(handoverMark, Math.floor((compactAt * (100 - ASK_MARGIN_PERCENT)) / 100))
 }
 
+const READINGS_TO_READ = 2
+
 type SnapshotAgent = EngineSnapshot["agents"][number]
 type NoteSource = { workspaceId: string; paneId: string; name: string }
 
@@ -27,9 +29,14 @@ interface PaneState {
   sessionId: string
   // Asked in this context window.
   asked: boolean
+  // Readings still to come before the agent has surely read the ask; 0 when it has, or none was sent. The first one after
+  // it can be of the call it cancelled, which never saw it.
+  askUnread: number
+  // The agent is compacting; a reading now is the compaction's own.
+  compacting: boolean
   // The agent saved its notebook in this window.
   saved: boolean
-  // The context size when the last reading came, for the note.
+  // The context size at the last reading before the compaction, for the note.
   tokens: number | null
   // Text for the agent once its compaction ended, kept until it went in (a steer, or the next message).
   restore: string | null
@@ -72,7 +79,7 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
   const stateOf = (paneId: string, sessionId: string): PaneState => {
     const known = panes.get(paneId)
     if (known !== undefined && known.sessionId === sessionId) return known
-    const fresh: PaneState = { sessionId, asked: false, saved: false, tokens: null, restore: null, deciding: false }
+    const fresh: PaneState = { sessionId, asked: false, askUnread: 0, compacting: false, saved: false, tokens: null, restore: null, deciding: false }
     panes.set(paneId, fresh)
     return fresh
   }
@@ -84,7 +91,10 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
   const reading = async (event: Extract<EngineEvent, { kind: "contextLive" }>): Promise<void> => {
     if (event.sessionId === null) return
     const state = stateOf(event.paneId, event.sessionId)
-    state.tokens = event.tokens
+    if (!state.compacting) {
+      state.tokens = event.tokens
+      if (state.askUnread > 0) state.askUnread--
+    }
     if (state.asked || state.deciding) return
     const quick = deps.quickMark(event.paneId, event.windowSize)
     if (quick === null || event.tokens < askMarkTokens(quick, event.compactAt)) return
@@ -102,6 +112,7 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
         const early = state.saved
         state.saved = false
         state.asked = await deps.steer(agent.paneId, notebookSaveAsk(deps.decisionsFileOf(agent), true))
+        state.askUnread = state.asked ? READINGS_TO_READ : 0
         if (!state.asked && early) state.saved = true
       })
     } finally {
@@ -110,8 +121,13 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
   }
 
   const compacted = async (event: Extract<EngineEvent, { kind: "compaction" }>): Promise<void> => {
-    if (event.phase !== "ended" || event.sessionId === null) return
+    if (event.sessionId === null) return
     const state = stateOf(event.paneId, event.sessionId)
+    state.compacting = event.phase === "started"
+    if (state.compacting) return
+    // Codex gives a waiting steer to the model right after the compaction (seen with the real CLI): a second ask would double it.
+    const askWaits = state.askUnread > 0
+    state.askUnread = 0
     const wasSaved = state.saved
     const tokens = state.tokens
     // A new context window: asked again when it fills, and nothing is saved in it yet.
@@ -135,7 +151,7 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
     } else {
       text = notebookSaveAsk(file, false)
     }
-    const sent = text !== null && (await giveNow(event, state, text))
+    const sent = (!wasSaved && askWaits) || (text !== null && (await giveNow(event, state, text)))
     // The note comes last, so it says what really happened.
     if (wasSaved) await deps.addNote(agent, savedBeforeCompactNoteText(agent.name), false, false, { kind: "compact", tokens })
     else await deps.addNote(agent, unsavedCompactNoteText(agent.name, sent))

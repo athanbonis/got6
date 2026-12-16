@@ -300,6 +300,8 @@ interface CodexRun {
   steering: Map<number, { message: Waiting; turnId: string; own?: true }>
   // A steer was refused in this turn: the rest wait for their own turns.
   steerBlocked: boolean
+  // Got6's own steer was refused in this turn: no more of those, but the owner's messages still go in.
+  ownSteerBlocked: boolean
   // The owner's model_auto_compact_token_limit, when set (config/read).
   compactLimit: number | null
   lastText: string | null
@@ -382,6 +384,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     answering: [],
     steering: new Map(),
     steerBlocked: false,
+    ownSteerBlocked: false,
     compactLimit: null,
     lastText: null,
     contextWindow: null,
@@ -417,6 +420,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.turnActive = true
     run.answering = []
     run.steerBlocked = false
+    run.ownSteerBlocked = false
     run.lastText = null
     return request("turn/start", { threadId: run.threadId, input: codexInput(codexInputText(text), waiting.images), ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
   }
@@ -452,7 +456,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const turnId = run.turnId
     if (turnId === null || run.threadId === null || !run.turnActive || run.broken) return false
     const facts = { ready: run.ready, broken: run.broken, turnId, starting: run.startingId !== undefined, blocked: run.steerBlocked, inFlight: run.steering.size > 0 }
-    if (!mayTakeOwnSteer(facts, run.queue.length)) return false
+    if (run.ownSteerBlocked || !mayTakeOwnSteer(facts, run.queue.length)) return false
     const id = run.nextId++
     run.pending.set(id, "steer")
     run.steering.set(id, { message: { text, id: undefined }, turnId, own: true })
@@ -663,8 +667,13 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.steering.delete(id)
     if (sent === undefined) return EMPTY
     if (error !== null) {
-      // Got6's own text is not kept: the between-turns handover covers what it was for.
-      if (!run.broken && sent.own !== true) run.queue.unshift(sent.message)
+      if (sent.own === true) {
+        // Got6's own text is dropped, and costs the owner nothing: a message that waited for this answer goes in now.
+        run.ownSteerBlocked = true
+        pumpSteer()
+        return flush()
+      }
+      if (!run.broken) run.queue.unshift(sent.message)
       run.steerBlocked = true
       return flush()
     }
@@ -806,6 +815,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.turnId = null
     run.answering = []
     run.steerBlocked = false
+    run.ownSteerBlocked = false
     run.lastText = null
     return flush({ events, steps })
   }

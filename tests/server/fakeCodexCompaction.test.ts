@@ -139,16 +139,31 @@ test("it is not sent when no turn runs, or when a message of the owner waits, so
   await vi.waitFor(() => expect(replies()).toEqual(["held: a | b | go"]), wait)
 }, 30_000)
 
-test("a steer Codex refuses is dropped: it does not start a turn of its own, and later ones are not steered", async () => {
+test("Got6's own steer, refused by Codex, is dropped and not tried again in that turn; the owner's next message still goes into it", async () => {
   const paneId = await startAgent("fixer")
   const first = await say(paneId, "long 1000")
   await vi.waitFor(() => expect(taken()).toEqual([first]), wait)
   expect(await engine.steer?.(paneId, "nosteer save")).toBe(true)
   await vi.waitFor(async () => expect(await steered()).toEqual(["nosteer save"]), wait)
   await vi.waitFor(async () => expect(await engine.steer?.(paneId, "again")).toBe(false), wait)
-  // The refused text is gone, not queued: a later message waits for a turn of its own and is never steered past the block.
+  // The refused text is gone, not queued, and the owner's message does not wait for the turn to end.
   await say(paneId, "later")
-  await new Promise((resolve) => setTimeout(resolve, 300))
-  expect(await steered()).toEqual(["nosteer save"])
+  await vi.waitFor(async () => expect(await steered()).toEqual(["nosteer save", "later"]), wait)
+  await say(paneId, "go")
+  await vi.waitFor(() => expect(replies()).toEqual(["held: later | go"]), wait)
+  expect(await starts()).toBe(1)
+}, 30_000)
+
+test("an owner message sent while Got6's own steer is about to be refused goes into the same turn", async () => {
+  const paneId = await startAgent("fixer")
+  const first = await say(paneId, "long 1000")
+  await vi.waitFor(() => expect(taken()).toEqual([first]), wait)
+  const own = engine.steer?.(paneId, "nosteer save")
+  const mine = engine.prompt(paneId, "mine")
+  expect(await own).toBe(true)
+  await mine
+  await vi.waitFor(async () => expect(await steered()).toEqual(["nosteer save", "mine"]), wait)
+  await say(paneId, "go")
+  await vi.waitFor(() => expect(replies()).toEqual(["held: mine | go"]), wait)
   expect(await starts()).toBe(1)
 }, 30_000)
