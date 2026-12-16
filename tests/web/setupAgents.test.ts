@@ -50,7 +50,7 @@ test("each state has a short status; an unknown sign-in is never called ready", 
 test("under a picked agent: what it can't do yet, and a sign-in that can't be told", () => {
   expect(agentLines(claude)).toEqual([])
   expect(agentLines(codex)).toEqual(["Can't yet: run the lead."])
-  expect(agentLines(choice("codex", { facts: { canLead: true, leadHeld: true } }))).toEqual(["As the lead it can't run commands or edit files yet, and it reads files only through Got6."])
+  expect(agentLines(choice("codex", { facts: { canLead: true, leadHeld: true } }))).toEqual(["As the lead it asks you before each command and can't edit files yet, and it reads files only through Got6."])
   expect(agentLines(choice("antigravity", { login: null, fix: "Run agy once.", facts: { canLead: true } }))).toEqual(["Got6 can't tell if you are signed in. Run agy once."])
 })
 

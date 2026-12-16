@@ -111,7 +111,8 @@ export interface HeadlessPermissions {
 // The run's token is passed in the environment variable named tokenEnv, never in an argument.
 export interface HeadlessMcp {
   // tools: given when the run reaches the agent tools; shown is all it may see, preApproved the ones that never ask.
-  args(url: string, tokenEnv: string, tools?: { shown: readonly string[]; preApproved: readonly string[] }): string[]
+  // toolTimeoutSec: how long the agent waits for one tool call, for a kind whose default is shorter than an owner's answer.
+  args(url: string, tokenEnv: string, tools?: { shown: readonly string[]; preApproved: readonly string[]; toolTimeoutSec?: number }): string[]
   // Every run of this kind reaches the agent tools (ask_owner and the rest) with no prompt tool. The kind must ask for the others itself.
   agentTools?: boolean
 }

@@ -13,7 +13,7 @@ import { createPermissionHost } from "../../src/server/permissions/permissionHos
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
-import { HELD_LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
+import { HELD_LEAD_TOOL_NAMES, HELD_LEAD_TOOL_TIMEOUT_SEC, LEAD_COMMAND_ASK_MS, LEAD_COMMAND_RUN_MS } from "../../src/server/engine/toolNames.js"
 import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SERVERS_NOTE, leadItemProblem, leadServersOff } from "../../src/server/engine/codex/codexLead.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
@@ -123,6 +123,11 @@ test("the lead's tools and read_file are shown and pre-approved to the lead only
   const approved = config.filter((entry) => entry.endsWith('.approval_mode="approve"')).map((entry) => entry.replace(/^mcp_servers\.got6\.tools\./, "").replace(/\.approval_mode.*$/, ""))
   expect(approved).toEqual([...HELD_LEAD_TOOL_NAMES])
   expect(approved).toContain("read_file")
+  // run_command is pre-approved at Codex's side: Got6's card is the one gate. Codex waits for it longer than the card does.
+  expect(approved).toContain("run_command")
+  const timeout = Number((config.find((entry) => entry.startsWith("mcp_servers.got6.tool_timeout_sec=")) ?? "").split("=")[1])
+  expect(timeout).toBe(HELD_LEAD_TOOL_TIMEOUT_SEC)
+  expect(timeout * 1000).toBeGreaterThan(LEAD_COMMAND_ASK_MS + LEAD_COMMAND_RUN_MS)
 })
 
 test("an ordinary Codex agent gets neither the lead's tools nor read_file, and keeps its shell", async () => {
@@ -130,6 +135,8 @@ test("an ordinary Codex agent gets neither the lead's tools nor read_file, and k
   const paneId = await startAgent("worker")
   const config = await configOf(paneId)
   expect(config.join(" ")).not.toContain("read_file")
+  expect(config.join(" ")).not.toContain("run_command")
+  expect(config.join(" ")).not.toContain("tool_timeout_sec")
   expect(config.join(" ")).not.toContain("disable")
   expect(await logOf()).not.toContain("experimentalFeature/list")
 }, 30_000)

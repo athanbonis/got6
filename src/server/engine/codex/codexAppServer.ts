@@ -124,9 +124,11 @@ export function codexIntegrationArgs(args: readonly string[]): string[] | null {
 // the thread sends both (codexEnvPolicy). Seen working with codex 0.178.0.
 // tools: the model sees only `shown` (enabled_tools); a tool in `preApproved` never asks, every other one asks the owner
 // (approval_mode "prompt"; the ask arrives as mcpServer/elicitation/request).
-export function codexMcpArgs(url: string, tokenEnv: string, tools?: { shown: readonly string[]; preApproved: readonly string[] }): string[] {
+// toolTimeoutSec: Codex's own limit for one tool call (default 60 seconds), longer than any card's wait.
+export function codexMcpArgs(url: string, tokenEnv: string, tools?: { shown: readonly string[]; preApproved: readonly string[]; toolTimeoutSec?: number }): string[] {
   const key = `mcp_servers.${PERMISSION_MCP_SERVER}`
-  const perTool = tools === undefined ? [] : [...codexConfig(`${key}.enabled_tools`, tools.shown), ...codexConfig(`${key}.default_tools_approval_mode`, "prompt"), ...tools.preApproved.flatMap((name) => codexConfig(`${key}.tools.${name}.approval_mode`, "approve"))]
+  const timeout = tools?.toolTimeoutSec === undefined ? [] : ["-c", `${key}.tool_timeout_sec=${Math.trunc(tools.toolTimeoutSec)}`]
+  const perTool = tools === undefined ? [] : [...timeout, ...codexConfig(`${key}.enabled_tools`, tools.shown), ...codexConfig(`${key}.default_tools_approval_mode`, "prompt"), ...tools.preApproved.flatMap((name) => codexConfig(`${key}.tools.${name}.approval_mode`, "approve"))]
   return [...codexConfig(`${key}.url`, url), ...codexConfig(`${key}.bearer_token_env_var`, tokenEnv), ...perTool, ...codexConfig(`shell_environment_policy.set.${tokenEnv}`, "")]
 }
 
