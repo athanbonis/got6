@@ -333,6 +333,59 @@
     font-weight: 600;
   }
 
+  /* Progress of the running jobs, at the far end beside the search: one fixed size, so nothing moves as it changes. */
+  .topbar-rail {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .progress-ring {
+    position: relative;
+    display: grid;
+    flex: none;
+    order: 1;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  /* A count or a tick has room to be bigger. */
+  .progress-ring.short {
+    font-size: 15px;
+  }
+
+  .progress-ring::before {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    background: conic-gradient(var(--working) calc(var(--p) * 1%), color-mix(in srgb, var(--muted) 30%, transparent) 0);
+    -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+    mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  }
+
+  /* The smallest phones: room for the ring beside Projects and its dot, part of it from the bar's own gap. */
+  @media (max-width: 359px) {
+    .projects-button {
+      padding-right: 4px;
+    }
+
+    .progress-ring {
+      margin-right: -4px;
+    }
+  }
+
   /* Strips that scroll sideways fade on the side that hides more. */
   .settings-v2 .side-nav {
     --fade-before: 0px;

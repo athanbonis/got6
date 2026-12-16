@@ -1,9 +1,7 @@
-import { useMemo } from "react"
 import type { Agent, Message, Space } from "../../src/shared/types.js"
-import { chipText, jobGroups, overviewChips } from "./progress.js"
+import { chipText } from "./progress.js"
+import { useOverviewChips } from "./useOverviewChips.js"
 import "./progress.css"
-
-const NO_KINDS: Readonly<Record<string, string>> = {}
 
 interface ProgressStripProps {
   spaces: readonly Space[]
@@ -15,8 +13,9 @@ interface ProgressStripProps {
 }
 
 // Lead's overview, above the chat: a chip for each space with a running job that has a step list. None: nothing shown.
+// Phones show ProgressRing instead.
 export function ProgressStrip({ spaces, agents, messages, deskId, onOpen }: ProgressStripProps) {
-  const chips = useMemo(() => overviewChips(spaces, jobGroups(agents, messages, NO_KINDS, Date.now()), deskId), [spaces, agents, messages, deskId])
+  const chips = useOverviewChips(spaces, agents, messages, deskId)
   if (chips.length === 0) return null
   return (
     <div className="pg-strip" role="group" aria-label="Progress">
