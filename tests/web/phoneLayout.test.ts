@@ -103,3 +103,9 @@ test("a note wraps on a phone and its buttons get their own row, with no loose d
   expect(read("chatBubbles.css")).toMatch(/\.note-acts \{\s*display: contents/)
   for (const file of ["Channel.tsx", "ScheduleNoteActions.tsx", "LimitNoteActions.tsx"]) expect(read(file)).toMatch(/className="note-acts">[\s\S]*?<NoteDot \/>/)
 })
+
+test("on a desktop a long note stays one line: a dot and its button never split, and the cut text shows on hover", () => {
+  expect(read("chatBubbles.css")).toMatch(/\.usage-alert \.note-acts > span \{\s*flex: none;\s*white-space: nowrap/)
+  expect(handset).toMatch(/\.usage-alert \.note-acts > span \{\s*white-space: normal/)
+  expect(read("Channel.tsx")).toContain('<span className="note-text" title={text}>')
+})

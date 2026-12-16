@@ -221,9 +221,12 @@ function NoteLine({ note, onShowNotebook }: { note: Note; onShowNotebook?: Agent
         </span>
       </li>
     )
+  const text = note.job || note.limit ? withDeviceClock(note.text) : note.text
   return (
     <li className="muted small usage-alert">
-      <span className="note-text">{note.job || note.limit ? withDeviceClock(note.text) : note.text}</span>
+      <span className="note-text" title={text}>
+        {text}
+      </span>
       <span className="note-sep" aria-hidden="true">
         {" · "}
       </span>

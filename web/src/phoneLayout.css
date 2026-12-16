@@ -1256,4 +1256,8 @@
   .note-dot {
     display: none;
   }
+
+  .bubble-chat .usage-alert .note-acts > span {
+    white-space: normal;
+  }
 }

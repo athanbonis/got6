@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- The lead's chat on a phone: the start page shows its message box without scrolling, lines with buttons (such as a scheduled message) show their whole text with the buttons below, and times follow your device's format everywhere.
+- The lead's chat on a phone: the start page shows its message box without scrolling, lines with buttons (such as a scheduled message) show their whole text with the buttons below (on a desktop, a long one stays one line with its buttons beside it), and times follow your device's format everywhere.
 - With an added Claude account as the default, the usage menu showed that account's numbers for the usual login too, and new agents did not move to the usual login when the default was full. The usual login is now always read from its own folder, and its numbers saved by an older version are dropped once.
 - With an added Claude account as the default, starting an agent on a saved session in a space that uses the usual login said the session was not found. Got6 now looks in the usual login's own folder; on an added account it still looks in that account's.
 - A Codex agent whose sub-agents run no longer looks finished. Codex 0.178.0 reports sub-agents as `subAgentActivity`, which Got6 did not read; it now shows each one and counts it as running until it completes, is interrupted or its own thread ends, or the process ends. One sub-agent counts once, and it keeps counting after the agent's turn if Codex says it still runs. (Tried signed in on Linux with a small model: one agent.)
