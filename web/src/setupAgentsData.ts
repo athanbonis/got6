@@ -1,3 +1,4 @@
+import type { LeadEngineView } from "./leadEngineRow.js"
 import type { AgentChoice, ChoiceFacts, ChoiceLimit, ChoiceProvider, ChoiceState, LimitCode } from "../../src/shared/agentChoices.js"
 import { parsePicks, TOOL_STATES } from "../../src/shared/firstRun.js"
 import { isRecord } from "../../src/shared/guards.js"
@@ -70,20 +71,14 @@ export interface LeadEngine {
   rows: LeadRow[]
 }
 
-function wayFrom(value: unknown): LeadWay | null {
-  return isRecord(value) && typeof value.kind === "string" && (value.provider === null || typeof value.provider === "string") ? { kind: value.kind, provider: value.provider } : null
-}
-
-// null when it can't be read: a choice that does not fit must never look like "automatic".
-export function leadEngineFrom(value: unknown): LeadEngine | null {
-  if (!isRecord(value) || !Array.isArray(value.choices) || !isRecord(value.effective)) return null
-  const choice = wayFrom(value.choice)
-  if (value.choice !== null && choice === null) return null
-  const rows = value.choices.flatMap((item): LeadRow[] => {
-    const way = wayFrom(item)
-    return way !== null && isRecord(item) && typeof item.label === "string" ? [{ ...way, label: item.label, canLead: item.canLead === true, ready: item.ready === true }] : []
-  })
-  return { choice, effective: value.effective.ok === true ? wayFrom(value.effective.run) : null, rows }
+// The answer of /api/lead-desk/engine as this page uses it; Settings' row reads the same one.
+export function leadEngineOf(view: LeadEngineView): LeadEngine {
+  const way = ({ kind, provider }: LeadWay): LeadWay => ({ kind, provider })
+  return {
+    choice: view.choice === null ? null : way(view.choice),
+    effective: view.effective.ok ? way(view.effective) : null,
+    rows: view.choices.map((row) => ({ ...way(row), label: row.label, canLead: row.canLead, ready: row.ready })),
+  }
 }
 
 export const sameWay = (a: LeadWay | null, b: LeadWay | null): boolean => a === b || (a !== null && b !== null && a.kind === b.kind && a.provider === b.provider)

@@ -23,6 +23,8 @@ export interface LeadChoice {
   ready: boolean
   // Own-login rows only: true signed in, false signed out, null cannot be told (never a guess).
   login?: boolean | null
+  // The lead of this kind runs held: no commands and no edits. Left out when it does not.
+  held?: true
 }
 
 export interface LeadEngineView {
@@ -46,10 +48,10 @@ export async function leadChoices(deps: LeadEngineRouteDeps): Promise<LeadChoice
     facts.allKinds.map(async (kind): Promise<LeadChoice> => {
       const canLead = facts.kinds.includes(kind)
       const login = canLead && facts.installed(kind) ? await facts.loginWorks(kind).catch(() => null) : null
-      return { kind, provider: null, label: deps.label(kind), canLead, ready: canLead && facts.installed(kind) && login !== false, login }
+      return { kind, provider: null, label: deps.label(kind), canLead, ready: canLead && facts.installed(kind) && login !== false, login, ...(canLead && facts.held?.(kind) === true ? { held: true as const } : {}) }
     }),
   )
-  const viaProvider = facts.allKinds.filter((kind) => facts.providerKind(kind)).flatMap((kind) => (deps.providers?.ids ?? []).map((id) => ({ kind, provider: id, label: PROVIDER_LABELS[id], canLead: facts.kinds.includes(kind), ready: facts.kinds.includes(kind) && facts.installed(kind) && deps.providers?.ready(id) === true })))
+  const viaProvider = facts.allKinds.filter((kind) => facts.providerKind(kind)).flatMap((kind) => (deps.providers?.ids ?? []).map((id) => ({ kind, provider: id, label: PROVIDER_LABELS[id], canLead: facts.kinds.includes(kind), ready: facts.kinds.includes(kind) && facts.installed(kind) && deps.providers?.ready(id) === true, ...(facts.kinds.includes(kind) && facts.held?.(kind) === true ? { held: true as const } : {}) })))
   return [...own, ...viaProvider]
 }
 

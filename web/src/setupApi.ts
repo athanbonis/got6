@@ -4,7 +4,8 @@ import { parseProgress } from "../../src/shared/firstRun.js"
 import { foundNotesFrom, foundProjectsFrom, isFoundProject, type FoundProject } from "../../src/shared/foundProjects.js"
 import { isRecord } from "../../src/shared/guards.js"
 import { apiFetch } from "./apiFetch.js"
-import { choiceFrom, choicesFrom, leadEngineFrom, type ChoicesAnswer, type LeadEngine, type LeadWay } from "./setupAgentsData.js"
+import { fetchLeadEngine as fetchEngineView, saveLeadEngine as saveEngineChoice } from "./leadEngineApi.js"
+import { choiceFrom, choicesFrom, leadEngineOf, type ChoicesAnswer, type LeadEngine, type LeadWay } from "./setupAgentsData.js"
 import { hooksViewFrom, isCheck, setupViewFrom, type SetupView } from "./firstRun.js"
 
 async function getJson(url: string): Promise<{ ok: boolean; status: number; body: unknown } | null> {
@@ -64,14 +65,14 @@ export async function savePicks(picks: readonly string[]): Promise<boolean> {
   return (await sendJson("PUT", "/api/setup/picks", { picks }))?.ok === true
 }
 
-// What runs the lead. Only the PC may change it.
+// What runs the lead, through the same calls as Settings' row. Only the PC may change it.
 export async function fetchLeadEngine(): Promise<LeadEngine | null> {
-  const result = await getJson("/api/lead-desk/engine")
-  return result?.ok ? leadEngineFrom(result.body) : null
+  const view = await fetchEngineView()
+  return view === null ? null : leadEngineOf(view)
 }
 
 export async function saveLeadEngine(way: LeadWay): Promise<boolean> {
-  return (await sendJson("PUT", "/api/lead-desk/engine", { kind: way.kind, provider: way.provider }))?.ok === true
+  return (await saveEngineChoice({ kind: way.kind, provider: way.provider, model: null })).ok
 }
 
 export async function fetchHooks(): Promise<{ view: HooksView; manual: boolean } | null> {
