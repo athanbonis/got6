@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Note, NoteHandover } from "../../src/shared/types.js"
-import { foldedReplyIds, handoverLineText, readingTokens, tokensShort, visibleNotes } from "../../src/shared/handoverLine.js"
+import { foldedReplyIds, handoverLineText, isGoodRestart, leadRestartText, readingTokens, tokensShort, visibleNotes } from "../../src/shared/handoverLine.js"
 
 test("tokens round to k", () => {
   expect(tokensShort(101_600)).toBe("102k")
@@ -31,4 +31,17 @@ test("the ask note folds into the handover line after it, not before a cancel; t
   expect(visibleNotes(cancelled).map((n) => n.id)).toEqual(["ask", "cancel"])
   const other = [note("ask", "p1", { kind: "ask", tokens: 1 }), note("line", "p2", { kind: "handover", tokens: 1 })]
   expect(visibleNotes(other)).toHaveLength(2)
+})
+
+test("the lead's restart has a line only when its notebook was not good; a note from before that was kept has none", () => {
+  expect(leadRestartText({ kind: "handover" })).toBeNull()
+  expect(isGoodRestart({ handover: { kind: "handover" } })).toBe(true)
+  for (const issue of ["cut", "odd", "old", "none"] as const) {
+    expect(leadRestartText({ kind: "handover", issue })).toContain("Lead restarted")
+    expect(isGoodRestart({ handover: { kind: "handover", issue } })).toBe(false)
+  }
+  // Written by a newer version: still a line.
+  expect(leadRestartText({ kind: "handover", issue: "later" as never })).toContain("went wrong")
+  expect(isGoodRestart({})).toBe(false)
+  expect(isGoodRestart({ handover: { kind: "compact" } })).toBe(false)
 })

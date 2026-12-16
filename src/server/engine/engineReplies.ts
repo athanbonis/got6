@@ -16,6 +16,8 @@ export interface EngineReplyDeps {
   paneBusy?: (paneId: string) => () => void
   // True while the agent's helpers still run: the reply is marked interim.
   interim?: (agent: SnapshotAgent, sessionId: string | null) => boolean
+  // The lead's notebook reply for a handover: kept, marked quiet, so it is never shown, chimed or unread. Never interim.
+  keepQuiet?: (agent: SnapshotAgent, text: string) => boolean
   // What the reply keeps as its transcript path for this agent's session; absent or empty means none.
   transcriptRef?: (agentType: string, sessionId: string) => string
   // The spaces the pane's tool calls touched this turn (the lead's); taken for every reply.
@@ -48,8 +50,9 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
     const interim = deps.interim?.(agent, sessionId) === true
     // The lead's marker alone, whatever it answers: kept, marked quiet, never shown in its chat.
     const answered = promptsSinceReply(all, agent.paneId)
-    const quiet = isQuietText(event.text)
-    const heard = quiet ? quietHeard(answered) : ""
+    const marker = isQuietText(event.text)
+    const quiet = marker || (!interim && deps.keepQuiet?.(agent, event.text) === true)
+    const heard = marker ? quietHeard(answered) : ""
     const spaces = deps.turnSpaces?.(agent.paneId) ?? []
     // While it is stored, a 👍 on the pane's older reply must not slip in.
     const done = deps.paneBusy?.(agent.paneId)

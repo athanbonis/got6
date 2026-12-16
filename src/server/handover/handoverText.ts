@@ -1,9 +1,10 @@
+import { MAX_NOTEBOOK_LENGTH, NOTEBOOK_HEADINGS, NOTEBOOK_LIMIT_TEXT } from "../../shared/notebook.js"
 import type { Message } from "../../shared/types.js"
+import { fitNotebook, hasNotebookHeading } from "./notebookFit.js"
 
 // Pure text for the handover to a fresh session: the ask, the notebook check and the new session's first message.
 
-export const NOTEBOOK_ASK =
-  "Your session ends after this. Update your notebook so a fresh you can carry on. Reply with the notebook only, in markdown, under these headings: Goal, Decisions (with why), Open questions, Current state (what is done, what is next), Owner preferences, Links (PRs, tickets, docs, files)."
+export const NOTEBOOK_ASK = `Your session ends after this. Update your notebook so a fresh you can carry on. Reply with the notebook only, in markdown, under these headings: ${NOTEBOOK_HEADINGS}. ${NOTEBOOK_LIMIT_TEXT}`
 
 // The ask, with where the space's decisions are.
 export function notebookAsk(decisionsFile: string | null): string {
@@ -12,28 +13,37 @@ export function notebookAsk(decisionsFile: string | null): string {
 
 export const TAKEOVER_LINE = "You are taking over from your earlier session. Continue from these notes; ask me if something is unclear."
 
-// About 8 KB, so the notebook never fills the new session.
-export const MAX_NOTEBOOK_LENGTH = 8 * 1024
-const CUT_MARK = "\n[cut to fit]"
-
 // A reply wrapped whole in one code fence is the text inside it.
 function unfenced(text: string): string {
   const match = /^```[\w-]*\r?\n([\s\S]*?)\r?\n?```$/.exec(text)
   return match ? match[1] : text
 }
 
+// cut: it was too long and got shortened. odd: it names none of the notebook's sections, so it may be an error or an answer.
+export interface ReplyNotebook {
+  text: string
+  cut: boolean
+  odd: boolean
+}
+
 // The notebook as the agent replied it; null when the reply is empty.
-export function notebookFromReply(text: string): string | null {
+export function notebookFromReply(text: string): ReplyNotebook | null {
   const notebook = unfenced(text.trim()).trim()
   if (notebook === "") return null
-  if (notebook.length <= MAX_NOTEBOOK_LENGTH) return notebook
-  return `${notebook.slice(0, MAX_NOTEBOOK_LENGTH - CUT_MARK.length).trimEnd()}${CUT_MARK}`
+  return { ...fitNotebook(notebook, MAX_NOTEBOOK_LENGTH), odd: !hasNotebookHeading(notebook) }
+}
+
+// A reply with at least one of the notebook's headings.
+export function isNotebookReply(text: string): boolean {
+  const notebook = notebookFromReply(text)
+  return notebook !== null && !notebook.odd
 }
 
 // decisions: the space's decisions since the old session started, already capped; null when none.
-export function handoverFirstMessage(notebook: string, decisions: string | null = null): string {
+// rule: how the new session should start (the lead's quiet start); null when none.
+export function handoverFirstMessage(notebook: string, decisions: string | null = null, rule: string | null = null): string {
   const body = notebook.trim() === "" ? "Your notebook is empty; ask me where things stand." : `Your notebook:\n\n${notebook.trim()}`
-  return [TAKEOVER_LINE, body, decisions].filter((part) => part !== null).join("\n\n")
+  return [TAKEOVER_LINE, body, decisions, rule].filter((part) => part !== null).join("\n\n")
 }
 
 // When a session started, from the chat: the prompt that led to its first reply; null when not known.
@@ -84,6 +94,11 @@ export function heldLostNoteText(name: string, text: string): string {
   return `Could not send your message to ${name}: ${text}`
 }
 
-export function firstMessageFailedNoteText(name: string): string {
-  return `The notebook did not reach ${name}'s new session. Its notebook is in Details.`
+export function couldNotStartNoteText(name: string): string {
+  return `The handover could not start; ${name} keeps its session.`
+}
+
+// inMenu: the lead's notebook is in its avatar's menu; the others' is in Details.
+export function firstMessageFailedNoteText(name: string, inMenu = false): string {
+  return `The notebook did not reach ${name}'s new session. Its notebook is in ${inMenu ? "the menu on its avatar" : "Details"}.`
 }

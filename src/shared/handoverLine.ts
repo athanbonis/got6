@@ -1,4 +1,4 @@
-import type { Note, NoteHandover } from "./types.js"
+import type { HandoverIssue, Note, NoteHandover } from "./types.js"
 
 // Tokens as "102k"; null for an unknown or non-positive count.
 export function tokensShort(tokens: number | null): string | null {
@@ -10,6 +10,23 @@ export function handoverLineText(handover: NoteHandover): string {
   const verb = handover.kind === "compact" ? "Compacted" : "Handed over"
   const size = tokensShort(handover.tokens)
   return `${verb}${size === null ? "" : ` at ${size}`} · notebook saved`
+}
+
+const RESTART_ISSUES: Record<HandoverIssue, string> = {
+  cut: "Lead restarted. Its notebook was too long, so parts were cut",
+  odd: "Lead restarted, but its notebook reply had none of the usual headings",
+  old: "Lead restarted from an older notebook",
+  none: "Lead restarted without a notebook",
+}
+
+// The line for the lead's restart in its own chat; null after a good one, which shows nothing.
+export function leadRestartText(handover: Pick<NoteHandover, "kind" | "issue">): string | null {
+  return handover.kind !== "handover" || handover.issue === undefined ? null : (RESTART_ISSUES[handover.issue] ?? "Lead restarted, but something went wrong with its notebook")
+}
+
+// A handover of the lead that went well: kept in the notes, as it folds messages away, but shown as no line in its chat.
+export function isGoodRestart(note: { handover?: Pick<NoteHandover, "kind" | "issue"> }): boolean {
+  return note.handover?.kind === "handover" && leadRestartText(note.handover) === null
 }
 
 // Context tokens from a reading's percent and window size; null when either is unknown.

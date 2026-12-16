@@ -47,6 +47,15 @@ test("Changes shows for a live agent in a git checkout, even with the engine dow
   expect(avatarMenuItems({ ...inRepo, gone: true }, true, s, actions)).toEqual([])
 })
 
+test("the lead's menu opens its notebook, also with the engine down; other agents' menus don't have it", () => {
+  const s = { ...switches(), onShowNotebook: vi.fn() }
+  const lead = agent({ deskLead: true })
+  avatarMenuItems(lead, false, s, actions).find((entry) => entry.label === "Notebook")?.onSelect()
+  expect(s.onShowNotebook).toHaveBeenCalledWith(lead)
+  expect(avatarMenuItems(agent(), true, s, actions).some((entry) => entry.label === "Notebook")).toBe(false)
+  expect(avatarMenuItems(lead, true, switches(), actions).some((entry) => entry.label === "Notebook")).toBe(false)
+})
+
 const actions = { mention: vi.fn(), end: vi.fn() }
 
 test("a live agent's avatar menu offers Switch model and the agent menu's other items except rename", () => {

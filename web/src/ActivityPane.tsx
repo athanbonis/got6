@@ -3,6 +3,7 @@ import { useContextMenu } from "./ContextMenu.js"
 import { MarkUnreadContext, offerSpaceUnread, spaceUnreadItem } from "./markUnread.js"
 import { isNearBottom, needsMoreToScroll } from "./chatLayout.js"
 import type { KeyboardEvent } from "react"
+import { isQuietText } from "../../src/shared/quietReply.js"
 import type { Agent, Message, Space, UsageAlert } from "../../src/shared/types.js"
 import { ACTIVITY_FILTER_LABELS, ACTIVITY_FILTERS, emptyFilterText, nextFilter, type ActivityFilter } from "./activityFilter.js"
 import { shownAgentName } from "./agentRename.js"
@@ -119,7 +120,7 @@ function ActivityRow({ message, agentName, agentAvatar, folded, spaceLabel, unre
           </span>
         ))}
       </button>
-      {quiet && shown && <p className="activity-quiet-text">{message.kind === "reply" && message.heard !== undefined && message.heard !== "" ? `What the lead heard and kept to itself:\n${message.heard}` : "Nothing was kept with this one."}</p>}
+      {quiet && shown && <p className="activity-quiet-text">{message.kind === "reply" && message.heard !== undefined && message.heard !== "" ? `What the lead heard and kept to itself:\n${message.heard}` : isQuietText(message.text) ? "Nothing was kept with this one." : message.text}</p>}
       {error !== null && (
         <p className="inline-error" role="alert">
           {error}

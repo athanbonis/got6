@@ -7,6 +7,7 @@ import { compactContext, compactInstructions, createCompactHook, MAX_COMPACT_INS
 import { registerCompactHookRoutes } from "../../src/server/engine/claude/compactHookRoutes.js"
 import { compactHookSettings, COMPACT_HOOK_SCRIPT } from "../../src/server/engine/claude/installHook.js"
 import { NOTEBOOK_ASK, notebookFromReply } from "../../src/server/handover/handoverText.js"
+import { NOTEBOOK_LIMIT_TEXT } from "../../src/shared/notebook.js"
 import { memoryNotebooks } from "../../src/server/handover/notebooks.js"
 
 const AGENT = { workspaceId: "w1", paneId: "w1:p1", name: "Ada" }
@@ -40,6 +41,7 @@ test("the compaction instructions use the notebook headings, name the decisions 
     expect(NOTEBOOK_ASK).toContain(heading)
   }
   expect(compactInstructions(null, null)).not.toContain("DECISIONS")
+  expect(text).toContain(NOTEBOOK_LIMIT_TEXT)
 })
 
 test("compaction context: the notebook, or only a pointer when the summary was just saved as the notebook", () => {
@@ -139,6 +141,8 @@ test("the hook script prints the notebook headings when Got6 cannot be reached, 
   const lost = run({ GOT6_PANE_ID: "w1:p1" })
   expect(lost.status).toBe(0)
   for (const heading of ["Goal", "Decisions", "Open questions", "Current state", "Owner preferences", "Links"]) expect(lost.stdout).toContain(heading)
+  // The same words as when Got6 answers.
+  expect(lost.stdout.trim()).toBe(compactInstructions(null, null))
   const none = run({ GOT6_PANE_ID: "" })
   expect(none.status).toBe(0)
   expect(none.stdout).toBe("")

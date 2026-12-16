@@ -285,7 +285,14 @@ export interface NoteHandover {
   tokens: number | null
   // Messages the line folds away (the ask, the notebook reply, the first message to the new session); only those known.
   foldIds?: string[]
+  // Why a handover that went through was not a good one; the lead's chat shows its line only then. Left out when it
+  // was good, and in notes from before this was kept.
+  // cut: the notebook was too long and got shortened. odd: the reply had none of the notebook's headings.
+  // old: no new notebook came, so an older one was used. none: there was no notebook.
+  issue?: HandoverIssue
 }
+
+export type HandoverIssue = "cut" | "odd" | "old" | "none"
 
 // Where the messages in the state stop being complete: the time of the oldest one with none missing after it.
 // all: across every space, null when nothing is missing; spaces: only spaces with older messages left out.

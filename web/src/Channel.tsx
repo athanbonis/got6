@@ -1,6 +1,6 @@
 import type { SwitchPreset } from "./agentControls.js"
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { leadRestartLine } from "./leadChat.js"
+import { leadChatLines } from "./leadChat.js"
 import { LeadChatContext } from "./leadMention.js"
 import type { AgentSwitches } from "./menuTypes.js"
 import type { Agent, LeadReactionEmoji, Message, Note, PendingPermission, ReactionEmoji, Space, UsageAlert } from "../../src/shared/types.js"
@@ -9,7 +9,7 @@ import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { AgentNotice } from "./AgentNotice.js"
 import { PermissionAsks } from "./PermissionAsks.js"
 import { asksInChat } from "./permissionText.js"
-import { foldedReplyIds, handoverLineText, visibleNotes } from "../../src/shared/handoverLine.js"
+import { foldedReplyIds, handoverLineText, leadRestartText, visibleNotes } from "../../src/shared/handoverLine.js"
 import { HandoverAsks } from "./HandoverAsks.js"
 import { LeadQueuedLines } from "./LeadQueuedLines.js"
 import { sameSession, shownAgentName } from "./agentRename.js"
@@ -187,7 +187,7 @@ function NoteLine({ note, onShowNotebook }: { note: Note; onShowNotebook?: Agent
     )
     const line = (
       <span>
-        {inLeadChat && note.handover.kind === "handover" ? leadRestartLine(formatTime(note.at)) : <>{handoverLineText(note.handover)} · <time dateTime={note.at}>{formatTime(note.at)}</time></>}
+        {(inLeadChat ? leadRestartText(note.handover) : null) ?? handoverLineText(note.handover)} · <time dateTime={note.at}>{formatTime(note.at)}</time>
         {open}
       </span>
     )
@@ -677,7 +677,7 @@ export function Channel(props: ChannelProps) {
           {messages.length === 0 && shell.runs.length === 0 && extra.length === 0 && (
             <li className="muted empty">{props.emptyText ?? (liveCount === 0 ? "No agents yet. Type $new to start one." : "No messages yet. Mention an agent to give it work.")}</li>
           )}
-          {interleaveLines(rows, channelLines(props.alerts, visibleNotes(props.notes), shell.runs, extra), rowAt, (line) => line.at).map((item) => {
+          {interleaveLines(rows, channelLines(props.alerts, inLeadChat ? leadChatLines(visibleNotes(props.notes)) : visibleNotes(props.notes), shell.runs, extra), rowAt, (line) => line.at).map((item) => {
             if (item.kind === "row") return renderRow(item.row)
             if (item.line.kind === "extra")
               return (

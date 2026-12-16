@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- When the lead restarts from its notebook and all went well, its chat shows nothing: no line, and no "I've caught up" message. It writes only when something changed, something needs you, or you asked something it hasn't answered. A line shows if the handover failed or the notebook was cut. Its notebook is in the menu on its avatar.
+
+### Fixed
+
+- A notebook that was too long lost its last sections (current state, preferences, links). Agents are now told the limit, and a notebook that is still too long keeps those sections and shortens the others, with a mark where text was cut.
+
 ## v0.9.0
 
 ### New
