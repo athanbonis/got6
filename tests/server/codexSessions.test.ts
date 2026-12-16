@@ -99,3 +99,15 @@ test("the Codex adapter links replies to their thread's history and no other kin
   expect(adapterFor("codex")?.transcriptRef?.(THREAD)).toBe(`codex:${THREAD}`)
   expect(adapterFor("claude")?.transcriptRef).toBeUndefined()
 })
+
+test("a user message with pictures says so, also when it has no words; the picture itself is never shown", async () => {
+  await sessionFile(THREAD, [
+    line("event_msg", { type: "user_message", message: "what is this?", local_images: ["/x/a.png"], images: [] }),
+    line("event_msg", { type: "user_message", message: "", local_images: ["/x/a.png", "/x/b.png"] }),
+    line("event_msg", { type: "user_message", message: "", local_images: [] }),
+  ])
+  expect(await reader().readTranscript(codexTranscriptRef(THREAD))).toEqual([
+    { role: "user", text: "what is this? [a picture]" },
+    { role: "user", text: "[2 pictures]" },
+  ])
+})

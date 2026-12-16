@@ -9,6 +9,7 @@ import { helperName } from "../helperName.js"
 import { PERMISSION_MCP_SERVER } from "../toolNames.js"
 import { findProgram } from "../../shell/programPath.js"
 import { codexFolders } from "./codexInstall.js"
+import { codexInput, firstMissing, pictureGoneNote } from "./codexImages.js"
 import { mayTakeSteer } from "./codexSteer.js"
 import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, CODEX_LEAD_GUIDANCE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadThreadConfig, leadVerdict, shellCheck } from "./codexLead.js"
 
@@ -271,6 +272,8 @@ type Pending = "initialize" | "features" | "config" | "thread" | "turn" | "steer
 interface Waiting {
   text: string
   id: string | undefined
+  // Attached pictures' absolute paths; they go as localImage inputs beside the text.
+  images?: readonly string[]
 }
 
 // The run's state; changed only by the session below.
@@ -400,14 +403,27 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     send({ method: "account/rateLimits/read", id })
   }
 
-  const startTurn = ({ text, id }: Waiting): boolean => {
+  const startTurn = (waiting: Waiting): boolean => {
+    const { text, id } = waiting
     if (run.threadId === null) return false
+    const gone = missingPicture(waiting)
+    if (gone !== null) return refusePicture(waiting, gone)
     run.startingId = id
     run.turnActive = true
     run.answering = []
     run.steerBlocked = false
     run.lastText = null
-    return request("turn/start", { threadId: run.threadId, input: [{ type: "text", text: codexInputText(text) }], ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
+    return request("turn/start", { threadId: run.threadId, input: codexInput(codexInputText(text), waiting.images), ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
+  }
+
+  // A picture that is gone when its turn starts: the message is refused with a plain note, and never sent.
+  const missingPicture = (waiting: Waiting): string | null => firstMissing(waiting.images ?? [])
+  const refusePicture = (waiting: Waiting, gone: string): boolean => {
+    // Nothing is running here, so the refusal ends nothing: it only answers the message.
+    const line = { events: [{ ...turnEnd(false, null), dropped: waiting.id === undefined ? [] : [waiting.id] }], steps: [{ kind: "error", text: pictureGoneNote(gone) } satisfies ActivityStep] }
+    io.emit(line)
+    flush()
+    return true
   }
 
   // The first message in line goes into the running turn, when Codex can take it there. If Codex refuses it, it stays
@@ -417,12 +433,12 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const turnId = run.turnId
     if (next === undefined || turnId === null || run.threadId === null || !run.turnActive) return
     const facts = { ready: run.ready, broken: run.broken, turnId, starting: run.startingId !== undefined, blocked: run.steerBlocked, inFlight: run.steering.size > 0 }
-    if (!mayTakeSteer(facts, codexInputText(next.text) !== next.text)) return
+    if (!mayTakeSteer(facts, codexInputText(next.text) !== next.text) || missingPicture(next) !== null) return
     run.queue.shift()
     const id = run.nextId++
     run.pending.set(id, "steer")
     run.steering.set(id, { message: next, turnId })
-    if (send({ method: "turn/steer", id, params: { threadId: run.threadId, input: [{ type: "text", text: codexInputText(next.text) }], expectedTurnId: turnId } })) return
+    if (send({ method: "turn/steer", id, params: { threadId: run.threadId, input: codexInput(codexInputText(next.text), next.images), expectedTurnId: turnId } })) return
     // Not written (the input is closed): nothing was sent, so it stays where it was.
     run.pending.delete(id)
     run.steering.delete(id)
@@ -815,14 +831,17 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   request("initialize", { clientInfo: { name: "got6", title: "Got6", version: "1.0.0" } }, "initialize")
 
   return {
-    send(text, id) {
+    send(text, id, images) {
       if (run.broken) return false
+      const waiting: Waiting = { text, id, ...(images === undefined || images.length === 0 ? {} : { images }) }
       if (!run.ready || run.turnActive) {
-        run.queue.push({ text, id })
+        run.queue.push(waiting)
         pumpSteer()
         return true
       }
-      return startTurn({ text, id })
+      // A picture gone already: refused outright, so the sender hears it and nothing is queued.
+      if (missingPicture(waiting) !== null) return false
+      return startTurn(waiting)
     },
     readLine(raw) {
       let message: unknown

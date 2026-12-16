@@ -87,6 +87,8 @@ export interface AgentAdapter {
   efforts?: AgentEfforts
   // The message text plus attached images' absolute paths, as the agent reads them; absent means no images.
   withImages?: (text: string, paths: readonly string[]) => string
+  // Takes pictures apart from the text instead (the engine gets their paths); the text carries no path.
+  imagesApart?: boolean
   // Reads plan usage with the agent's default saved login, read-only.
   planUsage?: PlanUsageSource
   // The agent's own slash commands and skills for an agent working in cwd; read only, never run.
@@ -277,11 +279,6 @@ const CODEX_EFFORTS: AgentEfforts = {
 
 const CODEX_SESSIONS = codexSessionReader({ env: process.env, homedir: os.homedir() })
 
-// Codex reads an image from a plain absolute path in the prompt, like Claude (its view_image tool). Unverified.
-export function codexWithImages(text: string, paths: readonly string[]): string {
-  return [text.trim(), ...paths].filter((part) => part !== "").join("\n")
-}
-
 const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter>([
   [
     "claude",
@@ -357,7 +354,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       worktreeIncludeFile: ".worktreeinclude",
       models: CODEX_MODELS,
       efforts: CODEX_EFFORTS,
-      withImages: codexWithImages,
+      imagesApart: true,
       planUsage: CODEX_PLAN_USAGE,
       commands: listCodexCommands,
       isRawCommand: codexIsRawCommand,
@@ -680,7 +677,7 @@ export function kindFacts(): Record<string, KindFacts> {
       worktree: adapter.worktreeBranch === undefined ? null : adapter.got6MakesWorktree === true ? "got6" : "agent",
       planUsage: adapter.planUsage !== undefined,
       commands: adapter.commands !== undefined,
-      images: adapter.withImages !== undefined,
+      images: adapter.withImages !== undefined || adapter.imagesApart === true,
       got6Tools: hasGot6Tools(kind),
       honours: [...(adapter.honours ?? [])],
     }

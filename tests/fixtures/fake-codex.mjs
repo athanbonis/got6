@@ -16,6 +16,7 @@
 //   "params"         reports the thread's start or resume params as JSON
 // experimentalFeature/list lists shell_tool (and view_image) as on unless a --disable flag turned it off. FAKE_CODEX_SHELL=on lists
 // shell_tool as on whatever the flags, missing leaves it out, error refuses the call and silent never answers.
+// A turn/start or turn/steer also logs "input: <its input as JSON>".
 // Every method it gets is logged to the file in FAKE_CODEX_LOG, when set.
 //   "hold [ms]"      keeps the turn open until a steer says "go" (or "fail", "interrupt") or the time (default 60 s) is up, then
 //                    replies "held: <what was steered>". turn/steer is refused when the turn is not the active one, and for a
@@ -171,6 +172,8 @@ async function runTurn(turnId, text) {
   notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "completed", error: null, durationMs: 5 } })
 }
 
+// What the model would see: the text, then "[image name]" for each localImage (its file's name, either slash style).
+const inputText = (input) => input.map((part) => (part.type === "localImage" ? ` [image ${part.path.split(/[\\/]/).pop()}]` : (part.text ?? ""))).join("")
 const lines = createInterface({ input: process.stdin })
 lines.on("line", (line) => {
   const message = JSON.parse(line)
@@ -217,16 +220,17 @@ lines.on("line", (line) => {
     threadId = params.threadId
     return send({ id, result: { thread: { id: threadId }, model: "gpt-fake", modelProvider: "openai", ...settings(params) } })
   }
+  if (process.env.FAKE_CODEX_LOG && (method === "turn/start" || method === "turn/steer")) appendFileSync(process.env.FAKE_CODEX_LOG, `input: ${JSON.stringify(params.input)}\n`)
   if (method === "turn/start") {
     if (params.threadId !== threadId) return send({ id, error: { code: -32600, message: "unknown thread" } })
     const turnId = `turn-${++turnNumber}`
     send({ id, result: { turn: { id: turnId, items: [], status: "inProgress", error: null } } })
     notify("turn/started", { threadId, turn: { id: turnId } })
-    void runTurn(turnId, params.input.map((part) => part.text ?? "").join(""))
+    void runTurn(turnId, inputText(params.input))
     return
   }
   if (method === "turn/steer") {
-    const said = params.input.map((part) => part.text ?? "").join("")
+    const said = inputText(params.input)
     if (process.env.FAKE_CODEX_LOG) appendFileSync(process.env.FAKE_CODEX_LOG, `steer: ${said}\n`)
     if (params.threadId !== threadId || active === null || params.expectedTurnId !== active.turnId) return send({ id, error: { code: -32600, message: "expected turn id does not match the active turn" } })
     if (said.startsWith("nosteer")) return send({ id, error: { code: -32600, message: "this turn cannot be steered" } })

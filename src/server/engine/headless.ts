@@ -164,8 +164,9 @@ export interface HeadlessIo {
 // One run of an agent that speaks a long-lived protocol on its input and output (requests, answers, its own
 // requests to Got6), in place of userLine and readLine. Made once per process, right after it starts.
 export interface HeadlessSession {
+  // images: absolute paths of attached pictures, for an agent that takes them apart from the text (imagesApart); line sessions ignore them.
   // Sends the owner's message once, now or when the agent is ready for it; false when it cannot be taken.
-  send(text: string, messageId?: string): boolean
+  send(text: string, messageId?: string, images?: readonly string[]): boolean
   // One line of the agent's output; may write answers through HeadlessIo.
   readLine(line: string): HeadlessLine
 }
@@ -298,7 +299,7 @@ export interface HeadlessAgent {
 // A line-based agent as a session: each message is one userLine, each output line is read on its own.
 export function lineSession(agent: HeadlessAgent, io: Pick<HeadlessIo, "write">): HeadlessSession {
   return {
-    send: (text, messageId) => (agent.userLine ? io.write(agent.userLine(text, messageId)) : false),
+    send: (text, messageId, _images) => (agent.userLine ? io.write(agent.userLine(text, messageId)) : false),
     readLine: (line) => (agent.readLine ? agent.readLine(line) : { events: agent.parseLine?.(line) ?? [], steps: [] }),
   }
 }

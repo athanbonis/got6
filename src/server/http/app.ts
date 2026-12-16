@@ -626,7 +626,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const git = deps.git ?? runGit
   const held = deps.updates?.held
   let updates: SelfUpdate | null = null
-  const hold = held ? { on: () => updates?.holding() === true, put: async (prompt: { paneId: string; name: string; text: string }) => void (await held.add({ ...prompt, at: new Date(now()).toISOString() })) } : undefined
+  const hold = held ? { on: () => updates?.holding() === true, put: async (prompt: { paneId: string; name: string; text: string; images?: string[] }) => void (await held.add({ ...prompt, at: new Date(now()).toISOString() })) } : undefined
   // Without the engine's events nothing would ever mark a prompt as taken in, so none is tracked.
   const pickups = deps.replies ? storePickups(store) : undefined
   const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups })
@@ -735,10 +735,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           held,
           run: runHeld,
           takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
-          prompt: async (paneId, text) => {
+          prompt: async (paneId, text, images) => {
             const done = paneBusy(paneId)
             try {
-              return await engine.prompt(paneId, text)
+              return await engine.prompt(paneId, text, images === undefined ? undefined : { images })
             } finally {
               done()
             }

@@ -86,6 +86,12 @@ function cut(text: string): string {
   return text.length > MAX_ITEM_TEXT ? `${text.slice(0, MAX_ITEM_TEXT)}…` : text
 }
 
+// Pictures a user_message carries (local_images and images; the shape is from Codex's source, not seen in a real file).
+function pictureCount(payload: Record<string, unknown>): number {
+  const count = (value: unknown): number => (Array.isArray(value) ? value.length : 0)
+  return Math.max(count(payload.local_images), count(payload.images))
+}
+
 // What one line shows; null for any line that is not a message or a tool call (skipped, never an error).
 function itemOf(raw: string): TranscriptItem | null {
   let line: unknown
@@ -96,8 +102,12 @@ function itemOf(raw: string): TranscriptItem | null {
   }
   if (!isRecord(line) || !isRecord(line.payload) || typeof line.payload.type !== "string") return null
   const { payload } = line
+  if (line.type === "event_msg" && payload.type === "user_message" && typeof payload.message === "string") {
+    const text = payload.message.trim()
+    const pictures = pictureCount(payload)
+    if (text !== "" || pictures > 0) return { role: "user", text: cut([text, pictures > 0 ? `[${pictures === 1 ? "a picture" : `${pictures} pictures`}]` : ""].filter((part) => part !== "").join(" ")) }
+  }
   if (line.type === "event_msg" && typeof payload.message === "string" && payload.message.trim() !== "") {
-    if (payload.type === "user_message") return { role: "user", text: cut(payload.message.trim()) }
     if (payload.type === "agent_message") return { role: "assistant", text: cut(payload.message.trim()) }
   }
   if (line.type === "response_item") {

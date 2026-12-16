@@ -163,6 +163,7 @@ To check on a real install, signed in:
 - `last.inputTokens` includes cached tokens (context percent); `resetsAt` is in seconds.
 - Sub-agent threads' notifications come on the same connection, and `agentsStates` ends them.
 - `$name` in text runs a skill. An image path in the text does not attach the image (seen); Codex needs a `localImage` input.
+- Pictures: each goes as `{type: "localImage", path}` beside the text input, in `turn/start` and in `turn/steer` (`UserInput`, checked in the generated types), with the plain text and no path in it. `path` is the agent's own copy in Got6's images folder. Got6 checks the file is there when the message is sent (refused with `image_missing`) and again when its turn starts or it is steered: a message whose file is gone then is not sent and the chat gets a note. A message with a picture is not steered when its file is gone. Held prompts (update, handover) keep the picture paths. The app-server reads the file itself, outside the shell sandbox (from Codex's source, not tried signed in, so a read-only or Auto run may still ask). The lead's `view_image` stays off: it gets only what the owner attached. Session files show `[a picture]` for a message with pictures (field names from Codex's source, not seen in a real file).
 - `account/rateLimits/read` (reply with `rateLimitsByLimitId.codex`) and `codexErrorInfo` (`unauthorized`, `usageLimitExceeded`, string or one-key object) as read here.
 - Session files' tool call lines.
 - Windows: the npm shim's script path, and the sandbox on Windows.
