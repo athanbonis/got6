@@ -60,6 +60,7 @@ import { leadLimitsOf } from "../lead/leadLimits.js"
 import { createCloneJobs } from "../repos/cloneJobs.js"
 import { createCloner, repoPresent, type ManagedWorkspace } from "../repos/managedRepo.js"
 import { isPlainSpaceFolder } from "../spaces/folderSpaces.js"
+import { followPickups, storePickups } from "../engine/pickups.js"
 import { createSendPath } from "../engine/sendPath.js"
 import { MAX_TEXT_LENGTH, registerMessageRoutes } from "../messages/messageRoutes.js"
 import { createStartSteps, registerStartRoutes } from "../spaces/startRoutes.js"
@@ -625,7 +626,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const held = deps.updates?.held
   let updates: SelfUpdate | null = null
   const hold = held ? { on: () => updates?.holding() === true, put: async (prompt: { paneId: string; name: string; text: string }) => void (await held.add({ ...prompt, at: new Date(now()).toISOString() })) } : undefined
-  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold })
+  // Without the engine's events nothing would ever mark a prompt as taken in, so none is tracked.
+  const pickups = deps.replies ? storePickups(store) : undefined
+  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups })
   const { sendPrompt, sendSystem, paneBusy } = send
   const handovers = createHandovers({
     run: runFreshUnderGuard(guard, poller),
@@ -779,6 +782,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       addNote,
       prAdded: (space) => spaceStatus.soon(space),
     })
+    if (pickups) followPickups(deps.replies.events, pickups)
     storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
   }
 

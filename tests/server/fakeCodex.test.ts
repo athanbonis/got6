@@ -192,3 +192,18 @@ test("a thread that runs looser than the space's mode is stopped before the mess
   await Promise.all(exits)
   expect(pushed.filter((event) => event.kind === "note" && /exit code|stopped \(/.test(event.text))).toEqual([])
 }, 30_000)
+
+test("a message sent while a turn runs is taken in only when its own turn starts", async () => {
+  const paneId = await startAgent("fixer")
+  const taken = (): string[] => pushed.flatMap((event) => (event.kind === "taken" ? event.ids : []))
+  const first = await engine.prompt(paneId, "one")
+  const second = await engine.prompt(paneId, "two")
+  if (!first.ok || !second.ok) throw new Error("not sent")
+  expect(first.pickup).toMatch(/^[0-9a-f-]{36}$/)
+  expect(taken()).toEqual([])
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+  expect(taken()).toEqual([first.pickup, second.pickup])
+  const firstText = pushed.findIndex((event) => event.kind === "taken" && first.pickup !== undefined && event.ids.includes(first.pickup))
+  const firstReply = pushed.findIndex((event) => event.kind === "reply")
+  expect(firstText).toBeLessThan(firstReply)
+}, 30_000)

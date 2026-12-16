@@ -271,6 +271,27 @@ test("receipt: queued with two later messages is read", () => {
   expect(receipt(p, messages, agent("w1:p1", "planner", { status: "working" }))).toBe("seen")
 })
 
+test("receipt: a tracked prompt is read only once taken in, whatever the agent does or says meanwhile", () => {
+  const p = { ...base("1", "w1:p1", T1), kind: "prompt" as const, text: "go", queued: true, pickup: true }
+  const working = agent("w1:p1", "planner", { status: "working" })
+  const later = [reply("2", "w1:p1", T2), reply("3", "w1:p1", T3)]
+  expect(receipt(p, [p], working)).toBe("queued")
+  expect(receipt(p, [p, ...later], working)).toBe("queued")
+  const taken = { ...p, taken: true }
+  expect(receipt(taken, [taken], working)).toBe("seen")
+  expect(receipt(taken, [taken], undefined)).toBe("seen")
+})
+
+test("receipt: a tracked prompt with nothing ahead of it is read once taken in or answered, not just because the agent works", () => {
+  const p = { ...base("1", "w1:p1", T1), kind: "prompt" as const, text: "go", queued: false, pickup: true }
+  const working = agent("w1:p1", "planner", { status: "working" })
+  expect(receipt(p, [p], working)).toBe("sent")
+  expect(receipt(p, [p, reply("2", "w1:p1", T2)], working)).toBe("seen")
+  const command = { ...p, command: true }
+  expect(receipt(command, [command], working)).toBeNull()
+  expect(receipt({ ...command, taken: true }, [command], working)).toBe("seen")
+})
+
 test("receipt: gone or unknown agent uses later messages only", () => {
   const gone = agent("w1:p1", "planner", { status: "working", gone: true })
   const p = prompt("1", "w1:p1", T1)
