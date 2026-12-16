@@ -136,7 +136,9 @@ test("starting an agent spawns claude in print mode in the space's home, with no
   const { workspaceId, paneId, tabId } = await startOne(env)
   expect(env.spawned).toHaveLength(1)
   const [proc] = env.spawned
-  expect(proc.command).toBe("claude")
+  // Windows starts the found file by its full path (here the stand-in from setupClaudeStub.ts), the others by name.
+  if (process.platform === "win32") expect([path.isAbsolute(proc.command), path.basename(proc.command)]).toEqual([true, "claude.exe"])
+  else expect(proc.command).toBe("claude")
   expect(proc.args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", "sonnet"])
   expect(proc.cwd).toBe("C:/work/garden")
   const snapshot = await env.engine.snapshot()

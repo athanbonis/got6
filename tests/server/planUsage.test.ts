@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { planAccounts } from "../../src/server/engine/adapters.js"
-import { createPlanUsagePoller, nextPollDelay, POLL_EVERY_MS, type PlanReading, type PlanUpdate, type PlanUsageDeps } from "../../src/server/engine/planUsage.js"
+import { createPlanUsagePoller, nextPollDelay, POLL_EVERY_MS, RECHECK_MS, type PlanReading, type PlanUpdate, type PlanUsageDeps } from "../../src/server/engine/planUsage.js"
 
 const DEPS: PlanUsageDeps = {
   fetch: async () => {
@@ -114,4 +114,76 @@ test("stop cancels the next read and drops a reading still in flight", async () 
 
 test("each installed agent kind with a usage source gives its default account, labelled like its status line", () => {
   expect(planAccounts().map(({ accountLabel, kind }) => ({ accountLabel, kind }))).toEqual([{ accountLabel: "Claude", kind: "claude" }, { accountLabel: "Codex", kind: "codex" }])
+})
+
+// A poller with a clock and a "used now" switch, to see what is read and when.
+function gated(readings: PlanReading[], used: { value: boolean | "throws" }) {
+  const clock = { now: 1_000 }
+  const reads: number[] = []
+  const delays: number[] = []
+  let pending: (() => void) | null = null
+  const poller = createPlanUsagePoller({
+    accounts: [{ accountLabel: "Claude", kind: "claude", source: { signInNote: "Sign in again", read: async () => (reads.push(clock.now), readings.shift() ?? { status: "failed" }) } }],
+    deps: { ...DEPS, now: () => clock.now },
+    onUpdate: () => undefined,
+    shouldRead: async () => {
+      if (used.value === "throws") throw new Error("facts failed")
+      return used.value
+    },
+    schedule: (run, ms) => {
+      delays.push(ms)
+      pending = run
+      return () => {
+        pending = null
+      }
+    },
+  })
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const fire = async (advance: number) => {
+    clock.now += advance
+    const run = pending
+    pending = null
+    run?.()
+    await settle()
+  }
+  return { poller, reads, delays, fire, settle }
+}
+
+test("a login that is not used is not read; it is looked at again soon, and read at once when it is used", async () => {
+  const used = { value: false as boolean | "throws" }
+  const h = gated([{ status: "ok", windows: WINDOWS }], used)
+  h.poller.start()
+  await h.settle()
+  expect(h.reads).toEqual([])
+  expect(h.delays).toEqual([RECHECK_MS])
+  await h.fire(RECHECK_MS)
+  expect(h.reads).toEqual([])
+  used.value = true
+  await h.fire(RECHECK_MS)
+  expect(h.reads).toHaveLength(1)
+  expect(h.delays.at(-1)).toBe(POLL_EVERY_MS)
+})
+
+test("a back-off survives a pause: a login used again early waits for what was due, never reads sooner", async () => {
+  const used = { value: true as boolean | "throws" }
+  const h = gated([{ status: "failed" }, { status: "ok", windows: WINDOWS }], used)
+  h.poller.start()
+  await h.settle()
+  expect(h.reads).toHaveLength(1)
+  expect(h.delays.at(-1)).toBe(nextPollDelay(1))
+  used.value = false
+  await h.fire(nextPollDelay(1) - 3 * RECHECK_MS)
+  used.value = true
+  await h.fire(RECHECK_MS)
+  expect(h.reads).toHaveLength(1)
+  expect(h.delays.at(-1)).toBeLessThanOrEqual(2 * RECHECK_MS)
+  await h.fire(2 * RECHECK_MS)
+  expect(h.reads).toHaveLength(2)
+})
+
+test("when the facts cannot be read, the login is read as before", async () => {
+  const h = gated([{ status: "ok", windows: WINDOWS }], { value: "throws" })
+  h.poller.start()
+  await h.settle()
+  expect(h.reads).toHaveLength(1)
 })

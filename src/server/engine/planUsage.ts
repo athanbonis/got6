@@ -46,6 +46,8 @@ export type PlanUpdate =
 
 export const POLL_EVERY_MS = 5 * 60_000
 const MAX_BACKOFF_MS = 60 * 60_000
+// While a login is not used, whether it is used now is asked again this often (local facts only; no read).
+export const RECHECK_MS = 15_000
 
 // After a failure or a missing login, wait longer each time, up to an hour.
 export function nextPollDelay(failures: number): number {
@@ -60,6 +62,9 @@ export interface PlanUsagePollerOptions {
   deps: PlanUsageDeps
   onUpdate: (update: PlanUpdate) => void
   schedule?: (run: () => void, ms: number) => Cancel
+  // Whether this account's login is read now; false: nothing is read and it is asked again soon. Absent: always read.
+  // A failure to tell reads (as before), so a broken check never hides a reading.
+  shouldRead?: (account: PlanAccount) => Promise<boolean>
 }
 
 export interface PlanUsagePoller {
@@ -85,9 +90,23 @@ async function safeRead(source: PlanUsageSource, deps: PlanUsageDeps): Promise<P
 export function createPlanUsagePoller(options: PlanUsagePollerOptions): PlanUsagePoller {
   const schedule = options.schedule ?? defaultSchedule
   const cancels = new Map<PlanAccount, Cancel>()
+  // Per account: failures so far and when the next read is due, kept across a pause so a back-off or the normal pace holds.
+  const tracks = new Map<PlanAccount, { failures: number; dueAt: number }>()
   let running = false
 
-  const poll = async (account: PlanAccount, failures: number): Promise<void> => {
+  const later = (account: PlanAccount, run: () => void, ms: number): void => {
+    cancels.set(account, schedule(run, ms))
+  }
+  const wanted = async (account: PlanAccount): Promise<boolean> => {
+    try {
+      return options.shouldRead === undefined || (await options.shouldRead(account))
+    } catch {
+      return true
+    }
+  }
+
+  const readNow = async (account: PlanAccount): Promise<void> => {
+    const failures = tracks.get(account)?.failures ?? 0
     const reading = await safeRead(account.source, options.deps)
     if (!running) return
     const at = options.deps.now()
@@ -97,14 +116,35 @@ export function createPlanUsagePoller(options: PlanUsagePollerOptions): PlanUsag
     // An unavailable login is not checked again this run.
     if (reading.status === "unavailable") return
     const next = reading.status === "ok" ? 0 : failures + 1
-    cancels.set(account, schedule(() => void poll(account, next), nextPollDelay(next)))
+    tracks.set(account, { failures: next, dueAt: at + nextPollDelay(next) })
+    later(account, () => void poll(account), nextPollDelay(next))
+  }
+
+  // Its time has come: read it if it is used, else wait and look again.
+  const poll = async (account: PlanAccount): Promise<void> => {
+    if (!running) return
+    if (!(await wanted(account))) return pause(account)
+    if (!running) return
+    await readNow(account)
+  }
+
+  const pause = (account: PlanAccount): void => later(account, () => void resume(account), RECHECK_MS)
+
+  // Looking again while paused: once used it is read at once, unless a read was made lately and its time has not come.
+  const resume = async (account: PlanAccount): Promise<void> => {
+    if (!running) return
+    if (!(await wanted(account))) return pause(account)
+    if (!running) return
+    const wait = (tracks.get(account)?.dueAt ?? 0) - options.deps.now()
+    if (wait > 0) later(account, () => void poll(account), wait)
+    else await readNow(account)
   }
 
   return {
     start() {
       if (running) return
       running = true
-      for (const account of options.accounts) void poll(account, 0)
+      for (const account of options.accounts) void poll(account)
     },
     stop() {
       running = false

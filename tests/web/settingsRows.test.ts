@@ -132,3 +132,9 @@ test("spending settings: off by default, budgets in k tokens and validated", () 
   expect(checkSettingValue("spendingSpaceTokens", 5)).toBeNull()
   expect(checkSettingValue("spendingOn", "yes")).toBeNull()
 })
+
+test("the connectors row's own note names no agent product: what it does comes from what runs the lead", () => {
+  const row = buildGroups(view()).flatMap((group) => group.rows).find((one) => one.kind !== "link" && one.id === "leadConnectors")
+  expect(row?.note).toBeTruthy()
+  expect(row?.note).not.toMatch(/claude|codex/i)
+})
