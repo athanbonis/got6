@@ -450,7 +450,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       input: action.input,
       spaces,
       takenNames: (spaceId: string) => agents.filter((agent) => agent.workspaceId === spaceId).map((agent) => agent.name),
-      kindFor: (spaceId: string | null) => defaultAgentKind(spaceId ?? "", messages),
+      kindFor: (spaceId: string | null) => defaultAgentKind(spaceId ?? "", messages, startKinds),
     }
     const result = await runExtensionAction(input, {
       prepare: prepareExtensionAction,

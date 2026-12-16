@@ -30,6 +30,8 @@ export interface LeadEngineView {
   effective: LeadEffective
   choices: LeadChoiceView[]
   providers: LeadProviderView[]
+  // What "Lead uses my connectors" does for what runs the lead now; null when not told.
+  connectors: string | null
 }
 
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null)
@@ -65,7 +67,12 @@ export function parseLeadEngineView(value: unknown): LeadEngineView | null {
     if (!isRecord(value.choice) || typeof value.choice.kind !== "string") return null
     choice = { kind: value.choice.kind, provider: text(value.choice.provider), model: text(value.choice.model) }
   }
-  return { choice, effective, choices: choices.flatMap((one) => (one === null ? [] : [one])), providers: providers.flatMap((one) => (one === null ? [] : [one])) }
+  return { choice, effective, choices: choices.flatMap((one) => (one === null ? [] : [one])), providers: providers.flatMap((one) => (one === null ? [] : [one])), connectors: text(value.connectors) }
+}
+
+// The connectors row's note: for what runs the lead now when the server says, else its own.
+export function connectorsRowNote(own: string, view: LeadEngineView | null): string {
+  return view?.connectors ?? own
 }
 
 // The body for PUT /api/lead-desk/engine. A model is kept only when the same provider is picked again.

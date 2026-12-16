@@ -329,3 +329,10 @@ test("a reading from the login fires limit alerts like a status line report", ()
   tracker.reportPlan({ ...PLAN, windows: { fiveHour: { percent: 91, resetsAt: RESETS_S * 1000 }, sevenDay: null }, at: 3 })
   expect(limitAlerts(tracker)).toEqual([["fiveHour", 80, 3]])
 })
+
+test("a limit alert names the account it is about", () => {
+  const tracker = createUsageTracker({ ownerOf: (agentType) => (agentType === "other" ? "Codex" : "Claude") })
+  tracker.report(AGENT, limitReport(81, RESETS_S), 1)
+  tracker.report({ ...AGENT, paneId: "w1:p2", agentType: "other" }, limitReport(82, RESETS_S), 2)
+  expect(tracker.alerts().map((alert) => (alert.kind === "limit" ? alert.owner : "context"))).toEqual(["Claude", "Codex"])
+})

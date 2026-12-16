@@ -126,6 +126,7 @@ import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
 import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
+import { ownLoginUsed } from "./http/ownLoginFacts.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
 import { createActivityCleanup, scheduleActivitySweep } from "./messages/activityRetention.js"
 
@@ -502,7 +503,9 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   pollForever(poller)
   setInterval(() => void leftovers.check().catch(() => undefined), CHECK_MS).unref()
   const planDeps = { fetch: globalThis.fetch, env: process.env, homedir: os.homedir(), platform: process.platform, now: Date.now, readFile: readBoundedFile }
-  createPlanUsagePoller({ accounts: planAccounts(), deps: planDeps, onUpdate: usage.reportPlan }).start()
+  // A kind's own login is read only while the owner uses it (the same rule as what the page shows); added accounts are read below.
+  const loginSources = { picks: () => setup.firstRun.progress().picks ?? [], leadEngine, providers, past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })) }
+  createPlanUsagePoller({ accounts: planAccounts(), deps: planDeps, onUpdate: usage.reportPlan, shouldRead: (account) => ownLoginUsed(account.kind, loginSources, poller.current()) }).start()
   // Multiple accounts (beta): one more reading per added account; follows the setting and the list.
   const accountUsage = createAccountUsage({ store: accounts, kinds: accountKindFacts, deps: planDeps, onUpdate: usage.reportPlan })
   accountsChanged = () => accountUsage.sync()

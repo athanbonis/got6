@@ -168,3 +168,18 @@ test("the lead cannot change it; a bad value or a provider that is off is refuse
   expect((await app.inject({ method: "PUT", url: "/api/lead-desk/engine", payload: { kind: "claude", provider: "bedrock" } })).statusCode).toBe(409)
   expect((await app.inject({ method: "GET", url: "/api/lead-desk/engine" })).json().choice).toBeNull()
 })
+
+test("automatic never falls back to a kind that is not installed, even when its login is known missing", async () => {
+  const facts = machine({ installed: (kind) => kind === "codex", loginWorks: async () => false, providerReady: () => true })
+  expect(await resolveLeadEngine(null, facts)).toEqual({ ok: true, run: { kind: "codex", provider: null, model: null, automatic: true } })
+})
+
+test("automatic refuses when no kind that can lead is installed, whatever a provider offers", async () => {
+  const facts = machine({ installed: () => false, providerReady: () => true })
+  expect(await resolveLeadEngine(null, facts)).toEqual({ ok: false, error: "no_lead_kind" })
+})
+
+test("automatic: a login check that fails counts as not known, so the kind still leads", async () => {
+  const facts = machine({ loginWorks: async () => Promise.reject(new Error("no answer")) })
+  expect(await resolveLeadEngine(null, facts)).toMatchObject({ ok: true, run: { kind: "claude", provider: null } })
+})

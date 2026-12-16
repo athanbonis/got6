@@ -112,6 +112,8 @@ export function alertText(alert: UsageAlert): string {
     return `${alert.agentName}'s context is ${alert.threshold}% full`
   }
   const name = WINDOWS.find((window) => window.key === alert.window)?.name ?? alert.window
+  // An alert saved before accounts were named has no owner.
+  if (alert.owner) return `${alert.owner} ${name.toLowerCase()} usage limit is ${alert.threshold}% used`
   return `${name} usage limit is ${alert.threshold}% used`
 }
 

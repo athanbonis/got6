@@ -10,7 +10,7 @@ function latestPrompt(messages: Message[], accept: (message: Message) => boolean
 
 export function defaultAgentKind(workspaceId: string, messages: Message[], supported: readonly string[] = SUPPORTED_AGENT_TYPES): string {
   const last = latestPrompt(messages, (message) => message.workspaceId === workspaceId && supported.includes(message.agentType))
-  return last?.agentType ?? supported[0]
+  return last?.agentType ?? supported[0] ?? ""
 }
 
 // The kind as the New agent choice shows it: its label, else its id.
