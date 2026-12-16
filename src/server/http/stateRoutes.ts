@@ -64,6 +64,8 @@ export interface StateRouteDeps {
   cloning?: (spaceId: string) => string[]
   // Lead desk: the view, the desk's space and the lead's pane.
   leadDesk?: { view: () => LeadDeskView; deskId: () => string | null; queuedFor?: (paneId: string) => { text: string; at: string; sessionId: string | null } | null }
+  // The lead's live update in its running turn, if any.
+  liveUpdateOf?: (paneId: string) => string | null
   // The heavy command a pane waits to run, if any.
   queuedOf?: (paneId: string) => AgentQueued | null
   // A handover to a fresh session under way, per pane.
@@ -100,6 +102,10 @@ export function withLeadQueued<A extends { paneId: string; sessionId: string | n
 
 function withSlotQueue<A extends object>(agent: A, queued: AgentQueued | null): A & { queued?: AgentQueued } {
   return queued === null ? agent : { ...agent, queued }
+}
+
+function withLiveUpdate<A extends object>(agent: A, text: string | null): A & { liveUpdate?: string } {
+  return text === null ? agent : { ...agent, liveUpdate: text }
 }
 
 function withHandover<A extends object>(agent: A, handover: AgentHandover | undefined): A & { handover?: AgentHandover } {
@@ -140,11 +146,13 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const queuedFor = deps.leadDesk?.queuedFor
     const withLead = queuedFor ? withHandovers.map((agent) => withLeadQueued(agent, queuedFor(agent.paneId))) : withHandovers
     const slotQueue = deps.queuedOf
-    const withQueue = slotQueue ? withLead.map((agent) => withSlotQueue(agent, slotQueue(agent.paneId))) : withLead
-    const agents = withQueue.map((agent) => {
+    const queued = slotQueue ? withLead.map((agent) => withSlotQueue(agent, slotQueue(agent.paneId))) : withLead
+    const withLimits = queued.map((agent) => {
       const limitWait = deps.limitWaitOf?.(agent.paneId) ?? null
       return limitWait === null ? agent : { ...agent, limitWait }
     })
+    const liveUpdateOf = deps.liveUpdateOf
+    const agents = liveUpdateOf ? withLimits.map((agent) => withLiveUpdate(agent, agent.status === "working" ? liveUpdateOf(agent.paneId) : null)) : withLimits
     return { ...state, accounts, agents, ...hibernatedTotal(agents), ...(lead ? { leadDesk: lead } : {}), spaces: groups.order(desk.spaces), groups: groups.view(snapshot?.spaces ?? []), ...signIn, ...asks, ...(deps.update ? { update: deps.update() } : {}), onHost: deps.onHost?.(request.raw) ?? true, ...(deps.presence ? { presence: deps.presence(request) } : {}) }
   })
 

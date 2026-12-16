@@ -26,6 +26,8 @@ export type EngineEvent =
   | { kind: "contextLive"; paneId: string; sessionId: string | null; tokens: number; windowSize: number; compactAt: number }
   // The agent's own compaction began or ended.
   | { kind: "compaction"; paneId: string; sessionId: string | null; phase: "started" | "ended" }
+  // The running turn's latest text written before a tool call; null when the turn ended. Not stored, never a reply.
+  | { kind: "update"; paneId: string; text: string | null }
 
 export type EngineEventListener = (event: EngineEvent) => void | Promise<void>
 

@@ -225,6 +225,11 @@ export function workingLineText(members: Agent[], messages: Message[]): string |
   return parts.length > 0 ? parts.join(" · ") : null
 }
 
+// The lead's live update while it works: the text before its latest tool call. Shown lightly; never a reply.
+export function liveUpdateText(members: readonly Agent[]): string | null {
+  return members.find((agent) => !agent.gone && agent.status === "working" && agent.liveUpdate)?.liveUpdate ?? null
+}
+
 export type DotState = "working" | "needs" | "idle" | "closed"
 
 export function dotState(agent: Agent | undefined, messages: Message[], acknowledged: ReadonlySet<string>): DotState {

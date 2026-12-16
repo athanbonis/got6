@@ -296,3 +296,13 @@ test("a message sent to a busy agent is taken in when it picks it up mid-turn, b
   const pickedUp = pushed.findIndex((event) => event.kind === "taken" && second.pickup !== undefined && event.ids.includes(second.pickup))
   expect(pickedUp).toBeLessThan(pushed.findIndex((event) => event.kind === "reply"))
 }, 30_000)
+
+test("a lead's text before a tool call is pushed as an update, never a reply, and cleared before the reply", async () => {
+  const paneId = await startAgent("lead", true)
+  await engine.prompt(paneId, "update the beds")
+  await vi.waitFor(() => expect(pushed).toContainEqual({ kind: "update", paneId, text: "Checking the beds." }), { timeout: 10_000 })
+  expect(replies(paneId)).toEqual([])
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["the beds"]), { timeout: 10_000 })
+  expect(pushed.filter((event) => event.kind === "update")).toEqual([{ kind: "update", paneId, text: "Checking the beds." }, { kind: "update", paneId, text: null }])
+  expect(pushed.findIndex((event) => event.kind === "update" && event.text === null)).toBeLessThan(pushed.findIndex((event) => event.kind === "reply"))
+}, 30_000)

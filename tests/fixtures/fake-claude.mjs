@@ -2,6 +2,7 @@
 // Node built-ins only. It never calls any model: each user line picks a canned turn.
 //   "ask <command>"  asks the MCP permission tool from --mcp-config about a Bash call, then reports the answer
 //   "helper"         starts a foreground helper (subagent), which finishes within the turn
+//   "update <words>" says "Checking <words>." before a tool call (800 ms), then replies <words>
 //   "crash"          exits with code 3
 //   "work <words>"   a turn with a tool call; a message that comes meanwhile is picked up into it (folded), and the turn
 //                    replies with that message's "say" words. Each message's uuid is echoed as Claude Code does
@@ -102,6 +103,17 @@ async function handle(text, uuid) {
     if (partial) await streamText(said)
     assistant(said)
     result(said)
+    return
+  }
+  if (text.startsWith("update ")) {
+    // A short text before a tool call (an update), the call (800 ms), then the reply.
+    const words = text.slice(7).split("\n")[0]
+    assistant(`Checking ${words}.`)
+    emit({ type: "assistant", uuid: `a-${turn}-tool`, session_id: sessionId, parent_tool_use_id: null, message: { role: "assistant", model, content: [{ type: "tool_use", id: `tool-u${turn}`, name: "Bash", input: { command: "true" } }] } })
+    await pause(800)
+    emit({ type: "user", uuid: `u-${turn}`, session_id: sessionId, parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `tool-u${turn}`, content: "ok" }] } })
+    assistant(words)
+    result(words)
     return
   }
   if (text.startsWith("ask ")) {

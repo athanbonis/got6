@@ -330,3 +330,23 @@ test("live context readings and a compaction pass through unchanged and do not c
   expect(out).toEqual([{ kind: "contextLive", tokens: 5, windowSize: 10, compactAt: 9 }, { kind: "compaction", phase: "started" }, { kind: "compaction", phase: "ended" }])
   expect(state).toEqual(run([]).state)
 })
+
+test("a text before a tool call becomes the turn's update, never its reply or Talk's draft; the turn's end clears it first", () => {
+  const started = run([{ kind: "sent" }, { kind: "text", text: "Checking the beds." }, { kind: "toolStart" }, { kind: "toolStart" }])
+  expect(started.out.filter((one) => one.kind === "update")).toEqual([{ kind: "update", text: "Checking the beds." }])
+  expect(started.out.some((one) => one.kind === "reply")).toBe(false)
+  const mark = markOfSend(newRunState())
+  expect(turnView(started.state, { ...mark, sent: 1, turn: 1 })).toEqual({ draft: null, reply: null, done: false })
+  const ended = run([{ kind: "text", text: "Done." }, END], started.state)
+  expect(ended.out.findIndex((one) => one.kind === "update" && one.text === null)).toBeLessThan(ended.out.findIndex((one) => one.kind === "reply"))
+  expect(ended.out.filter((one) => one.kind === "reply")).toEqual([{ kind: "reply", replyId: "r1", text: "Done.", sessionId: "s1" }])
+  expect(ended.state.update).toBeNull()
+})
+
+test("a final text with no tool call after it, such as (quiet), is never an update; an exit clears one", () => {
+  const quiet = run([{ kind: "sent" }, { kind: "text", text: "(quiet)" }, { ...END, text: "(quiet)" }])
+  expect(quiet.out.some((one) => one.kind === "update")).toBe(false)
+  const crashed = run([{ kind: "sent" }, { kind: "text", text: "Looking." }, { kind: "toolStart" }, { kind: "exited" }])
+  expect(crashed.out.filter((one) => one.kind === "update")).toEqual([{ kind: "update", text: "Looking." }, { kind: "update", text: null }])
+  expect(run([{ kind: "sent" }, { kind: "toolStart" }]).out.some((one) => one.kind === "update")).toBe(false)
+})

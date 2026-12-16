@@ -81,6 +81,8 @@ export interface Agent {
   helpers?: AgentHelper[]
   // The agent's own step list (Claude's todo list) as last written; left out when it has none.
   steps?: AgentSteps
+  // The lead only: what it wrote before its latest tool call in the running turn. Not a reply; left out when none.
+  liveUpdate?: string
   usage: AgentUsage | null
   // Works as a lead that hands longer work to background helpers.
   delegate: boolean
