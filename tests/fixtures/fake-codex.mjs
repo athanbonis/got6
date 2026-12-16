@@ -11,7 +11,7 @@
 //   "crash"          exits with code 3
 //   "unauth"         fails the turn with an unauthorized error
 // FAKE_CODEX_NOAUTH=1 refuses thread/start as not signed in. FAKE_CODEX_GONE=1 refuses thread/resume as a missing thread.
-// FAKE_CODEX_LOOSE, FAKE_CODEX_WIDE and FAKE_CODEX_TMP make the thread report a looser sandbox.
+// FAKE_CODEX_LOOSE and FAKE_CODEX_WIDE make the thread report a looser sandbox.
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
 // config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions and OWN_* as their excluded variables; FAKE_CODEX_NO_CONFIG=1 refuses it.
@@ -66,17 +66,14 @@ const limits = () =>
 
 // The thread's effective sandbox and approval policy, as asked; FAKE_CODEX_LOOSE=1 reports full access instead.
 const SANDBOX_TYPES = { "read-only": "readOnly", "workspace-write": "workspaceWrite" }
-// FAKE_CODEX_WIDE=1 reports another writable root; FAKE_CODEX_TMP=1 leaves the temp folders writable.
+// FAKE_CODEX_WIDE=1 reports a thread that may write.
 const settings = (params) =>
   process.env.FAKE_CODEX_LOOSE === "1"
     ? { sandbox: { type: "dangerFullAccess" }, approvalPolicy: "never" }
     : {
         sandbox: {
-          type: SANDBOX_TYPES[params.sandbox] ?? "workspaceWrite",
-          writableRoots: process.env.FAKE_CODEX_WIDE === "1" ? ["/elsewhere"] : [],
+          type: process.env.FAKE_CODEX_WIDE === "1" ? "workspaceWrite" : (SANDBOX_TYPES[params.sandbox] ?? "workspaceWrite"),
           networkAccess: false,
-          excludeTmpdirEnvVar: process.env.FAKE_CODEX_TMP !== "1",
-          excludeSlashTmp: process.env.FAKE_CODEX_TMP !== "1",
         },
         approvalPolicy: params.approvalPolicy ?? "on-request",
         cwd: params.cwd ?? process.cwd(),
