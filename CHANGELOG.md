@@ -4,12 +4,20 @@
 
 ### New
 
+- Use Got6 from a phone or another computer (beta, off by default). Turn it on in Settings > Devices, pair with a QR code and give the device Lead only or Full access. It works on your home network, or from anywhere over Tailscale HTTPS. A Full access device can run commands on your PC, as you, so only give it to a device you own and keep locked.
+- Some things stay on the PC only, even with Full access: approving or checking folders, searching for your projects, account sign-in and login folders, installing agent CLIs from Setup, and pairing devices.
+- A Full access phone gets the whole app in a phone layout, with a one-line message box that grows as you type and your projects in a drawer.
+- Use the PC and several Full access devices at once: each updates live and shows when you are typing on another one. Talk runs on one device at a time, and you can move it.
+- Setup is one page. Tools shows a card only for what needs you, and "Your projects" is open from the start.
+- Setup can install a missing Claude Code, Codex or Antigravity CLI: one click per tool, with the command shown. It never uses sudo and never installs over a tool that is already there. If Got6 can't run the install, it shows the command to copy or a link.
+- "Your projects" also finds your projects in Stably's Orca, on Linux and macOS. Orca must be running, with its command registered in its settings. Windows and AUR installs are not supported. Importing alone never approves a folder outside Got6's; resuming a session there does.
+- Settings > About shows the Got6 version, licences and logo credits.
 - The lead's status shows each space's repo, where it is on disk, which spaces share it and whether it is untrusted. A repo on disk with no record is shown too, but never trusted.
 - Each lead message shows small chips for the spaces it was about; click one to open the space.
 - Reply on a lead message tells the lead which message you are answering.
 - The Usage tab shows which Claude account each agent and the lead run on, and warns when it is not the one set for the space.
-- Setup's "Your projects": a row with a Claude session shows "Resume this session in the space (if available)", ticked with the row. Ticking makes the space on your own folder, where it is (the tick approves it; each agent still works in its own worktree), and resumes that session once. Unticked GitHub repos are still cloned. A failed resume keeps the space and says why. "Add a folder..." takes a git folder you type; other folders are refused. Resume is for Claude only, and the start route refuses it in a space that is not on an outside folder.
-- Setup's "Your projects" step now also reads herdr workspaces, tmux sessions and git repos in folders like ~/Work, next to Claude and Codex history. Worktrees and clones of one repo are one row, each row has an editable space name, and only the last 14 days show first. "Set me up from herdr" hands the herdr workspaces to the lead.
+- Setup's "Your projects": a row with a Claude session has a "Resume it" box in its details, on by default. With it on, making the space uses your own folder, where it is (that approves the folder; each agent still works in its own worktree), and resumes that session once. With it off, a GitHub repo is cloned into Got6's folder instead. A failed resume keeps the space and says why. "Add a folder…" takes a git folder you type; other folders are refused. Resume is for Claude only, and the start route refuses it in a space that is not on an outside folder.
+- Setup's "Your projects" now also reads herdr workspaces, tmux sessions and git repos in folders like ~/Work, next to Claude and Codex history. Worktrees and clones of one repo are one row, each row has an editable space name in its details, and up to five projects from the last 14 days show first. "Let the lead import from herdr" hands the herdr workspaces to the lead.
 - The start route takes `resume: { sessionId }` to start an agent on an existing Claude session, only in a space on an outside folder (Setup uses it). Got6 checks the id is well-formed, that no agent already holds it and that it is in the agent's account folder, and refuses otherwise. Other agents refuse with `no_resume_support`.
 - A space can be made on a git folder outside Got6's folder once you approve it. Its agents each work in their own worktree inside that repo, never in your checkout, and the space starts with the repo's own settings off. Folders that are not git, your home folder and Got6's own folders are refused.
 
@@ -28,8 +36,8 @@
 ### Fixed
 
 - The Live graph is a list on phones, where the graph was too small to read: spaces that need you first, each agent with its status. Tap an agent for its details in a sheet, or a space to open it; Back closes the sheet, then the list. The graph button keeps its icon when pressed. Tablets and desktops keep the graph.
-- Setup no longer reopens after every restart when it opened by itself with new steps. Closing it any way (Esc, Later, a click outside) now skips those steps.
-- A desk that used "Skip setup" and later finishes only an update's new steps stays skipped, so it still gets the small note when a setup check fails.
+- Setup no longer reopens after every restart when it opened by itself to show something new. Closing it any way ("Not now", Esc, a click outside) now skips what was new.
+- If you left Setup with "Not now" and later finish only what an update added, you still get the small note when a tool Got6 needs is missing.
 - On a phone, Spaces is a list first, then one space with a single row on top: back, its name, and "..." for its tabs and actions. Back, the back swipe and reload keep to these levels.
 - On a phone, a code block's copy button has its own place at the right, so it no longer covers the code or sticks out of the box.
 - On touch screens a message has a small "..." button with its actions in a sheet, instead of the hover toolbar over the chat.
