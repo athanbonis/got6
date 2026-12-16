@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- On Windows, Setup's "Your projects" now finds your herdr workspaces; it dropped every folder with a drive path, such as `C:\Work\app`. A folder written with another case or slash is one row, and is matched to the space it already has.
+
 ## v0.9.1
 
 ### New
