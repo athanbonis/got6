@@ -152,8 +152,7 @@ export function createAccountProcesses(deps: AccountProcessDeps): AccountProcess
       logins.delete(key)
       if (entry?.proc && entry.state.state === "waiting") void entry.proc.kill()
     },
-    // read also gets the exit code (null when it is not known).
-  runOnce<T>(run: StatusRun, read: (output: string, code: number | null) => T | null): Promise<T | null> {
+    runOnce<T>(run: StatusRun, read: (output: string, code: number | null) => T | null): Promise<T | null> {
       const proc = start(run)
       if (proc === null) return Promise.resolve(null)
       return new Promise((resolve) => {

@@ -121,7 +121,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
   })
 
   // An existing login folder, by absolute path (e.g. one the owner already uses with its own env). Adding only checks it
-  // is a folder. Got6 reads only its login file, read-only, for plan usage; it never writes or deletes there.
+  // is a folder. Got6 reads there only what plan usage and chat history need, read-only; it never writes or deletes there.
   app.post("/api/accounts/:kind/folder", { bodyLimit: FOLDER_BODY_LIMIT }, async (request, reply) => {
     const kind = stringParam(request, "kind")
     const refused = guard(request, kind)

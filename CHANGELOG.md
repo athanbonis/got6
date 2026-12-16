@@ -9,7 +9,6 @@
 
 ### New
 - Codex accounts: add more Codex sign-ins in Settings > Accounts. A new one starts clean (nothing is copied or linked from your Codex folder). An agent's restart stays on its account; if that login was deleted, the restart is refused and you can start a fresh session instead.
-
 - When a plan's usage limit stops an agent or the lead, it goes on by itself a minute after the limit resets, also if Got6 was closed meanwhile. The chat says when, with a Cancel, and messages held for it go first. Claude and Codex only; agents on an API provider don't. Settings, Agents has the switch, on by default.
 - The lead's messages waiting for a busy agent are kept over a restart.
 - Pictures you attach to a Codex agent now really reach it, as image inputs beside the text (on a new turn and in a mid-turn message), not as a path in the text. A picture whose file is gone is refused with a plain note. Held messages keep their pictures. Tried signed in on Linux.

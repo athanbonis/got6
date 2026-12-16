@@ -181,11 +181,10 @@ export interface ProcessEngine extends Engine {
   guidanceSent(paneId: string): string | null
 }
 
-// A provider that cannot start: its own plain note (names only). Other start failures are not this.
+// A run that must not start (a provider that cannot, or a resume that cannot use its account): a plain note. Other start failures are not this.
 class StartRefused extends Error {}
 const ACCOUNT_GONE_NOTE = "This agent's account login was deleted, so it cannot resume. Start a fresh session instead."
 const ACCOUNT_OFF_NOTE = "This agent runs on an added account, and Multiple accounts is off. Turn it on to resume, or start a fresh session."
-
 
 export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const { sessions, spaces, events } = deps

@@ -82,7 +82,6 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-
 async function startAgent(name: string, args: string[] = []): Promise<string> {
   const space = await engine.createWorkspace("Garden", dir)
   if (!space.ok) throw new Error("no space")
@@ -101,8 +100,6 @@ async function configOf(paneId: string): Promise<string[]> {
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
   return (replies(paneId)[0] ?? "").replace(/^config: /, "").split(" | ")
 }
-
-
 
 beforeEach(() => {
   runEnv.FAKE_CODEX_LOG = path.join(dir, "log.txt")
