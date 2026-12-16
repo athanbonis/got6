@@ -28,10 +28,13 @@ let dir: string
 let app: FastifyInstance
 let firstRun: FirstRunStore
 let asked: string[]
+// How long the fake file write takes.
+let writeMs: number
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "got6-choices-routes-"))
-  firstRun = createMemoryFirstRun()
+  writeMs = 0
+  firstRun = createMemoryFirstRun(() => (writeMs === 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, writeMs))))
   asked = []
   const engine = fakeEngine({ spaces: [{ id: "pw-1", label: "Known" }], agents: [] })
   const store = await openStore(dir)
@@ -42,7 +45,7 @@ beforeEach(async () => {
     env: () => ({}),
     kinds: () => [HOST, CODEX],
     providerHost: () => HOST,
-    providers: () => [{ id: "openrouter", label: "OpenRouter", config: EMPTY_PROVIDER, keyPresent: false }, { id: "custom", label: "Custom", config: EMPTY_PROVIDER, keyPresent: false }],
+    providers: () => [{ id: "openrouter", label: "OpenRouter", config: EMPTY_PROVIDER, keyPresent: false }, { id: "custom", label: "Your own API", config: EMPTY_PROVIDER, keyPresent: false }],
     kindCheck: async (kind) => (asked.push(kind.kind), { state: "ready", text: "found.", fix: null, command: null, link: null }),
     program: () => "found",
     install: () => ({ command: null, link: null }),
@@ -116,4 +119,15 @@ test("a saved pick the server no longer offers is dropped when the file is read"
   expect((await openFirstRun(dir, () => ["codex"])).progress()).toEqual({ steps: { checks: "done" }, finished: true })
   await store.save({ steps: {}, finished: false, picks: ["codex"] })
   expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ picks: ["codex"] })
+})
+
+test("picks and a skip saved at the same moment are both kept, in either order", async () => {
+  writeMs = 50
+  for (const picksFirst of [true, false]) {
+    await firstRun.save({ steps: {}, finished: false })
+    const picks = () => put("/api/setup/picks", { picks: ["codex"] })
+    const skip = () => put("/api/setup/progress", { skipAll: true, shown: ["checks"] })
+    await Promise.all(picksFirst ? [picks(), skip()] : [skip(), picks()])
+    expect(firstRun.progress()).toMatchObject({ picks: ["codex"], finished: true, skippedAll: true })
+  }
 })
