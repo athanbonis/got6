@@ -81,7 +81,7 @@ import { createReposOf } from "../repos/spaceRepos.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
 import { redactSecrets } from "../messages/activityLog.js"
-import { adapterFor, canWorkInFolder, leadIsHeld, planAccounts, worktreeIncludeFile } from "../engine/adapters.js"
+import { adapterFor, canWorkInFolder, leadConnectorsNote, leadIsHeld, planAccounts, worktreeIncludeFile } from "../engine/adapters.js"
 import { freshFolder } from "../handover/freshStart.js"
 import { isDirectory } from "../core/folders.js"
 import { copyIntoWorktree, includedFiles, mainCheckout } from "../worktrees/worktreeFiles.js"
@@ -1057,7 +1057,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     found: async (kind, taken) => pickFoundFolders(await accountTools.homeEntries(), { platform: accountTools.platform, homedir: accountTools.homedir, defaultFolder: accountDefaultFolder(kind), dataDir: accountTools.dataDir, taken, labelOf: (name) => accountFolderLabel(kind, name) }),
   }
   if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}), ...(tools ? { tools } : {}) })
-  if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, ...(deps.providers ? { providers: { ids: PROVIDER_IDS, ready: (id) => deps.providers?.ready(id) === true, enabled: (id) => deps.providers?.view().find((view) => view.id === id)?.config.enabled === true } } : {}) })
+  if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: { ids: PROVIDER_IDS, ready: (id) => deps.providers?.ready(id) === true, enabled: (id) => deps.providers?.view().find((view) => view.id === id)?.config.enabled === true } } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
   if (updates) registerUpdateRoutes(app, updates)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })

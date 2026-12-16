@@ -19,7 +19,8 @@ import type { InstallSpec } from "../shell/installTypes.js"
 import type { CheckId } from "../../shared/firstRun.js"
 import type { Runnable, ToolAnswer } from "../../shared/toolAnswer.js"
 import { describeGrok } from "./grok/grokSetup.js"
-import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote, isClaudeSessionId } from "./claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote, claudeLeadConnectorsNote, isClaudeSessionId } from "./claude/claudeHeadless.js"
+import { CODEX_LEAD_CONNECTORS_NOTE } from "./codex/codexLead.js"
 import { BRANCH_TYPES } from "../../shared/branchName.js"
 import type { HeadlessAgent } from "./headless.js"
 import { findSkill, listSkillFiles, parseSkillMeta, type InstalledSkill } from "./skillFinder.js"
@@ -116,6 +117,8 @@ export interface AgentAdapter {
   contextMeter?: (reading: ContextReading) => ContextMeter
   // Whether a new agent of this kind can start on this machine (its program is found); absent means always.
   available?: () => boolean
+  // What "Lead uses my connectors" does for this kind's lead, in plain words; viaProvider: on an API provider. Absent: none.
+  leadConnectorsNote?: (viaProvider: boolean) => string
   // How its CLI is installed from Setup (its vendor's own command per OS) and where the installer puts it.
   install?: InstallSpec
   // Still in beta: the New agent dialog marks it so.
@@ -327,6 +330,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       skillCommand: claudeSkillCommand(os.homedir(), claudeFolder),
       listSkills: claudeListSkills(os.homedir(), claudeFolder),
       headless: CLAUDE_HEADLESS,
+      leadConnectorsNote: claudeLeadConnectorsNote,
       // Also what OpenRouter and your own API run: the same Claude Code program.
       available: () => claudeAvailable(),
       install: CLAUDE_INSTALL,
@@ -346,6 +350,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       setup: { checkId: "codex" },
       connections: { label: "Codex", learns: "unknown", unknownHint: "Unknown. Got6 can't see Codex's MCP servers. Check again." },
       available: () => codexLaunch() !== null,
+      leadConnectorsNote: () => CODEX_LEAD_CONNECTORS_NOTE,
       install: CODEX_INSTALL,
       // History: only this agent's own session file under $CODEX_HOME/sessions (default ~/.codex), read-only, found by its thread id.
       readLastText: CODEX_SESSIONS.readLastText,
@@ -595,6 +600,11 @@ const reachesGot6Tools = (headless: AgentAdapter["headless"]): boolean => headle
 // The first kind that can lead and can start on this machine; null when none.
 export function leadKind(): string | null {
   return SUPPORTED_AGENT_TYPES.find((kind) => canLead(kind) && (adapterFor(kind)?.available?.() ?? true)) ?? null
+}
+
+// What "Lead uses my connectors" does for a lead of this kind; null when it has no lead or says nothing.
+export function leadConnectorsNote(kind: string, viaProvider: boolean): string | null {
+  return adapterFor(kind)?.leadConnectorsNote?.(viaProvider) ?? null
 }
 
 // The include file of the first agent kind that has one; null when none does.
