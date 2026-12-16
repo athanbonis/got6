@@ -96,7 +96,7 @@ test("Allow runs the command, Deny skips it and says so, both on Got6's card", a
   await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
   requests.answer(requests.pending()[0].id, "deny")
   await vi.waitFor(() => expect(replies(paneId).at(-1)).toBe("skipped rm -rf x"), { timeout: 10_000 })
-  expect(notes(paneId)).toContain("Denied: a tool call (Command).")
+  expect(notes(paneId)).toContain("You denied one of this agent's tool calls (Command).")
   expect(await readdir(path.join(dir, "engine-runs")).catch(() => [])).toEqual([])
 }, 30_000)
 

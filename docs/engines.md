@@ -233,7 +233,7 @@ grok agent stdio
 - The docs list no flag that starts Grok in a mode, so read-only comes from Ask mode, which the docs say refuses file edits, deletes and shell commands. Layers:
   1. The session must offer an `ask` mode and take it, else Got6 refuses to run and says why.
   2. No file writing or terminal is offered in `clientCapabilities`; `fs/` and `terminal/` requests get an error.
-  3. Every `session/request_permission` is rejected without a card (the note says "Denied"). `--always-approve` is never passed.
+  3. Every `session/request_permission` is rejected without a card (the note says Got6 blocked it and names the kind of call, never its title). `--always-approve` is never passed.
   4. A tool call whose kind is not read, search or think stops the run with a note. An MCP tool counts as `other`, so it stops too. Web reads (`fetch`) are off: a URL could carry repo content out.
 - Resume: `session/load`, only when `initialize` reports `loadSession`; else Got6 stops with a note rather than start a new session. The replay a load sends is not shown.
 - Sign-in: whether signed in only, from the handshake. `XAI_API_KEY` is used only when it is in Got6's environment and offered (`xai.api_key`), else the cached login (`cached_token`); neither means a note to run `grok login`. Got6 never reads Grok's login files or the key's value, never logs or writes it, and the key reaches only the Grok process through its environment.
@@ -268,6 +268,8 @@ The documented way for `claude -p` to ask another program for permission is an M
 - The page answers with `POST /api/permissions/<id>` and `{"decision":"allow"|"deny"}`, behind the session gate. Only a request that is still waiting can be answered, once.
 - The tool returns `{"behavior":"allow"}` or `{"behavior":"deny","message":"..."}` ([format](https://code.claude.com/docs/en/errors#permission-prompt-tool-returned-an-invalid-result)).
 - Deny is the default: no answer within 10 minutes, the agent stopped, its process ended, or Got6 exits. The server entry sets `timeout` above Got6's own wait so Got6's deny always comes first.
+- When a turn ends with denied calls, the chat gets one plain line (`engine/deniedNote.ts`): who denied them (Claude Code, Got6, the owner, a hook, or nobody in time), else only that they were denied. Calls come from the result's `permission_denials`; who and "Nothing ran" from `tool_result_meta` (`non_execution_kind`, `refused_by`) on the call's result line, seen in 2.1.348 and not found in the docs. A version without it gives no "Nothing ran". Got6's own answers and hooks are known by their text (`engine/claude/refusals.ts`). The other agents report no proof, so they never get "Nothing ran".
+- The line never shows the command. Only a plain `git push` or `gh pr merge` is named, by its remote, branch, PR number and repo (`engine/deniedAction.ts`); quotes, several commands, unknown options, URLs or anything like a key give the tool's name instead.
 
 ## What it did
 

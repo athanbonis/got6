@@ -6,11 +6,14 @@ import { sourcesFromServers } from "../../../shared/connections.js"
 import type { PermissionMode } from "../../../shared/permissionMode.js"
 import { SETTING_DEFAULTS } from "../../../shared/got6Settings.js"
 import type { HeadlessAgent, HeadlessEvent, HeadlessLine, PermissionAsk, TokenSettings } from "../headless.js"
+import { deniedAction } from "../deniedAction.js"
+import type { DeniedBy, DeniedCall } from "../deniedNote.js"
 import { helperName, plainLine } from "../helperName.js"
 import { SHELL_HELPER_TYPE } from "../subagents.js"
 import { claudeConfigDir } from "./claudeCommands.js"
 import { CLAUDE_AUTH_STATUS, CLAUDE_LOGIN, claudeAccountFolderLabel } from "./claudeAuth.js"
 import { prepareClaudeLeadFolder } from "./claudeLeadFolder.js"
+import { refusalEvents, rememberRefusal } from "./refusals.js"
 import { claudeInstallHint, claudeLaunch } from "./claudeLaunch.js"
 import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
 import { LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, PRE_ALLOWED_AGENT_TOOLS, WORKTREE_MCP_TOOL } from "../toolNames.js"
@@ -308,9 +311,15 @@ function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null
 }
 
-function deniedCalls(value: unknown): { toolUseId: string; toolName: string }[] {
+function deniedCalls(value: unknown): ({ toolUseId: string } & DeniedCall)[] {
   if (!Array.isArray(value)) return []
-  return value.flatMap((entry) => (isRecord(entry) && typeof entry.tool_use_id === "string" && typeof entry.tool_name === "string" ? [{ toolUseId: entry.tool_use_id, toolName: entry.tool_name }] : []))
+  return value.flatMap((entry) => {
+    if (!isRecord(entry) || typeof entry.tool_use_id !== "string" || typeof entry.tool_name !== "string") return []
+    const command = entry.tool_name === "Bash" && isRecord(entry.tool_input) ? entry.tool_input.command : undefined
+    const action = typeof command === "string" ? deniedAction(command) : null
+    // auto_mode_unchecked: auto mode could not check the call, so Claude Code denied it.
+    return [{ toolUseId: entry.tool_use_id, toolName: entry.tool_name, ...(action === null ? {} : { action }), ...(typeof entry.auto_mode_unchecked === "string" ? { by: "agent" as const } : {}) }]
+  })
 }
 
 // The turn's tokens from the result line: input, output and cache writes; cache reads are left out.
@@ -577,7 +586,7 @@ function lineEvents(line: Record<string, unknown>): HeadlessEvent[] {
   if (line.type === "system") return taskEvents(line)
   if (line.type === "command_lifecycle") return takenEvents(line)
   if (line.type === "rate_limit_event") return rateLimitEvents(line)
-  if (line.type === "user") return userEvents(line)
+  if (line.type === "user") return [...userEvents(line), ...refusalEvents(line)]
   if (line.type === "assistant") return [...answeringEvents(line), ...assistantEvents(line)]
   if (line.type === "stream_event") return [...answeringEvents(line), ...draftEvents(line)]
   if (line.type === "result") {
@@ -773,7 +782,9 @@ function describedAsk(toolName: string, input: Record<string, unknown>): Permiss
   return { toolName, description: wholeText(onlyField ? field : `${field.trim()}\n\n${whole}`) }
 }
 
-export function claudePermissionAnswer(allow: boolean, reason: string): string {
+// A deny's text is remembered: Claude repeats it in the call's result, which tells whose deny it was.
+export function claudePermissionAnswer(allow: boolean, reason: string, by?: DeniedBy): string {
+  if (!allow) rememberRefusal(reason, by)
   return JSON.stringify(allow ? { behavior: "allow" } : { behavior: "deny", message: reason })
 }
 
@@ -785,6 +796,7 @@ export function claudeAccountEnv(folder: string): Record<string, string> {
 // Line-based: userLine and readLine, and permission prompts through Got6's MCP prompt tool.
 export const CLAUDE_HEADLESS = {
   command: "claude",
+  productName: "Claude Code",
   launch: () => claudeLaunch(),
   installHint: claudeInstallHint,
   resumes: true,

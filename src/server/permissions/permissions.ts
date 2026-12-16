@@ -85,22 +85,22 @@ export function createPermissionRequests(options: PermissionRequestOptions = {})
 
   return {
     ask(paneId, ask) {
-      if (countFor(paneId) >= MAX_PENDING_PER_PANE) return Promise.resolve({ allow: false, reason: DENIED_TOO_MANY })
+      if (countFor(paneId) >= MAX_PENDING_PER_PANE) return Promise.resolve({ allow: false, reason: DENIED_TOO_MANY, by: "got6" })
       const id = newId()
       return new Promise((resolve) => {
         const request: PendingPermission = { id, paneId, toolName: visibleText(ask.toolName), description: visibleText(ask.description), at: now() }
-        const stopTimer = startTimer(() => settle(id, { allow: false, reason: DENIED_TIMEOUT }, true), timeoutMs)
+        const stopTimer = startTimer(() => settle(id, { allow: false, reason: DENIED_TIMEOUT, by: "timeout" }, true), timeoutMs)
         waiting.set(id, { request, stopTimer, settle: resolve })
         notify(paneId)
       })
     },
-    answer: (id, decision) => settle(id, decision === "allow" ? { allow: true, reason: "" } : { allow: false, reason: DENIED_BY_OWNER }, true),
+    answer: (id, decision) => settle(id, decision === "allow" ? { allow: true, reason: "" } : { allow: false, reason: DENIED_BY_OWNER, by: "owner" }, true),
     pending: () => [...waiting.values()].map((entry) => entry.request),
     cancel(paneId) {
-      for (const [id, entry] of [...waiting]) if (entry.request.paneId === paneId) settle(id, { allow: false, reason: DENIED_STOPPED }, false)
+      for (const [id, entry] of [...waiting]) if (entry.request.paneId === paneId) settle(id, { allow: false, reason: DENIED_STOPPED, by: "got6" }, false)
     },
     cancelAll() {
-      for (const id of [...waiting.keys()]) settle(id, { allow: false, reason: DENIED_STOPPED }, false)
+      for (const id of [...waiting.keys()]) settle(id, { allow: false, reason: DENIED_STOPPED, by: "got6" }, false)
     },
     onChange(listener) {
       listeners.add(listener)

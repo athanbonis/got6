@@ -429,7 +429,7 @@ export function createKimiSession(start: HeadlessSessionStart, io: HeadlessIo): 
       if (answered.has(id)) return
       answered.add(id)
       send({ id, result: permissionAnswer(params, outcome.allow) })
-      if (!outcome.allow) io.emit({ events: [{ kind: "denied", toolUseId, toolName: ask.toolName }], steps: [] })
+      if (!outcome.allow) io.emit({ events: [{ kind: "denied", toolUseId, toolName: ask.toolName, ...(outcome.by === undefined ? {} : { by: outcome.by }) }], steps: [] })
     })
   }
 
