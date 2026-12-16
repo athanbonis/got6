@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile, chmod } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
+import { resolveLeadEngine } from "../../src/server/settings/leadEngine.js"
+import { leadFacts } from "../../src/server/settings/leadFacts.js"
 import { kindFacts, leadKind, startKinds } from "../../src/server/engine/adapters.js"
 import { claudeAvailable, claudeFound, forgetClaudeFound } from "../../src/server/engine/claude/claudeLaunch.js"
 
@@ -73,4 +75,19 @@ test("a found claude is remembered for a short while; one installed later is not
   await rm(path.join(dir, "bin"), { recursive: true, force: true })
   expect(claudeAvailable(10_000)).toBe(true)
   expect(claudeAvailable(40_000)).toBe(false)
+})
+
+test("the lead engine's real facts: no program found for any kind refuses automatic with no_lead_kind", async () => {
+  process.env[key] = path.join(dir, "empty")
+  forgetClaudeFound()
+  const facts = leadFacts({ loginWorks: async () => true, providerReady: () => true })
+  expect(await resolveLeadEngine(null, facts)).toEqual({ ok: false, error: "no_lead_kind" })
+})
+
+test("the lead engine's real facts: only a claude program found gives Claude, on its own login", async () => {
+  await program(path.join(dir, "bin"), process.platform === "win32" ? "claude.exe" : "claude")
+  process.env[key] = path.join(dir, "bin")
+  forgetClaudeFound()
+  const facts = leadFacts({ loginWorks: async () => null, providerReady: () => true })
+  expect(await resolveLeadEngine(null, facts)).toEqual({ ok: true, run: { kind: "claude", provider: null, model: null, automatic: true } })
 })

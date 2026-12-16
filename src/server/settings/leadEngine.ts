@@ -40,13 +40,15 @@ export type LeadResolved = { ok: true; run: LeadRun } | { ok: false; error: "no_
 
 // A saved choice is used as it is: no quiet fall back to another login or provider (a provider that cannot start refuses at
 // the start). A file that cannot be used refuses too. Automatic never picks a provider (the owner's rule: an API key is used
-// only when chosen): the first kind whose own login is not known missing, else the first kind installed, as before this setting.
+// only when chosen), and never a kind that is not installed: the first installed kind whose own login is not known missing,
+// else the first installed kind (its start then shows the sign-in problem), else a refusal, no_lead_kind.
 export async function resolveLeadEngine(choice: LeadEngineChoice | null, facts: LeadFacts, unusable = false): Promise<LeadResolved> {
   if (unusable) return { ok: false, error: "bad_choice" }
   if (choice !== null) return facts.kinds.includes(choice.kind) ? { ok: true, run: { ...choice, automatic: false } } : { ok: false, error: "bad_choice" }
   const installed = facts.kinds.filter((kind) => facts.installed(kind))
   for (const kind of installed) {
-    if ((await facts.loginWorks(kind)) !== false) return { ok: true, run: { kind, provider: null, model: null, automatic: true } }
+    // A check that fails is not known, which still counts (as in the Settings list).
+    if ((await facts.loginWorks(kind).catch(() => null)) !== false) return { ok: true, run: { kind, provider: null, model: null, automatic: true } }
   }
   const first = installed[0]
   return first === undefined ? { ok: false, error: "no_lead_kind" } : { ok: true, run: { kind: first, provider: null, model: null, automatic: true } }
