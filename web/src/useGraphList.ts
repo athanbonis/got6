@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
-import { LIST_QUERY } from "./liveGraphList.js"
+import { LIST_QUERY } from "./liveGraphListView.js"
 import { phoneHistory } from "./phoneHistory.js"
 
 function subscribe(changed: () => void): () => void {

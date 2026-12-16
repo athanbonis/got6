@@ -1,4 +1,5 @@
 import { createServer, request as httpRequest } from "node:http"
+import { connect } from "node:net"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -185,5 +186,30 @@ test("a Full access device attaches a photo and sends it over HTTPS; a Lead only
     expect((await send("GET", `/api/images/${up.body.id}`, served(full))).headers["content-type"]).toBe("image/jpeg")
   }
   expect((await upload(full, Buffer.concat([photo, photo]))).status).toBe(413)
-  expect((await upload(await pair("Pixel 8", "lead"), photo)).status).toBe(403)
+  const lead = await pair("Pixel 8", "lead")
+  expect((await upload(lead, photo)).status).toBe(403)
+  expect((await upload(lead, Buffer.concat([photo, photo]))).status).toBe(403)
+})
+
+test("a photo that is too large is refused without cutting the connection while it is still arriving", async () => {
+  const full = await pair("iPhone", "full")
+  const size = 12 * 1024 * 1024
+  const socket = connect(servePort, "127.0.0.1")
+  try {
+    let text = ""
+    let ended = false
+    socket.on("data", (chunk: Buffer) => (text += chunk.toString()))
+    socket.on("error", () => (ended = true))
+    socket.on("close", () => (ended = true))
+    const head = (line: string, extra: Record<string, string>) => `${[line, ...Object.entries({ ...served(full), ...extra }).map(([name, value]) => `${name}: ${value}`)].join("\r\n")}\r\n\r\n`
+    socket.write(head("POST /api/images HTTP/1.1", { "content-type": "application/octet-stream", "content-length": String(size) }))
+    await expect.poll(() => text).toContain("413")
+    // The rest of the photo, then another request on the same connection.
+    socket.write(Buffer.alloc(size, 7))
+    socket.write(head("GET /api/state HTTP/1.1", {}))
+    await expect.poll(() => text).toContain("HTTP/1.1 200")
+    expect(ended).toBe(false)
+  } finally {
+    socket.destroy()
+  }
 })

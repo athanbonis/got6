@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { autoDownload, talkSaves, talkSetupPhase, talkStatusText, talkSwitchOn } from "./talkSetup.js"
+import { autoDownload, talkSaves, talkSetupPhase, talkStatusText, talkSwitchOn } from "./talkSetupView.js"
 import { fetchDownloadStatus, percentOf, runDownload, serverApi, type DownloadStatus } from "./voiceDownload.js"
 import { ensureVoiceModel, hasWebGpu, stopVoice } from "./voiceEngine.js"
 import { chooseModel } from "./voiceModel.js"

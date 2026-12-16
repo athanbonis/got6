@@ -6,7 +6,7 @@ import { useInstall } from "./useInstall.js"
 import { useOnHost } from "./onHost.js"
 import { fetchCheck } from "./setupApi.js"
 import { CopyCommand, SetupIcon, Spinner } from "./SetupParts.js"
-import { AGENT_IDS, ALL_PENDING, knownSignedIn, optionalLabel, toolsView, type ChoiceRow, type OptionalTool, type ToolCard, type ToolStates } from "./setupTools.js"
+import { AGENT_IDS, ALL_PENDING, knownSignedIn, optionalLabel, toolsView, type ChoiceRow, type OptionalTool, type ToolCard, type ToolStates } from "./toolsView.js"
 import { ToolMark } from "./ToolMark.js"
 import { TOOL_MARKS } from "./toolMarks.js"
 

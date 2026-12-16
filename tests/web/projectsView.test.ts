@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { FoundProject } from "../../src/shared/foundProjects.js"
 import { importRows } from "../../web/src/projectImport.js"
-import { approvalText, leadImportText, makeLabel, moreLabel, nameProblem, resumeLine, rowBatches, rowFacts, ticksAfterLook, withTyped } from "../../web/src/projectsView.js"
+import { approvalText, emptyTitle, leadImportText, makeLabel, moreLabel, nameProblem, resumeLine, rowBatches, rowFacts, ticksAfterLook, withTyped } from "../../web/src/projectsView.js"
 
 const DAY = 24 * 60 * 60_000
 const NOW = 1_000 * DAY
@@ -113,4 +113,10 @@ test("looking again keeps what the owner unticked or ticked, and only ticks rows
   const again = ticksAfterLook(chosen, seen, [project({ name: "new", repo: "a/new" }), ...found], NOW)
   expect([...again].sort()).toEqual([...chosen, "a/new"].sort())
   expect(again.has("a/p1")).toBe(false)
+})
+
+test("with nothing to import, a source's note stands alone", () => {
+  expect(emptyTitle(false, [])).toBe("Nothing to import yet")
+  expect(emptyTitle(false, ["Orca is installed but did not answer."])).toBeNull()
+  expect(emptyTitle(true, [])).toBe("Could not look for your projects")
 })

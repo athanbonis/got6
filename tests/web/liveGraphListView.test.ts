@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Agent, PendingPermission, Space } from "../../src/shared/types.js"
-import { buildList, findAgent, helperText } from "../../web/src/liveGraphList.js"
+import { buildList, findAgent, helperText } from "../../web/src/liveGraphListView.js"
 import { buildGraph, summaryLine } from "../../web/src/liveGraphModel.js"
 
 const agent = (paneId: string, workspaceId: string, extra: Partial<Agent> = {}): Agent => ({ paneId, tabId: "t", workspaceId, name: paneId, agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x", managed: true, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null, ...extra })

@@ -24,16 +24,18 @@ const COOKIE = sessionHeaders(KEY)
 const KIND = SUPPORTED_AGENT_TYPES[0]
 
 describe("refused folders", () => {
-  const rules = { home: "/home/ada", managedRoot: "/home/ada/Got6", dataDir: "/home/ada/.got6", keep: ["/home/ada/.claude-work"] }
+  // Real paths as this system writes them: on Windows with a drive and backslashes.
+  const real = (folder: string): string => path.resolve(folder)
+  const rules = { home: real("/home/ada"), managedRoot: real("/home/ada/Got6"), dataDir: real("/home/ada/.got6"), keep: [real("/home/ada/.claude-work")] }
   test("the root, home, its parents, the managed root, the data folder and agent settings folders are refused", () => {
     for (const refused of ["/", "/home", "/home/ada", "/home/ada/Got6", "/home/ada/Got6/acme/shop", "/home/ada/.got6", "/home/ada/.got6/x", "/home/ada/.claude", "/home/ada/.claude/projects", "/home/ada/.claude-work", "/home"]) {
-      expect(isRefusedFolder(refused, rules, false), refused).toBe(true)
+      expect(isRefusedFolder(real(refused), rules, false), refused).toBe(true)
     }
   })
   test("a folder beside them is fine; on Windows the case does not matter", () => {
-    expect(isRefusedFolder("/home/ada/Work/shop", rules, false)).toBe(false)
-    expect(isRefusedFolder("/home/ada/Got6-old", rules, false)).toBe(false)
-    expect(isRefusedFolder("/HOME/ADA/got6", rules, true)).toBe(true)
+    expect(isRefusedFolder(real("/home/ada/Work/shop"), rules, false)).toBe(false)
+    expect(isRefusedFolder(real("/home/ada/Got6-old"), rules, false)).toBe(false)
+    expect(isRefusedFolder(real("/HOME/ADA/got6"), rules, true)).toBe(true)
   })
   test("~ expands to the home folder", () => {
     expect(expandHome("~", "/h")).toBe("/h")
