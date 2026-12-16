@@ -1,2 +1,4 @@
 # Logo files stay exactly as their owners publish them.
 web/src/logos/*.svg -text
+# Fixtures are read as the tools print them, so Windows must not check them out with CRLF.
+tests/fixtures/** text=auto eol=lf

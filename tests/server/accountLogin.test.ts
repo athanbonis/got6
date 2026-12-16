@@ -199,8 +199,8 @@ test("runOnce waits for output that comes after the exit, but not for ever", asy
 
 test("a real process's output is whole when it closes, also when something else prints it after the exit", async () => {
   const processes = createAccountProcesses({ spawn: spawnOwnedProcess, cwd: process.cwd() })
-  // The child prints after its parent has gone.
+  // The child prints after its parent has gone. Detached, or Windows ends it together with its parent.
   const child = `setTimeout(() => console.log("late"), 150)`
-  const script = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(child)}], { stdio: ["ignore", "inherit", "ignore"] }).unref()`
+  const script = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(child)}], { detached: true, windowsHide: true, stdio: ["ignore", "inherit", "ignore"] }).unref()`
   expect(await processes.runOnce({ command: process.execPath, args: ["-e", script], env: {} }, (out) => out.trim() || null)).toBe("late")
 })

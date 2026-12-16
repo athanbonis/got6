@@ -11,6 +11,12 @@ export function registerImageRoutes(app: FastifyInstance, images: ImageStore): v
   app.register(async (scope) => {
     scope.addContentTypeParser(UPLOAD_TYPE, { parseAs: "buffer", bodyLimit: MAX_IMAGE_BYTES }, (_request, body, done) => done(null, body))
 
+    // Fastify's own "too large" closes the connection while the file is still arriving, and Windows then drops the answer.
+    // Answered here, the connection stays open and Node throws the rest of the body away.
+    scope.addHook("onRequest", async (request, reply) => {
+      if (Number(request.headers["content-length"]) > MAX_IMAGE_BYTES) return reply.code(413).send({ error: "too_large" })
+    })
+
     scope.post("/api/images", { bodyLimit: MAX_IMAGE_BYTES }, async (request, reply) => {
       const body = request.body
       // ?as=html: an HTML page. Any file name the client has is ignored; the id is random.
