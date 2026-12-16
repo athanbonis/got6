@@ -14,7 +14,7 @@ const fixture = (name: string): string => readFileSync(path.join(import.meta.dir
 const NOW = 1_800_000_000_000
 
 test("herdr: a workspace is an item named after it, in the folder most of its panes use, with counts", () => {
-  const items = parseHerdr(fixture("herdr-workspaces.json"), fixture("herdr-panes.json"), NOW)
+  const items = parseHerdr(fixture("herdr-workspaces.json"), fixture("herdr-panes.json"), NOW, "linux")
   expect(items).toEqual([
     { source: "herdr", folder: "/home/ada/Work/acme-web", name: "acme-web", lastUsed: NOW, seen: [], chips: ["3 tabs · 5 panes", "Claude in 2 panes", "Codex in 1 pane"], place: null },
     { source: "herdr", folder: "/home/ada/Work/infra", name: "infra", lastUsed: NOW, seen: [], chips: ["1 tab · 1 pane"], place: null },
@@ -81,7 +81,7 @@ test("herdr: only the two list commands are run, and a missing herdr gives nothi
     calls.push(`${program} ${args.join(" ")}`)
     return args[0] === "workspace" ? fixture("herdr-workspaces.json") : fixture("herdr-panes.json")
   }
-  expect(await herdrItems(read, NOW)).toHaveLength(2)
+  expect(await herdrItems(read, NOW, "linux")).toHaveLength(2)
   expect(calls).toEqual(["herdr workspace list", "herdr pane list"])
   expect(await herdrItems(async () => null, NOW)).toEqual([])
 })
