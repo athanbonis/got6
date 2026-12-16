@@ -23,14 +23,20 @@ const REFUSALS = {
 }
 
 // The real file is below a real root, and no part of the way from it is a dot name.
-async function inRoots(real: string, roots: readonly string[]): Promise<boolean> {
+// orSame: the root itself counts too (a folder to start in; a file is always below one).
+async function inRoots(real: string, roots: readonly string[], orSame = false): Promise<boolean> {
   for (const root of roots) {
     if (!path.isAbsolute(root)) continue
     const realRoot = await realpath(root).catch(() => null)
-    if (realRoot === null || !isBelow(realRoot, real)) continue
+    if (realRoot === null || !(isBelow(realRoot, real) || (orSame && realRoot === real))) continue
     if (!path.relative(realRoot, real).split(path.sep).some(isDotName)) return true
   }
   return false
+}
+
+// A real folder run_command may start in: an approved folder itself or below one, no dot folder on the way.
+export async function folderAllowed(real: string, roots: readonly string[]): Promise<boolean> {
+  return isPlainLocal(real) && (await inRoots(real, roots, true))
 }
 
 const allows: Allows = async (real, roots) => isPlainLocal(real) && (await inRoots(real, roots))

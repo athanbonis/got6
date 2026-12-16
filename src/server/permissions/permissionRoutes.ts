@@ -22,6 +22,8 @@ export type McpToolsFor = (paneId: string) => McpTool[]
 // Never listed for such a run, so never called; refuses if it ever is.
 const noPromptTool = async (): Promise<string> => "Not available."
 
+const callKey = (token: string, id: string | number): string => `${token}\n${typeof id}:${id}`
+
 function bearerToken(request: FastifyRequest): string | null {
   const header = request.headers.authorization
   if (typeof header !== "string" || !header.startsWith("Bearer ")) return null
@@ -32,6 +34,8 @@ function bearerToken(request: FastifyRequest): string | null {
 // The agents' MCP endpoint (its own token per run, not the session cookie) and the page's Allow / Deny.
 export function registerPermissionRoutes(app: FastifyInstance, deps: PermissionRouteDeps, toolsFor?: McpToolsFor): void {
   const { endpoint, requests } = deps
+  // Calls in flight, by run token and request id, so a cancel from the agent reaches the call it names.
+  const inFlight = new Map<string, AbortController>()
 
   app.post(PERMISSION_MCP_ROUTE, { bodyLimit: MCP_BODY_LIMIT }, async (request, reply) => {
     // An agent sends no Origin; a browser always does on a POST.
@@ -43,9 +47,27 @@ export function registerPermissionRoutes(app: FastifyInstance, deps: PermissionR
     // 403, not 401: a 401 would send the agent looking for an OAuth sign-in. A run without a prompt tool still gets the other tools.
     if (call === null && paneId === null) return reply.code(403).send({ error: "forbidden" })
     const more = paneId === null || toolsFor === undefined ? [] : toolsFor(paneId)
-    const out = await handleMcpMessage(request.body, call === null ? null : PERMISSION_MCP_TOOL, call ?? noPromptTool, more)
-    if (out.status === 202) return reply.code(202).send()
-    return reply.code(out.status).type("application/json").send(out.body)
+    const body: unknown = request.body
+    // The agent gave up on a call (a time-out on its side): that call is cancelled.
+    if (token !== null && isRecord(body) && body.method === "notifications/cancelled" && isRecord(body.params)) {
+      const id = body.params.requestId
+      if (typeof id === "string" || typeof id === "number") inFlight.get(callKey(token, id))?.abort()
+    }
+    // Aborted when the connection ends before the answer was sent: the agent stopped waiting, or was stopped.
+    const controller = new AbortController()
+    const key = token !== null && isRecord(body) && (typeof body.id === "string" || typeof body.id === "number") ? callKey(token, body.id) : null
+    if (key !== null) inFlight.set(key, controller)
+    const gone = (): void => {
+      if (!reply.raw.writableFinished) controller.abort()
+    }
+    reply.raw.once("close", gone)
+    try {
+      const out = await handleMcpMessage(body, call === null ? null : PERMISSION_MCP_TOOL, call ?? noPromptTool, more, controller.signal)
+      if (out.status === 202) return reply.code(202).send()
+      return reply.code(out.status).type("application/json").send(out.body)
+    } finally {
+      if (key !== null && inFlight.get(key) === controller) inFlight.delete(key)
+    }
   })
 
   // No server-to-agent stream: the transport lets a server refuse it.

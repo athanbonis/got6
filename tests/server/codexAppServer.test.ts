@@ -233,6 +233,13 @@ test("start arguments: config overrides before app-server; every mode starts rea
   ])
 })
 
+test("codexMcpArgs sets Codex's own limit for one tool call, only when asked, and whole seconds", () => {
+  const withLimit = codexMcpArgs("http://x", "GOT6_MCP_TOKEN", { shown: ["a"], preApproved: ["a"], toolTimeoutSec: 780.9 })
+  expect(withLimit).toContain("mcp_servers.got6.tool_timeout_sec=780")
+  expect(codexMcpArgs("http://x", "GOT6_MCP_TOKEN", { shown: ["a"], preApproved: [] }).join(" ")).not.toContain("tool_timeout_sec")
+  expect(codexMcpArgs("http://x", "GOT6_MCP_TOKEN").join(" ")).not.toContain("tool_timeout_sec")
+})
+
 test("merged arguments keep each key once; the strictest sandbox wins and full access is never passed", () => {
   const merged = codexMergeArgs([...codexModeArgs("auto"), ...codexModeArgs("ask"), "-c", 'model="a"', "-c", 'model="b"'])
   expect(merged.filter((arg) => arg !== "-c")).toEqual(['sandbox_mode="read-only"', "sandbox_workspace_write.writable_roots=[]", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "sandbox_workspace_write.exclude_slash_tmp=true", 'approval_policy="on-request"', 'model="b"'])

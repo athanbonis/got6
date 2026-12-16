@@ -26,9 +26,17 @@ const realTimer: StartTimer = (run, ms) => {
   return () => clearTimeout(handle)
 }
 
+export const DENIED_CANCELLED = "The agent gave up on this call, so it was denied."
+
+export interface PermissionAskOptions {
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
 export interface PermissionRequests {
-  // Resolves once with the answer; never rejects.
-  ask(paneId: string, ask: PermissionAsk): Promise<PermissionOutcome>
+  // Resolves once with the answer; never rejects. signal: when it aborts, the card goes away and the answer is a deny (so a
+  // late Allow finds nothing). timeoutMs: this card's wait, in place of the usual one.
+  ask(paneId: string, ask: PermissionAsk, options?: PermissionAskOptions): Promise<PermissionOutcome>
   // True when the id was waiting and is now answered; false for an unknown, answered or expired id.
   answer(id: string, decision: PermissionDecision): boolean
   pending(): PendingPermission[]
@@ -84,13 +92,21 @@ export function createPermissionRequests(options: PermissionRequestOptions = {})
   }
 
   return {
-    ask(paneId, ask) {
+    ask(paneId, ask, askOptions = {}) {
+      const { signal } = askOptions
+      if (signal?.aborted === true) return Promise.resolve({ allow: false, reason: DENIED_CANCELLED })
       if (countFor(paneId) >= MAX_PENDING_PER_PANE) return Promise.resolve({ allow: false, reason: DENIED_TOO_MANY })
       const id = newId()
       return new Promise((resolve) => {
         const request: PendingPermission = { id, paneId, toolName: visibleText(ask.toolName), description: visibleText(ask.description), at: now() }
-        const stopTimer = startTimer(() => settle(id, { allow: false, reason: DENIED_TIMEOUT }, true), timeoutMs)
-        waiting.set(id, { request, stopTimer, settle: resolve })
+        const onAbort = (): void => void settle(id, { allow: false, reason: DENIED_CANCELLED }, true)
+        const stopTimer = startTimer(() => settle(id, { allow: false, reason: DENIED_TIMEOUT }, true), askOptions.timeoutMs ?? timeoutMs)
+        const stop = (): void => {
+          stopTimer()
+          signal?.removeEventListener("abort", onAbort)
+        }
+        waiting.set(id, { request, stopTimer: stop, settle: resolve })
+        signal?.addEventListener("abort", onAbort, { once: true })
         notify(paneId)
       })
     },

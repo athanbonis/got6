@@ -7,6 +7,9 @@
 //   "tool"           runs a command without asking, with output
 //   "mcp <server> <tool>"  asks mcpServer/elicitation/request for that tool call (as 0.178.0 does), then reports the answer
 //   "mcpbad <what>"        asks an elicitation that is not an mcp_tool_call approval ("kind"), has a form it should not ("field"), or another mode ("mode")
+//   "call <tool> <json>"   really calls that tool on Got6's MCP server (the url and token Codex was given) and reports the answer as
+//                          "result: <text>" (or "error: ..."). It gives up after FAKE_CODEX_TOOL_MS milliseconds (default: the
+//                          tool_timeout_sec it was given), sending a cancel first when FAKE_CODEX_CANCEL=1, else just dropping the connection.
 //   "env"                  reports the value of GOT6_MCP_TOKEN in its own environment
 //   "crash"          exits with code 3
 //   "unauth"         fails the turn with an unauthorized error
@@ -103,6 +106,8 @@ async function runTurn(turnId, text) {
     reply(turnId, `instructions: ${developerInstructions ?? "none"}`)
   } else if (text === "env") {
     reply(turnId, `token: ${process.env.GOT6_MCP_TOKEN ?? "none"}`)
+  } else if (text.startsWith("call ")) {
+    reply(turnId, await callTool(text))
   } else if (text.startsWith("mcp ") || text.startsWith("mcpbad ")) {
     const [word, first, second] = text.split(" ")
     const meta = { codex_approval_kind: "mcp_tool_call", tool_name: second ?? first, tool_description: "A tool.", tool_params: { a: 1 }, tool_params_display: [], persist: ["session", "always"] }
@@ -153,6 +158,35 @@ async function runTurn(turnId, text) {
   usage(turnId)
   limits()
   notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "completed", error: null, durationMs: 5 } })
+}
+
+const configValue = (key) => {
+  const entry = [...config, ...threadConfig].find((candidate) => typeof candidate === "string" && candidate.startsWith(`${key}=`))
+  return entry === undefined ? undefined : JSON.parse(entry.slice(key.length + 1))
+}
+
+async function callTool(text) {
+  const [, tool, ...rest] = text.split(" ")
+  const url = configValue("mcp_servers.got6.url")
+  const seconds = Number(configValue("mcp_servers.got6.tool_timeout_sec") ?? 60)
+  const limit = Number(process.env.FAKE_CODEX_TOOL_MS ?? seconds * 1000)
+  const body = { jsonrpc: "2.0", id: 41, method: "tools/call", params: { name: tool, arguments: JSON.parse(rest.join(" ") || "{}") } }
+  const headers = { "content-type": "application/json", authorization: `Bearer ${process.env.GOT6_MCP_TOKEN}` }
+  const stop = new AbortController()
+  const timer = setTimeout(async () => {
+    if (process.env.FAKE_CODEX_CANCEL === "1") await fetch(url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 41 } }) }).catch(() => undefined)
+    stop.abort()
+  }, limit)
+  try {
+    const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: stop.signal })
+    const answer = await response.json()
+    if (answer.error) return `error: ${answer.error.message}`
+    return `${answer.result.isError ? "error" : "result"}: ${answer.result.content.map((part) => part.text).join("")}`
+  } catch {
+    return "error: gave up"
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 const lines = createInterface({ input: process.stdin })
