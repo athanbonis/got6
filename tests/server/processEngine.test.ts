@@ -1324,7 +1324,7 @@ test("starting on a session is refused for a kind that cannot resume, and for a 
   expect((await env.engine.snapshot())?.agents).toEqual([])
 })
 
-test("a Codex agent's run reaches the agent tools with the token only in its environment; the lead's run does not", async () => {
+test("a Codex agent's run reaches the agent tools with the token only in its environment; the lead's run gets the held lead's tools instead", async () => {
   const seen: { paneId: string; args: readonly string[]; env: Readonly<Record<string, string>> | undefined }[] = []
   const host: PermissionHost = { open: (paneId) => ({ configFile: "", url: "http://127.0.0.1:1/mcp", token: `tok-${paneId}`, close: () => undefined }) }
   const engine = createProcessEngine({
@@ -1347,6 +1347,10 @@ test("a Codex agent's run reaches the agent tools with the token only in its env
   expect(agent?.args).toContain('mcp_servers.got6.tools.report_steps.approval_mode="approve"')
   expect(agent?.args.some((arg) => arg.includes("report_gate") && arg.includes("approval_mode"))).toBe(false)
   const lead = seen.find((run) => run.paneId === "m3")
-  expect(lead?.env?.GOT6_MCP_TOKEN).toBeUndefined()
-  expect(lead?.args.some((arg) => arg.includes("mcp_servers"))).toBe(false)
+  expect(lead?.env?.GOT6_MCP_TOKEN).toBe("tok-m3")
+  expect(lead?.args.join(" ")).not.toContain("tok-m3")
+  expect(lead?.args).toContain('mcp_servers.got6.tools.read_file.approval_mode="approve"')
+  expect(agent?.args.some((arg) => arg.includes("read_file"))).toBe(false)
+  expect(lead?.args).toEqual(expect.arrayContaining(["--disable", "shell_tool", "--disable", "view_image"]))
+  expect(agent?.args).not.toContain("--disable")
 })

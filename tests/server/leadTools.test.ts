@@ -49,7 +49,7 @@ test("status says which connectors the lead and agents have, when given; the rol
 })
 
 test("a lead on a provider is not sent to claude.ai connector settings", () => {
-  const text = leadIntroText("Lead", "", undefined, "", true)
+  const text = leadIntroText("Lead", "", undefined, "", { onProvider: true })
   expect(text).toMatch(/Connectors \(Slack, Gmail, Calendar, Jira\)/)
   expect(text).toContain("claude.ai connectors are not available to you")
   expect(text).not.toContain("adds it in claude.ai connector settings")
@@ -392,4 +392,18 @@ test("a read-only turn touches each space it read, through its agent; status tou
   expect(touched).toEqual(["w1", "w1"])
   await call("send_task", { agent: "p1", text: "Run the tests." })
   expect(touched).toHaveLength(3)
+})
+
+test("a held lead's role text names read_file and no shell, commands or web search of its own; any other lead's is unchanged", () => {
+  const held = leadIntroText("Got6", "", undefined, "", { held: true })
+  expect(held).toContain("read text files with read_file")
+  expect(held).toContain("You have no shell, so no gh or git, and you can't search the web or edit files")
+  expect(held).toContain("write_note")
+  expect(held).not.toMatch(/got6 status|shell commands/)
+  expect(held).toContain("You have no connectors of your own")
+  expect(held).not.toContain("claude.ai")
+  const plain = leadIntroText("Got6", "")
+  expect(plain).toContain("run got6 status --json")
+  expect(plain).not.toContain("read_file")
+  expect(leadIntroText("Got6", "", undefined, "", {})).toBe(plain)
 })
