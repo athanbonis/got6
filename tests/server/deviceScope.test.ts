@@ -17,7 +17,9 @@ test("the Full access deny-list holds the hook routes and the desktop-only phone
   expect(fullDenied("GET", "/api/phone/tailscale")).toBe(true)
   expect(fullDenied("GET", "/api/phone/health")).toBe(true)
   expect(fullDenied("POST", "/api/setup/hooks")).toBe(true)
-  expect(FULL_DENIED_ROUTES).toHaveLength(22)
+  expect(FULL_DENIED_ROUTES).toHaveLength(23)
+  expect(fullDenied("PUT", "/api/lead-desk/engine")).toBe(true)
+  expect(fullDenied("GET", "/api/lead-desk/engine")).toBe(false)
   // Listing and removing devices, and reading the setup state, are not on it.
   for (const [method, route] of [["GET", "/api/phone"], ["DELETE", "/api/phone/devices/:id"], ["DELETE", "/api/phone/devices"], ["GET", "/api/setup/hooks"], ["GET", "/api/state"]] as const) expect(fullDenied(method, route), `${method} ${route}`).toBe(false)
 })

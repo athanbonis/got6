@@ -22,7 +22,8 @@ export interface FindProjectsDeps {
   homedir: string
 }
 
-const same = (a: string, b: string): boolean => path.resolve(a) === path.resolve(b)
+// path.relative ignores case and slash direction on Windows (c:\x is C:/x), as the file system does.
+const same = (a: string, b: string): boolean => path.relative(a, b) === ""
 
 // The checkout's top and its repo's main checkout: a linked worktree's common git folder lives under the main one.
 async function gitPlaces(folder: string, git: GitRunner): Promise<{ top: string; main: string } | null> {

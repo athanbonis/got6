@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises"
 import path from "node:path"
 import { setupCheck, type CheckAccount, type SetupCheck, type CheckId } from "../../shared/firstRun.js"
+import type { Runnable } from "../../shared/toolAnswer.js"
 import type { GhResult, GhRunner } from "../core/gh.js"
 import { CLAUDE_LINK, claudeInstallCommand } from "../engine/claude/claudeInstall.js"
 import { CODEX_LINK, codexInstallCommand } from "../engine/codex/codexInstall.js"
@@ -41,8 +42,7 @@ export interface CheckFacts {
   gitFound: boolean
 }
 
-// "refused": only a Windows .cmd or .bat was found, and Got6 cannot start it without a shell.
-export type Runnable = "found" | "missing" | "refused"
+export type { Runnable }
 
 export interface CheckDeps {
   find: (name: string) => Promise<string | null>

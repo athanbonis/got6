@@ -274,6 +274,17 @@ test("each change to the limits is handed on for saving, with the reporting agen
   expect(saves).toEqual([[{ agentType: "claude", owner: "Claude", fiveHour: { percent: 41.2, resetsAt: RESETS_S * 1000 }, sevenDay: null, at: 1000 }]])
 })
 
+test("an agent on a provider never moves the Claude plan bars, but its context still counts", () => {
+  const saves: unknown[] = []
+  const tracker = createUsageTracker({ onLimits: (limits) => saves.push(limits), onProvider: (agent) => agent.paneId === "w1:p1" })
+  tracker.report(AGENT, body(), 1000)
+  expect(tracker.limits()).toBeNull()
+  expect(saves).toEqual([])
+  expect(tracker.usage("w1:p1", "s-1")).not.toBeNull()
+  tracker.report({ ...AGENT, paneId: "w1:p2" }, body({ paneId: "w1:p2" }), 2000)
+  expect(tracker.limits()?.fiveHour?.percent).toBe(41.2)
+})
+
 const PLAN = { accountLabel: "Claude", kind: "claude" }
 
 test("each account keeps its own limits, and every account is saved together", () => {

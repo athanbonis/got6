@@ -5,6 +5,8 @@
 ### New
 
 - Codex agents now have Got6's own tools, as Claude agents do: `ask_owner`, `attach_repo`, `record_decision`, `report_steps` and `report_gate`. The first four run without asking; `report_gate` asks with Allow / Deny. Your own MCP servers in Codex now ask on the same card, with the server's and the tool's name. Codex agents you already have get the tools but not the text about them.
+- A setting for what runs the lead: an agent kind and, for Claude, an optional API provider (OpenRouter, Amazon Bedrock or a custom address) with a model. Automatic is the default and never picks an API provider: it takes the first agent whose own login is not known to be missing, as before, so a key is used only when the owner chooses it (a computer with only an OpenRouter key saves that choice in Setup). A saved file that cannot be used refuses the start; it is never read as automatic. A change takes effect at the lead's next fresh start, and a chosen provider that cannot start refuses; it never falls back to another login. Only the owner on this computer changes it. (Beta, not tried on a real install.)
+- A lead on a provider no longer shows Claude plan limits, is not told to add claude.ai connectors, and keeps the provider's model instead of a saved Claude model id, on a first start and on a resume (its effort and a model alias still apply; a custom address with no model set keeps the id).
 
 ### Changed
 
@@ -13,6 +15,19 @@
 ### Fixed
 
 - A Codex agent in Auto or Edits no longer makes Codex save the repo as trusted in your own Codex config. A repo's own `.codex` settings and hooks load only if you trusted it in Codex yourself. Repos saved by earlier agents stay in your config: look for `[projects…]` in `~/.codex/config.toml` and remove the ones you did not choose.
+
+## v0.9.2
+
+### Changed
+
+- The lead's chat no longer shows a line when its notebook was cut at a restart. Agents are asked for a shorter notebook, so it should be cut less often.
+
+### Fixed
+
+- On Windows, Setup's "Your projects" now finds your herdr workspaces. It used to skip every folder with a drive path, such as `C:\Work\app`. The same folder written with another case or slash shows as one row and is matched to the space it already has.
+- On a phone, the progress ring in the top bar is smaller, and the ring, search, graph and avatar are evenly spaced on one line.
+- iPhone home screen app: Got6 now gives iOS a solid colour for the status bar, which may stop the top bar from looking blurred. The blur comes from iOS; Apple lists it as fixed in iOS 27.3.
+- In Settings, "Back to chat", the title, Search and Ctrl K sit on one line.
 
 ## v0.9.1
 
