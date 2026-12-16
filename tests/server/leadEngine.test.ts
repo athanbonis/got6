@@ -125,6 +125,20 @@ test("the view says whether each own login works: true, false or unknown", async
   expect(find("antigravity")).toMatchObject({ login: null, ready: false })
 })
 
+test("the view says which kinds lead held, only when they can lead", async () => {
+  const store = openLeadEngineStore(dir, () => machine())
+  opened.push(store)
+  const facts = machine({ held: (kind) => kind === "codex" || kind === "antigravity" })
+  const second = Fastify()
+  registerLeadEngineRoutes(second, { store, facts: () => facts, label: (kind) => kind })
+  const view = (await second.inject({ method: "GET", url: "/api/lead-desk/engine" })).json()
+  await second.close()
+  const find = (kind: string) => view.choices.find((c: { kind: string; provider: string | null }) => c.kind === kind && c.provider === null)
+  expect(find("codex").held).toBe(true)
+  expect(find("claude").held).toBeUndefined()
+  expect(find("antigravity").held).toBeUndefined()
+})
+
 test("a damaged saved file refuses the start; a failed save changes nothing", async () => {
   await writeFile(path.join(dir, "lead-engine.json"), "{nope")
   const store = openLeadEngineStore(dir, () => machine())

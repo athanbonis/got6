@@ -20,6 +20,7 @@ import { SpeakSettings } from "./SpeakSettings.js"
 import { TalkSettings } from "./TalkSettings.js"
 import { TalkSetup } from "./TalkSetup.js"
 import { StyleNotesPanel } from "./StyleNotesPanel.js"
+import { LeadEngineChoice } from "./LeadEngineChoice.js"
 import { ProvidersSettings } from "./ProvidersSettings.js"
 import { SettingsIcon } from "./SettingsIcons.js"
 import { SettingsSearch } from "./SettingsSearch.js"
@@ -329,6 +330,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
               {active.rows.some((row) => row.kind === "link" || row.id !== "leadMode") && (
                 <div className="card">
                   {active.def.id === "notify" && <NotificationsRow on={profile.notifications} note={profile.notificationsNote} onToggle={profile.onToggleNotifications} />}
+                  {active.def.id === "lead" && <LeadEngineChoice />}
                   {active.rows.filter((row) => row.kind === "link" || row.id !== "leadMode").map(rowView)}
                   {active.def.id === "accounts" && <AccountsSection usage={usage} />}
                   {active.def.id === "general" && (

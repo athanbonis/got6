@@ -364,7 +364,7 @@ Sources: https://openrouter.ai/docs/guides/guides/claude-code-integration, https
 
 ## Lead engine
 
-What runs the lead is one setting: `lead-engine.json` in the data folder holds a choice (`kind`, `provider` or null, `model` or null; names only) or nothing, which is automatic. Code: `src/server/settings/leadEngine.ts` (pure rules), `leadEngineStore.ts`, `leadEngineRoutes.ts` (`GET`/`PUT /api/lead-desk/engine`), `leadFacts.ts` (what this computer can do, from the adapters).
+What runs the lead is one setting: `lead-engine.json` in the data folder holds a choice (`kind`, `provider` or null, `model` or null; names only) or nothing, which is automatic. Code: `src/server/settings/leadEngine.ts` (pure rules), `leadEngineStore.ts`, `leadEngineRoutes.ts` (`GET`/`PUT /api/lead-desk/engine`), `leadFacts.ts` (what this computer can do, from the adapters). The Settings row is `web/src/LeadEngineChoice.tsx` over the pure `leadEngineRow.ts` (every status word comes from the view) and `leadEngineApi.ts`.
 
 - **Automatic** picks the first kind that can lead, is installed and whose own login is not known to be missing. If none, the first installed kind, as before. Automatic never picks a provider: an API key is used only when the owner chooses it (Setup saves that choice for a computer with only a key). A saved file that cannot be read, or names a kind that cannot lead, refuses the start with a plain note; it is never read as automatic. An install from before the setting gets what it had.
 - **A choice** is used as it is. A provider that is off or has no key refuses the start; it never falls back to another login or provider.
