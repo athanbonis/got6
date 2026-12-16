@@ -22,7 +22,7 @@ import { isLeadCard, phoneMayPick } from "../../shared/phone.js"
 import { applyCardAction, type CardActionSetters } from "../spaces/cardActionApply.js"
 import { cardActionLabel, type CardAction } from "../../shared/cardActions.js"
 import { createAnswerDelivery, fateDelivery, type AnswerDelivery } from "./leadAnswers.js"
-import { createLeadQueue, type QueuedTask } from "./leadQueue.js"
+import { createLeadQueue, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
 import { createLeadSender, type LeadSender } from "./leadSend.js"
 import { createLeadWake, type WakeState } from "./leadWake.js"
 import { createLeadReminder, toneReminder } from "./leadReminder.js"
@@ -142,6 +142,10 @@ export interface LeadDeskRuntimeDeps {
   openSteps?: (agent: SnapshotAgent) => number | null
   // The agent waits on a background job it started itself; the stall watchdog leaves it alone then.
   waitingOnJob?: (agent: SnapshotAgent) => boolean
+  // The agent stopped at its usage limit and has not gone on since; the stall watchdog leaves it alone then.
+  atLimit?: (paneId: string) => boolean
+  // The lead's held messages kept on disk; without it a restart forgets them.
+  queueStore?: LeadQueueStore
 }
 
 export interface LeadDeskRuntime {
@@ -172,6 +176,8 @@ export interface LeadDeskRuntime {
   notice(text: string): void
   // The lead's message waiting for this agent, shown in its chat until sent.
   queuedFor(paneId: string): QueuedTask | null
+  // Something waits for this agent that goes by itself once it is free: a lead message, an answer, a job.
+  heldFor(paneId: string): boolean
   // Sends the oldest held job to the lead now, if it is there, idle and not paused.
   deliverJobs(): Promise<JobDelivery>
   // The owner takes a held job back, unless it is being sent right now.
@@ -268,7 +274,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         },
       })
     : null
-  const queue = createLeadQueue()
+  const queue = createLeadQueue(deps.queueStore)
   const owner = sends?.owner
   const answers = sends && owner ? createAnswerDelivery({ desk, run: sends.run, takesMessage, send: owner, notice: wake?.notice, now: sends.now ?? Date.now, done: record }) : null
   const openSteps = deps.openSteps
@@ -279,7 +285,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         openSteps,
         watched: (agent) => agent.workspaceId !== desk.data().workspaceId && !isLead(agent.paneId) && !sends.isMine(agent),
         isIdle: sends.isIdle,
-        waiting: (agent) => queue.get(agent.paneId) !== null || answers?.waiting(agent.paneId) === true || deps.waitingOnJob?.(agent) === true,
+        waiting: (agent) => queue.get(agent.paneId) !== null || answers?.waiting(agent.paneId) === true || deps.atLimit?.(agent.paneId) === true || deps.waitingOnJob?.(agent) === true,
         asks: (agent) => agentAsks(agent, deps.messages(), deps.acknowledged(), desk.data().decisions, deps.pending(), queue.get(agent.paneId)?.at ?? null),
         send: sends.watchdog ?? owner,
         wakeLead: (agent, open) => {
@@ -626,6 +632,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     },
     notice: (text) => wake?.notice(text),
     queuedFor: (paneId) => queue.get(paneId),
+    heldFor: (paneId) => queue.get(paneId) !== null || answers?.waiting(paneId) === true || (isLead(paneId) && desk.data().held.length > 0),
     answers,
     resumed: () => limiter.reset(),
     record,

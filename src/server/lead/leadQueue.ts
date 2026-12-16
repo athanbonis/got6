@@ -1,7 +1,8 @@
+import { isRecord } from "../../shared/guards.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 
 // Lead desk: the lead's messages held for an agent that can't take them now, in order, each sent once.
-// Kept in memory: a restart drops them. Agent-neutral.
+// Saved in lead-queue.json, so a restart keeps them. Agent-neutral.
 
 // Held at once per agent; more is refused.
 export const MAX_QUEUED_PER_AGENT = 10
@@ -35,14 +36,36 @@ export interface LeadQueue {
   // Takes off exactly this task, before it is typed; false when it is not held any more.
   take(task: QueuedTask): boolean
   list(): QueuedTask[]
+  // Resolves once the list as it is now is on disk.
+  saved(): Promise<void>
 }
 
-export function createLeadQueue(): LeadQueue {
+export interface LeadQueueStore {
+  initial: readonly QueuedTask[]
+  save: (tasks: readonly QueuedTask[]) => Promise<void>
+}
+
+// Each bad entry is left out.
+export function parseLeadQueue(value: unknown): QueuedTask[] {
+  if (!isRecord(value) || !Array.isArray(value.tasks)) return []
+  return value.tasks.flatMap((raw): QueuedTask[] => {
+    if (!isRecord(raw)) return []
+    const { paneId, workspaceId, sessionId, name, space, text, at, leadPaneId } = raw
+    if (typeof paneId !== "string" || typeof workspaceId !== "string" || typeof name !== "string" || typeof space !== "string" || typeof text !== "string" || typeof at !== "string" || typeof leadPaneId !== "string") return []
+    if (sessionId !== null && typeof sessionId !== "string") return []
+    return [{ paneId, workspaceId, sessionId, name, space, text, at, leadPaneId }]
+  })
+}
+
+export function createLeadQueue(store?: LeadQueueStore): LeadQueue {
   const tasks = new Map<string, QueuedTask[]>()
+  for (const task of store?.initial ?? []) tasks.set(task.paneId, [...(tasks.get(task.paneId) ?? []), task])
+  let writing: Promise<void> = Promise.resolve()
   const of = (paneId: string): QueuedTask[] => tasks.get(paneId) ?? []
   const set = (paneId: string, list: QueuedTask[]): void => {
     if (list.length === 0) tasks.delete(paneId)
     else tasks.set(paneId, list)
+    if (store) writing = store.save([...tasks.values()].flat()).catch(() => undefined)
   }
   return {
     put: (task) => {
@@ -72,6 +95,7 @@ export function createLeadQueue(): LeadQueue {
       return true
     },
     list: () => [...tasks.values()].flat(),
+    saved: () => writing,
   }
 }
 

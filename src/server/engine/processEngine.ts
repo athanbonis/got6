@@ -6,7 +6,7 @@ import type { ChangeResult, Engine, EngineAgent, EngineSnapshot, EngineSpace, Pr
 import type { EngineEvents } from "./engineEvents.js"
 import type { EngineSession, EngineSessions, EngineSpaces } from "./engineSessions.js"
 import { freshSession } from "./engineSessions.js"
-import { createLineSplitter, exitNote, notFoundNote, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, markOfSend, settleAfter, stepRun, turnView, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
+import { createLineSplitter, exitNote, notFoundNote, PROVIDER_LIMIT_NOTE, GOT6_MCP_TOKEN_ENV, lineSession, newRunState, markOfSend, settleAfter, stepRun, turnView, type ConnectorReport, type HeadlessAgent, type HeadlessIo, type HeadlessLine, type HeadlessSession, type PermissionChannel, type PermissionHost, type TokenSettings, type RunInput, type RunOutput, type RunState } from "./headless.js"
 import type { OwnedProcess, SpawnProcess } from "./ownedProcess.js"
 import { runAll } from "../processes/treeKill.js"
 import { redactSecrets } from "../core/redactText.js"
@@ -224,6 +224,11 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         return
       case "note":
         events.push({ kind: "note", paneId: run.paneId, workspaceId: session.workspaceId, agentName: session.name, text: out.text })
+        return
+      case "limit":
+        // A provider's refusal (such as no credit) has no plan to wait for: a plain note, nothing goes on by itself.
+        if (run.viaProvider) events.push({ kind: "note", paneId: run.paneId, workspaceId: session.workspaceId, agentName: session.name, text: PROVIDER_LIMIT_NOTE })
+        else events.push({ kind: "limit", paneId: run.paneId, workspaceId: session.workspaceId, agentName: session.name, sessionId: out.sessionId, resetsAt: out.resetsAt, window: out.window })
         return
       case "usage": {
         const { inputTokens, outputTokens, contextWindow: size } = out

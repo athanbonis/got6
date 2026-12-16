@@ -44,6 +44,8 @@ import { useShellRuns } from "./useShellRuns.js"
 import { startShellRun } from "./shellApi.js"
 import { shellErrorText } from "./shellCommand.js"
 import { ScheduleNoteActions } from "./ScheduleNoteActions.js"
+import { LimitNoteActions } from "./LimitNoteActions.js"
+import { limitWaitIds, LimitWaitsContext } from "./limitWait.js"
 
 const HIGHLIGHT_MS = 1600
 const OLDER_NOTE_MS = 6000
@@ -218,6 +220,7 @@ function NoteLine({ note, onShowNotebook }: { note: Note; onShowNotebook?: Agent
         {formatTime(note.at)}
       </time>
       {note.job && <ScheduleNoteActions jobId={note.job.id} />}
+      {note.limit && <LimitNoteActions id={note.limit.id} />}
     </li>
   )
 }
@@ -604,7 +607,7 @@ export function Channel(props: ChannelProps) {
             acknowledged={acknowledged}
             first={row.first}
             named={named}
-            waiting={latest.has(row.message.id) && waitsForYou(row.message, acknowledged)}
+            waiting={latest.has(row.message.id) && byPane.get(row.message.paneId)?.limitWait === undefined && waitsForYou(row.message, acknowledged)}
             latest={latest.has(row.message.id) && sameSession(row.message, byPane.get(row.message.paneId), props.notes)}
             receipt={standups.members.has(row.message.id) ? null : receipt(row.message, messages, byPane.get(row.message.paneId))}
             standup={standupEntries(row.message.id)}
@@ -669,6 +672,7 @@ export function Channel(props: ChannelProps) {
             That message is older than what is loaded.
           </p>
         )}
+        <LimitWaitsContext.Provider value={limitWaitIds(members)}>
         <ol className="feed" ref={feed} onScroll={onFeedScroll}>
           {olderMessages.more && (
             <li className="muted small older-loading" role="status">
@@ -690,6 +694,7 @@ export function Channel(props: ChannelProps) {
             return item.line.kind === "alert" ? <UsageAlertLine key={item.line.alert.id} alert={item.line.alert} /> : <NoteLine key={item.line.note.id} note={item.line.note} onShowNotebook={props.agentSwitches.onShowNotebook} />
           })}
         </ol>
+        </LimitWaitsContext.Provider>
         <NewBelowPill count={below.count} onClick={toNew} />
         <PermissionAsks asks={asksInChat(props.permissions ?? [], deckHere)} members={members} />
         <HandoverAsks members={members} onChosen={props.onAboutSaved} />

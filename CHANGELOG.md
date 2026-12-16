@@ -8,6 +8,8 @@
 
 ### New
 
+- When a plan's usage limit stops an agent or the lead, it goes on by itself a minute after the limit resets, also if Got6 was closed meanwhile. The chat says when, with a Cancel, and messages held for it go first. Claude and Codex only; agents on an API provider don't. Settings, Agents has the switch, on by default.
+- The lead's messages waiting for a busy agent are kept over a restart.
 - Setup asks which agents you use: Antigravity, Claude Code, Codex, Grok, OpenRouter or your own API. One that works is enough, and Claude Code is no longer needed to finish. Each row says what it still needs, and the page says what the lead will run on, or that none of your agents can run it yet. Under Codex it says what a Codex lead can't do yet.
 - Settings, Lead has a "What runs the lead" row: pick Automatic, an agent's own login or an API provider. It shows from the computer's own data what each can do now (signed in, no key, turned off, can't lead yet; a held lead such as Codex's is marked "asks before each command, no edits"), says plainly why a chosen one won't start, says a chosen agent that is not installed won't start, keeps the row with a retry when it can't be loaded, and says a change applies at the lead's next fresh start. It is read-only on a paired device.
 - Codex agents now have Got6's own tools, as Claude agents do: `ask_owner`, `attach_repo`, `record_decision`, `report_steps` and `report_gate`. The first four run without asking; `report_gate` asks with Allow / Deny. Your own MCP servers in Codex now ask on the same card, with the server's and the tool's name. Codex agents you already have get the tools but not the text about them.
