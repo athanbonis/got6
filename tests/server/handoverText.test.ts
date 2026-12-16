@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { handoverFirstMessage, NOTEBOOK_ASK, notebookAsk, notebookFromReply, sessionStartedAt, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
-import { MAX_NOTEBOOK_LENGTH } from "../../src/shared/notebook.js"
+import { MAX_NOTEBOOK_LENGTH, NOTEBOOK_AIM } from "../../src/shared/notebook.js"
 import type { Message } from "../../src/shared/types.js"
 
 test("the ask names the decisions file when there is one", () => {
@@ -29,7 +29,10 @@ test("a session started with the prompt before its first reply", () => {
 test("the ask names every notebook section and wants the notebook only", () => {
   for (const section of ["Goal", "Decisions", "Open questions", "Current state", "Owner preferences", "Links"]) expect(NOTEBOOK_ASK).toContain(section)
   expect(NOTEBOOK_ASK).toContain("Reply with the notebook only")
-  expect(NOTEBOOK_ASK).toContain(`under ${MAX_NOTEBOOK_LENGTH} characters`)
+  expect(NOTEBOOK_ASK).toContain(`about ${NOTEBOOK_AIM} characters`)
+  expect(NOTEBOOK_ASK).toContain(`Over ${MAX_NOTEBOOK_LENGTH} characters it is cut`)
+  // The replies seen ran up to 7% over what was asked.
+  expect(NOTEBOOK_AIM * 1.1).toBeLessThan(MAX_NOTEBOOK_LENGTH)
 })
 
 test("a reply becomes the notebook trimmed; an empty one is none", () => {
