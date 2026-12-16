@@ -31,9 +31,6 @@ import { createSpace, startAgent } from "./api.js"
 import { runExtensionAction } from "./extensionActions.js"
 import { PanelsButton, PanelsDrawer, panelsShown, usePanels, type RunExtensionAction } from "./ExtensionPanels.js"
 import { prepareExtensionAction } from "./extensionsApi.js"
-import { START_ERROR_TEXT } from "./startErrors.js"
-import { inviteByName } from "./people.js"
-import { fetchPeople, startJob } from "./peopleApi.js"
 import { LiveGraph, type GraphVariant } from "./LiveGraph.js"
 import { LeadHome, type AskResult, type ConversationTarget, type LeadChatSlot } from "./LeadHomePane.js"
 import { TalkButton } from "./TalkButton.js"
@@ -42,7 +39,6 @@ import { useTalk } from "./useTalk.js"
 import { devicesPill } from "./presence.js"
 import { appendTranscript } from "./voiceInsert.js"
 import { cardMessageId, homeCounts, homeSections, leadTabBadge, leadTabOpen } from "./leadHome.js"
-import { readOwnWorktree, worktreeMode } from "./worktree.js"
 import { boardCards } from "./boardCards.js"
 import { Banner } from "./Banner.js"
 import { UpdateNotice } from "./UpdateNotice.js"
@@ -467,7 +463,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     return result
   }
 
-  // People: "$invite @name task" from a space's message box; null once invited.
   // Lead desk: pinned in the sidebar and the top bar; its space shows the Decisions beside the chat.
   const leadDeskView = state?.leadDesk
   const desk = deskSpace(spaces, leadDeskView)
@@ -538,7 +533,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     agentSwitches,
     prsNeedSignIn: state?.prsNeedSignIn,
     onNewAgent: () => newAgent(null),
-    onInvite: openSpace ? () => setManage({ kind: "invite", space: openSpace }) : undefined,
     onEndAgent: endAgent,
     onMention: (agent: Agent) => replyTo(agent.workspaceId, agent.name),
   }
@@ -584,21 +578,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     ) : (
       channel
     )
-  const onInvite = async (spaceId: string, name: string, task: string): Promise<string | null> => {
-    const space = spaces.find((candidate) => candidate.id === spaceId)
-    if (!space) return START_ERROR_TEXT.not_found
-    const kind = defaultAgentKind(space.id, messages)
-    const mode = worktreeMode(space, kind)
-    const input = { spaceId, name, task, takenNames: agents.filter((agent) => agent.workspaceId === spaceId).map((agent) => agent.name), kind, worktree: mode === "always" || (mode === "optional" && readOwnWorktree()) }
-    const list = async () => {
-      const result = await fetchPeople()
-      return result.ok ? { ok: true as const, people: result.view.people } : result
-    }
-    const error = await inviteByName(input, { list, start: startJob, send: (paneId, text) => sendMessage(paneId, text, null) })
-    await refresh()
-    return error
-  }
-
   // In Activity the answer is typed in place: in the shown channel, or by opening the item it came from.
   const replyTo = (spaceId: string, name: string, via?: Message): void => {
     setMention({ spaceId, name, from: current })
@@ -846,7 +825,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           onAboutSaved={refresh}
           onRenameAgent={onRenameAgent}
           onStandup={onStandup}
-          onInvite={onInvite}
           onSwitchSettings={onSwitchSettings}
           onStartFresh={onStartFresh}
           kinds={kinds}
@@ -1080,7 +1058,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onChanged={() => void refresh()}
             />
           ) : route.view === "settings" ? (
-            <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenPeople: () => setManage({ kind: "people" }), onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => pressSection("home")} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} />
+            <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => pressSection("home")} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} />
           ) : phone && listPage ? null : activityPage ? (
             <ActivityView list={activityList("From agents", selected?.id ?? null)} live={renderGraph("full")} leadName={lead?.name ?? "Got6"} onOpenAgent={openFromLead} onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })} onBack={phone ? () => navigateTo({ view: "spaces" }) : undefined} />
           ) : openSpace ? deskWrap(
@@ -1133,7 +1111,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onAboutSaved={refresh}
               onRenameAgent={onRenameAgent}
               onStandup={onStandup}
-              onInvite={onInvite}
               onSwitchSettings={onSwitchSettings}
               onStartFresh={onStartFresh}
                   kinds={kinds}

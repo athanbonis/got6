@@ -62,7 +62,7 @@ export interface ProcessEngineDeps {
   extraDirsOf?: (agent: { paneId: string; name: string }) => string[]
   // The agent's chosen model as start arguments, passed on each resume (a first start gets them with its start arguments).
   modelArgsOf?: (agent: { paneId: string; name: string; kind: string }) => string[]
-  // A person's job: its own mode in place of the space's, and read-only when set; read at each start and resume.
+  // The lead's limits (its own mode in place of the space's, read-only); read at each start and resume.
   jobLimitsOf?: (paneId: string) => { mode: PermissionMode; readOnly: boolean } | null
   // True for an agent that starts in the main checkout: its runs get the hooks that guard and set up its worktree.
   // The heavy-command queue switch, read at each run start: a run started while it is on gets the queue hook.

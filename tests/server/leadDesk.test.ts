@@ -371,3 +371,8 @@ test("on load, an open card without options closes and waits for the lead; answe
   const told = parseLeadDesk(JSON.stringify({ decisions: loaded.map((decision) => ({ ...decision, leadTold: "2026-12-01T08:01:00Z" })) }))
   expect(told.decisions.filter(waitsForLead)).toEqual([])
 })
+
+test("an old lead-desk.json keeps the lead's saved id and pane after an update", () => {
+  const old = JSON.stringify({ workspaceId: "w9", personId: "abc123abc123", paneId: "w9:p1", paused: true, decisions: [], started: [], held: [] })
+  expect(parseLeadDesk(old)).toMatchObject({ workspaceId: "w9", personId: "abc123abc123", paneId: "w9:p1", paused: true })
+})

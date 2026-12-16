@@ -17,7 +17,6 @@ import { createPairing, type Pairing } from "../../src/server/phone/pairing.js"
 import { createPermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createMemoryFirstRun } from "../../src/server/settings/firstRunStore.js"
 import { setupCheck } from "../../src/shared/firstRun.js"
-import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { createPoller, type Poller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
@@ -113,7 +112,6 @@ async function build(options: { allowLoopback: boolean }): Promise<void> {
   engine = fakeEngine(sampleSnapshot())
   poller = createPoller(engine, store)
   await poller.tick()
-  const people = await openPeople(memoryPeopleFiles())
   const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
   const homes = await openSpaceHomes(dir)
   phoneStore = createPhoneStore({ file: null, now: () => time })
@@ -123,7 +121,7 @@ async function build(options: { allowLoopback: boolean }): Promise<void> {
   settings = createSettingsService({ store: createMemorySettingsStore(), sources: () => ({ user: {}, policy: {} }) })
   leadDesk = createMemoryLeadDesk()
   app = buildApp({
-    engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "hook-token", webRoot: null, openLinks, people,
+    engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "hook-token", webRoot: null, openLinks,
     leadDesk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root: path.join(dir, "Got6"), git: runGit }, signIn: { deliver: () => undefined, used: () => undefined },
     permissions: { endpoint: { find: () => null }, requests: createPermissionRequests() },
     setup: { firstRun: createMemoryFirstRun(), check: async (id) => setupCheck(id, "ready", "", { account: { name: "me@example.com", plan: "max" } }), hooks: { state: async () => ({ state: "found", items: [] }), apply: async () => { hooksApplied++; return [] } } },

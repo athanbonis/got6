@@ -79,7 +79,7 @@ export function createStartSteps(deps: { settings: AgentSettings; worktrees: Wor
     }
   }
 
-  // A person's job wears the person's face; the owner can still change it.
+  // The lead wears its own face; the owner can still change it.
   const rememberAvatar = async (agent: { paneId: string; name: string }, avatar: AvatarChoice | null): Promise<void> => {
     if (avatar === null) return
     try {
@@ -134,9 +134,6 @@ function copyNote(copied: number, skipped: readonly string[]): string | null {
   return `Copied ${copied} file${copied === 1 ? "" : "s"} into the worktree; skipped ${skipped.join(", ")}.`
 }
 
-// A person's job: refused before anything is made, set up before the agent starts so its limits apply.
-export type StartJob = { ok: true; avatar: AvatarChoice | null; begin: (paneId: string) => Promise<void>; cancel: (paneId: string) => Promise<void> } | { ok: false; status: number; error: string; reason?: string }
-
 export interface StartRouteDeps {
   engine: Engine
   poller: { tick(): Promise<EngineSnapshot | null> }
@@ -154,8 +151,6 @@ export interface StartRouteDeps {
   // The "org/repo" Got6 cloned a folder from (CloneSources); null when Got6 did not clone it this run.
   cloneSourceOf?: (folder: string) => string | null
   setup?: StartSetupDeps
-  // Null from check when the body names no person.
-  jobs?: { check: (body: unknown, space: EngineSpace) => StartJob | null }
   // Folders an integration prepared; without it a body naming a grant is refused.
   grants?: IntegrationGrants
   // A space's kept integration limits, given to every agent started there; without it, none are kept.
@@ -197,9 +192,9 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
     return worktreeCleaner.prepare({ paneId: "", name }, cwd, branch).catch(() => null)
   }
 
-  type Deferred = { space: EngineSpace; kind: string; name: string; cwd: string; record: WorktreeRecord; model: string | null; effort: string | null; lead: boolean; job: StartJob | null; extraArgs: string[]; provider: unknown; resumeId?: string }
+  type Deferred = { space: EngineSpace; kind: string; name: string; cwd: string; record: WorktreeRecord; model: string | null; effort: string | null; lead: boolean; extraArgs: string[]; provider: unknown; resumeId?: string }
   const startDeferred = async (reply: FastifyReply, start: Deferred) => {
-    const { space, kind, name, cwd, model, effort, lead, job, extraArgs } = start
+    const { space, kind, name, cwd, model, effort, lead, extraArgs } = start
     const adapter = adapterFor(kind)
     // Its worktrees in the extra repos come later, under their main checkouts, so it gets those folders now.
     const repos = setup?.extraReposOf && adapter?.dirArgs ? setup.extraReposOf(space) : []
@@ -213,17 +208,13 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
     // Saved before the start: the engine reads it to give the run its hooks.
     await rememberWorktree(tab.paneId, { ...start.record, paneId: tab.paneId, deferred: { addDirs } })
     const agentArgs = [...(addDirs.length > 0 ? (adapter?.dirArgs?.(addDirs) ?? []) : []), ...savedRunArgs(kind, model, effort), ...extraArgs]
-    // A person's job is saved first, as in a usual start, so its limits apply to the run.
-    const jobReady = job === null || !job.ok || (await job.begin(tab.paneId).then(() => true, () => false))
-    const started = jobReady ? await engine.startAgent(name, kind, tab.paneId, agentArgs.length > 0 ? agentArgs : undefined, start.resumeId) : { ok: false as const, detail: "" }
+    const started = await engine.startAgent(name, kind, tab.paneId, agentArgs.length > 0 ? agentArgs : undefined, start.resumeId)
     if (!started.ok) {
-      if (job?.ok) await job.cancel(tab.paneId).catch(() => undefined)
       await rememberWorktree(tab.paneId, null)
-      return reply.code(502).send({ error: jobReady ? "start_failed" : "job_failed", tabId: tab.tabId, ...(started.detail === "" ? {} : { reason: started.detail.slice(0, 300) }) })
+      return reply.code(502).send({ error: "start_failed", tabId: tab.tabId, ...(started.detail === "" ? {} : { reason: started.detail.slice(0, 300) }) })
     }
     startContext.started({ paneId: tab.paneId, workspaceId: space.id })
     if (model || effort) await rememberStart(newAgent, model, lead, effort)
-    if (job?.ok) await rememberAvatar(newAgent, job.avatar)
     await refreshSnapshot()
     return reply.code(201).send({ paneId: tab.paneId, tabId: tab.tabId })
   }
@@ -269,8 +260,6 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       }
       const providerChoice = isRecord(request.body) ? request.body.provider : undefined
       if (providerChoice !== undefined && providerChoice !== null && deps.provider?.valid(body.kind, providerChoice) !== true) return reply.code(400).send({ error: "bad_provider" })
-      const job = deps.jobs?.check(request.body, space) ?? null
-      if (job !== null && !job.ok) return reply.code(job.status).send({ error: job.error, ...(job.reason === undefined ? {} : { reason: job.reason }) })
 
       let given = body.cwd
       if (isOutside && body.grant !== undefined) return reply.code(400).send({ error: "bad_grant" })
@@ -309,7 +298,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       const command = branch !== undefined && setup ? setup.commandOf(space) : ""
       // The space may start new agents in the main checkout; they make this same worktree before their first edit.
       const later = branch !== undefined && !isOutside ? await deferredRecord(space, body.kind, checked.name, cwd, branch) : null
-      if (later !== null) return await startDeferred(reply, { space, kind: body.kind, name: checked.name, cwd, record: later, model: model?.id ?? null, effort: effort?.id ?? null, lead: body.lead, job, extraArgs: granted?.args ?? [], provider: providerChoice, ...(resumeId === undefined ? {} : { resumeId }) })
+      if (later !== null) return await startDeferred(reply, { space, kind: body.kind, name: checked.name, cwd, record: later, model: model?.id ?? null, effort: effort?.id ?? null, lead: body.lead, extraArgs: granted?.args ?? [], provider: providerChoice, ...(resumeId === undefined ? {} : { resumeId }) })
       // The setup runs after the worktree exists and before the first message. An engine that returns before the
       // agent is up (Got6's own) may not have it yet, so there Got6 makes the worktree itself, as the agent would.
       // A kind that cannot make its own always gets it from Got6, and never starts in the main checkout instead.
@@ -368,15 +357,12 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       if (setsUp) setup.gate.begin(tab.paneId)
       const dirArgs = extras.made.length > 0 ? (adapter.dirArgs?.(extras.made.map((extra) => extra.folder)) ?? []) : []
       const agentArgs = [...(made ? [] : (worktreeArgs?.(checked.name) ?? [])), ...dirArgs, ...savedRunArgs(body.kind, model?.id ?? null, effort?.id ?? null), ...(granted?.args ?? [])]
-      // Unsaved, the job's limits would not apply, so the agent does not start.
-      const jobReady = job === null || (await job.begin(tab.paneId).then(() => true, () => false))
-      const started = jobReady ? await engine.startAgent(checked.name, body.kind, tab.paneId, agentArgs.length > 0 ? agentArgs : undefined, resumeId) : { ok: false as const, detail: "" }
+      const started = await engine.startAgent(checked.name, body.kind, tab.paneId, agentArgs.length > 0 ? agentArgs : undefined, resumeId)
       if (!started.ok) {
-        if (job) await job.cancel(tab.paneId).catch(() => undefined)
         if (setsUp) setup.gate.end(tab.paneId)
         if (setup && ownWorktree !== null) await removeExtraWorktrees(extras.made, ownWorktree.branch, setup.git).catch(() => undefined)
         if (folderAgent) await folderAgent.started(tab.paneId, null).catch(() => undefined)
-        return reply.code(502).send({ error: jobReady ? "start_failed" : "job_failed", tabId: tab.tabId, ...(started.detail === "" ? {} : { reason: started.detail.slice(0, 300) }) })
+        return reply.code(502).send({ error: "start_failed", tabId: tab.tabId, ...(started.detail === "" ? {} : { reason: started.detail.slice(0, 300) }) })
       }
       startContext.started({ paneId: tab.paneId, workspaceId })
       const extrasNote = extraFailureNote(extras.failed)
@@ -391,7 +377,6 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
         void runSetupJob({ paneId: tab.paneId, command, folder }, { gate: setup.gate, run: setup.run, redact: setup.redact, note: (text) => setup.addNote(source, text) })
       }
       if (model || effort) await rememberStart(newAgent, model?.id ?? null, body.lead, effort?.id ?? null)
-      if (job) await rememberAvatar(newAgent, job.avatar)
       if (grant !== null) {
         await keepLimits(space, grant)
         // Used up: the space keeps its limits for later agents; the grant itself starts nobody else.

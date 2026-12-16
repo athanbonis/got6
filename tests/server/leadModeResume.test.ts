@@ -6,7 +6,6 @@ import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.j
 import { runGit } from "../../src/server/core/git.js"
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
 import { createMemoryLeadDesk, type LeadDesk } from "../../src/server/lead/leadDesk.js"
-import { memoryPeopleFiles, openPeople, type People } from "../../src/server/lead/people.js"
 import { createPermissionHost } from "../../src/server/permissions/permissionHost.js"
 import { PERMISSION_MCP_ROUTE } from "../../src/server/permissions/permissionMcp.js"
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
@@ -32,7 +31,6 @@ const REMINDER = "Reminder, from Got6:"
 let dir: string
 let store: Store
 let engine: FakeEngine
-let people: People
 let desk: LeadDesk
 let requests: PermissionRequests
 let apps: FastifyInstance[]
@@ -42,7 +40,6 @@ beforeEach(async () => {
   dir = await makeTempDir("got6-lead-mode-")
   store = await openStore(dir)
   engine = fakeEngine(sampleSnapshot())
-  people = await openPeople(memoryPeopleFiles())
   desk = createMemoryLeadDesk()
   requests = createPermissionRequests()
   apps = []
@@ -52,7 +49,7 @@ afterEach(async () => {
   for (const app of apps) await app.close()
 })
 
-// One run of Got6: a new app, poller and settings over the same desk, store, people and engine.
+// One run of Got6: a new app, poller and settings over the same desk, store and engine.
 async function run(mode: string) {
   const root = path.join(dir, "Got6")
   const poller = createPoller(engine, store)
@@ -62,7 +59,7 @@ async function run(mode: string) {
   const host = createPermissionHost({ requests, dir, url: () => `http://${TEST_HOST}${PERMISSION_MCP_ROUTE}`, files: { write: () => undefined, remove: () => undefined, clear: () => undefined }, newToken: () => `run-token-${++tokens}` })
   const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
   const notes = createStyleNotes({ load: async () => "Short sentences.", persist: async () => undefined })
-  const app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile, sessionKey: KEY, hookToken: "t", webRoot: null, people, leadDesk: desk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, permissions: { endpoint: host, requests }, decisions: memorySpaceDecisions(root), replies: { events: createMemoryEngineEvents() }, schedule: { initial: null, save: () => undefined }, got6Settings: settings, styleNotes: notes })
+  const app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile, sessionKey: KEY, hookToken: "t", webRoot: null, leadDesk: desk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, permissions: { endpoint: host, requests }, decisions: memorySpaceDecisions(root), replies: { events: createMemoryEngineEvents() }, schedule: { initial: null, save: () => undefined }, got6Settings: settings, styleNotes: notes })
   apps.push(app)
   await poller.tick()
   return { app, poller, settings }
