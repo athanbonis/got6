@@ -28,12 +28,16 @@ let pushed: EngineEvent[]
 let exits: Promise<void>[]
 let log: string
 let notes: string[]
+let lead: string | null
+let started: string[][]
 const runEnv: Record<string, string> = {}
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "got6-codex-steer-"))
   log = path.join(dir, "fake.log")
   notes = []
+  lead = null
+  started = []
   const events = createMemoryEngineEvents()
   pushed = []
   events.subscribe((event) => {
@@ -47,13 +51,14 @@ beforeEach(async () => {
   for (const key of Object.keys(runEnv)) delete runEnv[key]
   runEnv.FAKE_CODEX_LOG = log
   const spawn = (command: string, args: readonly string[], cwd: string, env?: Readonly<Record<string, string>>): OwnedProcess => {
+    started.push([...args])
     const proc = spawnOwnedProcess(command, args, cwd, env)
     exits.push(new Promise((resolve) => proc.onExit(() => resolve())))
     return proc
   }
   sessions = createMemoryEngineSessions()
   const activity = { record: (_pane: string, _cwd: string, step: ActivityStep) => void notes.push("text" in step ? (step.text ?? "") : ""), ended: () => undefined, endTurn: () => "turn" }
-  engine = createProcessEngine({ activity, sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => "auto", env: runEnv })
+  engine = createProcessEngine({ activity, sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => "auto", leadOf: (paneId) => paneId === lead, env: runEnv })
 })
 
 afterEach(async () => {
@@ -99,6 +104,20 @@ test("a picture goes as a localImage input beside the text, on a new turn, with 
   await say(paneId, "look", [file])
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: look [image shot.png]"]), wait)
   expect(await inputs()).toEqual([JSON.stringify([{ type: "text", text: "look" }, { type: "localImage", path: file }])])
+}, 30_000)
+
+test("a picture reaches a held lead as a localImage too, while its own view_image tool stays off", async () => {
+  const space = await engine.createWorkspace("Garden", dir)
+  if (!space.ok) throw new Error("no space")
+  const tab = await engine.createTab(space.workspaceId, dir, "Got6")
+  if (!tab.ok) throw new Error("no tab")
+  lead = tab.paneId
+  expect(await engine.startAgent("Got6", "codex", tab.paneId, [])).toEqual({ ok: true })
+  const file = await picture("shot.png")
+  await say(tab.paneId, "look", [file])
+  await vi.waitFor(() => expect(replies(tab.paneId)).toEqual(["echo: look [image shot.png]"]), wait)
+  expect(await inputs()).toEqual([JSON.stringify([{ type: "text", text: "look" }, { type: "localImage", path: file }])])
+  expect(started.at(-1)?.join(" ")).toContain("--disable shell_tool --disable view_image")
 }, 30_000)
 
 test("a picture goes the same way in a steer, and the steer is taken", async () => {
