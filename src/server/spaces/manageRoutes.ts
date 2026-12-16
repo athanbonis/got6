@@ -59,7 +59,7 @@ export interface ManageDeps {
   // The lead's delete refuses a space with an agent that is not idle; without it, any agent there refuses it.
   isIdle?: (agent: SnapshotAgent) => boolean
   // Multiple accounts: the space's home accounts follow a rename.
-  accounts?: Pick<AccountsStore, "relabelSpace">
+  accounts?: Pick<AccountsStore, "relabelSpace" | "renameAgent">
 }
 
 // A worktree made on request is judged by today's rules: clean is removed, work in it is kept with a note. The owner's dialog
@@ -245,6 +245,8 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
     // The engine already renamed it; a lost write only turns the agent's switches back off.
     await settings.renamed({ paneId: agent.paneId, name }, agent.name).catch(() => undefined)
     await worktrees.renamed({ paneId: agent.paneId, name }, agent.name).catch(() => undefined)
+    // Its account choice and pin are found by pane and name too: a lost one would let a resume start on another login.
+    await deps.accounts?.renameAgent({ paneId: agent.paneId, name }, agent.name).catch(() => undefined)
     // The record is found by pane, so a lost write only keeps the old name in it; the owner is told.
     await deps.folderAgents?.renamed({ paneId: agent.paneId, name }, agent.name).catch(() => addNote({ ...agent, name }, "Could not save the new name with its worktree record. It stays guarded and keeps its worktrees."))
     return { ok: true }

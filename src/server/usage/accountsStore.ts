@@ -49,6 +49,9 @@ export interface AccountsStore {
   spaceChoice(space: SpaceKey, kind: string): string | null
   // Keeps the space's accounts across a rename; space.label is the old label.
   relabelSpace(space: SpaceKey, label: string): Promise<void>
+  // Keeps the agent's account choice and pin across a rename (they are found by pane and name); oldName is the former name.
+  // Also while the setting is off, so a pin is there when it is turned on again; nothing is written when there is none.
+  renameAgent(agent: AgentKey, oldName: string): Promise<void>
   // The login folder a run of this agent starts with: null for the default account or when the setting is off.
   // A new session decides the account (agent, space, default, then fallback when the chosen one is full) and pins it;
   // a resume uses the account the agent started on. note: the quiet line to write once, when fallback moved the start.
@@ -284,6 +287,12 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       await save({ ...d, spaces: id === null ? rest : [...rest, { ...space, kind, accountId: id }] })
     },
     spaceChoice: (space, kind) => (deps.enabled() ? (load().spaces.find((s) => s.id === space.id && s.label === space.label && s.kind === kind)?.accountId ?? null) : null),
+    async renameAgent(agent, oldName) {
+      const d = load()
+      const mine = (a: Data["agents"][number]): boolean => a.paneId === agent.paneId && a.name === oldName
+      if (!d.agents.some(mine)) return
+      await save({ ...d, agents: d.agents.map((a) => (mine(a) ? { ...a, name: agent.name } : a)) })
+    },
     async relabelSpace(space, label) {
       if (!deps.enabled()) return
       const d = load()
