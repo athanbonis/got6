@@ -81,7 +81,7 @@ import { createReposOf } from "../repos/spaceRepos.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
 import { redactSecrets } from "../messages/activityLog.js"
-import { adapterFor, canWorkInFolder, worktreeIncludeFile } from "../engine/adapters.js"
+import { adapterFor, leadIsHeld, canWorkInFolder, worktreeIncludeFile } from "../engine/adapters.js"
 import { freshFolder } from "../handover/freshStart.js"
 import { isDirectory } from "../core/folders.js"
 import { copyIntoWorktree, includedFiles, mainCheckout } from "../worktrees/worktreeFiles.js"
@@ -535,6 +535,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     deps.leadDesk
       ? createLeadDeskRuntime({
           desk: deps.leadDesk,
+          fileReads: { roots: () => previewRoots(), held: leadIsHeld },
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),
           ...(deps.got6Settings ? { leadMode: () => deps.got6Settings?.value("leadMode") } : {}),
           current: () => poller.current(),
@@ -1160,6 +1161,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       refreshSnapshot,
       leadRun: () => resolveLeadEngine(deps.leadEngine?.store.get() ?? null, (deps.leadEngine?.facts ?? defaultLeadFacts)(), deps.leadEngine?.store.unusable() === true),
       leadReady: (run) => run.provider === null || deps.providers?.ready(run.provider) === true,
+      leadHeld: leadIsHeld,
       pinLead: async (agent, run) => (run.provider === null ? true : (deps.providers?.setAgent(agent, run.provider, run.model) ?? Promise.resolve(false))),
       send: (agent, text, tag) => sendPrompt(agent, text, undefined, undefined, false, [], false, undefined, [], tag),
       addNote,
