@@ -10,6 +10,7 @@
 //   "sub <what>"     starts a sub-agent as 0.178.0 reports it (subAgentActivity) and plays, from the sub-agent's thread: edit, ask, perm
 //                    or mcp (a request, its answer reported), command, foreign or own (an item nobody asked about)
 //   "tool"           runs a command without asking, with output
+//   "update <words>" says "Checking <words>." before a command (800 ms), then replies <words>
 //   "mcp <server> <tool>"  asks mcpServer/elicitation/request for that tool call (as 0.178.0 does), then reports the answer
 //   "mcprun <server> <tool> [ro|noask]"  an MCP tool call item with its ask first; "ro" marks the tool readOnlyHint, "noask" runs it with no ask (a gap)
 //   "mcpbad <what>"        asks an elicitation that is not an mcp_tool_call approval ("kind"), has a form it should not ("field"), or another mode ("mode")
@@ -282,6 +283,15 @@ async function runTurn(turnId, text) {
     active = null
     reply(turnId, `held: ${mine.steered.join(" | ")}`)
     if (status !== "completed") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status, error: null, durationMs: 5 } })
+  } else if (text.startsWith("update ")) {
+    // A short text before a command (an update), the command, then the reply; the command waits so a test can look.
+    const words = text.slice(7)
+    done(turnId, { type: "agentMessage", id: `upd-${turnId}`, text: `Checking ${words}.`, phase: "commentary" })
+    const run = { type: "commandExecution", id: `cmd-${turnId}`, command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] }
+    item(turnId, run)
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    done(turnId, { ...run, status: "completed", aggregatedOutput: "a.txt\n", exitCode: 0 })
+    reply(turnId, words)
   } else if (text === "tool") {
     const run = { type: "commandExecution", id: `cmd-${turnId}`, command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] }
     item(turnId, run)

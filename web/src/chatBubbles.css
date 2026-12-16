@@ -383,6 +383,12 @@
   box-shadow: 0 2px 12px var(--glass-shadow), inset 0 1px 0 var(--glass-sheen);
 }
 
+/* Under the bubbles' left edge, like the working line. */
+.bubble-chat .live-update {
+  margin-right: var(--chat-pad);
+  margin-left: calc(var(--chat-pad) + var(--bubble-indent));
+}
+
 .bubble-chat .working-line,
 .bubble-chat .agent-notice {
   padding-right: var(--chat-pad);

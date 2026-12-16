@@ -251,6 +251,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       case "compaction":
         events.push({ kind: "compaction", paneId: run.paneId, sessionId: run.state.sessionId, phase: out.phase })
         return
+      case "update":
+        events.push({ kind: "update", paneId: run.paneId, text: out.text })
+        return
       case "todos":
         events.push({ kind: "todos", paneId: run.paneId, sessionId: run.state.sessionId, open: out.open, done: out.done, total: out.total, ...(out.now === undefined ? {} : { now: out.now }), ...(out.items === undefined ? {} : { items: out.items }) })
         return
@@ -292,6 +295,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const take = (run: Run, { events: parsed, steps }: HeadlessLine): void => {
     for (const activityStep of steps) deps.activity?.record(run.paneId, run.fallback.cwd, activityStep)
     for (const event of parsed) step(run, event)
+    // After the line's text: a text written before a tool call is an update, not the reply.
+    if (steps.some((one) => one.kind === "tool" && one.helper === null)) step(run, { kind: "toolStart" })
   }
   const readLine = (run: Run, line: string): void => take(run, run.session.readLine(line))
 

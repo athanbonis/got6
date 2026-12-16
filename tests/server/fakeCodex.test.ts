@@ -330,3 +330,13 @@ test("a message sent while a turn runs is taken in only when its own turn starts
   const firstReply = pushed.findIndex((event) => event.kind === "reply")
   expect(firstText).toBeLessThan(firstReply)
 }, 30_000)
+
+test("a text before a command is pushed as an update, never a reply, and cleared before the reply", async () => {
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "update the beds")
+  await vi.waitFor(() => expect(pushed).toContainEqual({ kind: "update", paneId, text: "Checking the beds." }), { timeout: 10_000 })
+  expect(replies(paneId)).toEqual([])
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["the beds"]), { timeout: 10_000 })
+  expect(pushed.filter((event) => event.kind === "update")).toEqual([{ kind: "update", paneId, text: "Checking the beds." }, { kind: "update", paneId, text: null }])
+  expect(pushed.findIndex((event) => event.kind === "update" && event.text === null)).toBeLessThan(pushed.findIndex((event) => event.kind === "reply"))
+}, 30_000)
