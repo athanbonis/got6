@@ -27,8 +27,8 @@ export function savedBeforeCompactNoteText(name: string): string {
   return `${name} compacted its context; its notebook was saved first.`
 }
 
-export function unsavedCompactNoteText(name: string): string {
-  return `${name} compacted its context before it saved a notebook. Asked it to save one now.`
+export function unsavedCompactNoteText(name: string, asked: boolean): string {
+  return `${name} compacted its context before it saved a notebook. ${asked ? "Got6 asked it to save one now." : "Got6 will ask for one with its next message."}`
 }
 
 export const TAKEOVER_LINE = "You are taking over from your earlier session. Continue from these notes; ask me if something is unclear."

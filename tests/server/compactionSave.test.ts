@@ -140,8 +140,38 @@ test("when the turn is over, the notebook waits for the next message and goes on
 
 test("a compaction with no notebook saved is said honestly, and the agent is asked for one now", async () => {
   await save.event(compaction("ended"))
-  expect(notes).toEqual([{ text: "fixer compacted its context before it saved a notebook. Asked it to save one now." }])
+  expect(notes).toEqual([{ text: "fixer compacted its context before it saved a notebook. Got6 asked it to save one now." }])
   expect(sent).toEqual([notebookSaveAsk("/d/decisions.md", false)])
+})
+
+test("when that ask has to wait for the next message, the note says so", async () => {
+  steerResult = false
+  await save.event(compaction("ended"))
+  expect(notes).toEqual([{ text: "fixer compacted its context before it saved a notebook. Got6 will ask for one with its next message." }])
+  expect(save.takeRestore(current)).toBe(notebookSaveAsk("/d/decisions.md", false))
+})
+
+test("switched off, a compaction brings no note and no text, now or later", async () => {
+  await save.save(current, "s1", "# Goal\nA")
+  on = false
+  await save.event(compaction("ended"))
+  await save.event(compaction("ended"))
+  expect(sent).toEqual([])
+  expect(notes).toEqual([])
+  expect(save.takeRestore(current)).toBeNull()
+})
+
+test("a save from before the ask does not count as saved first, unless the ask was never sent", async () => {
+  await save.save(current, "s1", "# Goal\nOld")
+  await save.event(reading(201_000))
+  await save.event(compaction("ended"))
+  expect(notes[0]?.text).toContain("before it saved a notebook")
+  notes.length = 0
+  await save.save(current, "s1", "# Goal\nOld")
+  steerResult = false
+  await save.event(reading(201_000))
+  await save.event(compaction("ended"))
+  expect(notes[0]?.text).toContain("saved first")
 })
 
 test("a saved notebook in an earlier window is not counted for the next one", async () => {

@@ -98,7 +98,11 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
         const handover = deps.handoverMark(agent, event.windowSize)
         if (handover === null || event.tokens < askMarkTokens(handover, event.compactAt)) return
         // Only when it was sent does the window count as asked; a refusal is not tried again (the handover between turns covers it).
+        // A save from before the ask is old by the compaction, so only one after it counts.
+        const early = state.saved
+        state.saved = false
         state.asked = await deps.steer(agent.paneId, notebookSaveAsk(deps.decisionsFileOf(agent), true))
+        if (!state.asked && early) state.saved = true
       })
     } finally {
       state.deciding = false
@@ -115,7 +119,11 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
     state.saved = false
     state.tokens = null
     // The agent as the last fresh look has it: the note names it, the text names its decisions file.
-    const looked = await deps.run(async (fresh) => mine(fresh, event.paneId, event.sessionId))
+    // Switched off: no note and no text.
+    const looked = await deps.run(async (fresh) => {
+      const found = mine(fresh, event.paneId, event.sessionId)
+      return found !== undefined && deps.on(found, fresh) ? found : undefined
+    })
     const agent = looked.ok ? looked.value : undefined
     if (agent === undefined || panes.get(event.paneId) !== state) return
     const file = deps.decisionsFileOf(agent)
@@ -124,20 +132,26 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
       const notebook = await deps.notebooks.read(agent.paneId).catch(() => null)
       const context = deps.restoreContext(notebook, file)
       text = context === null ? null : `${context}${RESTORE_TAIL}`
-      await deps.addNote(agent, savedBeforeCompactNoteText(agent.name), false, false, { kind: "compact", tokens })
     } else {
       text = notebookSaveAsk(file, false)
-      await deps.addNote(agent, unsavedCompactNoteText(agent.name))
     }
-    if (text === null) return
+    const sent = text !== null && (await giveNow(event, state, text))
+    // The note comes last, so it says what really happened.
+    if (wasSaved) await deps.addNote(agent, savedBeforeCompactNoteText(agent.name), false, false, { kind: "compact", tokens })
+    else await deps.addNote(agent, unsavedCompactNoteText(agent.name, sent))
+  }
+
+  // True when the text went into the running turn; else it is kept for the next message.
+  const giveNow = async (event: Extract<EngineEvent, { kind: "compaction" }>, state: PaneState, text: string): Promise<boolean> => {
     // In the turn still running if it can go in; else it waits for the agent's next message. Held by no one while it is
     // being steered, so it can go once only; a refusal puts it back.
-    const claimed = text
     const sent = await deps.run(async (fresh) => {
       const again = mine(fresh, event.paneId, event.sessionId)
-      return again !== undefined && panes.get(event.paneId) === state && !deps.busy(again) && (await deps.steer(again.paneId, claimed))
+      return again !== undefined && panes.get(event.paneId) === state && !deps.busy(again) && (await deps.steer(again.paneId, text))
     })
-    if (!(sent.ok && sent.value) && panes.get(event.paneId) === state && state.restore === null) state.restore = claimed
+    if (sent.ok && sent.value) return true
+    if (panes.get(event.paneId) === state && state.restore === null) state.restore = text
+    return false
   }
 
   return {
