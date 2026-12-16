@@ -9,6 +9,7 @@ import { helperName } from "../helperName.js"
 import { PERMISSION_MCP_SERVER } from "../toolNames.js"
 import { findProgram } from "../../shell/programPath.js"
 import { codexFolders } from "./codexInstall.js"
+import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, CODEX_LEAD_GUIDANCE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadThreadConfig, leadVerdict, shellCheck } from "./codexLead.js"
 
 // OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
@@ -263,7 +264,7 @@ function resultOf(item: Record<string, unknown>): { output: string; error: boole
 const ENDED_AGENT = new Set(["completed", "errored", "shutdown", "notFound", "interrupted"])
 
 // A request Got6 sends and the reply it waits for.
-type Pending = "initialize" | "config" | "thread" | "turn" | "limits"
+type Pending = "initialize" | "features" | "config" | "thread" | "turn" | "limits"
 
 // A message waiting for its turn; id when Got6 wants to know it was taken in.
 interface Waiting {
@@ -344,7 +345,10 @@ export function codexInputText(text: string): string {
 }
 
 export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo): HeadlessSession {
-  const wanted = start.mode === null ? null : CODEX_MODES[start.mode]
+  // The lead is held: read-only and asking, whatever the space's mode; Got6 declines every ask it makes.
+  const lead = start.lead === true
+  const wanted = lead ? CODEX_MODES.ask : start.mode === null ? null : CODEX_MODES[start.mode]
+  const instructions = lead ? CODEX_LEAD_GUIDANCE : start.instructions
   // Set again once the owner's config is read, before the thread starts.
   let sandboxPolicy = turnSandbox(wanted, null)
   const run: CodexRun = {
@@ -439,15 +443,15 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   // ThreadStartParams / ThreadResumeParams: sandbox (SandboxMode) and approvalPolicy (AskForApproval), as in the -c overrides.
   const settings = wanted === null ? {} : { sandbox: THREAD_SANDBOX, approvalPolicy: wanted.approval }
 
-  // The thread's own config overrides; null until the owner's config was asked for.
-  let envPolicy: Record<string, unknown> | null = null
-  const threadParams = (): Record<string, unknown> => ({ cwd: start.cwd, ...settings, ...(envPolicy === null ? {} : { config: envPolicy }) })
+  // The thread's own config overrides, known once the owner's config was read.
+  let threadConfig: Record<string, unknown> = {}
+  const threadParams = (): Record<string, unknown> => ({ cwd: start.cwd, ...settings, ...(Object.keys(threadConfig).length === 0 ? {} : { config: threadConfig }) })
 
   // Got6's base guidance goes as developerInstructions, which Codex reads only when a thread is made (it ignores them on a
   // resume, and the thread keeps its own; seen with codex 0.178.0). They replace the owner's developer_instructions, so
   // those stay, before Got6's. own: the owner's text; null when Codex did not say.
   const newThread = (own: string | null): HeadlessLine => {
-    if (!start.instructions) {
+    if (!instructions) {
       request("thread/start", threadParams(), "thread")
       return EMPTY
     }
@@ -456,11 +460,42 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       request("thread/start", threadParams(), "thread")
       return { events: [{ kind: "guidance", text: null }], steps: [{ kind: "error", text: CODEX_NO_GUIDANCE_NOTE }] }
     }
-    const developerInstructions = [own, start.instructions].filter((text) => text.trim() !== "").join("\n\n")
+    const developerInstructions = [own, instructions].filter((text) => text.trim() !== "").join("\n\n")
     request("thread/start", { ...threadParams(), developerInstructions }, "thread")
-    return { events: [{ kind: "guidance", text: start.instructions }], steps: [] }
+    return { events: [{ kind: "guidance", text: instructions }], steps: [] }
   }
   let ownInstructions: string | null = null
+
+  // The owner's own values that Got6's would replace or must switch off, asked before any thread starts or resumes.
+  const readConfig = (): void => {
+    const id = run.nextSideId++
+    run.pending.set(id, "config")
+    send({ method: "config/read", id, params: { includeLayers: false, cwd: start.cwd } })
+  }
+
+  // The lead's start check: experimentalFeature/list must list shell_tool as off. Nothing else is sent until it does.
+  // The time limit covers the config read after it too.
+  let featureTimer: ReturnType<typeof setTimeout> | null = null
+  const clearFeatureTimer = (): void => {
+    if (featureTimer !== null) clearTimeout(featureTimer)
+    featureTimer = null
+  }
+  // The lead may not go on: nothing more is sent and the run ends with the note.
+  const refuseLead = (note: string): HeadlessLine => {
+    run.broken = true
+    run.queue = []
+    clearFeatureTimer()
+    io.stop(note)
+    return EMPTY
+  }
+  const checkShell = (): void => {
+    request("experimentalFeature/list", { limit: 300 }, "features")
+    featureTimer = setTimeout(() => {
+      featureTimer = null
+      if (!run.broken && !run.ready) refuseLead(CODEX_LEAD_UNCONFIRMED_NOTE)
+    }, CODEX_FEATURE_CHECK_MS)
+    featureTimer.unref()
+  }
 
   const onResponse = (id: number, message: Record<string, unknown>): HeadlessLine => {
     const kind = run.pending.get(id)
@@ -477,17 +512,27 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (kind === "initialize") {
       if (error !== null) return fail(`Codex did not start: ${error}`, errorKind)
       send({ method: "initialized", params: {} })
-      // The owner's own values that Got6's would replace; nothing else is used.
-      const id = run.nextSideId++
-      run.pending.set(id, "config")
-      send({ method: "config/read", id, params: { includeLayers: false, cwd: start.cwd } })
+      // The lead starts a thread only once Codex says its shell is off.
+      if (lead) checkShell()
+      else readConfig()
+      return EMPTY
+    }
+    if (kind === "features") {
+      if (run.broken) return EMPTY
+      const checked = error !== null ? ({ ok: false, note: CODEX_LEAD_UNCONFIRMED_NOTE } as const) : shellCheck(result)
+      if (!checked.ok) return refuseLead(checked.note)
+      readConfig()
       return EMPTY
     }
     if (kind === "config") {
+      if (run.broken) return EMPTY
+      clearFeatureTimer()
       const config = error === null && isRecord(result.config) ? result.config : null
+      const held = lead ? leadThreadConfig(config) : {}
+      if (held === null) return refuseLead(CODEX_LEAD_SERVERS_NOTE)
       const own = config === null ? null : (config.developer_instructions ?? "")
       ownInstructions = typeof own === "string" ? own : null
-      envPolicy = codexEnvPolicy(config)
+      threadConfig = { ...codexEnvPolicy(config), ...held }
       sandboxPolicy = turnSandbox(wanted, config)
       if (start.resumeId === null) return newThread(ownInstructions)
       // A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
@@ -542,6 +587,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const item = isRecord(params.item) ? params.item : null
     const id = item === null ? null : boundedId(item.id)
     if (item === null) return EMPTY
+    const problem = lead ? leadItemProblem(item) : null
+    if (problem !== null) return refuseLead(problem)
     if (item.type === "fileChange" && id !== null) remember(id, changedFiles(item))
     const tool = toolOf(item)
     if (tool === null) return EMPTY
@@ -576,6 +623,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const item = isRecord(params.item) ? params.item : null
     if (item === null) return EMPTY
     const id = boundedId(item.id)
+    const problem = lead ? leadItemProblem(item) : null
+    if (problem !== null) return refuseLead(problem)
     const helper = helperOf(params)
     if (item.type === "agentMessage" && typeof item.text === "string") {
       if (helper !== null || !item.text.trim()) return EMPTY
@@ -677,6 +726,14 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   }
 
   const onRequest = (id: string | number, method: string, params: Record<string, unknown>): void => {
+    // A held lead is never asked about: no card, every such request is declined.
+    const held = lead ? leadVerdict(method, params) : null
+    if (held !== null) {
+      send({ id, result: approvalAnswer(method, params, false) })
+      if (held.stop) refuseLead(held.note)
+      else io.emit({ events: [], steps: [{ kind: "error", text: held.note }] })
+      return
+    }
     const ask = approvalAsk(method, params, run.files)
     if (ask === null) {
       send({ id, error: { code: -32601, message: "Got6 does not support this request." } })
@@ -868,4 +925,5 @@ export const CODEX_HEADLESS = {
   guidanceAtStartOnly: true,
   reportsPickup: true,
   mcp: { args: codexMcpArgs, agentTools: true },
+  heldLeadArgs: codexHeldLeadArgs,
 } satisfies HeadlessAgent

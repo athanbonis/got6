@@ -38,6 +38,7 @@ import { LEAD_SCHEDULE_TOOL } from "../engine/toolNames.js"
 import { describeSchedule, type Job } from "../../shared/schedule.js"
 import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
+import { leadReadFileTool } from "./leadReadFile.js"
 import { leadWriteNote, type LeadNoteDeps } from "./leadNotes.js"
 import { draftTheme } from "../settings/themeDraft.js"
 import { createLeadSettings, type AgentSettingsNow } from "./leadSettings.js"
@@ -61,6 +62,8 @@ type SnapshotAgent = EngineSnapshot["agents"][number]
 export const LEAD_AVATAR: AvatarChoice = "star"
 
 export interface LeadDeskRuntimeDeps {
+  // A held lead (no shell of its own) gets read_file: the folders it may read, and which agent kinds are held.
+  fileReads?: { roots: () => readonly string[]; held: (kind: string) => boolean }
   // New spending heads-ups for the lead from this snapshot; each is given once.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
   // The owner's character mode now; a change is told once to a running lead.
@@ -142,7 +145,7 @@ export interface LeadDeskRuntime {
   // The lead's role text for its first message; null for any other agent.
   // onProvider: the lead's current session runs on an API provider (a handover may have moved it), so its connectors line differs.
   introOf(paneId: string, onProvider?: boolean): string | null
-  setIntro(paneId: string, text: string | null, providerText?: string): void
+  setIntro(paneId: string, text: ((onProvider: boolean) => string) | null): void
   // The mode for a lead that starts now (its role text carries it).
   modeForStart(): string
   // The owner's style notes for a lead that starts now; "" when there are none.
@@ -189,7 +192,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   }
   // read_reply's digest reads and full-text re-fetches, since the app started.
   const replyTraffic = createReplyTraffic()
-  const intros = new Map<string, { text: string; providerText: string }>()
+  const intros = new Map<string, (onProvider: boolean) => string>()
   const tone = createToneWatch(deps.leadMode?.())
   // A resumed lead has no role text; its next message carries the mode. The style notes are kept here as the send path cannot wait.
   let notesNow = ""
@@ -427,7 +430,9 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     const leadName = (): string => deps.current()?.agents.find((agent) => agent.paneId === paneId)?.name ?? LEAD_DEFAULT_NAME
     const active = activeFor(paneId)
     const sender = senderFor(paneId)
-    return leadMcpTools({
+    const kind = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.agentType
+    const readTool = deps.fileReads && kind !== undefined && deps.fileReads.held(kind) ? [leadReadFileTool({ roots: deps.fileReads.roots, active })] : []
+    return [...readTool, ...leadMcpTools({
       replyTraffic,
       statusMemory: memoryFor(paneId, sessionId),
       active,
@@ -480,7 +485,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
       react: deps.addLeadReaction ? (emoji, back) => reactFor(paneId, emoji, back) : undefined,
       writeNote: spaceNotes ? (input, snapshot) => leadWriteNote({ ...spaceNotes, deskWorkspaceId: () => desk.data().workspaceId, done: record }, input, snapshot) : undefined,
-    })
+    })]
   }
 
   // Agents' own cards: the lead hears of each new one, and the agent's space gets a line.
@@ -563,12 +568,12 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     giveBackReminder: (paneId) => reminder.giveBack(paneId),
     introOf: (paneId, onProvider = false) => {
       const intro = isLead(paneId) ? intros.get(paneId) : undefined
-      return intro === undefined ? null : onProvider ? intro.providerText : intro.text
+      return intro === undefined ? null : intro(onProvider)
     },
-    setIntro: (paneId, text, providerText) => {
+    setIntro: (paneId, text) => {
       if (text === null) intros.delete(paneId)
       else {
-        intros.set(paneId, { text, providerText: providerText ?? text })
+        intros.set(paneId, text)
         reminder.started(paneId)
       }
     },
@@ -635,6 +640,8 @@ export interface LeadDeskRouteDeps {
   leadRun: () => Promise<LeadResolved>
   // Whether the run could start now (a provider that is off or has no key cannot); asked before anything is created.
   leadReady: (run: { provider: ProviderId | null }) => boolean
+  // The kind's lead has no shell and reads files only with read_file; its role text says so.
+  leadHeld: (kind: string) => boolean
   // Remembers the provider and model a new lead starts on, before its first run; false when the provider is off.
   pinLead: (agent: { paneId: string; name: string }, run: { provider: ProviderId | null; model: string | null }) => Promise<boolean>
   // The normal send path to the lead, for Got6's own notes to it.
@@ -757,7 +764,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     // Saved before the start: each run reads whether it is the lead, which is always read-only and asking first.
     await desk.setDesk({ paneId: tab.paneId })
     const [memory, styleNotes, mode] = [await deps.memoryOf(personId), await runtime.styleNotesForStart(), runtime.modeForStart()]
-    runtime.setIntro(tab.paneId, leadIntroText(name.name, memory, mode, styleNotes, false), leadIntroText(name.name, memory, mode, styleNotes, true))
+    runtime.setIntro(tab.paneId, (onProvider) => leadIntroText(name.name, memory, mode, styleNotes, { held: deps.leadHeld(kind), onProvider }))
     const started = await engine.startAgent(name.name, kind, tab.paneId)
     if (!started.ok) {
       runtime.setIntro(tab.paneId, null)
