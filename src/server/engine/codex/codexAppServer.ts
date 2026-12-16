@@ -243,6 +243,12 @@ const ENDED_AGENT = new Set(["completed", "errored", "shutdown", "notFound", "in
 // A request Got6 sends and the reply it waits for.
 type Pending = "initialize" | "config" | "thread" | "turn" | "limits"
 
+// A message waiting for its turn; id when Got6 wants to know it was taken in.
+interface Waiting {
+  text: string
+  id: string | undefined
+}
+
 // The run's state; changed only by the session below.
 interface CodexRun {
   nextId: number
@@ -254,7 +260,9 @@ interface CodexRun {
   broken: boolean
   turnActive: boolean
   turnId: string | null
-  queue: string[]
+  queue: Waiting[]
+  // The message the turn now starting was given, until Codex takes it.
+  startingId: string | undefined
   lastText: string | null
   contextWindow: number | null
   usage: { inputTokens: number | null; outputTokens: number | null; cacheReadTokens: number | null }
@@ -326,6 +334,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     turnActive: false,
     turnId: null,
     queue: [],
+    startingId: undefined,
     lastText: null,
     contextWindow: null,
     usage: { inputTokens: null, outputTokens: null, cacheReadTokens: null },
@@ -353,8 +362,9 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     send({ method: "account/rateLimits/read", id })
   }
 
-  const startTurn = (text: string): boolean => {
+  const startTurn = ({ text, id }: Waiting): boolean => {
     if (run.threadId === null) return false
+    run.startingId = id
     run.turnActive = true
     run.lastText = null
     return request("turn/start", { threadId: run.threadId, input: [{ type: "text", text: codexInputText(text) }] }, "turn")
@@ -468,7 +478,9 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       flush()
       return { events: [{ kind: "session", sessionId: thread, model: run.model }], steps: [] }
     }
-    // turn/start: its reply carries the turn; a refused one ends that turn here.
+    // turn/start: its reply carries the turn, so Codex has the message; a refused one ends that turn here.
+    const startedId = run.startingId
+    run.startingId = undefined
     if (error !== null) {
       run.turnActive = false
       const out = { events: [turnEnd(false, null)], steps: [{ kind: "error", text: boundedText(`Codex refused the message: ${error}`) } satisfies ActivityStep] }
@@ -476,7 +488,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       return out
     }
     if (isRecord(result.turn)) run.turnId = boundedId(result.turn.id) ?? run.turnId
-    return EMPTY
+    return startedId === undefined ? EMPTY : { events: [{ kind: "taken", ids: [startedId] }], steps: [] }
   }
 
   // Sub-agent threads report through the same connection; only the agent's own thread ends a turn.
@@ -646,13 +658,13 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   request("initialize", { clientInfo: { name: "got6", title: "Got6", version: "1.0.0" } }, "initialize")
 
   return {
-    send(text) {
+    send(text, id) {
       if (run.broken) return false
       if (!run.ready || run.turnActive) {
-        run.queue.push(text)
+        run.queue.push({ text, id })
         return true
       }
-      return startTurn(text)
+      return startTurn({ text, id })
     },
     readLine(raw) {
       let message: unknown
@@ -789,5 +801,6 @@ export const CODEX_HEADLESS = {
   session: createCodexSession,
   takesGuidance: true,
   guidanceAtStartOnly: true,
+  reportsPickup: true,
   mcp: { args: codexMcpArgs },
 } satisfies HeadlessAgent

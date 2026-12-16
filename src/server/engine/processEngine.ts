@@ -241,6 +241,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       case "toolCalls":
         events.push({ kind: "toolCalls", paneId: run.paneId, sessionId: run.state.sessionId, count: out.count })
         return
+      case "taken":
+        events.push({ kind: "taken", paneId: run.paneId, ids: out.ids })
+        return
       case "todos":
         events.push({ kind: "todos", paneId: run.paneId, sessionId: run.state.sessionId, open: out.open, done: out.done, total: out.total, ...(out.now === undefined ? {} : { now: out.now }), ...(out.items === undefined ? {} : { items: out.items }) })
         return
@@ -515,11 +518,15 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       }
     }
     // Written once and never retried, so a message is never typed twice.
-    // An id, where the agent reports which ids each turn answers, so Talk follows the right turn.
-    const id = run.headless.answersById ? randomUUID() : undefined
-    if (!run.session.send(text, id)) return { ok: false, error: "not_found", detail: "The agent's input is closed." }
+    // An id, where the agent reports which ids each turn answers (so Talk follows the right turn) or when it takes a
+    // message in (for the chat's check marks).
+    const messageId = run.headless.answersById || run.headless.reportsPickup ? randomUUID() : undefined
+    if (!run.session.send(text, messageId)) return { ok: false, error: "not_found", detail: "The agent's input is closed." }
+    const id = run.headless.answersById ? messageId : undefined
     step(run, { kind: "sent", ...(id === undefined ? {} : { id }) })
-    return { ok: true, turn: { run: run.id, ...markOfSend(run.state, id) } }
+    // An older version that has ended a turn without reporting anything will not report this one either.
+    const silent = run.state.byId === "no" && !run.state.pickupSeen
+    return { ok: true, turn: { run: run.id, ...markOfSend(run.state, id) }, ...(run.headless.reportsPickup && messageId !== undefined && !silent ? { pickup: messageId } : {}) }
   }
 
   return {
