@@ -195,7 +195,7 @@ export function createUsageTracker(options: UsageTrackerOptions = {}): UsageTrac
       const firedKey = `${key}:${name}`
       const next = crossing(limitFired.get(firedKey) ?? [], reported.percent, ALERT_THRESHOLDS)
       limitFired.set(firedKey, next.fired)
-      if (next.alert !== null) addAlert({ id: newId(), kind: "limit", window: name, threshold: next.alert, at: now })
+      if (next.alert !== null) addAlert({ id: newId(), kind: "limit", window: name, owner, threshold: next.alert, at: now })
     }
     if (limits === null || limits === (before?.limits ?? null)) return false
     accounts.set(key, { agentType, limits, problem: before?.problem ?? null })
