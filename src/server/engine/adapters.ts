@@ -13,6 +13,7 @@ import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravity/antigrav
 import { agyLaunch } from "./antigravity/antigravityProgram.js"
 import { AGY_INSTALL } from "./antigravity/antigravityInstall.js"
 import { CLAUDE_INSTALL } from "./claude/claudeInstall.js"
+import { claudeAvailable } from "./claude/claudeLaunch.js"
 import { CODEX_INSTALL } from "./codex/codexInstall.js"
 import type { InstallSpec } from "../shell/installTypes.js"
 import type { CheckId } from "../../shared/firstRun.js"
@@ -326,6 +327,8 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       skillCommand: claudeSkillCommand(os.homedir(), claudeFolder),
       listSkills: claudeListSkills(os.homedir(), claudeFolder),
       headless: CLAUDE_HEADLESS,
+      // Also what OpenRouter and your own API run: the same Claude Code program.
+      available: () => claudeAvailable(),
       install: CLAUDE_INSTALL,
       // stream-json input takes a user line mid-turn; Claude reads it once, after the current step.
       takesMidTurn: true,
