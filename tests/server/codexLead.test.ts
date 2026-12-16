@@ -14,7 +14,7 @@ import { createPermissionRequests, type PermissionRequests } from "../../src/ser
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { HELD_LEAD_TOOL_NAMES, HELD_LEAD_TOOL_TIMEOUT_SEC, LEAD_COMMAND_ASK_MS, LEAD_COMMAND_RUN_MS } from "../../src/server/engine/toolNames.js"
-import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SERVERS_NOTE, leadItemProblem, leadServersOff } from "../../src/server/engine/codex/codexLead.js"
+import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_EDIT_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SERVERS_NOTE, leadItemProblem, leadServersOff } from "../../src/server/engine/codex/codexLead.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
@@ -216,6 +216,29 @@ test("a command item on a lead run stops the run", async () => {
   await engine.prompt(paneId, "tool")
   await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_COMMAND_NOTE), { timeout: 10_000 })
   expect(replies(paneId)).not.toContain("listed")
+}, 30_000)
+
+test("a patch, a permission request and a foreign MCP call from a lead's sub-agent are declined without a card", async () => {
+  const paneId = await startAgent("lead")
+  for (const what of ["edit", "perm", "mcp", "own"]) {
+    const before = replies(paneId).length
+    await engine.prompt(paneId, `sub ${what}`)
+    await vi.waitFor(() => expect(replies(paneId)).toHaveLength(before + 1), { timeout: 10_000 })
+  }
+  expect(replies(paneId)).toEqual(['sub: {"decision":"decline"}', 'sub: {"permissions":{},"scope":"turn"}', 'sub: {"action":"decline","content":null,"_meta":null}', "sub: done"])
+  expect(steps).toContain(CODEX_LEAD_EDIT_NOTE)
+  expect(requests.pending()).toEqual([])
+}, 30_000)
+
+test.each([
+  ["ask", CODEX_LEAD_COMMAND_NOTE],
+  ["command", CODEX_LEAD_COMMAND_NOTE],
+  ["foreign", CODEX_LEAD_FOREIGN_CALL_NOTE],
+])("a command or a foreign MCP call from a lead's sub-agent stops the run (%s)", async (what, note) => {
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, `sub ${what}`)
+  await vi.waitFor(() => expect(notes()).toContain(note), { timeout: 10_000 })
+  expect(requests.pending()).toEqual([])
 }, 30_000)
 
 test("a read-only run on Codex is still refused when it is not the lead", async () => {
