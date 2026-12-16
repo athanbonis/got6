@@ -111,9 +111,12 @@ let app: FastifyInstance | null = null
 let choice: LeadEngineStore
 let providers: ReturnType<typeof openProvidersStore>
 let settled: () => Promise<unknown>[] = () => []
+// The kinds whose own login works here; none at first. Fixed, so no login or program on this computer is looked at.
+let signedIn: string[] = []
 
 beforeEach(async () => {
   dir = await makeTempDir("got6-shown-accounts-")
+  signedIn = []
 })
 afterEach(async () => {
   await app?.close()
@@ -129,7 +132,7 @@ async function stateWith(agentTypes: readonly string[]) {
   const engine = fakeEngine({ ...base, agents })
   const poller = createPoller(engine, store)
   await poller.tick()
-  const leadNow = () => leadFacts({ loginWorks: async () => false, providerReady: () => false })
+  const leadNow = () => ({ ...leadFacts({ loginWorks: async (kind) => signedIn.includes(kind), providerReady: () => false }), installed: () => true })
   choice = openLeadEngineStore(dir, leadNow)
   providers = openProvidersStore({ dir, env: () => ({ OR_KEY: "sk-test-0123456789abcdef" }) })
   settled = () => [providers.settled(), choice.settled()]
@@ -144,7 +147,7 @@ async function stateWith(agentTypes: readonly string[]) {
     expect(reply.statusCode).toBe(200)
     return (reply.json() as { accounts: AccountUsage[] }).accounts.map((account) => account.problem)
   }
-  return { problems, pick: (picks: string[]) => firstRun.save(withPicks(EMPTY_PROGRESS, picks)), agents }
+  return { problems, pick: (picks: string[]) => firstRun.save(withPicks(EMPTY_PROGRESS, picks)), agents, store }
 }
 
 test("/api/state: the note follows the picks and the lead's choice at once", async () => {
@@ -168,5 +171,28 @@ test("/api/state: a Claude agent on its own login keeps the note; on a provider 
   expect(await problems()).toEqual([NOTE])
   await providers.setConfig("openrouter", { enabled: true, keyEnv: "OR_KEY" })
   expect(await providers.setAgent(agents[0]!, "openrouter")).toBe(true)
+  expect(await problems()).toEqual([])
+})
+
+test("/api/state: nothing picked, Claude signed out and Codex signed in: automatic leads with Codex, so no note", async () => {
+  const { problems } = await stateWith([])
+  // Nothing signed in yet, as on a new install: the note shows.
+  expect(await problems()).toEqual([NOTE])
+  signedIn = ["codex"]
+  expect(await problems()).toEqual([])
+  signedIn = ["claude", "codex"]
+  expect(await problems()).toEqual([NOTE])
+})
+
+test("/api/state: the same, but a Claude agent was used before: the note stays", async () => {
+  signedIn = ["codex"]
+  const { problems, store } = await stateWith([])
+  await store.add({ kind: "reply", workspaceId: "w9", paneId: "w9:p9", agentName: "bo-agent", agentType: "claude", text: "Done.", transcriptPath: "" })
+  expect(await problems()).toEqual([NOTE])
+})
+
+test("/api/state: Codex chosen for the lead, or leading: no note, also with nothing signed in", async () => {
+  const { problems } = await stateWith(["codex"])
+  await choice.set({ kind: "codex", provider: null, model: null })
   expect(await problems()).toEqual([])
 })
