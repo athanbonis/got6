@@ -12,6 +12,8 @@ import { codexFolders } from "./codexInstall.js"
 import { codexInput, firstMissing, pictureGoneNote } from "./codexImages.js"
 import { mayTakeSteer } from "./codexSteer.js"
 import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, CODEX_LEAD_GUIDANCE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadThreadConfig, leadVerdict, shellCheck } from "./codexLead.js"
+import { codexSearchArgs, createCodexSearch } from "./codexSearchRun.js"
+import { codexWebSearch, webSearchStep } from "./codexWebSearch.js"
 
 // OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
@@ -228,8 +230,6 @@ function toolOf(item: Record<string, unknown>): { name: string; category: ToolCa
     }
     case "dynamicToolCall":
       return { name: (typeof item.tool === "string" ? item.tool : "tool").slice(0, MAX_NAME), category: "other", input: json(item.arguments) }
-    case "webSearch":
-      return { name: "Web search", category: "web", input: typeof item.query === "string" ? item.query : "" }
     case "imageView":
       return { name: "View image", category: "read", input: typeof item.path === "string" ? item.path : "" }
     case "collabAgentToolCall":
@@ -345,7 +345,7 @@ export function codexErrorKind(error: Record<string, unknown>): string | null {
 }
 
 // A request error may carry the info in its data.
-function rpcErrorKind(error: Record<string, unknown>): string | null {
+export function rpcErrorKind(error: Record<string, unknown>): string | null {
   return codexErrorKind(error) ?? (isRecord(error.data) ? codexErrorKind(error.data) : null)
 }
 
@@ -599,7 +599,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       if (run.broken) return EMPTY
       clearFeatureTimer()
       const config = error === null && isRecord(result.config) ? result.config : null
-      const held = lead ? leadThreadConfig(config) : {}
+      const held = lead ? leadThreadConfig(config, start.mode) : {}
       if (held === null) return refuseLead(CODEX_LEAD_SERVERS_NOTE)
       const own = config === null ? null : (config.developer_instructions ?? "")
       ownInstructions = typeof own === "string" ? own : null
@@ -678,7 +678,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const item = isRecord(params.item) ? params.item : null
     const id = item === null ? null : boundedId(item.id)
     if (item === null) return EMPTY
-    const problem = lead ? leadItemProblem(item) : null
+    const problem = lead ? leadItemProblem(item, start.mode) : null
     if (problem !== null) return refuseLead(problem)
     if (item.type === "subAgentActivity") return subAgentEvents(item)
     if (item.type === "fileChange" && id !== null) remember(id, changedFiles(item))
@@ -745,7 +745,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const item = isRecord(params.item) ? params.item : null
     if (item === null) return EMPTY
     const id = boundedId(item.id)
-    const problem = lead ? leadItemProblem(item) : null
+    const problem = lead ? leadItemProblem(item, start.mode) : null
     if (problem !== null) return refuseLead(problem)
     const helper = helperOf(params)
     if (item.type === "subAgentActivity") return subAgentEvents(item)
@@ -755,6 +755,12 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       return { events: [{ kind: "text", text: item.text }], steps: [] }
     }
     if (item.type === "collabAgentToolCall" && helper === null) return collabEvents(item)
+    // Its query is known only now, so the whole search is logged here.
+    const search = codexWebSearch(item)
+    if (search !== null) {
+      const { name, input, output } = webSearchStep(search)
+      return { events: [], steps: [{ kind: "tool", toolUseId: id, name, category: "web", input: boundedText(input), helper }, ...(id === null ? [] : [{ kind: "result" as const, toolUseId: id, output: boundedText(output), error: false, helper }])] }
+    }
     const result = resultOf(item)
     if (result === null || id === null) return EMPTY
     return { events: [], steps: [{ kind: "result", toolUseId: id, output: boundedText(result.output), error: result.error, helper }] }
@@ -1087,4 +1093,5 @@ export const CODEX_HEADLESS = {
   answersById: true,
   mcp: { args: codexMcpArgs, agentTools: true },
   heldLeadArgs: codexHeldLeadArgs,
+  search: { args: codexSearchArgs, session: createCodexSearch },
 } satisfies HeadlessAgent

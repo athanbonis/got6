@@ -39,7 +39,8 @@ export function ownedSpawn(secrets: () => readonly string[]): SpawnProcess {
 // No shell: the command and each argument go to the process as given. The environment is inherited, plus env.
 export const spawnOwnedProcess: SpawnProcess = ownedSpawn(() => [])
 
-function startOwned(command: string, args: readonly string[], cwd: string, env: Record<string, string>): OwnedProcess {
+// The same with the whole environment given.
+export function startOwned(command: string, args: readonly string[], cwd: string, env: Record<string, string>): OwnedProcess {
   const windows = process.platform === "win32"
   const child = spawn(command, [...args], { cwd, env, shell: false, windowsHide: true, detached: !windows, stdio: ["pipe", "pipe", "pipe"] })
   let inputOpen = true
