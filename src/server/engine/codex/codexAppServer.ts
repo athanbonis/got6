@@ -12,7 +12,7 @@ import { codexFolders } from "./codexInstall.js"
 import { codexInput, firstMissing, pictureGoneNote } from "./codexImages.js"
 import { mayTakeSteer } from "./codexSteer.js"
 import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, codexLeadGuidance, CODEX_LEAD_UNASKED_NOTE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadVerdict, shellCheck } from "./codexLead.js"
-import { CODEX_LEAD_REVIEWER_NOTE, callRule, createCallLedger, leadServers, reviewerConfirmed, type LeadServers } from "./codexLeadMcp.js"
+import { CODEX_LEAD_RESUME_NOTE, leadFallbackNote, CODEX_LEAD_REVIEWER_NOTE, callRule, createCallLedger, leadServers, reviewerConfirmed, type LeadServers } from "./codexLeadMcp.js"
 
 // OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
@@ -367,6 +367,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   let servers: LeadServers = { config: {}, owner: [], why: null }
   let ownerConfig: unknown = null
   let fellBack = false
+  // Said once ahead of the first message when the servers are off though the switch is on.
+  let fallbackNote: string | null = null
   const ledger = createCallLedger()
   // Set again once the owner's config is read, before the thread starts.
   let sandboxPolicy = turnSandbox(wanted, null)
@@ -420,7 +422,9 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.answering = []
     run.steerBlocked = false
     run.lastText = null
-    return request("turn/start", { threadId: run.threadId, input: codexInput(codexInputText(text), waiting.images), ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
+    const told = fallbackNote === null ? "" : `${fallbackNote}\n\n`
+    fallbackNote = null
+    return request("turn/start", { threadId: run.threadId, input: codexInput(`${told}${codexInputText(text)}`, waiting.images), ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
   }
 
   // A picture that is gone when its turn starts: the message is refused with a plain note, and never sent.
@@ -600,7 +604,10 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       servers = found
       ownerConfig = config
       const held = lead ? { web_search: "disabled", ...found.config } : {}
-      if (lead && found.why !== null) instructions = codexLeadGuidance(false)
+      if (lead && found.why !== null) {
+        instructions = codexLeadGuidance(false)
+        fallbackNote = leadFallbackNote(found.why)
+      }
       const own = config === null ? null : (config.developer_instructions ?? "")
       ownInstructions = typeof own === "string" ? own : null
       threadConfig = { ...codexEnvPolicy(config), ...held }
@@ -633,9 +640,12 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       }
       // The owner's servers stay only when Codex says approvals go to the owner; else the thread is made again without them.
       if (servers.owner.length > 0 && !reviewerConfirmed(result)) {
+        // A thread that is already loaded keeps its servers, and the process ends with the refusal, so no second resume.
+        if (start.resumeId !== null) return refuseLead(CODEX_LEAD_RESUME_NOTE)
         const off = fellBack ? null : leadServers(ownerConfig, false)
         if (off === null) return refuseLead(CODEX_LEAD_REVIEWER_NOTE)
         fellBack = true
+        fallbackNote = leadFallbackNote(CODEX_LEAD_REVIEWER_NOTE)
         servers = off
         instructions = codexLeadGuidance(false)
         threadConfig = { ...threadConfig, ...off.config }

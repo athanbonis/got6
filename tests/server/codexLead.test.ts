@@ -14,8 +14,8 @@ import { createPermissionRequests, type PermissionRequests } from "../../src/ser
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { HELD_LEAD_TOOL_NAMES, HELD_LEAD_TOOL_TIMEOUT_SEC, LEAD_COMMAND_ASK_MS, LEAD_COMMAND_RUN_MS } from "../../src/server/engine/toolNames.js"
-import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SERVERS_NOTE, leadItemProblem, leadServersOff } from "../../src/server/engine/codex/codexLead.js"
-import { CODEX_LEAD_REVIEWER_NOTE, CODEX_LEAD_TOOL_NAME_NOTE, callRule, createCallLedger, leadServers } from "../../src/server/engine/codex/codexLeadMcp.js"
+import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SERVERS_NOTE, leadItemProblem } from "../../src/server/engine/codex/codexLead.js"
+import { CODEX_LEAD_RESUME_NOTE, leadFallbackNote, CODEX_LEAD_REVIEWER_NOTE, CODEX_LEAD_TOOL_NAME_NOTE, callRule, createCallLedger, leadServers } from "../../src/server/engine/codex/codexLeadMcp.js"
 import { CODEX_LEAD_UNASKED_NOTE } from "../../src/server/engine/codex/codexLead.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
@@ -257,9 +257,9 @@ test("a lead does not start when the owner's MCP servers can't be read or named"
   await engine.prompt(paneId, "hello")
   await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_SERVERS_NOTE), { timeout: 10_000 })
   expect(await logOf()).not.toContain("thread/start")
-  expect(leadServersOff({ mcp_servers: { "a.b": {} } })).toBeNull()
-  expect(leadServersOff({ mcp_servers: "x" })).toBeNull()
-  expect(leadServersOff({})).toEqual({})
+  expect(leadServers({ mcp_servers: { "a.b": {} } }, false)).toBeNull()
+  expect(leadServers({ mcp_servers: "x" }, false)).toBeNull()
+  expect(leadServers({}, false)).toEqual({ config: {}, owner: [], why: null })
 }, 30_000)
 
 for (const feature of CODEX_LEAD_OFF_FEATURES) {
@@ -365,15 +365,18 @@ for (const reviewer of ["auto_review", "none"]) {
     runEnv.FAKE_CODEX_SERVERS = SERVERS
     runEnv.FAKE_CODEX_REVIEWER = reviewer
     const paneId = await startAgent("lead")
-    const params = await paramsOf(paneId, 1)
+    // The first message carries the fallback note, so it is not the params probe.
+    await engine.prompt(paneId, "hi")
+    await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
+    const params = await paramsOf(paneId, 2)
     expect(notes()).toContain(CODEX_LEAD_REVIEWER_NOTE)
     expect(params.config).toMatchObject({ "mcp_servers.mine.enabled": false })
     expect(JSON.stringify(params.config)).not.toContain("approval_mode")
     expect(JSON.stringify(params.config)).not.toContain("approvals_reviewer")
     expect(String(params.developerInstructions)).not.toContain("MCP servers")
     await engine.prompt(paneId, "mcp mine post")
-    await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
-    expect(replies(paneId)[1]).toBe('answer: {"action":"decline","content":null,"_meta":null}')
+    await vi.waitFor(() => expect(replies(paneId)).toHaveLength(3), { timeout: 10_000 })
+    expect(replies(paneId)[2]).toBe('answer: {"action":"decline","content":null,"_meta":null}')
   }, 30_000)
 }
 
@@ -406,4 +409,70 @@ test("the call ledger: a call that ran needs a let-through; one that did not run
   expect(ledger.completed("mine", "post", true)).toBe(true)
   expect(ledger.completed("mine", "post", true)).toBe(false)
   expect(ledger.completed("mine", "post", false)).toBe(true)
+})
+
+test("when the servers fall back to off on a new thread, the lead's first message tells it so", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  runEnv.FAKE_CODEX_REVIEWER = "auto_review"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "hello")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
+  expect(replies(paneId)[0]).toBe(`echo: ${leadFallbackNote(CODEX_LEAD_REVIEWER_NOTE)}\n\nhello`)
+  await engine.prompt(paneId, "second")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+  expect(replies(paneId)[1]).toBe("echo: second")
+}, 30_000)
+
+test("a resume that Codex does not confirm is refused: no second resume, nothing sent, the process ends, a later try works", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "first")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: first"]), { timeout: 10_000 })
+  await engine.prompt(paneId, "crash")
+  await vi.waitFor(() => expect(notes().some((text) => /exit code 3/.test(text))).toBe(true), { timeout: 10_000 })
+  runEnv.FAKE_CODEX_REVIEWER = "auto_review"
+  const before = (await logOf()).filter((line) => line === "turn/start").length
+  const processes = exits.length
+  await engine.prompt(paneId, "again")
+  await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_RESUME_NOTE), { timeout: 10_000 })
+  const log = await logOf()
+  expect(log.filter((line) => line === "thread/resume")).toHaveLength(1)
+  expect(log.filter((line) => line === "turn/start")).toHaveLength(before)
+  expect(log.slice(log.lastIndexOf("thread/resume") + 1).filter((line) => line !== "account/rateLimits/read")).toEqual([])
+  // The refused run's process is closed, so nothing stays loaded with the servers on.
+  await exits[processes]
+  expect(replies(paneId)).toEqual(["echo: first"])
+  delete runEnv.FAKE_CODEX_REVIEWER
+  await engine.prompt(paneId, "again")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: first", "echo: again"]), { timeout: 10_000 })
+  expect((await logOf()).filter((line) => line === "thread/resume")).toHaveLength(2)
+}, 40_000)
+
+test("the ledger and the call rule use the names Codex gives: dashes, case and underscores are kept as they are", async () => {
+  runEnv.FAKE_CODEX_SERVERS = JSON.stringify({ mine: {} })
+  mode = "ask"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "mcprun mine My-Tool_2X")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ toolName: "mine: My-Tool_2X" })
+  requests.answer(requests.pending()[0].id, "allow")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["ran mine My-Tool_2X"]), { timeout: 10_000 })
+  expect(notes()).not.toContain(CODEX_LEAD_UNASKED_NOTE)
+  const ledger = createCallLedger()
+  ledger.allowed("mine", "My-Tool_2X")
+  expect(ledger.completed("mine", "my_tool_2x", true)).toBe(false)
+  expect(ledger.completed("mine", "My-Tool_2X", true)).toBe(true)
+}, 30_000)
+
+test("with the servers on, the first message is sent as typed", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "hello")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: hello"]), { timeout: 10_000 })
+})
+
+test("the fallback note says the lead has no servers and names why", () => {
+  const note = leadFallbackNote(CODEX_LEAD_TOOL_NAME_NOTE)
+  expect(note).toContain(CODEX_LEAD_TOOL_NAME_NOTE)
+  expect(note).toMatch(/none of the owner's MCP servers/)
 })

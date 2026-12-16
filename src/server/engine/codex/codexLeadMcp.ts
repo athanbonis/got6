@@ -20,6 +20,8 @@ export type LeadServers = {
 }
 
 export const CODEX_LEAD_REVIEWER_NOTE = "Codex did not confirm that its approvals go to you, so Got6 started the lead without your own MCP servers."
+// A resume can't be made again without the servers: Codex (0.178.0) ignores new config for a thread it already loaded.
+export const CODEX_LEAD_RESUME_NOTE = "Codex did not confirm that its approvals go to you, so Got6 stopped the lead before sending anything. Your chat is kept: send again, or start a new chat."
 export const CODEX_LEAD_TOOL_NAME_NOTE = "Got6 could not make Codex ask before every tool of your MCP servers (a tool name it can't write), so it started the lead without your own MCP servers."
 
 function offConfig(names: readonly string[]): Record<string, unknown> {
@@ -46,9 +48,10 @@ export function leadServers(config: unknown, connectors: boolean): LeadServers |
   return { config: config2, owner: names, why: null }
 }
 
-// The servers-off config for the same servers, when Codex did not confirm what the lead needs.
-export function leadServersFallback(config: unknown): LeadServers | null {
-  return leadServers(config, false)
+// What the lead is told, once, ahead of its first message, when the servers are off although the switch is on: its role text
+// says it has them.
+export function leadFallbackNote(why: string): string {
+  return `[Got6: ${why} You have none of the owner's MCP servers in this session; ignore any line saying you have them.]`
 }
 
 // Does a thread reply say approvals go to the owner? Anything else (missing, auto_review) is not a confirmation.

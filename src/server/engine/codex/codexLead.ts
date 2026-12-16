@@ -61,20 +61,6 @@ export function shellCheck(result: unknown): { ok: true } | { ok: false; note: s
   return on ? unconfirmed : { ok: true }
 }
 
-// Switches the owner's own MCP servers off for the lead's thread only (the config field of thread/start and thread/resume;
-// one set to approve would otherwise run unasked). Their names come from config/read's answer. Keys are dotted on purpose: a
-// nested mcp_servers would replace the whole table, Got6's server too. null when they can't be told or written: no start.
-const SERVER_NAME = /^[A-Za-z0-9_-]+$/
-export function leadServersOff(config: unknown): Record<string, boolean> | null {
-  if (!isRecord(config)) return null
-  const servers = config.mcp_servers ?? {}
-  if (!isRecord(servers)) return null
-  const names = Object.keys(servers).filter((name) => name !== PERMISSION_MCP_SERVER)
-  if (!names.every((name) => SERVER_NAME.test(name))) return null
-  return Object.fromEntries(names.map((name) => [`mcp_servers.${name}.enabled`, false]))
-}
-
-
 export type LeadVerdict = { decline: true; stop: boolean; note: string }
 
 // What a held lead may never be asked: null leaves the request to the usual card. A command approval declines and stops the
