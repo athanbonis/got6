@@ -1,4 +1,4 @@
-// pnpm release vX.Y.Z or vX.Y.Z-preview.N [--dry-run]. Needs the owner's OK first (see CONTRIBUTING.md).
+// pnpm release vX.Y.Z or vX.Y.Z-preview.N [--dry-run]. Needs the owner's OK and a green Test run on all three systems on this commit (see CONTRIBUTING.md).
 import { spawn } from "node:child_process"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"

@@ -9,6 +9,25 @@
 - The hook scripts in `src/hook` use Node built-ins only and must never throw or print where the agent would see it.
 - TypeScript strict: no `any`, no `as` casts, no `enum`, no default exports, no barrel files.
 - Keep comments sparse: one short line, only for a non-obvious why.
-- A release needs the owner's OK first. Then `pnpm release vX.Y.Z` (try `--dry-run` first): it checks a clean, up-to-date main, an unused tag, a `## vX.Y.Z` section in `CHANGELOG.md` and a matching package.json version (push that bump first), then tags, pushes only the tag and creates the GitHub Release from that section.
-- A preview build needs no PR: `pnpm release vX.Y.Z-preview.N` for the next release's version. It uses the `## Unreleased` section, makes a GitHub prerelease, and the publish workflow puts it on npm under the `preview` tag. The Preview channel in Settings gets it; Stable doesn't.
 - Add a line to `## Unreleased` in `CHANGELOG.md` with every user-visible change: one plain sentence under New, Changed, Fixed, Removed or Security.
+
+## Versions and releases
+
+Which number:
+
+- **Patch** (0.9.1): fixes and small additions that don't change how people already work. No preview.
+- **Minor** (0.10.0): a big new area, a changed default, or anything touching permissions, device access or saved data. Preview first, for at least a day, with at least one person besides the owner trying it. A small change that gives no new power can still be a patch; the owner decides.
+- **1.0**: when new people can install on Linux, macOS and Windows without help, and we promise updates won't break their setup. Preview first.
+
+Before any release:
+
+- A release needs the owner's OK first.
+- The owner tries anything visible from a local build.
+- Every release, previews included, needs the tests green on Linux, Windows and macOS on that exact commit. Pushes and PRs only test Linux, and a squashed PR is a new commit, so start the run on `main` after the last merge: `gh workflow run test.yml --ref main -f all_systems=true`. Merge nothing until it is done: a new push to `main` cancels it.
+- Group changes: at most one planned patch a day. Only urgent fixes go sooner.
+
+How:
+
+- **Release**: push the version bump and a `## vX.Y.Z` section in `CHANGELOG.md` first, then `pnpm release vX.Y.Z` (try `--dry-run` first). It checks a clean, up-to-date main, an unused tag, the changelog section, the package.json version and the test run, then tags, pushes only the tag and creates the GitHub Release from that section.
+- **Preview**: `pnpm release vX.Y.Z-preview.N` for the next release's version, with the same checks but no version bump or PR. It uses the `## Unreleased` section and makes a GitHub prerelease, which goes on npm under the `preview` tag. The Preview channel in Settings gets it; Stable doesn't.
+- **A bad release** is fixed with a new patch. Until then npm's `latest` can be pointed back to the previous version, with the owner's OK.
