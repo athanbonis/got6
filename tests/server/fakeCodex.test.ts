@@ -138,7 +138,7 @@ test("Allow runs the command, Deny declines it and says so, both on Got6's card"
   expect(requests.pending()[0]).toMatchObject({ toolName: "File change", description: "update src/a.ts" })
   requests.answer(requests.pending()[0].id, "deny")
   await vi.waitFor(() => expect(replies(paneId).at(-1)).toBe("left src/a.ts"), { timeout: 10_000 })
-  expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: "Denied: a tool call (File change)." }))
+  expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: "You denied one of this agent's tool calls (File change)." }))
   // No prompt tool: no config file was written for the run.
   expect(await readdir(path.join(dir, "engine-runs")).catch(() => [])).toEqual([])
 }, 30_000)
@@ -269,7 +269,7 @@ test("a call that must be asked about shows the usual card; Allow and Deny each 
   expect(requests.answer(second, "allow")).toBe(false)
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
   expect(replies(paneId)[1]).toBe('answer: {"action":"decline","content":null,"_meta":null}')
-  expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: "Denied: a tool call (got6: report_gate)." }))
+  expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: "You denied one of this agent's tool calls (got6: report_gate)." }))
 }, 30_000)
 
 test("an owner's own MCP server asks on the same card, with the server's and the tool's name", async () => {
