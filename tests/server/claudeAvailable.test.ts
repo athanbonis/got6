@@ -7,6 +7,9 @@ import { leadFacts } from "../../src/server/settings/leadFacts.js"
 import { kindFacts, leadKind, startKinds } from "../../src/server/engine/adapters.js"
 import { claudeAvailable, claudeFound, forgetClaudeFound } from "../../src/server/engine/claude/claudeLaunch.js"
 
+// The file name a claude program has on this machine.
+const CLAUDE = process.platform === "win32" ? "claude.exe" : "claude"
+
 let dir: string
 const key = Object.keys(process.env).find((k) => k.toLowerCase() === "path") ?? "PATH"
 const saved = process.env[key]
@@ -38,11 +41,11 @@ async function program(folder: string, name: string): Promise<void> {
 test("claude is found on PATH, or in the installer's folder, and not otherwise", async () => {
   const bin = path.join(dir, "bin")
   const home = path.join(dir, "home")
-  expect(claudeFound({ PATH: bin }, "linux", home)).toBe(false)
-  await program(path.join(home, ".local", "bin"), "claude")
-  expect(claudeFound({ PATH: bin }, "linux", home)).toBe(true)
-  await program(bin, "claude")
-  expect(claudeFound({ PATH: bin }, "linux", path.join(dir, "other"))).toBe(true)
+  expect(claudeFound({ PATH: bin }, process.platform, home)).toBe(false)
+  await program(path.join(home, ".local", "bin"), CLAUDE)
+  expect(claudeFound({ PATH: bin }, process.platform, home)).toBe(true)
+  await program(bin, CLAUDE)
+  expect(claudeFound({ PATH: bin }, process.platform, path.join(dir, "other"))).toBe(true)
 })
 
 test("Windows: only a claude.cmd that cannot be run does not count", () => {
@@ -58,7 +61,7 @@ test("with no claude program, Claude is not installed, not startable and cannot 
 })
 
 test("with a claude program on PATH, Claude is installed and leads first", async () => {
-  await program(path.join(dir, "bin"), process.platform === "win32" ? "claude.exe" : "claude")
+  await program(path.join(dir, "bin"), CLAUDE)
   process.env[key] = path.join(dir, "bin")
   forgetClaudeFound()
   expect(kindFacts().claude.installed).toBe(true)
@@ -70,7 +73,7 @@ test("a found claude is remembered for a short while; one installed later is not
   process.env[key] = path.join(dir, "bin")
   forgetClaudeFound()
   expect(claudeAvailable(1_000)).toBe(false)
-  await program(path.join(dir, "bin"), process.platform === "win32" ? "claude.exe" : "claude")
+  await program(path.join(dir, "bin"), CLAUDE)
   expect(claudeAvailable(1_001)).toBe(true)
   await rm(path.join(dir, "bin"), { recursive: true, force: true })
   expect(claudeAvailable(10_000)).toBe(true)
@@ -85,7 +88,7 @@ test("the lead engine's real facts: no program found for any kind refuses automa
 })
 
 test("the lead engine's real facts: only a claude program found gives Claude, on its own login", async () => {
-  await program(path.join(dir, "bin"), process.platform === "win32" ? "claude.exe" : "claude")
+  await program(path.join(dir, "bin"), CLAUDE)
   process.env[key] = path.join(dir, "bin")
   forgetClaudeFound()
   const facts = leadFacts({ loginWorks: async () => null, providerReady: () => true })
