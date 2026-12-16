@@ -112,7 +112,7 @@ import { leadFacts } from "../settings/leadFacts.js"
 import type { LeadEngineStore } from "../settings/leadEngineStore.js"
 import { registerProviderRoutes, startProvider } from "../settings/providerRoutes.js"
 import type { ProvidersStore } from "../settings/providersStore.js"
-import { deliverOneHeld, type HeldPrompts } from "../updates/heldPrompts.js"
+import { deliverOneHeld, type HeldPrompts, type RefusedStarts } from "../updates/heldPrompts.js"
 import { createSelfUpdate, type SelfUpdate, type SelfUpdateDeps } from "../updates/selfUpdate.js"
 import { registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
@@ -774,6 +774,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.updates && held) {
     const runHeld = runFreshUnderGuard(guard, poller)
     const log = deps.updates.log
+    const refused: RefusedStarts = new Map()
     const selfUpdate = createSelfUpdate({
       ...deps.updates,
       heldCount: () => held.count(),
@@ -784,14 +785,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           held,
           run: runHeld,
           takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
-          prompt: async (paneId, text, images) => {
+          prompt: async (paneId, text, images, quiet) => {
             const done = paneBusy(paneId)
             try {
-              return await engine.prompt(paneId, text, images === undefined ? undefined : { images })
+              return await engine.prompt(paneId, text, { ...(images === undefined ? {} : { images }), ...(quiet ? { quietRefusal: true as const } : {}) })
             } finally {
               done()
             }
           },
+          refused,
+          now: () => Date.now(),
           log,
         }),
     })

@@ -24,7 +24,7 @@ import { isDuplicatesView, type DuplicatesView } from "./sharedClones.js"
 import { isCloneHealth, type CloneHealth } from "../../src/shared/cloneHealth.js"
 import { attachErrorFrom, type AttachResult, type RepoActionError } from "./spaceRepos.js"
 
-export type SendError = "invalid" | "setting_up" | "image_missing" | "images_unsupported" | "reply_missing" | "not_latest" | "agent_changed" | "switch_pending" | "handover_pending" | "got6_command" | "hold_failed" | "gone" | "blocked" | "unsupported" | "engine" | "network" | AccessError
+export type SendError = "start_refused" | "invalid" | "setting_up" | "image_missing" | "images_unsupported" | "reply_missing" | "not_latest" | "agent_changed" | "switch_pending" | "handover_pending" | "got6_command" | "hold_failed" | "gone" | "blocked" | "unsupported" | "engine" | "network" | AccessError
 export type SendResult = { ok: true } | { ok: false; error: SendError }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -119,7 +119,7 @@ export function sendErrorFrom(status: number, body: unknown): SendError {
   if (code === "hold_failed") return "hold_failed"
   if (status === 409 || code === "agent_blocked") return "blocked"
   if (status === 422 || code === "unsupported_agent") return "unsupported"
-  if (status === 404) return "gone"
+  if (status === 404) return code === "start_refused" ? "start_refused" : "gone"
   if (status === 400) return "invalid"
   return "engine"
 }

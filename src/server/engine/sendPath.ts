@@ -187,7 +187,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
         if (reminded !== null) deps.reminder?.giveBack(agent)
       }
       if (result.error === "agent_blocked") return { ok: false, status: 409, error: "agent_blocked" }
-      if (result.error === "not_found") return { ok: false, status: 404, error: "not_found", ...(result.refused ? { note: result.detail } : {}) }
+      if (result.error === "not_found") return result.refused ? { ok: false, status: 404, error: "start_refused", note: result.detail } : { ok: false, status: 404, error: "not_found" }
       return { ok: false, status: 502, error: "engine_failed" }
     }
     const pickup = "pickup" in result ? result.pickup : undefined

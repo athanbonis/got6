@@ -80,10 +80,10 @@ A Claude Code agent's guard hook denies edits and writing commands in any main c
 
 ## 8. Typed text is never lost or duplicated
 
-A failed send puts the text back in its box, in front of anything typed since; a send that worked leaves no draft to send again. Prompts held during an update or a wake are saved first and typed once, in order, with their pictures (Codex takes them as `localImage` inputs). On a device page, a sign-out or a scope change keeps unsent text for the tab: the pair page shows it to copy, and pairing again puts it back in its boxes.
+A failed send puts the text back in its box, in front of anything typed since; a send that worked leaves no draft to send again. Prompts held during an update or a wake are saved first and typed once, in order, with their pictures (Codex takes them as `localImage` inputs). When the agent's start is refused (its account or provider cannot be used) they stay held, are tried again at most once a minute or on a fresh session, and the reason shows once. On a device page, a sign-out or a scope change keeps unsent text for the tab: the pair page shows it to copy, and pairing again puts it back in its boxes.
 
 - `web/drafts.test.ts`: "success after switching away leaves no draft, so coming back cannot send it twice"; "failure keeps text typed meanwhile and puts the sent text back in front of new text"; "a failed send reopens the box with its draft only when that box was remounted"
-- `server/heldPrompts.test.ts`: "held prompts are saved before they count and typed once, in order"; "a refusal holds it again; any other failure never types it twice"; "held prompts survive a restart on disk; a broken file holds nothing"
+- `server/heldPrompts.test.ts`: "held prompts are saved before they count and typed once, in order"; "a refusal holds it again; any other failure never types it twice"; "a refused start keeps the prompts, in order: tried again after a minute, its reason told once"; "a refused start is tried again at once on a fresh session"; "held prompts survive a restart on disk; a broken file holds nothing"
 - `server/heldPrompts.test.ts`: "a held prompt keeps its pictures through the file and types them with the text"; `server/codexImagesSend.test.ts`: "a held prompt keeps its pictures"
 - `server/appUpdate.test.ts`: "held while waiting; after a failed update they are typed once and the error shows"
 - `server/hibernateApp.test.ts`: "a wake that cannot start answers an error and stores nothing, so the composer keeps the text; the retry delivers it once"

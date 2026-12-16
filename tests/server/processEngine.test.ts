@@ -1091,6 +1091,9 @@ test("a resume the account refuses never starts a process, and says why in plain
   const result = await engine.prompt("m1", "hi")
   expect(result).toMatchObject({ ok: false, error: "not_found", refused: true, detail: expect.stringContaining("login was deleted") })
   expect(notes).toEqual([expect.stringContaining("login was deleted")])
+  // A held message tried again: refused the same way, with no second note.
+  expect(await engine.prompt("m1", "hi", { quietRefusal: true })).toMatchObject({ ok: false, refused: true })
+  expect(notes).toHaveLength(1)
   expect(spawned).toBe(0)
 })
 

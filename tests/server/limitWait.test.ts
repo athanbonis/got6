@@ -244,7 +244,7 @@ test("a send that failed is tried again later; one that may have arrived is not"
 test("a carry-on its agent's account refuses ends the wait: it is not tried again", async () => {
   const refused = world()
   refused.stop(1)
-  refused.w.outcome = { ok: false, status: 404, error: "not_found", note: "Its login was deleted." } as SendOutcome
+  refused.w.outcome = { ok: false, status: 404, error: "start_refused", note: "Its login was deleted." } as SendOutcome
   await refused.at(DUE)
   expect(refused.waits.has("w1:p1")).toBe(false)
   await refused.at(DUE + 300 * MINUTE)

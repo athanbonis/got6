@@ -538,7 +538,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         run = startRun(session, headless, session.sessionId, [])
       } catch (error) {
         // A resume that cannot use its account: the owner sees why in the agent's chat; the text is not sent, and it is not "gone".
-        if (error instanceof StartRefused) events.push({ kind: "note", paneId, workspaceId: session.workspaceId, agentName: session.name, text: error.message })
+        if (error instanceof StartRefused && options?.quietRefusal !== true) events.push({ kind: "note", paneId, workspaceId: session.workspaceId, agentName: session.name, text: error.message })
         return { ok: false, error: "not_found", detail: error instanceof Error ? error.message : String(error), ...(error instanceof StartRefused ? { refused: true as const } : {}) }
       }
     }
