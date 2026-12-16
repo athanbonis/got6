@@ -67,7 +67,7 @@ beforeEach(async () => {
     exits.push(new Promise((resolve) => proc.onExit(() => resolve())))
     return proc
   }
-  engine = createProcessEngine({ sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, settleMs: 1500 })
+  engine = createProcessEngine({ sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false, reportsPickup: undefined } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, settleMs: 1500 })
   const poller = createPoller(engine, store)
   app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile: await openProfile(dir), sessionKey: KEY, hookToken: "hook-token-e2e", webRoot: null, subagents, permissions: { endpoint: host, requests } })
   await app.listen({ host: "127.0.0.1", port: 0 })
@@ -281,4 +281,18 @@ test("stopping an agent while a request waits denies it and removes its config f
   await engine.closeTab(snapshot?.agents[0].tabId ?? "")
   expect(requests.pending()).toEqual([])
   expect(await readdir(path.join(dir, "engine-runs"))).toEqual([])
+}, 30_000)
+
+test("a message sent to a busy agent is taken in when it picks it up mid-turn, before the turn's reply", async () => {
+  const paneId = await startAgent("fixer")
+  const taken = (): string[] => pushed.flatMap((event) => (event.kind === "taken" ? event.ids : []))
+  const first = await engine.prompt(paneId, "work on it")
+  await vi.waitFor(() => expect(taken()).toHaveLength(1), { timeout: 10_000 })
+  const second = await engine.prompt(paneId, "say also this")
+  if (!first.ok || !second.ok || second.pickup === undefined) throw new Error("not sent")
+  expect(taken()).toEqual([first.pickup])
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["also this"]), { timeout: 10_000 })
+  expect(taken()).toContain(second.pickup)
+  const pickedUp = pushed.findIndex((event) => event.kind === "taken" && second.pickup !== undefined && event.ids.includes(second.pickup))
+  expect(pickedUp).toBeLessThan(pushed.findIndex((event) => event.kind === "reply"))
 }, 30_000)

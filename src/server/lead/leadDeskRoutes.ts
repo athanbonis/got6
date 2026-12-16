@@ -406,14 +406,17 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     return { ok: true, text: `Scheduled "${job.name}" (${when}). Got6 will send you: ${job.message}` }
   }
 
-  // react: the owner's latest message to this lead gets the emoji; the lead's reply after it may then be quiet.
-  const reactFor = async (paneId: string, emoji: unknown): Promise<{ ok: true; text: string } | { ok: false; error: string }> => {
+  // react: the owner's latest message to this lead, or an earlier unanswered one (back), gets the emoji. After 👍 or ✅
+  // the lead's reply may be quiet; after 👀 one still follows.
+  const reactFor = async (paneId: string, emoji: unknown, back: unknown = 0): Promise<{ ok: true; text: string } | { ok: false; error: string }> => {
     if (!isLeadReactionEmoji(emoji)) return { ok: false, error: `emoji: one of ${LEAD_REACTION_EMOJIS.join(" ")}.` }
-    const target = leadReactTarget(deps.messages(), paneId)
+    if (typeof back !== "number" || !Number.isInteger(back) || back < 0) return { ok: false, error: "back: a whole number, 0 for the latest message." }
+    const target = leadReactTarget(deps.messages(), paneId, back)
     if (!target.ok) return target
     const added = await deps.addLeadReaction?.(target.message.id, emoji)
     if (added === undefined) return { ok: false, error: "Reactions are not available here." }
     if (!added) return { ok: true, text: `${emoji} is already on that message.` }
+    if (emoji === "👀") return { ok: true, text: `Put ${emoji} on the owner's message. Now do the work, then reply as usual.` }
     return { ok: true, text: `Put ${emoji} on the owner's message. If nothing else needs saying, reply with just ${QUIET_MARKER}.` }
   }
 
@@ -480,7 +483,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
-      react: deps.addLeadReaction ? (emoji) => reactFor(paneId, emoji) : undefined,
+      react: deps.addLeadReaction ? (emoji, back) => reactFor(paneId, emoji, back) : undefined,
       writeNote: spaceNotes ? (input, snapshot) => leadWriteNote({ ...spaceNotes, deskWorkspaceId: () => desk.data().workspaceId, done: record }, input, snapshot) : undefined,
     })]
   }

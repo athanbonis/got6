@@ -189,7 +189,7 @@ Setup's agent choices (`/api/setup/choices`) carry no account name at all (a log
 
 ## 18. The lead's quiet turns are kept, never pushed at the owner
 
-A lead reply that is the marker `(quiet)` alone (any case, any whitespace around it), whatever it answers, is stored marked quiet; a stored reply with that text and the flag unset counts as quiet too. It is never shown in the Lead chat or on the phone, never unread, notified, chimed, counted in a badge, found by search or read aloud; the Activity page shows it muted and opens it in place to what the lead heard (`heard`). It never makes the owner's last shown reply stale for a 👍. The lead reacts (`react`) to the owner's message when it goes quiet, so that message does not look unanswered. The lead's reactions are their own line kind and never count as the owner's 👍 or ✅.
+A lead reply that is the marker `(quiet)` alone (any case, any whitespace around it), whatever it answers, is stored marked quiet; a stored reply with that text and the flag unset counts as quiet too. It is never shown in the Lead chat or on the phone, never unread, notified, chimed, counted in a badge, found by search or read aloud; the Activity page shows it muted and opens it in place to what the lead heard (`heard`). It never makes the owner's last shown reply stale for a 👍. The lead reacts (`react`) to the owner's message when it goes quiet, so that message does not look unanswered; a 👀 only says it is on it, so a message with 👀 alone still counts as unanswered. The lead's reactions are their own line kind and never count as the owner's 👍 or ✅.
 
 The lead's notebook reply during a handover is kept quiet the same way, but only a full reply with at least one of the notebook's headings: an error or an answer stays visible. A lead restart that went well shows no line in its chat; nor does one whose notebook was cut (the note keeps that); one that failed, or whose notebook was missing, old or odd, always does. An owner message that had no answer before the handover is in the new session's first message, and one typed during it goes once, after that message.
 
@@ -199,6 +199,7 @@ The lead's notebook reply during a handover is kept quiet the same way, but only
 - `server/engineReplies.test.ts`: "the lead's notebook reply is stored quiet; an interim one is not"
 - `server/leadRestart.test.ts`: the lead's handover through the app: good, cut, odd, late, failed, unsaved, with messages typed before and during it
 - `server/notebookFit.test.ts`: what an over-long notebook keeps
+- `shared/leadReact.test.ts`: "chips per message in a fixed order; 👀 alone is not an answer"; "a message still waiting for its turn is not the one the lead means"
 - `web/notify.test.ts`: "shouldNotify: never for the lead's quiet turn, even on Lead"
 - `web/leadChime.test.ts`: "chime: never for the lead's quiet turn"
 - `web/derive.test.ts`: "the lead's quiet turn shows on Activity but is never an unread row"
@@ -243,7 +244,17 @@ The lead's engine is one saved choice (`lead-engine.json`: a kind, a provider id
 - `server/providersStore.test.ts`: "a lead on a chosen provider whose key is gone refuses; it never falls back"; "the lead's choice applies only to the kind it names"; "the lead's fresh run follows the owner's choice, with a model, never its space's provider"
 - `server/deviceScope.test.ts`, `server/phoneAccess.test.ts`: the change is on the PC-only list, 403 for a Full access device
 
-## 23. A Codex lead is held: no shell, no edits, files only through read_file
+## 23. ✓✓ is never a guess where the agent can tell
+
+A prompt whose agent reports taking messages in shows ✓✓ only after that report, or after a reply when nothing was ahead of it; never because the agent is working. The report is stored, so it survives a reload and a restart, and is never undone. Kinds that cannot report keep the status and reply rule (`docs/engines.md`, "Check marks").
+
+- `web/derive.test.ts`: "receipt: a tracked prompt is read only once taken in, whatever the agent does or says meanwhile"; "receipt: a tracked prompt with nothing ahead of it is read once taken in or answered, not just because the agent works"
+- `web/history.test.ts`: "a known prompt that was taken in since replaces the old one, and only then"
+- `server/pickups.test.ts`: "taken in is kept across a restart; only a tracked prompt is marked, and once"; "a sent prompt is tracked only when the engine will report it, and marked when it does"
+- `server/fakeClaude.test.ts`: "a message sent to a busy agent is taken in when it picks it up mid-turn, before the turn's reply"
+- `server/fakeCodex.test.ts`, `server/fakeKimi.test.ts`, `server/fakeGrok.test.ts`: "a message sent while a turn runs is taken in only when its own turn starts"
+
+## 24. A Codex lead is held: no shell, no edits, files only through read_file
 
 A Codex lead starts only after Codex says its `shell_tool` is off (`experimentalFeature/list`); shell on, missing, an error or silence refuses the start, and no thread is made, on resume too. So does another feature that could run code, or the owner's MCP servers when Got6 can't switch them off for the thread. It runs read-only, asks for everything and gets no card: commands, patches, permission requests and MCP approvals other than Got6's are declined, and a command stops the run. Its tools, `read_file` and `record_decision` are given to the lead only. `read_file` reads text files inside the preview folders, never a dotfile or dot folder (real path), never a folder, link out, big or binary file, and says the same for an outside path whether it exists or not. A read-only runs on Codex is still refused. Not tried signed in.
 

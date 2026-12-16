@@ -82,3 +82,14 @@ describe("history", () => {
     expect(pageAnchor(history, null)).toBeUndefined()
   })
 })
+
+test("a known prompt that was taken in since replaces the old one, and only then", () => {
+  const sent: Message = { id: "p1", kind: "prompt", workspaceId: "w1", paneId: "w1:p1", agentName: "writer", agentType: "example", at: at(1), text: "go", queued: true, pickup: true }
+  const first = mergeMessages(EMPTY_HISTORY, [sent, reply(2)])
+  expect(mergeMessages(first, [{ ...sent }])).toBe(first)
+  const next = mergeMessages(first, [{ ...sent, taken: true }])
+  expect(next.messages).toEqual([{ ...sent, taken: true }, reply(2)])
+  expect(mergeMessages(next, [{ ...sent, taken: true }])).toBe(next)
+  // A page loaded before it was taken in does not undo it.
+  expect(mergeMessages(next, [sent])).toBe(next)
+})

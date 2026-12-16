@@ -12,9 +12,11 @@
 ### Changed
 
 - New Codex agents are told Got6's working rules at the start, as Claude agents are: short reports to the lead and carrying on until the work is done. Your own `developer_instructions` in Codex's config are kept. Codex agents you already have keep going without them.
+- The lead puts 👀 on your message before it starts on longer work, and still replies after; it can also react to an earlier message it hasn't answered.
 
 ### Fixed
 
+- The double check mark (Read) now appears when the agent has really taken your message in, also in the middle of its work (Claude) or when your message's turn starts (Codex, Kimi and Grok); Antigravity can't tell, so nothing changes there.
 - A Codex agent in Auto or Edits no longer makes Codex save the repo as trusted in your own Codex config. A repo's own `.codex` settings and hooks load only if you trusted it in Codex yourself. Repos saved by earlier agents stay in your config: look for `[projects…]` in `~/.codex/config.toml` and remove the ones you did not choose.
 
 ## v0.9.2
