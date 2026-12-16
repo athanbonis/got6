@@ -1,3 +1,5 @@
+import { openLeadEngineStore } from "../../src/server/settings/leadEngineStore.js"
+import { leadFacts } from "../../src/server/settings/leadFacts.js"
 import { existsSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
@@ -878,6 +880,22 @@ test("a job with no lead yet makes the desk, starts the lead and sends the job o
   expect(desk.data().held).toEqual([])
   expect((await call("POST", "/api/lead-desk/job", { text: "  " })).statusCode).toBe(400)
   expect(engine.prompts).toHaveLength(1)
+})
+
+test("a Codex lead is told it has no shell and reads with read_file", async () => {
+  await app.close()
+  // Its own poller: the closed app still listens on the shared one and would send the job first.
+  poller = createPoller(engine, store)
+  await poller.tick()
+  const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
+  const facts = { ...leadFacts({ loginWorks: async () => null, providerReady: () => false }), kinds: ["codex"], installed: () => true }
+  const leadEngine = { store: openLeadEngineStore(root, () => facts), facts: () => facts }
+  app = buildApp({ engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "t", webRoot: null, people, leadDesk: desk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, permissions: { endpoint: host, requests }, subagents, decisions, replies: { events }, leadEngine })
+  listLead()
+  expect((await call("POST", "/api/lead-desk/job", { text: "Look at the readme." })).statusCode).toBe(200)
+  expect(engine.starts).toEqual([["Got6", "codex", "w1:p9"]])
+  expect(engine.prompts[0]?.[1]).toContain("You have no shell, so no gh or git")
+  expect(engine.prompts[0]?.[1]).not.toContain("got6 status --json")
 })
 
 test("paused, a job is held and shown; resuming sends it once", async () => {

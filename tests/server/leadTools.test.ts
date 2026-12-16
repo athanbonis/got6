@@ -386,3 +386,15 @@ test("a read-only turn touches each space it read, through its agent; status tou
   await call("send_task", { agent: "p1", text: "Run the tests." })
   expect(touched).toHaveLength(3)
 })
+
+test("a held lead's role text names read_file and no shell, commands or web search of its own; any other lead's is unchanged", () => {
+  const held = leadIntroText("Got6", "", undefined, "", { held: true })
+  expect(held).toContain("read text files with read_file")
+  expect(held).toContain("You have no shell, so no gh or git, and you can't search the web or edit files")
+  expect(held).toContain("write_note")
+  expect(held).not.toMatch(/got6 status|shell commands/)
+  const plain = leadIntroText("Got6", "")
+  expect(plain).toContain("run got6 status --json")
+  expect(plain).not.toContain("read_file")
+  expect(leadIntroText("Got6", "", undefined, "", {})).toBe(plain)
+})

@@ -11,9 +11,9 @@ import { codexConfig } from "./codexAppServer.js"
 // ignores (--disable would make it exit); the start check refuses any that is still on.
 export const CODEX_LEAD_OFF_FEATURES: readonly string[] = ["js_repl", "js_repl_tools_only", "apps", "plugins", "computer_use", "browser_use", "browser_use_external", "in_app_browser"]
 
-// Root flags, before app-server. The sandbox is read-only and every escalation asks (and is declined) whatever the lead's mode.
+// Root flags, before app-server. Web search is off: Codex offers it by default and runs it without asking. The sandbox is read-only and every escalation asks (and is declined) whatever the lead's mode.
 export function codexHeldLeadArgs(): string[] {
-  return ["--disable", "shell_tool", "--disable", "view_image", ...CODEX_LEAD_OFF_FEATURES.flatMap((name) => ["-c", `features.${name}=false`]), ...codexConfig("sandbox_mode", "read-only"), ...codexConfig("approval_policy", "on-request")]
+  return ["--disable", "shell_tool", "--disable", "view_image", ...CODEX_LEAD_OFF_FEATURES.flatMap((name) => ["-c", `features.${name}=false`]), ...codexConfig("web_search", "disabled"), ...codexConfig("sandbox_mode", "read-only"), ...codexConfig("approval_policy", "on-request")]
 }
 
 // The lead's working rules, sent as developerInstructions when its thread is made (the owner's own text stays before them).
@@ -21,8 +21,7 @@ export const CODEX_LEAD_GUIDANCE = [
   "You are run by Got6 as the owner's lead, and you are held.",
   "You have no shell and cannot run commands. You cannot edit files: every file change is refused.",
   "Read project files only with Got6's read_file tool: an absolute path inside the owner's approved folders; no dotfiles or dot folders; text files only, up to a size cap. You can't approve a folder.",
-  "Use Got6's lead tools for everything else. Got6 has no command tool for you yet: gh and git are not available to you, so put what needs them on a decision card or give it to an agent.",
-  "Where your role text says to run a command, such as got6 status --json, you can't; say so.",
+  "Use Got6's lead tools for everything else. gh, git and web search are not available to you, so give what needs them to an agent or put it on a decision card.",
 ].join(" ")
 
 export const CODEX_LEAD_SHELL_ON_NOTE = "Codex started with its shell on, so Got6 did not start the lead. Check the codex version and your Codex config, then send again."
@@ -62,6 +61,12 @@ export function leadServersOff(config: unknown): Record<string, boolean> | null 
   const names = Object.keys(servers).filter((name) => name !== PERMISSION_MCP_SERVER)
   if (!names.every((name) => SERVER_NAME.test(name))) return null
   return Object.fromEntries(names.map((name) => [`mcp_servers.${name}.enabled`, false]))
+}
+
+// The lead's thread overrides: web search off and the owner's MCP servers off; null when those can't be told.
+export function leadThreadConfig(config: unknown): Record<string, unknown> | null {
+  const servers = leadServersOff(config)
+  return servers === null ? null : { web_search: "disabled", ...servers }
 }
 
 export type LeadVerdict = { decline: true; stop: boolean; note: string }

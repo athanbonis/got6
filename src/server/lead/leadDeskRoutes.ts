@@ -634,6 +634,8 @@ export interface LeadDeskRouteDeps {
   // Remembers the provider and model a new lead starts on, before its first run; false when the provider is off.
   // Whether the run could start now (a provider that is off or has no key cannot); asked before anything is created.
   leadReady: (run: { provider: ProviderId | null }) => boolean
+  // The kind's lead has no shell and reads files only with read_file; its role text says so.
+  leadHeld: (kind: string) => boolean
   pinLead: (agent: { paneId: string; name: string }, run: { provider: ProviderId | null; model: string | null }) => Promise<boolean>
   // The normal send path to the lead, for Got6's own notes to it.
   send: (agent: SnapshotAgent, text: string, tag: Got6Tag) => Promise<SendOutcome>
@@ -774,7 +776,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     // Always read-only and asking first, whatever the person's own mode: the lead may still ask to run commands.
     await people.addJob({ paneId: tab.paneId, personId: person.id, workspaceId: space.id, access: "read", mode: "ask", at: deps.now() })
     await desk.setDesk({ paneId: tab.paneId })
-    runtime.setIntro(tab.paneId, leadIntroText(name.name, await people.memory(person.id), runtime.modeForStart(), await runtime.styleNotesForStart()))
+    runtime.setIntro(tab.paneId, leadIntroText(name.name, await people.memory(person.id), runtime.modeForStart(), await runtime.styleNotesForStart(), { held: deps.leadHeld(kind) }))
     const started = await engine.startAgent(name.name, kind, tab.paneId)
     if (!started.ok) {
       runtime.setIntro(tab.paneId, null)

@@ -20,7 +20,7 @@
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
 // FAKE_CODEX_SERVERS (JSON) is the owner's mcp_servers in config/read; FAKE_CODEX_ON names one more feature listed as on.
-// config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions; FAKE_CODEX_NO_CONFIG=1 refuses it.
+// config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions and OWN_* as their excluded variables; FAKE_CODEX_NO_CONFIG=1 refuses it.
 // The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
 import { appendFileSync } from "node:fs"
 import { createInterface } from "node:readline"
@@ -38,6 +38,8 @@ let threadId = null
 // The developerInstructions the thread was started or resumed with; null when none.
 let developerInstructions = null
 let startParams = null
+// The thread's own config overrides, reported with the -c ones.
+let threadConfig = []
 let turnNumber = 0
 let nextRequest = 1000
 const waiting = new Map()
@@ -99,7 +101,7 @@ async function runTurn(turnId, text) {
     return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "failed", error: { message: "401", codexErrorInfo: "unauthorized" }, durationMs: 1 } })
   }
   if (text === "config") {
-    reply(turnId, `config: ${config.join(" | ")}`)
+    reply(turnId, `config: ${[...config, ...threadConfig].join(" | ")}`)
   } else if (text === "instructions") {
     reply(turnId, `instructions: ${developerInstructions ?? "none"}`)
   } else if (text === "env") {
@@ -184,12 +186,13 @@ lines.on("line", (line) => {
   }
   if (method === "config/read") {
     if (process.env.FAKE_CODEX_NO_CONFIG === "1") return send({ id, error: { code: -32600, message: "Invalid request: unknown variant `config/read`" } })
-    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, ...(process.env.FAKE_CODEX_SERVERS ? { mcp_servers: JSON.parse(process.env.FAKE_CODEX_SERVERS) } : {}) }, origins: {}, layers: null } })
+    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, shell_environment_policy: { exclude: ["OWN_*"] }, ...(process.env.FAKE_CODEX_SERVERS ? { mcp_servers: JSON.parse(process.env.FAKE_CODEX_SERVERS) } : {}) }, origins: {}, layers: null } })
   }
   if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
     return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })
   }
   if (method === "thread/start" || method === "thread/resume") startParams = params
+  if (method === "thread/start" || method === "thread/resume") threadConfig = Object.entries(params.config ?? {}).map(([key, value]) => `thread ${key}=${JSON.stringify(value)}`)
   if (method === "thread/start" || method === "thread/resume") developerInstructions = typeof params.developerInstructions === "string" ? params.developerInstructions : null
   if (method === "thread/start") {
     threadId = `thr-${process.pid}`

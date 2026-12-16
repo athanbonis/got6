@@ -103,6 +103,7 @@ test("a lead starts with the shell and picture tools off, a read-only sandbox, a
   const config = await configOf(paneId)
   expect(config).toContain('sandbox_mode="read-only"')
   expect(config).toContain('approval_policy="on-request"')
+  expect(config).toContain('web_search="disabled"')
   expect(await logOf()).toEqual(expect.arrayContaining(["experimentalFeature/list", "thread/start"]))
   // The check comes before the thread.
   const log = await logOf()
@@ -204,7 +205,7 @@ test("a read-only People job on Codex is still refused", async () => {
 
 test("the owner's own MCP servers are off for the lead's thread, on start and on resume", async () => {
   runEnv.FAKE_CODEX_SERVERS = JSON.stringify({ mine: { url: "http://127.0.0.1:9/" }, got6: {}, "other-one": {} })
-  const off = { "mcp_servers.mine.enabled": false, "mcp_servers.other-one.enabled": false }
+  const off = { "mcp_servers.mine.enabled": false, "mcp_servers.other-one.enabled": false, web_search: "disabled", "shell_environment_policy.exclude": ["OWN_*", "GOT6_*"] }
   const paneId = await startAgent("lead")
   await engine.prompt(paneId, "params")
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
