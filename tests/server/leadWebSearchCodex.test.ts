@@ -1,0 +1,163 @@
+import { existsSync } from "node:fs"
+import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { CODEX_HEADLESS } from "../../src/server/engine/codex/codexAppServer.js"
+import { CODEX_SEARCH_FILES_NOTE } from "../../src/server/engine/codex/codexSearchRun.js"
+import type { HeadlessAgent } from "../../src/server/engine/headless.js"
+import { createSearchRunner, type SearchRunner } from "../../src/server/lead/searchRunner.js"
+
+// The search run of a Codex lead against a fake `codex app-server` (a node script, never the real CLI).
+const FAKE_CODEX = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))
+const FAKE: HeadlessAgent = { ...CODEX_HEADLESS, launch: () => ({ file: process.execPath, prefix: [FAKE_CODEX] }) }
+
+let dir: string
+let tmp: string
+let env: Record<string, string>
+let runner: SearchRunner
+
+beforeEach(async () => {
+  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-search-test-")))
+  tmp = await mkdtemp(path.join(dir, "tmp-"))
+  env = { PATH: path.dirname(process.execPath), GOT6_MCP_TOKEN: "tok", GOT6_PANE_ID: "p1", FAKE_CODEX_LOG: path.join(dir, "log.txt"), FAKE_CODEX_SEARCH_LOG: path.join(dir, "search.txt"), FAKE_CODEX_SERVERS: JSON.stringify({ mine: {}, "other-one": {} }), FAKE_CODEX_OWNER_RULES: "Owner rule." }
+  runner = createSearchRunner({ headlessFor: (kind) => (kind === "codex" ? FAKE : null), env: () => env, tmp: () => tmp })
+})
+afterEach(async () => {
+  runner.killAll()
+  await rm(dir, { recursive: true, force: true, maxRetries: 5 })
+})
+
+const search = (more: { signal?: AbortSignal; timeoutMs?: number; args?: string[] } = {}) => runner.run("codex", { query: "tides in Piraeus", signal: new AbortController().signal, timeoutMs: 15_000, args: [], ...more })
+interface Seen { args: string[]; cwd: string; pid: number; files: string[]; got6: string[]; params: Record<string, unknown>; text: string }
+const seen = async (): Promise<Seen | null> => JSON.parse((await readFile(env.FAKE_CODEX_SEARCH_LOG ?? "", "utf8").catch(() => "null")).split("\n")[0] ?? "null")
+const methods = async (): Promise<string[]> => (await readFile(env.FAKE_CODEX_LOG ?? "", "utf8").catch(() => "")).split("\n").filter((line) => line !== "")
+const gone = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch {
+    return true
+  }
+}
+
+test("only a kind that can search this way can", () => {
+  expect(runner.can("codex")).toBe(true)
+  expect(runner.can("claude")).toBe(false)
+})
+
+test("a search answers with its text and links, and gives the run nothing but the query", async () => {
+  expect(await search()).toEqual({ ok: true, text: "found: tides in Piraeus", sources: [{ title: "Example page", url: "https://example.com/a" }], queries: ["tides in Piraeus"] })
+  const run = await seen()
+  expect(run?.text).toBe("tides in Piraeus")
+  expect(run?.got6).toEqual([])
+  expect(run?.args.join(" ")).not.toContain("mcp_servers")
+  expect(run?.args.slice(0, 4)).toEqual(expect.arrayContaining(["-c"]))
+  expect(run?.args.join(" ")).toContain("--disable shell_tool")
+  expect(run?.args).toContain('web_search="indexed"')
+  expect(run?.params).toMatchObject({ sandbox: "read-only", approvalPolicy: "on-request", ephemeral: true, config: { web_search: "indexed", "mcp_servers.mine.enabled": false, "mcp_servers.other-one.enabled": false } })
+  expect(String(run?.params.developerInstructions)).not.toContain("Owner rule")
+  await vi.waitFor(() => expect(gone(run?.pid ?? 0)).toBe(true), { timeout: 5000 })
+}, 30_000)
+
+test("it starts in a fresh empty folder Got6 makes and removes", async () => {
+  await search()
+  const first = await seen()
+  expect(first?.files).toEqual([])
+  expect(path.dirname(first?.cwd ?? "")).toBe(await realpath(tmp))
+  expect(first?.params.cwd).toBe(first?.cwd)
+  await rm(env.FAKE_CODEX_SEARCH_LOG ?? "")
+  await search()
+  expect((await seen())?.cwd).not.toBe(first?.cwd)
+  expect(existsSync(first?.cwd ?? "")).toBe(false)
+  expect(await readdir(tmp)).toEqual([])
+}, 30_000)
+
+test.each([
+  ["the shell is on", { FAKE_CODEX_SHELL: "on" }],
+  ["the shell is not listed", { FAKE_CODEX_SHELL: "missing" }],
+  ["the shell check is refused", { FAKE_CODEX_SHELL: "error" }],
+  ["another feature is on", { FAKE_CODEX_ON: "apps" }],
+  ["the owner's servers can't be read", { FAKE_CODEX_NO_CONFIG: "1" }],
+  ["an MCP server stays on", { FAKE_CODEX_SEARCH: "server" }],
+  ["the MCP servers can't be confirmed off", { FAKE_CODEX_SEARCH: "noservers" }],
+  ["it may write files", { FAKE_CODEX_SEARCH: "loose" }],
+  ["an AGENTS.md would be read", { FAKE_CODEX_SEARCH: "files" }],
+  ["it doesn't say which instruction files it reads", { FAKE_CODEX_SEARCH: "nofiles" }],
+  ["it is not signed in", { FAKE_CODEX_NOAUTH: "1" }],
+])("when %s, the query is never sent", async (_name, more) => {
+  Object.assign(env, more)
+  const result = await search()
+  expect(result.ok).toBe(false)
+  expect(await methods()).not.toContain("turn/start")
+  expect(await seen()).toBeNull()
+  expect(await readdir(tmp)).toEqual([])
+}, 30_000)
+
+test("an AGENTS.md of the owner's is named as the reason", async () => {
+  env.FAKE_CODEX_SEARCH = "files"
+  expect(await search()).toEqual({ ok: false, note: CODEX_SEARCH_FILES_NOTE })
+}, 30_000)
+
+test("no thread starts before the shell is known to be off", async () => {
+  await search()
+  const log = await methods()
+  expect(log.indexOf("experimentalFeature/list")).toBeLessThan(log.indexOf("thread/start"))
+  expect(log.indexOf("mcpServerStatus/list")).toBeLessThan(log.indexOf("turn/start"))
+}, 30_000)
+
+test.each(["command", "patch", "mcp", "ask"])("a run that tries something else (%s) is stopped", async (what) => {
+  env.FAKE_CODEX_SEARCH = what
+  const result = await search()
+  expect(result).toMatchObject({ ok: false, note: expect.stringContaining("tried to do more than search") })
+  const pid = (await seen())?.pid ?? 0
+  await vi.waitFor(() => expect(gone(pid)).toBe(true), { timeout: 5000 })
+}, 30_000)
+
+test("an answer with no search behind it is not passed on", async () => {
+  env.FAKE_CODEX_SEARCH = "none"
+  expect(await search()).toMatchObject({ ok: false, note: expect.stringContaining("without searching") })
+}, 30_000)
+
+test.each(["crash", "fail"])("a run that ends badly (%s) is an error", async (what) => {
+  env.FAKE_CODEX_SEARCH = what
+  expect((await search()).ok).toBe(false)
+}, 30_000)
+
+test("a run past its time is ended", async () => {
+  env.FAKE_CODEX_SEARCH = "hang"
+  expect(await search({ timeoutMs: 1500 })).toMatchObject({ ok: false, note: expect.stringContaining("too long") })
+  const pid = (await seen())?.pid ?? 0
+  await vi.waitFor(() => expect(gone(pid)).toBe(true), { timeout: 5000 })
+  expect(await readdir(tmp)).toEqual([])
+}, 30_000)
+
+test("a stop ends the run and its folder; one stopped before the start never starts", async () => {
+  env.FAKE_CODEX_SEARCH = "hang"
+  const stop = new AbortController()
+  const result = search({ signal: stop.signal })
+  await vi.waitFor(async () => expect(await seen()).not.toBeNull(), { timeout: 10_000 })
+  stop.abort()
+  expect((await result).ok).toBe(false)
+  const pid = (await seen())?.pid ?? 0
+  await vi.waitFor(() => expect(gone(pid)).toBe(true), { timeout: 5000 })
+  await rm(env.FAKE_CODEX_LOG ?? "")
+  expect((await search({ signal: AbortSignal.abort() })).ok).toBe(false)
+  expect(await methods()).toEqual([])
+}, 30_000)
+
+test("when Got6 exits, killAll ends a running search and removes its folder", async () => {
+  env.FAKE_CODEX_SEARCH = "hang"
+  void search()
+  await vi.waitFor(async () => expect(await seen()).not.toBeNull(), { timeout: 10_000 })
+  runner.killAll()
+  expect(await readdir(tmp)).toEqual([])
+  const pid = (await seen())?.pid ?? 0
+  await vi.waitFor(() => expect(gone(pid)).toBe(true), { timeout: 5000 })
+}, 30_000)
+
+test("the lead's model is used", async () => {
+  await search({ args: ["-c", 'model="gpt-6-luna"'] })
+  expect((await seen())?.args).toContain('model="gpt-6-luna"')
+}, 30_000)

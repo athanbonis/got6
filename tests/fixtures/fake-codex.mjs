@@ -20,12 +20,19 @@
 // experimentalFeature/list lists shell_tool (and view_image) as on unless a --disable flag turned it off. FAKE_CODEX_SHELL=on lists
 // shell_tool as on whatever the flags, missing leaves it out, error refuses the call and silent never answers.
 // Every method it gets is logged to the file in FAKE_CODEX_LOG, when set.
+//   "search <query>" runs a hosted web search: a webSearch item (its query only known when it is done), then "searched"
+//   "open <url>"     opens a page with the hosted web search
+// A process started with no Got6 MCP server and web_search="indexed" is a search run: any text it gets is searched for. It writes
+// what it was given (arguments, folder, GOT6_* names, thread params and the text) as JSON to FAKE_CODEX_SEARCH_LOG, and
+// FAKE_CODEX_SEARCH picks how it goes: "command", "patch", "mcp" or "ask" (it tries one), "none" (answers without searching),
+// "hang" (never ends), "crash", "fail", "files" (thread/start lists an AGENTS.md), "nofiles" (it doesn't say), "server" (an MCP
+// server still on), "noservers" (the list is refused), "loose" (may write).
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
 // FAKE_CODEX_SERVERS (JSON) is the owner's mcp_servers in config/read; FAKE_CODEX_ON names one more feature listed as on.
 // config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions and OWN_* as their excluded variables; FAKE_CODEX_NO_CONFIG=1 refuses it.
 // The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
-import { appendFileSync } from "node:fs"
+import { appendFileSync, readdirSync } from "node:fs"
 import { createInterface } from "node:readline"
 
 const args = process.argv.slice(2)
@@ -37,6 +44,8 @@ if (!args.includes("app-server")) process.exit(2)
 
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
 const notify = (method, params) => send({ method, params })
+const searchRun = config.includes('web_search="indexed"') && !config.some((entry) => entry.startsWith("mcp_servers.got6."))
+const searchCase = searchRun ? process.env.FAKE_CODEX_SEARCH : undefined
 let threadId = null
 // The developerInstructions the thread was started or resumed with; null when none.
 let developerInstructions = null
@@ -94,7 +103,28 @@ const settings = (params) =>
 
 const reply = (turnId, text) => done(turnId, { type: "agentMessage", id: `msg-${turnId}`, text, phase: "final_answer" })
 
+const webSearch = (turnId, query, action) => {
+  const id = `ws-${turnId}`
+  item(turnId, { type: "webSearch", id, query: "", action: null })
+  done(turnId, { type: "webSearch", id, query, action, results: [{ title: "Example page", url: "https://example.com/a", snippet: "A page.", domain: "example.com" }] })
+}
+
+async function runSearch(turnId, text) {
+  if (process.env.FAKE_CODEX_SEARCH_LOG) appendFileSync(process.env.FAKE_CODEX_SEARCH_LOG, `${JSON.stringify({ args, cwd: process.cwd(), pid: process.pid, files: readdirSync(process.cwd()), got6: Object.keys(process.env).filter((name) => name.startsWith("GOT6_")), params: startParams, text })}\n`)
+  if (searchCase === "crash") process.exit(3)
+  if (searchCase === "hang") return
+  if (searchCase === "fail") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "failed", error: { message: "no luck" }, durationMs: 1 } })
+  if (searchCase === "command") return item(turnId, { type: "commandExecution", id: "c1", command: "ls", status: "inProgress" })
+  if (searchCase === "patch") return item(turnId, { type: "fileChange", id: "p1", changes: [], status: "inProgress" })
+  if (searchCase === "mcp") return item(turnId, { type: "mcpToolCall", id: "m1", server: "mine", tool: "x", status: "inProgress" })
+  if (searchCase === "ask") return void request("item/commandExecution/requestApproval", { threadId, turnId, itemId: "c1", command: "ls" })
+  if (searchCase !== "none") webSearch(turnId, text, { type: "search", query: text, queries: [text] })
+  reply(turnId, process.env.FAKE_CODEX_SEARCH_ANSWER ?? `found: ${text}`)
+  notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "completed", error: null, durationMs: 5 } })
+}
+
 async function runTurn(turnId, text) {
+  if (searchRun) return runSearch(turnId, text)
   if (text === "crash") process.exit(3)
   if (text === "unauth") {
     notify("error", { threadId, turnId, willRetry: false, error: { message: "401", codexErrorInfo: "unauthorized" } })
@@ -147,6 +177,12 @@ async function runTurn(turnId, text) {
     item(turnId, { ...wait, status: "inProgress" })
     done(turnId, wait)
     reply(turnId, "helper done")
+  } else if (text.startsWith("search ")) {
+    webSearch(turnId, text.slice(7), { type: "search", query: text.slice(7), queries: [text.slice(7)] })
+    reply(turnId, "searched")
+  } else if (text.startsWith("open ")) {
+    webSearch(turnId, "", { type: "openPage", url: text.slice(5) })
+    reply(turnId, "opened")
   } else if (text === "tool") {
     const run = { type: "commandExecution", id: `cmd-${turnId}`, command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] }
     item(turnId, run)
@@ -227,13 +263,20 @@ lines.on("line", (line) => {
   if (method === "thread/start" || method === "thread/resume") developerInstructions = typeof params.developerInstructions === "string" ? params.developerInstructions : null
   if (method === "thread/start") {
     threadId = `thr-${process.pid}`
-    send({ id, result: { thread: { id: threadId }, model: "gpt-fake", modelProvider: "openai", cwd: params.cwd, ...settings(params) } })
+    const sources = searchCase === "nofiles" ? {} : { instructionSources: searchCase === "files" ? ["/home/ada/.codex/AGENTS.md"] : [] }
+    send({ id, result: { thread: { id: threadId, ephemeral: params.ephemeral === true }, model: "gpt-fake", modelProvider: "openai", cwd: params.cwd, ...sources, ...settings(params), ...(searchCase === "loose" ? { sandbox: { type: "workspaceWrite" } } : {}) } })
     return notify("thread/started", { thread: { id: threadId } })
   }
   if (method === "thread/resume") {
     if (process.env.FAKE_CODEX_GONE === "1") return send({ id, error: { code: -32600, message: `no rollout found for thread id ${params.threadId}` } })
     threadId = params.threadId
     return send({ id, result: { thread: { id: threadId }, model: "gpt-fake", modelProvider: "openai", ...settings(params) } })
+  }
+  if (method === "mcpServerStatus/list") {
+    if (searchCase === "noservers") return send({ id, error: { code: -32601, message: "unknown method" } })
+    const names = Object.keys(process.env.FAKE_CODEX_SERVERS ? JSON.parse(process.env.FAKE_CODEX_SERVERS) : {})
+    const off = (name) => threadConfig.includes(`thread mcp_servers.${name}.enabled=false`) && searchCase !== "server"
+    return send({ id, result: { data: names.map((name) => ({ name, runtimeStatus: off(name) ? "disabled" : "connected", tools: {} })), nextCursor: null } })
   }
   if (method === "turn/start") {
     if (params.threadId !== threadId) return send({ id, error: { code: -32600, message: "unknown thread" } })

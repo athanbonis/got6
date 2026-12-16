@@ -13,6 +13,7 @@ import { createMemoryLeadDesk, type LeadDesk } from "../../src/server/lead/leadD
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
 import { createPermissionHost, type PrivateFiles } from "../../src/server/permissions/permissionHost.js"
 import { createCommandRunner } from "../../src/server/lead/commandRunner.js"
+import type { SearchRunner } from "../../src/server/lead/searchRunner.js"
 import { PERMISSION_MCP_ROUTE } from "../../src/server/permissions/permissionMcp.js"
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createPoller, type Poller } from "../../src/server/engine/poller.js"
@@ -898,6 +899,32 @@ test("a Codex lead is told it has no shell and reads with read_file", async () =
   expect(engine.starts).toEqual([["Got6", "codex", "w1:p9"]])
   expect(engine.prompts[0]?.[1]).toContain("You have no shell. For gh or git use run_command")
   expect(engine.prompts[0]?.[1]).not.toContain("got6 status --json")
+})
+
+test("only a held (Codex) lead is listed web_search, and only when Got6 can run one; its agents never are", async () => {
+  await app.close()
+  poller = createPoller(engine, store)
+  await poller.tick()
+  const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
+  const searches: SearchRunner = { can: (kind) => kind === "codex", run: async () => ({ ok: false, note: "unused" }), killAll: () => undefined }
+  const listed: Record<string, string[]> = {}
+  for (const [kind, searchRunner] of [["codex", searches], ["codex", undefined], ["claude", searches]] as const) {
+    const facts = { ...leadFacts({ loginWorks: async () => null, providerReady: () => false }), kinds: [kind], installed: () => true }
+    const leadEngine = { store: openLeadEngineStore(root, () => facts), facts: () => facts }
+    if (engine.snap) engine.snap.agents = engine.snap.agents.filter((agent) => agent.name !== "Got6")
+    engine.starts.length = 0
+    desk = createMemoryLeadDesk()
+    app = buildApp({ engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "t", webRoot: null, leadDesk: desk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, permissions: { endpoint: host, requests }, subagents, decisions, replies: { events }, leadEngine, ...(searchRunner === undefined ? {} : { searchRunner }) })
+    listLead()
+    expect((await call("POST", "/api/lead-desk/job", { text: "Look." })).statusCode).toBe(200)
+    const token = host.open(engine.starts[0]?.[2] ?? "", null, () => undefined)?.token ?? ""
+    listed[`${kind}${searchRunner === undefined ? " without runner" : ""}`] = await toolNames(token)
+    expect(await toolNames(host.open("w1:p1", null, () => undefined)?.token ?? "")).not.toContain("web_search")
+    await app.close()
+  }
+  expect(listed["codex"]).toContain("web_search")
+  expect(listed["codex without runner"]).not.toContain("web_search")
+  expect(listed["claude"]).not.toContain("web_search")
 })
 
 test("only a held (Codex) lead is listed run_command, and only when Got6 has a command runner; its agents never are", async () => {
