@@ -25,6 +25,8 @@ export interface McpTool {
 
 export interface McpCallContext {
   signal: AbortSignal
+  // True while the run that made the call is still the agent's run: its token is dropped when the run ends, and a new session is a new run.
+  sameRun?: () => boolean
 }
 
 function errorBody(id: string | number | null, code: number, message: string): Record<string, unknown> {
@@ -54,7 +56,7 @@ export function toolListing(toolName: string | null, more: readonly McpTool[] = 
 }
 
 // One JSON-RPC message in, one reply out. Batches are refused.
-export async function handleMcpMessage(message: unknown, toolName: string | null, call: CallTool, more: readonly McpTool[] = [], signal: AbortSignal = new AbortController().signal): Promise<McpReply> {
+export async function handleMcpMessage(message: unknown, toolName: string | null, call: CallTool, more: readonly McpTool[] = [], signal: AbortSignal = new AbortController().signal, sameRun?: () => boolean): Promise<McpReply> {
   if (!isRecord(message) || message.jsonrpc !== "2.0") return { status: 400, body: errorBody(null, -32600, "Invalid request") }
   const { id, method, params } = message
   // A notification or a response to us: nothing to answer.
@@ -84,7 +86,7 @@ export async function handleMcpMessage(message: unknown, toolName: string | null
       }
       const tool = more.find((candidate) => candidate.name === params.name)
       if (tool === undefined) return { status: 200, body: errorBody(id, -32602, "Unknown tool") }
-      const out = await tool.call(params.arguments, { signal })
+      const out = await tool.call(params.arguments, { signal, ...(sameRun === undefined ? {} : { sameRun }) })
       return { status: 200, body: resultBody(id, { content: [{ type: "text", text: out.text }], ...(out.isError ? { isError: true } : {}) }) }
     }
     default:

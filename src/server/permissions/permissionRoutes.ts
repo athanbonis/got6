@@ -62,7 +62,7 @@ export function registerPermissionRoutes(app: FastifyInstance, deps: PermissionR
     }
     reply.raw.once("close", gone)
     try {
-      const out = await handleMcpMessage(body, call === null ? null : PERMISSION_MCP_TOOL, call ?? noPromptTool, more, controller.signal)
+      const out = await handleMcpMessage(body, call === null ? null : PERMISSION_MCP_TOOL, call ?? noPromptTool, more, controller.signal, () => token !== null && paneId !== null && endpoint.paneOf?.(token) === paneId)
       if (out.status === 202) return reply.code(202).send()
       return reply.code(out.status).type("application/json").send(out.body)
     } finally {

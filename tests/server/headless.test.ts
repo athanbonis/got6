@@ -129,7 +129,7 @@ test("a rate-limit warning or rejection leaves one note per change", () => {
 
 test("when Got6 answers permission prompts, a denial is a plain note and the agent goes idle", () => {
   const { out } = run([{ ...END, text: null, denied: [{ toolUseId: "t1", toolName: "Bash" }] }], newRunState(null, true))
-  expect(out).toContainEqual({ kind: "note", text: "Denied: a tool call (Bash)." })
+  expect(out).toContainEqual({ kind: "note", text: "One of this agent's tool calls (Bash) was denied." })
   expect(out.at(-1)).toEqual({ kind: "status", status: "idle" })
 })
 

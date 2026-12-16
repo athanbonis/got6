@@ -16,6 +16,7 @@ export interface CommandInput {
 export type ParsedCommand = { ok: true; input: CommandInput } | { ok: false; message: string }
 
 export const REFUSED_HIDDEN = "Refused: the command has a control character, a text-direction mark or an invisible character in it, which the owner could not see on the card."
+export const REFUSED_LINES = "Refused: an argument has a line break in it, which the card can't show plainly. Write the text with write_note (mode replace) and pass the absolute path it answers with, such as gh pr create --body-file <path> or git commit -F <path>."
 export const REFUSED_TOO_LONG = `Refused: the command is too long to show in full on the card (at most ${MAX_CARD_CHARS} characters and ${MAX_ARGS} arguments). Use fewer or shorter arguments.`
 export const REFUSED_SHAPE = "Refused: give program (a string), args (a list of strings, each one argument) and folder (an absolute path). There is no shell: pipes, quotes and globs are not interpreted."
 
@@ -36,7 +37,9 @@ export function parseCommandInput(value: unknown): ParsedCommand {
   if (typeof program !== "string" || program === "" || typeof folder !== "string" || folder === "") return { ok: false, message: REFUSED_SHAPE }
   if (!Array.isArray(args) || !args.every((arg): arg is string => typeof arg === "string")) return { ok: false, message: REFUSED_SHAPE }
   if (args.length > MAX_ARGS) return { ok: false, message: REFUSED_TOO_LONG }
-  if ([program, folder, ...args].some(hasHiddenChars)) return { ok: false, message: REFUSED_HIDDEN }
+  if ([program, folder, ...args].some((text) => hasHiddenChars(text.replace(/\r?\n/g, "")))) return { ok: false, message: REFUSED_HIDDEN }
+  if (args.some((arg) => arg.includes("\n"))) return { ok: false, message: REFUSED_LINES }
+  if ([program, folder].some(hasHiddenChars)) return { ok: false, message: REFUSED_HIDDEN }
   return { ok: true, input: { program, args, folder } }
 }
 

@@ -94,13 +94,13 @@ export function createPermissionRequests(options: PermissionRequestOptions = {})
   return {
     ask(paneId, ask, askOptions = {}) {
       const { signal } = askOptions
-      if (signal?.aborted === true) return Promise.resolve({ allow: false, reason: DENIED_CANCELLED })
-      if (countFor(paneId) >= MAX_PENDING_PER_PANE) return Promise.resolve({ allow: false, reason: DENIED_TOO_MANY })
+      if (signal?.aborted === true) return Promise.resolve({ allow: false, reason: DENIED_CANCELLED, by: "got6" })
+      if (countFor(paneId) >= MAX_PENDING_PER_PANE) return Promise.resolve({ allow: false, reason: DENIED_TOO_MANY, by: "got6" })
       const id = newId()
       return new Promise((resolve) => {
         const request: PendingPermission = { id, paneId, toolName: visibleText(ask.toolName), description: visibleText(ask.description), at: now() }
-        const onAbort = (): void => void settle(id, { allow: false, reason: DENIED_CANCELLED }, true)
-        const stopTimer = startTimer(() => settle(id, { allow: false, reason: DENIED_TIMEOUT }, true), askOptions.timeoutMs ?? timeoutMs)
+        const onAbort = (): void => void settle(id, { allow: false, reason: DENIED_CANCELLED, by: "got6" }, true)
+        const stopTimer = startTimer(() => settle(id, { allow: false, reason: DENIED_TIMEOUT, by: "timeout" }, true), askOptions.timeoutMs ?? timeoutMs)
         const stop = (): void => {
           stopTimer()
           signal?.removeEventListener("abort", onAbort)
@@ -110,13 +110,13 @@ export function createPermissionRequests(options: PermissionRequestOptions = {})
         notify(paneId)
       })
     },
-    answer: (id, decision) => settle(id, decision === "allow" ? { allow: true, reason: "" } : { allow: false, reason: DENIED_BY_OWNER }, true),
+    answer: (id, decision) => settle(id, decision === "allow" ? { allow: true, reason: "" } : { allow: false, reason: DENIED_BY_OWNER, by: "owner" }, true),
     pending: () => [...waiting.values()].map((entry) => entry.request),
     cancel(paneId) {
-      for (const [id, entry] of [...waiting]) if (entry.request.paneId === paneId) settle(id, { allow: false, reason: DENIED_STOPPED }, false)
+      for (const [id, entry] of [...waiting]) if (entry.request.paneId === paneId) settle(id, { allow: false, reason: DENIED_STOPPED, by: "got6" }, false)
     },
     cancelAll() {
-      for (const id of [...waiting.keys()]) settle(id, { allow: false, reason: DENIED_STOPPED }, false)
+      for (const id of [...waiting.keys()]) settle(id, { allow: false, reason: DENIED_STOPPED, by: "got6" }, false)
     },
     onChange(listener) {
       listeners.add(listener)

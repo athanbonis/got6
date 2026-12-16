@@ -3,6 +3,7 @@ import { isRecord } from "../../../shared/guards.js"
 import { QUEUE_REFUSED, type CommandQueue } from "../../gates/commandQueue.js"
 import { heavySegment } from "../../gates/heavyCommand.js"
 import { hasHookToken } from "../../core/tokens.js"
+import { rememberRefusal } from "./refusals.js"
 
 export const QUEUE_HOOK_ROUTE = "/api/hook/queue"
 export const QUEUE_CANCEL_ROUTE = "/api/agents/:paneId/queue/cancel"
@@ -44,6 +45,8 @@ export function registerQueueHookRoutes(app: FastifyInstance, deps: { hookToken:
     const result = await deps.queue.acquire({ paneId, callId, label })
     reply.raw.off("close", gone)
     if (result.granted) return reply.code(204).send()
-    return { deny: QUEUE_REFUSED[result.reason] }
+    const deny = QUEUE_REFUSED[result.reason]
+    rememberRefusal(deny, result.reason === "cancelled" ? "owner" : "got6")
+    return { deny }
   })
 }

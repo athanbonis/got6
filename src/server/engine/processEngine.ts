@@ -292,7 +292,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   // What a protocol session needs from its run. Answers it writes go to this run's process only.
   const ioFor = (run: Run): HeadlessIo => ({
     write: (text) => !run.settled && run.proc.write(text),
-    ask: (ask) => (run.channel?.ask && !run.settled ? run.channel.ask(ask) : Promise.resolve({ allow: false, reason: NO_ASK_REASON })),
+    ask: (ask) => (run.channel?.ask && !run.settled ? run.channel.ask(ask) : Promise.resolve({ allow: false, reason: NO_ASK_REASON, by: "got6" })),
     emit: (line) => {
       if (!run.settled) take(run, line)
     },
@@ -419,7 +419,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(heldLead ? { lead: true } : {}) }, ioFor(run))

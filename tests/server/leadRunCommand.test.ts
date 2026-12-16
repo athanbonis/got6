@@ -6,6 +6,8 @@ import type { PermissionAsk, PermissionOutcome } from "../../src/server/engine/h
 import { HELD_LEAD_TOOL_TIMEOUT_SEC, LEAD_COMMAND_ASK_MS, LEAD_COMMAND_RUN_MS, LEAD_RUN_COMMAND_TOOL } from "../../src/server/engine/toolNames.js"
 import { createCommandRunner } from "../../src/server/lead/commandRunner.js"
 import { COMMAND_NOT_ALLOWED, createCommandSlot, leadRunCommandTool, resultText, type RunCommandDeps } from "../../src/server/lead/leadRunCommand.js"
+import type { EngineSpace } from "../../src/server/engine/engine.js"
+import { leadWriteNote } from "../../src/server/lead/leadNotes.js"
 import type { McpTool } from "../../src/server/permissions/permissionMcp.js"
 
 // The tool with a fake owner and the real runner (small node scripts); never a real agent.
@@ -36,7 +38,7 @@ function rig(answer: Ask | "allow" | "deny", more: Partial<RunCommandDeps> = {})
   const state: Rig["state"] = { active: "ok", who: "s1", roots: [home] }
   const ask: Ask =
     typeof answer === "function" ? async (card, options) => (asked.push(card), answer(card, options))
-    : async (card) => (asked.push(card), { allow: answer === "allow", reason: "" } satisfies PermissionOutcome)
+    : async (card) => (asked.push(card), (answer === "allow" ? { allow: true, reason: "" } : { allow: false, reason: "", by: "owner" }) satisfies PermissionOutcome)
   const tool = leadRunCommandTool({
     roots: () => state.roots,
     active: () => state.active,
@@ -60,6 +62,7 @@ async function script(name: string, body: string): Promise<string> {
 }
 
 const run = (r: Rig, args: unknown, signal?: AbortSignal) => r.tool.call(args, signal === undefined ? undefined : { signal })
+const never = new AbortController().signal
 const marker = () => path.join(home, "ran.txt")
 const markScript = () => script("mark.js", `require("node:fs").writeFileSync(${JSON.stringify(marker())}, "x")`)
 const didRun = async (): Promise<boolean> => (await readFile(marker(), "utf8").catch(() => null)) !== null
@@ -264,6 +267,89 @@ test("the lead must still be the same one after Allow", async () => {
   expect(result.isError).toBe(true)
   expect(result.text).toMatch(/Nothing was run/)
   expect(await didRun()).toBe(false)
+})
+
+test("the refusal says who or what refused: the owner, nobody in time, or a call that ended", async () => {
+  const call = { program: "node", args: [await markScript()], folder: home }
+  const owner = await run(rig("deny"), call)
+  const late = await run(rig(async () => ({ allow: false, reason: "Nobody answered in time.", by: "timeout" })), call)
+  const ended = await run(rig(async () => ({ allow: false, reason: "The agent was stopped, so it was denied.", by: "got6" })), call)
+  const gave = new AbortController()
+  const gone = await run(rig(async () => (gave.abort(), { allow: false, reason: "gave up", by: "got6" })), call, gave.signal)
+  expect(owner.text).toMatch(/^The owner did not allow this command\. Nothing was run\./)
+  expect(late.text).toMatch(/Nobody answered the card in 10 minutes/)
+  expect(late.text).toMatch(/not the owner's no/)
+  expect(ended.text).toContain("The agent was stopped, so it was denied.")
+  expect(gone.text).toMatch(/The call ended before the owner allowed it/)
+  for (const out of [late, ended, gone]) {
+    expect(out.isError).toBe(true)
+    expect(out.text).toMatch(/[Nn]othing was run/)
+    expect(out.text).not.toMatch(/did not allow/)
+  }
+  expect(await didRun()).toBe(false)
+})
+
+test("a first turn: the session id that only becomes known while the card waits is still the same lead, and Allow runs it", async () => {
+  let ended = false
+  const r = rig(async (_card, options) => {
+    options.signal.addEventListener("abort", () => (ended = true))
+    r.state.who = "s1"
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    return { allow: true, reason: "" }
+  })
+  r.state.who = ""
+  const result = await r.tool.call({ program: "node", args: [await markScript()], folder: home }, { signal: never, sameRun: () => true })
+  expect(ended).toBe(false)
+  expect(result.isError).toBe(false)
+  expect(await didRun()).toBe(true)
+})
+
+test.each([
+  ["the id comes with a new run (its token is another one)", "", ["s2"], () => false],
+  ["the id comes and nothing says it is the same run", "", ["s2"], undefined],
+  ["the id came, then another one", "", ["s1", "s2"], () => true],
+  ["a known id changes, in the same run", "s1", ["s2"], () => true],
+  ["the same id, but the run is over", "s1", ["s1"], () => false],
+])("a really new session is not the same lead: %s", async (_name, first, then, sameRun) => {
+  const r = rig(async () => {
+    for (const who of then) {
+      r.state.who = who
+      await new Promise((resolve) => setTimeout(resolve, 80))
+    }
+    return { allow: true, reason: "" }
+  })
+  r.state.who = first
+  const result = await r.tool.call({ program: "node", args: [await markScript()], folder: home }, { signal: never, ...(sameRun === undefined ? {} : { sameRun }) })
+  expect(result.isError).toBe(true)
+  expect(result.text).toMatch(/Nothing was run/)
+  expect(await didRun()).toBe(false)
+})
+
+test("an argument with line breaks is refused with the way round it: a note and its absolute path", async () => {
+  const result = await run(rig("allow"), { program: "gh", args: ["pr", "create", "--body", "one\n\ntwo"], folder: home })
+  expect(result.isError).toBe(true)
+  expect(result.text).toContain("write_note")
+  expect(result.text).toContain("--body-file")
+})
+
+test("a long text goes round it for real: write_note writes it, and gh gets the note's absolute path with --body-file", async () => {
+  const body = "First line\n\n- a point\n- \"quoted\" $HOME `x`"
+  const desk = path.join(dir, "Lead desk")
+  await mkdir(desk)
+  const space = { id: "w1", label: "Lead desk" } as unknown as EngineSpace
+  const note = await leadWriteNote({ on: () => true, plainHome: async () => desk, deskWorkspaceId: () => "w1" }, { space: null, file: "notes/pr-body.md", parts: ["notes", "pr-body.md"], text: body, mode: "replace" }, { spaces: [space], agents: [] })
+  if (!note.ok) throw new Error(note.error)
+  const file = /: (\S.*)$/.exec(note.text)?.[1] ?? ""
+  expect(path.isAbsolute(file)).toBe(true)
+  const gh = await script("gh.mjs", `#!/usr/bin/env node
+import { readFileSync } from "node:fs"
+const at = process.argv.indexOf("--body-file")
+console.log(JSON.stringify(readFileSync(process.argv[at + 1], "utf8")))`)
+  const r = rig("allow")
+  const result = await run(r, { program: "node", args: [gh, "pr", "create", "--body-file", file], folder: home })
+  expect(result.isError).toBe(false)
+  expect(result.text).toContain(JSON.stringify(`${body}\n`))
+  expect(r.asked[0]?.description).toContain(JSON.stringify(file))
 })
 
 test("a lead that was paused, stopped or replaced while the card waits makes the card go away", async () => {

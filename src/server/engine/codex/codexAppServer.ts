@@ -749,7 +749,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     }
     void io.ask(ask).then((outcome) => {
       send({ id, result: approvalAnswer(method, params, outcome.allow) })
-      if (!outcome.allow) io.emit({ events: [{ kind: "denied", toolUseId: itemId, toolName: ask.toolName }], steps: [] })
+      if (!outcome.allow) io.emit({ events: [{ kind: "denied", toolUseId: itemId, toolName: ask.toolName, ...(outcome.by === undefined ? {} : { by: outcome.by }) }], steps: [] })
     })
   }
 

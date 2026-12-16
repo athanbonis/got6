@@ -3,6 +3,7 @@ import { isRecord } from "../../../shared/guards.js"
 import type { DeferredWorktrees } from "../../worktrees/deferredWorktree.js"
 import { hasHookToken } from "../../core/tokens.js"
 import type { GuardAction } from "../../worktrees/writeGuard.js"
+import { rememberRefusal } from "./refusals.js"
 
 export const GUARD_HOOK_ROUTE = "/api/hook/guard"
 export const WORKTREE_HOOK_ROUTE = "/api/hook/worktree"
@@ -38,7 +39,9 @@ export function registerWorktreeHookRoutes(app: FastifyInstance, deps: { hookTok
     const action = parseGuardAction(body.action)
     if (!boundedString(body.paneId) || !boundedString(body.cwd) || action === null) return reply.code(400).send({ error: "invalid_body" })
     const deny = await deferred.guard(body.paneId, body.cwd, action).catch(() => null)
-    return deny === null ? reply.code(204).send() : { deny }
+    if (deny === null) return reply.code(204).send()
+    rememberRefusal(deny, "got6")
+    return { deny }
   })
 
   app.post(WORKTREE_HOOK_ROUTE, { bodyLimit: BODY_LIMIT }, async (request, reply) => {

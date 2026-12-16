@@ -30,6 +30,7 @@ let app: FastifyInstance
 let pushed: EngineEvent[]
 let exits: Promise<void>[]
 let mode: PermissionMode
+let who: string
 let url: string
 const runEnv: Record<string, string> = {}
 const runner = createCommandRunner()
@@ -43,6 +44,7 @@ beforeEach(async () => {
   const host = createPermissionHost({ requests, dir, url: () => url })
   exits = []
   mode = "auto"
+  who = "s1"
   for (const key of Object.keys(runEnv)) delete runEnv[key]
   const slot = createCommandSlot()
   app = Fastify()
@@ -50,7 +52,7 @@ beforeEach(async () => {
     leadRunCommandTool({
       roots: () => [dir],
       active: () => "ok",
-      identity: () => "s1",
+      identity: () => who,
       ask: (card, options) => requests.ask(paneId, card, options),
       runner,
       slot,
@@ -109,6 +111,33 @@ test("Allow in Auto mode: the card still appears, and the command runs only afte
   expect(replies(paneId)[0]).toMatch(/^result: Exit code: 0\./)
   expect(replies(paneId)[0]).toContain("ok-output")
   expect(await didRun()).toBe(true)
+}, 30_000)
+
+test("a first turn whose session id becomes known while the card waits: the card stays, and Allow runs it", async () => {
+  who = ""
+  const paneId = await startLead()
+  await engine.prompt(paneId, `call run_command ${input()}`)
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  who = "s1"
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect(requests.answer(requests.pending()[0]?.id ?? "", "allow")).toBe(true)
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
+  expect(replies(paneId)[0]).toMatch(/^result: Exit code: 0\./)
+  expect(await didRun()).toBe(true)
+}, 30_000)
+
+test("a run that ended while the card waits: the card goes, a new session's id changes nothing, and nothing runs", async () => {
+  who = ""
+  const paneId = await startLead()
+  await engine.prompt(paneId, `call run_command ${input()}`)
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  const id = requests.pending()[0]?.id ?? ""
+  await engine.stopRun(paneId)
+  who = "s2"
+  await vi.waitFor(() => expect(requests.pending()).toEqual([]), { timeout: 10_000 })
+  expect(requests.answer(id, "allow")).toBe(false)
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  expect(await didRun()).toBe(false)
 }, 30_000)
 
 test("Deny: nothing runs and Codex is told", async () => {

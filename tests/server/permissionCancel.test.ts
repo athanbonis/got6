@@ -21,7 +21,7 @@ test("a card whose signal aborts goes away, answers no, and a late Allow finds n
   const [card] = requests.pending()
   expect(card).toBeDefined()
   stop.abort()
-  expect(await outcome).toEqual({ allow: false, reason: DENIED_CANCELLED })
+  expect(await outcome).toEqual({ allow: false, reason: DENIED_CANCELLED, by: "got6" })
   expect(requests.pending()).toEqual([])
   expect(requests.answer(card?.id ?? "", "allow")).toBe(false)
   expect(changes).toEqual([1, 0])
@@ -31,7 +31,7 @@ test("a signal that is already aborted shows no card at all", async () => {
   const requests = createPermissionRequests()
   const stop = new AbortController()
   stop.abort()
-  expect(await requests.ask("p1", ASK, { signal: stop.signal })).toEqual({ allow: false, reason: DENIED_CANCELLED })
+  expect(await requests.ask("p1", ASK, { signal: stop.signal })).toEqual({ allow: false, reason: DENIED_CANCELLED, by: "got6" })
   expect(requests.pending()).toEqual([])
 })
 
@@ -52,7 +52,7 @@ test("a card can have its own wait, and no answer in that time is a no", async (
     await vi.advanceTimersByTimeAsync(999)
     expect(requests.pending()).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(2)
-    expect(await outcome).toEqual({ allow: false, reason: DENIED_TIMEOUT })
+    expect(await outcome).toEqual({ allow: false, reason: DENIED_TIMEOUT, by: "timeout" })
     expect(requests.pending()).toEqual([])
   } finally {
     vi.useRealTimers()

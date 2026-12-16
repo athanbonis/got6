@@ -49,7 +49,7 @@ test("deny gives the agent a reason; an unknown id is refused", async () => {
   const outcome = requests.ask("p1", ASK)
   expect(requests.answer("nope", "allow")).toBe(false)
   requests.answer(requests.pending()[0].id, "deny")
-  expect(await outcome).toEqual({ allow: false, reason: DENIED_BY_OWNER })
+  expect(await outcome).toEqual({ allow: false, reason: DENIED_BY_OWNER, by: "owner" })
 })
 
 test("no answer in time is a deny, and a late answer is refused", async () => {
@@ -58,7 +58,7 @@ test("no answer in time is a deny, and a late answer is refused", async () => {
   const { id } = requests.pending()[0]
   expect(timers.timers[0].ms).toBe(5000)
   timers.fire()
-  expect(await outcome).toEqual({ allow: false, reason: DENIED_TIMEOUT })
+  expect(await outcome).toEqual({ allow: false, reason: DENIED_TIMEOUT, by: "timeout" })
   expect(requests.answer(id, "allow")).toBe(false)
   expect(changes.at(-1)).toEqual(["p1", 0])
 })
@@ -69,17 +69,17 @@ test("a stopped agent's requests are denied quietly; other agents' stay", async 
   const other = requests.ask("p2", ASK)
   const before = changes.length
   requests.cancel("p1")
-  expect(await first).toEqual({ allow: false, reason: DENIED_STOPPED })
+  expect(await first).toEqual({ allow: false, reason: DENIED_STOPPED, by: "got6" })
   expect(requests.pending().map((request) => request.paneId)).toEqual(["p2"])
   expect(changes).toHaveLength(before)
   requests.cancelAll()
-  expect(await other).toEqual({ allow: false, reason: DENIED_STOPPED })
+  expect(await other).toEqual({ allow: false, reason: DENIED_STOPPED, by: "got6" })
 })
 
 test("too many waiting for one agent: the next is denied at once", async () => {
   const { requests } = setup()
   for (let i = 0; i < MAX_PENDING_PER_PANE; i++) void requests.ask("p1", ASK)
-  expect(await requests.ask("p1", ASK)).toEqual({ allow: false, reason: DENIED_TOO_MANY })
+  expect(await requests.ask("p1", ASK)).toEqual({ allow: false, reason: DENIED_TOO_MANY, by: "got6" })
   expect(requests.pending()).toHaveLength(MAX_PENDING_PER_PANE)
   requests.cancelAll()
 })
