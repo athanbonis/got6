@@ -14,7 +14,7 @@ import { createPermissionRequests, type PermissionRequests } from "../../src/ser
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { HELD_LEAD_TOOL_NAMES, HELD_LEAD_TOOL_TIMEOUT_SEC, LEAD_COMMAND_ASK_MS, LEAD_COMMAND_RUN_MS } from "../../src/server/engine/toolNames.js"
-import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_EDIT_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SERVERS_NOTE, leadItemProblem, leadServersOff } from "../../src/server/engine/codex/codexLead.js"
+import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_EDIT_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_GUIDANCE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SEARCH_NOTE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadServersOff, leadThreadConfig } from "../../src/server/engine/codex/codexLead.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
@@ -63,7 +63,7 @@ beforeEach(async () => {
   }
   sessions = createMemoryEngineSessions()
   const activity = { record: (_pane: string, _cwd: string, step: ActivityStep) => void steps.push("text" in step ? (step.text ?? "") : ""), ended: () => undefined, endTurn: () => "turn" }
-  engine = createProcessEngine({ leadOf: () => lead, jobLimitsOf: () => (lead || jobReadOnly ? { mode: "ask", readOnly: true } : null), activity, sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, env: runEnv })
+  engine = createProcessEngine({ leadOf: () => lead, jobLimitsOf: () => (lead || jobReadOnly ? { mode: "ask", readOnly: true } : null), activity, sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, leadModeOf: () => mode, env: runEnv })
 })
 
 afterEach(async () => {
@@ -103,7 +103,8 @@ test("a lead starts with the shell and picture tools off, a read-only sandbox, a
   const config = await configOf(paneId)
   expect(config).toContain('sandbox_mode="read-only"')
   expect(config).toContain('approval_policy="on-request"')
-  expect(config).toContain('web_search="disabled"')
+  // Auto: Codex's own web search, over its index only.
+  expect(config).toContain('web_search="indexed"')
   expect(await logOf()).toEqual(expect.arrayContaining(["experimentalFeature/list", "thread/start"]))
   // The check comes before the thread.
   const log = await logOf()
@@ -128,6 +129,85 @@ test("the lead's tools and its file tools are shown and pre-approved to the lead
   const timeout = Number((config.find((entry) => entry.startsWith("mcp_servers.got6.tool_timeout_sec=")) ?? "").split("=")[1])
   expect(timeout).toBe(HELD_LEAD_TOOL_TIMEOUT_SEC)
   expect(timeout * 1000).toBeGreaterThan(LEAD_COMMAND_ASK_MS + LEAD_COMMAND_RUN_MS)
+})
+
+for (const strict of ["ask", "edits"] as const) {
+  test(`in ${strict} the lead's own web search is off, in its arguments and its thread, and it gets Got6's web_search instead`, async () => {
+    mode = strict
+    const paneId = await startAgent("lead")
+    const config = await configOf(paneId)
+    expect(config).toContain('web_search="disabled"')
+    expect(config).toContain('thread web_search="disabled"')
+    expect(config.join(" ")).not.toContain("indexed")
+    expect(config).toContain(`mcp_servers.got6.enabled_tools=${JSON.stringify([...HELD_LEAD_TOOL_NAMES, "web_search"])}`)
+    // Got6's card is the one gate, as for run_command.
+    expect(config).toContain('mcp_servers.got6.tools.web_search.approval_mode="approve"')
+  }, 30_000)
+}
+
+test("in Auto the lead is not shown Got6's web_search", async () => {
+  const config = await configOf(await startAgent("lead"))
+  expect(config.join(" ")).not.toContain("tools.web_search")
+}, 30_000)
+
+test("a lead with no known mode is held like Ask", () => {
+  expect(codexHeldLeadArgs(null)).toContain('web_search="disabled"')
+  expect(codexHeldLeadArgs("auto")).toContain('web_search="indexed"')
+  expect(leadThreadConfig({}, null)).toEqual({ web_search: "disabled" })
+})
+
+test("a resumed lead follows the mode it has now: Auto to Ask turns its own web search off", async () => {
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "search tides")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["searched"]), { timeout: 10_000 })
+  await engine.prompt(paneId, "crash")
+  await vi.waitFor(() => expect(notes().some((text) => /exit code 3/.test(text))).toBe(true), { timeout: 10_000 })
+  mode = "ask"
+  await engine.prompt(paneId, "params")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+  expect(await logOf()).toContain("thread/resume")
+  expect(JSON.parse(replies(paneId)[1].replace(/^params: /, "")).config.web_search).toBe("disabled")
+}, 30_000)
+
+test("a web search of the lead's own in Ask stops the run: it should not exist", async () => {
+  mode = "ask"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "search tides")
+  await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_SEARCH_NOTE), { timeout: 10_000 })
+  expect(replies(paneId)).not.toContain("searched")
+}, 30_000)
+
+for (const strict of ["ask", "edits"] as const) {
+  test(`in ${strict} a search of its own in a steered turn stops the run too`, async () => {
+    mode = strict
+    const paneId = await startAgent("lead")
+    await engine.prompt(paneId, "hold")
+    await vi.waitFor(async () => expect(await logOf()).toContain("turn/start"), { timeout: 10_000 })
+    await engine.prompt(paneId, "search tides")
+    await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_SEARCH_NOTE), { timeout: 10_000 })
+    // It was the open turn that searched, not a turn of its own.
+    const log = await logOf()
+    expect(log).toContain("steer: search tides")
+    expect(log.filter((line) => line === "turn/start")).toHaveLength(1)
+    expect(replies(paneId)).toEqual([])
+  }, 30_000)
+}
+
+test("in Auto a search in a steered turn is fine", async () => {
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "hold")
+  await vi.waitFor(async () => expect(await logOf()).toContain("turn/start"), { timeout: 10_000 })
+  await engine.prompt(paneId, "search tides")
+  await vi.waitFor(async () => expect(await logOf()).toContain("steer: search tides"), { timeout: 10_000 })
+  await engine.prompt(paneId, "go")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["held: search tides | go"]), { timeout: 10_000 })
+  expect(notes()).not.toContain(CODEX_LEAD_SEARCH_NOTE)
+}, 30_000)
+
+test("the guidance fits every mode, as a thread keeps it when the mode changes", () => {
+  expect(CODEX_LEAD_GUIDANCE).toContain("web_search")
+  expect(CODEX_LEAD_GUIDANCE).toContain("your own web search")
+  expect(CODEX_LEAD_GUIDANCE).not.toContain("not available to you")
 })
 
 test("an ordinary Codex agent gets neither the lead's tools nor read_file, and keeps its shell", async () => {
@@ -254,7 +334,7 @@ test("a read-only run on Codex is still refused when it is not the lead", async 
 
 test("the owner's own MCP servers are off for the lead's thread, on start and on resume", async () => {
   runEnv.FAKE_CODEX_SERVERS = JSON.stringify({ mine: { url: "http://127.0.0.1:9/" }, got6: {}, "other-one": {} })
-  const off = { "mcp_servers.mine.enabled": false, "mcp_servers.other-one.enabled": false, web_search: "disabled", "shell_environment_policy.exclude": ["OWN_*", "GOT6_*"] }
+  const off = { "mcp_servers.mine.enabled": false, "mcp_servers.other-one.enabled": false, web_search: "indexed", "shell_environment_policy.exclude": ["OWN_*", "GOT6_*"] }
   const paneId = await startAgent("lead")
   await engine.prompt(paneId, "params")
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
@@ -289,7 +369,7 @@ for (const feature of CODEX_LEAD_OFF_FEATURES) {
 }
 
 test("a call to another MCP server stops the lead; Got6's and Codex's own resource tools don't", () => {
-  expect(leadItemProblem({ type: "mcpToolCall", server: "mine", tool: "x" })).toBe(CODEX_LEAD_FOREIGN_CALL_NOTE)
-  expect(leadItemProblem({ type: "mcpToolCall", server: "got6", tool: "status" })).toBeNull()
-  expect(leadItemProblem({ type: "mcpToolCall", server: "codex", tool: "list_mcp_resources" })).toBeNull()
+  expect(leadItemProblem({ type: "mcpToolCall", server: "mine", tool: "x" }, "auto")).toBe(CODEX_LEAD_FOREIGN_CALL_NOTE)
+  expect(leadItemProblem({ type: "mcpToolCall", server: "got6", tool: "status" }, "auto")).toBeNull()
+  expect(leadItemProblem({ type: "mcpToolCall", server: "codex", tool: "list_mcp_resources" }, "auto")).toBeNull()
 })

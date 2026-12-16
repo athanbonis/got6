@@ -81,7 +81,7 @@ import { createReposOf } from "../repos/spaceRepos.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
 import { redactSecrets } from "../messages/activityLog.js"
-import { adapterFor, canWorkInFolder, leadConnectorsNote, leadIsHeld, planAccounts, worktreeIncludeFile } from "../engine/adapters.js"
+import { adapterFor, canWorkInFolder, leadConnectorsNote, leadIsHeld, planAccounts, savedRunArgs, worktreeIncludeFile } from "../engine/adapters.js"
 import { freshFolder } from "../handover/freshStart.js"
 import { isDirectory } from "../core/folders.js"
 import { copyIntoWorktree, includedFiles, mainCheckout } from "../worktrees/worktreeFiles.js"
@@ -130,6 +130,7 @@ import { agentRepos, createFolderGuard } from "../worktrees/folderGuard.js"
 import { createFolderWorktrees, worktreeMcpTool } from "../worktrees/folderWorktrees.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import type { CommandRunner } from "../lead/commandRunner.js"
+import type { SearchRunner } from "../lead/searchRunner.js"
 import type { PermissionAskOptions } from "../permissions/permissions.js"
 import type { PermissionAsk } from "../engine/headless.js"
 import { createCloneFetcher } from "../repos/cloneFetch.js"
@@ -272,6 +273,8 @@ export interface AppDeps {
   permissions?: PermissionRouteDeps
   // Runs the held lead's run_command; without it (or without permissions) that tool does not exist.
   commandRunner?: CommandRunner
+  // Runs the held lead's web_search; without it (or without permissions) that tool does not exist.
+  searchRunner?: SearchRunner
   // First-run setup; without it, those routes do not exist.
   setup?: SetupDeps
   // The "What it did" logs of agents Got6 runs itself; without it, those routes ("What it did", the agent's screen) do not exist.
@@ -555,6 +558,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
                 const { requests } = deps.permissions
                 const runner = deps.commandRunner
                 return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+              })()
+            : {}),
+          ...(deps.searchRunner && deps.permissions
+            ? (() => {
+                const { requests } = deps.permissions
+                const runner = deps.searchRunner
+                return { webSearches: { runner, args: (agent: EngineSnapshot["agents"][number]) => savedRunArgs(agent.agentType, settings.model(agent), settings.effort(agent)), secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),
