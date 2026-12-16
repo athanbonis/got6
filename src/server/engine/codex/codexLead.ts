@@ -5,11 +5,12 @@ import { codexConfig } from "./codexAppServer.js"
 // Codex as the Lead desk's lead (beta, not tried signed in). The lead is held: no shell, no file edits, and it reads files only
 // through Got6's read tool. Seen with codex 0.178.0 (a fake model server): `--disable shell_tool` removes exec_command and
 // write_stdin, also in code mode and for the sub-agents it starts; `--disable view_image` removes view_image; an unknown
-// feature name makes codex exit at start. Sub-agents are not switched off (spawn_agent stays).
+// feature name makes codex exit at start. A signed-in model also gets functions.exec, a JavaScript runner with no files, network or
+// processes of its own: it only calls the tools above. Sub-agents are not switched off (spawn_agent stays).
 
 // Other features that could run code, act outside or bring tools of their own. Off by -c, which a codex without the name
 // ignores (--disable would make it exit); the start check refuses any that is still on.
-export const CODEX_LEAD_OFF_FEATURES: readonly string[] = ["js_repl", "js_repl_tools_only", "apps", "plugins", "computer_use", "browser_use", "browser_use_external", "in_app_browser"]
+export const CODEX_LEAD_OFF_FEATURES: readonly string[] = ["js_repl", "js_repl_tools_only", "apps", "plugins", "computer_use", "browser_use", "browser_use_external", "in_app_browser", "image_generation"]
 
 // Root flags, before app-server. Web search is off: Codex offers it by default and runs it without asking. The sandbox is read-only and every escalation asks (and is declined) whatever the lead's mode.
 export function codexHeldLeadArgs(): string[] {
