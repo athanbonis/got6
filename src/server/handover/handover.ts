@@ -52,6 +52,8 @@ export interface HandoverDeps {
   addNote: (source: NoteSource, text: string, shift?: boolean, leadAction?: boolean, handover?: NoteHandover) => Promise<void>
   // The agent's context tokens now, from its latest reading; null when unknown. Shown on the handover line.
   tokens?: (agent: SnapshotAgent) => number | null
+  // Saves the session a finished handover started, once Got6 sees it; false when no note has it to take.
+  linkSession?: (paneId: string, from: string, to: string) => Promise<boolean>
   now: () => number
   waitMs?: number
   // The 85% rule's percent for an agent that should hand over on its own now; null when not. Absent: never on its own.
@@ -102,6 +104,8 @@ export interface Handovers {
   awaitsNotebook(paneId: string): boolean
   // Keeps an owner message for after the handover; false when none is under way.
   hold(agent: SnapshotAgent, message: HeldMessage): Promise<boolean>
+  // What a handover under way has of its own: the session it ends and the messages the chat folds away; none when no handover is on.
+  underway(paneId: string): { sessionId: string | null; folded: readonly string[]; held: boolean } | undefined
   // Each poll: picks up the notebook reply, times out, finishes or cancels when the guard is free, and applies the 85% rule.
   check(snapshot?: EngineSnapshot): Promise<void>
   view(paneId: string): AgentHandover | undefined
@@ -135,6 +139,8 @@ export function createHandovers(deps: HandoverDeps): Handovers {
   // Panes whose own send is being checked right now; the send path's checks run before its first await.
   const ownSending = new Set<string>()
   const triedSessions = new Set<string>()
+  // Finished handovers whose new session is not saved yet: the pane and the session it ended.
+  const unlinked: { paneId: string; from: string }[] = []
   const waitMs = deps.waitMs ?? HANDOVER_WAIT_MS
   let checking = false
 
@@ -203,10 +209,26 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     // Sent once, never retried; the notebook stays in Details either way.
     const first = await ownSend(agent, handoverFirstMessage(notebook, deps.decisionsSince?.(agent, handover.sessionId) ?? null, handover.lead ? (deps.leadStart?.(agent, handover.askedAt) ?? null) : null), { system: true })
     if (first.ok) handover.foldIds.push(first.message.id)
-    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds], ...(issue === undefined ? {} : { issue }) }).catch(() => undefined)
+    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds], ...(handover.sessionId === null ? {} : { sessionId: handover.sessionId }), ...(issue === undefined ? {} : { issue }) }).catch(() => undefined)
     if (!first.ok) await note(handover, firstMessageFailedNoteText(handover.name, handover.lead))
     await sendHeld(handover, agent)
+    if (handover.sessionId !== null && first.ok) unlinked.push({ paneId: handover.paneId, from: handover.sessionId })
     if (items.get(handover.paneId) === handover) items.delete(handover.paneId)
+  }
+
+  // The first session seen in the pane after a handover is the one it started; saved so a 👍 on the old session's reply
+  // can follow Got6's handovers and nothing else. Never seen (restart, pane closed): it stays unknown and the 👍 is refused.
+  const linkSessions = async (snapshot: EngineSnapshot): Promise<void> => {
+    for (const pending of [...unlinked]) {
+      const agent = snapshot.agents.find((candidate) => candidate.paneId === pending.paneId)
+      if (!agent) {
+        unlinked.splice(unlinked.indexOf(pending), 1)
+        continue
+      }
+      if (agent.sessionId === null || agent.sessionId === pending.from) continue
+      unlinked.splice(unlinked.indexOf(pending), 1)
+      await deps.linkSession?.(pending.paneId, pending.from, agent.sessionId).catch(() => false)
+    }
   }
 
   // Saves the reply as the notebook; false when it could not be written. The lead's reply without the notebook's headings
@@ -306,6 +328,7 @@ export function createHandovers(deps: HandoverDeps): Handovers {
         // Busy: the next poll tries again; nothing was typed.
         await deps.run(async (fresh) => (handover.phase === "starting" ? finishIn(fresh, handover) : handover.phase === "cancelling" ? cancelIn(fresh, handover) : undefined))
       }
+      if (snapshot) await linkSessions(snapshot)
       const autoPercent = deps.autoPercent
       if (snapshot && autoPercent) {
         for (const agent of snapshot.agents) if (!items.has(agent.paneId) && autoPercent(agent, snapshot) !== null) await autoBegin(agent.paneId, autoPercent)
@@ -333,12 +356,17 @@ export function createHandovers(deps: HandoverDeps): Handovers {
       return phase === "asking" || phase === "choose"
     },
     hold,
+    underway(paneId) {
+      const handover = items.get(paneId)
+      return handover === undefined ? undefined : { sessionId: handover.sessionId, folded: [...handover.foldIds], held: handover.held.length > 0 }
+    },
     check,
     view(paneId) {
       const handover = items.get(paneId)
       if (!handover) return undefined
       const phase = handover.phase === "choose" || handover.phase === "asking" ? handover.phase : "starting"
-      return handover.reason !== undefined && phase === "choose" ? { phase, reason: handover.reason } : { phase }
+      const carried = { ...(handover.sessionId === null ? {} : { sessionId: handover.sessionId }), foldIds: [...handover.foldIds], ...(handover.held.length > 0 ? { held: true as const } : {}) }
+      return handover.reason !== undefined && phase === "choose" ? { phase, reason: handover.reason, ...carried } : { phase, ...carried }
     },
     autoTried: (paneId, sessionId) => triedSessions.has(`${paneId}\n${sessionId}`),
   }
