@@ -74,7 +74,7 @@ export function ProvidersSettings() {
   return (
     <div>
       <p className="muted small">Beta. Not tried on a real install. Run agents on OpenRouter, Amazon Bedrock or your own Anthropic-compatible address instead of your Claude login.</p>
-      <p className="muted small">The key is read from the environment variable you name when an agent starts, and goes only to that agent. Got6 never saves, logs or shows it. The lead uses it only when you choose that for the lead.</p>
+      <p className="muted small">The key is read from the environment variable you name when an agent starts, and goes only to that agent. Got6 never saves, logs or shows it. The lead always uses your Claude login.</p>
       <p className="muted small">There are no plan usage bars for these. Cost is only an estimate from each run.</p>
       {list === null ? <p className="muted small">Loading...</p> : list.providers.map((item) => <ProviderCard key={`${item.id}-${JSON.stringify(item.config)}`} item={item} onSaved={load} />)}
     </div>
