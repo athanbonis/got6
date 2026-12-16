@@ -56,7 +56,7 @@ export const LEAD_WRITE_NOTE_TOOL = "write_note"
 export const LEAD_REACT_TOOL = "react"
 // The lead's read tool (lead/leadReadFile.ts), only for a lead whose kind has no file tool of its own (a held lead).
 export const LEAD_READ_FILE_TOOL = "read_file"
-// The lead's command tool (lead/leadRunCommand.ts), only for a held lead, which has no shell. Every call asks the owner.
+// The lead's command tool (lead/leadRunCommand.ts), only for a held lead, which has no shell. A card asks the owner, except for what lead/commandRules.ts lets through.
 export const LEAD_RUN_COMMAND_TOOL = "run_command"
 // How long the owner may take to answer a run_command card, and how long the command may run. Codex's own limit for a tool
 // call must be longer than both (HELD_LEAD_TOOL_TIMEOUT_SEC), or Codex would give up on a call still waiting for an Allow.
@@ -66,7 +66,7 @@ export const LEAD_TOOL_NAMES: readonly string[] = [LEAD_STATUS_TOOL, LEAD_READ_R
 
 // What a held lead is shown on Got6's server, all pre-approved: the lead's tools, the read
 // tool and record_decision (the one agent tool the lead has too).
-// Got6's card is the only gate for run_command, so Codex's own approval is switched off for it like the rest.
+// Got6 alone decides on run_command (a card, or lead/commandRules.ts), so Codex's own approval is switched off for it like the rest.
 export const HELD_LEAD_TOOL_NAMES: readonly string[] = [...LEAD_TOOL_NAMES, LEAD_READ_FILE_TOOL, LEAD_RUN_COMMAND_TOOL, RECORD_DECISION_TOOL]
 // The time limit for any tool call of a held lead's server: the card's wait, the run and a minute to spare.
 export const HELD_LEAD_TOOL_TIMEOUT_SEC = Math.ceil((LEAD_COMMAND_ASK_MS + LEAD_COMMAND_RUN_MS) / 1000) + 60

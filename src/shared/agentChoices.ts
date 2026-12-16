@@ -66,7 +66,7 @@ const FEATURE_WORDS: Readonly<Record<KindFeature, string>> = {
   chrome: "Chrome",
 }
 
-const HELD_LEAD = "As the lead it asks you before each command and can't edit files yet, and it reads files only through Got6."
+const HELD_LEAD = "As the lead it asks you before most commands and can't edit files yet, and it reads files only through Got6."
 
 // What it can't do yet, each line only while its fact says so: a fact that changes changes the answer.
 export function choiceLimits(facts: ChoiceFacts): ChoiceLimit[] {

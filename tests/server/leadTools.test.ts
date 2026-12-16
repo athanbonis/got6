@@ -398,7 +398,7 @@ test("a held lead's role text names read_file and no shell, commands or web sear
   const held = leadIntroText("Got6", "", undefined, "", { held: true })
   expect(held).toContain("read text files with read_file")
   expect(held).toContain("You have no shell. For gh or git use run_command")
-  expect(held).toContain("each call needs their Allow")
+  expect(held).toContain("it needs their Allow")
   expect(held).toContain("You can't search the web or edit files")
   expect(held).toContain("write_note")
   expect(held).not.toMatch(/got6 status|shell commands/)
