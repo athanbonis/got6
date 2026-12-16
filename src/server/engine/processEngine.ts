@@ -13,7 +13,7 @@ import { redactSecrets } from "../core/redactText.js"
 import { readableImagesFolder } from "../messages/images.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
-import { AGENT_TOOL_NAMES, HELD_LEAD_TOOL_NAMES, HELD_LEAD_TOOL_TIMEOUT_SEC, PRE_ALLOWED_AGENT_TOOLS } from "./toolNames.js"
+import { AGENT_TOOL_NAMES, heldLeadToolNames, HELD_LEAD_TOOL_TIMEOUT_SEC, PRE_ALLOWED_AGENT_TOOLS } from "./toolNames.js"
 import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidance.js"
 
 // Runs agents as processes Got6 owns, with no terminal. See docs/engines.md.
@@ -371,13 +371,13 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const wantsMcp = (folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined) || wantsAgentTools || wantsLeadTools
     // A run with a prompt tool loads a config file that names the token variable; the token itself is only in the environment.
     const mcpToken = (wantsMcp || (channel !== null && channel.configFile !== "")) && channel?.url && channel.token ? channel.token : null
-    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: HELD_LEAD_TOOL_NAMES, preApproved: HELD_LEAD_TOOL_NAMES, toolTimeoutSec: HELD_LEAD_TOOL_TIMEOUT_SEC } : wantsAgentTools ? { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS } : undefined) : []
+    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: heldLeadToolNames(mode ?? null), preApproved: heldLeadToolNames(mode ?? null), toolTimeoutSec: HELD_LEAD_TOOL_TIMEOUT_SEC } : wantsAgentTools ? { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS } : undefined) : []
     // A held lead without Got6's tools would have nothing to work with: it does not start.
     if (wantsLeadTools && mcpArgs.length === 0) {
       channel?.close()
       throw new Error("Got6's tools are not reachable yet, so the lead did not start. Try again in a moment.")
     }
-    const heldLeadArgs = heldLead && headless.heldLeadArgs ? headless.heldLeadArgs() : []
+    const heldLeadArgs = heldLead && headless.heldLeadArgs ? headless.heldLeadArgs(mode ?? null) : []
     // Only a read-only lead: its tools are pre-allowed, so it must not also be able to edit without asking.
     const leadArgs = deps.leadOf?.(session.paneId) === true && job?.readOnly === true && headless.leadArgs ? headless.leadArgs() : []
     // Talk mode: the lead's reply text as it is written. Kinds without it give their reply at turn end.

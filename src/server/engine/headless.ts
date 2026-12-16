@@ -239,7 +239,10 @@ export interface HeadlessAgent {
   // editing files. The run reaches Got6's lead tools and read tool through mcp, shown and pre-approved; its session is
   // told it is the lead (HeadlessSessionStart.lead) and must refuse to start unless the lead is held. A read-only lead
   // job is allowed for such a kind. Absent: the kind can lead only through leadArgs.
-  heldLeadArgs?(): string[]
+  // mode: the one this run starts with, null when none is known (then the strictest).
+  heldLeadArgs?(mode: PermissionMode | null): string[]
+  // One web search in a process of its own, for a held lead's web_search; absent: the kind's lead has no such tool.
+  search?: HeadlessSearch
   // Run before each start of the lead desk's lead, with its folder: sets up what that folder needs (Claude: its notes permission). Must not throw.
   prepareLeadFolder?(folder: string): void
   // Start arguments that make the run also report its reply text while it writes it (draft events), for Talk mode.
@@ -302,6 +305,38 @@ export interface HeadlessAgent {
   permissions?: HeadlessPermissions
   // Reaches Got6's MCP tools without the prompt tool; used only when the run has such tools.
   mcp?: HeadlessMcp
+}
+
+export interface SearchSource {
+  title: string
+  url: string
+}
+
+// What a search found, as the agent told it (untrusted); queries: what it really searched for. Or why there is no answer.
+export type SearchFound = { ok: true; text: string; sources: SearchSource[]; queries: string[] } | { ok: false; note: string }
+
+export interface HeadlessSearchStart {
+  query: string
+  // A fresh empty folder.
+  cwd: string
+  // The process's environment.
+  env: Readonly<Record<string, string>>
+}
+export interface HeadlessSearchIo {
+  write(text: string): boolean
+  // Called once; the process is ended then.
+  done(found: SearchFound): void
+}
+export interface HeadlessSearchSession {
+  readLine(line: string): void
+}
+
+// A kind that can run one web search and nothing else. The session sends the query only once the agent confirmed the run
+// can do nothing but search, and ends it when it tries to.
+export interface HeadlessSearch {
+  // The whole argument list; lead: the lead's own start arguments (its model).
+  args(lead: readonly string[]): string[]
+  session(start: HeadlessSearchStart, io: HeadlessSearchIo): HeadlessSearchSession
 }
 
 // A line-based agent as a session: each message is one userLine, each output line is read on its own.
