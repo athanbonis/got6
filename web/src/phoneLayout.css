@@ -648,9 +648,77 @@
     --chat-pad: 12px;
   }
 
-  .code-copy-button {
-    min-width: var(--tap);
-    min-height: var(--tap);
+  /* Code: the box is the frame, the code scrolls in its own column and the copy button has the one at its right. */
+  .code-box {
+    display: flex;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--code-bg);
+  }
+
+  .code-box.inline {
+    display: inline-flex;
+  }
+
+  .code-box:has(> .rt-pre) {
+    margin: 4px 0;
+  }
+
+  .code-box:has(> .step-error) {
+    border-color: var(--error);
+  }
+
+  .code-box > :is(pre, code) {
+    flex: 1 1 0;
+    align-self: center;
+    min-width: 0;
+    margin: 0;
+    border: 0;
+    background: none;
+  }
+
+  .code-box.inline > code {
+    flex-basis: auto;
+  }
+
+  /* Over the frame's own line, so one line of code is 44px high in all. */
+  .code-copy {
+    position: relative;
+    top: auto;
+    right: auto;
+    flex: none;
+    align-self: flex-start;
+    margin: -1px -1px -1px 0;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .code-copy-button,
+  .code-copy-button:hover {
+    width: var(--tap);
+    height: var(--tap);
+    border: 0;
+    background: none;
+  }
+
+  /* "Copied" takes the icon's place, so it covers no code. */
+  .code-copy-status {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    line-height: 13px;
+    text-align: center;
+    white-space: normal;
+    pointer-events: none;
+  }
+
+  .code-copy-status + .code-copy-button svg {
+    visibility: hidden;
   }
 
   .bubble-chat .status-row:not(:has(.working-line:not(:empty))) {
@@ -838,7 +906,7 @@
   .deck-card .deck-cmd,
   .permission-call {
     max-height: calc(var(--screen-h, 100dvh) * 0.34);
-    padding-right: 44px;
+    padding-right: 8px;
     font-size: 13px;
   }
 
