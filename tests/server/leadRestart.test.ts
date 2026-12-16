@@ -2,7 +2,6 @@ import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { runGit } from "../../src/server/core/git.js"
-import { createMemoryEngineEvents, type EngineEvents } from "../../src/server/engine/engineEvents.js"
 import { createPoller } from "../../src/server/engine/poller.js"
 import { NOTEBOOK_ASK, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
 import { memoryNotebooks } from "../../src/server/handover/notebooks.js"
@@ -21,7 +20,7 @@ import { MAX_NOTEBOOK_LENGTH } from "../../src/shared/notebook.js"
 import { phoneMessages } from "../../src/shared/phone.js"
 import { ownerMessages } from "../../src/shared/got6Notes.js"
 import type { Message, NoteHandover } from "../../src/shared/types.js"
-import { fakeEngine, pushReply, sampleSnapshot, type FakeEngine } from "./fakes.js"
+import { fakeEngine, type FakeEngine, fakeEvents, type FakeEvents, pushReply, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
 import { makeTempDir } from "./tempDir.js"
 
@@ -34,7 +33,7 @@ const NOTEBOOK = "## Goal\nShip the parser.\n## Current state\nTests pass; docs 
 let dir: string
 let store: Store
 let engine: FakeEngine
-let events: EngineEvents
+let events: FakeEvents
 let app: FastifyInstance
 let poller: ReturnType<typeof createPoller>
 let notebooks: ReturnType<typeof memoryNotebooks>
@@ -48,7 +47,7 @@ beforeEach(async () => {
   dir = await makeTempDir("got6-lead-restart-")
   store = await openStore(dir)
   engine = fakeEngine(sampleSnapshot())
-  events = createMemoryEngineEvents()
+  events = fakeEvents()
   poller = createPoller(engine, store)
   notebooks = memoryNotebooks()
   usage = createUsageTracker()
