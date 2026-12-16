@@ -19,16 +19,31 @@ function list(text: string | null, key: string): Record<string, unknown>[] {
 
 const str = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null)
 
-function top(counts: Map<string, number>): string | null {
-  let best: string | null = null
-  for (const [key, count] of counts) if (best === null || count > (counts.get(best) ?? 0)) best = key
-  return best
+function top(counts: Map<string, { folder: string; count: number }>): string | null {
+  let best: { folder: string; count: number } | null = null
+  for (const entry of counts.values()) if (best === null || entry.count > best.count) best = entry
+  return best?.folder ?? null
+}
+
+// An absolute folder for the system herdr runs on: a drive path (C:\x or C:/x) on Windows, a "/" path elsewhere. A relative
+// or drive-relative one (C:x), a UNC share (\\host\x) and, on Windows, Git Bash's /c/x are left out. The same folder
+// spelled with another trailing slash, or another case on Windows, is one folder; the first spelling is kept.
+const DRIVE_PATH = /^[A-Za-z]:[\\/]/
+
+function folderOf(value: string | null, platform: NodeJS.Platform): { key: string; folder: string } | null {
+  if (value === null) return null
+  const win = platform === "win32"
+  if (win ? !DRIVE_PATH.test(value) : !value.startsWith("/")) return null
+  const trimmed = value.replace(/[\\/]+$/, "")
+  // A drive's or the file system's top keeps its slash.
+  const folder = trimmed === "" || /^[A-Za-z]:$/.test(trimmed) ? value.slice(0, trimmed.length + 1) : trimmed
+  return { key: win ? folder.replaceAll("\\", "/").toLowerCase() : folder, folder }
 }
 
 const label = (agent: string): string => agent.charAt(0).toUpperCase() + agent.slice(1)
 
 // Pure: the two outputs and the time, as items. A workspace with no pane folder is left out.
-export function parseHerdr(workspaces: string | null, panes: string | null, now: number): SourceItem[] {
+export function parseHerdr(workspaces: string | null, panes: string | null, now: number, platform: NodeJS.Platform = process.platform): SourceItem[] {
   const paneList = list(panes, "panes")
   const items: SourceItem[] = []
   for (const workspace of list(workspaces, "workspaces")) {
@@ -36,11 +51,12 @@ export function parseHerdr(workspaces: string | null, panes: string | null, now:
     const name = str(workspace.label)
     if (id === null || name === null) continue
     const mine = paneList.filter((pane) => pane.workspace_id === id)
-    const folders = new Map<string, number>()
+    const folders = new Map<string, { folder: string; count: number }>()
     const agents = new Map<string, number>()
     for (const pane of mine) {
       const cwd = str(pane.foreground_cwd) ?? str(pane.cwd)
-      if (cwd !== null && cwd.startsWith("/")) folders.set(cwd, (folders.get(cwd) ?? 0) + 1)
+      const found = folderOf(cwd, platform)
+      if (found !== null) folders.set(found.key, { folder: folders.get(found.key)?.folder ?? found.folder, count: (folders.get(found.key)?.count ?? 0) + 1 })
       const agent = str(pane.agent)
       if (agent !== null) agents.set(agent, (agents.get(agent) ?? 0) + 1)
     }
@@ -55,8 +71,8 @@ export function parseHerdr(workspaces: string | null, panes: string | null, now:
   return items
 }
 
-export async function herdrItems(read: ToolReader, now: number): Promise<SourceItem[]> {
+export async function herdrItems(read: ToolReader, now: number, platform: NodeJS.Platform = process.platform): Promise<SourceItem[]> {
   const workspaces = await read("herdr", ["workspace", "list"])
   if (workspaces === null) return []
-  return parseHerdr(workspaces, await read("herdr", ["pane", "list"]), now)
+  return parseHerdr(workspaces, await read("herdr", ["pane", "list"]), now, platform)
 }
