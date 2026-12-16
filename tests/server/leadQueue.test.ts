@@ -2,7 +2,8 @@ import { expect, test } from "vitest"
 import type { AgentStatus } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { Guarded, RunFresh } from "../../src/server/engine/freshGuard.js"
-import { takesLeadMessage } from "../../src/shared/agentIdle.js"
+import { inGot6Turn, takesLeadMessage } from "../../src/shared/agentIdle.js"
+import type { Message } from "../../src/shared/types.js"
 import { createLeadQueue, MAX_QUEUED_PER_AGENT, parseLeadQueue, queuedFate, queuedLine, queuedLines, type QueuedTask } from "../../src/server/lead/leadQueue.js"
 import { createLeadSender, type LeadSendDeps } from "../../src/server/lead/leadSend.js"
 import { createSendLimiter, SENDS_PER_AGENT } from "../../src/server/lead/leadTasks.js"
@@ -162,6 +163,29 @@ test("a kind that takes input mid-turn gets it while working, once; never while 
   await tick()
   expect(sends.map((send) => send.text)).toEqual(["Boss (lead): Also check the docs.", "Boss (lead): Held."])
   expect(queue.list()).toEqual([])
+})
+
+// The handover's first message starts a turn Got6 owns. A lead message typed into it mid-turn was stored before the
+// restart reply, so Got6 took "nothing changed" as the answer to the lead's job.
+test("a job queued during a handover waits until the restart turn ends, then goes as its own turn", async () => {
+  const at = (minute: number) => `2026-12-16T21:0${minute}:00.000Z`
+  const base = { workspaceId: "w1", paneId: "w1:p1", agentName: "alpha", agentType: "claude" }
+  const messages: Message[] = [
+    { ...base, id: "job1", kind: "prompt", at: at(0), text: "Boss (lead): Earlier job.", queued: false, lead: "Boss" },
+    { ...base, id: "r1", kind: "reply", at: at(1), text: "Done.", transcriptPath: "" },
+    { ...base, id: "first", kind: "prompt", at: at(2), text: "You are taking over from your earlier session.", queued: false, system: true },
+  ]
+  const { sender, sends, set, tick } = setup({ takesNow: (agent) => takesLeadMessage(agent, !inGot6Turn(messages, agent.paneId)) })
+  set("idle", "s2")
+  set("working", "s2")
+  expect(await sender.sendTask({ agent: "alpha", space: null, text: "Fix #158 on Windows." })).toMatchObject({ ok: true, text: expect.stringContaining("held as #1") })
+  await tick()
+  expect(sends).toEqual([])
+  messages.push({ ...base, id: "r2", kind: "reply", at: at(3), text: "(quiet)", transcriptPath: "", quiet: true })
+  // Still working on the poll the reply is stored in: the restart turn has its reply, so it may go.
+  await tick()
+  expect(sends.map((send) => send.text)).toEqual(["Boss (lead): Fix #158 on Windows."])
+  expect(inGot6Turn(messages, "w1:p1")).toBe(false)
 })
 
 test("a session change still delivers the held messages, in order, once; an ended agent drops them", async () => {
