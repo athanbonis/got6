@@ -41,7 +41,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose [--re
 - Talk mode (beta): while it is on, the lead's run also gets `--include-partial-messages`. Its `stream_event` lines only grow the running turn's draft (main conversation only); replies, usage and "What it did" come from the same lines as without it. Each message goes with a `uuid` (Got6 makes one per send); Claude Code names the messages a turn answers as `user_message_uuid` / `user_message_uuids` on the turn's first reply and on the result ([docs](https://code.claude.com/docs/en/agent-sdk/typescript#user_message_uuid)), so Talk follows the right turn. A message picked up mid-turn is documented to be named on the next reply too; in real runs of 2.1.348 only the result named it. A version that echoes nothing is counted instead (turns still to end per run, settled after 8 s of quiet).
 - Taken in (2026-12-16): for each message sent with a `uuid`, Claude Code also prints `{"type":"command_lifecycle","command_uuid":"<uuid>","state":"queued|started|completed"}`, with no extra flag. `started` comes when it takes the message in: at once when idle, between tool calls when busy (one real run on 2.1.348: sent at 3.5 s into a turn, started at 7.1 s, result at 25.1 s). That sets the chat's ✓✓ (`reportsPickup`, see "Check marks"). We have not found it documented, so a version may drop it: ✓✓ then comes with the result that names the message, and a version that echoes nothing either keeps the older rule from its first finished turn on.
 - Stdout is read line by line (a line over 8 MB is skipped; unknown types are ignored). `system/init` gives the session id (stored in `engine-sessions.json` for `--resume`) and model; main-conversation `assistant` text and its `usage` (context in use); `result` ends the turn: its text becomes the reply (stored once, by the result's `uuid`), `total_cost_usd` and `modelUsage[model].contextWindow` go to the usage tracker, and status goes back to idle.
-- Connectors: `system/init`'s `mcp_servers` give the sources an agent has (names never kept), kept per agent: Settings > Connections shows each source at its best over a kind's agents, and the lead's `status` shows each agent's own. A server still `pending` counts as connecting; while any is, Got6 asks again after 15 s, at most 3 times per run, with the `mcp_status` control request the Agent SDK's `mcpServerStatus()` sends (`{"type":"control_request","request_id":"got6-mcp-status-<n>","request":{"subtype":"mcp_status"}}`), and reads only the `control_response` to its own ids. An agent that never answers keeps its last report. If Got6 itself was started with `ENABLE_CLAUDEAI_MCP_SERVERS` off, Settings > Connections and the lead's status say so.
+- Connectors: `system/init`'s `mcp_servers` give the sources an agent has (names never kept), kept per agent: Settings > Agents > Advanced > Connections shows each source at its best over a kind's agents, and the lead's `status` shows each agent's own. A server still `pending` counts as connecting; while any is, Got6 asks again after 15 s, at most 3 times per run, with the `mcp_status` control request the Agent SDK's `mcpServerStatus()` sends (`{"type":"control_request","request_id":"got6-mcp-status-<n>","request":{"subtype":"mcp_status"}}`), and reads only the `control_response` to its own ids. An agent that never answers keeps its last report. If Got6 itself was started with `ENABLE_CLAUDEAI_MCP_SERVERS` off, Settings > Connections and the lead's status say so.
 - Sub-agents come from the task events: `system/task_started` with `task_type: "local_agent"` starts one, named by the `description` of the Agent call; it ends on `task_notification`, a `task_updated` with status `completed`/`failed`/`killed`, or the `tool_result` of a foreground call. A reply written while sub-agents still run is marked interim.
 - `rate_limit_event` leaves one note when its `status` turns `allowed_warning` or `rejected`. The 5-hour and weekly windows come from the plan usage poller (`src/server/engine/claude/claudePlanUsage.ts`).
 - Ending an agent closes stdin and kills the process tree (`taskkill /T /F` on Windows, the process group elsewhere). A process that ends on its own leaves a note; the agent stays listed (status unknown) and its next message resumes its session in a new process.
@@ -313,6 +313,26 @@ Each kind's `headless` entry in `src/server/engine/adapters.ts` (a `HeadlessAgen
 - **Permission prompting and Got6's MCP tools are separate.** `permissions` is the MCP prompt-tool route (a private config file with the run's token). `mcp` gives an agent without a prompt tool Got6's other MCP tools (the worktree tool in a plain space folder): Got6 passes the endpoint URL in its arguments and the run's token only in the environment (`GOT6_MCP_TOKEN`). The endpoint then lists only those tools for that token.
 - `launch()` finds the program without a shell (an npm `.cmd` shim on Windows runs its script with Got6's Node); null refuses the start.
 - A `limits` event carries plan windows reported in the agent's own stream; they go out with the turn's usage to the usage bars.
+
+## What each agent can't do
+
+Settings shows only the settings an installed agent has. This table says what the rest can't do; a test checks it against the adapters.
+
+| What | Claude | Antigravity | Codex | Kimi | Grok |
+|---|---|---|---|---|---|
+| Choose a model | yes | no | yes | no | no |
+| Choose an effort | yes | yes | yes | no | no |
+| Plan usage | yes | no | yes | no | no |
+| Skills and slash commands | yes | no | yes | no | no |
+| Images | yes | no | yes | no | no |
+| Got6 tools (`ask_owner`) | yes | no | yes | no | no |
+| Auto handover | yes | no | yes | no | no |
+| Autocompact at the threshold | yes | no | no | no | no |
+| Keep-going rule in its prompt | yes | no | no | no | no |
+| Step list for Progress | yes | no | no | no | no |
+| Sub-agent model, helper cap, cache time, Chrome | yes | no | no | no | no |
+
+Without a model choice the agent uses its own default. Without Got6 tools it asks you in its replies. Without a context size there is no auto handover; a manual handover still works. Without a step list Progress shows "No step list yet". Claude makes its own worktree; Got6 makes one for the others.
 
 ## Code and tests
 

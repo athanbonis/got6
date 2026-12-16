@@ -1,4 +1,4 @@
-import type { Group, Row } from "./settingsRows.js"
+import { FEATURE_SETTINGS, type Group, type Row, type SettingRow } from "./settingsRows.js"
 
 export type IconKey = "general" | "lead" | "agents" | "accounts" | "notify" | "look" | "privacy" | "spend" | "about"
 export interface SectionDef {
@@ -8,13 +8,15 @@ export interface SectionDef {
   icon: IconKey
   // Setting ids and link ids that sit in this section, in order.
   rows: readonly string[]
+  // The same, shown under this section's closed "Advanced".
+  advanced?: readonly string[]
 }
 
 export const SECTION_DEFS: readonly SectionDef[] = [
   { id: "profile", title: "Profile", lede: "Your name and avatar.", icon: "accounts", rows: [] },
   { id: "general", title: "General", lede: "Updates and chat basics.", icon: "general", rows: ["updateChannel", "autoUpdate", "autocomplete", "awayMinutes"] },
-  { id: "lead", title: "Lead", lede: "How your lead talks to you and what it may do.", icon: "lead", rows: ["leadPermissionMode", "leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadMode"] },
-  { id: "agents", title: "Agents & providers", lede: "What agents may do on their own, and the providers that can run them.", icon: "agents", rows: ["autoHandover", "handoverTokens", "handoverPercent", "hibernate", "hibernateMinutes", "commandQueue", "commandQueueSlots", "repoTrustDefault", "agentModel", "permissionMode"] },
+  { id: "lead", title: "Lead", lede: "How your lead talks to you and what it may do.", icon: "lead", rows: ["leadPermissionMode", "leadMode"], advanced: ["leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadTrimmed", "leadConnectors"] },
+  { id: "agents", title: "Agents & providers", lede: "What agents may do on their own, and the providers that can run them.", icon: "agents", rows: ["agentModel", "permissionMode", "autoHandover", "hibernate"], advanced: ["handoverTokens", "handoverPercent", "hibernateMinutes", "commandQueue", "commandQueueSlots", "repoTrustDefault"] },
   { id: "accounts", title: "Accounts", lede: "Which sign-ins agents can use.", icon: "accounts", rows: ["multiAccounts"] },
   { id: "notify", title: "Notifications & sound", lede: "When Got6 tells you something.", icon: "notify", rows: ["leadSound"] },
   { id: "extensions", title: "Extensions (beta)", lede: "Add-ons that run on this computer.", icon: "agents", rows: [] },
@@ -33,31 +35,54 @@ export const SECTION_ALIASES: Readonly<Record<string, { section: string; anchor:
   connections: { section: "agents", anchor: "settings-row-connectionsGroup" },
 }
 
+// Where a link into Settings lands: a section, an old section id, or one setting's own id.
 export function resolveSection(id: string): { section: string; anchor: string | null } {
-  return SECTION_ALIASES[id] ?? { section: id, anchor: null }
+  const alias = SECTION_ALIASES[id]
+  if (alias !== undefined) return alias
+  if (SECTION_DEFS.some((def) => def.id === id)) return { section: id, anchor: null }
+  const owner = SECTION_DEFS.find((def) => def.rows.includes(id) || (def.advanced ?? []).includes(id))?.id ?? (isFeatureSetting(id) ? "agents" : EXTRA_ITEMS.find((item) => item.key === id)?.section)
+  return owner === undefined ? { section: id, anchor: null } : { section: owner, anchor: `settings-row-${id}` }
 }
 
 export interface Section {
   def: SectionDef
   rows: Row[]
+  advanced: Row[]
+}
+
+function isFeatureSetting(id: string): boolean {
+  return Object.values(FEATURE_SETTINGS).some((def) => def.id === id)
 }
 
 function rowKey(row: Row): string {
   return row.kind === "link" ? row.link : row.id
 }
 
-// Regroups the page's rows into the v2 sections. A row with no section stays in General, so none is lost.
+// Regroups the page's rows into the v2 sections. A row with no section still shows in General; a test fails on one.
 export function buildSections(groups: readonly Group[]): Section[] {
   const all = groups.flatMap((group) => group.rows)
   const placed = new Set<string>()
-  const sections = SECTION_DEFS.map((def) => {
-    const rows = def.rows.flatMap((key) => all.filter((row) => rowKey(row) === key))
+  const take = (keys: readonly string[]): Row[] => {
+    const rows = keys.flatMap((key) => all.filter((row) => rowKey(row) === key))
     for (const row of rows) placed.add(rowKey(row))
-    return { def, rows }
-  })
+    return rows
+  }
+  const sections = SECTION_DEFS.map((def) => ({ def, rows: take(def.rows), advanced: take(def.advanced ?? []) }))
   const first = sections.find((section) => section.def.id === "general")
   if (first !== undefined) first.rows.push(...all.filter((row) => !placed.has(rowKey(row))))
   return sections
+}
+
+// What a closed Advanced says about itself: how many settings in it differ from the default, and how many a policy locks.
+export function advancedNote(changed: number, locked = 0): string | null {
+  const parts = [changed > 0 ? `${changed} changed` : "", locked > 0 ? `${locked} set by company policy` : ""].filter((part) => part !== "")
+  return parts.length === 0 ? null : parts.join(", ")
+}
+
+// extra: changed things that are not rows, such as the trusted orgs.
+export function rowsNote(rows: readonly Row[], extra = 0): string | null {
+  const settings = rows.filter((row): row is SettingRow => row.kind !== "link")
+  return advancedNote(settings.filter((row) => row.changed).length + extra, settings.filter((row) => row.locked).length)
 }
 
 export interface SearchItem {
@@ -80,6 +105,18 @@ const SYNONYMS: Readonly<Record<string, string>> = {
   autoHandover: "context compact summary",
   hibernate: "hibernation memory ram idle stop resume",
   spendingOn: "budget limit cost money tokens warning",
+  handoverTokens: "context compact size limit",
+  handoverPercent: "context compact",
+  commandQueue: "tests builds installs wait slot",
+  commandQueueSlots: "queue slots tests builds installs cores",
+  repoTrustDefault: "clone hooks",
+  leadTrimmed: "skills commands cost cheaper",
+  leadConnectors: "mcp servers",
+  permissionMode: "ask auto approve",
+  subagentModel: "subagent helper sonnet opus haiku",
+  helperCap: "subagents limit most at once",
+  cacheTtl: "prompt cache 5m 1h",
+  claudeInChrome: "browser",
 }
 
 // Settings that are not rows (they have their own controls), also found by their old menu names.
@@ -90,15 +127,18 @@ export const EXTRA_ITEMS: readonly SearchItem[] = [
   { key: "phoneAccess", section: "phone", name: "Device access", note: "Devices, phone, laptop, mobile, tablet, add or pair a device, QR code, Wi-Fi, LAN, Tailscale, remote, Lead only, full access" },
   { key: "extensions", section: "extensions", name: "Extensions (beta)", note: "Add-ons, plugins, install" },
   { key: "leadEngine", section: "lead", name: "What runs the lead", note: "Which agent runs the lead. Automatic, Claude, Codex, OpenRouter, Bedrock, your own API, provider, model, engine, brain. Takes effect at the lead's next fresh start" },
+  { key: "styleNotes", section: "lead", name: "Style notes", note: "How you like your lead to write. Corrections, tone, memory" },
+  { key: "trustedOrgs", section: "agents", name: "Trusted orgs", note: "GitHub orgs whose new clones start trusted. Trust, organization, repos" },
   { key: "agentsSection", section: "agents", name: "Agents", note: "Agents and models. Agents & providers. Claude Code, Codex, Kimi, Grok" },
   { key: "providersGroup", section: "agents", name: "Providers (beta)", note: "API providers. OpenRouter, Amazon Bedrock, your own API" },
   { key: "connectionsGroup", section: "agents", name: "Connections", note: "GitHub, Jira, Slack, Calendar, Gmail. What each agent can reach. MCP connectors, sign-in" },
   { key: "about", section: "about", name: "About", note: "Version, licences, credits, logos, themes by others" },
 ]
 
-export function searchItems(sections: readonly Section[]): SearchItem[] {
-  const items = sections.flatMap((section) => section.rows.map((row) => ({ key: rowKey(row), section: section.def.id, name: row.name, note: `${row.note} ${SYNONYMS[rowKey(row)] ?? ""}` })))
-  return [...items, ...EXTRA_ITEMS]
+// kindRows: the settings of the installed agents, which sit under Agents' Advanced.
+export function searchItems(sections: readonly Section[], kindRows: readonly Row[] = []): SearchItem[] {
+  const item = (row: Row, section: string): SearchItem => ({ key: rowKey(row), section, name: row.name, note: `${row.note} ${SYNONYMS[rowKey(row)] ?? ""}` })
+  return [...sections.flatMap((section) => [...section.rows, ...section.advanced].map((row) => item(row, section.def.id))), ...kindRows.map((row) => item(row, "agents")), ...EXTRA_ITEMS]
 }
 
 // Every word must appear in the name or note, case-insensitive; at most eight hits.

@@ -134,7 +134,7 @@ export function connectionMatrix(gh: Gh, entries: readonly ConnectionEntry[]): M
 
 export const CELL_LABELS: Readonly<Record<CellState, string>> = { available: "Available", needs_sign_in: "Needs sign-in", not_available: "Not available", unknown: "Unknown" }
 
-export const CONNECTIONS_NOTE = "Where your day comes from. An agent without a source still works; the brief just skips it. Got6 only looks, and keeps nothing off this machine."
+export const CONNECTIONS_NOTE = "What each agent can reach; an agent without one still works."
 
 const STATES: readonly string[] = ["available", "needs_sign_in", "not_available", "unknown"]
 

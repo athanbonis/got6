@@ -21,6 +21,7 @@
 
 ### Changed
 
+- Settings is shorter. Agents & providers, Lead and a space's settings show the few settings most people need; the rest sit under a closed "Advanced", which says when something in it is changed or set by company policy. Search and links open it for you. Each agent shows only settings it really has; what an agent can't do is now in `docs/engines.md`. "Trimmed lead" and "Lead uses my connectors" moved from General to Lead. No setting was removed and no saved value changes.
 - When a tool call is denied, the chat says who blocked it and, when that is certain, that nothing ran: "Claude Code blocked the lead from pushing to main on origin. Nothing ran." instead of "Denied: a tool call (Bash)." Claude Code's own block, Got6's rules, a hook, your Deny and no answer in time read differently. Only a plain push or PR merge is named; anything else names the tool, and the command itself is never shown.
 - The API provider with your own address is called "Your own API" everywhere; Settings called it "Custom endpoint".
 - New Codex agents are told Got6's working rules at the start, as Claude agents are: short reports to the lead and carrying on until the work is done. Your own `developer_instructions` in Codex's config are kept. Codex agents you already have keep going without them.

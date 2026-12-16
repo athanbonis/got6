@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react"
 import { leadDeskErrorText, LEAD_MESSAGES_LABEL, LEAD_MESSAGES_NOTE } from "./leadDesk.js"
 import { fetchLeadMessages, saveLeadMessages } from "./leadDeskApi.js"
+import { useReportChanged } from "./advancedChanges.js"
 
 // The space's "Let the lead message agents here" switch, next to Permissions. Off: Auto-mode agents here are read only to the lead.
 export function LeadMessagesSection({ spaceId, disabled }: { spaceId: string; disabled: boolean }) {
@@ -17,6 +18,7 @@ export function LeadMessagesSection({ spaceId, disabled }: { spaceId: string; di
   useEffect(() => {
     void load()
   }, [load])
+  useReportChanged("leadMessages", on === false)
 
   if (on === null) return null
 

@@ -125,14 +125,6 @@
   margin-left: 6px;
 }
 
-/* Settings > Voice: everything but the Talk switch sits under Advanced. */
-.voice-advanced > summary {
-  cursor: pointer;
-  margin: 12px 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
 /* Talk mode: the full overlay over the chat while it runs. */
 .talk-overlay {
   position: fixed;

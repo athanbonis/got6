@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react"
 import { fetchSpendLimit, saveSpendLimit, type SpendLimitView } from "./agentApi.js"
 import { parseSpendDraft, spendDraftOf, spendPlaceholder } from "./spendOverrideField.js"
+import { useReportChanged } from "./advancedChanges.js"
 
 // The space's own daily token limit for the spending warning, in thousands. Empty uses the global one.
 export function SpendLimitSection({ spaceId, disabled }: { spaceId: string; disabled: boolean }) {
@@ -19,6 +20,7 @@ export function SpendLimitSection({ spaceId, disabled }: { spaceId: string; disa
   useEffect(() => {
     void load()
   }, [load])
+  useReportChanged("spendLimit", view !== null && view.tokens !== null)
 
   if (view === null) return null
 
@@ -44,7 +46,7 @@ export function SpendLimitSection({ spaceId, disabled }: { spaceId: string; disa
           Daily token budget for this space (thousands)
         </label>
         <input id={`${id}-field`} inputMode="decimal" value={draft} placeholder={spendPlaceholder(view.global)} aria-invalid={problem !== null} onChange={(event) => setDraft(event.target.value)} />
-        <p className="muted small">Replaces the global space budget for the spending warning. Empty uses the global one.</p>
+        <p className="muted small">For the spending warning; empty uses the budget in Settings.</p>
         {shown !== null && (
           <p className="inline-error" id={`${id}-error`} role="alert">
             {shown}
