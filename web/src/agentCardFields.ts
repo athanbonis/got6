@@ -9,8 +9,9 @@ import { waitsForYou } from "./derive.js"
 import { durationWords } from "./format.js"
 import { helperSummary } from "./helperChip.js"
 import { memText } from "./resourceView.js"
+import { limitWaitText } from "./limitWait.js"
 
-export type CardState = "working" | "waiting" | "blocked" | "idle" | "sleeping" | "queued" | "closed"
+export type CardState = "working" | "waiting" | "blocked" | "idle" | "sleeping" | "queued" | "limit" | "closed"
 
 export interface AgentCardFields {
   name: string
@@ -70,6 +71,7 @@ function since(at: string, now: number): string {
 function cardStatus(agent: Agent, pane: PaneMessages, acknowledged: ReadonlySet<string>, now: number): AgentCardFields["status"] {
   if (agent.gone) return { state: "closed", text: "closed" }
   if (agent.status === "blocked" || pane.last?.kind === "blocked") return { state: "blocked", text: "blocked, needs you" }
+  if (agent.limitWait !== undefined && !isWorking(agent)) return { state: "limit", text: limitWaitText(agent.limitWait, now) }
   // A lead message queued after it answers it, as in "Needs you".
   const answered = pane.last !== undefined && agent.leadQueued !== undefined && agent.leadQueued.at >= pane.last.at
   if (pane.last && !answered && waitsForYou(pane.last, acknowledged)) return { state: "waiting", text: `waiting on you for ${since(pane.last.at, now)}` }

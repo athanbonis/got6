@@ -3,7 +3,7 @@ import type { AgentStatus } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { Guarded, RunFresh } from "../../src/server/engine/freshGuard.js"
 import { takesLeadMessage } from "../../src/shared/agentIdle.js"
-import { createLeadQueue, MAX_QUEUED_PER_AGENT, queuedFate, queuedLine, queuedLines, type QueuedTask } from "../../src/server/lead/leadQueue.js"
+import { createLeadQueue, MAX_QUEUED_PER_AGENT, parseLeadQueue, queuedFate, queuedLine, queuedLines, type QueuedTask } from "../../src/server/lead/leadQueue.js"
 import { createLeadSender, type LeadSendDeps } from "../../src/server/lead/leadSend.js"
 import { createSendLimiter, SENDS_PER_AGENT } from "../../src/server/lead/leadTasks.js"
 import type { SendOutcome } from "../../src/server/engine/sendPath.js"
@@ -47,6 +47,16 @@ test("the queue keeps every task in order, up to the cap; cancel one by place or
   expect(queue.of("w1:p1").map((task) => task.text).slice(0, 3)).toEqual(["T1", "T3", "T4"])
   expect(queue.remove("w1:p1", null)).toHaveLength(MAX_QUEUED_PER_AGENT - 1)
   expect(queue.get("w1:p1")).toBeNull()
+})
+
+test("the queue is saved on each change and comes back in order", async () => {
+  const saves: unknown[] = []
+  const queue = createLeadQueue({ initial: [TASK], save: async (tasks) => void saves.push(structuredClone(tasks)) })
+  queue.put({ ...TASK, text: "Two." })
+  queue.take(TASK)
+  await queue.saved()
+  const back = createLeadQueue({ initial: parseLeadQueue({ tasks: [...(saves.at(-1) as unknown[]), { paneId: 1 }] }), save: async () => undefined })
+  expect(back.list().map((task) => task.text)).toEqual(["Two."])
 })
 
 function setup(change: Partial<LeadSendDeps> = {}) {

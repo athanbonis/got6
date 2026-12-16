@@ -34,7 +34,8 @@ export type HeadlessEvent =
   // The agent's own step list (such as a todo list) now has this many steps not done.
   | { kind: "todos"; open: number; done: number; total: number; now?: string; items?: StepItem[] }
   // The plan's usage limit: fine, close to it, or reached.
-  | { kind: "rateLimit"; status: "allowed" | "warning" | "rejected" }
+  // resetsAt (epoch ms) and window: when the agent says which window is full and when it resets.
+  | { kind: "rateLimit"; status: "allowed" | "warning" | "rejected"; resetsAt?: number; window?: LimitWindow }
   // The plan's usage windows, when the agent reports them in its stream; passed on with the turn's usage.
   | { kind: "limits"; limits: RunLimits }
   // Got6's guidance as a new session was really told it; null when it was left out (guidanceAtStartOnly agents).
@@ -84,6 +85,9 @@ export interface TokenSettings {
   // A trimmed lead keeps the owner's claude.ai connectors and MCP servers (Settings, on by default); absent is on.
   leadConnectors?: boolean
 }
+
+// Which of the plan's windows is full.
+export type LimitWindow = "fiveHour" | "sevenDay"
 
 // A usage window as the agent reports it: percent used and the reset time in Unix seconds.
 export interface RunLimitWindow {
@@ -320,6 +324,7 @@ export interface HeadlessLine {
 export const BLOCKED_NOTE_TAIL = "Got6 could not ask you about them."
 export const RATE_WARNING_NOTE = "Close to the plan's usage limit."
 export const RATE_REJECTED_NOTE = "The plan's usage limit is reached; the agent can't go on until it resets."
+export const PROVIDER_LIMIT_NOTE = "The API provider refused: its limit is reached. The agent does not go on by itself."
 
 export type RunOutput =
   | { kind: "status"; status: AgentStatus }
@@ -328,6 +333,8 @@ export type RunOutput =
   | { kind: "connectors"; all: Found[]; own: Found[] }
   | { kind: "reply"; replyId: string; text: string; sessionId: string | null }
   | { kind: "note"; text: string }
+  // The turn ended because the plan's usage limit is reached; resetsAt in epoch ms, null when not told.
+  | { kind: "limit"; sessionId: string | null; resetsAt: number | null; window: LimitWindow | null }
   // limits: only when the agent reported its plan's windows in its stream.
   | { kind: "usage"; sessionId: string | null; modelId: string | null; inputTokens: number | null; outputTokens: number | null; contextWindow: number | null; costUsd: number | null; spentTokens?: number; limits?: RunLimits }
   | { kind: "helper"; helperId: string; name: string; running: boolean; task?: string; model?: string; type?: string }
@@ -357,6 +364,8 @@ export interface RunState {
   // Main-conversation tool results seen since the last send.
   toolCalls: number
   rateLimit: "allowed" | "warning" | "rejected"
+  // What the last "rejected" said about its reset; null when it said nothing.
+  rejected: { resetsAt: number | null; window: LimitWindow | null } | null
   // The plan's windows the agent last reported; null when it reports none.
   limits: RunLimits | null
   // The reply text written so far in this turn's latest message (draft events); null when none. It belongs to turn
@@ -460,7 +469,7 @@ export type RunInput = HeadlessEvent | { kind: "sent"; id?: string } | { kind: "
 export const MAX_HELPERS = 50
 
 export function newRunState(sessionId: string | null = null, askHost = false, who: DeniedWho = { lead: false }): RunState {
-  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), refusals: new Map(), who, turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", limits: null, draft: null, open: false, sends: 0, settledSends: 0, settledTurns: 0, waiting: 0, byId: "unknown", pickupSeen: false, answering: [], unanswered: [], ended: [] }
+  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), refusals: new Map(), who, turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", rejected: null, limits: null, draft: null, open: false, sends: 0, settledSends: 0, settledTurns: 0, waiting: 0, byId: "unknown", pickupSeen: false, answering: [], unanswered: [], ended: [] }
 }
 
 // A draft longer than this stops growing; Talk mode only needs its first sentences.
@@ -515,6 +524,19 @@ function updateHelper(state: RunState, input: Extract<HeadlessEvent, { kind: "he
   const helpers = new Map(state.helpers)
   helpers.set(input.helperId, { ...helper, background: input.background })
   return { state: { ...state, helpers }, out: [] }
+}
+
+// When the limit that stopped the turn resets: as the refusal said, else from the plan's full windows (the later one).
+function limitReset(state: RunState): { resetsAt: number | null; window: LimitWindow | null } {
+  const said = state.rejected
+  if (said !== null && said.resetsAt !== null) return { resetsAt: said.resetsAt, window: said.window }
+  const names = ["fiveHour", "sevenDay"] as const
+  const full = names.flatMap((name) => {
+    const window = state.limits?.[name] ?? null
+    return window !== null && window.usedPercentage >= 100 ? [{ window: name, resetsAt: window.resetsAt * 1000 }] : []
+  })
+  const last = full.sort((a, b) => b.resetsAt - a.resetsAt)[0]
+  return last ?? { resetsAt: null, window: said?.window ?? null }
 }
 
 // One step of a run: what changed and what to tell Got6.
@@ -582,10 +604,10 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
     case "notice":
       return { state, out: [{ kind: "note", text: input.text }] }
     case "rateLimit": {
-      if (input.status === state.rateLimit) return { state, out: [] }
-      const next = { ...state, rateLimit: input.status }
-      if (input.status === "allowed") return { state: next, out: [] }
-      return { state: next, out: [{ kind: "note", text: input.status === "rejected" ? RATE_REJECTED_NOTE : RATE_WARNING_NOTE }] }
+      // A refusal shows at the turn's end, and only if the turn stopped on it.
+      if (input.status === "rejected") return { state: { ...state, rateLimit: "rejected", rejected: { resetsAt: input.resetsAt ?? null, window: input.window ?? null } }, out: [] }
+      const next = { ...state, rateLimit: input.status, rejected: null }
+      return { state: next, out: input.status === "warning" && state.rateLimit !== "warning" ? [{ kind: "note", text: RATE_WARNING_NOTE }] : [] }
     }
     case "guidance":
       return { state, out: [{ kind: "guidance", text: input.text }] }
@@ -605,7 +627,8 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       const answered = (input.answered ?? []).filter((id) => !state.answering.includes(id))
       if (answered.length > 0) out.push({ kind: "taken", ids: answered })
       if (text.trim()) out.push({ kind: "reply", replyId: input.replyId ?? `${sessionId ?? "run"}:${turns}`, text, sessionId })
-      if (!input.ok) out.push({ kind: "note", text: "The agent's turn ended with an error." })
+      const limited = !input.ok && state.rateLimit === "rejected"
+      if (!input.ok && !limited) out.push({ kind: "note", text: "The agent's turn ended with an error." })
       if (denied.size > 0) out.push({ kind: "note", text: state.askHost ? deniedNote(calls, state.who) : blockedNote(calls) })
       // A helper in the foreground cannot outlive the turn that started it; background ones stay until their notice or the run's exit.
       const left = endHelpers(state, [...state.helpers].filter(([, helper]) => !helper.background).map(([id]) => id))
@@ -621,6 +644,8 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
         ...(typeof input.spentTokens === "number" ? { spentTokens: input.spentTokens } : {}),
         ...(state.limits === null ? {} : { limits: state.limits }),
       })
+      // Before the idle status, so whoever keeps the wait knows it before the agent looks free.
+      if (limited) out.push({ kind: "limit", sessionId, ...limitReset(state) })
       out.push({ kind: "status", status: denied.size > 0 && !state.askHost ? "blocked" : "idle" })
       // The ids it answered: from the turn's end, else from its replies; none when the agent reports none.
       const ids = input.answered && input.answered.length > 0 ? input.answered : state.answering
@@ -628,7 +653,7 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       const unanswered = state.unanswered.filter((id) => !ids.includes(id) && !dropped.includes(id))
       const byId = ids.length > 0 ? "yes" : state.byId === "unknown" && unanswered.length > 0 ? "no" : state.byId
       const ended = [...state.ended, { turn: turns, ids, reply: text.trim() ? text : null }].slice(-KEPT_TURNS)
-      return { state: { ...left.state, sessionId, lastText: null, denied: new Map(), refusals: new Map(), turns, draft: null, open: false, waiting: Math.max(0, state.waiting - 1), byId, answering: [], unanswered, ended }, out }
+      return { state: { ...left.state, ...(input.ok ? { rateLimit: state.rateLimit === "rejected" ? ("allowed" as const) : state.rateLimit, rejected: null } : {}), sessionId, lastText: null, denied: new Map(), refusals: new Map(), turns, draft: null, open: false, waiting: Math.max(0, state.waiting - 1), byId, answering: [], unanswered, ended }, out }
     }
   }
 }

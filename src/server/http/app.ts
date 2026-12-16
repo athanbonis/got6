@@ -8,7 +8,7 @@ import type { EngineCommandList } from "../engine/engineCommandList.js"
 import { createChangesReader, type ChangesReader } from "../worktrees/changesReader.js"
 import { registerChangesRoutes } from "../worktrees/changesRoutes.js"
 import { readOwnChangelog, registerChangelogRoutes, type ChangelogReader } from "../updates/changelogRoutes.js"
-import { connectionAdapters } from "../engine/adapters.js"
+import { accountOwner, connectionAdapters } from "../engine/adapters.js"
 import { registerConnectionsRoutes } from "../settings/connectionsRoutes.js"
 import { createConnectionsStore, type ConnectionsStore } from "../settings/connectionsStore.js"
 import { createMemoryAgentSettings, type AgentSettings } from "../engine/agentSettings.js"
@@ -153,6 +153,9 @@ import type { NewDecision } from "../../shared/leadDesk.js"
 import type { LeadDone } from "../lead/leadDone.js"
 import { agentTarget } from "../../shared/leadDone.js"
 import type { WakeStore } from "../lead/leadWakeStore.js"
+import type { LeadQueueStore } from "../lead/leadQueue.js"
+import { createLimitWaits, type LimitWaitStore } from "../engine/limitWait.js"
+import { registerLimitWaitRoutes } from "./limitWaitRoutes.js"
 import type { PrSnapshotStore } from "../prs/prSnapshotStore.js"
 import { leadQuietStart } from "../lead/leadRestart.js"
 import { createScheduler, type Scheduler } from "../lead/scheduler.js"
@@ -311,6 +314,10 @@ export interface AppDeps {
   leadDone?: LeadDone
   // The lead wake's held state across a restart; kept in memory only when not given.
   leadWakeState?: WakeStore
+  // The lead's held messages across a restart; kept in memory only when not given.
+  leadQueue?: LeadQueueStore
+  // Agents waiting for their usage limit to reset, across a restart; kept in memory only when not given.
+  limitWaits?: LimitWaitStore
   // Agents' step lists across a restart and new sessions; kept in memory only when not given.
   stepStore?: StepStore
   // Scheduler: the jobs file; with the Lead desk, jobs wake the lead. Without either, no scheduler.
@@ -503,8 +510,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const { guard, withFreshSnapshot, withStandupGuard } = createSharedGuard(poller)
 
   // Called without awaiting first, a note is queued in call order. A lost note only loses the channel line.
-  const addNote = async (source: { workspaceId: string; paneId: string; name: string }, text: string, shift = false, leadAction = false, handover?: NoteHandover, job?: NoteJob): Promise<void> => {
-    await store.addNote({ workspaceId: source.workspaceId, paneId: source.paneId, agentName: source.name, text, ...(shift ? { shift: true } : {}), ...(leadAction ? { leadAction: true } : {}), ...(handover === undefined ? {} : { handover }), ...(job === undefined ? {} : { job }) }, now()).catch(() => undefined)
+  const addNote = async (source: { workspaceId: string; paneId: string; name: string }, text: string, shift = false, leadAction = false, handover?: NoteHandover, job?: NoteJob, limit?: { id: string }): Promise<void> => {
+    await store.addNote({ workspaceId: source.workspaceId, paneId: source.paneId, agentName: source.name, text, ...(shift ? { shift: true } : {}), ...(leadAction ? { leadAction: true } : {}), ...(handover === undefined ? {} : { handover }), ...(job === undefined ? {} : { job }), ...(limit === undefined ? {} : { limit }) }, now()).catch(() => undefined)
   }
 
   // end_agent runs $end's own steps; set once the manage routes are registered below.
@@ -575,8 +582,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             run: runFreshUnderGuard(guard, poller),
             isMine: (agent) => settings.mine(agent),
             isIdle: (agent) => !switching.has(agent.paneId) && idleForOthers(agent),
-            takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
-            leadTakes: (agent) => !switching.has(agent.paneId) && !handovers.active(agent.paneId) && !send.pendingWrites.has(agent.paneId) && takesLeadMessage(agent, adapterFor(agent.agentType)?.takesMidTurn === true),
+            // Held while it waits for its usage limit (limitWait.ts); they go once it resets.
+            takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId) && !limitWaits.holds(agent.paneId),
+            leadTakes: (agent) => !limitWaits.holds(agent.paneId) && !switching.has(agent.paneId) && !handovers.active(agent.paneId) && !send.pendingWrites.has(agent.paneId) && takesLeadMessage(agent, adapterFor(agent.agentType)?.takesMidTurn === true),
             permissionModeOf: (agent, space) => leadLimits(agent.paneId)?.mode ?? spaceHomes.permissionMode(space),
             leadMessagesIn: (space) => spaceHomes.leadMessages(space),
             send: (agent, text, leadName) => send.sendPrompt(agent, text, undefined, undefined, false, [], false, leadName),
@@ -610,7 +618,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             spaceInfo: (space) => ({ repo: repoStatus(space), topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space), account: deps.accounts ? spaceAccountText(leadAccountKinds(), (kind) => deps.accounts?.spaceChoice(space, kind) ?? null) : "" }),
             agentInfo: (agent) => {
               const pr = agentPrs.get(agent.cwd) ?? null
-              return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null, connectors: agentConnectorsText(adapterFor(agent.agentType)?.connections ?? null, deps.connections?.of(agent.paneId) ?? null) }
+              return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null, limit: limitWaits.view(agent.paneId), connectors: agentConnectorsText(adapterFor(agent.agentType)?.connections ?? null, deps.connections?.of(agent.paneId) ?? null) }
             },
             accounts: () => accountsLine(leadAccountKinds()),
             connectors: () => connectorsLine({ lead: { off: deps.connections?.leadOff() ?? null, found: (() => { const lead = deps.leadDesk?.data().paneId ?? null; return lead === null ? null : (deps.connections?.of(lead) ?? null) })() }, kinds: connectionAdapters().map((adapter) => ({ facts: adapter.facts })) }),
@@ -619,6 +627,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           hasTools: (agent) => hasGot6Tools(agent.agentType),
           done: deps.leadDone,
           ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
+          ...(deps.leadQueue ? { queueStore: deps.leadQueue } : {}),
+          atLimit: (paneId: string) => limitWaits.has(paneId),
           ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead") } } : {}),
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
           ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
@@ -702,7 +712,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         sessionId: agent.sessionId,
         percent: reading.contextPercent,
         readingAt: reading.at,
-        idle: !switching.has(agent.paneId) && send.isIdle(agent),
+        idle: !switching.has(agent.paneId) && send.isIdle(agent) && !limitWaits.has(agent.paneId),
         lastPromptAt: lastPrompt ? Date.parse(lastPrompt.at) : null,
         tried: agent.sessionId !== null && handovers.autoTried(agent.paneId, agent.sessionId),
         handingOver: handovers.active(agent.paneId),
@@ -741,6 +751,31 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
   poller.onTick?.(async (snapshot) => spaceStatus.check(snapshot.spaces))
   if (leadRuntime) poller.onTick?.((snapshot) => leadRuntime.check(snapshot))
+  // An agent stopped by its plan's usage limit goes on by itself once it resets; what waits for it goes first.
+  const limitOwner = (agent: { paneId: string; name: string; agentType: string }): string | null => (deps.accounts ? accountOwner(deps.accounts, agent) : undefined) ?? adapterFor(agent.agentType)?.label ?? null
+  const limitWaits = createLimitWaits({
+    run: runFreshUnderGuard(guard, poller),
+    ...(deps.limitWaits ? { store: deps.limitWaits } : {}),
+    on: () => deps.got6Settings?.value("resumeAfterLimit") !== false,
+    takes: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
+    held: (agent) => leadRuntime?.heldFor(agent.paneId) === true,
+    paused: (paneId) => deps.leadDesk?.data().paneId === paneId && deps.leadDesk.data().paused,
+    accountOf: (pane) => {
+      const agent = findAgent(pane.paneId)
+      return agent === undefined ? null : limitOwner(agent)
+    },
+    reading: (agent) => {
+      const owner = limitOwner(agent)
+      const found = usage.accounts().find((account) => account.owner === owner)
+      return found === undefined ? undefined : { id: null, windows: [found.fiveHour, found.sevenDay] }
+    },
+    send: (agent, text) => sendSystem(agent, text),
+    note: (source, text, limitId) => addNote(source, text, false, false, undefined, undefined, limitId === undefined ? undefined : { id: limitId }),
+    now,
+  })
+  deps.replies?.events.subscribe((event) => limitWaits.event(event))
+  poller.onTick?.((snapshot) => limitWaits.check(snapshot))
+  registerLimitWaitRoutes(app, { cancel: limitWaits.cancel })
   // Idle for anything but the handover itself: a handover under way holds the agent.
   const idleForOthers = (agent: SnapshotAgent): boolean => send.isIdle(agent) && !handovers.active(agent.paneId)
   const isIdle = idleForOthers
@@ -846,7 +881,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const sources = { picks: () => deps.setup?.firstRun.progress().picks ?? [], leadEngine, ...(deps.providers ? { providers: deps.providers } : {}), past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })) }
     return shownAccounts(accounts, planAccounts(), ownLoginFacts(sources, snapshot))
   })
-  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
+  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), limitWaitOf: limitWaits.view, queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))

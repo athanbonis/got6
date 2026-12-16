@@ -68,6 +68,8 @@ export interface StateRouteDeps {
   queuedOf?: (paneId: string) => AgentQueued | null
   // A handover to a fresh session under way, per pane.
   handoverOf?: (paneId: string) => AgentHandover | undefined
+  // The agent waits for its usage limit to reset and then goes on by itself.
+  limitWaitOf?: (paneId: string) => { id: string; at: string | null } | null
   // The update notice: a newer version, update when idle, and the build id for a stale page.
   update?: () => UpdateView
   // False for a request from another device (by socket): its page hides the PC-only buttons.
@@ -138,7 +140,11 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const queuedFor = deps.leadDesk?.queuedFor
     const withLead = queuedFor ? withHandovers.map((agent) => withLeadQueued(agent, queuedFor(agent.paneId))) : withHandovers
     const slotQueue = deps.queuedOf
-    const agents = slotQueue ? withLead.map((agent) => withSlotQueue(agent, slotQueue(agent.paneId))) : withLead
+    const withQueue = slotQueue ? withLead.map((agent) => withSlotQueue(agent, slotQueue(agent.paneId))) : withLead
+    const agents = withQueue.map((agent) => {
+      const limitWait = deps.limitWaitOf?.(agent.paneId) ?? null
+      return limitWait === null ? agent : { ...agent, limitWait }
+    })
     return { ...state, accounts, agents, ...hibernatedTotal(agents), ...(lead ? { leadDesk: lead } : {}), spaces: groups.order(desk.spaces), groups: groups.view(snapshot?.spaces ?? []), ...signIn, ...asks, ...(deps.update ? { update: deps.update() } : {}), onHost: deps.onHost?.(request.raw) ?? true, ...(deps.presence ? { presence: deps.presence(request) } : {}) }
   })
 

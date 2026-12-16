@@ -43,6 +43,8 @@ test("helpers, Allow/Deny, errors and the turn's usage read plainly", () => {
 
 test("summaries: the naming field, else nothing; plain text is cut to one line", () => {
   expect(inputSummary('{"pattern":"TODO","path":"src"}')).toBe("TODO")
+  expect(inputSummary('{"folder":"/work","query":"TODO"}')).toBe("TODO")
+  expect(inputSummary('{"folder":"/work"}')).toBe("/work")
   expect(inputSummary('{"x":1}')).toBe("")
   expect(inputSummary("not json\nat all")).toBe("not json at all")
   expect(inputSummary(JSON.stringify({ command: "x".repeat(300) })).length).toBe(120)

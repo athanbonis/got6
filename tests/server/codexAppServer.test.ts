@@ -506,6 +506,16 @@ test("a usage-limit error marks the plan's limit reached; an error Codex will re
   expect(env.read({ method: "error", params: { threadId: "thr_123", willRetry: true, error: { message: "Reconnecting 1/5" } } })).toEqual({ events: [], steps: [] })
 })
 
+test("a turn that failed on the usage limit tells the limit before the turn's end", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "t", status: "failed", items: [], error: { message: "You hit your usage limit", codexErrorInfo: "usageLimitExceeded" } } } })
+  const kinds = end.events.map((event) => event.kind)
+  expect(kinds).toContain("rateLimit")
+  expect(kinds.indexOf("rateLimit")).toBeLessThan(kinds.indexOf("turnEnd"))
+})
+
 test("a failed turn with an unauthorized error says to sign in", () => {
   const env = session()
   ready(env)
@@ -591,4 +601,18 @@ test("a tool call's arguments in What it did have key shapes taken out", () => {
   const input = (line.steps[0] as { input: string }).input
   expect(input).toContain("run_command".length > 0 ? "gh" : "")
   expect(input).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz0123456789")
+})
+
+test("Got6's file tools show as a read and as searches; another server's tool of the same name does not", () => {
+  const env = session()
+  ready(env)
+  const category = (server: string, tool: string) => {
+    const line = env.read({ method: "item/started", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "mcpToolCall", id: `${server}-${tool}`, server, tool, arguments: { folder: "/work" }, status: "inProgress" } } })
+    return line.steps.flatMap((step) => (step.kind === "tool" ? [[step.name, step.category]] : []))
+  }
+  expect(category("got6", "read_file")).toEqual([["got6.read_file", "read"]])
+  expect(category("got6", "list_files")).toEqual([["got6.list_files", "search"]])
+  expect(category("got6", "search_files")).toEqual([["got6.search_files", "search"]])
+  expect(category("got6", "status")).toEqual([["got6.status", "other"]])
+  expect(category("mine", "search_files")).toEqual([["mine.search_files", "other"]])
 })
