@@ -310,3 +310,21 @@ test("an auto handover whose notebook does not come is cancelled and told, with 
   expect((await agentState())?.handover).toBeUndefined()
   expect(sentTexts()).toEqual([NOTEBOOK_ASK])
 })
+
+test("a message typed during a handover shows on the agent as held, and the new session is saved on the note once seen", async () => {
+  await handover()
+  expect((await agentState())?.handover?.held).toBeUndefined()
+  await send("wait")
+  expect((await agentState())?.handover).toMatchObject({ phase: "asking", sessionId: "s-1", held: true })
+  await pushReply(events, "w1:p1", NOTEBOOK, "s-1")
+  await poller.tick()
+  const shift = () => store.notes().find((note) => note.shift === true)?.handover
+  expect(shift()).toMatchObject({ sessionId: "s-1" })
+  expect(shift()?.toSessionId).toBeUndefined()
+  // The old session is still showing: nothing to save yet.
+  await poller.tick()
+  expect(shift()?.toSessionId).toBeUndefined()
+  engine.snap = { ...engine.snap, agents: engine.snap.agents.map((agent) => (agent.paneId === "w1:p1" ? { ...agent, sessionId: "s-new" } : agent)) }
+  await poller.tick()
+  expect(shift()?.toSessionId).toBe("s-new")
+})
