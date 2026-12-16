@@ -149,6 +149,34 @@ export function chipText(progress: ChipProgress): string {
   }
 }
 
+export interface OverviewRing {
+  // How much of the ring is drawn, 0-100.
+  fill: number
+  text: string
+  // For screen readers.
+  label: string
+  // The one space to open, or null for the list of spaces.
+  spaceId: string | null
+}
+
+// Below this the gap in the ring still shows: only finished work closes it, also when rounding gives 100%.
+const OPEN_RING_MAX = 97
+
+// Phones: the strip's chips as one ring in the top bar. One space: its own progress. Several: how many, and the ring
+// is their average, a finished one counting as 100.
+export function overviewRing(chips: readonly OverviewChip[]): OverviewRing | null {
+  if (chips.length === 0) return null
+  const finished = chips.every((chip) => chip.progress.kind === "done")
+  const average = Math.round(chips.reduce((sum, { progress }) => sum + (progress.kind === "percent" ? progress.percent : 100), 0) / chips.length)
+  const fill = finished ? 100 : Math.min(OPEN_RING_MAX, average)
+  if (chips.length === 1) {
+    const [chip] = chips
+    const text = chipText(chip.progress)
+    return { fill, text, label: `Progress: ${chip.name}, ${finished ? "finished" : text}`, spaceId: chip.spaceId }
+  }
+  return { fill, text: String(chips.length), label: `Progress: ${chips.length} spaces, ${finished ? "all finished" : `${Math.min(99, average)}% on average`}`, spaceId: null }
+}
+
 // An agent card's progress bar: only a working agent (or one with running helpers) with a step list.
 export function ringOf(agent: Pick<Agent, "status" | "steps"> & { subagents?: readonly unknown[] }): { percent: number; text: string } | null {
   if (!isWorking(agent) || !agent.steps) return null

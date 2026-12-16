@@ -13,6 +13,7 @@ import { deckAsks, deckIdOfKey } from "./deckCards.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
+import { ProgressRing } from "./ProgressRing.js"
 import { ProgressStrip } from "./ProgressStrip.js"
 import { useLiveBackground } from "./liveGraphPref.js"
 import { useLingering } from "./useLingering.js"
@@ -84,6 +85,8 @@ interface LeadHomeProps {
   onOpenSpace: (workspaceId: string) => void
   // Opens a space on its Progress tab.
   onOpenProgress: (workspaceId: string) => void
+  // Phones: opens the list of spaces.
+  onOpenSpaces: () => void
   onOpenConversation: (target: ConversationTarget) => void
   onChanged: () => void
   // There is a lead to type to; else the box goes through the job route.
@@ -407,7 +410,7 @@ export function LeadHome(props: LeadHomeProps) {
         ) : (
           <>
         <div className="lead-chat">
-          <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />
+          {props.railSlot === undefined && <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
               <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
@@ -435,6 +438,7 @@ export function LeadHome(props: LeadHomeProps) {
       ) : (
         <ProjectsDrawer lines={projects} slot={props.railSlot} tile={(line) => <ProjectTile line={line} folded={false} />} onOpenSpace={props.onOpenSpace} onAdd={addProject} />
       )}
+      {props.railSlot !== undefined && <ProgressRing spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} slot={props.railSlot} onOpen={props.onOpenProgress} onOpenSpaces={props.onOpenSpaces} />}
     </main>
   )
 }

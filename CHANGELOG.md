@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- On a phone, the Progress strip above the lead's chat is now a small ring in the top bar. One space shows its percentage and opens its Progress tab; several show how many, with the ring at their average, and open Spaces.
+
 ## v0.9.0
 
 ### New
