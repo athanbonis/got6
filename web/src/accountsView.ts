@@ -218,3 +218,6 @@ export function safeSignInLink(url: string | null | undefined): string | null {
 export function foundFolderText(found: FoundFolder): string {
   return `~/${found.name}`
 }
+
+// The example in the folder field, named after the agent whose login it is.
+export const folderExample = (kind: string): string => `Full path, e.g. ~/.${kind}-side`
