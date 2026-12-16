@@ -10,7 +10,8 @@ import { LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, PERM
 import { findProgram } from "../../shell/programPath.js"
 import { codexFolders } from "./codexInstall.js"
 import { codexInput, firstMissing, pictureGoneNote } from "./codexImages.js"
-import { mayTakeSteer } from "./codexSteer.js"
+import { mayTakeOwnSteer, mayTakeSteer } from "./codexSteer.js"
+import { codexCompactAt, compactLimitOf, isCompactionItem } from "./codexCompaction.js"
 import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, codexLeadGuidance, CODEX_LEAD_UNASKED_NOTE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadWebSearchMode, leadVerdict, shellCheck } from "./codexLead.js"
 import { CODEX_LEAD_RESUME_NOTE, leadFallbackNote, CODEX_LEAD_REVIEWER_NOTE, callRule, createCallLedger, leadServers, reviewerConfirmed, type LeadServers } from "./codexLeadMcp.js"
 import { codexSearchArgs, createCodexSearch } from "./codexSearchRun.js"
@@ -300,9 +301,14 @@ interface CodexRun {
   // Ids of the messages the running turn answers: its own, then each steer Codex accepted.
   answering: string[]
   // Messages sent with turn/steer and not answered yet, by request id; the turn each was meant for.
-  steering: Map<number, { message: Waiting; turnId: string }>
+  // own: Got6's own text (steerNow), which is dropped, never queued, when Codex refuses it.
+  steering: Map<number, { message: Waiting; turnId: string; own?: true }>
   // A steer was refused in this turn: the rest wait for their own turns.
   steerBlocked: boolean
+  // Got6's own steer was refused in this turn: no more of those, but the owner's messages still go in.
+  ownSteerBlocked: boolean
+  // The owner's model_auto_compact_token_limit, when set (config/read).
+  compactLimit: number | null
   lastText: string | null
   contextWindow: number | null
   usage: { inputTokens: number | null; outputTokens: number | null; cacheReadTokens: number | null }
@@ -396,6 +402,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     answering: [],
     steering: new Map(),
     steerBlocked: false,
+    ownSteerBlocked: false,
+    compactLimit: null,
     lastText: null,
     contextWindow: null,
     usage: { inputTokens: null, outputTokens: null, cacheReadTokens: null },
@@ -433,6 +441,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.turnActive = true
     run.answering = []
     run.steerBlocked = false
+    run.ownSteerBlocked = false
     run.lastText = null
     const told = fallbackNote === null ? "" : `${fallbackNote}\n\n`
     fallbackNote = null
@@ -463,6 +472,21 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.pending.delete(id)
     run.steering.delete(id)
     run.queue.unshift(next)
+  }
+
+  // Got6's own text into the running turn, when nothing of the owner waits. False: nothing was sent.
+  const steerOwn = (text: string): boolean => {
+    const turnId = run.turnId
+    if (turnId === null || run.threadId === null || !run.turnActive || run.broken) return false
+    const facts = { ready: run.ready, broken: run.broken, turnId, starting: run.startingId !== undefined, blocked: run.steerBlocked, inFlight: run.steering.size > 0 }
+    if (run.ownSteerBlocked || !mayTakeOwnSteer(facts, run.queue.length)) return false
+    const id = run.nextId++
+    run.pending.set(id, "steer")
+    run.steering.set(id, { message: { text, id: undefined }, turnId, own: true })
+    if (send({ method: "turn/steer", id, params: { threadId: run.threadId, input: codexInput(text), expectedTurnId: turnId } })) return true
+    run.pending.delete(id)
+    run.steering.delete(id)
+    return false
   }
 
   // One turn at a time: the next waits until the turn before it ends, and until no steer is still unanswered.
@@ -622,6 +646,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       }
       const own = config === null ? null : (config.developer_instructions ?? "")
       ownInstructions = typeof own === "string" ? own : null
+      run.compactLimit = compactLimitOf(config)
       threadConfig = { ...codexEnvPolicy(config), ...held }
       sandboxPolicy = turnSandbox(wanted, config)
       const said = found.why === null ? EMPTY : { events: [{ kind: "notice", text: found.why } satisfies HeadlessEvent], steps: [{ kind: "error", text: found.why } satisfies ActivityStep] }
@@ -692,8 +717,18 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.steering.delete(id)
     if (sent === undefined) return EMPTY
     if (error !== null) {
+      if (sent.own === true) {
+        // Got6's own text is dropped, and costs the owner nothing: a message that waited for this answer goes in now.
+        run.ownSteerBlocked = true
+        pumpSteer()
+        return flush()
+      }
       if (!run.broken) run.queue.unshift(sent.message)
       run.steerBlocked = true
+      return flush()
+    }
+    if (sent.own === true) {
+      pumpSteer()
       return flush()
     }
     const answeredId = sent.message.id
@@ -716,6 +751,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const item = isRecord(params.item) ? params.item : null
     const id = item === null ? null : boundedId(item.id)
     if (item === null) return EMPTY
+    if (isCompactionItem(item) && helperOf(params) === null) return { events: [{ kind: "compaction", phase: "started" }], steps: [] }
     const problem = lead ? leadItemProblem(item, start.mode, servers.owner) : null
     if (problem !== null) return refuseLead(problem)
     if (item.type === "subAgentActivity") return subAgentEvents(item)
@@ -783,6 +819,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const item = isRecord(params.item) ? params.item : null
     if (item === null) return EMPTY
     const id = boundedId(item.id)
+    if (isCompactionItem(item) && helperOf(params) === null) return { events: [{ kind: "compaction", phase: "ended" }], steps: [] }
     const problem = lead ? leadItemProblem(item, start.mode, servers.owner) : null
     if (problem !== null) return refuseLead(problem)
     // A call to the owner's server that ran with no card: the thread config did not close a gap, so the lead stops.
@@ -828,9 +865,12 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     }
     const inputTokens = last === null ? null : count(last.inputTokens)
     const outputTokens = last === null ? null : count(last.outputTokens)
-    if (inputTokens === null) return EMPTY
+    // The latest model call's whole size is what fills the context now; it is what Codex compares with its limit.
+    const live = last === null ? null : (count(last.totalTokens) ?? (inputTokens === null ? null : inputTokens + (outputTokens ?? 0)))
+    const liveEvents: HeadlessEvent[] = live !== null && run.contextWindow !== null ? [{ kind: "contextLive", tokens: live, windowSize: run.contextWindow, compactAt: codexCompactAt(run.compactLimit, run.contextWindow) }] : []
+    if (inputTokens === null) return { events: liveEvents, steps: [] }
     run.usage = { inputTokens, outputTokens, cacheReadTokens: last === null ? null : count(last.cachedInputTokens) }
-    return { events: [{ kind: "context", inputTokens, outputTokens: outputTokens ?? 0 }], steps: [] }
+    return { events: [{ kind: "context", inputTokens, outputTokens: outputTokens ?? 0 }, ...liveEvents], steps: [] }
   }
 
   const rateLimits = (params: Record<string, unknown>): HeadlessLine => {
@@ -869,6 +909,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.turnId = null
     run.answering = []
     run.steerBlocked = false
+    run.ownSteerBlocked = false
     run.lastText = null
     return flush({ events, steps })
   }
@@ -977,6 +1018,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       if (missingPicture(waiting) !== null) return false
       return startTurn(waiting)
     },
+    steerNow: steerOwn,
     readLine(raw) {
       let message: unknown
       try {
@@ -1140,6 +1182,7 @@ export const CODEX_HEADLESS = {
   reportsPickup: true,
   answersById: true,
   mcp: { args: codexMcpArgs, agentTools: true },
+  savesNotebookBeforeCompaction: true,
   heldLeadArgs: codexHeldLeadArgs,
   search: { args: codexSearchArgs, session: createCodexSearch },
 } satisfies HeadlessAgent
