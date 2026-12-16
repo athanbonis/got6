@@ -61,7 +61,8 @@ export interface ProcessEngineDeps {
   // The agent's extra folders, passed again on each resume; a first start gets them with its start arguments.
   extraDirsOf?: (agent: { paneId: string; name: string }) => string[]
   // The agent's chosen model as start arguments, passed on each resume (a first start gets them with its start arguments).
-  modelArgsOf?: (agent: { paneId: string; name: string; kind: string }) => string[]
+  // onProvider: the run uses an API provider, so a model that is only right on the normal login is left out; the effort stays.
+  modelArgsOf?: (agent: { paneId: string; name: string; kind: string }, onProvider?: boolean) => string[]
   // A person's job: its own mode in place of the space's, and read-only when set; read at each start and resume.
   jobLimitsOf?: (paneId: string) => { mode: PermissionMode; readOnly: boolean } | null
   // True for an agent that starts in the main checkout: its runs get the hooks that guard and set up its worktree.
@@ -340,7 +341,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const modeArgs = mode !== undefined && headless.modeArgs ? headless.modeArgs(mode) : []
     const readOnlyArgs = job?.readOnly === true && headless.readOnlyArgs ? headless.readOnlyArgs() : []
     const trustArgs = repoTrustArgs(deps.trustedOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? true, headless.untrustedArgs)
-    const modelArgs = saved ? (deps.modelArgsOf?.({ paneId: session.paneId, name: session.name, kind: session.agentType }) ?? []) : []
+    const modelArgsFor = (onProvider: boolean): string[] => (saved ? (deps.modelArgsOf?.({ paneId: session.paneId, name: session.name, kind: session.agentType }, onProvider) ?? []) : [])
     const agent = { paneId: session.paneId, name: session.name }
     const folder = deps.folderSpaceOf?.(agent) ?? null
     const extraDirs = saved && headless.dirArgs ? (deps.extraDirsOf?.(agent) ?? []) : []
@@ -387,7 +388,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       // A provider that cannot start refuses: never a quiet fall back to the owner's login.
       if (provider && !provider.ok) throw new ProviderRefused(provider.note)
       const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
-      const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...(provider ? [] : modelArgs), ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
+      const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgsFor(Boolean(provider)), ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
       const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
       proc = deps.spawn(launch.file, [...launch.prefix, ...args], cwd, env, provider ? provider.env : undefined)
       providerSecrets = provider?.secret ? [provider.secret] : []

@@ -625,11 +625,15 @@ export function effortLists(): Record<string, EffortOption[]> {
 }
 
 // The saved model and effort as the kind's own arguments, for a start or a resume; anything not declared is dropped.
-export function savedRunArgs(agentType: string, model: string | null, effort: string | null): string[] {
+// onProvider: the run uses an API provider. A model alias (for example "sonnet") stays, because the provider's own model
+// answers to it; a full model id of the normal login does not exist there, so it is left out. The effort always stays.
+export function savedRunArgs(agentType: string, model: string | null, effort: string | null, onProvider = false): string[] {
   const adapter = adapterFor(agentType)
   const chosenModel = model === null ? null : modelOption(agentType, model)
   const chosenEffort = effort === null ? null : effortOption(agentType, effort)
-  return [...(chosenModel && adapter?.models ? adapter.models.startArgs(chosenModel.id) : []), ...(chosenEffort && adapter?.efforts ? adapter.efforts.startArgs(chosenEffort.id) : [])]
+  const alias = onProvider && model !== null && adapter?.models?.aliases && Object.hasOwn(adapter.models.aliases, model) ? model : null
+  const modelArgs = !chosenModel || !adapter?.models ? [] : !onProvider ? adapter.models.startArgs(chosenModel.id) : alias !== null ? adapter.models.startArgs(alias) : []
+  return [...modelArgs, ...(chosenEffort && adapter?.efforts ? adapter.efforts.startArgs(chosenEffort.id) : [])]
 }
 
 // Kinds a new agent can start as now: known, and its program found.

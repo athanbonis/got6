@@ -53,6 +53,13 @@ test("an old alias a saved agent holds gives the model that replaced it", () => 
   expect(modelOption("codex", "opus")).toBeNull()
 })
 
+test("on a provider the effort stays, an alias stays, and a plain Claude id is left out", () => {
+  expect(savedRunArgs("claude", "claude-opus-5-5", "high", true)).toEqual(["--effort", "high"])
+  expect(savedRunArgs("claude", "sonnet", "high", true)).toEqual(["--model", "sonnet", "--effort", "high"])
+  expect(savedRunArgs("claude", "sonnet", null, true)).toEqual(["--model", "sonnet"])
+  expect(savedRunArgs("claude", "claude-opus-5-5", "high")).toEqual(["--model", "claude-opus-5-5", "--effort", "high"])
+})
+
 test("modelLists has ids and labels per supported agent type", () => {
   const lists = modelLists()
   expect(Object.keys(lists)).toEqual([...SUPPORTED_AGENT_TYPES])

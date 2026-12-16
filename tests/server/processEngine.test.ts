@@ -1153,7 +1153,7 @@ test("a lead on a provider: wake keeps it, a fresh handover follows the owner's 
     },
     headlessFor: () => PLAIN_CLAUDE,
     leadOf: (paneId) => paneId === leadPane,
-    modelArgsOf: () => ["--model", "claude-opus-5-5"],
+    modelArgsOf: (_agent, onProvider) => (onProvider ? ["--effort", "high"] : ["--model", "claude-opus-5-5", "--effort", "high"]),
     providerOf: (run) => store.startFor(run),
     memoryOf: async () => 1,
   })
@@ -1171,14 +1171,17 @@ test("a lead on a provider: wake keeps it, a fresh handover follows the owner's 
     leadPane = tab.paneId
     expect(await engine.startAgent("Got6", "claude", leadPane)).toEqual({ ok: true })
     expect(token(0)).toBe(PROVIDER_KEY)
+    // The lead's own chosen model is the one the run uses.
+    expect(spawned[0]?.late?.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe("anthropic/claude-sonnet-4.5")
     await settle(0)
     // Sleep and wake: a resume keeps the provider it started on, whatever is chosen now.
     choice = { kind: "claude", provider: null, model: null }
     await engine.hibernate?.(leadPane, "sess-0001")
     expect(await engine.prompt(leadPane, "wake")).toMatchObject({ ok: true })
     expect(token(1)).toBe(PROVIDER_KEY)
-    // A Claude model name saved for the agent must not override the provider's own model.
+    // A Claude model name saved for the agent must not override the provider's own model; the effort stays.
     expect(spawned[1]?.proc.args).not.toContain("--model")
+    expect(spawned[1]?.proc.args).toContain("--effort")
     await settle(1)
     // The owner picked another kind: the Claude lead's fresh session keeps what it started on.
     choice = { kind: "codex", provider: null, model: null }
