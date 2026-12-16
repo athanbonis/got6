@@ -6,13 +6,16 @@ import type { PermissionMode } from "../../../shared/permissionMode.js"
 import { codexLimitReached, codexLimits } from "./codexPlanUsage.js"
 import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, HeadlessLine, HeadlessSession, HeadlessSessionStart, PermissionAsk } from "../headless.js"
 import { helperName } from "../helperName.js"
-import { PERMISSION_MCP_SERVER } from "../toolNames.js"
+import { LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, PERMISSION_MCP_SERVER } from "../toolNames.js"
 import { findProgram } from "../../shell/programPath.js"
 import { codexFolders } from "./codexInstall.js"
 import { codexInput, firstMissing, pictureGoneNote } from "./codexImages.js"
 import { mayTakeOwnSteer, mayTakeSteer } from "./codexSteer.js"
 import { codexCompactAt, compactLimitOf, isCompactionItem } from "./codexCompaction.js"
-import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, CODEX_LEAD_GUIDANCE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadThreadConfig, leadVerdict, shellCheck } from "./codexLead.js"
+import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, codexLeadGuidance, CODEX_LEAD_UNASKED_NOTE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadWebSearchMode, leadVerdict, shellCheck } from "./codexLead.js"
+import { CODEX_LEAD_RESUME_NOTE, leadFallbackNote, CODEX_LEAD_REVIEWER_NOTE, callRule, createCallLedger, leadServers, reviewerConfirmed, type LeadServers } from "./codexLeadMcp.js"
+import { codexSearchArgs, createCodexSearch } from "./codexSearchRun.js"
+import { codexWebSearch, webSearchStep } from "./codexWebSearch.js"
 
 // OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
@@ -213,6 +216,9 @@ function json(value: unknown): string {
   return value === undefined ? "" : (JSON.stringify(value, null, 2) ?? "")
 }
 
+// Got6's own file tools, shown like any other read or search.
+const GOT6_FILE_STEPS: ReadonlyMap<string, ToolCategory> = new Map([[LEAD_READ_FILE_TOOL, "read"], [LEAD_LIST_FILES_TOOL, "search"], [LEAD_SEARCH_FILES_TOOL, "search"]])
+
 // What one ThreadItem (v2/item.rs, tagged by "type") shows as a tool step; null for items that are not tool calls.
 function toolOf(item: Record<string, unknown>): { name: string; category: ToolCategory; input: string } | null {
   switch (item.type) {
@@ -222,12 +228,10 @@ function toolOf(item: Record<string, unknown>): { name: string; category: ToolCa
       return { name: "Edit", category: "edit", input: changedFiles(item).join("\n") }
     case "mcpToolCall": {
       const name = `${typeof item.server === "string" ? item.server : "mcp"}.${typeof item.tool === "string" ? item.tool : "tool"}`
-      return { name: name.slice(0, MAX_NAME), category: "other", input: json(item.arguments) }
+      return { name: name.slice(0, MAX_NAME), category: (item.server === PERMISSION_MCP_SERVER && typeof item.tool === "string" ? GOT6_FILE_STEPS.get(item.tool) : undefined) ?? "other", input: json(item.arguments) }
     }
     case "dynamicToolCall":
       return { name: (typeof item.tool === "string" ? item.tool : "tool").slice(0, MAX_NAME), category: "other", input: json(item.arguments) }
-    case "webSearch":
-      return { name: "Web search", category: "web", input: typeof item.query === "string" ? item.query : "" }
     case "imageView":
       return { name: "View image", category: "read", input: typeof item.path === "string" ? item.path : "" }
     case "collabAgentToolCall":
@@ -266,6 +270,7 @@ function resultOf(item: Record<string, unknown>): { output: string; error: boole
   }
 }
 
+const MAX_ENDED = 200
 const ENDED_AGENT = new Set(["completed", "errored", "shutdown", "notFound", "interrupted"])
 
 // A request Got6 sends and the reply it waits for.
@@ -314,6 +319,11 @@ interface CodexRun {
   totalStarted: boolean
   files: Map<string, string[]>
   helpers: Set<string>
+  // Names of the sub-agents running, and of those already ended: a repeated "started" does not bring one back, a new turn on its own thread does.
+  helperNames: Map<string, string>
+  endedHelpers: Map<string, string>
+  // Sub-agents reported as subAgentActivity: they can outlive the turn that started them, so the turn's end leaves them.
+  lasting: Set<string>
   // This process's own mark, and its turns so far.
   nonce: string
   turns: number
@@ -342,7 +352,7 @@ export function codexErrorKind(error: Record<string, unknown>): string | null {
 }
 
 // A request error may carry the info in its data.
-function rpcErrorKind(error: Record<string, unknown>): string | null {
+export function rpcErrorKind(error: Record<string, unknown>): string | null {
   return codexErrorKind(error) ?? (isRecord(error.data) ? codexErrorKind(error.data) : null)
 }
 
@@ -366,7 +376,15 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   // The lead is held: read-only and asking, whatever the space's mode; Got6 declines every ask it makes.
   const lead = start.lead === true
   const wanted = lead ? CODEX_MODES.ask : start.mode === null ? null : CODEX_MODES[start.mode]
-  const instructions = lead ? CODEX_LEAD_GUIDANCE : start.instructions
+  // The owner's MCP servers stay on for the lead when "Lead uses my connectors" is on (default); see codexLeadMcp.ts.
+  const connectors = lead && start.leadConnectors !== false
+  let instructions = lead ? codexLeadGuidance(connectors) : start.instructions
+  let servers: LeadServers = { config: {}, owner: [], why: null }
+  let ownerConfig: unknown = null
+  let fellBack = false
+  // Said once ahead of the first message when the servers are off though the switch is on.
+  let fallbackNote: string | null = null
+  const ledger = createCallLedger()
   // Set again once the owner's config is read, before the thread starts.
   let sandboxPolicy = turnSandbox(wanted, null)
   const run: CodexRun = {
@@ -394,6 +412,9 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     totalStarted: false,
     files: new Map(),
     helpers: new Set(),
+    helperNames: new Map(),
+    endedHelpers: new Map(),
+    lasting: new Set(),
     nonce: randomBytes(6).toString("hex"),
     turns: 0,
     restarted: false,
@@ -422,7 +443,9 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.steerBlocked = false
     run.ownSteerBlocked = false
     run.lastText = null
-    return request("turn/start", { threadId: run.threadId, input: codexInput(codexInputText(text), waiting.images), ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
+    const told = fallbackNote === null ? "" : `${fallbackNote}\n\n`
+    fallbackNote = null
+    return request("turn/start", { threadId: run.threadId, input: codexInput(`${told}${codexInputText(text)}`, waiting.images), ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
   }
 
   // A picture that is gone when its turn starts: the message is refused with a plain note, and never sent.
@@ -527,7 +550,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
 
   // The thread's own config overrides, known once the owner's config was read.
   let threadConfig: Record<string, unknown> = {}
-  const threadParams = (): Record<string, unknown> => ({ cwd: start.cwd, ...settings, ...(Object.keys(threadConfig).length === 0 ? {} : { config: threadConfig }) })
+  // The lead's approvals always go to the owner, whatever approvals_reviewer says in their config.
+  const threadParams = (): Record<string, unknown> => ({ cwd: start.cwd, ...settings, ...(lead ? { approvalsReviewer: "user" } : {}), ...(Object.keys(threadConfig).length === 0 ? {} : { config: threadConfig }) })
 
   // Got6's base guidance goes as developerInstructions, which Codex reads only when a thread is made (it ignores them on a
   // resume, and the thread keeps its own; seen with codex 0.178.0). They replace the owner's developer_instructions, so
@@ -611,17 +635,28 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       if (run.broken) return EMPTY
       clearFeatureTimer()
       const config = error === null && isRecord(result.config) ? result.config : null
-      const held = lead ? leadThreadConfig(config) : {}
-      if (held === null) return refuseLead(CODEX_LEAD_SERVERS_NOTE)
+      const found = lead ? leadServers(config, connectors) : { config: {}, owner: [], why: null }
+      if (found === null) return refuseLead(CODEX_LEAD_SERVERS_NOTE)
+      servers = found
+      ownerConfig = config
+      const held = lead ? { web_search: leadWebSearchMode(start.mode), ...found.config } : {}
+      if (lead && found.why !== null) {
+        instructions = codexLeadGuidance(false)
+        fallbackNote = leadFallbackNote(found.why)
+      }
       const own = config === null ? null : (config.developer_instructions ?? "")
       ownInstructions = typeof own === "string" ? own : null
       run.compactLimit = compactLimitOf(config)
       threadConfig = { ...codexEnvPolicy(config), ...held }
       sandboxPolicy = turnSandbox(wanted, config)
-      if (start.resumeId === null) return newThread(ownInstructions)
+      const said = found.why === null ? EMPTY : { events: [{ kind: "notice", text: found.why } satisfies HeadlessEvent], steps: [{ kind: "error", text: found.why } satisfies ActivityStep] }
+      if (start.resumeId === null) {
+        const made = newThread(ownInstructions)
+        return { events: [...said.events, ...made.events], steps: [...said.steps, ...made.steps] }
+      }
       // A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
       request("thread/resume", { threadId: start.resumeId, ...threadParams() }, "thread")
-      return EMPTY
+      return said
     }
     if (kind === "thread") {
       // The saved thread is gone: a fresh one starts and the chat says so. Never silent, and once per run.
@@ -639,6 +674,21 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
         run.queue = []
         io.stop(`Codex did not take the space's permission mode (${problem}), so Got6 stopped it before sending anything. Check its config, then send again.`)
         return EMPTY
+      }
+      // The owner's servers stay only when Codex says approvals go to the owner; else the thread is made again without them.
+      if (servers.owner.length > 0 && !reviewerConfirmed(result)) {
+        // A thread that is already loaded keeps its servers, and the process ends with the refusal, so no second resume.
+        if (start.resumeId !== null) return refuseLead(CODEX_LEAD_RESUME_NOTE)
+        const off = fellBack ? null : leadServers(ownerConfig, false)
+        if (off === null) return refuseLead(CODEX_LEAD_REVIEWER_NOTE)
+        fellBack = true
+        fallbackNote = leadFallbackNote(CODEX_LEAD_REVIEWER_NOTE)
+        servers = off
+        instructions = codexLeadGuidance(false)
+        threadConfig = { ...threadConfig, ...off.config }
+        for (const key of Object.keys(threadConfig)) if (key === "approvals_reviewer" || key.endsWith(".default_tools_approval_mode") || key.endsWith(".approval_mode")) delete threadConfig[key]
+        const again = start.resumeId === null ? newThread(ownInstructions) : (request("thread/resume", { threadId: start.resumeId, ...threadParams() }, "thread"), EMPTY)
+        return { events: [{ kind: "notice", text: CODEX_LEAD_REVIEWER_NOTE }, ...again.events], steps: [{ kind: "error", text: CODEX_LEAD_REVIEWER_NOTE }, ...again.steps] }
       }
       run.threadId = thread
       run.model = typeof result.model === "string" && result.model !== "" ? result.model.slice(0, MAX_NAME) : null
@@ -702,12 +752,44 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const id = item === null ? null : boundedId(item.id)
     if (item === null) return EMPTY
     if (isCompactionItem(item) && helperOf(params) === null) return { events: [{ kind: "compaction", phase: "started" }], steps: [] }
-    const problem = lead ? leadItemProblem(item) : null
+    const problem = lead ? leadItemProblem(item, start.mode, servers.owner) : null
     if (problem !== null) return refuseLead(problem)
+    if (item.type === "subAgentActivity") return subAgentEvents(item)
     if (item.type === "fileChange" && id !== null) remember(id, changedFiles(item))
     const tool = toolOf(item)
     if (tool === null) return EMPTY
     return { events: [], steps: [{ kind: "tool", toolUseId: id, name: tool.name, category: tool.category, input: boundedText(tool.input), helper: helperOf(params) }] }
+  }
+
+  const endHelper = (helperId: string, summary: string, events: HeadlessEvent[], steps: ActivityStep[]): void => {
+    if (!run.helpers.delete(helperId)) return
+    run.lasting.delete(helperId)
+    if (run.endedHelpers.size >= MAX_ENDED) run.endedHelpers.clear()
+    run.endedHelpers.set(helperId, run.helperNames.get(helperId) ?? "sub-agent")
+    run.helperNames.delete(helperId)
+    events.push({ kind: "helperUpdate", helperId, background: null, ended: true })
+    steps.push({ kind: "helper", helperId, name: "", running: false, summary: boundedText(summary) })
+  }
+
+  // Codex 0.178.0 reports a sub-agent as subAgentActivity (started, interacted, interrupted, completed), on item/started and item/completed.
+  const subAgentEvents = (item: Record<string, unknown>): { events: HeadlessEvent[]; steps: ActivityStep[] } => {
+    const events: HeadlessEvent[] = []
+    const steps: ActivityStep[] = []
+    const helperId = boundedId(item.agentThreadId)
+    if (helperId === null) return { events, steps }
+    if (item.kind === "started") {
+      if (run.helpers.has(helperId) || run.endedHelpers.has(helperId)) return { events, steps }
+      run.helpers.add(helperId)
+      run.lasting.add(helperId)
+      const path = typeof item.agentPath === "string" ? item.agentPath.split("/").filter(Boolean).pop() : undefined
+      const name = helperName(path, "sub-agent")
+      run.helperNames.set(helperId, name)
+      events.push({ kind: "helperStart", helperId, toolUseId: boundedId(item.id), name, background: true })
+      steps.push({ kind: "helper", helperId, name, running: true, summary: "" })
+    } else if (item.kind === "completed" || item.kind === "interrupted") {
+      endHelper(helperId, item.kind, events, steps)
+    }
+    return { events, steps }
   }
 
   const collabEvents = (item: Record<string, unknown>): { events: HeadlessEvent[]; steps: ActivityStep[] } => {
@@ -720,16 +802,15 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
         if (helperId === null || run.helpers.has(helperId)) continue
         run.helpers.add(helperId)
         const name = helperName(item.prompt, "sub-agent")
+        run.helperNames.set(helperId, name)
         events.push({ kind: "helperStart", helperId, toolUseId: callId, name, background: true })
         steps.push({ kind: "helper", helperId, name, running: true, summary: "" })
       }
     }
     const states = isRecord(item.agentsStates) ? item.agentsStates : {}
     for (const [thread, state] of Object.entries(states)) {
-      if (!run.helpers.has(thread) || !isRecord(state) || typeof state.status !== "string" || !ENDED_AGENT.has(state.status)) continue
-      run.helpers.delete(thread)
-      events.push({ kind: "helperUpdate", helperId: thread, background: null, ended: true })
-      steps.push({ kind: "helper", helperId: thread, name: "", running: false, summary: boundedText(typeof state.message === "string" ? state.message : state.status) })
+      if (!isRecord(state) || typeof state.status !== "string" || !ENDED_AGENT.has(state.status)) continue
+      endHelper(thread, typeof state.message === "string" ? state.message : state.status, events, steps)
     }
     return { events, steps }
   }
@@ -739,15 +820,24 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (item === null) return EMPTY
     const id = boundedId(item.id)
     if (isCompactionItem(item) && helperOf(params) === null) return { events: [{ kind: "compaction", phase: "ended" }], steps: [] }
-    const problem = lead ? leadItemProblem(item) : null
+    const problem = lead ? leadItemProblem(item, start.mode, servers.owner) : null
     if (problem !== null) return refuseLead(problem)
+    // A call to the owner's server that ran with no card: the thread config did not close a gap, so the lead stops.
+    if (lead && item.type === "mcpToolCall" && typeof item.server === "string" && servers.owner.includes(item.server) && typeof item.tool === "string" && item.status !== "inProgress" && !ledger.completed(item.server, item.tool, item.status === "completed")) return refuseLead(CODEX_LEAD_UNASKED_NOTE)
     const helper = helperOf(params)
+    if (item.type === "subAgentActivity") return subAgentEvents(item)
     if (item.type === "agentMessage" && typeof item.text === "string") {
       if (helper !== null || !item.text.trim()) return EMPTY
       run.lastText = item.text
       return { events: [{ kind: "text", text: item.text }], steps: [] }
     }
     if (item.type === "collabAgentToolCall" && helper === null) return collabEvents(item)
+    // Its query is known only now, so the whole search is logged here.
+    const search = codexWebSearch(item)
+    if (search !== null) {
+      const { name, input, output } = webSearchStep(search)
+      return { events: [], steps: [{ kind: "tool", toolUseId: id, name, category: "web", input: boundedText(input), helper }, ...(id === null ? [] : [{ kind: "result" as const, toolUseId: id, output: boundedText(output), error: false, helper }])] }
+    }
     const result = resultOf(item)
     if (result === null || id === null) return EMPTY
     return { events: [], steps: [{ kind: "result", toolUseId: id, output: boundedText(result.output), error: result.error, helper }] }
@@ -796,9 +886,13 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const ok = turn.status === "completed"
     run.turns++
     const events: HeadlessEvent[] = []
-    // Sub-agents still listed when the turn ends are ended with it, so none shows as running for ever.
-    for (const helperId of run.helpers) events.push({ kind: "helperUpdate", helperId, background: null, ended: true })
-    run.helpers.clear()
+    // Sub-agents of the older collab form still listed when the turn ends are ended with it. The others can still run: Codex reports their end later, and the process's exit ends any left.
+    for (const helperId of [...run.helpers]) {
+      if (run.lasting.has(helperId)) continue
+      events.push({ kind: "helperUpdate", helperId, background: null, ended: true })
+      run.helpers.delete(helperId)
+      run.helperNames.delete(helperId)
+    }
     // Turn ids are not documented as unique across processes, so each process adds its own nonce: a reply is still passed on once.
     events.push(turnEnd(ok, `${run.threadId ?? "thread"}:${turnId ?? run.turns}:${run.nonce}`))
     const error = isRecord(turn.error) && typeof turn.error.message === "string" ? turn.error.message : null
@@ -820,10 +914,35 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     return flush({ events, steps })
   }
 
+  // A sub-agent's own thread ending a turn (done, failed or interrupted) ends it, if it was still counted.
+  const subAgentTurnEnded = (params: Record<string, unknown>): HeadlessLine => {
+    const helperId = boundedId(params.threadId)
+    const events: HeadlessEvent[] = []
+    const steps: ActivityStep[] = []
+    if (helperId !== null) endHelper(helperId, "ended", events, steps)
+    return { events, steps }
+  }
+
+  // An ended sub-agent given more work starts a new turn on its own thread: it counts again until that turn ends.
+  const subAgentTurnStarted = (params: Record<string, unknown>): HeadlessLine => {
+    const helperId = boundedId(params.threadId)
+    const name = helperId === null ? undefined : run.endedHelpers.get(helperId)
+    if (helperId === null || name === undefined || run.helpers.has(helperId)) return EMPTY
+    run.endedHelpers.delete(helperId)
+    run.helpers.add(helperId)
+    run.lasting.add(helperId)
+    run.helperNames.set(helperId, name)
+    return {
+      events: [{ kind: "helperStart", helperId, toolUseId: null, name, background: true }],
+      steps: [{ kind: "helper", helperId, name, running: true, summary: "" }],
+    }
+  }
+
   const onNotification = (method: string, params: Record<string, unknown>): HeadlessLine => {
     switch (method) {
       case "turn/started":
-        if (mine(params) && isRecord(params.turn) && run.turnActive) run.turnId = boundedId(params.turn.id) ?? run.turnId
+        if (!mine(params)) return subAgentTurnStarted(params)
+        if (isRecord(params.turn) && run.turnActive) run.turnId = boundedId(params.turn.id) ?? run.turnId
         pumpSteer()
         return EMPTY
       case "item/started":
@@ -835,7 +954,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       case "account/rateLimits/updated":
         return rateLimits(params)
       case "turn/completed":
-        return mine(params) && run.turnActive ? turnCompleted(params) : EMPTY
+        if (mine(params)) return run.turnActive ? turnCompleted(params) : EMPTY
+        return subAgentTurnEnded(params)
       case "error": {
         if (!mine(params)) return EMPTY
         // An error Codex is retrying is not final: nothing is shown for it.
@@ -849,7 +969,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
 
   const onRequest = (id: string | number, method: string, params: Record<string, unknown>): void => {
     // A held lead is never asked about: no card, every such request is declined.
-    const held = lead ? leadVerdict(method, params) : null
+    const held = lead ? leadVerdict(method, params, servers.owner) : null
     if (held !== null) {
       send({ id, result: approvalAnswer(method, params, false) })
       if (held.stop) refuseLead(held.note)
@@ -862,12 +982,21 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       return
     }
     const itemId = boundedId(params.itemId) ?? String(id)
+    // The owner's servers: Ask asks every call; Auto (the fallback) runs the ones the server marks read-only. Got6's own server always asks.
+    const meta = isRecord(params._meta) ? params._meta : null
+    const server = typeof params.serverName === "string" ? params.serverName : null
+    if (lead && method === ELICITATION_METHOD && meta !== null && server !== null && servers.owner.includes(server) && typeof meta.tool_name === "string" && callRule(start.mode, meta) === "run") {
+      ledger.allowed(server, meta.tool_name)
+      send({ id, result: approvalAnswer(method, params, true) })
+      return
+    }
     if ("refused" in ask) {
       send({ id, result: approvalAnswer(method, params, false) })
       io.emit({ events: [{ kind: "notice", text: ask.refused }], steps: [{ kind: "error", text: ask.refused }] })
       return
     }
     void io.ask(ask).then((outcome) => {
+      if (lead && outcome.allow && method === ELICITATION_METHOD && server !== null && meta !== null && typeof meta.tool_name === "string") ledger.allowed(server, meta.tool_name)
       send({ id, result: approvalAnswer(method, params, outcome.allow) })
       if (!outcome.allow) io.emit({ events: [{ kind: "denied", toolUseId: itemId, toolName: ask.toolName, ...(outcome.by === undefined ? {} : { by: outcome.by }) }], steps: [] })
     })
@@ -1055,4 +1184,5 @@ export const CODEX_HEADLESS = {
   mcp: { args: codexMcpArgs, agentTools: true },
   savesNotebookBeforeCompaction: true,
   heldLeadArgs: codexHeldLeadArgs,
+  search: { args: codexSearchArgs, session: createCodexSearch },
 } satisfies HeadlessAgent

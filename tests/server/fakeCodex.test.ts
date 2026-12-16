@@ -158,6 +158,29 @@ test("a sub-agent shows while it works; a crash leaves a note and the next messa
   expect(sessions.list()[0].sessionId).toBe(thread)
 }, 30_000)
 
+test("a sub-agent reported as subAgentActivity counts once while it runs and stops counting when it ends", async () => {
+  const paneId = await startAgent("lead")
+  const running = () => subagents.details(paneId, null, Date.now()).length
+  await engine.prompt(paneId, "subact")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["sub-agent done"]), { timeout: 10_000 })
+  expect(pushed.filter((p) => p.kind === "helper" && p.running === true)).toHaveLength(1)
+  expect(pushed).toContainEqual(expect.objectContaining({ kind: "helper", paneId, name: "checker", running: true }))
+  expect(running()).toBe(0)
+  await engine.prompt(paneId, "subact fail")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["sub-agent done", "sub-agent done"]), { timeout: 10_000 })
+  expect(running()).toBe(0)
+  await engine.prompt(paneId, "subact hold")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(3), { timeout: 10_000 })
+  expect(running()).toBe(1)
+  await vi.waitFor(() => expect(running()).toBe(0), { timeout: 10_000 })
+  // A sub-agent still counted when the process dies stops counting.
+  await engine.prompt(paneId, "subact hold")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(4), { timeout: 10_000 })
+  expect(running()).toBe(1)
+  await engine.prompt(paneId, "crash")
+  await vi.waitFor(() => expect(running()).toBe(0), { timeout: 10_000 })
+}, 30_000)
+
 test("stopping an agent while a request waits denies it", async () => {
   const paneId = await startAgent("fixer")
   await engine.prompt(paneId, "ask ls")
