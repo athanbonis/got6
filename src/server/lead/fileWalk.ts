@@ -1,6 +1,7 @@
 import type { Dir } from "node:fs"
 import { opendir } from "node:fs/promises"
 import path from "node:path"
+import { setImmediate as nextTurn } from "node:timers/promises"
 import { isDotName } from "../previews/htmlPreview.js"
 import { stillReal } from "./leadPaths.js"
 
@@ -24,6 +25,9 @@ export interface WalkOptions {
   maxDepth: number
   signal: AbortSignal
 }
+
+// A folder's entries are in memory once read: after this many the server gets a turn.
+const TURN_EVERY = 500
 
 // What the walk left out, for the answer.
 export interface WalkNotes {
@@ -76,7 +80,11 @@ export async function* walkFolder(start: string, options: WalkOptions, notes: Wa
       notes.unreadable++
       continue
     }
-    for (const entry of entries) {
+    for (const [index, entry] of entries.entries()) {
+      if (index > 0 && index % TURN_EVERY === 0) {
+        await nextTurn()
+        if (options.signal.aborted) return
+      }
       yield entry
       if (!options.deep || entry.kind !== "folder" || HEAVY.has(path.basename(entry.path).toLowerCase())) continue
       if (entry.parts.length >= options.maxDepth) notes.cutDepth = true

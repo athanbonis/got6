@@ -221,3 +221,16 @@ test("a cancel ends the walk, and the server keeps working meanwhile", async () 
   setTimeout(() => gone.abort(), 5)
   expect(await call).toMatchObject({ isError: true, text: expect.stringContaining("stopped") })
 })
+
+test("one folder with many files lets the server work between them", async () => {
+  await Promise.all(Array.from({ length: 1500 }, (_, file) => writeFile(at(`${file}.txt`), "")))
+  let turns = 0
+  let timer: NodeJS.Immediate | undefined
+  const count = (): void => void (timer = setImmediate(() => (turns++, count())))
+  const notes = { entries: 0, unreadable: 0, cutEntries: false, cutDepth: false }
+  // Counting starts at the first entry: the folder is read by then.
+  for await (const _entry of walkFolder(root, { deep: false, maxEntries: 5000, maxDepth: 5, signal: new AbortController().signal }, notes)) if (timer === undefined) count()
+  clearImmediate(timer)
+  expect(notes.entries).toBeGreaterThanOrEqual(1500)
+  expect(turns).toBeGreaterThan(0)
+})
