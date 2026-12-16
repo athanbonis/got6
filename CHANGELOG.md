@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- On a phone, the progress ring in the top bar is smaller, and the ring, search, graph and avatar are evenly spaced on one line.
+- iPhone home screen app: the top bar should no longer look blurred. It is an iOS effect that Apple reports fixed in iOS 27.3; Got6 now also gives iOS a solid colour for the status bar.
+- In Settings, "Back to chat", the title, Search and Ctrl K sit on one line.
+
 ## v0.9.1
 
 ### New
