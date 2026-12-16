@@ -20,7 +20,7 @@ export function plainMdPath(value: unknown): value is string {
 }
 
 // True when the real file sits below the real folder of one of the roots.
-async function insideRoots(realFile: string, roots: readonly string[]): Promise<boolean> {
+export async function insideRoots(realFile: string, roots: readonly string[]): Promise<boolean> {
   for (const root of roots) {
     if (root === "" || NOT_LOCAL.test(root)) continue
     const realRoot = await realpath(root).catch(() => null)
