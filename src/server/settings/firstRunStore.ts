@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
-import { EMPTY_PROGRESS, parseProgress, type SetupProgress } from "../../shared/firstRun.js"
+import { EMPTY_PROGRESS, parseProgress, withPicks, type SetupProgress } from "../../shared/firstRun.js"
 import { readOptional, writeAtomically } from "../core/folders.js"
 
 // Where the first-run setup got to, so it can be resumed. setup.json is the CLI's own file; this is another.
@@ -28,16 +28,18 @@ export function createMemoryFirstRun(persist: (text: string) => Promise<void> = 
   }
 }
 
-function parseFile(raw: string | null): SetupProgress {
+// known: the ids that exist now; a saved pick that is not one is dropped.
+function parseFile(raw: string | null, known?: () => readonly string[]): SetupProgress {
   try {
-    return parseProgress(JSON.parse(raw ?? ""))
+    const progress = parseProgress(JSON.parse(raw ?? ""))
+    return progress.picks === undefined || known === undefined ? progress : withPicks(progress, progress.picks.filter((id) => known().includes(id)))
   } catch {
     return EMPTY_PROGRESS
   }
 }
 
-export async function openFirstRun(dir: string): Promise<FirstRunStore> {
+export async function openFirstRun(dir: string, known?: () => readonly string[]): Promise<FirstRunStore> {
   await mkdir(dir, { recursive: true })
   const file = path.join(dir, FIRST_RUN_FILE)
-  return createMemoryFirstRun((text) => writeAtomically(file, text), parseFile(await readOptional(file)))
+  return createMemoryFirstRun((text) => writeAtomically(file, text), parseFile(await readOptional(file), known))
 }

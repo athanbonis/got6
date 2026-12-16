@@ -19,6 +19,8 @@ export interface SetupProgress {
   version?: number
   // Set when the whole flow was skipped at once; checks then run quietly and problems show as a note.
   skippedAll?: boolean
+  // The agents and providers the owner said they use (ids only, see agentChoices.ts); picking changes nothing else.
+  picks?: string[]
 }
 
 export const EMPTY_PROGRESS: SetupProgress = Object.freeze({ steps: Object.freeze({}), finished: false })
@@ -38,7 +40,25 @@ export function parseProgress(value: unknown): SetupProgress {
     for (const [key, outcome] of Object.entries(value.steps)) if (isStep(key) && isOutcome(outcome)) steps[key] = outcome
   }
   const version = typeof value.version === "number" && Number.isInteger(value.version) && value.version >= 0 ? value.version : null
-  return { steps, finished: value.finished === true, ...(version === null ? {} : { version }), ...(value.skippedAll === true ? { skippedAll: true } : {}) }
+  const picks = parsePicks(value.picks)
+  return { steps, finished: value.finished === true, ...(version === null ? {} : { version }), ...(value.skippedAll === true ? { skippedAll: true } : {}), ...(picks.length === 0 ? {} : { picks }) }
+}
+
+const PICK_ID = /^[a-z][a-z0-9-]{0,31}$/
+const MAX_PICKS = 16
+
+// Ids as saved: plain short names, no repeats. Which ids exist is the server's list (a pick it no longer knows is dropped there).
+export function parsePicks(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const picks: string[] = []
+  for (const item of value) if (typeof item === "string" && PICK_ID.test(item) && !picks.includes(item) && picks.length < MAX_PICKS) picks.push(item)
+  return picks
+}
+
+export function withPicks(progress: SetupProgress, picks: readonly string[]): SetupProgress {
+  const { picks: _old, ...rest } = progress
+  const next = parsePicks(picks)
+  return next.length === 0 ? rest : { ...rest, picks: next }
 }
 
 export function withOutcome(progress: SetupProgress, step: SetupStep, outcome: StepOutcome): SetupProgress {
@@ -48,7 +68,7 @@ export function withOutcome(progress: SetupProgress, step: SetupStep, outcome: S
 // Keeps skippedAll (quiet checks) unless the owner went through the checks step, e.g. a skipped desk finishing only new steps.
 export function finished(progress: SetupProgress): SetupProgress {
   const quiet = progress.skippedAll === true && progress.steps.checks !== "done"
-  return { steps: { ...progress.steps }, finished: true, version: FLOW_VERSION, ...(quiet ? { skippedAll: true } : {}) }
+  return { steps: { ...progress.steps }, finished: true, version: FLOW_VERSION, ...(quiet ? { skippedAll: true } : {}), ...(progress.picks === undefined ? {} : { picks: progress.picks }) }
 }
 
 // "Skip setup": every step still open counts as skipped, so each keeps its default.

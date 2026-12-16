@@ -970,9 +970,17 @@ function bugReportTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snaps
 export const LEAD_FRAMING = "Each reply is the Slack message a teammate sends after stepping away to do the work."
 const LEAD_FRAMING_REMINDER = "each reply is the Slack message a teammate sends after stepping away to do the work."
 
-// What about the lead's run changes its role text. held: it has no shell and reads files only with read_file.
+// What about the lead's run changes its role text. held: it has no shell, no connectors of its own, and reads files only
+// with read_file. onProvider: it runs on an API provider, so it has no claude.ai connectors.
 export interface LeadIntroRun {
   held?: boolean
+  onProvider?: boolean
+}
+
+function missingConnector(run: LeadIntroRun): string {
+  if (run.held) return "Only if no agent lists it, say which connector is missing. You have no connectors of your own; do not point the owner to connector settings for yours."
+  if (run.onProvider) return "Only if no agent lists it, say which connector is missing. You run on a provider, so claude.ai connectors are not available to you; do not point the owner to claude.ai connector settings for yours."
+  return "Only if no agent lists it, say which connector is missing and that the owner adds it in claude.ai connector settings."
 }
 
 function filesParagraph(held: boolean): string {
@@ -1001,7 +1009,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
     `Decision card first (${LEAD_DECIDE_TOOL}): closing or deleting a space, permission modes, setup commands, limits, People, a local repo folder, cloning a GitHub repo that isn't on disk yet (an option with action { kind: "clone", repo, space? }, space being the name the new space will get; then create_space or attach_repo; a repo already on disk needs no card), and deleting a space (an option with action { kind: "delete_space", space }; then ${LEAD_DELETE_SPACE_TOOL}), filing a bug report (${LEAD_DRAFT_BUG_TOOL}, then an option with action { kind: "file_bug", draft }), and anything outward (merge, approve, PR comments, Slack). You can't answer Allow / Deny, merge, push, or change Pause, the "mine" and lead-messages switches, or a space's repo trust.`,
     `Agents the owner marked "mine" are read only to you: put what you'd do with them on Decisions. Spaces that opt out don't let you message their Auto-mode agents. When a tool refuses, don't retry it; put it on Decisions if it matters.`,
     `If a task or answer needs a connection that is missing (a tool, repo or account an agent can't reach), say so in your answer.`,
-    `Connectors (Slack, Gmail, Calendar, Jira): ${LEAD_STATUS_TOOL} says which ones you have (your own helpers share yours) and each agent's line shows its own. Use yours when you have them. Otherwise send the read to an idle Got6 agent whose line lists it (still connecting counts; not reported yet means try it) with ${LEAD_SEND_TASK_TOOL}, or ${LEAD_START_AGENT_TOOL} a read-only helper and ${LEAD_END_AGENT_TOOL} it once it has answered. Never blame a disconnection you haven't seen. Only if no agent lists it, say which connector is missing and that the owner adds it in claude.ai connector settings.`,
+    `Connectors (Slack, Gmail, Calendar, Jira): ${LEAD_STATUS_TOOL} says which ones you have (your own helpers share yours) and each agent's line shows its own. Use yours when you have them. Otherwise send the read to an idle Got6 agent whose line lists it (still connecting counts; not reported yet means try it) with ${LEAD_SEND_TASK_TOOL}, or ${LEAD_START_AGENT_TOOL} a read-only helper and ${LEAD_END_AGENT_TOOL} it once it has answered. Never blame a disconnection you haven't seen. ${missingConnector(run)}`,
     `The owner's jobs come to you here: give each to an agent that fits, or start one.`,
     `Start of a job: before sending work out, ask every question whose answer changes what gets built, together in one short message. If you would have to guess how something should behave, ask; never build on an unconfirmed assumption about behaviour. If you go ahead on a safe assumption, say so in one short line first ("I'll keep the old URLs working; say if not.").`,
     leadReactGuidance(LEAD_REACT_TOOL, QUIET_MARKER),

@@ -48,6 +48,13 @@ test("status says which connectors the lead and agents have, when given; the rol
   expect(leadIntroText("Lead", "")).toMatch(/Connectors \(Slack, Gmail, Calendar, Jira\).*helpers share yours.*send_task.*start_agent.*end_agent.*claude\.ai connector settings/s)
 })
 
+test("a lead on a provider is not sent to claude.ai connector settings", () => {
+  const text = leadIntroText("Lead", "", undefined, "", { onProvider: true })
+  expect(text).toMatch(/Connectors \(Slack, Gmail, Calendar, Jira\)/)
+  expect(text).toContain("claude.ai connectors are not available to you")
+  expect(text).not.toContain("adds it in claude.ai connector settings")
+})
+
 test("status counts a question at the end of the latest reply as needing the owner, until a ✅ or a prompt after it", () => {
   const ask = { ...reply("p3", "2026-11-30T12:00:00.000Z", "Draft is ready.\nShould I send it to Slack?"), workspaceId: "w2" }
   const text = statusText({ snapshot: SNAP, messages: [...MESSAGES, ask], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })
@@ -393,6 +400,8 @@ test("a held lead's role text names read_file and no shell, commands or web sear
   expect(held).toContain("You have no shell, so no gh or git, and you can't search the web or edit files")
   expect(held).toContain("write_note")
   expect(held).not.toMatch(/got6 status|shell commands/)
+  expect(held).toContain("You have no connectors of your own")
+  expect(held).not.toContain("claude.ai")
   const plain = leadIntroText("Got6", "")
   expect(plain).toContain("run got6 status --json")
   expect(plain).not.toContain("read_file")

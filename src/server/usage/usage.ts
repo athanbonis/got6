@@ -128,6 +128,8 @@ export interface UsageTrackerOptions {
   ownerOf?: (agentType: string) => string | null
   // Multiple accounts: the account label an agent on an added account reports under; undefined means the kind's own.
   ownerOfAgent?: (agent: UsageAgent) => string | undefined
+  // An agent on a provider has no Claude plan; its status-line limits are never applied to the account's bars.
+  onProvider?: (agent: UsageAgent) => boolean
   // The limits saved by an earlier run, shown until an agent reports.
   saved?: readonly SavedLimits[]
   onLimits?: (accounts: SavedLimits[]) => void
@@ -223,7 +225,7 @@ export function createUsageTracker(options: UsageTrackerOptions = {}): UsageTrac
       }
       const reported = { fiveHour: toWindow(body.limits.fiveHour), sevenDay: toWindow(body.limits.sevenDay) }
       // An idle agent repeats its last numbers; only what changed since its own previous report is news.
-      const windows = changedWindows(previous?.windowsType === agent.agentType ? previous.windows : undefined, reported)
+      const windows = options.onProvider?.(agent) === true ? { fiveHour: null, sevenDay: null } : changedWindows(previous?.windowsType === agent.agentType ? previous.windows : undefined, reported)
       byPane.set(agent.paneId, { ...byPane.get(agent.paneId)!, windows: reported, windowsType: agent.agentType })
       if (applyWindows(options.ownerOfAgent?.(agent) ?? ownerOf(agent.agentType), agent.agentType, windows, now)) saveAll()
     },

@@ -144,8 +144,9 @@ export interface LeadDeskRuntimeDeps {
 
 export interface LeadDeskRuntime {
   // The lead's role text for its first message; null for any other agent.
-  introOf(paneId: string): string | null
-  setIntro(paneId: string, text: string | null): void
+  // onProvider: the lead's current session runs on an API provider (a handover may have moved it), so its connectors line differs.
+  introOf(paneId: string, onProvider?: boolean): string | null
+  setIntro(paneId: string, text: ((onProvider: boolean) => string) | null): void
   // The mode for a lead that starts now (its role text carries it).
   modeForStart(): string
   // The owner's style notes for a lead that starts now; "" when there are none.
@@ -192,7 +193,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   }
   // read_reply's digest reads and full-text re-fetches, since the app started.
   const replyTraffic = createReplyTraffic()
-  const intros = new Map<string, string>()
+  const intros = new Map<string, (onProvider: boolean) => string>()
   const tone = createToneWatch(deps.leadMode?.())
   // A resumed lead has no role text; its next message carries the mode. The style notes are kept here as the send path cannot wait.
   let notesNow = ""
@@ -563,7 +564,10 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       return text
     },
     giveBackReminder: (paneId) => reminder.giveBack(paneId),
-    introOf: (paneId) => (isLead(paneId) ? (intros.get(paneId) ?? null) : null),
+    introOf: (paneId, onProvider = false) => {
+      const intro = isLead(paneId) ? intros.get(paneId) : undefined
+      return intro === undefined ? null : intro(onProvider)
+    },
     setIntro: (paneId, text) => {
       if (text === null) intros.delete(paneId)
       else {
@@ -631,11 +635,11 @@ export interface LeadDeskRouteDeps {
   refreshSnapshot: () => Promise<void>
   // What a lead start runs: the owner's choice or what automatic finds; no quiet fall back from a chosen one.
   leadRun: () => Promise<LeadResolved>
-  // Remembers the provider and model a new lead starts on, before its first run; false when the provider is off.
   // Whether the run could start now (a provider that is off or has no key cannot); asked before anything is created.
   leadReady: (run: { provider: ProviderId | null }) => boolean
   // The kind's lead has no shell and reads files only with read_file; its role text says so.
   leadHeld: (kind: string) => boolean
+  // Remembers the provider and model a new lead starts on, before its first run; false when the provider is off.
   pinLead: (agent: { paneId: string; name: string }, run: { provider: ProviderId | null; model: string | null }) => Promise<boolean>
   // The normal send path to the lead, for Got6's own notes to it.
   send: (agent: SnapshotAgent, text: string, tag: Got6Tag) => Promise<SendOutcome>
@@ -749,8 +753,8 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     return { space, cwd: folder.path }
   }
 
-  type LeadStart = { ok: true; workspaceId: string; paneId: string } | { ok: false; status: number; error: string }
-  const failed = (status: number, error: string): LeadStart => ({ ok: false, status, error })
+  type LeadStart = { ok: true; workspaceId: string; paneId: string } | { ok: false; status: number; error: string; note?: string }
+  const failed = (status: number, error: string, note?: string): LeadStart => ({ ok: false, status, error, ...(note === undefined ? {} : { note }) })
 
   // Makes the desk and its lead when needed and starts the lead; one lead at a time. Under the shared guard, on a fresh snapshot.
   const startLead = async (fresh: EngineSnapshot): Promise<LeadStart> => {
@@ -776,13 +780,15 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     // Always read-only and asking first, whatever the person's own mode: the lead may still ask to run commands.
     await people.addJob({ paneId: tab.paneId, personId: person.id, workspaceId: space.id, access: "read", mode: "ask", at: deps.now() })
     await desk.setDesk({ paneId: tab.paneId })
-    runtime.setIntro(tab.paneId, leadIntroText(name.name, await people.memory(person.id), runtime.modeForStart(), await runtime.styleNotesForStart(), { held: deps.leadHeld(kind) }))
+    const [memory, styleNotes, mode] = [await people.memory(person.id), await runtime.styleNotesForStart(), runtime.modeForStart()]
+    runtime.setIntro(tab.paneId, (onProvider) => leadIntroText(name.name, memory, mode, styleNotes, { held: deps.leadHeld(kind), onProvider }))
     const started = await engine.startAgent(name.name, kind, tab.paneId)
     if (!started.ok) {
       runtime.setIntro(tab.paneId, null)
       await desk.setDesk({ paneId: null })
       await people.removeJobs([tab.paneId]).catch(() => undefined)
-      return failed(502, "start_failed")
+      // A provider that cannot start says why in plain words (names only, never a key); other failures keep the generic code.
+      return failed(502, "start_failed", started.providerNote)
     }
     deps.startContext.started({ paneId: tab.paneId, workspaceId: space.id })
     await deps.rememberStart(agent)
@@ -795,7 +801,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     const ran = await deps.run(startLead)
     if (!ran.ok) return ran.error === "busy" ? reply.code(409).send(busyBody(deps.guard)) : reply.code(502).send({ error: ran.error })
     const result = ran.value
-    if (!result.ok) return reply.code(result.status).send({ error: result.error })
+    if (!result.ok) return reply.code(result.status).send({ error: result.error, ...(result.note === undefined ? {} : { note: result.note }) })
     // Jobs held for the lead go now, its role text first.
     await runtime.deliverJobs()
     return reply.code(201).send({ workspaceId: result.workspaceId, paneId: result.paneId })

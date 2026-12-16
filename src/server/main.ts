@@ -18,6 +18,7 @@ import { openSettingsStore } from "./settings/settingsStore.js"
 import { openAccountsStore, type AccountsStore } from "./usage/accountsStore.js"
 import { openLeadEngineStore } from "./settings/leadEngineStore.js"
 import { leadFacts } from "./settings/leadFacts.js"
+import { leadChoices, type LeadChoice } from "./settings/leadEngineRoutes.js"
 import { openProvidersStore, type ProvidersStore } from "./settings/providersStore.js"
 import { createAccountUsage, readingsFrom } from "./usage/accountUsage.js"
 import { createAccountProcesses, type AccountProcesses } from "./usage/accountLogin.js"
@@ -69,7 +70,9 @@ import { openFirstRun } from "./settings/firstRunStore.js"
 import { miseDeps, shimNotInstalled } from "./settings/miseShim.js"
 import { readLinuxFamily } from "./settings/installCommands.js"
 import { keepStatusFields } from "./usage/accountStatus.js"
-import { isFile, runCheck } from "./settings/setupChecks.js"
+import { isFile, runCheck, type Runnable } from "./settings/setupChecks.js"
+import { PROVIDER_IDS } from "./engine/claude/claudeProviders.js"
+import { createChoices } from "./settings/agentChoices.js"
 import { findInstalled, openRealInstaller } from "./install/installWiring.js"
 import { describeAgy, findAgy } from "./engine/antigravity/antigravityProgram.js"
 import type { SetupDeps } from "./settings/setupRoutes.js"
@@ -119,7 +122,7 @@ import { openStyleNotes } from "./settings/styleNotes.js"
 import { openFolderAgents, type FolderAgents } from "./worktrees/folderAgents.js"
 import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
-import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
+import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
 import { createActivityCleanup, scheduleActivitySweep } from "./messages/activityRetention.js"
@@ -202,19 +205,38 @@ interface OpenedEngine {
 }
 
 // The first-run setup's checks and hooks.
-async function setupDeps(dir: string, processes: AccountProcesses): Promise<SetupDeps> {
+async function setupDeps(dir: string, processes: AccountProcesses, providers: ProvidersStore, lead: () => Promise<LeadChoice[]>): Promise<SetupDeps> {
   const linux = await readLinuxFamily(process.platform)
-  return {
-    firstRun: await openFirstRun(dir),
+  const runnableNow = (name: string): Runnable => {
+    const found = findProgram(name, process.env, process.platform, process.execPath, installFolders(name, process.env, process.platform, os.homedir()))
+    return found.ok ? "found" : found.reason
+  }
+  // Which agents and providers the owner uses. Who can lead comes from the lead engine's list.
+  const choices = createChoices({
+    platform: process.platform,
+    env: () => process.env,
+    kinds: setupKinds,
+    providerHost: providerHostKind,
+    providers: () => providers.view(),
+    kindCheck: async (kind) => {
+      if (kind.describe !== null) return kind.describe(runnableNow(kind.command), process.env)
+      const check = kind.checkId === null ? null : await setup.check(kind.checkId, { account: false })
+      return check === null ? { state: "no-answer", text: `${kind.label} was not checked.`, fix: null, command: null, link: null } : { state: check.state, text: check.text, fix: check.fix, command: check.command, link: check.link }
+    },
+    program: runnableNow,
+    install: kindInstall,
+    lead,
+    signedIn: (kind) => signedInFor(kind, dir),
+  })
+  const setup: SetupDeps = {
+    firstRun: await openFirstRun(dir, () => choices.ids()),
+    choices,
     check: (id, want) =>
       runCheck(
         id,
         {
           find: (name) => findInstalled(name, process.env, process.platform, os.homedir()),
-          runnable: (name) => {
-            const found = findProgram(name, process.env, process.platform, process.execPath, installFolders(name, process.env, process.platform, os.homedir()))
-            return found.ok ? "found" : found.reason
-          },
+          runnable: runnableNow,
           gh: runGh,
           shimNotInstalled: (name, file) => shimNotInstalled(name, file, miseDeps(process.env, process.platform)),
           codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,
@@ -238,11 +260,12 @@ async function setupDeps(dir: string, processes: AccountProcesses): Promise<Setu
     projects: projectFinder(),
     folder: folderChecker(defaultRules(dir, resolveManagedRoot(), [claudeFolderNow(dir)])),
   }
+  return setup
 }
 
 // The model and effort the owner chose at start or switched to, as the agent kind's own start arguments.
-function modelArgs(settings: AgentSettings, agent: { paneId: string; name: string; kind: string }): string[] {
-  return savedRunArgs(agent.kind, settings.model(agent), settings.effort(agent))
+function modelArgs(settings: AgentSettings, agent: { paneId: string; name: string; kind: string }, provider: { id: string; modelSet: boolean } | null = null): string[] {
+  return savedRunArgs(agent.kind, settings.model(agent), settings.effort(agent), provider)
 }
 
 // Whether the kind's own login is there: false only when known missing, null when it cannot be told.
@@ -295,7 +318,7 @@ async function openEngine(dir: string, store: Store, usage: UsageTracker, subage
   activity = log
   const cleanup = createActivityCleanup({ log, merged: ghMergeCheck(runGh) })
   scheduleActivitySweep(cleanup)
-  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()]), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: (paneId) => jobLimits(people.job(paneId)), modelArgsOf: (agent) => modelArgs(agentSettings, agent), queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, leadDraftsOn: () => got6Settings.value("talkOn") === true, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
+  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()]), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: (paneId) => jobLimits(people.job(paneId)), modelArgsOf: (agent, provider) => modelArgs(agentSettings, agent, provider), queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, leadDraftsOn: () => got6Settings.value("talkOn") === true, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
   // When Got6 exits (signals end in process.exit too): whatever still waits is denied and the agents it started stop.
   runOnExit(process, [() => requests.cancelAll(), () => engine.stopAll()])
   const connect = (poller: Poller): void => {
@@ -392,7 +415,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
     facts: () => leadFacts({ loginWorks: (kind) => signedInFor(kind, dir), providerReady: (id) => providers.ready(id) }),
   }
   const limitsFile = openLimitsFile(dir)
-  const usage = createUsageTracker({ saved: await limitsFile.load(), onLimits: limitsFile.save, ownerOfAgent: (agent) => accountOwner(accounts, agent) })
+  const usage = createUsageTracker({ saved: await limitsFile.load(), onLimits: limitsFile.save, ownerOfAgent: (agent) => accountOwner(accounts, agent), onProvider: (agent) => providers.startedProvider(agent) !== null })
   const subagents = createSubagentTracker()
   const sessionKey = hello?.sessionKey ?? newSecret()
   const hookToken = newSecret()
@@ -435,7 +458,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   // Multiple accounts' browser sign-in and status commands: no window, Got6's secrets left out, stopped when Got6 exits.
   const accountProcesses = createAccountProcesses({ spawn: ownedSpawn(() => [sessionKey, hookToken, ...providers.secretValues()]), cwd: os.homedir() })
   runOnExit(process, [() => accountProcesses.stopAll()])
-  const setup = await setupDeps(dir, accountProcesses)
+  const setup = await setupDeps(dir, accountProcesses, providers, () => leadChoices({ ...leadEngine, label: (kind) => adapterFor(kind)?.label ?? kind, providers: { ids: PROVIDER_IDS, ready: (id) => providers.ready(id), enabled: (id) => providers.view().find((view) => view.id === id)?.config.enabled === true } }))
   // Setup's "Install" for an agent CLI: one install at a time; it ends with Got6 and the next start says so.
   const install = await openRealInstaller(dir, () => [sessionKey, hookToken, ...providers.secretValues()])
   runOnExit(process, [() => install.installer.stopAll()])

@@ -289,8 +289,8 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
   const rowView = (row: Row) => (row.kind === "link" ? <LinkRowView key={row.link} row={row} onOpenSpaces={onOpenSpaces} /> : <SettingRowView key={row.id} row={row} state={state} pausedNote={row.id === "liveBackground" ? paused : null} />)
   return (
     <main className="channel settings-page" aria-label="Settings">
-      <BackToChat onBack={onBack} />
       <header className="channel-head">
+        <BackToChat onBack={onBack} />
         <h1>Settings</h1>
         <button type="button" className="reset search-open" onClick={() => setSearching(true)}>
           Search <kbd>Ctrl K</kbd>
