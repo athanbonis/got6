@@ -1,9 +1,10 @@
 import type { Got6Tag } from "../../shared/got6Notes.js"
 import { digestText } from "../../shared/digest.js"
 import { leadQuestionsText } from "../../shared/leadDesk.js"
-import { QUIET_MARKER } from "../../shared/quietReply.js"
+import { isQuietReply, QUIET_MARKER } from "../../shared/quietReply.js"
 import type { Message } from "../../shared/types.js"
-import { wakesLeadReply } from "../../shared/wakeDecision.js"
+import { holdsReply, wakesLeadReply } from "../../shared/wakeDecision.js"
+import { takesMessage } from "../../shared/agentIdle.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
 import type { SendOutcome } from "../engine/sendPath.js"
@@ -21,6 +22,16 @@ export const NUDGE_GAP_MS = 60_000
 export const NUDGES_PER_HOUR = 20
 const HOUR_MS = 60 * 60_000
 const MAX_NOTICES = 10
+
+// A held "still running" reply wakes the lead once its agent sat idle, with no background work, this long.
+export const HELD_STALL_MS = 10 * 60_000
+
+// The line a held reply adds to the next nudge: its first line, cut short.
+export function heldLine(name: string, text: string): string {
+  const first = text.trim().split("\n")[0]?.trim() ?? ""
+  const shown = first.length > 120 ? `${first.slice(0, 119)}…` : first
+  return `${name}, still running: ${shown}`
+}
 
 // Agents' questions with no options in one note, at most this many; the rest go in the next.
 export const QUESTIONS_PER_NOTE = 5
@@ -117,7 +128,11 @@ export interface WakeState {
   noted?: string[]
   // The latest waking reply of each held name, by message id, for the inline excerpt.
   replies?: Record<string, string>
+  // Marked "still running" replies held back, by agent name: the reply's id, and whether a nudge already named it.
+  held?: Record<string, HeldReply>
 }
+
+export type HeldReply = { id: string; told: boolean }
 
 const MAX_SEEN = 1000
 
@@ -131,7 +146,13 @@ export function parseWakeState(raw: unknown): WakeState | null {
   if (typeof value.replies === "object" && value.replies !== null && !Array.isArray(value.replies)) {
     for (const [name, id] of Object.entries(value.replies as Record<string, unknown>)) if (typeof id === "string") replies[name] = id
   }
-  return { since: value.since, seen: strings(value.seen), names: strings(value.names), notices: strings(value.notices), sent, ...(Array.isArray(value.noted) ? { noted: strings(value.noted) } : {}), ...(Object.keys(replies).length > 0 ? { replies } : {}) }
+  const held: Record<string, HeldReply> = {}
+  if (typeof value.held === "object" && value.held !== null && !Array.isArray(value.held)) {
+    for (const [name, one] of Object.entries(value.held as Record<string, unknown>)) {
+      if (typeof one === "object" && one !== null && typeof (one as { id?: unknown }).id === "string") held[name] = { id: (one as { id: string }).id, told: (one as { told?: unknown }).told === true }
+    }
+  }
+  return { since: value.since, seen: strings(value.seen), names: strings(value.names), notices: strings(value.notices), sent, ...(Array.isArray(value.noted) ? { noted: strings(value.noted) } : {}), ...(Object.keys(replies).length > 0 ? { replies } : {}), ...(Object.keys(held).length > 0 ? { held } : {}) }
 }
 
 export interface LeadWakeDeps {
@@ -153,6 +174,8 @@ export interface LeadWakeDeps {
     waiting: () => readonly { id: string; line: string }[]
     mark: (ids: readonly string[], at: string | null) => Promise<void>
   }
+  // The agent still has helpers or background jobs running. None when left out.
+  background?: (agent: SnapshotAgent) => boolean
 }
 
 export interface LeadWake {
@@ -177,26 +200,70 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
   const seen = new Set<string>(loaded?.seen ?? [])
   const noted = new Set<string>(loaded?.noted ?? [])
   const latest = new Map<string, string>(Object.entries(loaded?.replies ?? {}))
+  const held = new Map<string, HeldReply>(Object.entries(loaded?.held ?? {}))
+  // When each held reply's agent was first seen idle with no background work; not saved, so a restart waits again.
+  const stillSince = new Map<string, number>()
   let started = false
   let checking = false
 
   const save = (): void => {
     const kept = [...seen].slice(-MAX_SEEN)
-    deps.state?.save({ since, seen: kept, names: [...names], notices: [...notices], sent: [...sent], noted: [...noted].slice(-MAX_SEEN), replies: Object.fromEntries(latest) })
+    deps.state?.save({ since, seen: kept, names: [...names], notices: [...notices], sent: [...sent], noted: [...noted].slice(-MAX_SEEN), replies: Object.fromEntries(latest), ...(held.size > 0 ? { held: Object.fromEntries(held) } : {}) })
   }
 
-  const take = (): void => {
+  const take = (snapshot: EngineSnapshot): void => {
     const before = seen.size
     const desk = deps.lead()
     for (const { reply, answersLead } of leadReplies(deps.messages(), since, tasked, deps.answered?.() ?? [])) {
       if (seen.has(reply.id)) continue
       seen.add(reply.id)
       // Paused, the reply is not held for later; the lead's own replies never count. See wakesLeadReply for which wake it.
-      if (desk.paused || reply.paneId === desk.paneId || !wakesLeadReply(reply, answersLead)) continue
+      // A quiet reply (nothing open, nothing new) never wakes it. A reply that doesn't wake leaves a held one's stall
+      // watch on, told or not; the wait starts again from it.
+      if (desk.paused || reply.paneId === desk.paneId || isQuietReply(reply) || !wakesLeadReply(reply, answersLead)) {
+        if (held.has(reply.agentName)) stillSince.delete(reply.agentName)
+        continue
+      }
+      // A waking reply drops a held one, so a nudge never shows "still running" next to the finished reply.
+      if (held.delete(reply.agentName)) stillSince.delete(reply.agentName)
+      // Marked "still running" and nothing waits on the owner: kept for the next nudge, its stall watch starts again.
+      const blocked = snapshot.agents.find((agent) => agent.paneId === reply.paneId)?.status === "blocked"
+      if (holdsReply(reply.text) && !blocked) {
+        held.set(reply.agentName, { id: reply.id, told: false })
+        stillSince.delete(reply.agentName)
+        continue
+      }
       if (!names.includes(reply.agentName)) names.push(reply.agentName)
       latest.set(reply.agentName, reply.id)
     }
     if (seen.size !== before) save()
+  }
+
+  // A held reply whose agent sat idle, with no background work, for HELD_STALL_MS (or is gone) wakes the lead as any
+  // reply does, so a stalled agent is never hidden.
+  const watchHeld = (snapshot: EngineSnapshot): void => {
+    if (held.size === 0) return
+    const byId = new Map(deps.messages().map((message) => [message.id, message]))
+    const now = deps.now()
+    let changed = false
+    for (const [name, one] of [...held]) {
+      const reply = byId.get(one.id)
+      const agent = reply === undefined ? undefined : snapshot.agents.find((candidate) => candidate.paneId === reply.paneId)
+      const still = agent !== undefined && takesMessage(agent) && deps.background?.(agent) !== true
+      if (agent !== undefined && !still) {
+        stillSince.delete(name)
+        continue
+      }
+      const from = stillSince.get(name) ?? now
+      stillSince.set(name, from)
+      if (agent !== undefined && now - from < HELD_STALL_MS) continue
+      held.delete(name)
+      stillSince.delete(name)
+      if (!names.includes(name)) names.push(name)
+      latest.set(name, one.id)
+      changed = true
+    }
+    if (changed) save()
   }
 
   // Once after start: a note for each agent whose last lead/owner task has no final reply. The task is never resent.
@@ -238,9 +305,16 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
         const found = id === undefined ? undefined : byId.get(id)
         return { name, excerpt: found?.kind === "reply" ? replyExcerpt(found.text) : null }
       })
-      const text = nudgeText(repliers, notices.slice(0, noticeCount), questions.map((question) => question.line))
+      // Held replies not named yet: one line each; the stall watch goes on.
+      const untold = [...held].filter(([, one]) => !one.told)
+      const heldLines = untold.flatMap(([name, one]) => {
+        const found = byId.get(one.id)
+        return found?.kind === "reply" ? [heldLine(name, found.text)] : []
+      })
+      const text = nudgeText(repliers, [...heldLines, ...notices.slice(0, noticeCount)], questions.map((question) => question.line))
       const heldNames = names.splice(0, nameCount)
       const heldNotices = notices.splice(0, noticeCount)
+      for (const [, one] of untold) one.told = true
       // Taken off and saved before typing, so a crash mid-send never types them twice.
       save()
       // Thrown or a 502: it may have reached the lead, so it is never typed again; any other failure surely didn't.
@@ -249,6 +323,7 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
         if (ids.length > 0) await deps.questions?.mark(ids, null)
         names.unshift(...heldNames)
         notices.unshift(...heldNotices)
+        for (const [, one] of untold) one.told = false
         save()
         return
       }
@@ -272,19 +347,21 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
       if (checking) return
       checking = true
       try {
-        take()
+        take(snapshot)
         if (!started) {
           started = true
           noteUnfinished(snapshot)
         }
         if (deps.lead().paused) {
-          if (names.length > 0 || notices.length > 0) {
+          if (names.length > 0 || notices.length > 0 || held.size > 0) {
             names.length = 0
             notices.length = 0
+            held.clear()
             save()
           }
           return
         }
+        watchHeld(snapshot)
         if (names.length === 0 && notices.length === 0 && (deps.questions?.waiting().length ?? 0) === 0) return
         const now = deps.now()
         while (sent[0] !== undefined && now - sent[0] >= HOUR_MS) sent.shift()
