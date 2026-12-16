@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { CODEX_HEADLESS, CODEX_SIGN_IN_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
+import { CODEX_HEADLESS, CODEX_NO_GUIDANCE_NOTE, CODEX_SIGN_IN_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
 import { createMemoryEngineEvents, type EngineEvent } from "../../src/server/engine/engineEvents.js"
 import { trackEngineHelpers } from "../../src/server/engine/engineReplies.js"
 import { createMemoryEngineSessions, createMemoryEngineSpaces, type EngineSessions } from "../../src/server/engine/engineSessions.js"
@@ -13,6 +13,8 @@ import { createPermissionHost } from "../../src/server/permissions/permissionHos
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
+import { agentGuidance } from "../../src/shared/agentGuidance.js"
+import type { ActivityStep } from "../../src/shared/activity.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
 
 // The whole process engine against a fake `codex app-server` (a node script, never the real CLI).
@@ -27,6 +29,7 @@ let pushed: EngineEvent[]
 let exits: Promise<void>[]
 let subagents: ReturnType<typeof createSubagentTracker>
 let mode: PermissionMode
+let steps: string[]
 // Added to each run's environment; a test may set the fake's switches here.
 const runEnv: Record<string, string> = {}
 
@@ -44,6 +47,7 @@ beforeEach(async () => {
   const host = createPermissionHost({ requests, dir, url: () => "http://127.0.0.1:9/unused" })
   exits = []
   mode = "auto"
+  steps = []
   for (const key of Object.keys(runEnv)) delete runEnv[key]
   const spawn = (command: string, args: readonly string[], cwd: string, env?: Readonly<Record<string, string>>): OwnedProcess => {
     const proc = spawnOwnedProcess(command, args, cwd, env)
@@ -51,7 +55,8 @@ beforeEach(async () => {
     return proc
   }
   sessions = createMemoryEngineSessions()
-  engine = createProcessEngine({ sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, env: runEnv })
+  const activity = { record: (_pane: string, _cwd: string, step: ActivityStep) => void steps.push("text" in step ? (step.text ?? "") : ""), ended: () => undefined, endTurn: () => "turn" }
+  engine = createProcessEngine({ activity, sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, env: runEnv })
 })
 
 afterEach(async () => {
@@ -91,10 +96,26 @@ test("the space's mode and the model reach codex as config overrides before app-
   await vi.waitFor(() => expect(replies(paneId)).toEqual(['config: sandbox_mode="read-only" | approval_policy="on-request" | model="gpt-6.2-sol"']), { timeout: 10_000 })
 }, 30_000)
 
-test("Got6's guidance is not sent to codex until its instructions field is confirmed", async () => {
+test("a new codex thread is told Got6's base guidance after the owner's own instructions; a resume sends none and keeps the record", async () => {
+  runEnv.FAKE_CODEX_OWNER_RULES = "Always write tests."
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "instructions")
+  const { base } = agentGuidance({ lead: false, pack: false, tools: [] })
+  const told = `instructions: Always write tests.\n\n${base}`
+  await vi.waitFor(() => expect(replies(paneId)).toEqual([told]), { timeout: 10_000 })
+  expect(engine.guidanceSent(paneId)).toBe(base)
+  await engine.stopRun(paneId)
+  await engine.prompt(paneId, "instructions")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual([told, "instructions: none"]), { timeout: 10_000 })
+  expect(engine.guidanceSent(paneId)).toBe(base)
+}, 30_000)
+
+test("when codex will not say what the owner's instructions are, Got6's are left out and the message still goes once", async () => {
+  runEnv.FAKE_CODEX_NO_CONFIG = "1"
   const paneId = await startAgent("fixer")
   await engine.prompt(paneId, "instructions")
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["instructions: none"]), { timeout: 10_000 })
+  expect(steps).toContain(CODEX_NO_GUIDANCE_NOTE)
   expect(engine.guidanceSent(paneId)).toBeNull()
 }, 30_000)
 

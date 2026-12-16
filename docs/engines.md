@@ -106,7 +106,7 @@ codex -c sandbox_mode="<sandbox>" -c approval_policy="<policy>" [-c model="<id>"
 - The same sandbox and approval policy also go in `thread/start` and `thread/resume` (`sandbox`, `approvalPolicy`). The reply's `sandbox.type` and `approvalPolicy` must be at least as strict as asked; if they are looser or missing, Got6 sends nothing and ends the run with a note saying what Codex reported.
 - The read-only lead doesn't start for Codex: it can't turn off the owner's own MCP servers for one run. (The engine now refuses a read-only run for any kind without read-only arguments.)
 - Integration start limits are all refused for Codex; config overrides, sandbox, approval, profile and bypass flags are named so a later allow-list can't let them through.
-
+- Got6's base guidance goes in `thread/start` as `developerInstructions`. Checked with the real CLI (0.178.0, a fake model server): it reaches the model once and stays after a resume; on `thread/resume` the field is ignored, so Got6 doesn't send it there, and threads made before this never get it. It replaces the owner's `developer_instructions`, so Got6 first asks Codex for that one value (`config/read`) and puts it before its own text. If Codex won't say, Got6's text is left out and "What it did" notes it.
 - Approvals: `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` and `item/permissions/requestApproval` show Got6's usual Allow / Deny card. Everything Allow grants comes first, in plain words: a network host, extra permissions (network, read and write paths), and a file change's `grantRoot` ("Allow also lets it write anything in ... for the rest of this session"); then the command, its folder and reason, or the files. Allow answers `{"decision":"accept"}` for this call only, never `acceptForSession` (or the asked permissions, for this turn only); Deny, a timeout or a stop answers `decline` (or no permissions) and the turn goes on.
 - A request with a field Got6 doesn't know (every field of each request is listed from `v2/item.rs` and `v2/permissions.rs`), an unknown command kind, or no one-time `accept` among its decisions is declined without asking, with a note. Other server requests get an error answer.
 - Card text (every kind, not just Codex) shows bidi, zero-width and control characters as `[U+XXXX]`.
@@ -134,19 +134,25 @@ codex -c sandbox_mode="<sandbox>" -c approval_policy="<policy>" [-c model="<id>"
 - Repo spaces: each Codex agent runs in its own worktree that Got6 makes, never the repo's main checkout, even if the dialog did not ask for one. Its sandbox is `workspace-write` rooted at that worktree, with no other writable root and the temp folders off, so it can write only there; there are no extra folders (Codex has no `dirArgs`). Both `thread/start` and `thread/resume` carry `cwd`, and the reply must show that `cwd`, no other `writableRoots` and `excludeTmpdirEnvVar` / `excludeSlashTmp` true; if not (looser or unconfirmed), Got6 sends nothing and ends the run with the settings note. A plain-folder space still gets no repos for Codex (no guard hooks).
 - A resume that fails because the thread is gone (invalid request, "no rollout found") starts a fresh thread and the chat shows "Codex lost its earlier context." once; the waiting message goes to the new thread, once. Any other resume error ends the run as before.
 
-To check on a real install:
+Seen with the real CLI (0.178.0, Linux, not signed in, a fake model server):
 
-- Root `-c` overrides reach app-server threads (sandbox, approval policy, model, effort, writable roots).
-- The handshake and field names as above, without `experimentalApi`; whether a missing `jsonrpc` field is accepted both ways.
-- `thread/resume` after a restart; turn ids and whether they repeat across processes (Got6 adds its own nonce to reply ids).
-- Approval decisions take effect; `on-request` behaves as in the table; `item/permissions/requestApproval` is answered right; whether `accept` on a file change with `grantRoot` really grants the root for the session.
-- The thread replies carry `sandbox.type`, `approvalPolicy`, `cwd`, `writableRoots`, `excludeTmpdirEnvVar` and `excludeSlashTmp` as read here (if not, every Codex run stops with the settings note). Field names are from `v2/permissions.rs` (confirmed); the `sandbox_workspace_write.*` config keys, whether `writableRoots` lists the folder itself, and the `thread/resume` error for a missing thread (`no rollout found for thread id ...` is confirmed for other thread methods) are **unconfirmed**.
-- Session files: the `sessions/YYYY/MM/DD/rollout-...jsonl` layout is confirmed in `codex-rs/rollout`; the line shapes (`event_msg` `user_message` / `agent_message`, `response_item` tool calls) are **unconfirmed**.
+- The handshake works as above without `experimentalApi` and without a `jsonrpc` field.
+- Root `-c` overrides for sandbox, approval policy, model and effort reach a new thread. A resumed thread keeps its saved sandbox and policy whatever `-c` says, so Got6 sends both on every resume.
+- `thread/resume` works in a new process; a missing thread gives `no rollout found for thread id ...`.
+- The thread reply's `writableRoots` lists only extra folders, never the agent's own.
+- `decline` works on commands and file changes, also when it is not in `availableDecisions`. An allowed file change is written even in a read-only sandbox, and an allowed command may run outside the sandbox.
+- MCP servers given through `-c` work in app-server; the token must be in Codex's environment.
+- Git commits: `.git` is read-only in a `workspace-write` sandbox, also for a worktree and also when it is named as a writable root. A commit works only when Codex asks to run it outside the sandbox and the owner allows it.
+
+To check on a real install, signed in:
+
+- Turn ids and whether they repeat across processes (Got6 adds its own nonce to reply ids).
+- `item/permissions/requestApproval` is answered right; whether `accept` on a file change with `grantRoot` really grants the root for the session.
 - `last.inputTokens` includes cached tokens (context percent); `resetsAt` is in seconds.
 - Sub-agent threads' notifications come on the same connection, and `agentsStates` ends them.
-- `$name` in text runs a skill; image paths in the text are read.
-- Per-run MCP servers through `-c` (undocumented for app-server), and in a Codex sandbox, git commits in a worktree (its git folder is in the main checkout).
+- `$name` in text runs a skill. An image path in the text does not attach the image (seen); Codex needs a `localImage` input.
 - `account/rateLimits/read` (reply with `rateLimitsByLimitId.codex`) and `codexErrorInfo` (`unauthorized`, `usageLimitExceeded`, string or one-key object) as read here.
+- Session files' tool call lines.
 - Windows: the npm shim's script path, and the sandbox on Windows.
 
 ## Kimi Code (beta)

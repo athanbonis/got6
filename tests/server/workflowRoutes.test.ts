@@ -43,12 +43,14 @@ afterEach(async () => {
 const view = async (query = "") => (await app.inject({ method: "GET", url: `/api/spaces/w1/agent-guidance${query}`, headers: COOKIE })).json()
 const put = (on: unknown, headers: Record<string, string> = {}) => app.inject({ method: "PUT", url: "/api/spaces/w1/workflow", headers: { ...json, ...headers }, payload: JSON.stringify({ on }) })
 
-test("the view: off by default, Claude told the base text, the protocol kinds shown as not delivered", async () => {
+test("the view: off by default, Claude and Codex told the base text, the other kinds shown as not delivered", async () => {
   const body = await view()
   expect(body).toMatchObject({ pack: false, source: "default" })
   const claude = body.perEngine.find((entry: { kind: string }) => entry.kind === "claude")
   expect(claude).toEqual({ kind: "claude", delivered: true, text: agentGuidance({ lead: false, pack: false, tools: TOOLS }).text })
-  for (const kind of ["codex", "kimi", "grok", "antigravity"]) {
+  const codex = body.perEngine.find((entry: { kind: string }) => entry.kind === "codex")
+  expect(codex).toMatchObject({ delivered: true, text: expect.stringContaining("Digest:") })
+  for (const kind of ["kimi", "grok", "antigravity"]) {
     const entry = body.perEngine.find((candidate: { kind: string }) => candidate.kind === kind)
     if (entry !== undefined) expect(entry.delivered).toBe(false)
   }
