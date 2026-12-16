@@ -99,6 +99,8 @@ async function appFor(engine: ReturnType<typeof createProcessEngine>, poller: Po
 const MINUTE = 60_000
 const line = (value: unknown): string => `${JSON.stringify(value)}\n`
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+// For anything that comes after a write to disk: a turn of the event loop is not always enough.
+const until = (check: () => void | Promise<void>) => vi.waitFor(check, { timeout: 5_000, interval: 5 })
 
 // The real engine on a fake process and a fake clock; saved: the waits on disk, so a second one is a restart.
 async function running(at: number, saved: LimitWait[] = [], sessionId = "s1") {
@@ -135,12 +137,14 @@ async function stopAtLimit(env: Awaited<ReturnType<typeof running>>, resetsAt: n
   expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   const proc = env.spawned.at(-1)!
   proc.emit(FIXTURE)
-  await settle()
+  await until(async () => expect((await env.engine.snapshot())!.agents[0]).toMatchObject({ status: "idle", sessionId: expect.any(String) }))
   await env.engine.prompt("m1", "more")
   const sessionId = (await env.engine.snapshot())!.agents[0]!.sessionId!
   proc.emit(line({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: resetsAt / 1000, rateLimitType: "five_hour" } }))
   proc.emit(line({ type: "result", subtype: "success", is_error: true, result: "", session_id: sessionId, uuid: "r-limit" }))
-  await settle()
+  // On disk, and its note in the chat.
+  await until(() => expect(env.disk.waits).toMatchObject([{ phase: "waiting" }]))
+  await until(() => expect(store.notes().find((one) => one.limit !== undefined)).toBeDefined())
   return sessionId
 }
 
@@ -155,12 +159,17 @@ test("a limit stop shows in the state and the chat, and goes on once after the r
   const note = store.notes().find((one) => one.limit !== undefined)
   expect(note).toMatchObject({ paneId: "m1", limit: { id: shown.agents[0].limitWait.id } })
   expect(note?.text).toMatch(/^Usage limit reached\. Goes on by itself/)
+  // At the reset, before its minute of grace: the poll ran and it still waits, with nothing typed.
   await first.tickAt(reset)
+  expect(first.disk.waits).toMatchObject([{ phase: "waiting" }])
+  expect((await first.state()).agents[0].limitWait).toBeDefined()
   expect(first.typed()).toBe(0)
   // Closed while it waited; the reset passes meanwhile.
   const second = await running(reset + 90 * MINUTE, first.disk.waits, sessionId)
   await second.tickAt(second.clock.at + 1)
-  expect(second.typed()).toBe(1)
+  await until(() => expect(second.typed()).toBe(1))
+  // Saved as going, before it was typed; later polls type nothing more.
+  expect(second.disk.waits).toMatchObject([{ phase: "going", own: true }])
   await second.tickAt(second.clock.at + 10 * MINUTE)
   expect(second.typed()).toBe(1)
   expect((await second.state()).agents[0].limitWait).toBeUndefined()
@@ -174,6 +183,8 @@ test("Cancel in the chat stops it; a second one is 404", async () => {
   const url = `/api/limit-waits/${(await env.state()).agents[0].limitWait.id}`
   expect((await env.web.inject({ method: "DELETE", url, headers: COOKIE })).statusCode).toBe(204)
   expect((await env.web.inject({ method: "DELETE", url, headers: COOKIE })).statusCode).toBe(404)
+  // Saved as cancelled, so the polls past the reset have nothing to type.
+  await until(() => expect(env.disk.waits).toMatchObject([{ cancelled: true }]))
   await env.tickAt(reset + 10 * MINUTE)
   await env.tickAt(reset + 20 * MINUTE)
   expect(env.typed()).toBe(0)
@@ -187,7 +198,10 @@ test("the owner's message goes at once, and nothing is typed after it", async ()
   const sent = await env.web.inject({ method: "POST", url: "/api/messages", headers: COOKIE, payload: { paneId: "m1", text: "try now" } })
   expect(sent.statusCode).toBeLessThan(300)
   env.spawned.at(-1)!.emit(line({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: "r-ok" }))
-  await settle()
+  // Its answer is stored and the wait is off disk, so the polls past the reset have nothing to type.
+  // Its turn is over and the wait is off disk, so the polls past the reset have nothing to type.
+  await until(async () => expect((await env.engine.snapshot())!.agents[0]!.status).toBe("idle"))
+  await until(() => expect(env.disk.waits).toEqual([]))
   await env.tickAt(reset + 10 * MINUTE)
   expect(env.typed()).toBe(0)
 })
