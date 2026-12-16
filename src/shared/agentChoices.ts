@@ -46,6 +46,8 @@ export interface AgentChoice {
   fix: string | null
   command: string | null
   link: string | null
+  // Its own login: true signed in, false signed out, null can't be told or it has none (a provider). Never a guess.
+  login: boolean | null
   facts: ChoiceFacts
   limits: ChoiceLimit[]
   provider: ChoiceProvider | null

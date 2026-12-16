@@ -22,8 +22,18 @@ export interface ChoicesDeps {
   // Whether Got6 can start the program; never looks at a login.
   program: (command: string) => Runnable
   install: (kind: string, platform: NodeJS.Platform) => { command: string | null; link: string | null }
-  // Whether a choice can run the lead: yes, no, or null when not known. Ids are kind names and provider ids.
-  canLead: (id: string) => boolean | null
+  // Every way to run the lead (the lead engine's own list); a choice with no row there is not known, never a no.
+  lead: () => Promise<LeadRow[]>
+  // A kind's own login, for one the lead's list has no answer on: true, false, or null when it can't be told.
+  signedIn: (kind: string) => Promise<boolean | null>
+}
+
+// The part of the lead engine's `choices` rows used here. provider null: the kind's own login.
+export interface LeadRow {
+  kind: string
+  provider: ProviderId | null
+  canLead: boolean
+  login?: boolean | null
 }
 
 export interface Choices {
@@ -46,19 +56,29 @@ export function createChoices(deps: ChoicesDeps): Choices {
     return [...kinds, ...providers].sort((a, b) => a.label.localeCompare(b.label, "en")).map((choice) => choice.id)
   }
 
-  const kindChoice = async (kind: SetupKind): Promise<AgentChoice> => {
-    const answer = await deps.kindCheck(kind).catch((): ToolAnswer => ({ state: "no-answer", text: `${kind.label} did not answer.`, fix: null, command: null, link: null }))
-    const facts: ChoiceFacts = { canLead: deps.canLead(kind.kind), hasGot6Tools: kind.hasGot6Tools, readOnly: kind.readOnly, beta: kind.beta, honours: kind.honours }
-    return withLimits({ id: kind.kind, label: kind.label, kind: "agent", ...answer, facts, provider: null })
+  const leadRows = (): Promise<LeadRow[]> => deps.lead().catch(() => [])
+  const rowOf = (rows: readonly LeadRow[], kind: string, provider: string | null): LeadRow | undefined => rows.find((row) => row.kind === kind && row.provider === provider)
+
+  const loginOf = async (kind: string, state: ChoiceState, row: LeadRow | undefined): Promise<boolean | null> => {
+    if (state === "sign-in") return false
+    if (state !== "ready") return null
+    return row?.login ?? (await deps.signedIn(kind).catch(() => null))
   }
 
-  const providerChoice = async (id: ProviderId, host: SetupKind): Promise<AgentChoice | null> => {
+  const kindChoice = async (kind: SetupKind, rows: readonly LeadRow[]): Promise<AgentChoice> => {
+    const row = rowOf(rows, kind.kind, null)
+    const answer = await deps.kindCheck(kind).catch((): ToolAnswer => ({ state: "no-answer", text: `${kind.label} did not answer.`, fix: null, command: null, link: null }))
+    const facts: ChoiceFacts = { canLead: row?.canLead ?? null, hasGot6Tools: kind.hasGot6Tools, readOnly: kind.readOnly, beta: kind.beta, honours: kind.honours }
+    return withLimits({ id: kind.kind, label: kind.label, kind: "agent", ...answer, login: await loginOf(kind.kind, answer.state, row), facts, provider: null })
+  }
+
+  const providerChoice = async (id: ProviderId, host: SetupKind, rows: readonly LeadRow[]): Promise<AgentChoice | null> => {
     const view = deps.providers().find((candidate) => candidate.id === id)
     if (view === undefined) return null
     const label = PROVIDER_LABELS[id] ?? view.label
-    const facts: ChoiceFacts = { canLead: deps.canLead(id), hasGot6Tools: host.hasGot6Tools, readOnly: host.readOnly, beta: true, honours: host.honours }
+    const facts: ChoiceFacts = { canLead: rowOf(rows, host.kind, id)?.canLead ?? null, hasGot6Tools: host.hasGot6Tools, readOnly: host.readOnly, beta: true, honours: host.honours }
     const provider = { enabled: view.config.enabled, keyEnv: view.config.keyEnv, keyPresent: view.keyPresent }
-    const base = { id, label, kind: "provider" as const, facts, provider }
+    const base = { id, label, kind: "provider" as const, login: null, facts, provider }
     const say = (state: ChoiceState, text: string, more: Partial<Pick<AgentChoice, "fix" | "command" | "link">> = {}): AgentChoice => withLimits({ ...base, state, text, fix: more.fix ?? null, command: more.command ?? null, link: more.link ?? null })
     const program = deps.program(host.command)
     if (program !== "found") {
@@ -73,17 +93,20 @@ export function createChoices(deps: ChoicesDeps): Choices {
     return say("ready", `${label} is set up: ${view.config.keyEnv} has a value. Got6 has not tried the key.${off}`)
   }
 
-  const one = async (id: string): Promise<AgentChoice | null> => {
+  const pick = async (id: string, rows: readonly LeadRow[]): Promise<AgentChoice | null> => {
     const kind = deps.kinds().find((candidate) => candidate.kind === id)
-    if (kind !== undefined) return kindChoice(kind)
+    if (kind !== undefined) return kindChoice(kind, rows)
     const host = deps.providerHost()
     const provider = SETUP_PROVIDER_IDS.find((candidate) => candidate === id)
-    return host === null || provider === undefined ? null : providerChoice(provider, host)
+    return host === null || provider === undefined ? null : providerChoice(provider, host, rows)
   }
 
   return {
     ids,
-    one,
-    all: async () => (await Promise.all(ids().map(one))).flatMap((choice) => (choice === null ? [] : [choice])),
+    one: async (id) => (ids().includes(id) ? pick(id, await leadRows()) : null),
+    all: async () => {
+      const rows = await leadRows()
+      return (await Promise.all(ids().map((id) => pick(id, rows)))).flatMap((choice) => (choice === null ? [] : [choice]))
+    },
   }
 }

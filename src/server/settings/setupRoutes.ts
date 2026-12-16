@@ -14,9 +14,9 @@ export interface SetupDeps {
   // One check; each answers on its own so a slow one does not hold up the rest.
   // account: also who is signed in, for the owner's page on this computer only.
   check: (id: CheckId, want: { account: boolean }) => Promise<SetupCheck>
-  // The same code as `got6 setup`: old entries in the Claude Code settings, and their removal. Without it the page shows the command.
   // "Which agents do you use": the choices and their checks. Without it the routes answer an empty list.
   choices?: Choices
+  // The same code as `got6 setup`: old entries in the Claude Code settings, and their removal. Without it the page shows the command.
   hooks?: { state(): Promise<HooksView>; apply(): Promise<string[]> }
   // "Your projects": folders agents worked in, offered as spaces; read-only. Without it the step shows nothing found.
   projects?: (spaceHomes: readonly string[]) => Promise<{ projects: FoundProject[]; notes: string[] }>

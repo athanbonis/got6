@@ -18,6 +18,7 @@ import { openSettingsStore } from "./settings/settingsStore.js"
 import { openAccountsStore, type AccountsStore } from "./usage/accountsStore.js"
 import { openLeadEngineStore } from "./settings/leadEngineStore.js"
 import { leadFacts } from "./settings/leadFacts.js"
+import { leadChoices, type LeadChoice } from "./settings/leadEngineRoutes.js"
 import { openProvidersStore, type ProvidersStore } from "./settings/providersStore.js"
 import { createAccountUsage, readingsFrom } from "./usage/accountUsage.js"
 import { createAccountProcesses, type AccountProcesses } from "./usage/accountLogin.js"
@@ -70,6 +71,7 @@ import { miseDeps, shimNotInstalled } from "./settings/miseShim.js"
 import { readLinuxFamily } from "./settings/installCommands.js"
 import { keepStatusFields } from "./usage/accountStatus.js"
 import { isFile, runCheck, type Runnable } from "./settings/setupChecks.js"
+import { PROVIDER_IDS } from "./engine/claude/claudeProviders.js"
 import { createChoices } from "./settings/agentChoices.js"
 import { findInstalled, openRealInstaller } from "./install/installWiring.js"
 import { describeAgy, findAgy } from "./engine/antigravity/antigravityProgram.js"
@@ -120,7 +122,7 @@ import { openStyleNotes } from "./settings/styleNotes.js"
 import { openFolderAgents, type FolderAgents } from "./worktrees/folderAgents.js"
 import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
-import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, canLead, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
+import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
 import { createActivityCleanup, scheduleActivitySweep } from "./messages/activityRetention.js"
@@ -203,13 +205,13 @@ interface OpenedEngine {
 }
 
 // The first-run setup's checks and hooks.
-async function setupDeps(dir: string, processes: AccountProcesses, providers: ProvidersStore): Promise<SetupDeps> {
+async function setupDeps(dir: string, processes: AccountProcesses, providers: ProvidersStore, lead: () => Promise<LeadChoice[]>): Promise<SetupDeps> {
   const linux = await readLinuxFamily(process.platform)
   const runnableNow = (name: string): Runnable => {
     const found = findProgram(name, process.env, process.platform, process.execPath, installFolders(name, process.env, process.platform, os.homedir()))
     return found.ok ? "found" : found.reason
   }
-  // Which agents and providers the owner uses. The lead's own agent kinds say whether they can lead; a provider's answer is not known yet.
+  // Which agents and providers the owner uses. Who can lead comes from the lead engine's list.
   const choices = createChoices({
     platform: process.platform,
     env: () => process.env,
@@ -223,7 +225,8 @@ async function setupDeps(dir: string, processes: AccountProcesses, providers: Pr
     },
     program: runnableNow,
     install: kindInstall,
-    canLead: (id) => (setupKinds().some((kind) => kind.kind === id) ? canLead(id) : null),
+    lead,
+    signedIn: (kind) => signedInFor(kind, dir),
   })
   const setup: SetupDeps = {
     firstRun: await openFirstRun(dir, () => choices.ids()),
@@ -455,7 +458,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   // Multiple accounts' browser sign-in and status commands: no window, Got6's secrets left out, stopped when Got6 exits.
   const accountProcesses = createAccountProcesses({ spawn: ownedSpawn(() => [sessionKey, hookToken, ...providers.secretValues()]), cwd: os.homedir() })
   runOnExit(process, [() => accountProcesses.stopAll()])
-  const setup = await setupDeps(dir, accountProcesses, providers)
+  const setup = await setupDeps(dir, accountProcesses, providers, () => leadChoices({ ...leadEngine, label: (kind) => adapterFor(kind)?.label ?? kind, providers: { ids: PROVIDER_IDS, ready: (id) => providers.ready(id), enabled: (id) => providers.view().find((view) => view.id === id)?.config.enabled === true } }))
   // Setup's "Install" for an agent CLI: one install at a time; it ends with Got6 and the next start says so.
   const install = await openRealInstaller(dir, () => [sessionKey, hookToken, ...providers.secretValues()])
   runOnExit(process, [() => install.installer.stopAll()])

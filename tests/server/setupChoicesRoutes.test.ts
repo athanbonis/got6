@@ -46,7 +46,8 @@ beforeEach(async () => {
     kindCheck: async (kind) => (asked.push(kind.kind), { state: "ready", text: "found.", fix: null, command: null, link: null }),
     program: () => "found",
     install: () => ({ command: null, link: null }),
-    canLead: (id) => (id === "claude" ? true : id === "codex" ? false : null),
+    lead: async () => [{ kind: "claude", provider: null, canLead: true, login: true }, { kind: "codex", provider: null, canLead: false, login: null }, { kind: "claude", provider: "openrouter", canLead: true }],
+    signedIn: async () => null,
   })
   app = buildApp({
     engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile: await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" }), sessionKey: KEY, hookToken: "hook", webRoot: null,
@@ -72,7 +73,7 @@ test("all choices come with their picks; one choice by id; an unknown id is 404"
   expect(all.picks).toEqual([])
   expect(all.choices.map((choice: { id: string }) => choice.id)).toEqual(["claude", "codex", "openrouter", "custom"])
   expect(all.choices[1]).toMatchObject({ id: "codex", kind: "agent", state: "ready", facts: { canLead: false, beta: true }, limits: expect.any(Array) })
-  expect(all.choices[2]).toMatchObject({ id: "openrouter", kind: "provider", state: "needs-config", facts: { canLead: null } })
+  expect(all.choices[2]).toMatchObject({ id: "openrouter", kind: "provider", state: "needs-config", login: null, facts: { canLead: true } })
   expect((await get("/api/setup/choices/codex")).json()).toMatchObject({ id: "codex" })
   expect((await get("/api/setup/choices/kimi")).statusCode).toBe(404)
 })

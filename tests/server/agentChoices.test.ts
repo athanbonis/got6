@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createChoices, type ChoicesDeps } from "../../src/server/settings/agentChoices.js"
+import { createChoices, type ChoicesDeps, type LeadRow } from "../../src/server/settings/agentChoices.js"
 import { adapterFor, setupKindOf, setupKinds, providerHostKind, type SetupKind } from "../../src/server/engine/adapters.js"
 import { describeGrok } from "../../src/server/engine/grok/grokSetup.js"
 import { providerGaps, EMPTY_PROVIDER } from "../../src/server/engine/claude/claudeProviders.js"
@@ -18,8 +18,15 @@ function view(id: "openrouter" | "custom", config: Partial<ProviderView["config"
   return { id, label: id, config: { ...EMPTY_PROVIDER, ...config }, keyPresent }
 }
 
-function make(all: Partial<Omit<ChoicesDeps, "providers" | "program">> & { providers?: ProviderView[]; program?: Runnable } = {}) {
-  const { providers, program: found, ...over } = all
+// The lead engine's rows for these ids; null leaves the row out (not known).
+function leadRows(canLead: (id: string) => boolean | null, login: boolean | null): LeadRow[] {
+  const own = ["claude", "codex", "grok"].flatMap((kind): LeadRow[] => { const can = canLead(kind); return can === null ? [] : [{ kind, provider: null, canLead: can, login: can ? login : null }] })
+  const via = (["openrouter", "custom"] as const).flatMap((provider): LeadRow[] => { const can = canLead(provider); return can === null ? [] : [{ kind: "claude", provider, canLead: can }] })
+  return [...own, ...via]
+}
+
+function make(all: Partial<Omit<ChoicesDeps, "providers" | "program">> & { canLead?: (id: string) => boolean | null; login?: boolean | null; providers?: ProviderView[]; program?: Runnable } = {}) {
+  const { providers, program: found, canLead = (id: string) => id === "claude", login = null, ...over } = all
   const calls: string[] = []
   const program = found ?? "found"
   const deps: ChoicesDeps = {
@@ -31,7 +38,8 @@ function make(all: Partial<Omit<ChoicesDeps, "providers" | "program">> & { provi
     kindCheck: async (kind) => (calls.push(kind.kind), READY),
     program: () => program,
     install: () => ({ command: "curl install", link: "https://example.test/install" }),
-    canLead: (id) => id === "claude",
+    lead: async () => leadRows(canLead, login),
+    signedIn: async () => null,
     ...over,
   }
   return { choices: createChoices(deps), calls }
@@ -85,7 +93,7 @@ test("lifting the read-only fact removes its line; the fact is read from the ada
   expect(setupKindOf("codex", { ...other, headless: { ...other.headless, readOnly: true } })?.readOnly).toBe(true)
 })
 
-test("whether a provider can lead is not known until wired, and is told apart from no", async () => {
+test("a provider can lead when the lead engine says so; with no row there it is not known, told apart from no", async () => {
   const { choices } = make({ canLead: (id) => (id === "claude" ? true : id === "codex" ? false : null) })
   expect((await choices.one("claude"))?.facts.canLead).toBe(true)
   expect((await choices.one("codex"))?.facts.canLead).toBe(false)
@@ -93,6 +101,21 @@ test("whether a provider can lead is not known until wired, and is told apart fr
   expect(provider?.facts.canLead).toBeNull()
   expect(provider?.limits.map((limit) => limit.code)).toContain("lead-unknown")
   expect(provider?.limits.map((limit) => limit.code)).not.toContain("cannot-lead")
+  expect((await make({ canLead: (id) => id === "openrouter" }).choices.one("openrouter"))?.facts.canLead).toBe(true)
+  const broken = await make({ lead: async () => { throw new Error("boom") } }).choices.all()
+  expect(broken.map((choice) => choice.facts.canLead)).toEqual(broken.map(() => null))
+})
+
+test("login: the lead engine's answer, else the kind's own; null is never read as signed out", async () => {
+  expect((await make({ login: true }).choices.one("claude"))?.login).toBe(true)
+  // Codex can't lead, so its row has no login answer; its own sign-in is asked.
+  expect((await make({ signedIn: async (kind) => kind === "codex" }).choices.one("codex"))?.login).toBe(true)
+  expect(await make().choices.one("claude")).toMatchObject({ state: "ready", login: null })
+  expect((await make({ signedIn: async () => { throw new Error("boom") } }).choices.one("codex"))?.login).toBeNull()
+  expect((await make({ kindCheck: async () => ({ ...READY, state: "sign-in" }) }).choices.one("codex"))?.login).toBe(false)
+  expect((await make({ login: true, kindCheck: async () => ({ ...READY, state: "missing" }) }).choices.one("claude"))?.login).toBeNull()
+  // A provider has no login of its own, even with a key set.
+  expect(await make({ login: true, providers: [view("openrouter", { keyEnv: "OR_KEY", enabled: true }, true), view("custom", {}, false)] }).choices.one("openrouter")).toMatchObject({ state: "ready", login: null })
 })
 
 test("a provider needs its program, a complete config and a key with a value; no Claude login is asked", async () => {
