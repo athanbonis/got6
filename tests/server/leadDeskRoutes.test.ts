@@ -5,7 +5,6 @@ import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { buildApp } from "../../src/server/http/app.js"
 import { CLAUDE_HEADLESS } from "../../src/server/engine/claude/claudeHeadless.js"
-import { createMemoryEngineEvents, type EngineEvents } from "../../src/server/engine/engineEvents.js"
 import { NUDGE_TEXT } from "../../src/server/agentTools/stallWatch.js"
 import { runGit } from "../../src/server/core/git.js"
 import { createMemoryLeadDesk, type LeadDesk } from "../../src/server/lead/leadDesk.js"
@@ -20,7 +19,7 @@ import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHo
 import { memorySpaceDecisions } from "../../src/server/spaces/spaceDecisions.js"
 import { messageSource, openStore, type Store } from "../../src/server/messages/store.js"
 import { createSubagentTracker, type SubagentTracker } from "../../src/server/engine/subagents.js"
-import { fakeEngine, pushReply, sampleSnapshot, type FakeEngine } from "./fakes.js"
+import { fakeEngine, type FakeEngine, fakeEvents, type FakeEvents, pushReply, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders, TEST_HOST } from "./session.js"
 import { REPLY_INSTRUCTION } from "../../src/shared/types.js"
 import { makeTempDir } from "./tempDir.js"
@@ -45,7 +44,7 @@ let tokens: number
 let subagents: SubagentTracker
 let homes: SpaceHomes
 let decisions: ReturnType<typeof memorySpaceDecisions>
-let events: EngineEvents
+let events: FakeEvents
 
 beforeEach(async () => {
   dir = await makeTempDir("got6-lead-desk-")
@@ -63,7 +62,7 @@ beforeEach(async () => {
   const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
   homes = await openSpaceHomes(dir)
   decisions = memorySpaceDecisions(root)
-  events = createMemoryEngineEvents()
+  events = fakeEvents()
   app = buildApp({ engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "t", webRoot: null, people, leadDesk: desk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, permissions: { endpoint: host, requests }, subagents, decisions, replies: { events }, schedule: { initial: null, save: () => undefined } })
 })
 afterEach(async () => {

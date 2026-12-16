@@ -37,6 +37,8 @@ export const FULL_DENIED_ROUTES: readonly DeniedRoute[] = [
   ...DESKTOP_ONLY_ACCOUNT_ROUTES,
   ...DESKTOP_ONLY_FOLDER_ROUTES,
   { method: "POST", route: SETUP_HOOKS_ROUTE },
+  // What runs the lead (and so where its messages go) is changed on this computer only.
+  { method: "PUT", route: "/api/lead-desk/engine" },
 ]
 
 export function fullDenied(method: string, route: string): boolean {

@@ -110,6 +110,8 @@ test("a write tool call stops the run and nothing is shown as a reply", async ()
   await engine.prompt(paneId, "edit")
   await vi.waitFor(() => expect(pushed).toContainEqual(noted(paneId, GROK_WRITE_STOPPED_NOTE)), { timeout: 10_000 })
   expect(replies(paneId)).toEqual([])
+  // Setup tells what really happens: writes are stopped, so the adapter must say read-only.
+  expect(GROK_HEADLESS.readOnly).toBe(true)
 }, 30_000)
 
 test("a web fetch tool call stops the run: web reads are off", async () => {

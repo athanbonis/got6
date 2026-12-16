@@ -111,3 +111,9 @@ test("a session is kept only when it ran in the project's own folder, not in a w
   const treeOnly = await findProjects(deps([withSession(p("work/shop-fix"), "s-tree")]), [])
   expect(treeOnly.map((x) => [x.folder, x.session])).toEqual([[p("work/shop"), undefined]])
 })
+
+// Only Windows compares paths without case (git prints C:/x, a space may hold c:\x), so only there can this differ.
+test.runIf(process.platform === "win32")("a space home spelled with another case or slash still marks the folder as having a space", async () => {
+  const found = await findProjects(deps([seen(p("work/notes"), "Claude Code", NOW)]), [p("work/notes").toLowerCase().replaceAll("\\", "/")])
+  expect(found.map((f) => f.state)).toEqual(["has_space"])
+})

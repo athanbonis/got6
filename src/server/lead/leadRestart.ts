@@ -32,7 +32,8 @@ export const QUIET_START =
 // The rule at the end of the lead's first message, with the owner's messages from before the handover (askedAt) that
 // look unanswered.
 export function leadQuietStart(messages: readonly Message[], reactions: readonly LeadReaction[], leadPaneId: string, askedAt: string): string {
-  const before = messages.filter((message) => message.at < askedAt)
+  // An owner message of the same millisecond came before: once asked, the handover refuses theirs.
+  const before = messages.filter((message) => message.at < askedAt || (message.at === askedAt && isOwnerPrompt(message)))
   const open = unansweredByLead(before, reactions, leadPaneId).slice(-MAX_LISTED)
   if (open.length === 0) return QUIET_START
   return `${QUIET_START}\n\nThe owner got no answer to this yet. Answer it now if it still needs one:\n\n${open.map((message) => quoted(message.text)).join("\n\n")}`

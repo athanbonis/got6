@@ -8,7 +8,7 @@ import { removeTempDir } from "./tempDir.js"
 const KEY = "sk-test-0123456789abcdef"
 const SPACE = { id: "w1", label: "Garden" }
 const agent = { paneId: "m1", name: "fixer" }
-const run = (patch: Partial<Parameters<ProvidersStore["startFor"]>[0]> = {}) => ({ agent, space: SPACE, lead: false, fresh: true, ...patch })
+const run = (patch: Partial<Parameters<ProvidersStore["startFor"]>[0]> = {}) => ({ kind: "claude", agent, space: SPACE, lead: false, fresh: true, ...patch })
 
 let dir: string
 let env: Record<string, string | undefined>
@@ -49,14 +49,14 @@ test("a space's choice is used by a new agent; the default stays the normal logi
   expect(out).toMatchObject({ ok: true, label: "OpenRouter", secret: KEY, env: { ANTHROPIC_AUTH_TOKEN: KEY } })
 })
 
-test("an agent's own choice beats the space; the lead always uses the normal login", async () => {
+test("an agent's own choice beats the space; the lead's space never gives it a provider", async () => {
   const store = open()
   await setUp(store)
   await store.setConfig("bedrock", { enabled: true, region: "us-east-1" })
   await store.setSpace(SPACE, "openrouter")
   await store.setAgent(agent, "bedrock")
   expect(store.startFor(run())).toMatchObject({ ok: true, label: "Amazon Bedrock" })
-  expect(store.startFor(run({ lead: true }))).toBeNull()
+  expect(store.startFor(run({ lead: true, agent: { paneId: "m9", name: "lead" } }))).toBeNull()
 })
 
 test("a missing key refuses and never falls back to the owner's login", async () => {
@@ -134,4 +134,56 @@ test("settled waits for the pin a run writes in the background", async () => {
   store.startFor(run())
   await store.settled()
   expect(JSON.parse(await readFile(path.join(dir, "providers.json"), "utf8")).agents).toContainEqual(expect.objectContaining({ paneId: "m1", started: true }))
+})
+
+test("the lead's fresh run follows the owner's choice, with a model, never its space's provider", async () => {
+  let choice: { kind: string; provider: "openrouter" | null; model: string | null } | null = { kind: "claude", provider: "openrouter", model: "anthropic/claude-sonnet-4.5" }
+  const store = openProvidersStore({ dir, env: () => env, leadChoice: () => choice })
+  opened.push(store)
+  await setUp(store)
+  const lead = run({ lead: true })
+  const first = store.startFor(lead)
+  expect(first).toMatchObject({ ok: true, label: "OpenRouter" })
+  expect(first !== null && first.ok && first.env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe("anthropic/claude-sonnet-4.5")
+  // A resume keeps what it started on, even after the choice changes.
+  choice = { kind: "claude", provider: null, model: null }
+  const resumed = store.startFor(run({ lead: true, fresh: false }))
+  expect(resumed).toMatchObject({ ok: true, label: "OpenRouter" })
+  // A fresh start reads the choice again: the normal login.
+  expect(store.startFor(lead)).toBeNull()
+})
+
+test("the lead's choice applies only to the kind it names; another kind's lead keeps what it started on", async () => {
+  let choice = { kind: "claude", provider: "openrouter" as "openrouter" | null, model: null as string | null }
+  const store = openProvidersStore({ dir, env: () => env, leadChoice: () => choice })
+  opened.push(store)
+  await setUp(store)
+  const lead = run({ lead: true, kind: "claude" })
+  expect(store.startFor(lead)).toMatchObject({ ok: true, label: "OpenRouter" })
+  // The owner picks Codex (no provider): the Claude lead's next fresh start stays on what it started on.
+  choice = { kind: "codex", provider: null, model: null }
+  expect(store.startFor(lead)).toMatchObject({ ok: true, label: "OpenRouter" })
+})
+
+test("a lead with no choice on an install from before keeps the normal login, whatever its space has", async () => {
+  const store = open()
+  await setUp(store)
+  await store.setSpace(SPACE, "openrouter")
+  expect(store.startFor(run({ lead: true }))).toBeNull()
+})
+
+test("a lead on a chosen provider whose key is gone refuses; it never falls back", async () => {
+  const store = openProvidersStore({ dir, env: () => ({}), leadChoice: () => ({ kind: "claude", provider: "openrouter", model: null }) })
+  opened.push(store)
+  await setUp(store)
+  expect(store.startFor(run({ lead: true }))).toMatchObject({ ok: false })
+})
+
+test("ready: on and with what it needs, never the key", async () => {
+  const store = open()
+  expect(store.ready("openrouter")).toBe(false)
+  await setUp(store)
+  expect(store.ready("openrouter")).toBe(true)
+  env = {}
+  expect(store.ready("openrouter")).toBe(false)
 })

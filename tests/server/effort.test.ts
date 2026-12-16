@@ -8,6 +8,7 @@ import { createMemoryAgentSettings, openAgentSettings, type AgentSettings } from
 import { buildApp } from "../../src/server/http/app.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createPoller } from "../../src/server/engine/poller.js"
+import { openProvidersStore } from "../../src/server/settings/providersStore.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
@@ -144,4 +145,36 @@ test("an effort survives a reopen and a rename; a new agent in the pane starts w
   await saved.setEffort({ paneId: "w1:p1", name: "fixer" }, "low")
   await saved.started({ paneId: "w1:p1", name: "beta" }, null, false)
   expect(saved.effort({ paneId: "w1:p1", name: "beta" })).toBeNull()
+})
+
+// A first start follows the same rule as a resume: on a provider a plain Claude id is left out, the effort and an alias stay.
+async function onProvider(id: "openrouter" | "custom", config: Record<string, string>): Promise<ReturnType<typeof openProvidersStore>> {
+  await app.close()
+  const providers = openProvidersStore({ dir, env: () => ({ P_KEY: "sk-test-0123456789abcdef" }) })
+  await providers.setConfig(id, { enabled: true, keyEnv: "P_KEY", ...config })
+  await providers.setSpace({ id: "w1", label: "alpha" }, id)
+  engine = fakeEngine(sampleSnapshot())
+  const poller = createPoller(engine, store)
+  await poller.tick()
+  const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
+  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile, sessionKey: KEY, hookToken: "t", webRoot: null, agentSettings: settings, providers })
+  return providers
+}
+
+test("a first start on OpenRouter drops a plain Claude id and keeps the effort", async () => {
+  const providers = await onProvider("openrouter", {})
+  expect((await startAgent({ model: "claude-opus-5-5", effort: "high" })).statusCode).toBe(201)
+  expect(engine.starts.at(-1)?.[3]).toEqual(["--effort", "high"])
+  await providers.settled()
+})
+
+test("a first start on a custom address keeps the picked id with no model set, and drops it when one is set", async () => {
+  const without = await onProvider("custom", { baseUrl: "https://gw.example.com" })
+  expect((await startAgent({ model: "claude-opus-5-5" })).statusCode).toBe(201)
+  expect(engine.starts.at(-1)?.[3]).toEqual(["--model", "claude-opus-5-5"])
+  await without.settled()
+  const withModel = await onProvider("custom", { baseUrl: "https://gw.example.com", model: "my-model" })
+  expect((await startAgent({ model: "claude-opus-5-5", effort: "low" })).statusCode).toBe(201)
+  expect(engine.starts.at(-1)?.[3]).toEqual(["--effort", "low"])
+  await withModel.settled()
 })

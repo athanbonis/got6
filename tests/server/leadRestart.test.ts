@@ -2,7 +2,6 @@ import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { runGit } from "../../src/server/core/git.js"
-import { createMemoryEngineEvents, type EngineEvents } from "../../src/server/engine/engineEvents.js"
 import { createPoller } from "../../src/server/engine/poller.js"
 import { NOTEBOOK_ASK, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
 import { memoryNotebooks } from "../../src/server/handover/notebooks.js"
@@ -21,7 +20,7 @@ import { MAX_NOTEBOOK_LENGTH } from "../../src/shared/notebook.js"
 import { phoneMessages } from "../../src/shared/phone.js"
 import { ownerMessages } from "../../src/shared/got6Notes.js"
 import type { Message, NoteHandover } from "../../src/shared/types.js"
-import { fakeEngine, pushReply, sampleSnapshot, type FakeEngine } from "./fakes.js"
+import { fakeEngine, type FakeEngine, fakeEvents, type FakeEvents, pushReply, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
 import { makeTempDir } from "./tempDir.js"
 
@@ -34,7 +33,7 @@ const NOTEBOOK = "## Goal\nShip the parser.\n## Current state\nTests pass; docs 
 let dir: string
 let store: Store
 let engine: FakeEngine
-let events: EngineEvents
+let events: FakeEvents
 let app: FastifyInstance
 let poller: ReturnType<typeof createPoller>
 let notebooks: ReturnType<typeof memoryNotebooks>
@@ -48,7 +47,7 @@ beforeEach(async () => {
   dir = await makeTempDir("got6-lead-restart-")
   store = await openStore(dir)
   engine = fakeEngine(sampleSnapshot())
-  events = createMemoryEngineEvents()
+  events = fakeEvents()
   poller = createPoller(engine, store)
   notebooks = memoryNotebooks()
   usage = createUsageTracker()
@@ -133,13 +132,14 @@ test("another agent's handover has no quiet rule and its notebook reply is not k
   expect(store.all().find((entry) => "text" in entry && entry.text === NOTEBOOK)).not.toHaveProperty("quiet")
 })
 
-test("a notebook that was cut shows a line", async () => {
+test("a notebook that was cut shows no line; the issue stays on the note, which still folds its messages", async () => {
   await handover()
   await pushReply(events, lead, `## Decisions\n${"x".repeat(MAX_NOTEBOOK_LENGTH)}\n## Current state\nDocs next.`, "s-lead")
   await poller.tick()
   expect(line()?.issue).toBe("cut")
   expect(first()).toContain("## Current state\nDocs next.")
-  expect(phone()).toEqual(["Lead restarted. Its notebook was too long, so parts were cut"])
+  expect(line()?.foldIds).toHaveLength(3)
+  expect(phone()).toEqual([])
 })
 
 test("a reply that is no notebook (an error, an answer) stays in the chat and shows a line", async () => {
@@ -224,4 +224,8 @@ test("the start rule lists at most three messages, each cut, and only from befor
   expect(text).not.toContain("later")
   expect(text.split("[cut]")).toHaveLength(4)
   expect(NOTEBOOK_ASK).not.toContain("(quiet)")
+})
+
+test("the start rule lists an owner message of the same millisecond as the handover", () => {
+  expect(leadQuietStart([owner(9, "same moment")], [], "l", at(9))).toContain("same moment")
 })

@@ -61,7 +61,8 @@ export interface ProcessEngineDeps {
   // The agent's extra folders, passed again on each resume; a first start gets them with its start arguments.
   extraDirsOf?: (agent: { paneId: string; name: string }) => string[]
   // The agent's chosen model as start arguments, passed on each resume (a first start gets them with its start arguments).
-  modelArgsOf?: (agent: { paneId: string; name: string; kind: string }) => string[]
+  // provider: the run uses an API provider, so a model that is only right on the normal login is left out; the effort stays.
+  modelArgsOf?: (agent: { paneId: string; name: string; kind: string }, provider?: { id: string; modelSet: boolean } | null) => string[]
   // A person's job: its own mode in place of the space's, and read-only when set; read at each start and resume.
   jobLimitsOf?: (paneId: string) => { mode: PermissionMode; readOnly: boolean } | null
   // True for an agent that starts in the main checkout: its runs get the hooks that guard and set up its worktree.
@@ -96,7 +97,7 @@ export interface ProcessEngineDeps {
   // API providers (beta): what this run starts with. null is the normal login; else the provider's environment (given to
   // this one process only, after secrets are removed) and its key, or a plain note on why the run cannot start. The key is
   // removed from everything the run writes. Read at each start and resume.
-  providerOf?: (run: { kind: string; agent: { paneId: string; name: string }; space: { id: string; label: string }; lead: boolean; fresh: boolean }) => { ok: true; env: Record<string, string>; secret: string | null; label: string } | { ok: false; note: string } | null
+  providerOf?: (run: { kind: string; agent: { paneId: string; name: string }; space: { id: string; label: string }; lead: boolean; fresh: boolean }) => { ok: true; env: Record<string, string>; secret: string | null; label: string; provider: { id: string; modelSet: boolean } } | { ok: false; note: string } | null
   // Added to each run's environment, beside the pane id its hooks report (GOT6_PANE_ID).
   env?: Readonly<Record<string, string>>
   // The memory, in bytes, a running agent's process tree holds now; null when it cannot be read. Read just before a hibernate.
@@ -178,6 +179,9 @@ export interface ProcessEngine extends Engine {
   // The guidance the agent's last run start was told; null when none was delivered since Got6 started.
   guidanceSent(paneId: string): string | null
 }
+
+// A provider that cannot start: its own plain note (names only). Other start failures are not this.
+class ProviderRefused extends Error {}
 
 export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const { sessions, spaces, events } = deps
@@ -341,7 +345,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const modeArgs = mode !== undefined && headless.modeArgs ? headless.modeArgs(mode) : []
     const readOnlyArgs = job?.readOnly === true && headless.readOnlyArgs ? headless.readOnlyArgs() : []
     const trustArgs = repoTrustArgs(deps.trustedOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? true, headless.untrustedArgs)
-    const modelArgs = saved ? (deps.modelArgsOf?.({ paneId: session.paneId, name: session.name, kind: session.agentType }) ?? []) : []
+    const modelArgsFor = (provider: { id: string; modelSet: boolean } | null): string[] => (saved ? (deps.modelArgsOf?.({ paneId: session.paneId, name: session.name, kind: session.agentType }, provider) ?? []) : [])
     const agent = { paneId: session.paneId, name: session.name }
     const folder = deps.folderSpaceOf?.(agent) ?? null
     const extraDirs = saved && headless.dirArgs ? (deps.extraDirsOf?.(agent) ?? []) : []
@@ -386,9 +390,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       if (account?.note) events.push({ kind: "note", paneId: session.paneId, workspaceId: session.workspaceId, agentName: session.name, text: account.note })
       const provider = headless.apiProviders ? deps.providerOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : null
       // A provider that cannot start refuses: never a quiet fall back to the owner's login.
-      if (provider && !provider.ok) throw new Error(provider.note)
+      if (provider && !provider.ok) throw new ProviderRefused(provider.note)
       const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
-      const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgs, ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
+      const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgsFor(provider?.ok ? provider.provider : null), ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
       const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
       proc = deps.spawn(launch.file, [...launch.prefix, ...args], cwd, env, provider ? provider.env : undefined)
       providerSecrets = provider?.secret ? [provider.secret] : []
@@ -573,7 +577,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         // saved stays off: the start arguments already carry what a first start needs, as for a fresh one.
         startRun(session, headless, resumeId ?? null, agentArgs ?? [], false)
       } catch (error) {
-        return { ok: false, detail: error instanceof Error ? error.message : String(error) }
+        return { ok: false, detail: error instanceof Error ? error.message : String(error), ...(error instanceof ProviderRefused ? { providerNote: error.message } : {}) }
       }
       slots.delete(paneId)
       await sessions.add(session)

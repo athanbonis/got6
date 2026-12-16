@@ -118,3 +118,9 @@ test("only plain short notes come through", () => {
   expect(foundNotesFrom({})).toEqual([])
   expect(foundNotesFrom(null)).toEqual([])
 })
+
+test("a Windows folder spelled with another case, slash or trailing slash is one item; on other systems case counts", () => {
+  const item = (source: SourceItem["source"], folder: string): SourceItem => ({ source, folder, name: null, lastUsed: 1, seen: [], chips: [], place: null })
+  expect(mergeItems([item("history", "c:\\Work\\app"), item("herdr", "C:\\Work\\App"), item("git", "C:/Work/app/")]).map((i) => [i.source, i.folder])).toEqual([["herdr", "C:\\Work\\App"]])
+  expect(mergeItems([item("history", "/work/app"), item("herdr", "/work/App")])).toHaveLength(2)
+})

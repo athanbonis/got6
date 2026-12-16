@@ -13,8 +13,7 @@ import { openStore, type Store } from "../../src/server/messages/store.js"
 import { isMessage } from "../../src/shared/guards.js"
 import { STANDUP_PROMPT } from "../../src/shared/types.js"
 import { pageHeaders, sessionHeaders, TEST_HOST } from "./session.js"
-import { fakeEngine, pushReply, withStatus, type FakeEngine } from "./fakes.js"
-import { createMemoryEngineEvents, type EngineEvents } from "../../src/server/engine/engineEvents.js"
+import { fakeEngine, type FakeEngine, fakeEvents, type FakeEvents, pushReply, withStatus } from "./fakes.js"
 import { createSubagentTracker, type SubagentTracker } from "../../src/server/engine/subagents.js"
 
 const KEY = "session-key-123"
@@ -50,12 +49,12 @@ let store: Store
 let engine: FakeEngine
 let app: FastifyInstance
 let time: number
-let events: EngineEvents
+let events: FakeEvents
 let subagents: SubagentTracker
 
 async function setup(snap: EngineSnapshot = standupSnapshot()): Promise<void> {
   engine = fakeEngine(snap)
-  events = createMemoryEngineEvents()
+  events = fakeEvents()
   subagents = createSubagentTracker()
   const poller = createPoller(engine, store)
   await poller.tick()

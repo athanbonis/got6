@@ -1,4 +1,6 @@
 import { request as httpRequest } from "node:http"
+import { openLeadEngineStore } from "../../src/server/settings/leadEngineStore.js"
+import { leadFacts } from "../../src/server/settings/leadFacts.js"
 import type { NetworkInterfaceInfo } from "node:os"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
@@ -34,6 +36,8 @@ import { makeTempDir, removeTempDir } from "./tempDir.js"
 const KEY = "session-key-123"
 const COOKIE_NAME = "hc_key"
 const DEVICE_COOKIE = `${COOKIE_NAME}_device`
+
+const testLeadFacts = () => leadFacts({ loginWorks: async () => null, providerReady: () => false })
 
 let dir: string
 let store: Store
@@ -130,6 +134,7 @@ async function build(options: { allowLoopback: boolean }): Promise<void> {
     setup: { firstRun: createMemoryFirstRun(), check: async (id) => setupCheck(id, "ready", "", { account: { name: "me@example.com", plan: "max" } }), hooks: { state: async () => ({ state: "found", items: [] }), apply: async () => { hooksApplied++; return [] } } },
     schedule: { initial: null, save: () => undefined },
     accounts: openAccountsStore({ dir, enabled: () => true }),
+    leadEngine: { store: openLeadEngineStore(dir, () => testLeadFacts()), facts: () => testLeadFacts() },
     phone: { store: phoneStore, pairing, interfaces: () => ({}), now: () => time, ...(options.allowLoopback ? { allowAddress: () => true, portFor: () => 0 } : {}) },
   })
   await app.listen({ host: "127.0.0.1", port: 0 })

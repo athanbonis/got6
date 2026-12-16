@@ -48,6 +48,13 @@ test("status says which connectors the lead and agents have, when given; the rol
   expect(leadIntroText("Lead", "")).toMatch(/Connectors \(Slack, Gmail, Calendar, Jira\).*helpers share yours.*send_task.*start_agent.*end_agent.*claude\.ai connector settings/s)
 })
 
+test("a lead on a provider is not sent to claude.ai connector settings", () => {
+  const text = leadIntroText("Lead", "", undefined, "", true)
+  expect(text).toMatch(/Connectors \(Slack, Gmail, Calendar, Jira\)/)
+  expect(text).toContain("claude.ai connectors are not available to you")
+  expect(text).not.toContain("adds it in claude.ai connector settings")
+})
+
 test("status counts a question at the end of the latest reply as needing the owner, until a ✅ or a prompt after it", () => {
   const ask = { ...reply("p3", "2026-11-30T12:00:00.000Z", "Draft is ready.\nShould I send it to Slack?"), workspaceId: "w2" }
   const text = statusText({ snapshot: SNAP, messages: [...MESSAGES, ask], acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })

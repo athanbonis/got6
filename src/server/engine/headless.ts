@@ -195,6 +195,8 @@ export interface HeadlessAgent {
   args(resumeId: string | null, extra: readonly string[]): string[]
   // Start arguments for a space's permission mode; absent means the agent's own settings decide.
   modeArgs?(mode: PermissionMode): string[]
+  // Got6 only runs this kind read-only (no edits, no commands). Setup reads this to say so; lifting the limit removes it.
+  readOnly?: true
   // Start arguments that take away the agent's file-editing tools; absent means read-only cannot be asked for.
   readOnlyArgs?(): string[]
   // Start arguments for a space whose repo isn't trusted: none of the repo's own agent settings or MCP servers, only
