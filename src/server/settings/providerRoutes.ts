@@ -91,5 +91,6 @@ export function startProvider(store: ProvidersStore, supports: (kind: string) =>
     choose: async (agent, value) => {
       if (isProviderId(value)) await store.setAgent(agent, value)
     },
+    firstRun: (agent, space) => store.firstRun(agent, space),
   }
 }

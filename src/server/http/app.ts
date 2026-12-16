@@ -477,7 +477,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const enter = record?.deferred && record.enteredAt === undefined ? (adapterFor(agent.agentType)?.enterWorktreeText?.(record.name) ?? null) : null
     const folder = folderAgents.find(agent)
     const folderText = folder === null ? null : folderSpaceText(agentRepos(folder, repoRecords).map(({ repo }) => ({ name: repoLabel(repo), path: repo.path })), adapterFor(agent.agentType)?.worktreeToolText?.() ?? null)
-    const parts = [leadRuntime?.introOf(agent.paneId) ?? null, jobs?.introOf(agent.paneId) ?? null, space ? spaceContextText(space.label, spaceHomes.promptAbout(space)) : null, decisionsOf(agent), enter, extraWorktreesText(record), folderText, record === null && folder === null ? null : NO_NESTED_CLONES]
+    const parts = [leadRuntime?.introOf(agent.paneId, deps.providers?.startedProvider(agent) != null) ?? null, jobs?.introOf(agent.paneId) ?? null, space ? spaceContextText(space.label, spaceHomes.promptAbout(space)) : null, decisionsOf(agent), enter, extraWorktreesText(record), folderText, record === null && folder === null ? null : NO_NESTED_CLONES]
     const text = parts.filter((part) => part !== null).join("\n\n")
     return text === "" ? null : text
   }

@@ -264,8 +264,8 @@ async function setupDeps(dir: string, processes: AccountProcesses, providers: Pr
 }
 
 // The model and effort the owner chose at start or switched to, as the agent kind's own start arguments.
-function modelArgs(settings: AgentSettings, agent: { paneId: string; name: string; kind: string }): string[] {
-  return savedRunArgs(agent.kind, settings.model(agent), settings.effort(agent))
+function modelArgs(settings: AgentSettings, agent: { paneId: string; name: string; kind: string }, provider: { id: string; modelSet: boolean } | null = null): string[] {
+  return savedRunArgs(agent.kind, settings.model(agent), settings.effort(agent), provider)
 }
 
 // Whether the kind's own login is there: false only when known missing, null when it cannot be told.
@@ -318,7 +318,7 @@ async function openEngine(dir: string, store: Store, usage: UsageTracker, subage
   activity = log
   const cleanup = createActivityCleanup({ log, merged: ghMergeCheck(runGh) })
   scheduleActivitySweep(cleanup)
-  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()]), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: (paneId) => jobLimits(people.job(paneId)), modelArgsOf: (agent) => modelArgs(agentSettings, agent), queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, leadDraftsOn: () => got6Settings.value("talkOn") === true, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
+  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()]), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: (paneId) => jobLimits(people.job(paneId)), modelArgsOf: (agent, provider) => modelArgs(agentSettings, agent, provider), queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, leadDraftsOn: () => got6Settings.value("talkOn") === true, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
   // When Got6 exits (signals end in process.exit too): whatever still waits is denied and the agents it started stop.
   runOnExit(process, [() => requests.cancelAll(), () => engine.stopAll()])
   const connect = (poller: Poller): void => {
@@ -415,7 +415,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
     facts: () => leadFacts({ loginWorks: (kind) => signedInFor(kind, dir), providerReady: (id) => providers.ready(id) }),
   }
   const limitsFile = openLimitsFile(dir)
-  const usage = createUsageTracker({ saved: await limitsFile.load(), onLimits: limitsFile.save, ownerOfAgent: (agent) => accountOwner(accounts, agent) })
+  const usage = createUsageTracker({ saved: await limitsFile.load(), onLimits: limitsFile.save, ownerOfAgent: (agent) => accountOwner(accounts, agent), onProvider: (agent) => providers.startedProvider(agent) !== null })
   const subagents = createSubagentTracker()
   const sessionKey = hello?.sessionKey ?? newSecret()
   const hookToken = newSecret()

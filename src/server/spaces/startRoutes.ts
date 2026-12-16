@@ -173,7 +173,7 @@ export interface StartRouteDeps {
   // API providers (beta): valid says whether the body's provider choice is usable for the kind; choose saves it for the new agent before its first run.
   // The login folder a new agent of this kind would start with in this space; null is the default login. Without it, the default.
   accountFolder?: (kind: string, name: string, space: EngineSpace) => string | null
-  provider?: { valid: (kind: string, value: unknown) => boolean; choose: (agent: { paneId: string; name: string }, value: unknown) => Promise<void> }
+  provider?: { valid: (kind: string, value: unknown) => boolean; choose: (agent: { paneId: string; name: string }, value: unknown) => Promise<void>; firstRun: (agent: { paneId: string; name: string }, space: EngineSpace) => { id: string; modelSet: boolean } | null }
 }
 
 // Focusing an agent, starting an agent in a space, and creating a space.
@@ -212,7 +212,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
     await deps.provider?.choose(newAgent, start.provider)
     // Saved before the start: the engine reads it to give the run its hooks.
     await rememberWorktree(tab.paneId, { ...start.record, paneId: tab.paneId, deferred: { addDirs } })
-    const agentArgs = [...(addDirs.length > 0 ? (adapter?.dirArgs?.(addDirs) ?? []) : []), ...savedRunArgs(kind, model, effort), ...extraArgs]
+    const agentArgs = [...(addDirs.length > 0 ? (adapter?.dirArgs?.(addDirs) ?? []) : []), ...savedRunArgs(kind, model, effort, deps.provider?.firstRun(newAgent, space) ?? null), ...extraArgs]
     // A person's job is saved first, as in a usual start, so its limits apply to the run.
     const jobReady = job === null || !job.ok || (await job.begin(tab.paneId).then(() => true, () => false))
     const started = jobReady ? await engine.startAgent(name, kind, tab.paneId, agentArgs.length > 0 ? agentArgs : undefined, start.resumeId) : { ok: false as const, detail: "" }
@@ -367,7 +367,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       const setsUp = setup !== undefined && command !== "" && ownWorktree !== null
       if (setsUp) setup.gate.begin(tab.paneId)
       const dirArgs = extras.made.length > 0 ? (adapter.dirArgs?.(extras.made.map((extra) => extra.folder)) ?? []) : []
-      const agentArgs = [...(made ? [] : (worktreeArgs?.(checked.name) ?? [])), ...dirArgs, ...savedRunArgs(body.kind, model?.id ?? null, effort?.id ?? null), ...(granted?.args ?? [])]
+      const agentArgs = [...(made ? [] : (worktreeArgs?.(checked.name) ?? [])), ...dirArgs, ...savedRunArgs(body.kind, model?.id ?? null, effort?.id ?? null, deps.provider?.firstRun(newAgent, space) ?? null), ...(granted?.args ?? [])]
       // Unsaved, the job's limits would not apply, so the agent does not start.
       const jobReady = job === null || (await job.begin(tab.paneId).then(() => true, () => false))
       const started = jobReady ? await engine.startAgent(checked.name, body.kind, tab.paneId, agentArgs.length > 0 ? agentArgs : undefined, resumeId) : { ok: false as const, detail: "" }

@@ -25,7 +25,9 @@ export interface ProviderView {
   keyPresent: boolean
 }
 
-export type ProviderRun = { ok: true; env: Record<string, string>; secret: string | null; label: string } | { ok: false; note: string }
+// provider and modelSet: which provider the run uses and whether a model is set for it (its own or the one chosen for the lead).
+export type RunProvider = { id: ProviderId; modelSet: boolean }
+export type ProviderRun = { ok: true; env: Record<string, string>; secret: string | null; label: string; provider: RunProvider } | { ok: false; note: string }
 
 export interface ProvidersStore {
   view(): ProviderView[]
@@ -45,6 +47,8 @@ export interface ProvidersStore {
   // What a run starts with: null for the normal login, else the environment for the provider or a plain note on why it
   // cannot start. A new session decides (agent, space, normal login) and pins it; a resume keeps the pinned one.
   startFor(run: { kind: string; agent: AgentKey; space: SpaceKey; lead: boolean; fresh: boolean }): ProviderRun | null
+  // The provider a new agent's first start would use (its own choice, else its space's) and whether a model is set for it; null for the normal login.
+  firstRun(agent: AgentKey, space: SpaceKey): RunProvider | null
   // Whether the provider could start a run now: on, and with what it needs. Never reads or returns a key.
   ready(id: ProviderId): boolean
   // The key values now in the named variables, so logs and replies can redact them.
@@ -176,7 +180,7 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
         const started = providerStartEnv(id, model === null ? config : { ...config, model }, env())
         // Never a quiet fall back to the owner's login: a provider that cannot start refuses.
         if (!started.ok) return started
-        result = { ...started, label: PROVIDER_LABELS[id] }
+        result = { ...started, label: PROVIDER_LABELS[id], provider: { id, modelSet: (model ?? config.model) !== "" } }
       }
       if (run.fresh || pinned?.started !== true) {
         const d = load()
@@ -185,6 +189,11 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
         void save({ ...d, agents: [...rest, { ...run.agent, provider: id, started: true as const, ...(model === null ? {} : { model }) }].slice(-MAX_AGENTS) }).catch(() => undefined)
       }
       return result
+    },
+    firstRun(agent, space) {
+      const pinned = pinnedOf(agent)
+      const id = pinned?.provider ?? spaceOf(space)
+      return id === null ? null : { id, modelSet: (pinned?.model ?? load().providers[id].model) !== "" }
     },
     ready: (id) => isOn(id) && providerStartEnv(id, load().providers[id], env()).ok,
     secretValues: () => PROVIDER_IDS.flatMap((id) => {
