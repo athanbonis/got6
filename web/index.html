@@ -12,6 +12,8 @@
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d2236" />
   </head>
   <body>
+    <!-- iPhone home screen app: WebKit colours the status bar from this, instead of blurring the top of the page (phoneLayout.css). -->
+    <div class="status-strip" aria-hidden="true"></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -33,10 +33,12 @@ test("the ask note folds into the handover line after it, not before a cancel; t
   expect(visibleNotes(other)).toHaveLength(2)
 })
 
-test("the lead's restart has a line only when its notebook was not good; a note from before that was kept has none", () => {
+test("the lead's restart has a line only when its notebook was not good; a cut one is good enough, and a note from before that was kept has none", () => {
   expect(leadRestartText({ kind: "handover" })).toBeNull()
   expect(isGoodRestart({ handover: { kind: "handover" } })).toBe(true)
-  for (const issue of ["cut", "odd", "old", "none"] as const) {
+  expect(leadRestartText({ kind: "handover", issue: "cut" })).toBeNull()
+  expect(isGoodRestart({ handover: { kind: "handover", issue: "cut" } })).toBe(true)
+  for (const issue of ["odd", "old", "none"] as const) {
     expect(leadRestartText({ kind: "handover", issue })).toContain("Lead restarted")
     expect(isGoodRestart({ handover: { kind: "handover", issue } })).toBe(false)
   }

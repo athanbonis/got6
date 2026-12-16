@@ -179,6 +179,9 @@ export interface ProcessEngine extends Engine {
   guidanceSent(paneId: string): string | null
 }
 
+// A provider that cannot start: its own plain note (names only). Other start failures are not this.
+class ProviderRefused extends Error {}
+
 export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const { sessions, spaces, events } = deps
   const now = deps.now ?? Date.now
@@ -382,7 +385,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       if (account?.note) events.push({ kind: "note", paneId: session.paneId, workspaceId: session.workspaceId, agentName: session.name, text: account.note })
       const provider = headless.apiProviders ? deps.providerOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : null
       // A provider that cannot start refuses: never a quiet fall back to the owner's login.
-      if (provider && !provider.ok) throw new Error(provider.note)
+      if (provider && !provider.ok) throw new ProviderRefused(provider.note)
       const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
       const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgs, ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
       const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
@@ -568,7 +571,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         // saved stays off: the start arguments already carry what a first start needs, as for a fresh one.
         startRun(session, headless, resumeId ?? null, agentArgs ?? [], false)
       } catch (error) {
-        return { ok: false, detail: error instanceof Error ? error.message : String(error) }
+        return { ok: false, detail: error instanceof Error ? error.message : String(error), ...(error instanceof ProviderRefused ? { providerNote: error.message } : {}) }
       }
       slots.delete(paneId)
       await sessions.add(session)

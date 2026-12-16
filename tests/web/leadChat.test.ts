@@ -330,16 +330,17 @@ describe("the Lead chat's handover line", () => {
     expect(withoutSystemPrompts(messages).map((message) => message.id)).toEqual(["b", "c"])
   })
 
-  test("a good restart draws no line; one with a bad notebook does, and so does every plain failure note", () => {
+  test("a good restart draws no line, nor one with a cut notebook; one with a bad notebook does, and so does every plain failure note", () => {
     const lines = leadChatLines(
       leadChatNotes([
         { text: "good", handover: { kind: "handover" as const } },
         { text: "cut", handover: { kind: "handover" as const, issue: "cut" as const } },
+        { text: "old", handover: { kind: "handover" as const, issue: "old" as const } },
         { text: "compact", handover: { kind: "compact" as const } },
         ...[failedNoteText("Lead"), couldNotStartNoteText("Lead"), firstMessageFailedNoteText("Lead", true), autoCancelledNoteText("Lead", "timeout"), autoCancelledNoteText("Lead", "empty"), choiceNoteText("Lead", "timeout"), heldLostNoteText("Lead", "hi")].map((text) => ({ text })),
       ]),
     )
-    expect(lines.map((line) => line.text).slice(0, 2)).toEqual(["cut", "compact"])
+    expect(lines.map((line) => line.text).slice(0, 2)).toEqual(["old", "compact"])
     expect(lines).toHaveLength(9)
   })
 })
