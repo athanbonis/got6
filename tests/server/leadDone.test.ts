@@ -5,6 +5,7 @@ import { cardTargets, doneSummary, keptDone, MAX_DONE_SUMMARY, parseDoneLine, re
 import { createLeadDone, DONE_FILE, openLeadDone } from "../../src/server/lead/leadDone.js"
 import { doneLineText, doneSpace } from "../../web/src/leadDesk.js"
 import { makeTempDir } from "./tempDir.js"
+import { formatClock } from "../../web/src/format.js"
 
 const DAY = 24 * 60 * 60_000
 const entry = (at: string, summary = "s"): DoneEntry => ({ at, tool: "send_task", targets: [{ kind: "agent", id: "w1:p1", name: "alpha", workspaceId: "w1" }], summary, result: "sent" })
@@ -69,7 +70,7 @@ test("open trims the file at start and appends after", async () => {
 
 test("a line in the desk: time, summary, result; it opens its first space", () => {
   const one = entry("2026-12-01T10:42:00.000Z", "Sent to alpha")
-  expect(doneLineText(one)).toBe("10:42 Sent to alpha (sent)")
+  expect(doneLineText(one)).toBe(`${formatClock(one.at)} Sent to alpha (sent)`)
   expect(doneSpace(one)).toBe("w1")
   expect(doneSpace({ ...one, targets: [] })).toBeNull()
 })

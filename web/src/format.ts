@@ -39,6 +39,15 @@ export function formatClock(at: string): string {
   return cached(clocks, at, () => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))
 }
 
+// Got6's own lines end with a 24-hour time (", 08:30." or " at 03:10."): shown in the device's format, like every other time.
+export function withDeviceClock(text: string): string {
+  return text.replace(/ ([01]\d|2[0-3]):([0-5]\d)(\.?)$/, (_, hour: string, minute: string, stop: string) => {
+    const time = formatClock(new Date(2026, 0, 1, Number(hour), Number(minute)).toISOString()).replace(/\s/g, "\u00a0")
+    // "π.μ." already ends with a dot.
+    return ` ${time}${time.endsWith(".") ? "" : stop}`
+  })
+}
+
 export function formatFull(at: string): string {
   return cached(fullTimes, at, () => new Date(at).toLocaleString())
 }

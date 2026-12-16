@@ -336,6 +336,11 @@
   white-space: nowrap;
 }
 
+/* A note's buttons: part of the line here, a row of their own on a phone (phoneLayout.css). */
+.note-acts {
+  display: contents;
+}
+
 /* Shell runs: the same glass, a little clearer. */
 .bubble-chat .shell-run {
   max-width: min(100%, 640px);

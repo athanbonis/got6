@@ -1,3 +1,4 @@
+import { formatClock } from "./format.js"
 import type { ActivityEntry, ToolCategory } from "../../src/shared/activity.js"
 import { memText } from "./resourceView.js"
 
@@ -69,7 +70,7 @@ export function usageSummary(step: { costUsd: number | null; inputTokens: number
 
 function clock(iso: string): string {
   const at = new Date(iso)
-  return Number.isNaN(at.getTime()) ? iso : `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
+  return Number.isNaN(at.getTime()) ? iso : formatClock(iso)
 }
 
 // "Slept 10:00, woke 11:05 · freed about 286 MB" (local time).

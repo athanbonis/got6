@@ -1,3 +1,4 @@
+import { formatClock } from "./format.js"
 import { actionResultText, needsConfirm, type CardAction } from "../../src/shared/cardActions.js"
 import { isOpenDecision, openDecisions, type Decision, type DecisionPriority, type HeldJob, type LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, Space } from "../../src/shared/types.js"
@@ -224,7 +225,7 @@ export function jobSentText(sent: JobSent, leadName: string): string | null {
 
 // One Done-feed line: time, what and how it went.
 export function doneLineText(entry: DoneEntry): string {
-  return `${entry.at.slice(11, 16)} ${entry.summary} (${entry.result})`
+  return `${formatClock(entry.at)} ${entry.summary} (${entry.result})`
 }
 
 // The Activity page lists what the lead did newest first; a line without a valid time goes last.

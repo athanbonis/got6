@@ -1,3 +1,4 @@
+import { withDeviceClock } from "./format.js"
 import { useCallback, useEffect, useState } from "react"
 import { describeSchedule, MAX_MESSAGE, MAX_NAME, type Job, type MissedRun } from "../../src/shared/schedule.js"
 import { addJob, answerMissed, deleteJob, fetchSchedule, pauseJob, runJob, type SchedulerResult } from "./schedulerApi.js"
@@ -179,7 +180,7 @@ function JobRow({ job, busy, onAct }: { job: Job; busy: boolean; onAct: (work: (
         {job.by === "lead" && <span className="scheduler-badge muted">By lead</span>}
       </span>
       <span className="muted">
-        {describeSchedule(job.schedule)} · {state}
+        {withDeviceClock(describeSchedule(job.schedule))} · {state}
       </span>
       <span className="scheduler-row-acts">
       {!finished && (

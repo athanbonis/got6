@@ -1,5 +1,6 @@
 import { createContext } from "react"
 import { apiFetch } from "./apiFetch.js"
+import { formatClock } from "./format.js"
 import type { Agent } from "../../src/shared/types.js"
 
 // Agents stopped at their plan's usage limit: the status words and the chat line's Cancel.
@@ -14,9 +15,8 @@ export function limitWaitIds(agents: readonly Pick<Agent, "limitWait">[]): Reado
 export function limitWaitText(wait: NonNullable<Agent["limitWait"]>, now: number): string {
   if (wait.at === null) return "usage limit reached, waits for the reset"
   const at = new Date(wait.at)
-  const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
-  const day = at.toDateString() === new Date(now).toDateString() ? "" : `${at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} `
-  return `usage limit reached, goes on ${day}${time}`
+  const day = at.toDateString() === new Date(now).toDateString() ? "" : `${at.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })} `
+  return `usage limit reached, goes on ${day}${formatClock(wait.at)}`
 }
 
 // null when done; else what to show.

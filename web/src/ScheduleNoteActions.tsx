@@ -1,3 +1,4 @@
+import { NoteDot } from "./NoteDot.js"
 import { useState } from "react"
 import { deleteJob, pauseJob } from "./schedulerApi.js"
 import { DELETE_JOB_CONFIRM, jobNoteActions, jobNoteStatus, jobNoteStep, type NoteJobAction, type NoteJobState } from "./scheduleNote.js"
@@ -18,11 +19,16 @@ export function ScheduleNoteActions({ jobId }: { jobId: string }) {
   }
   const status = jobNoteStatus(state)
   return (
-    <>
-      {status !== "" && <> · {status}</>}
+    <span className="note-acts">
+      {status !== "" && (
+        <span>
+          <NoteDot />
+          {status}
+        </span>
+      )}
       {jobNoteActions(state).map((action) => (
         <span key={action.id}>
-          {" · "}
+          <NoteDot />
           <button type="button" className="link-button" disabled={busy} onClick={() => void act(action.id)}>
             {action.label}
           </button>
@@ -30,10 +36,10 @@ export function ScheduleNoteActions({ jobId }: { jobId: string }) {
       ))}
       {error !== "" && (
         <span role="alert">
-          {" · "}
+          <NoteDot />
           {error}
         </span>
       )}
-    </>
+    </span>
   )
 }
