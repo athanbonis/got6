@@ -38,7 +38,6 @@ Plan for issue #19. No files move in this PR. `src/server/` has 292 flat files t
 | `setup/` | 2 | setup checks, first run |
 | `extensions/` | 6 | extensions (beta) |
 | `phone/` | 5 | phone listener and pairing |
-| `people/` | 2 | people |
 | `previews/` | 5 | HTML, Markdown and design previews |
 | `settings/` | 9 | settings, profile, themes, providers, connections, voice |
 | `reports/` | 3 | bug reports and the error log |
@@ -73,7 +72,6 @@ Plan for issue #19. No files move in this PR. `src/server/` has 292 flat files t
 - **setup/**: setupChecks, firstRunStore
 - **extensions/**: extensions, extensionRunner, extensionActions, builtInExtensions, integrationGrants, startedAgent
 - **phone/**: deviceListener, deviceGate, deviceStore, pairing, privateAddress
-- **people/**: people, personJob
 - **previews/**: previewServer, htmlPreview, mdPreview, designPages, aboutLinkPaths
 - **settings/**: settingsStore, settingsService, profile, customThemes, themeDraft, styleNotes, providersStore, connectionsStore, voiceModels
 - **reports/**: reportRedact, bugReport, errorLog
@@ -98,7 +96,7 @@ A folder may import its own files, `src/shared/`, and any folder in a lower laye
 | 1 | `processes/`, `reports/`, `setup/`, `messages/` |
 | 2 | `shell/` |
 | 3 | `engine/` and `engine/<product>/` |
-| 4 | `settings/`, `usage/`, `permissions/`, `prs/`, `people/`, `previews/`, `extensions/`, `updates/`, `phone/` |
+| 4 | `settings/`, `usage/`, `permissions/`, `prs/`, `previews/`, `extensions/`, `updates/`, `phone/` |
 | 5 | `handover/` |
 | 6 | `spaces/` |
 | 7 | `worktrees/` |
@@ -171,7 +169,6 @@ Files touched per step = moved + server importers + test/web/script files, plus 
 | 0 | Prep, no moves | 0 | 3 | `startOutput.test.ts` lists `src/server` without recursion: make it recursive, or moved files drop out of invariant 3 silently. Add tests that the paths built from `import.meta.url` exist (hook scripts in `installHook.ts`, `CHANGELOG.md` in `changelogRoutes.ts`, the app root in `extensionRoutes.ts`); none checks them today. |
 | 1 | `reports/` | 3 | 13 | |
 | 2 | `setup/` | 2 | 8 | |
-| 3 | `people/` | 2 | 17 | |
 | 4 | `previews/` | 5 | 15 | |
 | 5 | `phone/` | 5 | 13 | |
 | 6 | `extensions/` | 6 | 16 | |

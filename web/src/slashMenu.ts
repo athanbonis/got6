@@ -1,6 +1,6 @@
 import { commandParts, type AgentCommand, type Got6Action } from "../../src/shared/agentCommand.js"
 import type { Agent } from "../../src/shared/types.js"
-import { COMMAND_HINTS, commandHints, GOT6_PREFIX, INVITE_HINT } from "./commands.js"
+import { COMMAND_HINTS, commandHints, GOT6_PREFIX } from "./commands.js"
 
 // The "/word" being typed, with any "@name " before it and the agent it would go to.
 export interface SlashQuery {
@@ -43,11 +43,10 @@ export function slashQuery(text: string, agents: readonly Agent[]): SlashQuery |
   return agent ? { agent, lead: match[1], word } : null
 }
 
-// Got6's own commands, for a "$word" being typed; invite: whether $invite is offered.
-export function got6Entries(text: string, invite: boolean): SlashEntry[] {
+// Got6's own commands, for a "$word" being typed.
+export function got6Entries(text: string): SlashEntry[] {
   if (!text.startsWith(GOT6_PREFIX) || /\s/.test(text)) return []
-  const hints = invite ? [...COMMAND_HINTS, INVITE_HINT] : COMMAND_HINTS
-  return commandHints(text, hints).map((hint) => ({ key: `got6:${hint.word}`, insert: `${hint.word} `, label: hint.usage, argumentHint: null, description: hint.description, group: APP_GROUP, tag: null, note: null }))
+  return commandHints(text, COMMAND_HINTS).map((hint) => ({ key: `got6:${hint.word}`, insert: `${hint.word} `, label: hint.usage, argumentHint: null, description: hint.description, group: APP_GROUP, tag: null, note: null }))
 }
 
 // The agent's commands, every one listed: names starting with the typed text, then names containing it.

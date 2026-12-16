@@ -44,7 +44,7 @@ Got6 has no server of its own, no accounts and no telemetry. Agents talk to thei
 
 ### Is it tied to one agent?
 
-The core is agent-neutral: spaces, chat, worktrees, permissions and people know nothing about a specific product. Everything specific to one product sits in its adapter. It runs Claude Code, and Google Antigravity CLI (`agy`) as a beta: built from its docs, untested with the real CLI. An Antigravity agent gets no Allow / Deny cards: the space's permission mode decides what it may do, and anything that would need your approval is refused and shows as "Blocked, needs you". OpenAI Codex is a beta too, built from its docs and source and untested with the real CLI: it runs `codex app-server`, and its approvals show as Allow / Deny cards.
+The core is agent-neutral: spaces, chat, worktrees, permissions and the lead know nothing about a specific product. Everything specific to one product sits in its adapter. It runs Claude Code, and Google Antigravity CLI (`agy`) as a beta: built from its docs, untested with the real CLI. An Antigravity agent gets no Allow / Deny cards: the space's permission mode decides what it may do, and anything that would need your approval is refused and shows as "Blocked, needs you". OpenAI Codex is a beta too, built from its docs and source and untested with the real CLI: it runs `codex app-server`, and its approvals show as Allow / Deny cards.
 
 ## How it works behind the scenes
 
@@ -99,10 +99,6 @@ The context meter shows how full an agent's context window is. The usage meters 
 ### What are extensions (beta)?
 
 Folders with an `extension.json` that add panels and actions to Today. Turn on Extensions (beta) in the profile menu, then add a folder; Got6 shows everything it runs before you say yes. An action prepares a folder and a prompt (or names a skill); Got6 checks the folder (inside `~/Got6` or a folder you allowed in the extension's settings, a git checkout, or a plain folder in the extension's own data folder), opens a space there, starts an agent and sends the prompt once.
-
-### What are People?
-
-Saved agents with a name, a role, a memory file and the spaces they may work in (read or edit). You invite one into a space with a task (`$invite @name task`); each job is a fresh session that starts with the newest part of the person's memory. At the end Got6 asks for a short handoff and adds it to the memory, which you can read and edit (profile menu, People). Budgets per job are not built yet.
 
 ### Where is my data?
 

@@ -1,10 +1,10 @@
 /* The Changes panel; colours come from the theme variables. */
-/* Large dialogs (Changes, People, Extensions). Dialogs start 12vh down (.overlay), so this leaves a gap below too. */
+/* Large dialogs (Changes, Extensions). Dialogs start 12vh down (.overlay), so this leaves a gap below too. */
 .dialog.large {
   width: min(96vw, 1200px);
   height: calc(88vh - 32px);
   padding: 12px 16px;
-  /* Forms like People's scroll as a whole. */
+  /* Forms scroll as a whole. */
   overflow-y: auto;
 }
 

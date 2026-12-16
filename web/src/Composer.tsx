@@ -8,7 +8,6 @@ import { chatWindowRoom, composerHeight } from "./chatLayout.js"
 import { layoutMode } from "./layout.js"
 import { useLayoutMode } from "./useLayoutMode.js"
 import { shownHeight } from "./phoneScreen.js"
-import { parseInviteCommand } from "../../src/shared/people.js"
 import { briefDispatch, hintKeyAction, oldCommandNote, parseBriefCommand, parseCommand, parseStatusCommand, resolveEndTarget, resolveRenameTarget } from "./commands.js"
 import { commandWarning, got6Action, got6Entries, groupStarts, LEAD_OWN_COMMANDS, ownCommandOf, slashMenu, slashQuery, type SlashEntry } from "./slashMenu.js"
 import { ArtifactsReply } from "./ArtifactsReply.js"
@@ -83,8 +82,6 @@ interface ComposerProps {
   onStandup: (spaceId: string, question: string | null) => Promise<StandupResult>
   // "!command": runs it in the space's folder, or the named agent's; resolves to the error text, or null once started.
   onShell?: (paneId: string | null, command: string) => Promise<string | null>
-  // People: "$invite @name task"; resolves to the error text, or null once invited.
-  onInvite?: (spaceId: string, name: string, task: string) => Promise<string | null>
   // The agent's /model or /effort: opens Got6's switch, with the typed value chosen.
   onSwitchSettings?: (agent: Agent, preset: SwitchPreset) => void
   // The agent's /clear, once confirmed: Got6 starts it fresh; resolves to the error text, or null.
@@ -217,7 +214,7 @@ export function Composer(props: ComposerProps) {
   const [artifacts, setArtifacts] = useState<number | null>(null)
   // "/" lists Got6's own commands, then the agent's; "$" Got6's own.
   const menu = !dismissed && query !== null ? slashMenu(query, queryPane !== null && queryPane === commandPane ? agentCommands : [], slashOptions, ownCommands) : null
-  const hints = dismissed ? [] : menu !== null ? menu.entries : got6Entries(text, props.onInvite !== undefined)
+  const hints = dismissed ? [] : menu !== null ? menu.entries : got6Entries(text)
   const noCommands = menu !== null && menu.none && ownCommands.length > 0
   const hintGroups = new Set(groupStarts(hints))
   // A command that needs a yes before it is sent, with the exact text it was asked for.
@@ -432,16 +429,6 @@ export function Composer(props: ComposerProps) {
     setText((current) => (current === sent ? "" : current))
   }
 
-  // Cleared only once invited, so an error keeps the typed task.
-  const invite = async (name: string, task: string, onInvite: NonNullable<ComposerProps["onInvite"]>): Promise<void> => {
-    const sent = text
-    setSending(true)
-    const error = await onInvite(spaceId, name, task)
-    setSending(false)
-    if (error !== null) return setError(error)
-    setText((current) => (current === sent ? "" : current))
-  }
-
   // Cleared only once it started, so an error keeps the typed command.
   const shell = async (paneId: string | null, command: string, onShell: NonNullable<ComposerProps["onShell"]>): Promise<void> => {
     const sent = text
@@ -470,12 +457,6 @@ export function Composer(props: ComposerProps) {
     if (ownCommandOf(text, ownCommands) !== null) {
       change("")
       setArtifacts((count) => (count ?? 0) + 1)
-      return true
-    }
-    const asked = props.onInvite ? parseInviteCommand(text) : null
-    if (asked !== null && props.onInvite) {
-      if (asked.name === null || asked.task === null) setError("Say who and the task: $invite @name <task>")
-      else void invite(asked.name, asked.task, props.onInvite)
       return true
     }
     const command = parseCommand(text)
@@ -559,7 +540,7 @@ export function Composer(props: ComposerProps) {
   const submit = async (confirmed = false): Promise<void> => {
     if (disabled || sending || (!text.trim() && !hasImages)) return
     setToolsOpen(false)
-    const commandLike = parseCommand(text).kind !== "none" || (props.onStatus !== undefined && (parseStatusCommand(text) || parseBriefCommand(text))) || ownCommandOf(text, ownCommands) !== null || (props.onInvite !== undefined && parseInviteCommand(text) !== null) || shellAsk !== null
+    const commandLike = parseCommand(text).kind !== "none" || (props.onStatus !== undefined && (parseStatusCommand(text) || parseBriefCommand(text))) || ownCommandOf(text, ownCommands) !== null || shellAsk !== null
     if (pasted.length > 0 && commandLike) return setError("Pasted text can only go in a message to an agent.")
     const oldForm = oldCommandNote(text)
     if (runCommand()) {

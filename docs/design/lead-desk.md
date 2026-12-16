@@ -2,7 +2,7 @@
 
 Status: approved. Standard since 2026-11-30: no beta switch. The pinned "Lead desk" entry and the top-bar Lead button are always shown; the desk space and the lead are made, and the lead started, only when the owner first opens the desk, so it costs nothing until used. Pause stays. An old `lead-desk.json` with `enabled: false` and a saved lead loads paused; otherwise `enabled` is ignored.
 
-Step 1 as built: a pinned "Lead desk" opens a plain desk folder (`spaces/lead-desk`) with the lead, a People person (role `lead`, read-only job). Its run lists `status`, `read_reply`, `decide` and `withdraw` only (Claude, pre-allowed). Cards are kept in `lead-desk.json`; answering one records it, sends the choice to the lead in the desk chat and leaves a note in the target space (since 2026-12-01 the answer goes to the agent itself, below). The owner can Dismiss a card (only the lead is told); the lead can `withdraw` its own open card with a reason. Both show in a folded "Closed" section (last 20). `status` lists the lead's open cards with ids, and "needs the owner" uses the page's "Needs you" rule (`src/shared/needsYou.ts`). Pause stops its run and its tools refuse. Demo: `tsx src/server/demo.ts --lead-desk` (web build from `GOT6_DEMO_WEB` or `dist/web`).
+Step 1 as built: a pinned "Lead desk" opens a plain desk folder (`spaces/lead-desk`) with the lead (always read-only, asking first). Its run lists `status`, `read_reply`, `decide` and `withdraw` only (Claude, pre-allowed). Cards are kept in `lead-desk.json`; answering one records it, sends the choice to the lead in the desk chat and leaves a note in the target space (since 2026-12-01 the answer goes to the agent itself, below). The owner can Dismiss a card (only the lead is told); the lead can `withdraw` its own open card with a reason. Both show in a folded "Closed" section (last 20). `status` lists the lead's open cards with ids, and "needs the owner" uses the page's "Needs you" rule (`src/shared/needsYou.ts`). Pause stops its run and its tools refuse. Demo: `tsx src/server/demo.ts --lead-desk` (web build from `GOT6_DEMO_WEB` or `dist/web`).
 
 Step 3 as built (2026-11-30): `send_task {agent, text ≤ 4000}` and `ask_review {agent, about (#n, PR URL or an agent), note ≤ 1000}` (Claude, pre-allowed). Each decides on a fresh snapshot under the shared guard, sends once through the normal send path, only to an idle agent in the owner's spaces (never the desk, never an agent marked "mine", never an agent whose effective permission mode is Auto unless its space's "Let the lead message agents here" switch is on; the job's mode counts over the space's; any other mode is refused). The switch is on for spaces Got6 creates from 2026-12-01 (New space, plain-folder or repo); spaces from before, the desk, and spaces Got6 finds but didn't make stay off until the owner turns it on. Once set either way it is stored (`lead: true/false` in `spaces.json`), so a later default never flips it, at most 5 sends per agent and 20 in all per 10 minutes (in memory; a restart resets the count). The text goes as "<lead> (lead): …"; the stored prompt carries `lead`, so the chat shows the lead as author with a "lead" tag, and the desk gets a "Sent to …" line. The tool call itself is in the lead's "What it did". "Mine" is a per-agent switch (Details, agent menu), saved in `agents.json`, shown in `status`. (Since 2026-12-01 an answered card goes to its agent directly, below.) Text the lead sends has controls, bidi overrides and zero-width characters dropped.
 
@@ -53,7 +53,7 @@ Answering from the deck (2026-12-01, owner): a click posts nothing as the owner.
 The lead does what the owner would, in three tiers. Route guards, not the prompt, hold each line.
 
 - **Just do, and log it** (desk chat and the target's chat): create, rename and group spaces; start, end and message any agent except "mine"; most space and agent settings; attach an org/repo.
-- **Decision card first**: close or delete a space; permission mode toward Auto; setup commands; clearing limits; People changes; attaching a local path; anything outward (merge or approve PRs, Slack, PR comments). On Yes, Got6 hands it to an agent, whose own Allow / Deny still applies.
+- **Decision card first**: close or delete a space; permission mode toward Auto; setup commands; clearing limits; attaching a local path; anything outward (merge or approve PRs, Slack, PR comments). On Yes, Got6 hands it to an agent, whose own Allow / Deny still applies.
 - **Never**: answer Allow / Deny or its own cards; change Pause, "mine" or the lead-messages switches; Claude settings or hooks; shell runs; install extensions; skip-permissions; "remove anyway"; act on the desk itself.
 
 Owner's answers:
@@ -86,7 +86,7 @@ Bursts (2026-12-01): status rows under the same lead message, each within 30 s o
 
 Long replies (2026-12-02): no mark and never cut; the "long" mark was removed.
 
-Auto everywhere (owner, 2026-12-01): new spaces, People and every start (the lead's starts too) use Auto unless the owner picks otherwise; the space's Permissions setting stays. Once, on start, every space's stored Ask or Edits went to Auto with a note in that space ("Permissions set to Auto (owner, 2026-12-01)"); a marker entry in `spaces.json` (no space matches it, so older Got6 still reads the list) keeps it from running again, so a mode set later is kept. The lead itself stays read-only and asking first: Auto would let it run shell commands, which is "never".
+Auto everywhere (owner, 2026-12-01): new spaces and every start (the lead's starts too) use Auto unless the owner picks otherwise; the space's Permissions setting stays. Once, on start, every space's stored Ask or Edits went to Auto with a note in that space ("Permissions set to Auto (owner, 2026-12-01)"); a marker entry in `spaces.json` (no space matches it, so older Got6 still reads the list) keeps it from running again, so a mode set later is kept. The lead itself stays read-only and asking first: Auto would let it run shell commands, which is "never".
 
 ## Problem and goal
 
@@ -105,7 +105,7 @@ Today the owner is the lead: they hop between spaces, read replies, answer Allow
 | `status` | spaces, agents, state, context %, waiting asks, PR chips | `/api/state` |
 | `read_reply` | an agent's latest reply, or its notebook; never raw logs | messages, notebook |
 | `send_task` | one message to one idle agent | `POST /api/messages` |
-| `ask_review` | starts a reviewer (People, if on) on a branch | start route + `send_task` |
+| `ask_review` | starts a reviewer on a branch | start route + `send_task` |
 | `start_agent` / `end_agent` | as `$new` / `$end`; end keeps worktrees with work | spaces/agents routes |
 | `create_space` / `attach_repo` | as in spaces-as-folders "Operations" | same routes |
 | `propose_merge` | a "Ready to merge?" card with the PR link | Decisions only |
@@ -203,6 +203,6 @@ Each step adds tools; turning the beta off or deleting the desk space returns to
 2. One manager across all spaces.
 3. It starts no agents on its own until the owner allows it; then at most 3 at once.
 4. Non-blocking cards go out every 30 minutes; blocking ones at once.
-5. The manager is a People person, so it keeps memory of the owner's preferences across desks.
+5. The lead keeps its own notes file (`people/<id>/memory.md`, by its saved id) across desks; Got6 only reads it.
 6. It manages existing agents too, not only ones it started: status, read replies, send tasks, ask for reviews, and (with the switch) end them. Agents marked "mine" stay read-only to it.
 7. The lead's default name is "Got6" (with its own avatar and a "lead" tag in chat); docs and settings call it "the lead". The owner can rename it like any person.

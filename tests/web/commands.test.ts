@@ -102,7 +102,6 @@ test("Got6's commands start with $; the old / forms still work for now", () => {
 test("an old / form gets a note with its new $ form", () => {
   expect(oldCommandNote("/new fixer")).toBe("/new is now $new.")
   expect(oldCommandNote("/standup")).toBe("/standup is now $standup.")
-  expect(oldCommandNote("/invite @Rae review")).toBe("/invite is now $invite.")
   expect(oldCommandNote("$new")).toBeNull()
   expect(oldCommandNote("/compact")).toBeNull()
 })

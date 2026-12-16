@@ -97,8 +97,6 @@ export interface Agent {
   // Its worktrees in the space's extra repos, and the repos skipped at start; each left out when none.
   extraWorktrees?: AgentExtraWorktree[]
   skippedRepos?: AgentSkippedRepo[]
-  // The person this agent works for in a job; left out for a plain agent.
-  person?: AgentPerson
   // The Lead desk's lead; left out for any other agent.
   deskLead?: boolean
   // Marked "mine" by the owner: the lead may only read it. Left out when not.
@@ -130,14 +128,6 @@ export interface AgentHandover {
   phase: "asking" | "choose" | "starting"
   // Why the owner must choose; left out otherwise.
   reason?: "timeout" | "empty"
-}
-
-export interface AgentPerson {
-  id: string
-  name: string
-  readOnly: boolean
-  // The job's handoff: asked for, saved to memory, or not yet asked.
-  handoff: "asked" | "saved" | null
 }
 
 export interface AgentFolder {

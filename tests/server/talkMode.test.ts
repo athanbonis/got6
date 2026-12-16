@@ -7,7 +7,6 @@ import { runGit } from "../../src/server/core/git.js"
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
 import { markOfSend, stepRun, turnView, newRunState, type RunInput, type RunState } from "../../src/server/engine/headless.js"
-import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { createPoller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { createSettingsService, type SettingsService } from "../../src/server/settings/settingsService.js"
@@ -41,7 +40,7 @@ beforeEach(async () => {
   settings = createSettingsService({ store: createMemorySettingsStore(), sources: () => ({ user: {}, policy: {} }) })
   const root = path.join(dir, "Got6")
   const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
-  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile, sessionKey: KEY, hookToken: "t", webRoot: null, people: await openPeople(memoryPeopleFiles()), leadDesk: createMemoryLeadDesk(), leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, decisions: memorySpaceDecisions(root), replies: { events: createMemoryEngineEvents() }, schedule: { initial: null, save: () => undefined }, got6Settings: settings })
+  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile, sessionKey: KEY, hookToken: "t", webRoot: null, leadDesk: createMemoryLeadDesk(), leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, decisions: memorySpaceDecisions(root), replies: { events: createMemoryEngineEvents() }, schedule: { initial: null, save: () => undefined }, got6Settings: settings })
   await poller.tick()
   const started = await app.inject({ method: "POST", url: "/api/lead-desk/start", headers: COOKIE })
   expect(started.statusCode).toBe(201)
