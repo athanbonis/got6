@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify"
 
 // What the browser needs to offer "Install", and the tab icons. It fetches these without the cookie, and they hold nothing private.
-export const PUBLIC_FILES: ReadonlySet<string> = new Set(["manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon.svg", "favicon-unread.svg"])
+export const PUBLIC_FILES: ReadonlySet<string> = new Set(["manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "favicon.svg", "favicon-unread.svg"])
 
 const PUBLIC_ROUTES: ReadonlySet<string> = new Set([...PUBLIC_FILES].map((file) => `/${file}`))
 

@@ -59,3 +59,9 @@ export function onScrolled(state: NewBelow, atBottom: boolean): NewBelow {
 export function newBelowText(count: number): string {
   return count === 1 ? "↓ New message" : `↓ ${count} new messages`
 }
+
+// Still following the bottom after a scroll event. A picture that loads right after the view went to the bottom
+// leaves it short of the new bottom: only a view that moved up stops following.
+export function followsAfterScroll(following: boolean, top: number, bottomTop: number, near: boolean): boolean {
+  return near || (following && top >= bottomTop)
+}

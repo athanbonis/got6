@@ -1,4 +1,4 @@
-import { SIGNED_OUT_STATUS, SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT, accessErrorOf, type AccessError } from "./access.js"
 
 export interface PreviewView {
   title: string
@@ -6,7 +6,7 @@ export interface PreviewView {
   repo: string
 }
 
-export type FileFailure = "no_gh" | "not_signed_in" | "limit" | "failed" | "bad_report" | "signed_out" | "network"
+export type FileFailure = "no_gh" | "not_signed_in" | "limit" | "failed" | "bad_report" | AccessError | "network"
 
 export const SCREENSHOT_NOTE = "Screenshots can't be attached from here: the GitHub CLI can't upload images. Add one to the issue once it is filed."
 
@@ -16,7 +16,7 @@ const TEXTS: Record<FileFailure, string> = {
   limit: "Too many reports for now. Try again in an hour, or copy the report.",
   failed: "GitHub did not take the report.",
   bad_report: "Say what happened first.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   network: "Could not reach Got6.",
 }
 
@@ -27,7 +27,8 @@ export function failureText(error: FileFailure, message: string | null): string 
 }
 
 export function failureOf(status: number, error: unknown): FileFailure {
-  if (status === SIGNED_OUT_STATUS) return "signed_out"
+  const access = accessErrorOf(status)
+  if (access !== null) return access
   if (error === "no_gh" || error === "not_signed_in" || error === "limit" || error === "bad_report") return error
   return "failed"
 }

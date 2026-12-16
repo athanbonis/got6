@@ -1,12 +1,12 @@
 import { canRestart } from "../../src/shared/agentIdle.js"
 import { isRecord } from "../../src/shared/guards.js"
-import { SIGNED_OUT_STATUS, SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT, accessErrorOf, isAccessError, type AccessError } from "./access.js"
 import { SUPPORTED_AGENT_TYPES, type Agent, type Message, type ModelOption } from "../../src/shared/types.js"
 import { sameSession } from "./agentRename.js"
 import { STANDUP_BUSY_TEXT, isStandupBusy } from "./standup.js"
 import type { MenuEntry } from "./menuItems.js"
 
-export type SwitchError = "not_found" | "unsupported" | "failed" | "signed_out"
+export type SwitchError = "not_found" | "unsupported" | "failed" | AccessError
 export type SwitchResult = { ok: true } | { ok: false; error: SwitchError }
 
 export const delegateLabel = "Delegate to sub-agents"
@@ -18,7 +18,7 @@ export function mineMenuItems(agent: Agent, engineUp: boolean): MenuEntry<"mine"
 }
 
 export function mineErrorText(name: string, error: SwitchError): string {
-  return error === "signed_out" ? SIGNED_OUT_TEXT : `Could not change "mine" for ${name}${error === "not_found" ? ": it has ended." : ". Try again."}`
+  return isAccessError(error) ? ACCESS_TEXT[error] : `Could not change "mine" for ${name}${error === "not_found" ? ": it has ended." : ". Try again."}`
 }
 
 export function canSwitch(agent: Agent, engineUp: boolean): boolean {
@@ -30,18 +30,19 @@ export function delegateMenuItems(agent: Agent, engineUp: boolean): MenuEntry<"d
   return [{ id: "delegate", label: agent.delegate ? "Turn off delegate" : "Turn on delegate", icon: "delegate", danger: false }]
 }
 
-const DELEGATE_ERRORS: Record<Exclude<SwitchError, "signed_out">, string> = {
+const DELEGATE_ERRORS: Record<Exclude<SwitchError, AccessError>, string> = {
   not_found: ": it has ended.",
   unsupported: ": this agent type has no sub-agents.",
   failed: ". Try again.",
 }
 
 export function delegateErrorText(name: string, error: SwitchError): string {
-  return error === "signed_out" ? SIGNED_OUT_TEXT : `Could not change delegate for ${name}${DELEGATE_ERRORS[error]}`
+  return isAccessError(error) ? ACCESS_TEXT[error] : `Could not change delegate for ${name}${DELEGATE_ERRORS[error]}`
 }
 
 export function switchErrorFrom(status: number): SwitchError {
-  if (status === SIGNED_OUT_STATUS) return "signed_out"
+  const access = accessErrorOf(status)
+  if (access !== null) return access
   if (status === 404) return "not_found"
   return status === 422 ? "unsupported" : "failed"
 }
@@ -159,10 +160,11 @@ export function canSubmitSwitch(change: SwitchChange, phase: SwitchPhase): boole
   return phase === "choose" && (change.model !== undefined || change.effort !== undefined)
 }
 
-export type ModelError = "busy" | "app_busy" | "standup" | "changed" | "not_found" | "unsupported" | "bad_model" | "bad_effort" | "engine" | "network" | "signed_out"
+export type ModelError = "busy" | "app_busy" | "standup" | "changed" | "not_found" | "unsupported" | "bad_model" | "bad_effort" | "engine" | "network" | AccessError
 
 export function modelErrorFrom(status: number, body: unknown): ModelError {
-  if (status === SIGNED_OUT_STATUS) return "signed_out"
+  const access = accessErrorOf(status)
+  if (access !== null) return access
   const code = isRecord(body) ? body.error : undefined
   if (code === "changed") return "changed"
   if (isStandupBusy(body)) return "standup"
@@ -185,7 +187,7 @@ const MODEL_ERRORS: Record<Exclude<ModelError, "busy">, string> = {
   bad_effort: "That effort level is not offered.",
   engine: "Got6 could not switch the model. Try again.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
 }
 
 export function modelErrorText(name: string, error: ModelError): string {

@@ -72,8 +72,6 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/messages/:id/activity": ["GET"],
   "/api/messages/:id/reactions": ["POST"],
   "/api/messages/:id/transcript": ["GET"],
-  "/api/open-path": ["POST"],
-  "/api/open-path/editor": ["GET"],
   "/api/people": ["GET", "POST"],
   "/api/people/:id": ["PUT", "DELETE"],
   "/api/people/:id/memory": ["GET", "PUT"],

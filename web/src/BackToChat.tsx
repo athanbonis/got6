@@ -14,7 +14,7 @@ export function BackToChat({ onBack, label = "Back to chat" }: { onBack: () => v
   }, [onBack])
   return (
     <button type="button" className="btn small back-to-chat" onClick={onBack} title={`${label} (Esc)`}>
-      <span aria-hidden="true">←</span> {label}
+      <span aria-hidden="true">←</span> <span className="back-label">{label}</span>
     </button>
   )
 }

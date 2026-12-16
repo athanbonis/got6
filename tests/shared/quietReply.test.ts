@@ -36,6 +36,10 @@ test("a quiet reply is kept out of the owner's chat and the phone, never unread 
   expect(isUnreadMessage(shown, null)).toBe(true)
   expect(waitsForYou(reply("q2", "(quiet)?", { quiet: true }), new Set())).toBe(false)
   expect(phoneMessages([quiet, shown], "w1").map((one) => one.id)).toEqual(["r1"])
+  // Got6's own words to the lead stay off the phone; the owner's inside them show.
+  const own = prompt("n1", { source: "got6", noteKind: "notice", text: "otherwise reply with just (quiet)" })
+  const job = prompt("n2", { source: "got6", noteKind: "notice", text: "The owner said: ship it", ownerText: "ship it" })
+  expect(phoneMessages([own, job], "w1").map((one) => one.text)).toEqual(["ship it"])
 })
 
 test("what the lead heard: the notes' text, without Got6's own instruction lines, capped", () => {

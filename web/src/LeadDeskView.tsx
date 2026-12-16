@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { deskSplit } from "./leadDesk.js"
+import { PageHead, usePageInStep, type PhoneSpace } from "./PhoneSpace.js"
+import type { SpacePage } from "./spacePages.js"
 
 // Asks the desk to show the decision log, for one space or all; n changes on each ask.
 export interface LogRequest {
@@ -7,8 +9,22 @@ export interface LogRequest {
   spaceId: string | null
 }
 
+interface LeadDeskViewProps {
+  channel: ReactNode
+  panel: ReactNode
+  log: (spaceId: string | null, back: () => void) => ReactNode
+  logRequest: LogRequest | null
+  onLogShown: () => void
+  open: number
+  leadName: string
+  // Set on a phone, where Decisions and Log are pages.
+  phone: PhoneSpace | null
+  page: SpacePage | undefined
+  spaceLabel: string
+}
+
 // Lead desk: the desk chat with Decisions on the right, or as a tab when both don't fit. The decision log takes the place of both.
-export function LeadDeskView({ channel, panel, log, logRequest, onLogShown, open, leadName }: { channel: ReactNode; panel: ReactNode; log: (spaceId: string | null, back: () => void) => ReactNode; logRequest: LogRequest | null; onLogShown: () => void; open: number; leadName: string }) {
+export function LeadDeskView({ channel, panel, log, logRequest, onLogShown, open, leadName, phone, page, spaceLabel }: LeadDeskViewProps) {
   const [split, setSplit] = useState(() => deskSplit(window.innerWidth))
   const [tab, setTab] = useState<"chat" | "decisions" | "log">("chat")
   const [logSpace, setLogSpace] = useState<string | null>(null)
@@ -24,7 +40,17 @@ export function LeadDeskView({ channel, panel, log, logRequest, onLogShown, open
     // Taken: leaving the desk and coming back does not open the log again.
     onLogShown()
   }, [logRequest, onLogShown])
+  usePageInStep(phone, page, tab === "chat" ? undefined : tab, (next) => setTab(next === "decisions" || next === "log" ? next : "chat"))
   const back = (): void => setTab("chat")
+  if (phone !== null) {
+    if (page !== "decisions" && page !== "log") return channel
+    return (
+      <main className="lead-desk tabs level-page" aria-label={page === "log" ? "Log" : "Decisions"}>
+        <PageHead title={page === "log" ? "Log" : "Decisions"} space={{ label: spaceLabel }} onBack={phone.onBack} />
+        {page === "log" ? log(logSpace, phone.onBack) : panel}
+      </main>
+    )
+  }
   if (split) {
     if (tab === "log") return <div className="lead-desk tabs">{log(logSpace, back)}</div>
     return (

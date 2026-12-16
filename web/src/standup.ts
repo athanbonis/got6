@@ -1,6 +1,6 @@
 import { apiFetch } from "./apiFetch.js"
 import { isRecord } from "../../src/shared/guards.js"
-import { SIGNED_OUT_STATUS, SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT, accessErrorOf, type AccessError } from "./access.js"
 import { startsSpecialInput } from "../../src/shared/standupText.js"
 import type { Message } from "../../src/shared/types.js"
 import type { Receipt } from "./derive.js"
@@ -15,7 +15,7 @@ export interface StandupAnswer {
   asked: string[]
   skipped: Array<{ name: string; reason: StandupSkipReason }>
 }
-export type StandupError = "too_soon" | "busy" | "in_progress" | "not_found" | "invalid" | "command" | "engine" | "network" | "signed_out" | "unknown"
+export type StandupError = "too_soon" | "busy" | "in_progress" | "not_found" | "invalid" | "command" | "engine" | "network" | AccessError | "unknown"
 export type StandupResult = ({ ok: true } & StandupAnswer) | { ok: false; error: StandupError }
 
 const SKIP_REASONS: readonly StandupSkipReason[] = ["busy", "blocked", "unsupported", "failed", "unconfirmed", "limit"]
@@ -29,7 +29,7 @@ const ERROR_TEXT: Record<StandupError, string> = {
   command: "A stand-up question can't start with /, ! or #.",
   engine: "The engine did not answer. Try again.",
   network: "The app did not answer. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   unknown: "The stand-up could not be asked. Try again.",
 }
 
@@ -58,7 +58,8 @@ function isAnswer(value: unknown): value is StandupAnswer {
 }
 
 export function standupResultFrom(status: number, body: unknown): StandupResult {
-  if (status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+  const access = accessErrorOf(status)
+  if (access !== null) return { ok: false, error: access }
   if (status === 200) return isAnswer(body) ? { ok: true, asked: body.asked, skipped: body.skipped } : { ok: false, error: "unknown" }
   const code = isRecord(body) ? body.error : undefined
   if (code === "too_soon") return { ok: false, error: "too_soon" }

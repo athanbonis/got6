@@ -30,6 +30,10 @@ function setStatus(next: Partial<SpeechStatus>): void {
   watchEscape(status.speakingId !== null)
 }
 
+export function speakingNow(): string | null {
+  return status.speakingId
+}
+
 export function useSpeechStatus(): SpeechStatus {
   return useSyncExternalStore(
     (listener) => {

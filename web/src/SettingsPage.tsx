@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { checkSettingValue, SETTING_DEFAULTS, type SettingId, type SettingValue } from "../../src/shared/got6Settings.js"
 import type { AccountUsage, KindFacts } from "../../src/shared/types.js"
 import { AccountsSection } from "./AccountsSection.js"
+import { useStripEdges } from "./scrollEdges.js"
 import { INSTALL_HELP_URL } from "./agentKind.js"
 import { BackToChat } from "./BackToChat.js"
 import { buildKindSections, sectionId, type FactRow, type KindSection } from "./settingsAgents.js"
@@ -246,6 +247,9 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
   const kinds = buildKindSections(state.view, kindFacts)
   const [current, setCurrent] = useState(() => readSettingsSection(SECTION_DEFS.map((def) => def.id)))
   useEffect(() => writeSettingsSection(current), [current])
+  // Narrow, the section list is a strip: the open section stays in view.
+  const nav = useRef<HTMLElement>(null)
+  useStripEdges(nav, { selector: '[aria-current="true"]', key: current })
   const [searching, setSearching] = useState(false)
   useEffect(() => {
     if (target === null) return
@@ -294,7 +298,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
       </header>
       {searching && <SettingsSearch items={items} titles={titles} onPick={pick} onClose={() => setSearching(false)} />}
       <div className="settings-v2">
-        <nav className="side-nav" aria-label="Settings sections">
+        <nav ref={nav} className="side-nav" aria-label="Settings sections">
           {sections.map((section) => (
             <button key={section.def.id} type="button" aria-current={section.def.id === active?.def.id} onClick={() => setCurrent(section.def.id)}>
               <SettingsIcon name={section.def.icon} /> {section.def.title}

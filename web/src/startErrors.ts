@@ -1,4 +1,4 @@
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT } from "./access.js"
 import type { StartError } from "./api.js"
 import { STANDUP_BUSY_TEXT } from "./standup.js"
 
@@ -29,6 +29,6 @@ export const START_ERROR_TEXT: Record<StartError, string> = {
   resume_needs_folder: "A session resumes only in a space on your own folder.",
   folder_changed: "The folder moved or changed since you approved it.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
   unknown: "Something went wrong. Check the board before trying again.",
 }

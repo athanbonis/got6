@@ -1,6 +1,6 @@
 import { httpsLink } from "../../src/shared/panelText.js"
 import { type ExtensionState, type PanelGroup, type PanelItem, type PanelView, type ProgramCheck } from "../../src/shared/extensions.js"
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT } from "./access.js"
 
 // Extensions (beta): pure helpers for the Extensions dialog and the Lead panels.
 
@@ -34,7 +34,7 @@ const ERROR_TEXT: Record<string, string> = {
   extensions_off: "Extensions (beta) is off. Turn it on first.",
   not_found: "Not found. It may have been removed.",
   network: "Could not reach Got6. Try again.",
-  signed_out: SIGNED_OUT_TEXT,
+  ...ACCESS_TEXT,
 }
 
 export function extensionErrorText(result: { error: string; message?: string }): string {

@@ -1,6 +1,6 @@
 import { isRecord } from "../../src/shared/guards.js"
 import { MAX_EXTRA_REPOS, type ExtraReposView } from "../../src/shared/extraRepos.js"
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT, type AccessError } from "./access.js"
 
 export type ExtraReposSaveError =
   | "bad_path"
@@ -18,7 +18,7 @@ export type ExtraReposSaveError =
   | "not_found"
   | "failed"
   | "network"
-  | "signed_out"
+  | AccessError
 export type ExtraReposSaveResult = { ok: true } | { ok: false; error: ExtraReposSaveError; index?: number }
 
 const KNOWN: readonly string[] = ["bad_path", "duplicate", "too_many", "missing", "not_a_repo", "same_repo", "no_managed", "other_remote", "auth", "clone_failed", "cloning", "busy", "not_found"]
@@ -71,7 +71,8 @@ export function extraReposText(error: ExtraReposSaveError, repo?: string): strin
     case "network":
       return "Could not reach Got6. Try again."
     case "signed_out":
-      return SIGNED_OUT_TEXT
+    case "refused":
+      return ACCESS_TEXT[error]
     case "failed":
       return "Could not save. Try again."
   }

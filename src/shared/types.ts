@@ -300,6 +300,8 @@ export interface MessagePage {
 
 export interface AppState {
   engineUp: boolean
+  // False when this page runs on another device; the PC-only buttons are hidden then. Left out by older servers.
+  onHost?: boolean
   // Agents sleeping now and the memory their stopped processes held; left out when none sleep. unknown: sleepers with no reading.
   hibernated?: { count: number; savedBytes: number; unknown: number }
   // In the sidebar's order.

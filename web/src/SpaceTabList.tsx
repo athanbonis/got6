@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent } from "react"
 import { ActionIcon } from "./ActionIcon.js"
+import { useStripEdges } from "./scrollEdges.js"
 import { SPACE_TABS, tabKeyIndex, type SpaceTab } from "./spaceTabs.js"
 
 export function tabDomId(base: string, tab: SpaceTab): string {
@@ -21,6 +22,7 @@ interface SpaceTabListProps {
 // Arrow keys move and select at once; only the selected tab is in the Tab order.
 export function SpaceTabList({ idBase, spaceLabel, tab, onTab }: SpaceTabListProps) {
   const list = useRef<HTMLDivElement>(null)
+  useStripEdges(list, { selector: '[aria-selected="true"]', key: tab })
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const index = SPACE_TABS.findIndex((other) => other.id === tab)

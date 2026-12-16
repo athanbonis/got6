@@ -34,7 +34,7 @@ export function HtmlPreviewChip({ link, label }: { link: Pick<HtmlLink, "path" |
 
   if (state.kind === "hidden") return null
   if (state.kind !== "ready") {
-    const line = state.kind === "checking" ? "Checking…" : state.kind === "not_found" ? "Not found" : `Too large to preview${state.bytes === null ? "" : ` · ${sizeText(state.bytes)}`}`
+    const line = state.kind === "checking" ? "Checking…" : state.kind === "not_found" ? "Not found" : state.kind === "on_pc" ? "Previews open on the PC" : `Too large to preview${state.bytes === null ? "" : ` · ${sizeText(state.bytes)}`}`
     return (
       <div className="preview-chip off">
         <ChipIcon state={state.kind === "checking" ? "checking" : state.kind === "not_found" ? "gone" : "large"} />

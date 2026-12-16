@@ -57,6 +57,7 @@ export function highlightTail(text: string): string {
   return text.endsWith("\n") ? "​" : ""
 }
 
-export function composerTakesFocus({ dialogOpen, keptInSidebar }: { dialogOpen: boolean; keptInSidebar: boolean }): boolean {
-  return !dialogOpen && !keptInSidebar
+// touch: focus would bring up the on-screen keyboard over the chat just opened.
+export function composerTakesFocus({ dialogOpen, keptInSidebar, touch = false }: { dialogOpen: boolean; keptInSidebar: boolean; touch?: boolean }): boolean {
+  return !dialogOpen && !keptInSidebar && !touch
 }

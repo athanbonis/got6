@@ -6,6 +6,7 @@ describe("tabOf", () => {
     expect(tabOf({ view: "none" })).toBe("lead")
     expect(tabOf({ view: "space", id: "w1" })).toBe("spaces")
     expect(tabOf({ view: "lead" })).toBe("lead")
+    expect(tabOf({ view: "spaces" })).toBe("spaces")
     // Activity is pinned in the spaces list, so it lights Spaces.
     expect(tabOf({ view: "activity" })).toBe("spaces")
     expect(tabOf({ view: "activity", item: { spaceId: "w1", messageId: "m1" } })).toBe("spaces")

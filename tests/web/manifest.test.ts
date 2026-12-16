@@ -29,8 +29,15 @@ test("the manifest makes the app installable", () => {
 })
 
 test("every file the manifest needs is served without the cookie, and only those", () => {
-  expect([...PUBLIC_FILES].sort()).toEqual(["favicon-unread.svg", "favicon.svg", "icon-192.png", "icon-512.png", "manifest.webmanifest"])
+  expect([...PUBLIC_FILES].sort()).toEqual(["apple-touch-icon.png", "favicon-unread.svg", "favicon.svg", "icon-192.png", "icon-512.png", "manifest.webmanifest"])
   for (const file of PUBLIC_FILES) expect(readFileSync(path.join(PUBLIC_DIR, file)).length).toBeGreaterThan(0)
+})
+
+test("the iPhone icon is 180 by 180 with no transparency, and linked", () => {
+  expect(pngSize("apple-touch-icon.png")).toEqual({ width: 180, height: 180 })
+  // Colour type 2: RGB, no alpha.
+  expect(readFileSync(path.join(PUBLIC_DIR, "apple-touch-icon.png"))[25]).toBe(2)
+  expect(readFileSync(path.resolve("web/index.html"), "utf8")).toContain('<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4" />')
 })
 
 test("the page links the manifest", () => {

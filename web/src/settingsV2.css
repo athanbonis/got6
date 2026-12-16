@@ -69,6 +69,8 @@
 @media (max-width: 520px) {
   /* Narrow: the control goes under its label, so labels and segment buttons never squeeze. */
   .settings-page .settings-v2 .row { grid-template-columns: minmax(0, 1fr); }
+  /* Phones have no Ctrl K. */
+  .settings-page .search-open kbd { display: none; }
 }
 
 .settings-page .profile-ctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -100,4 +102,22 @@
   .settings-page .conn-src { display: inline; color: var(--muted); }
   .settings-page .connections-table td details { grid-column: 2; }
   .settings-page .connections-table td .conn-pill { justify-self: start; }
+}
+
+.device-seg {
+  align-self: flex-start;
+}
+
+/* On a device: every control here is off, since only the PC changes these. */
+.home-hint {
+  margin-bottom: 12px;
+}
+
+.device-here {
+  display: contents;
+  border: 0;
+}
+
+.device-here:disabled :is(.device-seg, select) {
+  opacity: 0.5;
 }

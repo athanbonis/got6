@@ -1,6 +1,6 @@
 import { isActionAnswer, isPanelsView, isSetupResult, type ExtensionSummary, type ExtensionsView, type PanelsView, type SetupResult } from "../../src/shared/extensions.js"
 import { isRecord } from "../../src/shared/guards.js"
-import { SIGNED_OUT_STATUS } from "../../src/shared/signedOut.js"
+import { accessErrorOf, type AccessError } from "./access.js"
 import { apiFetch } from "./apiFetch.js"
 import type { PrepareResult } from "./extensionActions.js"
 
@@ -62,7 +62,8 @@ export async function prepareExtensionAction(extension: string, action: string, 
   try {
     const url = `/api/extensions/${encodeURIComponent(extension)}/actions/${encodeURIComponent(action)}`
     const response = await apiFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ input, kind }) })
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     const body: unknown = await response.json().catch(() => null)
     if (isActionAnswer(body)) return body
     const error = isRecord(body) ? body.error : undefined
@@ -83,10 +84,11 @@ export async function refreshPanel(name: string, panel: string): Promise<boolean
 }
 
 // Runs the extension's setup; it may take minutes (installing, signing in). The answer carries its own message.
-export async function runExtensionSetup(name: string, confirmed: readonly string[]): Promise<SetupResult | { ok: false; error: "network" | "signed_out" | "extensions_off" | "invalid_body" }> {
+export async function runExtensionSetup(name: string, confirmed: readonly string[]): Promise<SetupResult | { ok: false; error: "network" | AccessError | "extensions_off" | "invalid_body" }> {
   try {
     const response = await apiFetch(`/api/extensions/${encodeURIComponent(name)}/setup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmed }) })
-    if (response.status === SIGNED_OUT_STATUS) return { ok: false, error: "signed_out" }
+    const access = accessErrorOf(response.status)
+    if (access !== null) return { ok: false, error: access }
     const body: unknown = await response.json().catch(() => null)
     if (isSetupResult(body)) return body
     const error = isRecord(body) ? body.error : undefined

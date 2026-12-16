@@ -8,6 +8,7 @@ import { importAll, importOne, importRows, importText, makesOutside, resumeOn, t
 import { ADD_FOLDER_HELP, APPROVAL_TEXT, FOLDER_CHECK_TEXT, leadImportText, liveSources, MAKE_HELP, MORE_TEXT, nameProblem, projectsView, RESUME_TEXT, rowNote, withTyped } from "./projectsView.js"
 import { checkFolder, fetchFoundProjects, type FolderCheckError } from "./setupApi.js"
 import { BackButton, type StepProps } from "./SetupSteps.js"
+import { useOnHost } from "./onHost.js"
 
 // A resumed session is the space's first agent, started once; the server checks the folder, the id and the kind again.
 const FIRST_AGENT = "main"
@@ -138,6 +139,7 @@ type Handoff = { phase: "idle" } | { phase: "sending" } | { phase: "sent"; note:
 // What the owner already works with: herdr workspaces, tmux sessions, git repos and agent history, offered as spaces.
 // Nothing is made until "Make N spaces" (or the lead is asked).
 export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
+  const onHost = useOnHost()
   const [found, setFound] = useState<FoundProject[] | null | "failed">(null)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [names, setNames] = useState<Map<string, string>>(new Map())
@@ -152,12 +154,14 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
   const started = useRef(false)
   const handed = useRef(false)
 
+  // Looking through folders and approving one is only for the PC; a device is not even asked.
   useEffect(() => {
+    if (!onHost) return
     void fetchFoundProjects().then((projects) => {
       setFound(projects ?? "failed")
       if (projects !== null) setTicked(defaultTicked(projects, Date.now()))
     })
-  }, [])
+  }, [onHost])
 
   const foundList = Array.isArray(found) ? found : []
   const list = [...typedRows, ...foundList]
@@ -225,7 +229,7 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
     )
   }
 
-  if (found === null) {
+  if (found === null && onHost) {
     return (
       <p className="muted small setup-waiting">
         <span className="setup-spinner" aria-hidden="true" />
@@ -239,14 +243,16 @@ export function ProjectsStep({ onDone, onSkip, onBack }: StepProps) {
       <>
         <div className="setup-empty">
           <p>
-            <strong>{found === "failed" ? "Could not look for your projects" : "Nothing to import yet"}</strong>
+            <strong>{!onHost ? "Only on the PC" : found === "failed" ? "Could not look for your projects" : "Nothing to import yet"}</strong>
           </p>
           <p className="muted small">
-            {found === "failed"
+            {!onHost
+              ? "Got6 looks for your projects, and adds folders outside its own, only on the PC. Make other spaces from the Lead page."
+              : found === "failed"
               ? "That is fine. Make spaces any time from the Lead page."
               : "Got6 found no herdr workspaces, tmux sessions, git repos in common folders or Claude and Codex history. That is fine. Spaces come later, from the Lead page, when you start work."}
           </p>
-          <AddFolder onAdded={addTyped} />
+          {onHost && <AddFolder onAdded={addTyped} />}
         </div>
         <div className="dialog-actions setup-actions">
           <BackButton onBack={onBack} />

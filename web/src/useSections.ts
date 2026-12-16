@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { Space } from "../../src/shared/types.js"
-import { enterSection, railPress, sectionOf, type LayoutMode } from "./layout.js"
+import { enterSection, homeRoute, railPress, sectionOf, type LayoutMode } from "./layout.js"
 import { routeKey, type Route } from "./route.js"
 import type { Section } from "./shortcuts.js"
 
@@ -9,6 +9,8 @@ export interface Sections {
   // The Activity item opened last; marked in the list, not reopened.
   recentItemId: string | null
   enter: (section: Section) => void
+  // Where Home was left, for a window that shows no page for the list.
+  home: () => Route
   listShown: boolean
   // backToRail: focus returns to the tab that opened the list.
   closeList: (backToRail: boolean) => void
@@ -35,7 +37,8 @@ export function useSections(route: Route, shown: Route, spaces: Space[], mode: L
     if (openedItemId !== null) lastItemId.current = openedItemId
   }, [key])
 
-  const listShown = mode !== "wide" && listOpenFor?.key === key
+  // A phone has a page for the list instead.
+  const listShown = mode === "narrow" && listOpenFor?.key === key
   const closeList = useCallback(
     (backToRail: boolean) => {
       if (backToRail && listOpenFor !== null) tabButton(listOpenFor.by)?.focus()
@@ -45,6 +48,8 @@ export function useSections(route: Route, shown: Route, spaces: Space[], mode: L
   )
   const enter = useCallback((next: Section) => navigate(enterSection(next, lastSpaceId.current, spaces)), [navigate, spaces])
 
+  const home = (): Route => homeRoute(lastSpaceId.current, spaces)
+
   const press = (pressed: Section): void => {
     const outcome = railPress({ mode, section, pressed, listOpen: listShown })
     const next = outcome.go ? enterSection(pressed, lastSpaceId.current, spaces) : route
@@ -52,5 +57,5 @@ export function useSections(route: Route, shown: Route, spaces: Space[], mode: L
     setListOpenFor(outcome.listOpen ? { key: routeKey(next), by: pressed } : null)
   }
 
-  return { section, recentItemId: openedItemId ?? lastItemId.current, enter, listShown, closeList, press }
+  return { section, recentItemId: openedItemId ?? lastItemId.current, enter, home, listShown, closeList, press }
 }

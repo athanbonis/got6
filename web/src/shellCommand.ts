@@ -1,5 +1,5 @@
 import { isRecord } from "../../src/shared/guards.js"
-import { SIGNED_OUT_STATUS, SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT, accessErrorOf, type AccessError } from "./access.js"
 import { endText, MAX_SHELL_COMMAND, type ShellRun } from "../../src/shared/shellRun.js"
 import type { Agent } from "../../src/shared/types.js"
 import { startsWithMention } from "./derive.js"
@@ -9,7 +9,7 @@ import { startsWithMention } from "./derive.js"
 // paneId: the agent whose folder it runs in; null for the space's folder.
 export type ShellAsk = { paneId: string | null; command: string } | { error: "empty" | "too_long"; paneId: string | null } | { error: "agent_gone" }
 
-export type ShellError = "empty" | "agent_gone" | "too_long" | "bad_command" | "no_folder" | "too_many" | "not_found" | "running" | "already_sent" | "busy" | "agent_blocked" | "failed" | "network" | "signed_out"
+export type ShellError = "empty" | "agent_gone" | "too_long" | "bad_command" | "no_folder" | "too_many" | "not_found" | "running" | "already_sent" | "busy" | "agent_blocked" | "failed" | "network" | AccessError
 
 const AFTER_NAME = /^[,:;]?\s*!/
 
@@ -77,7 +77,8 @@ export function shellErrorText(error: ShellError): string {
     case "network":
       return "Could not reach Got6. Try again."
     case "signed_out":
-      return SIGNED_OUT_TEXT
+    case "refused":
+      return ACCESS_TEXT[error]
     case "failed":
       return "That did not work. Try again."
   }
@@ -86,7 +87,8 @@ export function shellErrorText(error: ShellError): string {
 const KNOWN: readonly ShellError[] = ["bad_command", "no_folder", "too_many", "not_found", "running", "already_sent", "busy", "agent_blocked"]
 
 export function shellErrorFrom(status: number, body: unknown): ShellError {
-  if (status === SIGNED_OUT_STATUS) return "signed_out"
+  const access = accessErrorOf(status)
+  if (access !== null) return access
   const code = isRecord(body) ? body.error : undefined
   const known = KNOWN.find((error) => error === code)
   if (known !== undefined) return known

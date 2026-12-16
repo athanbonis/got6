@@ -6,6 +6,9 @@ import { buildGraph, CENTRE, lastActivity, NODE_H, NODE_W, nodeDot, spokeAt, spo
 import { clusterBox, detailsAt, fitBox, graphBox, isZoomed, labelScale, lerpView, limits, panBy, pinchStep, sameView, unionBox, wheelFactor, zoomAt, type Box, type Point, type View } from "./liveGraphZoom.js"
 import { ambientDue, ambientPeriod, clusterMotion, flowingPanes, frameDue } from "./liveMotion.js"
 import { Satellites } from "./Satellites.js"
+import { useGraphList } from "./useGraphList.js"
+import { LiveGraphList } from "./LiveGraphList.js"
+import { buildList } from "./liveGraphList.js"
 import { useVisible } from "./useVisible.js"
 import "./liveGraph.css"
 import "./progress.css"
@@ -499,8 +502,19 @@ export interface LiveGraphProps {
   onOpenList?: () => void
 }
 
-// The graph on the app's own state; the app already polls it every 2 s, so nothing else is fetched.
-export function LiveGraph({ spaces, agents, messages, asks, decisions, deskId, leadName, variant, moving = true, onOpenAgent, onOpenSpace, onOpenList }: LiveGraphProps) {
+// The graph on the app's own state; the app already polls it every 2 s, so nothing else is fetched. On a phone the full one is a list.
+export function LiveGraph(props: LiveGraphProps) {
+  const asList = useGraphList() && props.variant === "full"
+  return asList ? <PhoneList {...props} /> : <Canvas {...props} />
+}
+
+function PhoneList({ spaces, agents, messages, asks, decisions, deskId, leadName, onOpenAgent, onOpenSpace }: LiveGraphProps) {
+  const list = useMemo(() => buildList({ spaces, agents, asks, decisions, deskId }), [spaces, agents, asks, decisions, deskId])
+  const { latest } = useLiveFeed(agents, messages, list.needsOwner)
+  return <LiveGraphList list={list} leadName={leadName} event={<EventLine event={latest} />} onOpenAgent={onOpenAgent} onOpenSpace={onOpenSpace} />
+}
+
+function Canvas({ spaces, agents, messages, asks, decisions, deskId, leadName, variant, moving = true, onOpenAgent, onOpenSpace, onOpenList }: LiveGraphProps) {
   const activity = useMemo(() => lastActivity(messages), [messages])
   const graph = useMemo(() => buildGraph({ spaces, agents, asks, decisions, deskId, activity }), [spaces, agents, asks, decisions, deskId, activity])
   const feed = useLiveFeed(agents, messages, graph.needsOwner)

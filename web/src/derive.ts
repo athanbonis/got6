@@ -82,10 +82,11 @@ function mentioned(text: string, agents: Agent[]): { agent: Agent; rest: string 
   return { agent: best, rest: rest !== "" && BODY_PUNCTUATION.includes(rest.charAt(0)) ? rest.slice(1) : rest }
 }
 
-// The box's hint: with one live agent you just type; with several, @name picks one.
-export function composerHint(channelLabel: string, agents: readonly Agent[]): string {
+// The box's hint: with one live agent you just type; with several, @name picks one. `short` fits a phone's one line.
+export function composerHint(channelLabel: string, agents: readonly Agent[], short = false): string {
   const live = agents.filter((agent) => !agent.gone)
   if (live.length === 1) return `Message ${live[0].name}`
+  if (short && live.length > 1) return "@name, then your message"
   return live.length === 0 ? `Message ${channelLabel}` : `Message ${channelLabel}, @name to pick an agent`
 }
 

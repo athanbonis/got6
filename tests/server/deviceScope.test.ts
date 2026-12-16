@@ -3,6 +3,7 @@ import path from "node:path"
 import { expect, test } from "vitest"
 import { FULL_DENIED_ROUTES, fullDenied } from "../../src/server/http/sessionGate.js"
 import { deviceAccess, deviceRule } from "../../src/server/phone/deviceGate.js"
+import { isHostOnly } from "../../src/server/phone/hostOnly.js"
 import { fullRoutes, isFullRoute } from "../../src/server/phone/fullAccess.js"
 
 test("the Full access deny-list holds the hook routes and the desktop-only phone and setup calls", () => {
@@ -16,7 +17,7 @@ test("the Full access deny-list holds the hook routes and the desktop-only phone
   expect(fullDenied("GET", "/api/phone/tailscale")).toBe(true)
   expect(fullDenied("GET", "/api/phone/health")).toBe(true)
   expect(fullDenied("POST", "/api/setup/hooks")).toBe(true)
-  expect(FULL_DENIED_ROUTES).toHaveLength(23)
+  expect(FULL_DENIED_ROUTES).toHaveLength(22)
   // Listing and removing devices, and reading the setup state, are not on it.
   for (const [method, route] of [["GET", "/api/phone"], ["DELETE", "/api/phone/devices/:id"], ["DELETE", "/api/phone/devices"], ["GET", "/api/setup/hooks"], ["GET", "/api/state"]] as const) expect(fullDenied(method, route), `${method} ${route}`).toBe(false)
 })
@@ -69,10 +70,10 @@ test("every /api/ route is sorted: Lead only, Full access or this computer only"
   expect(found.length).toBeGreaterThan(150)
   // Registered in a scope of its own.
   expect(found).toContainEqual({ method: "POST", route: "/api/images" })
-  const unsorted = found.filter(({ method, route }) => deviceRule(method, route) === null && !isFullRoute(method, route) && !fullDenied(method, route))
+  const unsorted = found.filter(({ method, route }) => deviceRule(method, route) === null && !isFullRoute(method, route) && !fullDenied(method, route) && !isHostOnly(method, route))
   expect(unsorted, "add it to FULL_ROUTES in src/server/phone/fullAccess.ts, or to the PC-only list if a device must not reach it").toEqual([])
   // On one list only, and nothing listed that is gone.
-  expect(fullRoutes().filter(({ method, route }) => fullDenied(method, route) || deviceRule(method, route) !== null)).toEqual([])
+  expect(fullRoutes().filter(({ method, route }) => fullDenied(method, route) || isHostOnly(method, route) || deviceRule(method, route) !== null)).toEqual([])
   const known = new Set(found.map(({ method, route }) => `${method} ${route}`))
   expect(fullRoutes().map(({ method, route }) => `${method} ${route}`).filter((one) => !known.has(one) && one !== "GET /voice-models/*")).toEqual([])
 })

@@ -1,8 +1,33 @@
 import { useState } from "react"
 import type { Agent, PendingPermission } from "../../src/shared/types.js"
 import { answerPermission } from "./api.js"
-import { CodeBlock } from "./CodeBlock.js"
-import { permissionAnsweredText, permissionAskText, permissionDetails, type PermissionDecision } from "./permissionText.js"
+import { AskCall } from "./AskCall.js"
+import { permissionAnsweredText, permissionAskText, type PermissionDecision } from "./permissionText.js"
+
+function Ask({ ask, name, decision, onAnswer }: { ask: PendingPermission; name: string; decision: PermissionDecision | undefined; onAnswer: (decision: PermissionDecision) => void }) {
+  const [unread, setUnread] = useState(false)
+  const done = decision !== undefined
+  return (
+    <li className={`permission-ask${done ? " answered" : ""}`}>
+      <p className="permission-ask-text">{permissionAskText(name, ask)}</p>
+      <AskCall ask={ask} className="permission-call" onUnread={setUnread} />
+      <div className="permission-ask-actions">
+        {/* Equal and neutral, as on Lead: the owner decides. */}
+        <button type="button" className="btn" disabled={done || unread} onClick={() => onAnswer("allow")}>
+          Allow
+        </button>
+        <button type="button" className="btn" disabled={done} onClick={() => onAnswer("deny")}>
+          Deny
+        </button>
+        {done && (
+          <span className="permission-ask-status" role="status">
+            {permissionAnsweredText(decision)}
+          </span>
+        )}
+      </div>
+    </li>
+  )
+}
 
 // Tool calls waiting for the owner, each with Allow and Deny. Only agents Got6 runs itself ask here.
 export function PermissionAsks({ asks, members }: { asks: readonly PendingPermission[]; members: readonly Agent[] }) {
@@ -18,28 +43,7 @@ export function PermissionAsks({ asks, members }: { asks: readonly PendingPermis
     <ul className="permission-asks" aria-label="Waiting for your permission">
       {asks.map((ask) => {
         const name = members.find((agent) => agent.paneId === ask.paneId)?.name ?? "An agent"
-        const decision = answered.get(ask.id)
-        const done = decision !== undefined
-        return (
-          <li key={ask.id} className={`permission-ask${done ? " answered" : ""}`}>
-            <p className="permission-ask-text">{permissionAskText(name, ask)}</p>
-            <CodeBlock text={permissionDetails(ask)} className="permission-call" boxClassName="permission-call-box" />
-            <div className="permission-ask-actions">
-              {/* Equal and neutral, as on Lead: the owner decides. */}
-              <button type="button" className="btn" disabled={done} onClick={() => void answer(ask.id, "allow")}>
-                Allow
-              </button>
-              <button type="button" className="btn" disabled={done} onClick={() => void answer(ask.id, "deny")}>
-                Deny
-              </button>
-              {done && (
-                <span className="permission-ask-status" role="status">
-                  {permissionAnsweredText(decision)}
-                </span>
-              )}
-            </div>
-          </li>
-        )
+        return <Ask key={ask.id} ask={ask} name={name} decision={answered.get(ask.id)} onAnswer={(decision) => void answer(ask.id, decision)} />
       })}
       {failed !== null && (
         <li className="permission-asks-note" role="status">

@@ -5,6 +5,7 @@ import { addAccount, addFolderAccount, deleteLoginData, fetchAccounts, fetchAcco
 import { accountErrorText, accountUsageFor, DELETE_LOGIN_TEXT, foundFolderText, FORGET_TEXT, removeConfirmText, ringsText, safeSignInLink, sameLoginNotes, signInWhere, statusText, usageNoteFor, type AccountItem, type AccountsList, type KindAccounts, type KindStatuses } from "./accountsView.js"
 import { CodeBlock } from "./CodeBlock.js"
 import { Dialog } from "./Dialog.js"
+import { HOST_ONLY_TIP, useOnHost } from "./onHost.js"
 
 type Ask = { kind: string; account: AccountItem; action: "remove" | "delete"; agents: string[] }
 // A browser sign-in the page started: the link is kept only here, for "Open the sign-in page again".
@@ -57,6 +58,8 @@ function AccountRow({ account, kind, usage, kept, busy, hint, status, login, isD
   const who = kept ? null : statusText(status)
   const browser = signIn?.browser === true
   const waiting = login?.state === "waiting"
+  // Signing in and login folders are for the PC only (docs/invariants.md, 17).
+  const onHost = useOnHost()
   return (
     <li className="account-row">
       <span className="account-info">
@@ -75,18 +78,18 @@ function AccountRow({ account, kind, usage, kept, busy, hint, status, login, isD
       </span>
       <span className="account-actions">
         {!kept && !isDefault && <MakeDefault name={account.label} kind={kind} busy={busy} onMakeDefault={onMakeDefault} />}
-        {!kept && browser && (
+        {!kept && onHost && browser && (
           <button type="button" className="btn" disabled={busy || waiting} onClick={onBrowserSignIn} aria-label={`Sign in to ${account.label} (${kind}) in the browser`}>
             Sign in
           </button>
         )}
-        {!kept && signIn?.window === true && (
+        {!kept && onHost && signIn?.window === true && (
           <button type="button" className={browser ? "reset" : "btn"} disabled={busy} onClick={onSignIn} aria-label={`Sign in to ${account.label} (${kind}) in a terminal`}>
             {browser ? "Sign in in a terminal" : "Sign in"}
           </button>
         )}
         {kept ? (
-          <button type="button" className="reset" onClick={onDelete} aria-label={`${own ? "Forget" : "Delete login data of"} ${account.label} (${kind})`}>
+          <button type="button" className="reset" disabled={!onHost} title={onHost ? undefined : HOST_ONLY_TIP} onClick={onDelete} aria-label={`${own ? "Forget" : "Delete login data of"} ${account.label} (${kind})`}>
             {own ? "Forget" : "Delete login data"}
           </button>
         ) : (
@@ -96,7 +99,7 @@ function AccountRow({ account, kind, usage, kept, busy, hint, status, login, isD
         )}
       </span>
       {!kept && <LoginLine login={login} terminal={signIn?.window === true} onTerminal={onSignIn} />}
-      {!kept && signIn !== null && (
+      {!kept && onHost && signIn !== null && (
         <details className="small account-hint" open={hint || undefined}>
           <summary>{signIn.window ? "Or sign in by hand" : "How to sign in"}</summary>
           <p className="muted">
@@ -121,6 +124,7 @@ function KindAccountsView({ entry, usage, reload, statuses, reloadStatuses }: { 
   const [logins, setLogins] = useState<Record<string, Login>>({})
   const [found, setFound] = useState<FoundFolder[] | null>(null)
   const [foundStatus, setFoundStatus] = useState<Record<string, AccountStatus | null>>({})
+  const onHost = useOnHost()
   const nameField = useRef<HTMLInputElement>(null)
   const setLogin = (id: string, login: Login): void => setLogins((all) => ({ ...all, [id]: login }))
 
@@ -287,7 +291,7 @@ function KindAccountsView({ entry, usage, reload, statuses, reloadStatuses }: { 
           Add account
         </button>
       </form>
-      <details className="account-existing small" onToggle={(event) => void ((event.currentTarget as HTMLDetailsElement).open && loadFound())}>
+      {onHost && <details className="account-existing small" onToggle={(event) => void ((event.currentTarget as HTMLDetailsElement).open && loadFound())}>
         <summary>Add an existing login folder</summary>
         {found !== null && found.length > 0 && (
           <ul className="account-found">
@@ -313,7 +317,7 @@ function KindAccountsView({ entry, usage, reload, statuses, reloadStatuses }: { 
             Add folder
           </button>
         </form>
-      </details>
+      </details>}
       {error !== null && (
         <div className="desc inline-error" role="alert">
           {error}
@@ -356,7 +360,9 @@ export function AccountsSection({ usage }: { usage: readonly AccountUsage[] }) {
     const timer = setInterval(() => void reload(), 5000)
     return () => clearInterval(timer)
   }, [reload])
-  const enabled = list?.enabled === true
+  const onHost = useOnHost()
+  // The PC only: another device is refused.
+  const enabled = list?.enabled === true && onHost
   useEffect(() => {
     if (!enabled) return
     void reloadStatuses()
@@ -371,7 +377,7 @@ export function AccountsSection({ usage }: { usage: readonly AccountUsage[] }) {
         <KindAccountsView key={entry.kind} entry={entry} usage={usage} reload={reload} statuses={statuses[entry.kind]} reloadStatuses={reloadStatuses} />
       ))}
       <div className="row account-note">
-        <div className="desc">Each added account has its own login folder in Got6's data folder, or your own folder if you added one. Codex and Antigravity use one account.</div>
+        <div className="desc">Each added account has its own login folder in Got6's data folder, or your own folder if you added one. Codex and Antigravity use one account.{onHost ? "" : " Signing in and login folders: only on the PC."}</div>
       </div>
     </>
   )

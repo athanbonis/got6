@@ -19,7 +19,7 @@ export function neighbourTab(current: ShellTab, step: 1 | -1): ShellTab | null {
 
 // The app opens on Lead, the home page; Activity is a page pinned in the spaces list.
 export function tabOf(route: Route): ShellTab {
-  return route.view === "space" || route.view === "activity" ? "spaces" : "lead"
+  return route.view === "space" || route.view === "spaces" || route.view === "activity" ? "spaces" : "lead"
 }
 
 // The list beside the main area; collapsing only applies where the list is not folded already.

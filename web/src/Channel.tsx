@@ -15,7 +15,7 @@ import { LeadQueuedLines } from "./LeadQueuedLines.js"
 import { sameSession, shownAgentName } from "./agentRename.js"
 import { replyPlaceholder } from "./boardCards.js"
 import { isNearTop, needsMoreToScroll } from "./chatLayout.js"
-import { arrivedAfter, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
+import { arrivedAfter, followsAfterScroll, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
 import { chatRows, dayLabel, localDay, type ChatRow } from "./chatRows.js"
 import { Composer } from "./Composer.js"
 import { receipt, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
@@ -29,6 +29,8 @@ import { goAheadPromptIds } from "../../src/shared/goAhead.js"
 import { latestPerPane, quoteFor } from "./replies.js"
 import { SpaceAboutPanel } from "./SpaceAboutPanel.js"
 import { SpaceSettingsPanel } from "./SpaceSettingsPanel.js"
+import { usePageInStep, type PhoneSpace } from "./PhoneSpace.js"
+import { tabOfPage, type SpacePage } from "./spacePages.js"
 import { SpaceHeader } from "./SpaceHeader.js"
 import { ProgressPanel } from "./ProgressPanel.js"
 import { SpaceLinksPanel } from "./SpaceLinksPanel.js"
@@ -58,6 +60,9 @@ export interface OlderMessages {
 }
 
 interface ChannelProps {
+  // Set on a phone, with the page that shows instead of the chat.
+  phone?: PhoneSpace | null
+  page?: SpacePage
   space: Space
   members: Agent[]
   // Oldest first, with none missing between them.
@@ -293,14 +298,22 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     setBelow(next)
   }, [])
 
-  const remember = (element: HTMLElement): void => {
-    pinned.current = nearBottom(element)
+  // Where the view stood when it last went to the bottom.
+  const bottomTop = useRef(0)
+  const toBottom = (element: HTMLElement): void => {
+    element.scrollTop = element.scrollHeight
+    bottomTop.current = element.scrollTop
+  }
+  const remember = (element: HTMLElement, scrolled = false): void => {
+    const near = nearBottom(element)
+    pinned.current = scrolled ? followsAfterScroll(pinned.current, element.scrollTop, bottomTop.current, near) : near
+    if (near) bottomTop.current = element.scrollTop
     anchor.current = firstInView(element)
   }
   // Content grew or shrank: the bottom stays in view when followed, else the row in view stays where it was.
   const hold = (element: HTMLElement): void => {
     if (pinned.current) {
-      element.scrollTop = element.scrollHeight
+      toBottom(element)
       return
     }
     const kept = anchor.current
@@ -331,7 +344,7 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     const linesChanged = lines.current !== newest
     lines.current = newest
     if (landedOn.current !== spaceId) {
-      element.scrollTop = element.scrollHeight
+      toBottom(element)
       pinned.current = true
       if (messages.length === 0) return
       const landing = landingFor(messages, newId)
@@ -345,7 +358,8 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     }
     // Older messages added above keep what is on screen where it was.
     if (last !== null && last.spaceId === spaceId && last.oldest !== oldest) {
-      element.scrollTop = pinned.current ? element.scrollHeight : element.scrollTop + element.scrollHeight - last.height
+      if (pinned.current) toBottom(element)
+      else element.scrollTop += element.scrollHeight - last.height
       anchor.current = firstInView(element)
     }
     const arrived = arrivedAfter(messages, lastId.current)
@@ -353,7 +367,7 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     if (arrived.length > 0) {
       const next = onArrived(belowNow.current, arrived, pinned.current)
       if (next.follow) {
-        element.scrollTop = element.scrollHeight
+        toBottom(element)
         pinned.current = true
       } else hold(element)
       if (next.state !== belowNow.current) showBelow(next.state)
@@ -365,7 +379,7 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
   const onScroll = (): boolean => {
     const element = feed.current
     if (!element) return false
-    remember(element)
+    remember(element, true)
     const next = onScrolled(belowNow.current, pinned.current)
     if (next !== belowNow.current) showBelow(next)
     return isNearTop(element)
@@ -490,7 +504,10 @@ export function Channel(props: ChannelProps) {
   const older = useOlderNote(space.id)
   const tabIdBase = useId()
   const spaceTab = useSpaceTab(space.id, [focusRequest, jump?.n ?? null, mention, replying?.messageId ?? null])
-  const tab = props.inDrawer ? "messages" : spaceTab.tab
+  // On a phone each tab is a page with its own address, and that says which one shows.
+  const phone = props.phone ?? null
+  usePageInStep(phone, props.page, spaceTab.tab === "messages" ? undefined : spaceTab.tab, (page) => spaceTab.choose(tabOfPage(page)))
+  const tab = props.inDrawer ? "messages" : phone !== null ? tabOfPage(props.page) : spaceTab.tab
   const Root = props.inDrawer ? "section" : "main"
   // Only an unanswered agent message is waiting, and only it can take a 👍.
   const latest = latestPerPane(messages)
@@ -629,6 +646,8 @@ export function Channel(props: ChannelProps) {
         tab={tab}
         onTab={spaceTab.choose}
         tabIdBase={tabIdBase}
+        phone={phone}
+        page={props.page}
       />}
       <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "about")} aria-labelledby={tabDomId(tabIdBase, "about")} hidden={tab !== "about"}>
         {tab === "about" && <SpaceAboutPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}

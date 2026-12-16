@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useState } from "react"
+import { layoutMode } from "./layout.js"
+import { phoneHistory } from "./phoneHistory.js"
+import { isSpacePage, type SpacePage } from "./spacePages.js"
 
 export type ActivityItem = { spaceId: string; messageId: string }
-export type Route = { view: "activity"; item?: ActivityItem } | { view: "space"; id: string } | { view: "lead" } | { view: "settings" } | { view: "none" }
+export type Route = { view: "activity"; item?: ActivityItem } | { view: "space"; id: string; page?: SpacePage } | { view: "spaces" } | { view: "lead" } | { view: "settings" } | { view: "none" }
 
 const SPACE_PREFIX = "#/space/"
+// The list of spaces, a page of its own on phones.
+const SPACES = "#/spaces"
 const ACTIVITY = "#/activity"
 const ACTIVITY_PREFIX = `${ACTIVITY}/`
 // Lead is the home page; old Today, Brief and Board links open it.
@@ -29,6 +34,14 @@ function parseActivity(rest: string): Route {
   return spaceId === null || messageId === null ? { view: "activity" } : { view: "activity", item: { spaceId, messageId } }
 }
 
+// #/space/<id>, or #/space/<id>/<page> for a page opened full screen on a phone. An unknown page opens the space.
+function parseSpace(rest: string): Route {
+  const [first, page, ...more] = rest.split("/")
+  const id = decode(first)
+  if (id === null) return { view: "none" }
+  return more.length === 0 && isSpacePage(page) ? { view: "space", id, page } : { view: "space", id }
+}
+
 // An old Today, Brief or Board address, rewritten to Lead's own.
 export function isOldHomeHash(hash: string): boolean {
   return hash === TODAY || hash === OLD_BRIEF || hash === OLD_BOARD
@@ -36,12 +49,12 @@ export function isOldHomeHash(hash: string): boolean {
 
 export function parseHash(hash: string): Route {
   if (hash === ACTIVITY) return { view: "activity" }
+  if (hash === SPACES) return { view: "spaces" }
   if (hash === SETTINGS) return { view: "settings" }
   if (hash === LEAD || isOldHomeHash(hash)) return { view: "lead" }
   if (hash.startsWith(ACTIVITY_PREFIX)) return parseActivity(hash.slice(ACTIVITY_PREFIX.length))
   if (hash.startsWith(SPACE_PREFIX)) {
-    const id = decode(hash.slice(SPACE_PREFIX.length))
-    return id === null ? { view: "none" } : { view: "space", id }
+    return parseSpace(hash.slice(SPACE_PREFIX.length))
   }
   return { view: "none" }
 }
@@ -50,7 +63,8 @@ export function hashFor(route: Route): string {
   if (route.view === "activity") {
     return route.item ? `${ACTIVITY_PREFIX}${encodeURIComponent(route.item.spaceId)}/${encodeURIComponent(route.item.messageId)}` : ACTIVITY
   }
-  if (route.view === "space") return SPACE_PREFIX + encodeURIComponent(route.id)
+  if (route.view === "space") return SPACE_PREFIX + encodeURIComponent(route.id) + (route.page === undefined ? "" : `/${route.page}`)
+  if (route.view === "spaces") return SPACES
   if (route.view === "lead") return LEAD
   if (route.view === "settings") return SETTINGS
   return ""
@@ -65,8 +79,14 @@ export function routeKey(route: Route): string {
   return hashFor(route)
 }
 
+// Phones move in levels (historyLevels.ts); wider windows just change the address.
+function onPhone(): boolean {
+  return layoutMode(window.innerWidth) === "compact"
+}
+
 // Replaces the address without a new history entry, so Back skips a redirect.
 export function replaceRoute(next: Route): void {
+  if (onPhone()) return phoneHistory().go(next, true)
   const { pathname, search } = window.location
   window.location.replace(`${pathname}${search}${hashFor(next) || "#"}`)
 }
@@ -79,7 +99,11 @@ export function useRoute(): [Route, (route: Route) => void] {
     return () => window.removeEventListener("hashchange", onChange)
   }, [])
   const navigate = useCallback((next: Route) => {
-    window.location.hash = hashFor(next)
+    if (onPhone()) return phoneHistory().go(next)
+    // An open sheet (a tablet's message menu) gives its entry back first.
+    phoneHistory().settled(() => {
+      window.location.hash = hashFor(next)
+    })
   }, [])
   return [route, navigate]
 }

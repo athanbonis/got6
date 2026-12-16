@@ -1,10 +1,10 @@
 import { isRecord } from "../../src/shared/guards.js"
-import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
+import { ACCESS_TEXT, type AccessError } from "./access.js"
 import { ATTACH_ERRORS, type AttachError } from "../../src/shared/spaceRepos.js"
 
 // Spaces as folders: attach and detach answers as the Settings tab shows them. Display only.
 
-export type RepoActionError = AttachError | "network" | "signed_out"
+export type RepoActionError = AttachError | "network" | AccessError
 export type AttachResult = { ok: true } | { ok: false; error: RepoActionError; path?: string; agents?: string[] }
 
 export function attachErrorFrom(status: number, body: unknown): { error: AttachError; path?: string; agents?: string[] } {
@@ -56,7 +56,8 @@ export function repoActionText(error: RepoActionError, agents: readonly string[]
     case "network":
       return "Could not reach Got6. Try again."
     case "signed_out":
-      return SIGNED_OUT_TEXT
+    case "refused":
+      return ACCESS_TEXT[error]
     case "failed":
       return "Could not save. Try again."
   }
