@@ -769,7 +769,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     // Always read-only and asking first, whatever the person's own mode: the lead may still ask to run commands.
     await people.addJob({ paneId: tab.paneId, personId: person.id, workspaceId: space.id, access: "read", mode: "ask", at: deps.now() })
     await desk.setDesk({ paneId: tab.paneId })
-    runtime.setIntro(tab.paneId, leadIntroText(name.name, await people.memory(person.id), runtime.modeForStart(), await runtime.styleNotesForStart()))
+    runtime.setIntro(tab.paneId, leadIntroText(name.name, await people.memory(person.id), runtime.modeForStart(), await runtime.styleNotesForStart(), resolved.run.provider !== null))
     const started = await engine.startAgent(name.name, kind, tab.paneId)
     if (!started.ok) {
       runtime.setIntro(tab.paneId, null)
