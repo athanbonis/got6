@@ -16,6 +16,11 @@ import { expandHome, isRefusedFolder } from "../../src/server/repos/outsideFolde
 import type { WorktreeCleaner } from "../../src/server/worktrees/worktreeCleanup.js"
 import { createMemoryWorktreeRecords } from "../../src/server/worktrees/worktreeRecords.js"
 import { SUPPORTED_AGENT_TYPES } from "../../src/shared/types.js"
+import { claudeFolderNow } from "../../src/server/cli/claudeFolderNow.js"
+import { claudeConfigDir } from "../../src/server/engine/claude/claudeCommands.js"
+import { setClaudeFolderSource } from "../../src/server/engine/claude/claudeFolderSource.js"
+import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
+import { USUAL_LOGIN } from "../../src/shared/accounts.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
 
@@ -71,6 +76,7 @@ describe("a space on a folder outside the managed root", () => {
   let spaceHomes: SpaceHomes
   let approved: ApprovedFolders
   let prepares: string[]
+  let accounts: ReturnType<typeof openAccountsStore>
   const fakeGit: GitRunner = async () => ({ code: 0, stdout: "", stderr: "" })
   const cleaner: WorktreeCleaner = {
     async prepare(agent, repo, branch) {
@@ -97,7 +103,9 @@ describe("a space on a folder outside the managed root", () => {
     engine = fakeEngine({ spaces: [], agents: [], tabs: [] } as never)
     const poller = createPoller(engine, store)
     await poller.tick()
+    accounts = openAccountsStore({ dir, enabled: () => true })
     app = buildApp({
+      accounts,
       engine,
       store,
       poller,
@@ -114,6 +122,7 @@ describe("a space on a folder outside the managed root", () => {
   })
   afterEach(async () => {
     await app.close()
+    await accounts.settled()
     await rm(dir, { recursive: true, force: true })
   })
 
@@ -242,6 +251,31 @@ describe("a space on a folder outside the managed root", () => {
     expect(res.statusCode).toBe(201)
     expect(engine.resumeStarts).toEqual(["old-session-1"])
     expect(prepares).toEqual([folder])
+  })
+
+  test("resume looks in the folder of the login the agent runs on: the usual login's own, or the added account's", async () => {
+    await claudeHasSession("usual-1")
+    const added = await accounts.add("claude", "Work")
+    const workClaude = added === null ? null : accounts.folderOf("claude", added.id)
+    if (added === null || workClaude === null) throw new Error("no account")
+    await mkdir(path.join(workClaude, "projects", "-work-old"), { recursive: true })
+    await writeFile(path.join(workClaude, "projects", "-work-old", "added-1.jsonl"), "{}\n")
+    await accounts.setDefault("claude", added.id)
+    await writeFile(path.join(dir, "settings.json"), JSON.stringify({ multiAccounts: true }))
+    setClaudeFolderSource(() => claudeFolderNow(dir))
+    try {
+      await make("shop", await repo("shop"))
+      const resume = async (name: string, sessionId: string) => (await post("/api/spaces/w-shop/agents", { name, kind: "claude", resume: { sessionId } })).statusCode
+      await accounts.setSpace({ id: "w-shop", label: "shop" }, "claude", USUAL_LOGIN)
+      expect(await resume("a", "added-1")).toBe(422)
+      expect(await resume("b", "usual-1")).toBe(201)
+      await accounts.setSpace({ id: "w-shop", label: "shop" }, "claude", added.id)
+      expect(await resume("c", "usual-1")).toBe(422)
+      expect(await resume("d", "added-1")).toBe(201)
+      expect(engine.resumeStarts).toEqual(["usual-1", "added-1"])
+    } finally {
+      setClaudeFolderSource(() => claudeConfigDir(process.env, os.homedir()))
+    }
   })
 
   test("resume: a bad id is 400, a missing id 422, and nothing starts; in a managed space it is resume_needs_folder", async () => {

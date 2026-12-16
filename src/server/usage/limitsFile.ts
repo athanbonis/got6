@@ -21,6 +21,8 @@ export interface LimitsFile {
   flushed(): Promise<void>
 }
 
+// 2: a usual login's numbers are its own. Before, they could be the default account's.
+const VERSION = 2
 const LIMITS_FILE = "limits.json"
 const MAX_BYTES = 16 * 1024
 const MAX_TYPE_LENGTH = 200
@@ -51,7 +53,8 @@ function parseEntry(value: unknown): SavedLimits | null {
 }
 
 // Reads both the list format and the older single entry; anything malformed reads as nothing.
-export function parseSavedLimits(text: string | null): SavedLimits[] {
+// mixedOwners: the labels whose numbers an older file may have taken from another account; left out, so they are read anew.
+export function parseSavedLimits(text: string | null, mixedOwners: readonly string[] = []): SavedLimits[] {
   if (text === null) return []
   let value: unknown
   try {
@@ -61,19 +64,20 @@ export function parseSavedLimits(text: string | null): SavedLimits[] {
   }
   if (isRecord(value) && Array.isArray(value.accounts)) {
     const entries = value.accounts.slice(0, MAX_SAVED_ACCOUNTS).map(parseEntry)
-    return entries.every((entry) => entry !== null) ? entries.filter((entry) => entry !== null) : []
+    if (!entries.every((entry) => entry !== null)) return []
+    return value.version === VERSION ? entries : entries.filter((entry) => typeof entry.owner !== "string" || !mixedOwners.includes(entry.owner))
   }
   const single = parseEntry(value)
   return single === null ? [] : [single]
 }
 
-export function openLimitsFile(dir: string): LimitsFile {
+export function openLimitsFile(dir: string, mixedOwners: readonly string[] = []): LimitsFile {
   const file = path.join(dir, LIMITS_FILE)
   let queue: Promise<void> = Promise.resolve()
   return {
-    load: async () => parseSavedLimits(await readBoundedFile(file, MAX_BYTES)),
+    load: async () => parseSavedLimits(await readBoundedFile(file, MAX_BYTES), mixedOwners),
     save(accounts) {
-      const text = JSON.stringify({ accounts: accounts.slice(0, MAX_SAVED_ACCOUNTS) })
+      const text = JSON.stringify({ version: VERSION, accounts: accounts.slice(0, MAX_SAVED_ACCOUNTS) })
       queue = queue
         .then(() => writeAtomically(file, text))
         .catch((error: unknown) => console.error(`Could not save usage limits: ${error instanceof Error ? error.message : String(error)}`))
