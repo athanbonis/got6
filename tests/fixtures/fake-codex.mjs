@@ -11,6 +11,7 @@
 // FAKE_CODEX_LOOSE, FAKE_CODEX_WIDE and FAKE_CODEX_TMP make the thread report a looser sandbox.
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
+// config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions; FAKE_CODEX_NO_CONFIG=1 refuses it.
 // The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
 import { createInterface } from "node:readline"
 
@@ -140,6 +141,10 @@ lines.on("line", (line) => {
   if (method === "account/rateLimits/read") {
     const codex = { limitId: "codex", primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 7, windowDurationMins: 10080, resetsAt: 1900500000 } }
     return send({ id, result: { rateLimits: codex, rateLimitsByLimitId: { codex } } })
+  }
+  if (method === "config/read") {
+    if (process.env.FAKE_CODEX_NO_CONFIG === "1") return send({ id, error: { code: -32600, message: "Invalid request: unknown variant `config/read`" } })
+    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null }, origins: {}, layers: null } })
   }
   if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
     return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })

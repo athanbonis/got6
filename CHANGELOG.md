@@ -13,6 +13,7 @@
 
 ### Changed
 
+- New Codex agents are told Got6's working rules at the start, as Claude agents are: short reports to the lead and carrying on until the work is done. Your own `developer_instructions` in Codex's config are kept. Codex agents you already have keep going without them.
 - The lead puts 👀 on your message before it starts on longer work, and still replies after; it can also react to an earlier message it hasn't answered.
 
 ### Fixed
