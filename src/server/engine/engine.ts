@@ -16,11 +16,12 @@ export interface TurnSaid { draft: string | null; reply: string | null; done: bo
 
 // turn: which turn of which run answers it, where the engine can tell (Talk mode follows it).
 // pickup: set when the engine will report the agent taking this message in (a taken event with this id).
-export interface PromptOptions { images?: readonly string[] }
-export type PromptResult = { ok: true; turn?: TurnTicket; pickup?: string } | { ok: false; error: "agent_blocked" | "not_found" | "failed"; detail: string }
+// quietRefusal: a refused start writes no note in the chat (it already did for this message).
+export interface PromptOptions { images?: readonly string[]; quietRefusal?: true }
+export type PromptResult = { ok: true; turn?: TurnTicket; pickup?: string } | { ok: false; error: "agent_blocked" | "not_found" | "failed"; detail: string; refused?: true }
 export type CreateTabResult = { ok: true; tabId: string; paneId: string } | { ok: false; detail: string }
 export type CreateWorkspaceResult = { ok: true; workspaceId: string } | { ok: false; detail: string }
-// providerNote: set only when the run's API provider refused to start (its own plain note, names only); never from another failure.
+// providerNote: set only when the run refused to start with a plain note of its own (its API provider, or its account), names only; never from another failure.
 export type StartAgentResult = { ok: true } | { ok: false; detail: string; providerNote?: string }
 export type ChangeResult = { ok: true } | { ok: false; error: "not_found" | "failed"; detail: string }
 export type CloseTabResult = ChangeResult
@@ -29,6 +30,9 @@ export type CloseTabResult = ChangeResult
 export interface Engine {
   // True when startAgent returns only once the agent is up, so what it makes as it starts (its worktree) exists by then.
   readyOnStart?: boolean
+  // The added account's login folder the agent's running process started on: null for the usual login, undefined when
+  // none runs now. An engine without it has no added accounts.
+  accountFolderOf?(paneId: string): string | null | undefined
   // Every space and agent the engine knows now, or null when it cannot be read.
   snapshot(): Promise<EngineSnapshot | null>
   // Types text into the agent as if the user typed it and pressed Enter.

@@ -74,7 +74,7 @@ export interface LeadDeskRuntimeDeps {
   runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { mode: (space: EngineSpace | null) => unknown; standing: (top: string) => Promise<Standing | null> } & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
   // A held lead also gets web_search, when its kind can search this way: what runs it, the lead's model arguments and the
   // owner's card. Its own start shows it the tool only in the modes that need it (heldLeadToolNames).
-  webSearches?: { runner: SearchRunner; args: (agent: SnapshotAgent) => readonly string[]; secrets: () => readonly string[]; ask: (paneId: string, ask: Parameters<WebSearchDeps["ask"]>[0], options: Parameters<WebSearchDeps["ask"]>[1]) => ReturnType<WebSearchDeps["ask"]> }
+  webSearches?: { runner: SearchRunner; args: (agent: SnapshotAgent) => readonly string[]; accountFolder: (paneId: string) => string | null | undefined; secrets: () => readonly string[]; ask: (paneId: string, ask: Parameters<WebSearchDeps["ask"]>[0], options: Parameters<WebSearchDeps["ask"]>[1]) => ReturnType<WebSearchDeps["ask"]> }
   // New spending heads-ups for the lead from this snapshot; each is given once.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
   // The owner's character mode now; a change is told once to a running lead.
@@ -501,7 +501,9 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
               ask: (ask, options) => searches.ask(paneId, ask, options),
               search: async (run) => {
                 const agent = leadNow()
-                return agent === undefined ? { ok: false, note: "The lead is not running." } : searches.runner.run(kind, { ...run, args: searches.args(agent) })
+                // The lead's own account, as its running process started on it; not known means no search.
+                const accountFolder = searches.accountFolder(paneId)
+                return agent === undefined || accountFolder === undefined ? { ok: false, note: "The lead is not running." } : searches.runner.run(kind, { ...run, args: searches.args(agent), accountFolder })
               },
             }),
           ]

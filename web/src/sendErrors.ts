@@ -11,6 +11,7 @@ export const SEND_ERRORS: Record<Exclude<SendError, "switch_pending" | "handover
   reply_missing: "The message you replied to is gone.",
   not_latest: "That's no longer the latest message.",
   agent_changed: "That agent has restarted since it wrote this.",
+  start_refused: "The agent could not start. Its chat says why.",
   gone: "That agent's tab is closed.",
   blocked: "The agent is blocked. Answer its question first.",
   unsupported: "This agent type can't be messaged yet.",

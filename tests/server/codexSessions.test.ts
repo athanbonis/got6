@@ -128,3 +128,32 @@ test("messages written as completed items are read, with their pictures", async 
   ])
   expect(await reader().readLastText(codexTranscriptRef(THREAD))).toBe("It says WALRUS.")
 })
+
+// An account's chats are in its own folder, found from the account's id and never from a stored path.
+test("a reply on an account reads that account's own sessions folder, and the usual login's old refs still work", async () => {
+  const account = path.join(home, "acct", "aaaaaa")
+  const folder = path.join(account, "sessions", "2026", "12", "02")
+  await mkdir(folder, { recursive: true })
+  await writeFile(path.join(folder, `rollout-2026-12-02T10-00-00-${THREAD}.jsonl`), line("event_msg", { type: "agent_message", message: "from the account" }))
+  await sessionFile(THREAD, [line("event_msg", { type: "agent_message", message: "from the usual login" })])
+  const read = codexSessionReader({ env: {}, homedir: home, accountFolder: (id) => (id === "aaaaaa" ? account : null) })
+  expect(codexTranscriptRef(THREAD, "aaaaaa")).toBe(`codex:${THREAD}@aaaaaa`)
+  expect(await read.readLastText(codexTranscriptRef(THREAD, "aaaaaa"))).toBe("from the account")
+  expect(await read.readLastText(`codex:${THREAD}`)).toBe("from the usual login")
+  expect(await read.readLastText(codexTranscriptRef(THREAD))).toBe("from the usual login")
+  // An unknown account (or the setting off) reads nothing, and never falls back to the usual login's folder.
+  expect(await read.readTranscript(`codex:${THREAD}@bbbbbb`)).toEqual([])
+  expect(await codexSessionReader({ env: {}, homedir: home }).readTranscript(`codex:${THREAD}@aaaaaa`)).toEqual([])
+})
+
+test("a ref cannot name a path: odd account ids and extra parts read nothing", async () => {
+  const outside = path.join(home, "outside")
+  await mkdir(path.join(outside, "sessions", "2026", "12", "01"), { recursive: true })
+  await writeFile(path.join(outside, "sessions", "2026", "12", "01", `rollout-2026-12-01T10-00-00-${THREAD}.jsonl`), line("event_msg", { type: "agent_message", message: "outside" }))
+  const asked: string[] = []
+  const read = codexSessionReader({ env: {}, homedir: home, accountFolder: (id) => (asked.push(id), outside) })
+  for (const ref of [`codex:${THREAD}@../outside`, `codex:${THREAD}@a/b`, `codex:${THREAD}@aaaaaa@bbbbbb`, `codex:${THREAD}@`, `codex:../x@aaaaaa`, `codex@${THREAD}`]) expect(await read.readTranscript(ref)).toEqual([])
+  expect(asked).toEqual([])
+  expect(codexTranscriptRef(THREAD, "../x")).toBe(`codex:${THREAD}`)
+  expect(codexTranscriptRef("../x", "aaaaaa")).toBe("")
+})

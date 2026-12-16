@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { CODEX_HEADLESS } from "../../src/server/engine/codex/codexAppServer.js"
+import { CODEX_HEADLESS, CODEX_SIGN_IN_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
 import { CODEX_SEARCH_FILES_NOTE, onlyOwnerInstructions } from "../../src/server/engine/codex/codexSearchRun.js"
 import type { HeadlessAgent } from "../../src/server/engine/headless.js"
 import { createSearchRunner, type SearchRunner } from "../../src/server/lead/searchRunner.js"
@@ -29,8 +29,8 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true, maxRetries: 5 })
 })
 
-const search = (more: { signal?: AbortSignal; timeoutMs?: number; args?: string[] } = {}) => runner.run("codex", { query: "tides in Piraeus", signal: new AbortController().signal, timeoutMs: 15_000, args: [], ...more })
-interface Seen { args: string[]; cwd: string; pid: number; files: string[]; got6: string[]; params: Record<string, unknown>; text: string }
+const search = (more: { signal?: AbortSignal; timeoutMs?: number; args?: string[]; accountFolder?: string | null } = {}) => runner.run("codex", { query: "tides in Piraeus", signal: new AbortController().signal, timeoutMs: 15_000, args: [], accountFolder: null, ...more })
+interface Seen { args: string[]; cwd: string; pid: number; files: string[]; got6: string[]; home: string | null; params: Record<string, unknown>; text: string }
 const seen = async (): Promise<Seen | null> => JSON.parse((await readFile(env.FAKE_CODEX_SEARCH_LOG ?? "", "utf8").catch(() => "null")).split("\n")[0] ?? "null")
 const methods = async (): Promise<string[]> => (await readFile(env.FAKE_CODEX_LOG ?? "", "utf8").catch(() => "")).split("\n").filter((line) => line !== "")
 const gone = (pid: number): boolean => {
@@ -190,4 +190,40 @@ test("when Got6 exits, killAll ends a running search and removes its folder", as
 test("the lead's model is used", async () => {
   await search({ args: ["-c", 'model="gpt-6-luna"'] })
   expect((await seen())?.args).toContain('model="gpt-6-luna"')
+}, 30_000)
+
+// Accounts: the search runs on the lead's own login folder, never on another login in its place.
+test("a lead on an added account searches with that account's CODEX_HOME, not Got6's own", async () => {
+  const usual = await mkdtemp(path.join(dir, "usual-"))
+  const work = await mkdtemp(path.join(dir, "work-"))
+  env.CODEX_HOME = usual
+  expect(await search({ accountFolder: work })).toMatchObject({ ok: true })
+  expect((await seen())?.home).toBe(work)
+}, 30_000)
+
+test("a lead on the usual login searches with the usual login's folder", async () => {
+  const usual = await mkdtemp(path.join(dir, "usual-"))
+  env.CODEX_HOME = usual
+  expect(await search({ accountFolder: null })).toMatchObject({ ok: true })
+  expect((await seen())?.home).toBe(usual)
+}, 30_000)
+
+test("an account folder that is gone: a plain note, and nothing starts", async () => {
+  env.CODEX_HOME = await mkdtemp(path.join(dir, "usual-"))
+  const found = await search({ accountFolder: path.join(dir, "deleted") })
+  expect(found).toEqual({ ok: false, note: "The lead's account login folder is gone, so it can't search. Add the account again, or start the lead on another one." })
+  expect(await methods()).toEqual([])
+  expect(await readdir(tmp)).toEqual([])
+}, 30_000)
+
+test("an account that is signed out: the sign-in note, never the usual login that is signed in", async () => {
+  const usual = await mkdtemp(path.join(dir, "usual-"))
+  await writeFile(path.join(usual, "fake-auth"), "x")
+  const work = await mkdtemp(path.join(dir, "work-"))
+  env.CODEX_HOME = usual
+  env.FAKE_CODEX_AUTH_FILE = "1"
+  expect(await search({ accountFolder: work })).toEqual({ ok: false, note: CODEX_SIGN_IN_NOTE })
+  expect(await seen()).toBeNull()
+  // The same search on the usual login runs, so the refusal came from the account's own folder.
+  expect(await search({ accountFolder: null })).toMatchObject({ ok: true })
 }, 30_000)

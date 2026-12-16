@@ -1072,6 +1072,31 @@ test("an agent on an added account gets its login folder in its own run environm
   expect(process.env.CLAUDE_CONFIG_DIR).toBe(before)
 })
 
+test("a resume the account refuses never starts a process, and says why in plain words", async () => {
+  let spawned = 0
+  const events = createMemoryEngineEvents()
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events,
+    spawn: (command, args, cwd) => {
+      spawned += 1
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: () => CLAUDE_HEADLESS,
+    accountOf: () => ({ folder: null, refuse: "gone" }),
+  })
+  const notes: string[] = []
+  events.subscribe((event) => void (event.kind === "note" && notes.push(event.text)))
+  const result = await engine.prompt("m1", "hi")
+  expect(result).toMatchObject({ ok: false, error: "not_found", refused: true, detail: expect.stringContaining("login was deleted") })
+  expect(notes).toEqual([expect.stringContaining("login was deleted")])
+  // A held message tried again: refused the same way, with no second note.
+  expect(await engine.prompt("m1", "hi", { quietRefusal: true })).toMatchObject({ ok: false, refused: true })
+  expect(notes).toHaveLength(1)
+  expect(spawned).toBe(0)
+})
+
 const PROVIDER_KEY = "sk-test-0123456789abcdef"
 
 function providerEngine(providerOf: NonNullable<Parameters<typeof createProcessEngine>[0]["providerOf"]>) {
@@ -1108,7 +1133,7 @@ test("a provider's env goes only in the late slot of that run's spawn, never the
 
 test("a provider that cannot start refuses with its plain note: nothing spawns", async () => {
   const { engine, seen } = providerEngine(() => ({ ok: false, note: "OpenRouter needs its key in the environment variable OR_KEY." }))
-  expect(await engine.prompt("m1", "hi")).toEqual({ ok: false, error: "not_found", detail: "OpenRouter needs its key in the environment variable OR_KEY." })
+  expect(await engine.prompt("m1", "hi")).toEqual({ ok: false, error: "not_found", refused: true, detail: "OpenRouter needs its key in the environment variable OR_KEY." })
   expect(seen).toHaveLength(0)
 })
 

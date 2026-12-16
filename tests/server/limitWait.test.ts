@@ -270,6 +270,16 @@ test("a send that failed is tried again later; one that may have arrived is not"
   expect(unsure.w.sent).toHaveLength(1)
 })
 
+test("a carry-on its agent's account refuses ends the wait: it is not tried again", async () => {
+  const refused = world()
+  refused.stop(1)
+  refused.w.outcome = { ok: false, status: 404, error: "start_refused", note: "Its login was deleted." } as SendOutcome
+  await refused.at(DUE)
+  expect(refused.waits.has("w1:p1")).toBe(false)
+  await refused.at(DUE + 300 * MINUTE)
+  expect(refused.w.sent).toHaveLength(1)
+})
+
 test("the note names the day when it is not today", () => {
   expect(limitNote(new Date(2026, 11, 18, 9, 5).getTime(), START)).toBe("Usage limit reached. Goes on by itself on Fri 18 Dec at 09:05.")
 })

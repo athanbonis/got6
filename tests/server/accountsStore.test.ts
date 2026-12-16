@@ -224,3 +224,128 @@ test("a renamed space keeps its account", async () => {
   expect(store.spaceChoice({ id: "w1", label: "Orchard" }, "claude")).toBe(work.id)
   expect(store.spaceChoice(SPACE, "claude")).toBeNull()
 })
+
+// A kind whose resumes follow their account (Codex): a resume never starts on, or loses its chat to, another login.
+const openFollowing = () => track(openAccountsStore({ dir, enabled: () => on, newId: () => `acc${String(++n).padStart(4, "0")}`, followsSession: (kind) => kind === "codex" }))
+const run = (extra: { fresh: boolean; lead?: boolean; paneId?: string; kind?: string }) => ({ kind: extra.kind ?? "codex", agent: agent(extra.paneId), space: SPACE, lead: extra.lead ?? false, fresh: extra.fresh })
+
+test("following kind: a resume stays on the account the agent started on, through a changed space, default and fallback", async () => {
+  const store = openFollowing()
+  const work = (await store.add("codex", "Work"))!
+  const side = (await store.add("codex", "Side"))!
+  await store.setAgent(agent(), "codex", work.id)
+  expect(store.folderFor(run({ fresh: true })).folder).toBe(path.join(dir, "accounts", "codex", work.id))
+  await store.setSpace(SPACE, "codex", side.id)
+  await store.setDefault("codex", side.id)
+  expect(store.folderFor(run({ fresh: false })).folder).toBe(path.join(dir, "accounts", "codex", work.id))
+  // Also after a restart of Got6.
+  await store.settled()
+  expect(openFollowing().folderFor(run({ fresh: false })).folder).toBe(path.join(dir, "accounts", "codex", work.id))
+})
+
+test("following kind: an agent that started before accounts, or on the usual login, resumes on the usual login", async () => {
+  const store = openFollowing()
+  const work = (await store.add("codex", "Work"))!
+  await store.setSpace(SPACE, "codex", work.id)
+  await store.setDefault("codex", work.id)
+  // No pin: the space and the default must not move a resume.
+  expect(store.folderFor(run({ fresh: false })).folder).toBeNull()
+  expect(store.startedAccount(agent(), "codex")).toBeNull()
+  // No pin is written: no pin already means the usual login.
+  expect(store.hasStarted(agent(), "codex")).toBe(false)
+  // A choice made later for the agent does not move its resume either.
+  await store.setAgent(agent(), "codex", work.id)
+  expect(store.folderFor(run({ fresh: false })).folder).toBeNull()
+  expect(store.startedAccount(agent(), "codex")).toBeNull()
+  // A fresh session (handover) decides again.
+  expect(store.folderFor(run({ fresh: true })).folder).toBe(path.join(dir, "accounts", "codex", work.id))
+})
+
+test("following kind: the lead resumes on its pinned account while the default moves on; a fresh lead follows the default", async () => {
+  const store = openFollowing()
+  const work = (await store.add("codex", "Work"))!
+  const side = (await store.add("codex", "Side"))!
+  await store.setDefault("codex", work.id)
+  await store.setSpace(SPACE, "codex", side.id)
+  expect(store.folderFor(run({ fresh: true, lead: true, paneId: "lead" })).folder).toBe(path.join(dir, "accounts", "codex", work.id))
+  await store.setDefault("codex", side.id)
+  expect(store.folderFor(run({ fresh: false, lead: true, paneId: "lead" })).folder).toBe(path.join(dir, "accounts", "codex", work.id))
+  expect(store.folderFor(run({ fresh: true, lead: true, paneId: "lead" })).folder).toBe(path.join(dir, "accounts", "codex", side.id))
+})
+
+test("following kind: a removed account still resumes; deleted login data refuses the resume, never the usual login", async () => {
+  const store = openFollowing()
+  const work = (await store.add("codex", "Work"))!
+  await store.setAgent(agent(), "codex", work.id)
+  store.folderFor(run({ fresh: true }))
+  await store.remove("codex", work.id)
+  expect(store.folderFor(run({ fresh: false })).folder).toBe(path.join(dir, "accounts", "codex", work.id))
+  expect(await store.deleteLoginData("codex", work.id)).toBe(true)
+  expect(store.folderFor(run({ fresh: false }))).toEqual({ folder: null, refuse: "gone" })
+  // A fresh session is not refused: it takes the usual login.
+  expect(store.folderFor(run({ fresh: true })).folder).toBeNull()
+  expect(store.folderFor(run({ fresh: true })).refuse).toBeUndefined()
+})
+
+test("following kind: with the setting off, a resume of an agent on an account is refused, not moved to the usual login", async () => {
+  const store = openFollowing()
+  const work = (await store.add("codex", "Work"))!
+  await store.setAgent(agent(), "codex", work.id)
+  store.folderFor(run({ fresh: true }))
+  on = false
+  expect(store.folderFor(run({ fresh: false }))).toEqual({ folder: null, refuse: "off" })
+  // An agent on the usual login is not held up.
+  expect(store.folderFor(run({ fresh: false, paneId: "other" }))).toEqual({ folder: null })
+  expect(store.folderFor(run({ fresh: true })).folder).toBeNull()
+})
+
+test("following kind: a fresh start with the setting off replaces the old account pin, so later resumes find the thread", async () => {
+  const store = openFollowing()
+  const work = (await store.add("codex", "Work"))!
+  await store.setAgent(agent(), "codex", work.id)
+  store.folderFor(run({ fresh: true }))
+  expect(store.startedAccount(agent(), "codex")?.id).toBe(work.id)
+  on = false
+  // The fresh session runs on the usual login; the resume while off is not refused.
+  expect(store.folderFor(run({ fresh: true }))).toEqual({ folder: null })
+  expect(store.folderFor(run({ fresh: false }))).toEqual({ folder: null })
+  on = true
+  // Back on: still the usual login, never the old account's folder, where the thread is not.
+  expect(store.folderFor(run({ fresh: false }))).toEqual({ folder: null })
+  expect(store.startedAccount(agent(), "codex")).toBeNull()
+  // Nobody without a pin gets a file.
+  await store.settled()
+  on = false
+  const before = readFileSync(path.join(dir, "accounts.json"), "utf8")
+  store.folderFor(run({ fresh: true, paneId: "other" }))
+  await store.settled()
+  expect(readFileSync(path.join(dir, "accounts.json"), "utf8")).toBe(before)
+})
+
+test("following kind: past the pin limit, pins on the usual login go first, so an agent on an account keeps its pin", async () => {
+  const store = openFollowing()
+  const work = (await store.add("codex", "Work"))!
+  await store.setAgent(agent("keep"), "codex", work.id)
+  store.folderFor(run({ fresh: true, paneId: "keep" }))
+  for (let i = 0; i < 520; i++) store.folderFor(run({ fresh: true, paneId: `p${i}` }))
+  await store.settled()
+  expect(store.folderFor(run({ fresh: false, paneId: "keep" })).folder).toBe(path.join(dir, "accounts", "codex", work.id))
+  // Claude keeps its old behaviour: the oldest pin is dropped.
+  const claude = open()
+  const acc = (await claude.add("claude", "Work"))!
+  await claude.setAgent(agent("old"), "claude", acc.id)
+  claude.folderFor({ kind: "claude", agent: agent("old"), space: SPACE, lead: false, fresh: true })
+  for (let i = 0; i < 520; i++) claude.folderFor({ kind: "claude", agent: agent(`c${i}`), space: SPACE, lead: false, fresh: true })
+  await claude.settled()
+  expect(claude.startedAccount(agent("old"), "claude")).toBeNull()
+})
+
+test("a kind that does not follow keeps today's behaviour: login data deleted drops the pins", async () => {
+  const store = openFollowing()
+  const work = (await store.add("claude", "Work"))!
+  await store.setAgent(agent(), "claude", work.id)
+  store.folderFor(run({ fresh: true, kind: "claude" }))
+  await store.remove("claude", work.id)
+  await store.deleteLoginData("claude", work.id)
+  expect(store.folderFor(run({ fresh: false, kind: "claude" }))).toEqual({ folder: null })
+})

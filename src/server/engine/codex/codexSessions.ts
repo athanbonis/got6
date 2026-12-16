@@ -1,5 +1,6 @@
 import { open, readdir, lstat } from "node:fs/promises"
 import path from "node:path"
+import { isAccountId } from "../../../shared/accounts.js"
 import { isRecord } from "../../../shared/guards.js"
 import type { TranscriptItem } from "../../../shared/types.js"
 
@@ -18,19 +19,31 @@ const MAX_FOLDERS = 4000
 export interface CodexHome {
   env: NodeJS.ProcessEnv
   homedir: string
+  // The login folder of an added account by its id (null when unknown, or the setting is off); an account's chats are in its own folder.
+  accountFolder?: (accountId: string) => string | null
 }
 
-// What a reply stores as its transcript path: the thread id, never a file path.
-export function codexTranscriptRef(threadId: string): string {
-  return THREAD_ID.test(threadId) ? `${REF}${threadId}` : ""
+// What a reply stores as its transcript path: the thread id, and the id of the added account it ran on (none: the usual
+// login). Never a file path: the folder is found again from the account's id.
+export function codexTranscriptRef(threadId: string, accountId?: string): string {
+  if (!THREAD_ID.test(threadId)) return ""
+  return accountId !== undefined && isAccountId(accountId) ? `${REF}${threadId}@${accountId}` : `${REF}${threadId}`
 }
 
-function threadOf(ref: string): string | null {
-  const id = ref.startsWith(REF) ? ref.slice(REF.length) : ""
-  return THREAD_ID.test(id) ? id : null
+// ref is "codex:<thread>" (the usual login) or "codex:<thread>@<account id>"; anything else is not read.
+function partsOf(ref: string): { thread: string; account: string | null } | null {
+  if (!ref.startsWith(REF)) return null
+  const [thread, account, ...extra] = ref.slice(REF.length).split("@")
+  if (extra.length > 0 || thread === undefined || !THREAD_ID.test(thread)) return null
+  if (account === undefined) return { thread, account: null }
+  return isAccountId(account) ? { thread, account } : null
 }
 
-function sessionsFolder(home: CodexHome): string {
+function sessionsFolder(home: CodexHome, account: string | null): string | null {
+  if (account !== null) {
+    const folder = home.accountFolder?.(account) ?? null
+    return folder === null ? null : path.join(folder, "sessions")
+  }
   const set = home.env.CODEX_HOME
   return path.join(set !== undefined && set.trim() !== "" ? set : path.join(home.homedir, ".codex"), "sessions")
 }
@@ -41,8 +54,7 @@ async function names(folder: string, pattern: RegExp): Promise<string[]> {
 }
 
 // The thread's file: newest dates first; a plain regular file only, never a link.
-async function findSessionFile(home: CodexHome, id: string): Promise<string | null> {
-  const root = sessionsFolder(home)
+async function findSessionFile(root: string, id: string): Promise<string | null> {
   const named = new RegExp(`^rollout-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-${id}(_[A-Za-z0-9-]+)?\\.jsonl$`)
   let seen = 0
   for (const year of await names(root, /^\d{4}$/)) {
@@ -131,8 +143,9 @@ export function codexSessionReader(home: CodexHome): {
   readLastText(ref: string): Promise<string | null>
 } {
   const readTranscript = async (ref: string): Promise<TranscriptItem[]> => {
-    const id = threadOf(ref)
-    const file = id === null ? null : await findSessionFile(home, id).catch(() => null)
+    const parts = partsOf(ref)
+    const root = parts === null ? null : sessionsFolder(home, parts.account)
+    const file = parts === null || root === null ? null : await findSessionFile(root, parts.thread).catch(() => null)
     if (file === null) return []
     return (await readTail(file)).split(/\r?\n/).flatMap((line) => {
       const item = line.trim() === "" ? null : itemOf(line)

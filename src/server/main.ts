@@ -9,6 +9,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { FastifyInstance } from "fastify"
 import { claudeFolderNow } from "./cli/claudeFolderNow.js"
+import { defaultAccountEnvNow } from "./cli/accountEnvNow.js"
 import { setClaudeFolderSource } from "./engine/claude/claudeFolderSource.js"
 import { openAgentSettings, type AgentSettings } from "./engine/agentSettings.js"
 import { readClaudeSources, readTextFile } from "./engine/claude/claudeSettingsRead.js"
@@ -127,7 +128,7 @@ import { openStyleNotes } from "./settings/styleNotes.js"
 import { openFolderAgents, type FolderAgents } from "./worktrees/folderAgents.js"
 import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
-import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
+import { accountDefaultFolder, accountKindFacts, bindAccountFolders, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
 import { ownLoginUsed } from "./http/ownLoginFacts.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
@@ -245,7 +246,7 @@ async function setupDeps(dir: string, processes: AccountProcesses, providers: Pr
           runnable: runnableNow,
           gh: runGh,
           shimNotInstalled: (name, file) => shimNotInstalled(name, file, miseDeps(process.env, process.platform)),
-          codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,
+          codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: { ...process.env, ...defaultAccountEnvNow(dir, "codex") }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,
           agy: async () => describeAgy(findAgy(process.env, process.platform, os.homedir()) !== null, process.platform, process.env),
           claudeAccount: async () => {
             const folder = claudeFolderNow(dir)
@@ -276,7 +277,7 @@ function modelArgs(settings: AgentSettings, agent: { paneId: string; name: strin
 
 // Whether the kind's own login is there: false only when known missing, null when it cannot be told.
 async function signedInFor(kind: string, dir: string): Promise<boolean | null> {
-  const env = kind === "claude" ? { ...process.env, CLAUDE_CONFIG_DIR: claudeFolderNow(dir) } : process.env
+  const env = kind === "claude" ? { ...process.env, CLAUDE_CONFIG_DIR: claudeFolderNow(dir) } : { ...process.env, ...defaultAccountEnvNow(dir, kind) }
   return (await adapterFor(kind)?.planUsage?.signedIn?.({ env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile }).catch(() => null)) ?? null
 }
 
@@ -411,7 +412,8 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   })
   // Multiple accounts (beta): accounts.json is only touched while this setting is on.
   let accountsChanged: () => void = () => undefined
-  const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list), defaultFolder: accountDefaultFolder })
+  const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list), defaultFolder: accountDefaultFolder, followsSession: (kind) => adapterFor(kind)?.headless?.accountFollowsSession === true })
+  bindAccountFolders((kind, id) => accounts.folderOf(kind, id))
   // API providers (beta): providers.json holds names only; keys are read from the environment at each run start.
   // What runs the lead: its choice is names only; automatic picks the first way that works on this computer.
   const leadEngineStore = openLeadEngineStore(dir, () => leadFacts({ loginWorks: async () => null, providerReady: () => false }))

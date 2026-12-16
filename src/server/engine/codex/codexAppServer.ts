@@ -4,7 +4,8 @@ import { redactKeyShapes } from "../../core/keyShapes.js"
 import { boundedText, type ActivityStep, type ToolCategory } from "../../../shared/activity.js"
 import { isRecord } from "../../../shared/guards.js"
 import type { PermissionMode } from "../../../shared/permissionMode.js"
-import { codexLimitReached, codexLimits } from "./codexPlanUsage.js"
+import { CODEX_AUTH_STATUS, CODEX_LOGIN, codexAccountEnv, codexAccountFolderLabel, codexAccountNote } from "./codexAccounts.js"
+import { codexHome, codexLimitReached, codexLimits } from "./codexPlanUsage.js"
 import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, HeadlessLine, HeadlessSession, HeadlessSessionStart, PermissionAsk } from "../headless.js"
 import { helperName } from "../helperName.js"
 import { LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, PERMISSION_MCP_SERVER } from "../toolNames.js"
@@ -1198,5 +1199,12 @@ export const CODEX_HEADLESS = {
   mcp: { args: codexMcpArgs, agentTools: true },
   savesNotebookBeforeCompaction: true,
   heldLeadArgs: codexHeldLeadArgs,
+  accountEnv: codexAccountEnv,
+  defaultAccountFolder: codexHome,
+  login: CODEX_LOGIN,
+  authStatus: CODEX_AUTH_STATUS,
+  accountFolderLabel: codexAccountFolderLabel,
+  accountNote: codexAccountNote,
+  accountFollowsSession: true,
   search: { args: codexSearchArgs, session: createCodexSearch },
 } satisfies HeadlessAgent

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { AccountStatus, FoundFolder } from "../../src/shared/accounts.js"
 import type { AccountUsage } from "../../src/shared/types.js"
 import { addAccount, addFolderAccount, deleteLoginData, fetchAccounts, fetchAccountStatuses, fetchBrowserSignIn, fetchFoundFolders, fetchFoundStatus, openSignIn, removeAccount, setAccountFallback, setDefaultAccount, startBrowserSignIn, type AccountResult, type LoginState } from "./accountsApi.js"
-import { accountErrorText, accountUsageFor, DELETE_LOGIN_TEXT, foundFolderText, FORGET_TEXT, removeConfirmText, ringsText, safeSignInLink, sameLoginNotes, signInWhere, statusText, usageNoteFor, type AccountItem, type AccountsList, type KindAccounts, type KindStatuses } from "./accountsView.js"
+import { accountErrorText, accountUsageFor, DELETE_LOGIN_TEXT, folderExample, foundFolderText, FORGET_TEXT, removeConfirmText, ringsText, safeSignInLink, sameLoginNotes, signInWhere, statusText, usageNoteFor, type AccountItem, type AccountsList, type KindAccounts, type KindStatuses } from "./accountsView.js"
 import { CodeBlock } from "./CodeBlock.js"
 import { Dialog } from "./Dialog.js"
 import { HOST_ONLY_TIP, useOnHost } from "./onHost.js"
@@ -70,7 +70,7 @@ function AccountRow({ account, kind, usage, kept, busy, hint, status, login, isD
         {rings !== null && <span className="muted small" title="Plan limits used"> · {rings}</span>}
         {account.users.length > 0 && <span className="muted small"> · used by {account.users.join(", ")}</span>}
         {own && (
-          <span className="muted small account-folder" title="Your own folder. Got6 reads only its login file, to show plan usage, and never writes or deletes anything there.">
+          <span className="muted small account-folder" title="Your own folder. Got6 never writes or deletes anything there, and reads only what plan usage and chat history need.">
             {" "}
             · {account.folder}
           </span>
@@ -285,6 +285,7 @@ function KindAccountsView({ entry, usage, reload, statuses, reloadStatuses }: { 
           {note}
         </div>
       ))}
+      {entry.note !== undefined && <div className="desc account-same">{entry.note}</div>}
       <form className="account-add" onSubmit={(event) => void add(event)}>
         <input className="field" value={label} maxLength={40} placeholder="Name, e.g. Work" aria-label={`New ${entry.label} account name`} disabled={busy} onChange={(event) => setLabel(event.target.value)} />
         <button type="submit" className="btn" disabled={busy || label.trim() === ""}>
@@ -309,10 +310,10 @@ function KindAccountsView({ entry, usage, reload, statuses, reloadStatuses }: { 
             })}
           </ul>
         )}
-        <p className="muted">For a login you already keep in its own folder (its own config folder variable). Give the full path. Got6 reads only its login file, to show plan usage, and never writes there; removing the account only forgets it: the folder is never deleted.</p>
+        <p className="muted">For a login you already keep in its own folder (its own config folder variable). Give the full path. Got6 never writes there, and reads only what plan usage and chat history need; removing the account only forgets it: the folder is never deleted.</p>
         <form className="account-add" onSubmit={(event) => void addFolder(event)}>
           <input ref={nameField} className="field" value={folderLabel} maxLength={40} placeholder="Name, e.g. Side" aria-label={`Existing ${entry.label} account name`} disabled={busy} onChange={(event) => setFolderLabel(event.target.value)} />
-          <input className="field account-path" value={folder} maxLength={1024} placeholder="Full path, e.g. ~/.claude-side" aria-label={`Existing ${entry.label} login folder`} spellCheck={false} disabled={busy} onChange={(event) => setFolder(event.target.value)} />
+          <input className="field account-path" value={folder} maxLength={1024} placeholder={folderExample(entry.kind)} aria-label={`Existing ${entry.label} login folder`} spellCheck={false} disabled={busy} onChange={(event) => setFolder(event.target.value)} />
           <button type="submit" className="btn" disabled={busy || folderLabel.trim() === "" || folder.trim() === ""}>
             Add folder
           </button>
@@ -377,7 +378,7 @@ export function AccountsSection({ usage }: { usage: readonly AccountUsage[] }) {
         <KindAccountsView key={entry.kind} entry={entry} usage={usage} reload={reload} statuses={statuses[entry.kind]} reloadStatuses={reloadStatuses} />
       ))}
       <div className="row account-note">
-        <div className="desc">Each added account has its own login folder in Got6's data folder, or your own folder if you added one. Codex and Antigravity use one account.{onHost ? "" : " Signing in and login folders: only on the PC."}</div>
+        <div className="desc">Each added account has its own login folder in Got6's data folder, or your own folder if you added one. Agents not listed here use one account.{onHost ? "" : " Signing in and login folders: only on the PC."}</div>
       </div>
     </>
   )

@@ -30,6 +30,8 @@ export interface AccountRouteDeps {
   changed?: () => void
   // The kind's label, for the limits owner shown per account.
   kindLabel?: (kind: string) => string
+  // A short line for the kind's add form (what a new account starts without).
+  kindNote?: (kind: string) => string | null
   // Where the owner signs in: the command to run with this folder, for the kind; absent when not known.
   signIn?: (kind: string, folder: string) => { command: string; env: Record<string, string> } | null
   // The shell the sign-in line is written for: this computer's (PowerShell on Windows).
@@ -54,7 +56,7 @@ export interface AccountView extends Account {
 export interface AccountsView {
   enabled: boolean
   // defaultId: the account new starts use when nothing else picks one; null is the usual login.
-  kinds: { kind: string; label: string; fallback: boolean; defaultId: string | null; accounts: AccountView[]; kept: AccountView[] }[]
+  kinds: { kind: string; label: string; fallback: boolean; defaultId: string | null; note?: string; accounts: AccountView[]; kept: AccountView[] }[]
 }
 
 const BODY_LIMIT = 1024
@@ -91,7 +93,8 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
         return { ...account, owner: accountOwnerLabel(label, account.label), users: store.users(kind, account.id), signIn: hint === null || folder === null ? null : { ...hint, folder, line: signInLine(hint, shell), shell, window: deps.openSignIn !== undefined, browser: deps.tools?.login(kind, folder) != null } }
       }
       const found = store.kind(kind)
-      return { kind, label, fallback: found.fallback, defaultId: found.defaultId, accounts: found.accounts.map(one), kept: found.kept.map(one) }
+      const note = deps.kindNote?.(kind) ?? null
+      return { kind, label, fallback: found.fallback, defaultId: found.defaultId, ...(note === null ? {} : { note }), accounts: found.accounts.map(one), kept: found.kept.map(one) }
     })
     return { enabled: true, kinds } satisfies AccountsView
   })
@@ -118,7 +121,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
   })
 
   // An existing login folder, by absolute path (e.g. one the owner already uses with its own env). Adding only checks it
-  // is a folder. Got6 reads only its login file, read-only, for plan usage; it never writes or deletes there.
+  // is a folder. Got6 reads there only what plan usage and chat history need, read-only; it never writes or deletes there.
   app.post("/api/accounts/:kind/folder", { bodyLimit: FOLDER_BODY_LIMIT }, async (request, reply) => {
     const kind = stringParam(request, "kind")
     const refused = guard(request, kind)

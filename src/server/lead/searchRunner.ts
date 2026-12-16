@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { mkdtempSync, realpathSync, rmSync, statSync } from "node:fs"
 import path from "node:path"
 import { createLineSplitter, type HeadlessAgent, type SearchFound } from "../engine/headless.js"
 import { startOwned, type OwnedProcess } from "../engine/ownedProcess.js"
@@ -12,6 +12,8 @@ export interface SearchSpec {
   timeoutMs: number
   // The lead's own start arguments (its model).
   args: readonly string[]
+  // The login folder of the account the lead runs on; null: the usual login. Never another login in its place.
+  accountFolder: string | null
 }
 
 export interface SearchRunner {
@@ -37,6 +39,15 @@ const KILL_GRACE_MS = 2000
 const EXIT_GRACE_MS = 300
 
 const STOPPED = { ok: false as const, note: "The search was stopped." }
+const ACCOUNT_GONE = "The lead's account login folder is gone, so it can't search. Add the account again, or start the lead on another one."
+
+function isFolder(folder: string): boolean {
+  try {
+    return statSync(folder).isDirectory()
+  } catch {
+    return false
+  }
+}
 
 function removeFolder(folder: string): void {
   try {
@@ -69,7 +80,14 @@ export function createSearchRunner(deps: SearchRunnerDeps): SearchRunner {
       const launch = agent.launch ? agent.launch() : { file: agent.command, prefix: [] }
       if (launch === null) return { ok: false, note: `${agent.command} was not found.` }
       const args = [...launch.prefix, ...search.args(spec.args)]
-      const env = Object.fromEntries(Object.entries(deps.env()).filter(([name]) => !name.toUpperCase().startsWith("GOT6_")))
+      let account: Record<string, string> = {}
+      if (spec.accountFolder !== null) {
+        const accountEnv = agent.accountEnv?.(spec.accountFolder)
+        if (accountEnv === undefined) return { ok: false, note: "This agent can't search on an added account." }
+        if (!isFolder(spec.accountFolder)) return { ok: false, note: ACCOUNT_GONE }
+        account = accountEnv
+      }
+      const env = { ...Object.fromEntries(Object.entries(deps.env()).filter(([name]) => !name.toUpperCase().startsWith("GOT6_"))), ...account }
       const folder = realpathSync(mkdtempSync(path.join(deps.tmp(), "got6-search-")))
       let proc: OwnedProcess
       try {

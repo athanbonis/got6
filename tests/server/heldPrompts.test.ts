@@ -4,7 +4,7 @@ import path from "node:path"
 import { expect, test } from "vitest"
 import type { EngineSnapshot, PromptResult } from "../../src/server/engine/engine.js"
 import type { RunFresh } from "../../src/server/engine/freshGuard.js"
-import { createHeldPrompts, deliverOneHeld, openHeldPrompts, parseHeldPrompts, type HeldPrompts } from "../../src/server/updates/heldPrompts.js"
+import { createHeldPrompts, deliverOneHeld, openHeldPrompts, parseHeldPrompts, type HeldPrompts, type RefusedStarts } from "../../src/server/updates/heldPrompts.js"
 import { sampleSnapshot } from "./fakes.js"
 
 const AT = "2026-12-02T10:00:00.000Z"
@@ -15,6 +15,9 @@ function harness(snap: EngineSnapshot = sampleSnapshot(), results: PromptResult[
   const typed: [string, string][] = []
   const typedImages: (readonly string[] | undefined)[] = []
   const logs: string[] = []
+  const refused: RefusedStarts = new Map()
+  const quiets: boolean[] = []
+  let clock = 0
   let busy = false
   const run: RunFresh = async (change) => (busy ? { ok: false, error: "busy" } : { ok: true, value: await change(structuredClone(snap)) })
   const deliver = (): ReturnType<typeof deliverOneHeld> =>
@@ -22,14 +25,17 @@ function harness(snap: EngineSnapshot = sampleSnapshot(), results: PromptResult[
       held,
       run,
       takesMessage: (agent) => agent.status === "idle",
-      prompt: async (paneId, text, images) => {
+      prompt: async (paneId, text, images, quiet) => {
+        quiets.push(quiet)
         typed.push([paneId, text])
         typedImages.push(images)
         return results.shift() ?? { ok: true }
       },
+      refused,
+      now: () => clock,
       log: (line) => void logs.push(line),
     })
-  return { held, saved, typed, typedImages, logs, deliver, setBusy: (value: boolean) => (busy = value) }
+  return { snap, quiets, pass: (ms: number) => void (clock += ms), held, saved, typed, typedImages, logs, deliver, setBusy: (value: boolean) => (busy = value) }
 }
 
 test("held prompts are saved before they count and typed once, in order", async () => {
@@ -79,6 +85,37 @@ test("a refusal holds it again; any other failure never types it twice", async (
   await h.deliver()
   expect(h.typed).toHaveLength(2)
   expect(h.logs[0]).toMatch(/alpha was not delivered: pipe closed/)
+})
+
+test("a refused start keeps the prompts, in order: tried again after a minute, its reason told once", async () => {
+  const refusal: PromptResult = { ok: false, error: "not_found", detail: "login deleted", refused: true }
+  const h = harness(sampleSnapshot(), [refusal, refusal])
+  await h.held.add({ paneId: "w1:p1", name: "alpha", text: "first", at: AT })
+  await h.held.add({ paneId: "w1:p1", name: "alpha", text: "second", at: AT })
+  await h.deliver()
+  expect(await h.deliver()).toBe("none")
+  expect(h.typed).toHaveLength(1)
+  expect(parseHeldPrompts(h.saved.at(-1) ?? null).map((p) => p.text)).toEqual(["first", "second"])
+  h.pass(60_000)
+  await h.deliver()
+  expect(h.quiets).toEqual([false, true])
+  expect(h.held.count()).toBe(2)
+  h.pass(60_000)
+  await h.deliver()
+  await h.deliver()
+  expect(h.typed.slice(2).map(([, text]) => text)).toEqual(["first", "second"])
+  expect(h.held.count()).toBe(0)
+})
+
+test("a refused start is tried again at once on a fresh session", async () => {
+  const h = harness(sampleSnapshot(), [{ ok: false, error: "not_found", detail: "login deleted", refused: true }])
+  await h.held.add({ paneId: "w1:p1", name: "alpha", text: "x", at: AT })
+  await h.deliver()
+  h.snap.agents.find((agent) => agent.paneId === "w1:p1")!.sessionId = "fresh-session"
+  await h.deliver()
+  expect(h.typed).toHaveLength(2)
+  expect(h.quiets).toEqual([false, false])
+  expect(h.held.count()).toBe(0)
 })
 
 test("a failed save changes nothing", async () => {

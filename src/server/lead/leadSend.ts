@@ -113,6 +113,8 @@ export function createLeadSender(deps: LeadSendDeps): LeadSender {
     }
     if (!sent.ok) {
       if (sent.status === 502) return { result: { ok: false, error: `Got6 could not confirm the send to ${agent.name}. Don't send it again; check read_reply later.` }, landed: true, error: sent.error }
+      // A resume its account cannot take: the plain reason, not "gone".
+      if (sent.note !== undefined) return { result: { ok: false, error: `${agent.name}: ${sent.note} Not sent.` }, landed: false, error: sent.error }
       return { result: { ok: false, error: (SEND_ERRORS[sent.error] ?? ((name: string) => `${name}: not sent (${sent.error}).`))(agent.name) }, landed: false, error: sent.error }
     }
     const desk = deps.deskWorkspaceId()

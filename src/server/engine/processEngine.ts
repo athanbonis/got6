@@ -94,7 +94,7 @@ export interface ProcessEngineDeps {
   // Whether a run's folder exists, to explain a start that failed with ENOENT. Default: the file system.
   folderExists?: (folder: string) => boolean
   // Multiple accounts (beta): the login folder this run uses (null: the default account) and a quiet note to write when fallback moved it. Read at each start and resume.
-  accountOf?: (run: { kind: string; agent: { paneId: string; name: string }; space: { id: string; label: string }; lead: boolean; fresh: boolean }) => { folder: string | null; note?: string }
+  accountOf?: (run: { kind: string; agent: { paneId: string; name: string }; space: { id: string; label: string }; lead: boolean; fresh: boolean }) => { folder: string | null; note?: string; refuse?: "gone" | "off" }
   // API providers (beta): what this run starts with. null is the normal login; else the provider's environment (given to
   // this one process only, after secrets are removed) and its key, or a plain note on why the run cannot start. The key is
   // removed from everything the run writes. Read at each start and resume.
@@ -135,6 +135,8 @@ interface Run {
   connectorTimer: ReturnType<typeof setTimeout> | null
   // Keys to remove from what the run writes.
   secrets: readonly string[]
+  // The added account's login folder it started on; null: the usual login.
+  accountFolder: string | null
   // Ends a wait for a turn that will not come (see SETTLE_MS in headless.ts).
   settleTimer: ReturnType<typeof setTimeout> | null
 }
@@ -179,10 +181,13 @@ export interface ProcessEngine extends Engine {
   runPids(): { paneId: string; pid: number }[]
   // The guidance the agent's last run start was told; null when none was delivered since Got6 started.
   guidanceSent(paneId: string): string | null
+  accountFolderOf(paneId: string): string | null | undefined
 }
 
-// A provider that cannot start: its own plain note (names only). Other start failures are not this.
-class ProviderRefused extends Error {}
+// A run that must not start (a provider that cannot, or a resume that cannot use its account): a plain note. Other start failures are not this.
+class StartRefused extends Error {}
+const ACCOUNT_GONE_NOTE = "This agent's account login was deleted, so it cannot resume. Start a fresh session instead."
+const ACCOUNT_OFF_NOTE = "This agent runs on an added account, and Multiple accounts is off. Turn it on to resume, or start a fresh session."
 
 export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const { sessions, spaces, events } = deps
@@ -404,6 +409,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const guidance = agentGuidance({ lead: isLead, pack: deps.workflowPackOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? false, tools: mcpToken !== null ? [STEPS_TOOL, ATTACH_TOOL] : [] })
     let proc: OwnedProcess
     let providerSecrets: readonly string[] = []
+    let runAccount: string | null = null
     let viaProvider = false
     try {
       const launch = headless.launch ? headless.launch() : { file: headless.command, prefix: [] }
@@ -413,11 +419,15 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       const tokenEnv: Record<string, string> = mcpToken === null ? {} : { [GOT6_MCP_TOKEN_ENV]: mcpToken }
       const tokenRun = { lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}), guidance: guidance.text, cwd }
       const account = headless.accountEnv ? deps.accountOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : undefined
+      // A resume that cannot use its account never starts on another login (it would lose its chat): a plain refusal.
+      if (account?.refuse === "gone") throw new StartRefused(ACCOUNT_GONE_NOTE)
+      if (account?.refuse === "off") throw new StartRefused(ACCOUNT_OFF_NOTE)
       const accountFolder = account?.folder ?? null
+      runAccount = accountFolder
       if (account?.note) events.push({ kind: "note", paneId: session.paneId, workspaceId: session.workspaceId, agentName: session.name, text: account.note })
       const provider = headless.apiProviders ? deps.providerOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : null
       // A provider that cannot start refuses: never a quiet fall back to the owner's login.
-      if (provider && !provider.ok) throw new ProviderRefused(provider.note)
+      if (provider && !provider.ok) throw new StartRefused(provider.note)
       const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
       const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...heldLeadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgsFor(provider?.ok ? provider.provider : null), ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
       const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
@@ -430,7 +440,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null, accountFolder: runAccount }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))
@@ -538,7 +548,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       try {
         run = startRun(session, headless, session.sessionId, [])
       } catch (error) {
-        return { ok: false, error: "not_found", detail: error instanceof Error ? error.message : String(error) }
+        // A resume that cannot use its account: the owner sees why in the agent's chat; the text is not sent, and it is not "gone".
+        if (error instanceof StartRefused && options?.quietRefusal !== true) events.push({ kind: "note", paneId, workspaceId: session.workspaceId, agentName: session.name, text: error.message })
+        return { ok: false, error: "not_found", detail: error instanceof Error ? error.message : String(error), ...(error instanceof StartRefused ? { refused: true as const } : {}) }
       }
     }
     // Written once and never retried, so a message is never typed twice.
@@ -615,7 +627,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         // saved stays off: the start arguments already carry what a first start needs, as for a fresh one.
         startRun(session, headless, resumeId ?? null, agentArgs ?? [], false)
       } catch (error) {
-        return { ok: false, detail: error instanceof Error ? error.message : String(error), ...(error instanceof ProviderRefused ? { providerNote: error.message } : {}) }
+        return { ok: false, detail: error instanceof Error ? error.message : String(error), ...(error instanceof StartRefused ? { providerNote: error.message } : {}) }
       }
       slots.delete(paneId)
       await sessions.add(session)
@@ -625,6 +637,10 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     stopAll,
     runPids: () => [...runs.values()].flatMap((run) => (run.proc.pid === undefined ? [] : [{ paneId: run.paneId, pid: run.proc.pid }])),
     guidanceSent: (paneId) => guidanceSent.get(paneId) ?? null,
+    accountFolderOf: (paneId) => {
+      const run = runs.get(paneId)
+      return run === undefined || run.settled ? undefined : run.accountFolder
+    },
     turnSaid: (paneId, ticket) => {
       const run = runs.get(paneId)
       // A run that ended or restarted will not end this turn.
