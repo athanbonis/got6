@@ -102,6 +102,7 @@ codex -c sandbox_mode="<sandbox>" -c approval_policy="<policy>" [-c model="<id>"
 | Edits | workspace-write | on-request (`untrusted` is on the wire, but the docs call it unsupported for app-server) |
 | Ask | read-only | on-request |
 
+- The owner's own Codex rules (`$CODEX_HOME/rules/*.rules`) with `decision="allow"` count as the owner's permission in every mode: such a command runs outside the sandbox with no card, also in Ask (seen with 0.178.0; there is no switch for one run). Read-only People jobs therefore stay refused for Codex.
 - The same sandbox and approval policy also go in `thread/start` and `thread/resume` (`sandbox`, `approvalPolicy`). The reply's `sandbox.type` and `approvalPolicy` must be at least as strict as asked; if they are looser or missing, Got6 sends nothing and ends the run with a note saying what Codex reported.
 - Read-only People jobs don't start for Codex: it can't turn off the owner's own MCP servers for one run. (The engine now refuses a read-only job for any kind without read-only arguments.)
 - Integration start limits are all refused for Codex; config overrides, sandbox, approval, profile and bypass flags are named so a later allow-list can't let them through.

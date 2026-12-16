@@ -42,7 +42,8 @@ export function codexConfig(key: string, value: string | readonly string[]): str
 // values from SandboxMode and AskForApproval in v2/shared.rs). Every escalation asks Got6's card.
 // Auto and Edits: work inside the workspace sandbox and ask for anything beyond it. ("untrusted" exists on the wire as
 // AskForApproval::UnlessTrusted, but OpenAI's docs call it unsupported for app-server, so Edits uses on-request too.)
-// Ask: reads only, asks before any edit or command that needs more.
+// Ask: reads only, asks before any edit or command that needs more. The owner's own Codex allow rules run without a card in
+// every mode, as already allowed (seen with codex 0.178.0).
 // The same values go in thread/start and thread/resume, and the thread's reply is checked against them.
 // No read-only People jobs: Codex can't turn off the user's own MCP servers for one run, so the engine refuses them.
 export const CODEX_MODES: Record<PermissionMode, { sandbox: "read-only" | "workspace-write"; approval: "on-request" }> = {
