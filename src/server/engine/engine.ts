@@ -15,7 +15,8 @@ export interface TurnTicket { run: number; sent: number; turn: number; id?: stri
 export interface TurnSaid { draft: string | null; reply: string | null; done: boolean }
 
 // turn: which turn of which run answers it, where the engine can tell (Talk mode follows it).
-export type PromptResult = { ok: true; turn?: TurnTicket } | { ok: false; error: "agent_blocked" | "not_found" | "failed"; detail: string }
+// pickup: set when the engine will report the agent taking this message in (a taken event with this id).
+export type PromptResult = { ok: true; turn?: TurnTicket; pickup?: string } | { ok: false; error: "agent_blocked" | "not_found" | "failed"; detail: string }
 export type CreateTabResult = { ok: true; tabId: string; paneId: string } | { ok: false; detail: string }
 export type CreateWorkspaceResult = { ok: true; workspaceId: string } | { ok: false; detail: string }
 // providerNote: set only when the run's API provider refused to start (its own plain note, names only); never from another failure.

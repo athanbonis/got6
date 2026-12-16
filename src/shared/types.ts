@@ -206,7 +206,8 @@ export type Message =
   // source "got6": Got6 typed it into the lead itself (noteKind says what); ownerText: the owner's words in it.
   // talk: said to the lead in Talk mode (beta).
   // device: typed on a paired device (its name then), not on this computer.
-  | (MessageBase & { kind: "prompt"; text: string; queued: boolean; replyTo?: string; standup?: boolean; images?: string[]; command?: boolean; lead?: string; pastes?: PastedRange[]; watchdog?: boolean; system?: boolean; source?: "got6"; noteKind?: Got6NoteKind; ownerText?: string; talk?: boolean; device?: string })
+  // pickup: the agent reports when it takes this prompt in; taken: it has. Without pickup the check marks go by status and replies.
+  | (MessageBase & { kind: "prompt"; text: string; queued: boolean; replyTo?: string; standup?: boolean; images?: string[]; command?: boolean; lead?: string; pastes?: PastedRange[]; watchdog?: boolean; system?: boolean; source?: "got6"; noteKind?: Got6NoteKind; ownerText?: string; talk?: boolean; device?: string; pickup?: boolean; taken?: boolean })
   // sessionId: the agent session that wrote it, when known; older lines have none.
   // interim: written while the agent still had helpers running.
   // activity: the turn id of its "What it did" log; only agents Got6 runs itself have one.
@@ -246,6 +247,14 @@ export interface LeadReaction {
 export interface StoredLeadReaction extends LeadReaction {
   kind: "lead_reaction"
   id: string
+}
+
+// A line in the message log: the agent took this prompt in.
+export interface StoredPickup {
+  kind: "pickup"
+  id: string
+  messageId: string
+  at: string
 }
 
 // A quiet system line in a channel; never a message, so it is never unread, notified or waited on.

@@ -11,6 +11,14 @@
 - A setting for what runs the lead: an agent kind and, for Claude, an optional API provider (OpenRouter, Amazon Bedrock or a custom address) with a model. Automatic is the default and never picks an API provider: it takes the first agent whose own login is not known to be missing, as before, so a key is used only when the owner chooses it (a computer with only an OpenRouter key saves that choice in Setup). A saved file that cannot be used refuses the start; it is never read as automatic. A change takes effect at the lead's next fresh start, and a chosen provider that cannot start refuses; it never falls back to another login. Only the owner on this computer changes it. (Beta, not tried on a real install.)
 - A lead on a provider no longer shows Claude plan limits, is not told to add claude.ai connectors, and keeps the provider's model instead of a saved Claude model id, on a first start and on a resume (its effort and a model alias still apply; a custom address with no model set keeps the id).
 
+### Changed
+
+- The lead puts 👀 on your message before it starts on longer work, and still replies after; it can also react to an earlier message it hasn't answered.
+
+### Fixed
+
+- The double check mark (Read) now appears when the agent has really taken your message in, also in the middle of its work (Claude) or when your message's turn starts (Codex, Kimi and Grok); Antigravity can't tell, so nothing changes there.
+
 ## v0.9.2
 
 ### Changed
