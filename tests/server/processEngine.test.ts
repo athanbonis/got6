@@ -1108,6 +1108,23 @@ test("a provider that cannot start refuses with its plain note: nothing spawns",
   expect(seen).toHaveLength(0)
 })
 
+test("startAgent: only a provider's own refusal gives a providerNote; a spawn failure has none", async () => {
+  const start = async (providerOf: NonNullable<Parameters<typeof createProcessEngine>[0]["providerOf"]>, spawn?: () => never) => {
+    const engine = createProcessEngine({ sessions: createMemoryEngineSessions(async () => undefined, []), spaces: createMemoryEngineSpaces(), events: createMemoryEngineEvents(), spawn: spawn ?? ((command, args, cwd) => new FakeProcess(command, args, cwd)), headlessFor: () => CLAUDE_HEADLESS, providerOf })
+    const space = await engine.createWorkspace("S", "C:/work")
+    if (!space.ok) throw new Error("no space")
+    const tab = await engine.createTab(space.workspaceId, "C:/work", "a")
+    if (!tab.ok) throw new Error("no tab")
+    return engine.startAgent("a", "claude", tab.paneId)
+  }
+  const note = "OpenRouter needs its key in the environment variable OR_KEY."
+  expect(await start(() => ({ ok: false, note }))).toEqual({ ok: false, detail: note, providerNote: note })
+  const failed = await start(() => ({ ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter" }), () => {
+    throw new Error("spawn /home/ada/bin/claude ENOENT")
+  })
+  expect(failed).toEqual({ ok: false, detail: "spawn /home/ada/bin/claude ENOENT" })
+})
+
 test("a key an agent's output echoes never reaches a reply, a note or an event", async () => {
   const { engine, seen, pushed } = providerEngine(() => ({ ok: true, env: { ANTHROPIC_AUTH_TOKEN: PROVIDER_KEY }, secret: PROVIDER_KEY, label: "OpenRouter" }))
   await engine.prompt("m1", "hi")

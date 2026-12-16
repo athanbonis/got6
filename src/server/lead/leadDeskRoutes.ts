@@ -776,7 +776,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
       await desk.setDesk({ paneId: null })
       await people.removeJobs([tab.paneId]).catch(() => undefined)
       // A provider that cannot start says why in plain words (names only, never a key); other failures keep the generic code.
-      return failed(502, "start_failed", resolved.run.provider === null ? undefined : started.detail)
+      return failed(502, "start_failed", started.providerNote)
     }
     deps.startContext.started({ paneId: tab.paneId, workspaceId: space.id })
     await deps.rememberStart(agent)

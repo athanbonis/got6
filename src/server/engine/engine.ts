@@ -18,7 +18,8 @@ export interface TurnSaid { draft: string | null; reply: string | null; done: bo
 export type PromptResult = { ok: true; turn?: TurnTicket } | { ok: false; error: "agent_blocked" | "not_found" | "failed"; detail: string }
 export type CreateTabResult = { ok: true; tabId: string; paneId: string } | { ok: false; detail: string }
 export type CreateWorkspaceResult = { ok: true; workspaceId: string } | { ok: false; detail: string }
-export type StartAgentResult = { ok: true } | { ok: false; detail: string }
+// providerNote: set only when the run's API provider refused to start (its own plain note, names only); never from another failure.
+export type StartAgentResult = { ok: true } | { ok: false; detail: string; providerNote?: string }
 export type ChangeResult = { ok: true } | { ok: false; error: "not_found" | "failed"; detail: string }
 export type CloseTabResult = ChangeResult
 

@@ -70,10 +70,14 @@ test("an unusable saved file refuses the start with bad_choice and makes nothing
 test("a provider start that fails says why in plain words; a normal-login failure keeps the generic code only", async () => {
   await providers.setConfig("openrouter", { enabled: true, keyEnv: "OR_KEY" })
   await choice.set({ kind: "claude", provider: "openrouter", model: null })
-  engine.startResult = { ok: false, detail: "OpenRouter needs its key in the environment variable OR_KEY." }
+  engine.startResult = { ok: false, detail: "OpenRouter needs its key in the environment variable OR_KEY.", providerNote: "OpenRouter needs its key in the environment variable OR_KEY." }
   const refused = await start()
   expect(refused.statusCode).toBe(502)
   expect(refused.json()).toEqual({ error: "start_failed", note: "OpenRouter needs its key in the environment variable OR_KEY." })
+  // A general failure on a provider run (program missing, bad folder) has a detail but no provider note: generic code only.
+  engine.startResult = { ok: false, detail: "spawn /home/ada/bin/claude --api-key sk-test ENOENT" }
+  const general = await start()
+  expect(general.json()).toEqual({ error: "start_failed" })
   await choice.set(null)
   engine.startResult = { ok: false, detail: "C:/secret/path exploded" }
   const plain = await start()
