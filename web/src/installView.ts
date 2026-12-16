@@ -21,14 +21,15 @@ export function isToolId(id: string): id is InstallTool {
   return isInstallTool(id)
 }
 
-export function installUi(view: InstallView | null, id: string, missing: boolean, onHost: boolean, now: number): InstallUi {
+// signedIn: the tool's own check knows the account is signed in, so "Sign in next" has no more to say.
+export function installUi(view: InstallView | null, id: string, missing: boolean, onHost: boolean, now: number, signedIn = false): InstallUi {
   if (!onHost || view === null || !isInstallTool(id)) return { kind: "none" }
   const plan: InstallPlanView | undefined = view.plans.find((candidate) => candidate.tool === id)
   if (plan === undefined) return { kind: "none" }
   const job = view.job
   const mine = job.tool === id
   if (mine && job.phase === "running") return { kind: "running", output: job.output, startedAt: job.startedAt }
-  if (mine && job.phase === "done" && job.endedAt !== null && now - job.endedAt < DONE_FOR_MS) return { kind: "done" }
+  if (mine && job.phase === "done" && job.endedAt !== null && now - job.endedAt < DONE_FOR_MS) return signedIn ? { kind: "none" } : { kind: "done" }
   if (!missing) return { kind: "none" }
   if (mine && (job.phase === "failed" || job.phase === "cancelled")) {
     return { kind: "ended", how: job.phase, reason: job.reason ?? "It did not finish.", output: job.output, command: plan.command, edits: plan.edits }
@@ -56,4 +57,33 @@ export function elapsed(startedAt: number | null, now: number): string {
 // The last lines of the installer's output, so a running install shows it is alive.
 export function lastLines(output: string, count: number): string {
   return output.split("\n").filter((line) => line.trim() !== "").slice(-count).join("\n")
+}
+
+// One short line for a start that did not go out or was refused.
+export type StartError = "busy" | "already" | "not_run" | "network" | "refused"
+export function startErrorText(error: StartError): string | null {
+  if (error === "already") return null
+  if (error === "busy") return "Another install is running."
+  if (error === "not_run") return "It could not be started. Try again, or run the command yourself."
+  if (error === "network") return "Could not reach Got6. Try again."
+  return "Installing works only from the PC."
+}
+
+// After a sign-in window was opened: the tools to check again once the owner comes back to this page, one time per return.
+export function createReturnWatch(): { opened: (tool: InstallTool) => void; away: () => void; back: () => InstallTool[] } {
+  const tools = new Set<InstallTool>()
+  let left = false
+  return {
+    opened: (tool) => void tools.add(tool),
+    away: () => {
+      if (tools.size > 0) left = true
+    },
+    back: () => {
+      if (!left || tools.size === 0) return []
+      left = false
+      const list = [...tools]
+      tools.clear()
+      return list
+    },
+  }
 }

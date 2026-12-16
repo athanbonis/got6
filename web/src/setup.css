@@ -695,3 +695,34 @@ details[open] > summary .setup-chev,
     min-height: 40px;
   }
 }
+
+/* The choice block: three agents, one is enough. */
+.setup-choice-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.setup-choice-rows > li {
+  display: flex;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--needs-line);
+}
+
+.setup-choice-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.setup-choice-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.setup-choice-main .setup-install {
+  margin-top: 6px;
+}

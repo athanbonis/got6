@@ -26,8 +26,9 @@ export const CLAUDE_INSTALL: InstallSpec = {
   tool: "claude",
   label: "Claude Code",
   link: CLAUDE_LINK,
-  // Its script runs `claude install`, which sets up the launcher "and shell integration"; what it edits is not documented.
-  edits: (platform) => (platform === "win32" ? "Its installer may change your user PATH." : "Its installer may add its folder to your shell startup file."),
+  // Run for real on Linux in a throwaway home: it changed no shell file and only printed the PATH line to add.
+  // On Windows it is not tried, so the text says "may".
+  edits: (platform) => (platform === "win32" ? "Its installer may change your user PATH." : null),
   row: claudeRow,
   folders: claudeFolders,
 }

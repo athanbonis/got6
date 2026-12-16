@@ -76,3 +76,12 @@ test("the reason is short and real", () => {
 test("findProgram looks in the extra folders after PATH, only by absolute folder", () => {
   expect(findProgram("definitely-not-a-program", { PATH: "/nonexistent-a" }, "linux", process.execPath, ["/nonexistent-b", "relative/dir"])).toEqual({ ok: false, reason: "missing" })
 })
+
+test("what an installer says it edits, as seen in a real run on Linux: claude nothing, codex and agy name the files", async () => {
+  const { CLAUDE_INSTALL } = await import("../../src/server/engine/claude/claudeInstall.js")
+  const { CODEX_INSTALL } = await import("../../src/server/engine/codex/codexInstall.js")
+  const { AGY_INSTALL } = await import("../../src/server/engine/antigravity/antigravityInstall.js")
+  expect(CLAUDE_INSTALL.edits("linux")).toBeNull()
+  expect(CODEX_INSTALL.edits("linux")).toMatch(/shell startup file/)
+  expect(AGY_INSTALL.edits("linux")).toMatch(/\.zshrc/)
+})

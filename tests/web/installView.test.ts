@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { DONE_FOR_MS, elapsed, installUi, lastLines, shouldRecheck } from "../../web/src/installView.js"
+import { DONE_FOR_MS, createReturnWatch, elapsed, installUi, lastLines, shouldRecheck, startErrorText } from "../../web/src/installView.js"
 import { IDLE_INSTALL, type InstallPlanView, type InstallState, type InstallView } from "../../src/shared/install.js"
 
 const run = (tool: "claude" | "codex" | "agy"): InstallPlanView => ({ tool, mode: "run", command: `install ${tool}`, why: null, link: "https://example.test", edits: "It may edit your shell file." })
@@ -62,4 +62,33 @@ test("small text helpers", () => {
   expect(elapsed(0, 5000)).toBe("5s")
   expect(elapsed(0, 125_000)).toBe("2m 05s")
   expect(lastLines("a\n\nb\nc\n", 2)).toBe("b\nc")
+})
+
+test("done goes away once the check knows the account is signed in", () => {
+  const done = view({ tool: "claude", phase: "done", endedAt: NOW - 1000 })
+  expect(installUi(done, "claude", false, true, NOW, false)).toEqual({ kind: "done" })
+  expect(installUi(done, "claude", false, true, NOW, true)).toEqual({ kind: "none" })
+})
+
+test("a start that did not go out says why in one short line; already says nothing", () => {
+  expect(startErrorText("network")).toMatch(/reach Got6/)
+  expect(startErrorText("refused")).toMatch(/PC/)
+  expect(startErrorText("busy")).toMatch(/Another install/)
+  expect(startErrorText("not_run")).toMatch(/could not be started/)
+  expect(startErrorText("already")).toBeNull()
+})
+
+test("after a sign-in window opened, the tool is checked once when the owner returns", () => {
+  const watch = createReturnWatch()
+  expect(watch.back()).toEqual([])
+  watch.opened("codex")
+  expect(watch.back()).toEqual([])
+  watch.away()
+  expect(watch.back()).toEqual(["codex"])
+  watch.away()
+  expect(watch.back()).toEqual([])
+  const again = createReturnWatch()
+  again.away()
+  again.opened("agy")
+  expect(again.back()).toEqual([])
 })

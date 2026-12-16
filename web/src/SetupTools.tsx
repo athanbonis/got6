@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { ALL_CHECK_IDS, type SetupCheckId } from "../../src/shared/firstRun.js"
-import { InstallControl } from "./SetupInstall.js"
-import { installUi, isToolId, type InstallUi } from "./installView.js"
+import { InstallControl, SignIn } from "./SetupInstall.js"
+import { createReturnWatch, installUi, isToolId, type InstallUi } from "./installView.js"
 import { useInstall } from "./useInstall.js"
 import { useOnHost } from "./onHost.js"
 import { fetchCheck } from "./setupApi.js"
 import { CopyCommand, SetupIcon, Spinner } from "./SetupParts.js"
-import { ALL_PENDING, toolsView, type OptionalTool, type ToolCard, type ToolStates } from "./setupTools.js"
+import { AGENT_IDS, ALL_PENDING, knownSignedIn, toolsView, type ChoiceRow, type OptionalTool, type ToolCard, type ToolStates } from "./setupTools.js"
 import { ToolMark } from "./ToolMark.js"
 import { TOOL_MARKS } from "./toolMarks.js"
 
@@ -19,7 +19,9 @@ function InstallLink({ id, link }: { id: SetupCheckId; link: string }) {
 }
 
 interface InstallProps {
+  // A finished install has its own place (SignInCard), so a row never gets "done".
   ui: (id: SetupCheckId, missing: boolean) => InstallUi
+  problem: (id: SetupCheckId) => string | null
   start: (id: SetupCheckId) => void
   cancel: () => void
 }
@@ -27,11 +29,15 @@ interface InstallProps {
 // Install shows its own command, so the plain one is left out while it does.
 const showsCommand = (ui: InstallUi): boolean => ui.kind === "offer" || ui.kind === "copy" || ui.kind === "ended"
 
-function NeedsCard({ card, dark, busy, onCheck, install }: { card: ToolCard; dark: boolean; busy: boolean; onCheck: () => void; install: InstallProps }) {
+function Control({ id, ui, install }: { id: SetupCheckId; ui: InstallUi; install: InstallProps }) {
+  if (!isToolId(id)) return null
+  return <InstallControl tool={id} name={TOOL_MARKS[id].name} ui={ui} problem={install.problem(id)} onStart={() => install.start(id)} onCancel={install.cancel} />
+}
+
+// Git and the GitHub CLI: a card only when one needs the owner.
+function NeedsCard({ card, dark, busy, onCheck }: { card: ToolCard; dark: boolean; busy: boolean; onCheck: () => void }) {
   const onHost = useOnHost()
   const name = TOOL_MARKS[card.id].name
-  const ui = install.ui(card.id, card.missing)
-  const own = ui.kind !== "none" && ui.kind !== "link"
   return (
     <div className="setup-card" role="group" aria-label={name}>
       <ToolMark id={card.id} dark={dark} size={26} />
@@ -41,17 +47,73 @@ function NeedsCard({ card, dark, busy, onCheck, install }: { card: ToolCard; dar
           <span className="setup-needs">{card.tag}</span>
         </p>
         <p className="small">
-          {own ? card.lead : card.text}
+          {card.text}
           {!onHost && card.command !== null && " The terminal is on the PC."}
         </p>
         <div className="setup-card-row">
-          {card.command !== null && !(own && showsCommand(ui)) && ui.kind !== "running" && ui.kind !== "done" && <CopyCommand command={card.command} />}
-          {card.link !== null && ui.kind === "none" && <InstallLink id={card.id} link={card.link} />}
+          {card.command !== null && <CopyCommand command={card.command} />}
+          {card.link !== null && <InstallLink id={card.id} link={card.link} />}
           <button type="button" className="btn small" aria-label={`Check ${name} again`} aria-disabled={busy || undefined} onClick={() => !busy && onCheck()}>
             {busy ? "Checking…" : "Check again"}
           </button>
         </div>
-        {isToolId(card.id) && <InstallControl tool={card.id} name={name} ui={ui} onStart={() => install.start(card.id)} onCancel={install.cancel} />}
+      </div>
+    </div>
+  )
+}
+
+// No agent yet: one block, the three as choices. One is enough.
+function ChoiceBlock({ rows, dark, again, onCheck, install }: { rows: ChoiceRow[]; dark: boolean; again: ReadonlySet<SetupCheckId>; onCheck: (id: SetupCheckId) => void; install: InstallProps }) {
+  return (
+    <div className="setup-card setup-choice" role="group" aria-label="Choose an agent">
+      <SetupIcon name="warn" className="setup-needs" />
+      <div className="setup-card-body">
+        <p className="setup-card-title">
+          <b>Choose an agent to start with</b>
+          <span className="muted small">One is enough.</span>
+        </p>
+        <ul className="setup-choice-rows">
+          {rows.map((row) => {
+            const name = TOOL_MARKS[row.id].name
+            const ui = install.ui(row.id, row.missing)
+            const own = ui.kind !== "none" && ui.kind !== "link"
+            return (
+              <li key={row.id}>
+                <ToolMark id={row.id} dark={dark} size={20} />
+                <div className="setup-choice-main">
+                  <p className="setup-choice-line">
+                    <b>{name}</b>
+                    {row.tag !== null && <span className="setup-needs small">{row.tag}</span>}
+                    <span className="muted small">{row.line}</span>
+                    {row.again && (
+                      <button type="button" className="link-button" aria-label={`Check ${name} again`} aria-disabled={again.has(row.id) || undefined} onClick={() => !again.has(row.id) && onCheck(row.id)}>
+                        {again.has(row.id) ? "Checking…" : "Check again"}
+                      </button>
+                    )}
+                  </p>
+                  {row.command !== null && !(own && showsCommand(ui)) && ui.kind !== "running" && <CopyCommand command={row.command} />}
+                  {row.link !== null && ui.kind === "none" && <InstallLink id={row.id} link={row.link} />}
+                  <Control id={row.id} ui={ui} install={install} />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+// An agent was just installed: sign-in is the next step, in the main view.
+function SignInCard({ id, dark, onOpened }: { id: SetupCheckId; dark: boolean; onOpened: (tool: SetupCheckId) => void }) {
+  if (!isToolId(id)) return null
+  return (
+    <div className="setup-card" role="group" aria-label={TOOL_MARKS[id].name}>
+      <ToolMark id={id} dark={dark} size={26} />
+      <div className="setup-card-body">
+        <div className="setup-install">
+          <SignIn tool={id} name={TOOL_MARKS[id].name} onOpened={onOpened} />
+        </div>
       </div>
     </div>
   )
@@ -75,7 +137,7 @@ function OptionalRow({ tool, dark, checking, onCheck, install }: { tool: Optiona
           </button>
         )}
       </span>
-      {isToolId(tool.id) && <InstallControl tool={tool.id} name={name} ui={ui} onStart={() => install.start(tool.id)} onCancel={install.cancel} />}
+      <Control id={tool.id} ui={ui} install={install} />
     </li>
   )
 }
@@ -107,15 +169,40 @@ export function SetupTools({ dark }: { dark: boolean }) {
     hadFocus.current = false
   }, [states])
 
+  // After a sign-in window opened: look at that tool again when the owner comes back. Read-only, once per return.
+  const watch = useRef(createReturnWatch())
+  useEffect(() => {
+    const away = (): void => watch.current.away()
+    const back = (): void => {
+      for (const tool of watch.current.back()) void check(tool)
+    }
+    const visibility = (): void => (document.visibilityState === "visible" ? back() : away())
+    window.addEventListener("blur", away)
+    window.addEventListener("focus", back)
+    document.addEventListener("visibilitychange", visibility)
+    return () => {
+      window.removeEventListener("blur", away)
+      window.removeEventListener("focus", back)
+      document.removeEventListener("visibilitychange", visibility)
+    }
+  }, [])
+
   const onHost = useOnHost()
   const install = useInstall((tool) => void check(tool))
+  const now = Date.now()
+  const rawUi = (id: SetupCheckId, missing: boolean): InstallUi => installUi(install.view, id, missing, onHost, now, knownSignedIn(states[id]))
+  const justInstalled = AGENT_IDS.filter((id) => rawUi(id, false).kind === "done")
   const installProps: InstallProps = {
-    ui: (id, missing) => installUi(install.view, id, missing, onHost, Date.now()),
+    ui: (id, missing) => {
+      const ui = rawUi(id, missing)
+      return ui.kind === "done" ? { kind: "none" } : ui
+    },
+    problem: (id) => (install.problem?.tool === id ? install.problem.text : null),
     start: (id) => isToolId(id) && void install.start(id),
     cancel: () => void install.cancel(),
   }
 
-  const view = toolsView(states)
+  const view = toolsView(states, justInstalled)
   return (
     <section className="setup-sec">
       <details className="setup-tools">
@@ -150,8 +237,12 @@ export function SetupTools({ dark }: { dark: boolean }) {
           </ul>
         </div>
       </details>
+      {view.choice !== null && <ChoiceBlock rows={view.choice} dark={dark} again={again} onCheck={checkAgain} install={installProps} />}
+      {view.signIn.map((id) => (
+        <SignInCard key={id} id={id} dark={dark} onOpened={(tool) => isToolId(tool) && watch.current.opened(tool)} />
+      ))}
       {view.cards.map((card) => (
-        <NeedsCard key={card.id} card={card} dark={dark} busy={again.has(card.id)} onCheck={() => checkAgain(card.id)} install={installProps} />
+        <NeedsCard key={card.id} card={card} dark={dark} busy={again.has(card.id)} onCheck={() => checkAgain(card.id)} />
       ))}
     </section>
   )

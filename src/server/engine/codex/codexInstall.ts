@@ -34,7 +34,7 @@ export const CODEX_INSTALL: InstallSpec = {
   tool: "codex",
   label: "Codex",
   link: CODEX_LINK,
-  edits: (platform) => (platform === "win32" ? "Its installer adds its folder to your user PATH." : "Its installer adds its folder to your shell startup file if it is not on PATH."),
+  edits: (platform) => (platform === "win32" ? "Its installer adds its folder to your user PATH." : "If ~/.local/bin is not on your PATH, its installer adds it to your shell startup file."),
   row: codexRow,
   folders: codexFolders,
 }
