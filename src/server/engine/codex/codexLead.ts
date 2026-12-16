@@ -7,8 +7,9 @@ import { codexConfig } from "./codexAppServer.js"
 // Seen with codex 0.178.0 (a fake model server): `--disable shell_tool` removes exec_command and
 // write_stdin, also in code mode and for the sub-agents it starts; `--disable view_image` removes view_image; an unknown
 // feature name makes codex exit at start. A signed-in model also gets functions.exec, a JavaScript runner with no files, network or
-// processes of its own: it only calls the lead's tools. Tried signed in: no command tool, patches refused; an owner allow rule and
-// the owner's MCP servers only with the fake model. Sub-agents are not switched off (spawn_agent stays).
+// processes of its own: it only calls the lead's tools. Tried signed in: no command tool, patches refused; an owner allow rule
+// only with the fake model. Sub-agents are not switched off (spawn_agent stays). Seen signed in: a sub-agent has no command tool,
+// its patch is declined, its run_command asks on the same card, and the owner's MCP servers stay off for it.
 
 // Other features that could run code, act outside or bring tools of their own. Off by -c, which a codex without the name
 // ignores (--disable would make it exit); the start check refuses any that is still on.
