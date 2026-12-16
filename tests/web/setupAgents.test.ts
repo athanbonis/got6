@@ -20,7 +20,7 @@ const engine = (over: Partial<LeadEngine> = {}): LeadEngine => ({
     { kind: "claude", provider: null, label: "Claude Code", canLead: true, ready: true },
     { kind: "codex", provider: null, label: "Codex", canLead: false, ready: false },
     { kind: "claude", provider: "openrouter", label: "OpenRouter", canLead: true, ready: false },
-    { kind: "claude", provider: "custom", label: "Custom", canLead: true, ready: false },
+    { kind: "claude", provider: "custom", label: "Your own API", canLead: true, ready: false },
   ],
   ...over,
 })

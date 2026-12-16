@@ -5,7 +5,7 @@ import { isRecord } from "../../shared/guards.js"
 import type { LeadDeskView } from "../../shared/leadDesk.js"
 import { queryWords } from "../../shared/searchText.js"
 import type { UpdateView } from "../../shared/update.js"
-import type { Agent, AgentHandover, AgentQueued, AgentSteps, Reaction } from "../../shared/types.js"
+import type { AccountUsage, Agent, AgentHandover, AgentQueued, AgentSteps, Reaction } from "../../shared/types.js"
 import type { AgentFolders } from "../engine/agentFolders.js"
 import type { AgentPrs } from "../prs/agentPrs.js"
 import type { AgentSettings } from "../engine/agentSettings.js"
@@ -46,6 +46,8 @@ export interface StateRouteDeps {
   unsavedReactions: Reaction[]
   profile: Profile
   usage: UsageTracker
+  // The accounts the pages show; without it, every account the tracker knows.
+  shownAccounts?: (accounts: AccountUsage[], snapshot: EngineSnapshot | null) => Promise<AccountUsage[]>
   settings: AgentSettings
   agentFolders: AgentFolders
   agentPrs: AgentPrs
@@ -115,6 +117,7 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
       agentPrs.refresh(snapshot.agents.map((agent) => ({ cwd: agent.cwd, branch: agentFolders.get(agent.cwd)?.branch ?? null })))
     }
     const state = buildState(snapshot, snapshot ? await homes.spaces(snapshot) : [], store, readState, subagents, unsavedReactions, profile.me(), usage, settings, agentFolders.get, agentPrs.get, deps.stepsOf, deps.accountOf)
+    const accounts = deps.shownAccounts ? await deps.shownAccounts(state.accounts, snapshot) : state.accounts
     const signIn = agentPrs.needsSignIn() ? { prsNeedSignIn: true } : {}
     const asks = deps.permissions ? { permissions: deps.permissions.pending() } : {}
     const worktrees = deps.worktrees
@@ -136,7 +139,7 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const withLead = queuedFor ? withHandovers.map((agent) => withLeadQueued(agent, queuedFor(agent.paneId))) : withHandovers
     const slotQueue = deps.queuedOf
     const agents = slotQueue ? withLead.map((agent) => withSlotQueue(agent, slotQueue(agent.paneId))) : withLead
-    return { ...state, agents, ...hibernatedTotal(agents), ...(lead ? { leadDesk: lead } : {}), spaces: groups.order(desk.spaces), groups: groups.view(snapshot?.spaces ?? []), ...signIn, ...asks, ...(deps.update ? { update: deps.update() } : {}), onHost: deps.onHost?.(request.raw) ?? true, ...(deps.presence ? { presence: deps.presence(request) } : {}) }
+    return { ...state, accounts, agents, ...hibernatedTotal(agents), ...(lead ? { leadDesk: lead } : {}), spaces: groups.order(desk.spaces), groups: groups.view(snapshot?.spaces ?? []), ...signIn, ...asks, ...(deps.update ? { update: deps.update() } : {}), onHost: deps.onHost?.(request.raw) ?? true, ...(deps.presence ? { presence: deps.presence(request) } : {}) }
   })
 
   // Older messages for scrolling back, in one space or across all of them.
