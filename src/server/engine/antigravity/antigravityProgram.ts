@@ -43,9 +43,9 @@ export function agyEnvAuth(env: NodeJS.ProcessEnv): boolean {
   return env.AGY_ADC_AUTH === "true" || (env.GEMINI_API_KEY ?? "") !== ""
 }
 
-// The setup check's line. agy is optional, so a missing one is not a failure.
+// The setup check's line.
 export function describeAgy(found: boolean, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): SetupCheck {
-  if (!found) return setupCheck("agy", "missing", "agy not found. Optional: Antigravity agents (beta).", { fix: "To use them, install Antigravity CLI, then open a new terminal.", command: agyInstallCommand(platform), link: AGY_LINK })
+  if (!found) return setupCheck("agy", "missing", "agy not found.", { fix: "Install Antigravity CLI, then open a new terminal.", command: agyInstallCommand(platform), link: AGY_LINK })
   if (agyEnvAuth(env)) return setupCheck("agy", "ready", "agy found; it signs in from its environment.")
   return setupCheck("agy", "ready", "agy found. Its sign-in can't be checked.", { fix: "Run agy once in a terminal to sign in.", command: AGY })
 }

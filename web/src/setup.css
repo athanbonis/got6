@@ -13,7 +13,7 @@
 
 .dialog.wide:has(.setup-frame) {
   width: min(94vw, 800px);
-  max-height: min(720px, calc(100dvh - 24px));
+  max-height: min(860px, calc(100dvh - 24px));
   padding: 0;
   overflow: hidden;
   border-radius: 16px;
@@ -169,73 +169,185 @@ details[open] > summary .setup-chev,
   overflow-wrap: anywhere;
 }
 
-/* Tools: one line, a card only for one that needs the owner. */
-.setup-tools > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px 22px;
-  min-height: 56px;
+/* Which agents do you use: one line each, equal; a picked one says what it needs under its line. */
+.ag-list {
+  padding-bottom: 2px;
 }
 
-.setup-tools-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  white-space: nowrap;
+.ag + .ag {
+  border-top: 1px solid var(--border);
 }
 
-.setup-names {
+.ag-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.ag-line input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.ag-name {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
 }
 
-.setup-names li {
+.ag-name .tool-mark {
+  flex: none;
+}
+
+.beta {
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.ag-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.ag.on .ag-status.ok,
+.ag-git .ag-status.ok {
+  color: var(--working-text);
+}
+
+.ag.on .ag-status.need,
+.ag-git .ag-status.need {
+  color: var(--needs-text);
+  font-weight: 700;
+}
+
+.ag-body {
+  display: grid;
+  gap: 8px;
+  padding: 0 0 10px 30px;
+  font-size: 12.5px;
+}
+
+.ag-body:empty {
+  display: none;
+}
+
+.ag-panel,
+.ag-form {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ag-panel {
+  padding: 10px 12px;
+  border: 1px solid var(--needs-line);
+  border-radius: 10px;
+  background: var(--needs-soft);
+  font-size: 13px;
+}
+
+.ag-acts {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ag-failed {
+  padding: 6px 0 14px;
+}
+
+.ag-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 16px;
+}
+
+.ag-field {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 4px;
+  max-width: 340px;
+}
+
+.ag-field label {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ag-field .field {
+  width: 100%;
+  font-size: 13px;
+}
+
+.ag-warn {
+  color: var(--needs-text);
+}
+
+.ag-git {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 40px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.ag-git:focus {
+  outline: none;
+}
+
+.ag-git .it {
+  display: inline-flex;
   align-items: center;
   gap: 7px;
 }
 
-.setup-more {
+.lead-pick,
+.lead-note {
   display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.setup-optional {
-  padding: 0 0 14px 26px;
-}
-
-.setup-optional li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: 6px 10px;
-  padding: 6px 0;
+  font-size: 13px;
 }
 
-.setup-optional-acts {
-  display: inline-flex;
+.lead-pick {
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
 }
 
-.setup-optional-acts:empty {
-  display: none;
+.lead-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn-text);
 }
 
-/* A command gets its own line, under the name. */
-.setup-optional-acts.own-line {
-  flex: 1 1 100%;
-  margin-left: 28px;
+.setup-frame .setup-main.off[aria-disabled="true"] {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  opacity: 1;
 }
 
+/* Git or the GitHub CLI: a card only for one that needs the owner. */
 .setup-card {
   display: flex;
   gap: 14px;
@@ -581,24 +693,55 @@ details[open] > summary .setup-chev,
     --setup-side: 18px;
   }
 
-  .setup-tools > summary {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    padding: 14px 10px;
-  }
-
-  .setup-names {
-    order: 3;
-    flex: 1 1 100%;
-    padding-left: 26px;
-  }
-
-  .setup-optional-acts.own-line {
-    margin-left: 0;
-  }
-
   .setup-card {
     padding: 14px;
+  }
+
+  .ag-line,
+  .ag-git {
+    min-height: 48px;
+  }
+
+  .ag-git {
+    padding-top: 6px;
+  }
+
+  /* Who is signed in goes under the line, so "Ready" stays at its end. */
+  .ag-git .small {
+    order: 1;
+    flex-basis: 100%;
+    margin-bottom: 8px;
+  }
+
+  .setup-open {
+    width: 44px;
+    height: 44px;
+    margin-right: -15px;
+  }
+
+  .ag-field {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .ag-body .btn.small,
+  .ag-body .field,
+  .ag-failed .btn.small,
+  .setup-card .btn.small,
+  .lead-pick .setup-choice {
+    min-height: 44px;
+  }
+
+  .ag-body .btn.small,
+  .lead-pick .setup-choice {
+    padding: 4px 14px;
+    font-size: 13px;
+  }
+
+  .ag-body .link-button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .setup-fact,
@@ -647,13 +790,7 @@ details[open] > summary .setup-chev,
 
 /* Installing a missing agent CLI: the command, one button, then progress and a plain result. */
 .setup-install {
-  flex-basis: 100%;
   min-width: 0;
-  margin-top: 8px;
-}
-
-.setup-install p {
-  margin: 4px 0;
 }
 
 .setup-install-line {
@@ -690,86 +827,8 @@ details[open] > summary .setup-chev,
 }
 
 @media (pointer: coarse) {
-  .setup-install .btn,
   .setup-output summary {
-    min-height: 40px;
+    min-height: 44px;
   }
 }
 
-/* The pick block: three agents when none is there, one is enough. Its own names, not .setup-choice (the pill buttons). */
-.setup-pick {
-  margin: 0 0 18px;
-  padding: 12px 18px 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: var(--panel);
-}
-
-.setup-pick-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-  padding-bottom: 6px;
-  font-size: 15px;
-}
-
-.setup-pick-rows > li {
-  display: flex;
-  gap: 10px;
-  padding: 8px 0;
-  border-top: 1px solid var(--border);
-}
-
-.setup-pick-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.setup-pick-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.setup-pick-name {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 10px;
-  min-width: 0;
-}
-
-.setup-pick-head .btn {
-  flex: none;
-}
-
-.setup-pick-cmd {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.setup-pick-cmd code {
-  flex: 1;
-  min-width: 0;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--code-bg);
-  font: 12px ui-monospace, Consolas, monospace;
-  overflow-wrap: anywhere;
-}
-
-.setup-pick-cmd .btn {
-  flex: none;
-}
-
-.setup-pick-main .setup-install {
-  margin-top: 2px;
-}
-
-.setup-pick-main .setup-install p {
-  margin-top: 2px;
-}

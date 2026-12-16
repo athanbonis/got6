@@ -11,13 +11,15 @@ export type ChoiceState = ToolState | "needs-config"
 export interface ChoiceFacts {
   canLead: boolean | null
   hasGot6Tools: boolean
+  // As the lead it runs held: no commands, no edits, files only through Got6.
+  leadHeld: boolean
   // Only runs read-only (no edits, no commands).
   readOnly: boolean
   beta: boolean
   honours: KindFeature[]
 }
 
-export type LimitCode = "cannot-lead" | "lead-unknown" | "no-got6-tools" | "read-only" | "beta" | "missing-features"
+export type LimitCode = "cannot-lead" | "lead-unknown" | "held-lead" | "no-got6-tools" | "read-only" | "beta" | "missing-features"
 
 export interface ChoiceLimit {
   code: LimitCode
@@ -64,11 +66,14 @@ const FEATURE_WORDS: Readonly<Record<KindFeature, string>> = {
   chrome: "Chrome",
 }
 
+const HELD_LEAD = "As the lead it can't run commands or edit files yet, and it reads files only through Got6."
+
 // What it can't do yet, each line only while its fact says so: a fact that changes changes the answer.
 export function choiceLimits(facts: ChoiceFacts): ChoiceLimit[] {
   const limits: ChoiceLimit[] = []
   if (facts.canLead === false) limits.push({ code: "cannot-lead", text: "Can't be the lead yet." })
   if (facts.canLead === null) limits.push({ code: "lead-unknown", text: "Whether it can be the lead is not known yet." })
+  if (facts.canLead === true && facts.leadHeld) limits.push({ code: "held-lead", text: HELD_LEAD })
   if (!facts.hasGot6Tools) limits.push({ code: "no-got6-tools", text: "Can't use Got6's tools yet, so it asks you in its replies." })
   if (facts.readOnly) limits.push({ code: "read-only", text: "Read-only: it can't edit files or run commands." })
   const missing = KIND_FEATURES.filter((feature) => !facts.honours.includes(feature))
@@ -90,6 +95,9 @@ export function cantYetLine(limits: readonly ChoiceLimit[]): string | null {
   const last = words[words.length - 1]
   return `Can't yet: ${words.length === 1 ? last : `${words.slice(0, -1).join(", ")}, or ${last}`}.`
 }
+
+// What it can't do yet as the lead, when it can lead at all.
+export const heldLeadLine = (limits: readonly ChoiceLimit[]): string | null => limits.find((limit) => limit.code === "held-lead")?.text ?? null
 
 export type ChoiceWork = "works" | "unknown" | "broken"
 

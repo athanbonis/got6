@@ -584,9 +584,10 @@ export function leadIsHeld(kind: string): boolean {
 
 // Every run of this kind reaches Got6's MCP tools (ask_owner among them); others ask the owner in their replies.
 export function hasGot6Tools(kind: string): boolean {
-  const headless = adapterFor(kind)?.headless
-  return headless?.permissions !== undefined || headless?.mcp?.agentTools === true
+  return reachesGot6Tools(adapterFor(kind)?.headless)
 }
+
+const reachesGot6Tools = (headless: AgentAdapter["headless"]): boolean => headless?.permissions !== undefined || headless?.mcp?.agentTools === true
 
 // The first kind that can lead and can start on this machine; null when none.
 export function leadKind(): string | null {
@@ -694,6 +695,8 @@ export interface SetupKind {
   label: string
   beta: boolean
   hasGot6Tools: boolean
+  // As the lead it runs held (see leadIsHeld).
+  leadHeld: boolean
   readOnly: boolean
   honours: KindFeature[]
   // The program Got6 starts.
@@ -708,7 +711,8 @@ export function setupKindOf(kind: string, adapter: AgentAdapter): SetupKind | nu
     kind,
     label: adapter.setup.label ?? adapter.label,
     beta: adapter.beta === true,
-    hasGot6Tools: adapter.headless.permissions !== undefined,
+    hasGot6Tools: reachesGot6Tools(adapter.headless),
+    leadHeld: adapter.headless.heldLeadArgs !== undefined,
     readOnly: adapter.headless.readOnly === true,
     honours: [...(adapter.honours ?? [])],
     command: adapter.headless.command,

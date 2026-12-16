@@ -38,13 +38,17 @@ test("an update shows only the new steps, still skipping the ones that do not ap
   expect(shownSteps({ hooks: "clean", only: null })).toEqual(["checks", "projects", "you", "look", "extras"])
 })
 
-test("a quiet check after Skip setup gives one short note, only for the tools Got6 needs", () => {
-  const ok = (id: "claude" | "gh" | "git" | "agy" | "codex") => setupCheck(id, "ready", "")
+test("a quiet check after Skip setup gives one short note: no working agent, or a tool Got6 needs", () => {
+  const ok = (id: "claude" | "gh" | "git") => setupCheck(id, "ready", "")
   const bad = (id: "claude" | "gh" | "git" | "agy" | "codex") => setupCheck(id, id === "agy" || id === "codex" ? "sign-in" : "missing", "")
-  expect(problemNote([ok("claude"), ok("gh"), ok("git"), bad("agy"), bad("codex")])).toBeNull()
-  expect(problemNote([bad("gh"), ok("claude")])).toBe("GitHub CLI is missing, so some features are off. Setup has the details.")
-  expect(problemNote([bad("claude"), bad("git")])).toBe("Claude Code and git are missing, so some features are off. Setup has the details.")
-  expect(problemNote([])).toBeNull()
+  // One agent that works is enough: no agent is named for being missing.
+  expect(problemNote([bad("claude"), ok("gh"), ok("git"), bad("agy"), bad("codex")], true)).toBeNull()
+  expect(problemNote([bad("gh"), ok("git")], true)).toBe("GitHub CLI is missing, so some features are off. Setup has the details.")
+  expect(problemNote([bad("gh"), bad("git")], true)).toBe("GitHub CLI and git are missing, so some features are off. Setup has the details.")
+  expect(problemNote([ok("gh"), ok("git")], false)).toBe("None of your agents works yet, so some features are off. Setup has the details.")
+  expect(problemNote([bad("git")], false)).toBe("None of your agents works yet and git is missing, so some features are off. Setup has the details.")
+  // Not known is not a problem.
+  expect(problemNote([], null)).toBeNull()
 })
 
 test("leaving a desk not set up yet skips every step shown, so Setup stays closed", () => {
