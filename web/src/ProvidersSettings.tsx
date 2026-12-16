@@ -22,7 +22,7 @@ function keyNote(config: ProviderConfigView, present: boolean): string {
   return present ? "That variable has a value." : "That variable is empty or missing in Got6's environment."
 }
 
-function ProviderCard({ item, onSaved }: { item: ProviderItem; onSaved: () => Promise<void> }) {
+function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Promise<void> }) {
   const id = useId()
   const [draft, setDraft] = useState<ProviderConfigView>(item.config)
   const [error, setError] = useState<string | null>(null)
@@ -40,11 +40,11 @@ function ProviderCard({ item, onSaved }: { item: ProviderItem; onSaved: () => Pr
     await onSaved()
   }
   return (
-    <fieldset className="worktree-files" disabled={saving}>
-      <legend className="space-panel-title">{item.label}</legend>
-      <label className="small">
-        <input type="checkbox" checked={item.config.enabled} onChange={(event) => void run({ enabled: event.target.checked })} /> On
-      </label>
+    <fieldset className="row provider-row" aria-labelledby={`${id}-name`} disabled={saving}>
+      <span className="name" id={`${id}-name`}>{item.label}</span>
+      <div className="ctl">
+        <button type="button" className="sw" role="switch" aria-checked={item.config.enabled} aria-labelledby={`${id}-name`} onClick={() => void run({ enabled: !item.config.enabled })} />
+      </div>
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="small">Set up</summary>
         <label className="small" htmlFor={`${id}-key`}>
@@ -82,7 +82,15 @@ export function ProvidersSettings() {
     <div className="providers">
       <p className="muted small">Run agents on an API you pay for instead of your Claude login. Not tried on a real install.</p>
       <p className="muted small">Got6 saves only the name of the key's variable, never the key.</p>
-      {list === null ? <p className="muted small">Loading...</p> : list.providers.map((item) => <ProviderCard key={`${item.id}-${JSON.stringify(item.config)}`} item={item} onSaved={load} />)}
+      {list === null ? (
+        <p className="muted small">Loading...</p>
+      ) : (
+        <div className="card">
+          {list.providers.map((item) => (
+            <ProviderRow key={`${item.id}-${JSON.stringify(item.config)}`} item={item} onSaved={load} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

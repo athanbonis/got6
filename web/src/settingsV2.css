@@ -70,6 +70,9 @@
 @media (max-width: 520px) {
   /* Narrow: the control goes under its label, so labels and segment buttons never squeeze. */
   .settings-page .settings-v2 .row { grid-template-columns: minmax(0, 1fr); }
+  /* A switch is small: it stays at the right of its label, the text below both. */
+  .settings-page .settings-v2 .row:has(> .ctl > [role="switch"]) { grid-template-columns: minmax(0, 1fr) auto; }
+  .settings-page .settings-v2 .row:has(> .ctl > [role="switch"]) > .desc { grid-column: 1 / -1; }
   /* Phones have no Ctrl K. */
   .settings-page .search-open kbd { display: none; }
 }

@@ -50,6 +50,35 @@
   margin-top: 12px;
 }
 
-.settings-page .providers .worktree-files {
-  margin-bottom: 12px;
+/* One provider: name and switch on a line, "Set up" under them. */
+.settings-page .provider-row {
+  min-width: 0;
+  margin: 0;
+  border-width: 1px 0 0;
+}
+
+.settings-page .provider-row > details,
+.settings-page .provider-row > .inline-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.settings-page .provider-row summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* The phone's finger padding stays, without the gap it makes. */
+@media (max-width: 559px) {
+  .settings-page .provider-row summary {
+    margin-block: -8px;
+  }
+}
+
+.settings-page .provider-row details > label {
+  display: grid;
+  gap: 4px;
+  max-width: 420px;
+  margin-top: 10px;
 }
