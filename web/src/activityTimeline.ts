@@ -24,7 +24,7 @@ export const LONG_OUTPUT_LINES = 12
 export const LONG_OUTPUT_CHARS = 1500
 const MAX_SUMMARY = 120
 // Input fields that say best what a call does.
-const SUMMARY_FIELDS = ["command", "file_path", "notebook_path", "pattern", "path", "url", "query", "description", "prompt"]
+const SUMMARY_FIELDS = ["command", "file_path", "notebook_path", "pattern", "path", "url", "query", "description", "prompt", "folder"]
 
 export function isLongOutput(text: string): boolean {
   return text.length > LONG_OUTPUT_CHARS || text.split("\n").length > LONG_OUTPUT_LINES

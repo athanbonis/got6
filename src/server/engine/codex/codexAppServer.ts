@@ -6,7 +6,7 @@ import type { PermissionMode } from "../../../shared/permissionMode.js"
 import { codexLimitReached, codexLimits } from "./codexPlanUsage.js"
 import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, HeadlessLine, HeadlessSession, HeadlessSessionStart, PermissionAsk } from "../headless.js"
 import { helperName } from "../helperName.js"
-import { PERMISSION_MCP_SERVER } from "../toolNames.js"
+import { LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, PERMISSION_MCP_SERVER } from "../toolNames.js"
 import { findProgram } from "../../shell/programPath.js"
 import { codexFolders } from "./codexInstall.js"
 import { codexInput, firstMissing, pictureGoneNote } from "./codexImages.js"
@@ -212,6 +212,9 @@ function json(value: unknown): string {
   return value === undefined ? "" : (JSON.stringify(value, null, 2) ?? "")
 }
 
+// Got6's own file tools, shown like any other read or search.
+const GOT6_FILE_STEPS: ReadonlyMap<string, ToolCategory> = new Map([[LEAD_READ_FILE_TOOL, "read"], [LEAD_LIST_FILES_TOOL, "search"], [LEAD_SEARCH_FILES_TOOL, "search"]])
+
 // What one ThreadItem (v2/item.rs, tagged by "type") shows as a tool step; null for items that are not tool calls.
 function toolOf(item: Record<string, unknown>): { name: string; category: ToolCategory; input: string } | null {
   switch (item.type) {
@@ -221,7 +224,7 @@ function toolOf(item: Record<string, unknown>): { name: string; category: ToolCa
       return { name: "Edit", category: "edit", input: changedFiles(item).join("\n") }
     case "mcpToolCall": {
       const name = `${typeof item.server === "string" ? item.server : "mcp"}.${typeof item.tool === "string" ? item.tool : "tool"}`
-      return { name: name.slice(0, MAX_NAME), category: "other", input: json(item.arguments) }
+      return { name: name.slice(0, MAX_NAME), category: (item.server === PERMISSION_MCP_SERVER && typeof item.tool === "string" ? GOT6_FILE_STEPS.get(item.tool) : undefined) ?? "other", input: json(item.arguments) }
     }
     case "dynamicToolCall":
       return { name: (typeof item.tool === "string" ? item.tool : "tool").slice(0, MAX_NAME), category: "other", input: json(item.arguments) }

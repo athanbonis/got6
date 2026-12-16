@@ -112,17 +112,17 @@ test("a lead starts with the shell and picture tools off, a read-only sandbox, a
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
   const params = JSON.parse(replies(paneId)[1].replace(/^params: /, ""))
   expect(params).toMatchObject({ sandbox: "read-only", approvalPolicy: "on-request" })
-  expect(params.developerInstructions).toContain("read_file")
+  for (const tool of ["read_file", "list_files", "search_files"]) expect(params.developerInstructions).toContain(tool)
   expect(params.developerInstructions).toContain("no shell")
 }, 30_000)
 
-test("the lead's tools and read_file are shown and pre-approved to the lead only", async () => {
+test("the lead's tools and its file tools are shown and pre-approved to the lead only", async () => {
   const paneId = await startAgent("lead")
   const config = await configOf(paneId)
   expect(config).toContain(`mcp_servers.got6.enabled_tools=${JSON.stringify(HELD_LEAD_TOOL_NAMES)}`)
   const approved = config.filter((entry) => entry.endsWith('.approval_mode="approve"')).map((entry) => entry.replace(/^mcp_servers\.got6\.tools\./, "").replace(/\.approval_mode.*$/, ""))
   expect(approved).toEqual([...HELD_LEAD_TOOL_NAMES])
-  expect(approved).toContain("read_file")
+  expect(approved).toEqual(expect.arrayContaining(["read_file", "list_files", "search_files"]))
   // run_command is pre-approved at Codex's side: Got6's card is the one gate. Codex waits for it longer than the card does.
   expect(approved).toContain("run_command")
   const timeout = Number((config.find((entry) => entry.startsWith("mcp_servers.got6.tool_timeout_sec=")) ?? "").split("=")[1])
@@ -134,7 +134,7 @@ test("an ordinary Codex agent gets neither the lead's tools nor read_file, and k
   lead = false
   const paneId = await startAgent("worker")
   const config = await configOf(paneId)
-  expect(config.join(" ")).not.toContain("read_file")
+  expect(config.join(" ")).not.toMatch(/read_file|list_files|search_files/)
   expect(config.join(" ")).not.toContain("run_command")
   expect(config.join(" ")).not.toContain("tool_timeout_sec")
   expect(config.join(" ")).not.toContain("disable")
