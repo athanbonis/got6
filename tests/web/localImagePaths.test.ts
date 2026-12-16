@@ -54,8 +54,8 @@ describe("localImageAnswer", () => {
     expect(localImageAnswer(200, null)).toBe("none")
   })
 
-  test("refused, too large, not an image and on the PC are final; missing and failures are tried again", () => {
-    for (const status of [403, 413, 415, 409]) expect(localImageAnswer(status, null)).toBe("none")
+  test("refused, too large and not an image are final; missing and failures are tried again", () => {
+    for (const status of [403, 413, 415]) expect(localImageAnswer(status, null)).toBe("none")
     for (const status of [404, 500, 502]) expect(localImageAnswer(status, null)).toBe("retry")
   })
 })

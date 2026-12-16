@@ -1,3 +1,4 @@
+import { createServer, request as httpRequest } from "node:http"
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -6,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { buildApp } from "../../src/server/http/app.js"
 import { FULL_DENIED_ROUTES } from "../../src/server/http/sessionGate.js"
 import { deviceAccess } from "../../src/server/phone/deviceGate.js"
+import { createPhoneStore } from "../../src/server/phone/deviceStore.js"
 import { isFullRoute } from "../../src/server/phone/fullAccess.js"
 import { MAX_IMAGE_BYTES } from "../../src/shared/imageId.js"
-import type { DevicePreviewConfig } from "../../src/server/previews/devicePreviews.js"
 import { checkLocalImagePath } from "../../src/server/previews/localImage.js"
 import { registerLocalImageRoute } from "../../src/server/previews/localImageRoutes.js"
 import { createPoller } from "../../src/server/engine/poller.js"
@@ -70,14 +71,10 @@ async function tryLink(target: string, link: string, type: "junction" | "file"):
 
 describe("POST /api/local-image", () => {
   let app: FastifyInstance
-  let device: boolean
-  let config: DevicePreviewConfig
 
   beforeEach(async () => {
-    device = false
-    config = { publicOrigin: null, frameAncestor: null }
     app = Fastify()
-    registerLocalImageRoute(app, { roots: () => [root], fromDevice: () => device, devicePreviews: () => config })
+    registerLocalImageRoute(app, { roots: () => [root] })
   })
   afterEach(async () => {
     await app.close()
@@ -178,27 +175,10 @@ describe("POST /api/local-image", () => {
     const link = path.join(root, "shots", "fake.png")
     if (await tryLink(path.join(secret, "key.txt"), link, "file")) expect((await ask(link)).statusCode).toBe(403)
   })
-
-  test("a device gets 409 on_pc without a public preview origin, before any file is looked at", async () => {
-    device = true
-    for (const file of [path.join(root, "shots", "p.png"), path.join(root, "shots", "gone.png"), path.join(dir, "outside.png")]) {
-      const res = await ask(file)
-      expect(res.statusCode).toBe(409)
-      expect(res.json()).toEqual({ error: "on_pc" })
-    }
-  })
-
-  test("a device gets the image once a public preview origin is set, under the same checks", async () => {
-    device = true
-    config = { publicOrigin: "https://pc.example.ts.net:8443", frameAncestor: null }
-    expect((await ask(path.join(root, "shots", "p.png"))).statusCode).toBe(200)
-    expect((await ask(path.join(dir, "outside.png"))).statusCode).toBe(403)
-    expect((await ask(path.join(root, "shots", ".dot.png"))).statusCode).toBe(403)
-  })
 })
 
 describe("who may call it", () => {
-  test("a Full access device may, a Lead-only device may not", () => {
+  test("only the Full access route list holds it", () => {
     expect(isFullRoute("POST", "/api/local-image")).toBe(true)
     expect(isFullRoute("GET", "/api/local-image")).toBe(false)
     // "full": the Lead-only allowlist does not hold it, so a Lead-only device is refused.
@@ -228,6 +208,85 @@ describe("who may call it", () => {
     } finally {
       await app.close()
     }
+  })
+})
+
+// The real device listener on 127.0.0.1, with a fake engine and no preview origin set (buildApp gets no devicePreviews).
+describe("from a paired device", () => {
+  const NAME = "studio-pc.tail4c2e.ts.net"
+  let app: FastifyInstance | undefined
+  afterEach(async () => {
+    await app?.close()
+    app = undefined
+  })
+
+  function post(port: number, headers: Record<string, string>, url: string, body: unknown): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; bytes: Buffer }> {
+    return new Promise((resolve, reject) => {
+      const payload = JSON.stringify(body)
+      const req = httpRequest({ host: "127.0.0.1", port, method: "POST", path: url, setHost: false, headers: { ...headers, "content-type": "application/json", "content-length": String(Buffer.byteLength(payload)) } }, (res) => {
+        const chunks: Buffer[] = []
+        res.on("data", (chunk: Buffer) => chunks.push(chunk))
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, bytes: Buffer.concat(chunks) }))
+      })
+      req.on("error", reject)
+      req.end(payload)
+    })
+  }
+
+  async function freePort(): Promise<number> {
+    const probe = createServer()
+    await new Promise<void>((resolve) => probe.listen({ host: "127.0.0.1", port: 0 }, resolve))
+    const { port } = probe.address() as { port: number }
+    await new Promise<void>((resolve) => probe.close(() => resolve()))
+    return port
+  }
+
+  test.each(["LAN", "Tailscale HTTPS"])("%s: a Full access device gets the picture with no preview origin set, under the same checks; a Lead-only one is refused", async (mode) => {
+    const port = await freePort()
+    const store = await openStore(dir)
+    const engine = fakeEngine(sampleSnapshot())
+    const built = buildApp({
+      engine, store, poller: createPoller(engine, store), spaceHomes: await openSpaceHomes(dir), profile: await openProfile(dir, { readGitConfig: async () => null, userName: () => "ada" }), sessionKey: KEY, hookToken: "hook-token", webRoot: null,
+      managed: { root, git: async () => ({ code: 1, stdout: "", stderr: "" }) },
+      phone: { store: createPhoneStore({ file: null }), interfaces: () => ({}), allowAddress: () => true, portFor: () => port, servePorts: [port], tailscale: async () => "{}", hostSetup: async () => ({ platform: "linux", distro: "arch", ufwOn: false }), ping: async () => false },
+    })
+    app = built
+    await built.listen({ host: "127.0.0.1", port: 0 })
+    const desktop = (method: "PUT" | "POST", url: string, payload: object) => built.inject({ method, url, headers: sessionHeaders(KEY), payload })
+    const lan = mode === "LAN"
+    expect((await desktop("PUT", "/api/phone", lan ? { on: true, mode: "address", address: "127.0.0.1" } : { on: true, mode: "tailscale-serve", hostName: NAME })).statusCode).toBe(200)
+    const host = lan ? `127.0.0.1:${port}` : NAME
+    const headers = { host, origin: `${lan ? "http" : "https"}://${host}`, "sec-fetch-site": "same-origin", "x-standup": "1" }
+    const pair = async (scope: "lead" | "full") => {
+      const { code } = (await desktop("POST", "/api/phone/pairing", { scope })).json()
+      const res = await post(port, headers, "/api/phone/pair", { code, name: scope })
+      expect(res.status).toBe(200)
+      const token = /hc_key_device=([^;]+)/.exec(String(res.headers["set-cookie"]))?.[1] ?? ""
+      return (file: string) => post(port, { ...headers, cookie: `hc_key_device=${token}` }, "/api/local-image", { path: file })
+    }
+    const picture = path.join(root, "shots", "p.png")
+
+    const full = await pair("full")
+    const shown = await full(picture)
+    expect(shown.status).toBe(200)
+    expect(shown.headers).toMatchObject({ "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "no-store" })
+    expect(shown.bytes.equals(PNG)).toBe(true)
+    for (const [file, status] of [
+      [path.join(dir, "outside.png"), 403],
+      [path.join(dir, "nothing-here.png"), 403],
+      [path.join(root, "shots", ".dot.png"), 403],
+      [path.join(root, "shots", "logo.svg"), 403],
+      [path.join(root, "shots", "vector.png"), 415],
+    ] as const) expect((await full(file)).status, file).toBe(status)
+
+    const lead = await pair("lead")
+    for (const file of [picture, path.join(dir, "outside.png")]) {
+      const refused = await lead(file)
+      expect(refused.status).toBe(403)
+      expect(refused.bytes.includes(PNG)).toBe(false)
+    }
+    // Not signed in at all.
+    expect((await post(port, headers, "/api/local-image", { path: picture })).status).toBe(401)
   })
 })
 

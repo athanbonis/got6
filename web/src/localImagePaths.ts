@@ -15,8 +15,8 @@ export type LocalImageAnswer = "show" | "none" | "retry"
 
 export function localImageAnswer(status: number, contentType: string | null): LocalImageAnswer {
   if (status === 200) return contentType !== null && /^image\/(png|jpeg|gif|webp)$/.test(contentType.split(";")[0].trim().toLowerCase()) ? "show" : "none"
-  // Not allowed, too large, not an image, or on the PC only.
-  if (status === 403 || status === 413 || status === 415 || status === 409) return "none"
+  // Not allowed, too large or not an image.
+  if (status === 403 || status === 413 || status === 415) return "none"
   return "retry"
 }
 
