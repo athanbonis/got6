@@ -40,6 +40,8 @@ import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
 import { leadReadFileTool } from "./leadReadFile.js"
 import { createCommandSlot, leadRunCommandTool, type RunCommandDeps } from "./leadRunCommand.js"
+import type { SearchRunner } from "./searchRunner.js"
+import { leadWebSearchTool, type WebSearchDeps } from "./leadWebSearch.js"
 import { leadWriteNote, type LeadNoteDeps } from "./leadNotes.js"
 import { draftTheme } from "../settings/themeDraft.js"
 import { createLeadSettings, type AgentSettingsNow } from "./leadSettings.js"
@@ -67,6 +69,9 @@ export interface LeadDeskRuntimeDeps {
   fileReads?: { roots: () => readonly string[]; held: (kind: string) => boolean }
   // A held lead also gets run_command, in the same folders: what runs it, and the owner's card (never a mode or a rule).
   runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
+  // A held lead also gets web_search, when its kind can search this way: what runs it, the lead's model arguments and the
+  // owner's card. Its own start shows it the tool only in the modes that need it (heldLeadToolNames).
+  webSearches?: { runner: SearchRunner; args: (agent: SnapshotAgent) => readonly string[]; secrets: () => readonly string[]; ask: (paneId: string, ask: Parameters<WebSearchDeps["ask"]>[0], options: Parameters<WebSearchDeps["ask"]>[1]) => ReturnType<WebSearchDeps["ask"]> }
   // New spending heads-ups for the lead from this snapshot; each is given once.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
   // The owner's character mode now; a change is told once to a running lead.
@@ -428,6 +433,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   const spaceNotes = deps.spaceNotes
   const noteLimiter = createNoteLimiter(sends?.now)
   const commandSlot = createCommandSlot()
+  const searchSlot = createCommandSlot()
   const toolsFor = (paneId: string): McpTool[] => {
     if (!isLead(paneId)) return []
     const sessionId = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.sessionId ?? null
@@ -438,6 +444,11 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     const held = deps.fileReads !== undefined && kind !== undefined && deps.fileReads.held(kind)
     const readTool = deps.fileReads && held ? [leadReadFileTool({ roots: deps.fileReads.roots, active })] : []
     const commands = deps.runCommands
+    const leadNow = (): SnapshotAgent | undefined => (isLead(paneId) ? deps.current()?.agents.find((candidate) => candidate.paneId === paneId) : undefined)
+    const identity = (): string | null => {
+      const agent = leadNow()
+      return agent === undefined ? null : (agent.sessionId ?? "")
+    }
     const commandTool =
       deps.fileReads && commands && held
         ? [
@@ -446,15 +457,29 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
               roots: deps.fileReads.roots,
               active,
               slot: commandSlot,
-              identity: () => {
-                const agent = isLead(paneId) ? deps.current()?.agents.find((candidate) => candidate.paneId === paneId) : undefined
-                return agent === undefined ? null : (agent.sessionId ?? "")
-              },
+              identity,
               ask: (ask, options) => commands.ask(paneId, ask, options),
             }),
           ]
         : []
-    return [...readTool, ...commandTool, ...leadMcpTools({
+    const searches = deps.webSearches
+    const searchTool =
+      searches && held && searches.runner.can(kind)
+        ? [
+            leadWebSearchTool({
+              active,
+              identity,
+              slot: searchSlot,
+              secrets: searches.secrets,
+              ask: (ask, options) => searches.ask(paneId, ask, options),
+              search: async (run) => {
+                const agent = leadNow()
+                return agent === undefined ? { ok: false, note: "The lead is not running." } : searches.runner.run(kind, { ...run, args: searches.args(agent) })
+              },
+            }),
+          ]
+        : []
+    return [...readTool, ...commandTool, ...searchTool, ...leadMcpTools({
       replyTraffic,
       statusMemory: memoryFor(paneId, sessionId),
       active,

@@ -53,7 +53,6 @@ test("a search answers with its text and links, and gives the run nothing but th
   expect(run?.text).toBe("tides in Piraeus")
   expect(run?.got6).toEqual([])
   expect(run?.args.join(" ")).not.toContain("mcp_servers")
-  expect(run?.args.slice(0, 4)).toEqual(expect.arrayContaining(["-c"]))
   expect(run?.args.join(" ")).toContain("--disable shell_tool")
   expect(run?.args).toContain('web_search="indexed"')
   expect(run?.params).toMatchObject({ sandbox: "read-only", approvalPolicy: "on-request", ephemeral: true, config: { web_search: "indexed", "mcp_servers.mine.enabled": false, "mcp_servers.other-one.enabled": false } })

@@ -1,5 +1,6 @@
 // The names of Got6's MCP server and its tools. Here, low down, so the engine can allow them for a run without
 // importing the tools themselves. Agent-neutral.
+import type { PermissionMode } from "../../shared/permissionMode.js"
 
 // The server's name in the agent's MCP config.
 export const PERMISSION_MCP_SERVER = "got6"
@@ -58,6 +59,10 @@ export const LEAD_REACT_TOOL = "react"
 export const LEAD_READ_FILE_TOOL = "read_file"
 // The lead's command tool (lead/leadRunCommand.ts), only for a held lead, which has no shell. Every call asks the owner.
 export const LEAD_RUN_COMMAND_TOOL = "run_command"
+// The lead's web search (lead/leadWebSearch.ts), only for a held lead whose own web search is off. Every call asks the owner.
+export const LEAD_WEB_SEARCH_TOOL = "web_search"
+// How long one search may run.
+export const LEAD_SEARCH_RUN_MS = 2 * 60_000
 // How long the owner may take to answer a run_command card, and how long the command may run. Codex's own limit for a tool
 // call must be longer than both (HELD_LEAD_TOOL_TIMEOUT_SEC), or Codex would give up on a call still waiting for an Allow.
 export const LEAD_COMMAND_ASK_MS = 10 * 60_000
@@ -68,5 +73,9 @@ export const LEAD_TOOL_NAMES: readonly string[] = [LEAD_STATUS_TOOL, LEAD_READ_R
 // tool and record_decision (the one agent tool the lead has too).
 // Got6's card is the only gate for run_command, so Codex's own approval is switched off for it like the rest.
 export const HELD_LEAD_TOOL_NAMES: readonly string[] = [...LEAD_TOOL_NAMES, LEAD_READ_FILE_TOOL, LEAD_RUN_COMMAND_TOOL, RECORD_DECISION_TOOL]
+// In Auto a held lead has its own web search; in any other mode, or none known, it gets Got6's, which asks on a card.
+export function heldLeadToolNames(mode: PermissionMode | null): readonly string[] {
+  return mode === "auto" ? HELD_LEAD_TOOL_NAMES : [...HELD_LEAD_TOOL_NAMES, LEAD_WEB_SEARCH_TOOL]
+}
 // The time limit for any tool call of a held lead's server: the card's wait, the run and a minute to spare.
 export const HELD_LEAD_TOOL_TIMEOUT_SEC = Math.ceil((LEAD_COMMAND_ASK_MS + LEAD_COMMAND_RUN_MS) / 1000) + 60
