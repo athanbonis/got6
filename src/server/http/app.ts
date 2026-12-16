@@ -25,6 +25,7 @@ import { createMemorySpaceGroups, type SpaceGroups } from "../spaces/spaceGroups
 import { registerImageRoutes } from "../messages/imageRoutes.js"
 import type { ImageStore } from "../messages/images.js"
 import { createHomeResolver, type SpaceHomes } from "../spaces/spaceHomes.js"
+import { stricterMode } from "../../shared/permissionMode.js"
 import { createStartContext, decisionsContextText, folderSpaceText, NO_NESTED_CLONES, spaceContextText } from "../spaces/spaceContext.js"
 import type { Store } from "../messages/store.js"
 import { createMemoryReadState, type ReadStateStore } from "../messages/readState.js"
@@ -546,7 +547,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.commandRunner
-                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),
