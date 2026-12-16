@@ -241,7 +241,7 @@ function resultOf(item: Record<string, unknown>): { output: string; error: boole
 const ENDED_AGENT = new Set(["completed", "errored", "shutdown", "notFound", "interrupted"])
 
 // A request Got6 sends and the reply it waits for.
-type Pending = "initialize" | "thread" | "turn" | "limits"
+type Pending = "initialize" | "config" | "thread" | "turn" | "limits"
 
 // The run's state; changed only by the session below.
 interface CodexRun {
@@ -402,6 +402,17 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     }
   }
 
+  // ThreadStartParams / ThreadResumeParams: sandbox (SandboxMode) and approvalPolicy (AskForApproval), as in the -c overrides.
+  const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
+
+  // Got6's base guidance goes as developerInstructions, which Codex reads only when a thread is made (it ignores them on a
+  // resume, and the thread keeps its own; seen with codex 0.178.0). They replace the owner's developer_instructions, so
+  // Codex is asked for those first (config/read, only that one value is used) and they stay, before Got6's.
+  const newThread = (): void => {
+    if (start.instructions) request("config/read", { includeLayers: false, cwd: start.cwd }, "config")
+    else request("thread/start", { cwd: start.cwd, ...settings }, "thread")
+  }
+
   const onResponse = (id: number, message: Record<string, unknown>): HeadlessLine => {
     const kind = run.pending.get(id)
     if (kind === undefined) return EMPTY
@@ -417,22 +428,27 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (kind === "initialize") {
       if (error !== null) return fail(`Codex did not start: ${error}`, errorKind)
       send({ method: "initialized", params: {} })
-      const resumeId = start.resumeId
-      // ThreadStartParams / ThreadResumeParams: sandbox (SandboxMode) and approvalPolicy (AskForApproval), as in the -c overrides.
-      const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
-      // TODO(workflow pack): start.instructions (Got6's base guidance) is not sent yet. ThreadStartParams and
-      // ThreadResumeParams likely take developerInstructions, but nothing here confirms the server accepts it; check
-      // v2/thread.rs, then add it to both requests below (the fake echoes it for "instructions").
+      if (start.resumeId === null) newThread()
       // A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
-      request(resumeId === null ? "thread/start" : "thread/resume", resumeId === null ? { cwd: start.cwd, ...settings } : { threadId: resumeId, cwd: start.cwd, ...settings }, "thread")
+      else request("thread/resume", { threadId: start.resumeId, cwd: start.cwd, ...settings }, "thread")
       return EMPTY
+    }
+    if (kind === "config") {
+      const own = isRecord(result.config) ? result.config.developer_instructions : undefined
+      // Not known: the owner's own text might be lost, so Got6's is left out, and "What it did" says so.
+      if (error !== null || !isRecord(result.config) || (own !== undefined && own !== null && typeof own !== "string")) {
+        request("thread/start", { cwd: start.cwd, ...settings }, "thread")
+        return { events: [{ kind: "guidance", text: null }], steps: [{ kind: "error", text: CODEX_NO_GUIDANCE_NOTE }] }
+      }
+      const developerInstructions = [own ?? "", start.instructions ?? ""].filter((text) => text.trim() !== "").join("\n\n")
+      request("thread/start", { cwd: start.cwd, ...settings, developerInstructions }, "thread")
+      return { events: [{ kind: "guidance", text: start.instructions ?? null }], steps: [] }
     }
     if (kind === "thread") {
       // The saved thread is gone: a fresh one starts and the chat says so. Never silent, and once per run.
       if (error !== null && start.resumeId !== null && !run.restarted && threadGone(message.error)) {
         run.restarted = true
-        const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
-        request("thread/start", { cwd: start.cwd, ...settings }, "thread")
+        newThread()
         return { events: [{ kind: "notice", text: CODEX_LOST_CONTEXT_NOTE }], steps: [{ kind: "error", text: CODEX_LOST_CONTEXT_NOTE }] }
       }
       const thread = isRecord(result.thread) ? boundedId(result.thread.id) : null
@@ -761,6 +777,8 @@ export function approvalAnswer(method: string, params: Record<string, unknown>, 
   return { decision: allow ? "accept" : "decline" }
 }
 
+export const CODEX_NO_GUIDANCE_NOTE = "Got6's working rules were left out: Codex did not say what your own developer_instructions are."
+
 export const CODEX_HEADLESS = {
   command: "codex",
   resumes: true,
@@ -769,5 +787,7 @@ export const CODEX_HEADLESS = {
   modeArgs: codexModeArgs,
   mergeArgs: codexMergeArgs,
   session: createCodexSession,
+  takesGuidance: true,
+  guidanceAtStartOnly: true,
   mcp: { args: codexMcpArgs },
 } satisfies HeadlessAgent

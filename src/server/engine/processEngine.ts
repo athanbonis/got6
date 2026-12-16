@@ -227,6 +227,10 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         events.push({ kind: "usage", paneId: run.paneId, sessionId: out.sessionId, modelId: out.modelId, context, costUsd: out.costUsd, ...(out.spentTokens === undefined ? {} : { spentTokens: out.spentTokens }), ...(out.limits === undefined ? {} : { limits: out.limits }) })
         return
       }
+      case "guidance":
+        if (out.text === null) guidanceSent.delete(run.paneId)
+        else guidanceSent.set(run.paneId, out.text)
+        return
       case "helper":
         events.push({ kind: "helper", paneId: run.paneId, sessionId: run.state.sessionId, helperId: out.helperId, name: out.name, running: out.running, ...(out.task ? { task: out.task } : {}), ...(out.model ? { model: out.model } : {}), ...(out.type ? { type: out.type } : {}) })
         return
@@ -408,8 +412,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     runs.set(session.paneId, run)
     if (isLead) deps.connections?.setLeadOff?.(trimmed && deps.tokenSettingsOf?.().leadConnectors === false)
     // A protocol session gets the base text; the system prompt gets base and pack.
-    if (headless.takesGuidance) guidanceSent.set(session.paneId, headless.session ? guidance.base : guidance.text)
-    else guidanceSent.delete(session.paneId)
+    // A guidanceAtStartOnly kind says itself what a new session was told; a resumed one keeps its record.
+    if (headless.takesGuidance && !headless.guidanceAtStartOnly) guidanceSent.set(session.paneId, headless.session ? guidance.base : guidance.text)
+    else if (!headless.takesGuidance || resumeId === null) guidanceSent.delete(session.paneId)
     // Any new run, for any reason, wakes it; the same session's sleep goes in its log.
     const asleep = sleeping.get(session.paneId)
     if (asleep !== undefined && asleep.sessionId === session.sessionId) deps.activity?.record(session.paneId, run.fallback.cwd, sleepStep(asleep.at, now(), asleep.savedBytes))

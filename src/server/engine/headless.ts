@@ -34,6 +34,8 @@ export type HeadlessEvent =
   | { kind: "rateLimit"; status: "allowed" | "warning" | "rejected" }
   // The plan's usage windows, when the agent reports them in its stream; passed on with the turn's usage.
   | { kind: "limits"; limits: RunLimits }
+  // Got6's guidance as a new session was really told it; null when it was left out (guidanceAtStartOnly agents).
+  | { kind: "guidance"; text: string | null }
   // Something the owner should read, said by the agent outside its conversation (such as a sign-in error).
   | { kind: "notice"; text: string }
   // The running turn answers these messages from now on (ids Got6 gave them; answersById agents only).
@@ -226,6 +228,8 @@ export interface HeadlessAgent {
   tokenArgs?(run: { lead: boolean; settings?: TokenSettings; guidance?: string; cwd?: string }): string[]
   // The run is told Got6's guidance at start (tokenArgs or its session's instructions); absent means it is not delivered.
   takesGuidance?: true
+  // Only a new session is told it, and says so with a guidance event; a resumed one keeps what it was first told.
+  guidanceAtStartOnly?: true
   tokenEnv?(run: { lead: boolean; settings?: TokenSettings }): Record<string, string>
   // A stdin line asking the agent for a fresh connector report (count: 1, 2, ...), answered on stdout as a connectors
   // event. Sent while a report still has sources connecting. Absent: only the start-up report counts.
@@ -301,6 +305,7 @@ export type RunOutput =
   | { kind: "todos"; open: number; done: number; total: number; now?: string; items?: StepItem[] }
   // The turn's main-conversation tool calls reached the nudge threshold; given once a turn.
   | { kind: "toolCalls"; count: number }
+  | { kind: "guidance"; text: string | null }
 
 type Helper = { toolUseId: string | null; background: boolean }
 
@@ -534,6 +539,8 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       if (input.status === "allowed") return { state: next, out: [] }
       return { state: next, out: [{ kind: "note", text: input.status === "rejected" ? RATE_REJECTED_NOTE : RATE_WARNING_NOTE }] }
     }
+    case "guidance":
+      return { state, out: [{ kind: "guidance", text: input.text }] }
     case "limits":
       return { state: { ...state, limits: input.limits }, out: [] }
     case "todos":
