@@ -163,6 +163,47 @@ test("spawned sub-agents start as helpers named by their prompt and end by their
   expect(end.events[0]).toEqual({ kind: "helperUpdate", helperId: "sub-2", background: null, ended: true })
 })
 
+function activity(kind: string, id = "sub-9", extra: Record<string, unknown> = {}) {
+  return { method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "subAgentActivity", id: `${kind}-1`, kind, agentThreadId: id, agentPath: "/root/checker", ...extra } } }
+}
+
+test("a subAgentActivity starts a helper once, whichever event or form reports it, and ends it", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const start = env.read(activity("started"))
+  expect(start.events).toEqual([{ kind: "helperStart", helperId: "sub-9", toolUseId: "started-1", name: "checker", background: true }])
+  expect(start.steps).toEqual([{ kind: "helper", helperId: "sub-9", name: "checker", running: true, summary: "" }])
+  expect(env.read({ method: "item/started", params: { threadId: "thr_123", item: activity("started").params.item } })).toEqual({ events: [], steps: [] })
+  expect(env.read(activity("started"))).toEqual({ events: [], steps: [] })
+  expect(env.read(activity("interacted"))).toEqual({ events: [], steps: [] })
+  // The old form naming the same thread adds nothing.
+  const spawn = env.read({ method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "collabAgentToolCall", id: "c1", tool: "spawnAgent", status: "completed", senderThreadId: "thr_123", receiverThreadIds: ["sub-9"], prompt: "x", agentsStates: {} } } })
+  expect(spawn.events).toEqual([])
+  const end = env.read(activity("completed"))
+  expect(end.events).toEqual([{ kind: "helperUpdate", helperId: "sub-9", background: null, ended: true }])
+  expect(end.steps).toEqual([{ kind: "helper", helperId: "sub-9", name: "", running: false, summary: "completed" }])
+  // A late repeat neither ends it twice nor starts it again.
+  expect(env.read(activity("completed"))).toEqual({ events: [], steps: [] })
+  expect(env.read(activity("started"))).toEqual({ events: [], steps: [] })
+})
+
+test("a sub-agent ends when it is interrupted or when its own thread ends, and outlives its parent's turn", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  env.read(activity("started", "a"))
+  env.read(activity("started", "b"))
+  env.read(activity("started", "c"))
+  expect(env.read(activity("interrupted", "a")).events).toEqual([{ kind: "helperUpdate", helperId: "a", background: null, ended: true }])
+  const own = env.read({ method: "turn/completed", params: { threadId: "b", turn: { id: "t", status: "failed" } } })
+  expect(own.events).toEqual([{ kind: "helperUpdate", helperId: "b", background: null, ended: true }])
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "completed" } } })
+  expect(end.events.filter((e) => e.kind === "helperUpdate")).toEqual([])
+  // Codex reports its end after the turn's; the process's exit ends any that never are.
+  expect(env.read(activity("completed", "c")).events).toEqual([{ kind: "helperUpdate", helperId: "c", background: null, ended: true }])
+})
+
 test("a command approval asks the owner and answers accept or decline once; a decline is reported as denied", async () => {
   const env = session()
   ready(env)

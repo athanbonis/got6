@@ -120,6 +120,7 @@ codex -c sandbox_mode="read-only" -c approval_policy="<policy>" [-c model="<id>"
 | `item/completed` `agentMessage` | text; the last one is the reply |
 | `item/started` / `item/completed` `commandExecution`, `fileChange`, `mcpToolCall`, `dynamicToolCall`, `webSearch`, `imageView` | "What it did" tool steps and results |
 | `collabAgentToolCall` `spawnAgent` / `agentsStates` | sub-agents start and end (any still listed end with the turn) |
+| `subAgentActivity` `started` / `completed` / `interrupted` (0.178.0), the sub-agent's own `turn/completed` | a sub-agent starts (once per `agentThreadId`, with either form) and ends; it can outlive the agent's turn, so it is left running at the turn's end and ended by these or by the process's exit |
 | `thread/tokenUsage/updated` `last.inputTokens`, `modelContextWindow` | context in use |
 | `account/rateLimits/updated` `primary` / `secondary` | 5-hour and weekly usage bars (by window length), a note when reached |
 | `turn/completed` `status`, `error` | turn end, reply, usage step; no cost is reported |
@@ -164,7 +165,7 @@ To check on a real install, signed in:
 - Turn ids and whether they repeat across processes (Got6 adds its own nonce to reply ids).
 - `item/permissions/requestApproval` is answered right; whether `accept` on a file change with `grantRoot` really grants the root for the session.
 - `last.inputTokens` includes cached tokens (context percent); `resetsAt` is in seconds.
-- Sub-agent threads' notifications come on the same connection, and `agentsStates` ends them.
+- Sub-agent threads' notifications come on the same connection. 0.178.0 reports sub-agents as `subAgentActivity` items (`started`, `interacted`, `interrupted`, `completed`; `agentThreadId`, `agentPath`), on `item/started` and `item/completed` of the parent's thread, with `agentsStates` empty. Seen signed in (GPT-6 Luna, Linux, ordinary agent): a sub-agent keeps running after the parent's turn ends, and `completed` and its own `turn/completed` come later. Not seen: a failed sub-agent (the kinds have no "failed"; its own turn ending ends it here), a sub-agent re-woken by `interacted` after it ended (it stays ended), the lead signed in.
 - `$name` in text runs a skill. An image path in the text does not attach the image (seen); Codex needs a `localImage` input.
 - `account/rateLimits/read` (reply with `rateLimitsByLimitId.codex`) and `codexErrorInfo` (`unauthorized`, `usageLimitExceeded`, string or one-key object) as read here.
 - Session files' tool call lines.

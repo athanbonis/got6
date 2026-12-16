@@ -4,6 +4,9 @@
 //   "ask <command>"  asks item/commandExecution/requestApproval, then runs or skips the command by the answer
 //   "edit <file>"    asks item/fileChange/requestApproval for that file
 //   "helper"         spawns a sub-agent (collabAgentToolCall) that finishes within the turn
+//   "subact"         a sub-agent as 0.178.0 reports it (subAgentActivity started, then completed), twice each as item/started and item/completed
+//   "subact fail"    the same, but the sub-agent's own thread ends failed and no "completed" is sent
+//   "subact hold"    started; the turn ends first and "completed" follows 3 s later
 //   "tool"           runs a command without asking, with output
 //   "mcp <server> <tool>"  asks mcpServer/elicitation/request for that tool call (as 0.178.0 does), then reports the answer
 //   "mcpbad <what>"        asks an elicitation that is not an mcp_tool_call approval ("kind"), has a form it should not ("field"), or another mode ("mode")
@@ -147,6 +150,23 @@ async function runTurn(turnId, text) {
     item(turnId, { ...wait, status: "inProgress" })
     done(turnId, wait)
     reply(turnId, "helper done")
+  } else if (text.startsWith("subact")) {
+    const how = text.slice(7)
+    const activity = (kind, extra = {}) => {
+      const value = { type: "subAgentActivity", id: `${kind}-${turnId}`, kind, agentThreadId: `sub-act-${turnId}`, agentPath: "/root/checker", ...extra }
+      notify("item/started", { threadId, turnId, item: value, startedAtMs: Date.now() })
+      done(turnId, value)
+    }
+    activity("started", { model: "gpt-6-luna" })
+    activity("started", { model: "gpt-6-luna" })
+    if (how === "hold") {
+      setTimeout(() => activity("completed"), 3000)
+      reply(turnId, "sub-agent open")
+    } else {
+      if (how === "fail") notify("turn/completed", { threadId: `sub-act-${turnId}`, turn: { id: "sub-turn", items: [], status: "failed", error: { message: "boom" }, durationMs: 1 } })
+      else activity("completed")
+      reply(turnId, "sub-agent done")
+    }
   } else if (text === "tool") {
     const run = { type: "commandExecution", id: `cmd-${turnId}`, command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] }
     item(turnId, run)
