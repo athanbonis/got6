@@ -128,6 +128,9 @@ export interface AgentHandover {
   phase: "asking" | "choose" | "starting"
   // Why the owner must choose; left out otherwise.
   reason?: "timeout" | "empty"
+  // The session it ends and the messages the chat folds away so far; the 👍 on the last reply the owner sees still works.
+  sessionId?: string
+  foldIds?: string[]
 }
 
 export interface AgentFolder {
@@ -275,6 +278,8 @@ export interface NoteHandover {
   tokens: number | null
   // Messages the line folds away (the ask, the notebook reply, the first message to the new session); only those known.
   foldIds?: string[]
+  // The session the handover ended; a reply it wrote still takes a 👍, which goes to the new session. Left out in older notes.
+  sessionId?: string
   // Why a handover that went through was not a good one; the lead's chat shows its line only then. Left out when it
   // was good, and in notes from before this was kept.
   // cut: the notebook was too long and got shortened. odd: the reply had none of the notebook's headings.

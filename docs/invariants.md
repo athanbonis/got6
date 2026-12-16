@@ -193,10 +193,13 @@ A lead reply that is the marker `(quiet)` alone (any case, any whitespace around
 
 The lead's notebook reply during a handover is kept quiet the same way, but only a full reply with at least one of the notebook's headings: an error or an answer stays visible. A lead restart that went well shows no line in its chat; nor does one whose notebook was cut (the note keeps that); one that failed, or whose notebook was missing, old or odd, always does. An owner message that had no answer before the handover is in the new session's first message, and one typed during it goes once, after that message.
 
+A 👍 on the last reply the owner sees works during and after a handover Got6 made itself. The ask, the notebook reply and the first message (the handover note's `foldIds`, kept on the agent while it runs) never count as newer. During it the 👍 is held like typed text, with the reply it answers, and goes once to the new session. After it, the reply's old session is accepted only when a handover note names it (`NoteHandover.sessionId`); a session replaced any other way is still `agent_changed`, and a newer message from the owner or agent is still `not_latest`.
+
 - `shared/quietReply.test.ts`: "a stored reply that is the marker alone is quiet even with the flag unset, whatever surrounds it"; "a quiet reply is kept out of the owner's chat and the phone, never unread and never waits on the owner"
 - `shared/quietReply.test.ts`: "the latest for the owner skips quiet turns and their notes, but not a note still being answered"
 - `server/engineReplies.test.ts`: "the marker alone is stored marked quiet whatever it answers, with whitespace and case around it"
 - `server/engineReplies.test.ts`: "the lead's notebook reply is stored quiet; an interim one is not"
+- `server/reactionInHandover.test.ts`: the 👍 during and after a Got6 handover: held once, sent to the new session, refused for a newer message or another session replacement
 - `server/leadRestart.test.ts`: the lead's handover through the app: good, cut, odd, late, failed, unsaved, with messages typed before and during it
 - `server/notebookFit.test.ts`: what an over-long notebook keeps
 - `web/notify.test.ts`: "shouldNotify: never for the lead's quiet turn, even on Lead"

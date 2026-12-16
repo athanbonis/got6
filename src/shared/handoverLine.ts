@@ -52,3 +52,9 @@ export function visibleNotes(notes: readonly Note[]): Note[] {
     return next?.handover?.kind !== "handover"
   })
 }
+
+// The old session's reply may still take a 👍 after a handover Got6 made itself from that session: the agent now in the
+// pane is not that session, and nothing but Got6's own handover messages came since (the caller checks the latest).
+export function handedOverFrom(notes: readonly Note[], paneId: string, sessionId: string): boolean {
+  return notes.some((note) => note.paneId === paneId && note.handover?.kind === "handover" && note.handover.sessionId === sessionId)
+}

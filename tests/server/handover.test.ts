@@ -78,7 +78,7 @@ const noteTexts = (): string[] => store.notes().map((note) => note.text)
 test("a handover asks once for the notebook, saves the reply and starts fresh with it; typed text waits and goes after", async () => {
   expect((await handover()).statusCode).toBe(202)
   expect(sentTexts()).toEqual([NOTEBOOK_ASK])
-  expect((await agentState())?.handover).toEqual({ phase: "asking" })
+  expect((await agentState())?.handover).toMatchObject({ phase: "asking" })
 
   const held = await send("Also check the docs.")
   expect([held.statusCode, held.json()]).toEqual([202, { held: true }])
@@ -98,6 +98,7 @@ test("a handover asks once for the notebook, saves the reply and starts fresh wi
   expect(store.notes().filter((note) => note.shift === true)).toHaveLength(1)
   expect(store.notes().find((note) => note.shift === true)?.handover?.kind).toBe("handover")
   expect(store.notes().find((note) => note.shift === true)?.handover?.foldIds).toHaveLength(3)
+  expect(store.notes().find((note) => note.shift === true)?.handover?.sessionId).toBe("s-1")
   expect((await agentState())?.handover).toBeUndefined()
 
   // Nothing more on later polls.
@@ -174,7 +175,7 @@ test("no notebook in time: the owner chooses; cancel keeps the session and sends
   expect((await handover()).statusCode).toBe(202)
   expect((await send("still there?")).statusCode).toBe(202)
   await poller.tick()
-  expect((await agentState())?.handover).toEqual({ phase: "choose", reason: "timeout" })
+  expect((await agentState())?.handover).toMatchObject({ phase: "choose", reason: "timeout" })
   expect(noteTexts().some((text) => text.includes("did not reply with its notebook in time"))).toBe(true)
   expect((await choose("cancel")).statusCode).toBe(204)
   expect(engine.fresh).toEqual([])
@@ -188,7 +189,7 @@ test("an empty notebook: the owner hands over with the notebook as it is", async
   expect((await handover()).statusCode).toBe(202)
   await pushReply(events, "w1:p1", EMPTY_FENCE, "s-1")
   await poller.tick()
-  expect((await agentState())?.handover).toEqual({ phase: "choose", reason: "empty" })
+  expect((await agentState())?.handover).toMatchObject({ phase: "choose", reason: "empty" })
   expect((await choose("go")).statusCode).toBe(204)
   expect(engine.fresh).toEqual([["w1:p1", null]])
   expect(sentTexts()[1]).toContain("An older note.")
@@ -224,7 +225,7 @@ test("the fresh start waits while the agent is still busy, then goes once", asyn
   await pushReply(events, "w1:p1", NOTEBOOK, "s-1")
   await poller.tick()
   expect(engine.fresh).toEqual([])
-  expect((await agentState())?.handover).toEqual({ phase: "starting" })
+  expect((await agentState())?.handover).toMatchObject({ phase: "starting" })
   engine.snap = sampleSnapshot()
   await poller.tick()
   await poller.tick()

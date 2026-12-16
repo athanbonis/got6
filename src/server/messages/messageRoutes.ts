@@ -4,6 +4,7 @@ import { isReactionEmoji, isRecord } from "../../shared/guards.js"
 import { parseImageIds } from "../../shared/imageId.js"
 import { parsePastedRanges, type PastedRange } from "../../shared/pastedText.js"
 import { goAheadText } from "../../shared/goAhead.js"
+import { foldedReplyIds, handedOverFrom } from "../../shared/handoverLine.js"
 import { leadMessageText } from "../../shared/replyTemplate.js"
 import type { Message, Reaction, ReactionEmoji } from "../../shared/types.js"
 import { adapterFor } from "../engine/adapters.js"
@@ -37,9 +38,9 @@ function isReply(message: Message | undefined): message is Extract<Message, { ki
 }
 
 // A go-ahead answers what the agent asks now, so nothing may have come from or gone to the pane since.
-function isLatestInPane(messages: Message[], message: Message): boolean {
-  // The lead's quiet turns don't count: the reply the owner sees last is still the latest.
-  return latestForOwner(messages, message.paneId) === message.id
+function isLatestInPane(messages: Message[], message: Message, folded: ReadonlySet<string>): boolean {
+  // The lead's quiet turns and Got6's own handover messages don't count: the reply the owner sees last is still the latest.
+  return latestForOwner(messages, message.paneId, folded) === message.id
 }
 
 export interface MessageRouteDeps {
@@ -52,6 +53,8 @@ export interface MessageRouteDeps {
   unsavedReactions: Reaction[]
   // Keeps the owner's message for after a handover under way; false when none is.
   holdForHandover?: (agent: SnapshotAgent, message: HeldMessage) => Promise<boolean>
+  // A handover under way in the pane: the session it ends and the messages it folds away.
+  handoverUnderway?: (paneId: string) => { sessionId: string | null; folded: readonly string[] } | undefined
   // The Done feed, for the header of a Reply to a lead message saved before replies kept their spaces.
   doneEntries?: () => DoneEntry[]
   // The desk's lead: the owner's messages to it lose a trailing reply template.
@@ -141,12 +144,32 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     formerNames.retain(fresh.agents)
     const agent = fresh.agents.find((candidate) => candidate.paneId === message.paneId)
     if (!agent || agent.workspaceId !== message.workspaceId) return reply.code(404).send({ error: "not_found" })
-    // Another or an unknown session in the pane, even under the same name, is not the agent that asked.
-    if (message.sessionId !== undefined && message.sessionId !== agent.sessionId) return reply.code(409).send({ error: "agent_changed" })
+    // A handover Got6 made itself changes the session, not the agent: the old session's last reply still takes the 👍,
+    // which then goes to the new session. Any other session in the pane, even under the same name, is not the agent that asked.
+    const underway = deps.handoverUnderway?.(message.paneId)
+    const handedOver = underway !== undefined ? (underway.sessionId === null || message.sessionId === underway.sessionId) : message.sessionId !== undefined && agent.sessionId !== message.sessionId && handedOverFrom(store.notes(), message.paneId, message.sessionId)
+    if (message.sessionId !== undefined && message.sessionId !== agent.sessionId && !handedOver) return reply.code(409).send({ error: "agent_changed" })
     if (!formerNames.wrote(agent, message.agentName)) return reply.code(404).send({ error: "not_found" })
-    if (pendingWrites.has(message.paneId) || !isLatestInPane(store.all(), message)) return reply.code(409).send({ error: "not_latest" })
+    const folded = foldedReplyIds(store.notes())
+    for (const id of underway?.folded ?? []) folded.add(id)
+    if (pendingWrites.has(message.paneId) || !isLatestInPane(store.all(), message, folded)) return reply.code(409).send({ error: "not_latest" })
     // The lead is told which message the 👍 answers, as with a typed Reply.
-    const context = deps.isLead?.(agent) === true ? replyContext(message, fresh.spaces ?? [], savedSpaces(message, fresh.spaces ?? [])) : undefined
+    // The same for a new session after a handover: it did not write that reply, so it is told which one.
+    const context = deps.isLead?.(agent) === true || (handedOver && message.sessionId !== agent.sessionId) ? replyContext(message, fresh.spaces ?? [], savedSpaces(message, fresh.spaces ?? [])) : undefined
+    if (underway !== undefined) {
+      // Held like typed text: the new session gets it once, after its first message, with what it answers.
+      goAheadsInFlight.add(message.id)
+      try {
+        const words = goAheadText(message.text)
+        const held = await deps.holdForHandover?.(agent, { text: words, replyTo: message.id, ...(context === undefined ? {} : { context }), images: [] })
+        if (held !== true) return reply.code(409).send({ error: "not_latest" })
+        goAheadsSent.add(message.id)
+        await store.addReaction(message.id, emoji).catch(() => undefined)
+        return { reaction: givenReaction(message.id, emoji) ?? rememberUnsaved(message.id, emoji), prompt: null }
+      } finally {
+        goAheadsInFlight.delete(message.id)
+      }
+    }
     goAheadsInFlight.add(message.id)
     try {
       let prompt: Message | null = null

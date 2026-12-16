@@ -1,6 +1,7 @@
 import { latestForOwner } from "../../src/shared/quietReply.js"
+import { foldedReplyIds } from "../../src/shared/handoverLine.js"
 import { acknowledgedIds } from "../../src/shared/needsYou.js"
-import { REACTION_EMOJIS, type Agent, type Message, type Reaction, type ReactionEmoji } from "../../src/shared/types.js"
+import { REACTION_EMOJIS, type Agent, type Message, type Note, type Reaction, type ReactionEmoji } from "../../src/shared/types.js"
 import { shownAgentName } from "./agentRename.js"
 import { promptAuthor } from "./leadDesk.js"
 import { previewPlainText } from "./richText.js"
@@ -39,10 +40,11 @@ function shownText(message: Message): string {
 }
 
 // The newest message to or from each pane; only that one can take a 👍.
-export function latestPerPane(messages: Message[]): Set<string> {
+// folded: the messages handover lines fold away; Got6 wrote them, so they are not newer than the reply.
+export function latestPerPane(messages: Message[], folded?: ReadonlySet<string>): Set<string> {
   // The lead's quiet turns are skipped, as the server does for a 👍.
   const panes = new Set(messages.map((message) => message.paneId))
-  return new Set([...panes].flatMap((paneId) => latestForOwner(messages, paneId) ?? []))
+  return new Set([...panes].flatMap((paneId) => latestForOwner(messages, paneId, folded) ?? []))
 }
 
 // agents: live agents by pane id, so a renamed agent shows its name now.
@@ -66,4 +68,11 @@ export function quoteFor(
   if (!original || hidden.has(original.id)) return null
   if (message.kind === "reply" && original.kind === "prompt" && previous?.id === original.id) return null
   return { kind: "found", id: original.id, text: `↪ ${author(original, myName, agents)}: ${shownText(original)}` }
+}
+
+// The messages handover lines fold away: those of finished handovers (their notes) and of the ones under way.
+export function foldedIds(notes: readonly Note[], agents: Iterable<Agent>): Set<string> {
+  const ids = foldedReplyIds(notes)
+  for (const agent of agents) for (const id of agent.handover?.foldIds ?? []) ids.add(id)
+  return ids
 }

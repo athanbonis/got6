@@ -52,6 +52,11 @@ test("a reply's go-ahead is offered only to the session that wrote it, when both
   const withSession: Message = { ...reply, sessionId: "s-1" }
   expect(sameSession(withSession, agent({ sessionId: "s-1" }))).toBe(true)
   expect(sameSession(withSession, agent({ sessionId: "s-2" }))).toBe(false)
+  // A handover Got6 made itself, under way or noted, is no other session.
+  expect(sameSession(withSession, agent({ sessionId: "s-2", handover: { phase: "starting", sessionId: "s-1" } }))).toBe(true)
+  const noted = { kind: "note", id: "n", workspaceId: "w1", paneId: withSession.paneId, agentName: "fixer", text: "", at: "", handover: { kind: "handover", tokens: null, sessionId: "s-1" } } as never
+  expect(sameSession(withSession, agent({ sessionId: "s-2" }), [noted])).toBe(true)
+  expect(sameSession(withSession, agent({ sessionId: "s-2" }), [{ ...(noted as object), paneId: "other" } as never])).toBe(false)
   expect(sameSession(withSession, agent({ sessionId: null }))).toBe(true)
   expect(sameSession(reply, agent({ sessionId: "s-2" }))).toBe(true)
   expect(sameSession(withSession, undefined)).toBe(true)

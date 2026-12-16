@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A 👍 on the last reply you can see now works while Got6 hands the agent over to a fresh session, and after it. During a handover it waits and goes once to the new session, with the reply it answers. Got6's own handover messages no longer count as newer. A newer message from you or the agent, or a session replaced any other way, still refuses it.
+
 ### New
 
 - A setting for what runs the lead: an agent kind and, for Claude, an optional API provider (OpenRouter, Amazon Bedrock or a custom address) with a model. Automatic is the default and never picks an API provider: it takes the first agent whose own login is not known to be missing, as before, so a key is used only when the owner chooses it (a computer with only an OpenRouter key saves that choice in Setup). A saved file that cannot be used refuses the start; it is never read as automatic. A change takes effect at the lead's next fresh start, and a chosen provider that cannot start refuses; it never falls back to another login. Only the owner on this computer changes it. (Beta, not tried on a real install.)

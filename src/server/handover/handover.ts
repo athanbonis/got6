@@ -102,6 +102,8 @@ export interface Handovers {
   awaitsNotebook(paneId: string): boolean
   // Keeps an owner message for after the handover; false when none is under way.
   hold(agent: SnapshotAgent, message: HeldMessage): Promise<boolean>
+  // What a handover under way has of its own: the session it ends and the messages the chat folds away; none when no handover is on.
+  underway(paneId: string): { sessionId: string | null; folded: readonly string[] } | undefined
   // Each poll: picks up the notebook reply, times out, finishes or cancels when the guard is free, and applies the 85% rule.
   check(snapshot?: EngineSnapshot): Promise<void>
   view(paneId: string): AgentHandover | undefined
@@ -203,7 +205,7 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     // Sent once, never retried; the notebook stays in Details either way.
     const first = await ownSend(agent, handoverFirstMessage(notebook, deps.decisionsSince?.(agent, handover.sessionId) ?? null, handover.lead ? (deps.leadStart?.(agent, handover.askedAt) ?? null) : null), { system: true })
     if (first.ok) handover.foldIds.push(first.message.id)
-    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds], ...(issue === undefined ? {} : { issue }) }).catch(() => undefined)
+    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds], ...(handover.sessionId === null ? {} : { sessionId: handover.sessionId }), ...(issue === undefined ? {} : { issue }) }).catch(() => undefined)
     if (!first.ok) await note(handover, firstMessageFailedNoteText(handover.name, handover.lead))
     await sendHeld(handover, agent)
     if (items.get(handover.paneId) === handover) items.delete(handover.paneId)
@@ -333,12 +335,17 @@ export function createHandovers(deps: HandoverDeps): Handovers {
       return phase === "asking" || phase === "choose"
     },
     hold,
+    underway(paneId) {
+      const handover = items.get(paneId)
+      return handover === undefined ? undefined : { sessionId: handover.sessionId, folded: [...handover.foldIds] }
+    },
     check,
     view(paneId) {
       const handover = items.get(paneId)
       if (!handover) return undefined
       const phase = handover.phase === "choose" || handover.phase === "asking" ? handover.phase : "starting"
-      return handover.reason !== undefined && phase === "choose" ? { phase, reason: handover.reason } : { phase }
+      const carried = { ...(handover.sessionId === null ? {} : { sessionId: handover.sessionId }), foldIds: [...handover.foldIds] }
+      return handover.reason !== undefined && phase === "choose" ? { phase, reason: handover.reason, ...carried } : { phase, ...carried }
     },
     autoTried: (paneId, sessionId) => triedSessions.has(`${paneId}\n${sessionId}`),
   }
