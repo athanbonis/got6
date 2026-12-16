@@ -16,6 +16,7 @@ export interface TurnSaid { draft: string | null; reply: string | null; done: bo
 
 // turn: which turn of which run answers it, where the engine can tell (Talk mode follows it).
 // pickup: set when the engine will report the agent taking this message in (a taken event with this id).
+export interface PromptOptions { images?: readonly string[] }
 export type PromptResult = { ok: true; turn?: TurnTicket; pickup?: string } | { ok: false; error: "agent_blocked" | "not_found" | "failed"; detail: string }
 export type CreateTabResult = { ok: true; tabId: string; paneId: string } | { ok: false; detail: string }
 export type CreateWorkspaceResult = { ok: true; workspaceId: string } | { ok: false; detail: string }
@@ -31,7 +32,8 @@ export interface Engine {
   // Every space and agent the engine knows now, or null when it cannot be read.
   snapshot(): Promise<EngineSnapshot | null>
   // Types text into the agent as if the user typed it and pressed Enter.
-  prompt(paneId: string, text: string): Promise<PromptResult>
+  // options.images: absolute paths of pictures, for a kind that takes them apart from the text (imagesApart); others ignore them.
+  prompt(paneId: string, text: string, options?: PromptOptions): Promise<PromptResult>
   // Ends the agent's process, if one runs, keeping its session: its next message resumes it with the start settings read again.
   stopRun(paneId: string): Promise<void>
   // Hibernate: ends the agent's process like stopRun and marks it sleeping; its next prompt resumes the same session first, then types

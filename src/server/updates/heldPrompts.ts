@@ -15,6 +15,8 @@ export interface HeldPrompt {
   name: string
   // The text exactly as it would have been typed.
   text: string
+  // Absolute paths of attached pictures for an agent that takes them apart from the text.
+  images?: string[]
   at: string
 }
 
@@ -31,7 +33,7 @@ export interface HeldPrompts {
 const FILE = "held-prompts.json"
 
 function isHeldPrompt(value: unknown): value is HeldPrompt {
-  return isRecord(value) && typeof value.id === "string" && typeof value.paneId === "string" && typeof value.name === "string" && typeof value.text === "string" && typeof value.at === "string"
+  return isRecord(value) && typeof value.id === "string" && typeof value.paneId === "string" && typeof value.name === "string" && typeof value.text === "string" && typeof value.at === "string" && (value.images === undefined || (Array.isArray(value.images) && value.images.every((file) => typeof file === "string")))
 }
 
 export function parseHeldPrompts(raw: string | null): HeldPrompt[] {
@@ -85,7 +87,7 @@ export interface DeliverDeps {
   held: HeldPrompts
   run: RunFresh
   takesMessage: (agent: SnapshotAgent) => boolean
-  prompt: (paneId: string, text: string) => Promise<PromptResult>
+  prompt: (paneId: string, text: string, images?: readonly string[]) => Promise<PromptResult>
   log: (line: string) => void
 }
 
@@ -98,7 +100,7 @@ export async function deliverOneHeld(deps: DeliverDeps): Promise<"sent" | "none"
       // Still the same agent, and free; else it waits for a later tick.
       if (agent === undefined || agent.name !== held.name || !deps.takesMessage(agent)) continue
       if (!(await deps.held.take(held.id))) continue
-      const result = await deps.prompt(held.paneId, held.text)
+      const result = await deps.prompt(held.paneId, held.text, held.images)
       if (result.ok) return "sent"
       // Refused before typing: held again. Any other failure may have typed it, so it is never sent twice.
       if (result.error === "agent_blocked") await deps.held.putBack(held)
