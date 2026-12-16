@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- HTML and Markdown previews give the same answer for a path outside the allowed folders whether or not the file exists.
+
 ## v0.9.0
 
 ### New
