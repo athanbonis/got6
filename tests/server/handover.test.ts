@@ -5,7 +5,6 @@ import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { buildApp } from "../../src/server/http/app.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
-import { createMemoryEngineEvents, type EngineEvents } from "../../src/server/engine/engineEvents.js"
 import { NOTEBOOK_ASK, notebookAsk, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
 import { memorySpaceDecisions, type SpaceDecisions } from "../../src/server/spaces/spaceDecisions.js"
 import { memoryNotebooks } from "../../src/server/handover/notebooks.js"
@@ -16,7 +15,7 @@ import { openStore, type Store } from "../../src/server/messages/store.js"
 import { createUsageTracker, type UsageTracker } from "../../src/server/usage/usage.js"
 import type { Agent } from "../../src/shared/types.js"
 import { sessionHeaders } from "./session.js"
-import { fakeEngine, pushReply, sampleSnapshot, withStatus, type FakeEngine } from "./fakes.js"
+import { fakeEngine, type FakeEngine, fakeEvents, type FakeEvents, pushReply, sampleSnapshot, withStatus } from "./fakes.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -27,7 +26,7 @@ const EMPTY_FENCE = "```markdown\n```"
 let dir: string
 let store: Store
 let engine: FakeEngine
-let events: EngineEvents
+let events: FakeEvents
 let poller: Poller
 let notebooks: ReturnType<typeof memoryNotebooks>
 let app: FastifyInstance
@@ -35,7 +34,7 @@ let usage: UsageTracker
 
 async function setup(options: { snap?: EngineSnapshot; waitMs?: number; decisions?: SpaceDecisions } = {}): Promise<void> {
   engine = fakeEngine(options.snap ?? sampleSnapshot())
-  events = createMemoryEngineEvents()
+  events = fakeEvents()
   poller = createPoller(engine, store)
   await poller.tick()
   notebooks = memoryNotebooks()

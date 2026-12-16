@@ -212,7 +212,9 @@
   cursor: default;
 }
 .settings-page { position: relative; }
-.settings-page .channel-head { padding-left: 150px; }
+/* In the header's own row, so the button, the title and Search share one centre line. */
+.settings-page .channel-head { gap: 12px; padding-left: 12px; }
+.settings-page .back-to-chat { position: static; flex: none; }
 .settings-page .grp.dim .card { opacity: 0.55; }
 .settings-page .banner.install { background: var(--code-bg); border: 1px dashed var(--line-strong); color: var(--muted); }
 .settings-page .banner.install b { color: var(--text); margin-right: 6px; }

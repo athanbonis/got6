@@ -1,5 +1,5 @@
 import type { ChangeResult, CloseTabResult, CreateTabResult, CreateWorkspaceResult, Engine, EngineSnapshot, PromptResult, StartAgentResult } from "../../src/server/engine/engine.js"
-import type { EngineEvents } from "../../src/server/engine/engineEvents.js"
+import { createMemoryEngineEvents, type EngineEvents } from "../../src/server/engine/engineEvents.js"
 
 export type FakeEngine = Engine & {
   snap: EngineSnapshot | null
@@ -136,11 +136,42 @@ export function withStatus(snap: EngineSnapshot, paneId: string, status: EngineS
   return { ...snap, agents: snap.agents.map((agent) => (agent.paneId === paneId ? { ...agent, status } : agent)) }
 }
 
+// handled resolves once every listener is done with what was pushed so far.
+export type FakeEvents = EngineEvents & { handled(): Promise<void> }
+
+export function fakeEvents(): FakeEvents {
+  const events = createMemoryEngineEvents()
+  const running = new Set<Promise<void>>()
+  return {
+    ...events,
+    subscribe: (listener) =>
+      events.subscribe((event) => {
+        const result = Promise.resolve(listener(event))
+        const done: Promise<void> = result.then(() => undefined, () => undefined).finally(() => running.delete(done))
+        running.add(done)
+        return result
+      }),
+    async handled() {
+      await Promise.all(running)
+    },
+  }
+}
+
 let replyCount = 0
 
-// Pushes a turn's reply as the engine would, then gives the app a moment to store it.
-export async function pushReply(events: Pick<EngineEvents, "push">, paneId: string, text: string, sessionId: string | null): Promise<void> {
+// Below the tests' own limit, so a stuck reply fails with this message.
+const REPLY_TIMEOUT_MS = 10_000
+
+// Pushes a turn's reply as the engine would and waits until the app has stored it, or chosen not to.
+export async function pushReply(events: FakeEvents, paneId: string, text: string, sessionId: string | null, timeoutMs = REPLY_TIMEOUT_MS): Promise<void> {
   replyCount++
   events.push({ kind: "reply", paneId, replyId: `test-reply-${replyCount}`, text, sessionId })
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`The app did not handle the reply within ${timeoutMs} ms: ${text.slice(0, 80)}`)), timeoutMs)
+  })
+  await Promise.race([events.handled(), late]).finally(() => clearTimeout(timer))
+  // The app compares times in whole milliseconds: what the test does next must be later than this reply.
+  const handledAt = Date.now()
+  while (Date.now() <= handledAt) await new Promise((resolve) => setTimeout(resolve, 1))
 }
