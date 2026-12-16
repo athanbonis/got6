@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs"
-import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { CODEX_HEADLESS } from "../../src/server/engine/codex/codexAppServer.js"
-import { CODEX_SEARCH_FILES_NOTE } from "../../src/server/engine/codex/codexSearchRun.js"
+import { CODEX_SEARCH_FILES_NOTE, onlyOwnerInstructions } from "../../src/server/engine/codex/codexSearchRun.js"
 import type { HeadlessAgent } from "../../src/server/engine/headless.js"
 import { createSearchRunner, type SearchRunner } from "../../src/server/lead/searchRunner.js"
 
@@ -82,7 +82,7 @@ test.each([
   ["an MCP server stays on", { FAKE_CODEX_SEARCH: "server" }],
   ["the MCP servers can't be confirmed off", { FAKE_CODEX_SEARCH: "noservers" }],
   ["it may write files", { FAKE_CODEX_SEARCH: "loose" }],
-  ["an AGENTS.md would be read", { FAKE_CODEX_SEARCH: "files" }],
+  ["an instructions file from elsewhere would be read", { FAKE_CODEX_SOURCES: '["/srv/other/AGENTS.md"]' }],
   ["it doesn't say which instruction files it reads", { FAKE_CODEX_SEARCH: "nofiles" }],
   ["it is not signed in", { FAKE_CODEX_NOAUTH: "1" }],
 ])("when %s, the query is never sent", async (_name, more) => {
@@ -94,10 +94,41 @@ test.each([
   expect(await readdir(tmp)).toEqual([])
 }, 30_000)
 
-test("an AGENTS.md of the owner's is named as the reason", async () => {
-  env.FAKE_CODEX_SEARCH = "files"
-  expect(await search()).toEqual({ ok: false, note: CODEX_SEARCH_FILES_NOTE })
+// A Codex folder with both global files, and one more below it.
+async function codexFolder(): Promise<string> {
+  const home = path.join(dir, "codex-home")
+  await mkdir(path.join(home, "sub"), { recursive: true })
+  for (const file of ["AGENTS.md", "AGENTS.override.md", "other.md", "sub/AGENTS.md"]) await writeFile(path.join(home, file), "Be kind.")
+  env.CODEX_HOME = home
+  return home
+}
+
+test.each(["AGENTS.md", "AGENTS.override.md"])("the owner's own %s in the Codex folder does not stop the search", async (name) => {
+  env.FAKE_CODEX_SOURCES = JSON.stringify([path.join(await codexFolder(), name)])
+  expect(await search()).toMatchObject({ ok: true, text: "found: tides in Piraeus" })
 }, 30_000)
+
+test("any other instructions file stops the search and is named as the reason, also next to the owner's own", async () => {
+  const home = await codexFolder()
+  await writeFile(path.join(dir, "AGENTS.md"), "Not yours.")
+  env.FAKE_CODEX_SOURCES = JSON.stringify([path.join(home, "AGENTS.md"), path.join(dir, "AGENTS.md")])
+  expect(await search()).toEqual({ ok: false, note: CODEX_SEARCH_FILES_NOTE })
+  expect(await methods()).not.toContain("turn/start")
+}, 30_000)
+
+test("only the two global files directly in the Codex folder count as the owner's, by real path", async () => {
+  const home = await codexFolder()
+  const link = path.join(dir, "linked-home")
+  await symlink(home, link, "junction")
+  expect(onlyOwnerInstructions([], home)).toBe(true)
+  expect(onlyOwnerInstructions([path.join(home, "AGENTS.md"), path.join(home, "AGENTS.override.md")], home)).toBe(true)
+  // The folder is a link: either way round it is the same file.
+  expect(onlyOwnerInstructions([path.join(home, "AGENTS.md")], link)).toBe(true)
+  expect(onlyOwnerInstructions([path.join(link, "AGENTS.md")], home)).toBe(true)
+  for (const source of [path.join(home, "other.md"), path.join(home, "sub", "AGENTS.md"), path.join(dir, "AGENTS.md"), "AGENTS.md", "", null, {}]) expect(onlyOwnerInstructions([source], home)).toBe(false)
+  // A file that is not there can't be told, also when the Codex folder has none.
+  expect(onlyOwnerInstructions([path.join(dir, "none", "AGENTS.md")], path.join(dir, "none"))).toBe(false)
+})
 
 test("no thread starts before the shell is known to be off", async () => {
   await search()

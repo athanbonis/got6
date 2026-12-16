@@ -113,7 +113,7 @@ export function createSearchRunner(deps: SearchRunnerDeps): SearchRunner {
           end({ ok: false, note: error === null ? `${agent.command} ended before it answered (exit code ${code ?? "none"}).` : `${agent.command} could not start (${error}).` })
           gone()
         })
-        const session = search.session({ query: spec.query, cwd: folder }, { write: (text) => proc.write(text), done: end })
+        const session = search.session({ query: spec.query, cwd: folder, env }, { write: (text) => proc.write(text), done: end })
         const split = createLineSplitter(MAX_LINE)
         proc.onOutput((chunk) => {
           for (const line of split(chunk)) if (found === null) session.readLine(line)

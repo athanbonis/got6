@@ -26,7 +26,7 @@
 // A process started with no Got6 MCP server and web_search="indexed" is a search run: any text it gets is searched for. It writes
 // what it was given (arguments, folder, GOT6_* names, thread params and the text) as JSON to FAKE_CODEX_SEARCH_LOG, and
 // FAKE_CODEX_SEARCH picks how it goes: "command", "patch", "mcp" or "ask" (it tries one), "none" (answers without searching),
-// "hang" (never ends), "crash", "fail", "files" (thread/start lists an AGENTS.md), "nofiles" (it doesn't say), "server" (an MCP
+// "hang" (never ends), "crash", "fail", "nofiles" (thread/start doesn't say which instruction files it reads; FAKE_CODEX_SOURCES, a JSON list, is what it says else), "server" (an MCP
 // server still on), "noservers" (the list is refused), "loose" (may write).
 //   "hold [ms]"      keeps the turn open until a steer says "go" (or "fail", "interrupt") or the time (default 60 s) is up, then
 //                    replies "held: <what was steered>". turn/steer is refused when the turn is not the active one, and for a
@@ -284,7 +284,7 @@ lines.on("line", (line) => {
   if (method === "thread/start" || method === "thread/resume") developerInstructions = typeof params.developerInstructions === "string" ? params.developerInstructions : null
   if (method === "thread/start") {
     threadId = `thr-${process.pid}`
-    const sources = searchCase === "nofiles" ? {} : { instructionSources: searchCase === "files" ? ["/home/ada/.codex/AGENTS.md"] : [] }
+    const sources = searchCase === "nofiles" ? {} : { instructionSources: JSON.parse(process.env.FAKE_CODEX_SOURCES ?? "[]") }
     send({ id, result: { thread: { id: threadId, ephemeral: params.ephemeral === true }, model: "gpt-fake", modelProvider: "openai", cwd: params.cwd, ...sources, ...settings(params), ...(searchCase === "loose" ? { sandbox: { type: "workspaceWrite" } } : {}) } })
     return notify("thread/started", { thread: { id: threadId } })
   }

@@ -1,7 +1,11 @@
+import { realpathSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import { isRecord } from "../../../shared/guards.js"
 import type { HeadlessSearchIo, HeadlessSearchSession, HeadlessSearchStart, SearchSource } from "../headless.js"
 import { CODEX_MODES, CODEX_SIGN_IN_NOTE, codexArgs, codexConfig, codexErrorKind, codexMergeArgs, codexSettingsProblem, rpcErrorKind } from "./codexAppServer.js"
 import { codexHeldLeadArgs, leadThreadConfig, shellCheck } from "./codexLead.js"
+import { codexHome } from "./codexPlanUsage.js"
 import { codexWebSearch } from "./codexWebSearch.js"
 
 // One web search for a held Codex lead, in a `codex app-server` of its own, after the owner's Allow: the lead's own hold
@@ -11,7 +15,7 @@ import { codexWebSearch } from "./codexWebSearch.js"
 // Flow: initialize → experimentalFeature/list → config/read → thread/start → mcpServerStatus/list → turn/start.
 // Not confirmed by Codex, so not checked: the owner's own skills and hooks may still load.
 
-export const CODEX_SEARCH_FILES_NOTE = "Codex would read an AGENTS.md of yours in the search, which Got6 can't leave out, so nothing was searched. It is usually the one in your Codex folder."
+export const CODEX_SEARCH_FILES_NOTE = "Codex would read an instructions file in the search that is not the AGENTS.md or AGENTS.override.md in your Codex folder, so nothing was searched."
 export const CODEX_SEARCH_OPEN_NOTE = "Got6 could not confirm that the search run is held, so nothing was searched. Check the codex version, then try again."
 export const CODEX_SEARCH_SERVERS_NOTE = "Got6 could not confirm that your own MCP servers are off in the search run, so nothing was searched."
 export const CODEX_SEARCH_MORE_NOTE = "The run tried to do more than search, so Got6 stopped it."
@@ -29,6 +33,25 @@ const ALLOWED_ITEMS: ReadonlySet<unknown> = new Set(["userMessage", "agentMessag
 // lead: the lead's own start arguments (its model). What holds the run comes last, so it wins.
 export function codexSearchArgs(lead: readonly string[]): string[] {
   return codexArgs(null, codexMergeArgs([...lead, ...codexHeldLeadArgs("auto"), ...codexConfig("model_reasoning_effort", "low")]))
+}
+
+// The owner's global instructions, which every Codex run reads.
+const OWNER_FILES = ["AGENTS.md", "AGENTS.override.md"]
+
+const realPath = (file: string): string | null => {
+  try {
+    return realpathSync(file)
+  } catch {
+    return null
+  }
+}
+
+// Every instruction file Codex will read is the owner's own global one, directly in the Codex folder; compared by real path, so a link to it counts.
+export function onlyOwnerInstructions(sources: readonly unknown[], folder: string): boolean {
+  if (sources.length === 0) return true
+  const own = new Set(OWNER_FILES.map((name) => realPath(path.join(folder, name))))
+  own.delete(null)
+  return sources.every((source) => typeof source === "string" && path.isAbsolute(source) && own.has(realPath(source)))
 }
 
 // mcpServerStatus/list answers {data: [{name, runtimeStatus, ...}], nextCursor}; every server must be listed as disabled.
@@ -81,7 +104,7 @@ export function createCodexSearch(start: HeadlessSearchStart, io: HeadlessSearch
         const thread = isRecord(result.thread) ? result.thread : {}
         if (typeof thread.id !== "string" || thread.id === "" || thread.ephemeral !== true || codexSettingsProblem(CODEX_MODES.ask, result) !== null) return fail(CODEX_SEARCH_OPEN_NOTE)
         if (!Array.isArray(result.instructionSources)) return fail(CODEX_SEARCH_OPEN_NOTE)
-        if (result.instructionSources.length > 0) return fail(CODEX_SEARCH_FILES_NOTE)
+        if (!onlyOwnerInstructions(result.instructionSources, codexHome(start.env, os.homedir()))) return fail(CODEX_SEARCH_FILES_NOTE)
         threadId = thread.id
         return request("servers", "mcpServerStatus/list", { threadId, detail: "toolsAndAuthOnly" })
       }

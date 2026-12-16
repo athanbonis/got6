@@ -319,6 +319,8 @@ export interface HeadlessSearchStart {
   query: string
   // A fresh empty folder.
   cwd: string
+  // The process's environment.
+  env: Readonly<Record<string, string>>
 }
 export interface HeadlessSearchIo {
   write(text: string): boolean
