@@ -99,3 +99,32 @@ test("the Codex adapter links replies to their thread's history and no other kin
   expect(adapterFor("codex")?.transcriptRef?.(THREAD)).toBe(`codex:${THREAD}`)
   expect(adapterFor("claude")?.transcriptRef).toBeUndefined()
 })
+
+test("a user message with pictures says so, also when it has no words; the picture itself is never shown", async () => {
+  await sessionFile(THREAD, [
+    line("event_msg", { type: "user_message", message: "what is this?", local_images: ["/x/a.png"], images: [] }),
+    line("event_msg", { type: "user_message", message: "", local_images: ["/x/a.png", "/x/b.png"] }),
+    line("event_msg", { type: "user_message", message: "", local_images: [] }),
+  ])
+  expect(await reader().readTranscript(codexTranscriptRef(THREAD))).toEqual([
+    { role: "user", text: "what is this? [a picture]" },
+    { role: "user", text: "[2 pictures]" },
+  ])
+})
+
+// As a real 0.178.0 session file has them (signed in, 2026-12-16): no user_message or agent_message lines.
+test("messages written as completed items are read, with their pictures", async () => {
+  const item = (value: Record<string, unknown>) => line("event_msg", { type: "item_completed", thread_id: THREAD, turn_id: "t", item: value })
+  await sessionFile(THREAD, [
+    item({ type: "UserMessage", id: "1", content: [{ type: "text", text: "What does this say?", text_elements: [] }, { type: "local_image", path: "/x/a.png" }] }),
+    line("response_item", { type: "message", role: "user", content: [{ type: "input_text", text: "What does this say?" }] }),
+    item({ type: "CommandExecution", id: "2", command: "ls" }),
+    item({ type: "AgentMessage", id: "3", content: [{ type: "Text", text: "It says WALRUS." }], phase: "final_answer" }),
+    item({ type: "UserMessage", id: "4", content: "odd" }),
+  ])
+  expect(await reader().readTranscript(codexTranscriptRef(THREAD))).toEqual([
+    { role: "user", text: "What does this say? [a picture]" },
+    { role: "assistant", text: "It says WALRUS." },
+  ])
+  expect(await reader().readLastText(codexTranscriptRef(THREAD))).toBe("It says WALRUS.")
+})
