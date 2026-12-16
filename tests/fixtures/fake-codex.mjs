@@ -90,6 +90,8 @@ const settings = (params) =>
         },
         approvalPolicy: params.approvalPolicy ?? "on-request",
         cwd: params.cwd ?? process.cwd(),
+        // The reviewer as asked; FAKE_CODEX_REVIEWER makes the thread report another one.
+        approvalsReviewer: process.env.FAKE_CODEX_REVIEWER ?? params.approvalsReviewer ?? "user",
       }
 
 const reply = (turnId, text) => done(turnId, { type: "agentMessage", id: `msg-${turnId}`, text, phase: "final_answer" })
@@ -199,6 +201,8 @@ lines.on("line", (line) => {
   }
   const { id, method, params } = message
   if (process.env.FAKE_CODEX_LOG) appendFileSync(process.env.FAKE_CODEX_LOG, `${method}\n`)
+  // The reviewer each request asked for, one line each, for a test.
+  if (process.env.FAKE_CODEX_REVIEWERS && ["thread/start", "thread/resume", "turn/start"].includes(method)) appendFileSync(process.env.FAKE_CODEX_REVIEWERS, `${method} ${params?.approvalsReviewer ?? "none"}\n`)
   if (method === "initialize") return send({ id, result: { userAgent: "fake-codex/0" } })
   if (method === "initialized") return
   if (method === "account/rateLimits/read") {

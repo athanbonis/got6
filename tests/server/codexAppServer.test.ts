@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { approvalAnswer, approvalAsk, CODEX_HEADLESS, CODEX_SIGN_IN_NOTE, codexEnvPolicy, codexErrorKind, CODEX_MODES, codexArgs, CODEX_LOST_CONTEXT_NOTE, codexInputText, codexIntegrationArgs, codexMcpArgs, codexMergeArgs, codexModeArgs, turnSandbox, createCodexSession, UNKNOWN_REQUEST_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
+import { approvalAnswer, approvalAsk, CODEX_HEADLESS, CODEX_SIGN_IN_NOTE, codexEnvPolicy, codexErrorKind, CODEX_MODES, codexArgs, reviewerProblem, CODEX_LOST_CONTEXT_NOTE, codexInputText, codexIntegrationArgs, codexMcpArgs, codexMergeArgs, codexModeArgs, turnSandbox, createCodexSession, UNKNOWN_REQUEST_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
 import { adapterFor } from "../../src/server/engine/adapters.js"
 import { codexGot6Command, codexIsRawCommand, readCodexCommands } from "../../src/server/engine/codex/codexCommands.js"
 import { codexLimitReached, codexLimits, readCodexSignedIn } from "../../src/server/engine/codex/codexPlanUsage.js"
@@ -53,13 +53,13 @@ test("the session opens with initialize, then initialized and thread/start in th
   const env = session()
   expect(env.written).toEqual([{ method: "initialize", id: 1, params: { clientInfo: { name: "got6", title: "Got6", version: "1.0.0" } } }])
   expect(ready(env)).toEqual({ events: [{ kind: "session", sessionId: "thr_123", model: "gpt-6.2-sol" }], steps: [] })
-  expect(env.written.slice(1)).toEqual([{ method: "initialized", params: {} }, { method: "config/read", id: 1_000_000, params: { includeLayers: false, cwd: "/work/garden" } }, { method: "thread/start", id: 2, params: { cwd: "/work/garden", config: OWN_ENV } }, { method: "account/rateLimits/read", id: 1_000_001 }])
+  expect(env.written.slice(1)).toEqual([{ method: "initialized", params: {} }, { method: "config/read", id: 1_000_000, params: { includeLayers: false, cwd: "/work/garden" } }, { method: "thread/start", id: 2, params: { cwd: "/work/garden", approvalsReviewer: "user", config: OWN_ENV } }, { method: "account/rateLimits/read", id: 1_000_001 }])
 })
 
 test("a resumed session asks for its thread", () => {
   const env = session("thr_9")
   env.read({ id: 1, result: {} })
-  expect(env.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", config: OWN_ENV } })
+  expect(env.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", approvalsReviewer: "user", config: OWN_ENV } })
 })
 
 test("a message sent early waits for the thread; one sent during a turn waits for its end; each goes once", () => {
@@ -67,7 +67,7 @@ test("a message sent early waits for the thread; one sent during a turn waits fo
   expect(env.codex.send("first")).toBe(true)
   expect(env.written).toHaveLength(1)
   ready(env)
-  expect(env.written.at(-1)).toEqual({ method: "turn/start", id: 3, params: { threadId: "thr_123", input: [{ type: "text", text: "first" }] } })
+  expect(env.written.at(-1)).toEqual({ method: "turn/start", id: 3, params: { threadId: "thr_123", input: [{ type: "text", text: "first" }], approvalsReviewer: "user" } })
   expect(env.codex.send("second")).toBe(true)
   expect(env.written.filter((message) => message.method === "turn/start")).toHaveLength(1)
   env.read({ id: 3, result: { turn: { id: "turn_1", status: "inProgress", items: [] } } })
@@ -122,11 +122,11 @@ test("a gone thread starts a fresh one and says so in the chat, once; the waitin
   const lost = env.read({ id: 2, error: { code: -32600, message: "no rollout found for thread id thr_gone" } })
   expect(lost.events).toEqual([{ kind: "notice", text: CODEX_LOST_CONTEXT_NOTE }])
   expect(lost.steps).toEqual([{ kind: "error", text: "Codex lost its earlier context." }])
-  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 3, params: { cwd: "/work/garden", config: OWN_ENV } })
+  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 3, params: { cwd: "/work/garden", approvalsReviewer: "user", config: OWN_ENV } })
   expect(env.written.some((message) => message.method === "turn/start")).toBe(false)
   const fresh = env.read({ id: 3, result: { thread: { id: "thr_new" }, model: "m" } })
   expect(fresh.events).toEqual([{ kind: "session", sessionId: "thr_new", model: "m" }])
-  expect(env.written.filter((message) => message.method === "turn/start")).toEqual([{ method: "turn/start", id: 4, params: { threadId: "thr_new", input: [{ type: "text", text: "hello" }] } }])
+  expect(env.written.filter((message) => message.method === "turn/start")).toEqual([{ method: "turn/start", id: 4, params: { threadId: "thr_new", input: [{ type: "text", text: "hello" }], approvalsReviewer: "user" } }])
 })
 
 test("when the fresh start fails too, the run ends with the reason and no second restart", () => {
@@ -205,7 +205,7 @@ test("rate limits become the plan's windows by their length; another limit id is
 })
 
 test("start arguments: config overrides before app-server; every mode starts read-only, and the approval policy is the mode's", () => {
-  expect(codexArgs(null, ["-c", 'model="gpt-6.2-sol"'])).toEqual(["-c", 'model="gpt-6.2-sol"', "app-server"])
+  expect(codexArgs(null, ["-c", 'model="gpt-6.2-sol"'])).toEqual(["-c", 'model="gpt-6.2-sol"', "-c", 'approvals_reviewer="user"', "app-server"])
   expect(() => codexArgs("bad id; rm", [])).toThrow()
   // Writable only in the agent's own folder: no extra roots, no temp folders.
   const own = ["-c", "sandbox_workspace_write.writable_roots=[]", "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "-c", "sandbox_workspace_write.exclude_slash_tmp=true"]
@@ -250,10 +250,10 @@ test("merged arguments keep each key once; the strictest sandbox wins and full a
 test("thread/start and thread/resume ask for a read-only thread in every mode, so Codex never saves the repo as trusted", () => {
   const fresh = session(null, "ask")
   fresh.read({ id: 1, result: {} })
-  expect(fresh.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request", config: OWN_ENV } })
+  expect(fresh.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request", approvalsReviewer: "user", config: OWN_ENV } })
   const resumed = session("thr_9", "edits")
   resumed.read({ id: 1, result: {} })
-  expect(resumed.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request", config: OWN_ENV } })
+  expect(resumed.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request", approvalsReviewer: "user", config: OWN_ENV } })
 })
 
 test("a mode that may write gives each turn its sandbox: the agent's folder only; the thread must be read-only and in that folder", () => {
@@ -575,5 +575,12 @@ test("when the owner's list can't be read it is left alone, and only the blank t
   for (const policy of ["x", { exclude: "x" }, { exclude: [1] }, { filters: ["x"] }]) expect(codexEnvPolicy({ shell_environment_policy: policy })).toBeNull()
   const env = session(null, null, { error: { code: -32600, message: "unknown variant" } })
   env.read({ id: 1, result: {} })
-  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden" } })
+  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden", approvalsReviewer: "user" } })
+})
+
+test("the reviewer in a reply: the owner or none is fine, anything else is a problem", () => {
+  expect(reviewerProblem({ approvalsReviewer: "user" })).toBeNull()
+  expect(reviewerProblem({})).toBeNull()
+  expect(reviewerProblem({ approvalsReviewer: "guardian_subagent" })).toMatch(/guardian_subagent/)
+  expect(reviewerProblem({ approvalsReviewer: { x: 1 } })).toMatch(/unknown/)
 })

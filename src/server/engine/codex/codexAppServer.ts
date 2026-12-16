@@ -30,9 +30,13 @@ const MAX_ITEMS = 200
 
 export function codexArgs(resumeId: string | null, extra: readonly string[]): string[] {
   if (resumeId !== null && !THREAD_ID.test(resumeId)) throw new Error("Not a thread id.")
-  // The thread is resumed in the protocol, not by an argument.
-  return [...extra, "app-server"]
+  // The thread is resumed in the protocol, not by an argument. The reviewer is last, so nothing before it can change it.
+  return [...extra, ...codexConfig("approvals_reviewer", APPROVALS_REVIEWER), "app-server"]
 }
+
+// Who answers Codex's approval questions: the owner, on Got6's card, in every mode, for every agent. Never Codex's own
+// auto reviewer, which the owner's config could switch on. Sent in thread/start, thread/resume and turn/start, and as -c.
+export const APPROVALS_REVIEWER = "user"
 
 // One `-c key=value` override; a JSON string or array of strings is valid TOML.
 export function codexConfig(key: string, value: string | readonly string[]): string[] {
@@ -96,6 +100,12 @@ export function samePlace(a: string, b: string, platform: NodeJS.Platform = proc
 // What the thread reply (ThreadStartResponse / ThreadResumeResponse: sandbox, approvalPolicy, cwd) says, when it is looser
 // than asked or missing; null when the thread is read-only, at least as strict, and in the agent's folder (cwd; null when
 // nothing may be written there).
+// A reply that names another reviewer (one that is not named is as asked: older Codex versions do not say).
+export function reviewerProblem(reply: Record<string, unknown>): string | null {
+  const got = reply.approvalsReviewer
+  return got === undefined || got === APPROVALS_REVIEWER ? null : `approvals reviewer ${typeof got === "string" ? got.slice(0, 40) : "unknown"} instead of ${APPROVALS_REVIEWER}`
+}
+
 export function codexSettingsProblem(asked: { approval: string }, reply: Record<string, unknown>, cwd: string | null = null): string | null {
   const sandbox = isRecord(reply.sandbox) && typeof reply.sandbox.type === "string" ? reply.sandbox.type : null
   const approval = typeof reply.approvalPolicy === "string" ? reply.approvalPolicy : null
@@ -397,7 +407,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.startingId = id
     run.turnActive = true
     run.lastText = null
-    return request("turn/start", { threadId: run.threadId, input: [{ type: "text", text: codexInputText(text) }], ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
+    return request("turn/start", { threadId: run.threadId, input: [{ type: "text", text: codexInputText(text) }], approvalsReviewer: APPROVALS_REVIEWER, ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
   }
 
   // One message at a time: the next waits until the turn before it ends.
@@ -443,7 +453,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   }
 
   // ThreadStartParams / ThreadResumeParams: sandbox (SandboxMode) and approvalPolicy (AskForApproval), as in the -c overrides.
-  const settings = wanted === null ? {} : { sandbox: THREAD_SANDBOX, approvalPolicy: wanted.approval }
+  // approvalsReviewer is always sent: the owner, whatever the mode.
+  const settings = wanted === null ? { approvalsReviewer: APPROVALS_REVIEWER } : { sandbox: THREAD_SANDBOX, approvalPolicy: wanted.approval, approvalsReviewer: APPROVALS_REVIEWER }
 
   // The thread's own config overrides, known once the owner's config was read.
   let threadConfig: Record<string, unknown> = {}
@@ -552,10 +563,11 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       if (error !== null || thread === null || !THREAD_ID.test(thread)) return fail(`Codex could not ${start.resumeId === null ? "start" : "resume"} the thread${error === null ? "." : `: ${error}`}`, errorKind)
       // The thread must run at least as strictly as asked; otherwise nothing is sent and the run ends.
       const problem = wanted === null ? null : codexSettingsProblem(wanted, result, sandboxPolicy === null ? null : start.cwd)
-      if (problem !== null) {
+      const reviewer = reviewerProblem(result)
+      if (problem !== null || reviewer !== null) {
         run.broken = true
         run.queue = []
-        io.stop(`Codex did not take the space's permission mode (${problem}), so Got6 stopped it before sending anything. Check its config, then send again.`)
+        io.stop(problem !== null ? `Codex did not take the space's permission mode (${problem}), so Got6 stopped it before sending anything. Check its config, then send again.` : `Codex did not take Got6's approval setting (${reviewer}), so Got6 stopped it before sending anything. Check its config, then send again.`)
         return EMPTY
       }
       run.threadId = thread

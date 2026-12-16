@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -96,7 +96,7 @@ test("the space's mode and the model reach codex as config overrides before app-
   mode = "ask"
   const paneId = await startAgent("fixer", ["-c", 'model="gpt-6.2-sol"'])
   await engine.prompt(paneId, "config")
-  await vi.waitFor(() => expect(replies(paneId)[0]).toMatch(/^config: sandbox_mode="read-only" \| approval_policy="on-request" \| mcp_servers\.got6\.url=.* \| model="gpt-6\.2-sol" \| thread /), { timeout: 10_000 })
+  await vi.waitFor(() => expect(replies(paneId)[0]).toMatch(/^config: sandbox_mode="read-only" \| approval_policy="on-request" \| mcp_servers\.got6\.url=.* \| model="gpt-6\.2-sol" \| approvals_reviewer="user" \| thread /), { timeout: 10_000 })
 }, 30_000)
 
 test("a new codex thread is told Got6's base guidance after the owner's own instructions; a resume sends none and keeps the record", async () => {
@@ -212,6 +212,29 @@ test("a thread that runs looser than the space's mode is stopped before the mess
   // Stopped on purpose: no "process stopped" note follows.
   await Promise.all(exits)
   expect(pushed.filter((event) => event.kind === "note" && /exit code|stopped \(/.test(event.text))).toEqual([])
+}, 30_000)
+
+test("every request asks for the owner as the approvals reviewer, in any mode, for agents and the lead", async () => {
+  for (const [name, m] of [["fixer", "auto"], ["lead", "ask"], ["fixer", "edits"]] as const) {
+    mode = m
+    const file = path.join(dir, `reviewers-${name}-${m}.log`)
+    runEnv.FAKE_CODEX_REVIEWERS = file
+    const paneId = await startAgent(name)
+    await engine.prompt(paneId, "hello")
+    await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: hello"]), { timeout: 10_000 })
+    const lines = (await readFile(file, "utf8")).trim().split("\n")
+    expect(lines).toContain("thread/start user")
+    expect(lines).toContain("turn/start user")
+    expect(lines.filter((line) => line.endsWith(" none"))).toEqual([])
+  }
+}, 60_000)
+
+test("a thread that reports another reviewer is stopped before the message goes", async () => {
+  runEnv.FAKE_CODEX_REVIEWER = "auto_review"
+  const paneId = await startAgent("fixer")
+  expect(await engine.prompt(paneId, "hello")).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: expect.stringMatching(/^Codex did not take Got6's approval setting \(approvals reviewer auto_review/) })), { timeout: 10_000 })
+  expect(replies(paneId)).toEqual([])
 }, 30_000)
 
 // Got6's own MCP tools for a Codex agent. The token is only in the environment; the fake reports what it was given.
