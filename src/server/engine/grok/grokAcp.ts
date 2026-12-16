@@ -106,6 +106,9 @@ export function grokAuthMethod(offered: readonly string[], env: NodeJS.ProcessEn
   return offered.includes("cached_token") ? "cached_token" : null
 }
 
+// A refused call as the chat names it, by its ACP kind: the title can be the whole command.
+const DENIED_NAMES: Record<string, string> = { execute: "Command", edit: "File change", delete: "File change", move: "File change", fetch: "Web page" }
+
 export function createGrokSession(start: HeadlessSessionStart, io: HeadlessIo): HeadlessSession {
   const run: GrokRun = { nextId: 1, pending: new Map(), sessionId: null, askModeId: null, loadSession: false, authMethods: [], ready: false, stopped: false, turnActive: false, queue: [], text: "", nonce: randomBytes(6).toString("hex"), turns: 0 }
 
@@ -257,7 +260,7 @@ export function createGrokSession(start: HeadlessSessionStart, io: HeadlessIo): 
     const optionId = reject === undefined ? null : boundedId(reject.optionId)
     write({ id, result: { outcome: optionId === null ? { outcome: "cancelled" } : { outcome: "selected", optionId } } })
     const call = isRecord(params.toolCall) ? params.toolCall : {}
-    io.emit({ events: [{ kind: "denied", toolUseId: boundedId(call.toolCallId) ?? String(id), toolName: (stringOf(call.title) ?? "a tool").slice(0, MAX_NAME) }], steps: [] })
+    io.emit({ events: [{ kind: "denied", toolUseId: boundedId(call.toolCallId) ?? String(id), toolName: DENIED_NAMES[stringOf(call.kind) ?? ""] ?? "a tool", by: "got6" }], steps: [] })
   }
 
   request(

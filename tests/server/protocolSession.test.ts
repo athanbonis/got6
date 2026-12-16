@@ -71,7 +71,7 @@ function echoProtocol(log: { io?: HeadlessIo; starts: HeadlessSessionStart[] }):
           if (line === "ask") {
             void io.ask({ toolName: "Command", description: "rm -rf build" }).then((outcome) => {
               io.write(`answer:${outcome.allow}\n`)
-              if (!outcome.allow) io.emit({ events: [{ kind: "denied", toolUseId: "i1", toolName: "Command" }], steps: [] })
+              if (!outcome.allow) io.emit({ events: [{ kind: "denied", toolUseId: "i1", toolName: "Command", ...(outcome.by ? { by: outcome.by } : {}) }], steps: [] })
             })
             return { events: [], steps: [] }
           }
@@ -182,14 +182,14 @@ test("a protocol agent's own permission request goes to the owner's card; Deny a
   expect(proc.written).toEqual(["hello\n", "answer:false\n"])
   proc.emit("done:Skipped it.\n")
   // Got6 asked, so the deny was the owner's answer.
-  expect(env.pushed).toContainEqual(expect.objectContaining({ kind: "note", text: "Denied: a tool call (Command)." }))
+  expect(env.pushed).toContainEqual(expect.objectContaining({ kind: "note", text: "You denied one of this agent's tool calls (Command)." }))
 })
 
 test("without a permission host a protocol request is denied at once", async () => {
   const log: { io?: HeadlessIo; starts: HeadlessSessionStart[] } = { starts: [] }
   const env = setup(echoProtocol(log))
   await start(env)
-  await expect(log.io?.ask({ toolName: "Command", description: "ls" })).resolves.toEqual({ allow: false, reason: NO_ASK_REASON })
+  await expect(log.io?.ask({ toolName: "Command", description: "ls" })).resolves.toEqual({ allow: false, reason: NO_ASK_REASON, by: "got6" })
 })
 
 test("a request still waiting when the run stops is denied, and nothing the session reports later counts", async () => {
@@ -201,7 +201,7 @@ test("a request still waiting when the run stops is denied, and nothing the sess
   const asked = log.io?.ask({ toolName: "Command", description: "ls" })
   expect(requests.pending()).toHaveLength(1)
   await env.engine.stopRun(paneId)
-  await expect(asked).resolves.toEqual({ allow: false, reason: DENIED_STOPPED })
+  await expect(asked).resolves.toEqual({ allow: false, reason: DENIED_STOPPED, by: "got6" })
   const before = env.pushed.length
   log.io?.emit({ events: [{ kind: "text", text: "late" }], steps: [] })
   expect(env.pushed).toHaveLength(before)

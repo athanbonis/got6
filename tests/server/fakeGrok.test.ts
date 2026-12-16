@@ -96,7 +96,7 @@ test("a permission request is rejected without a card, and says so", async () =>
   await engine.prompt(paneId, "perm")
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["answer: no"]), { timeout: 10_000 })
   expect(requests.pending()).toEqual([])
-  expect(pushed).toContainEqual(noted(paneId, /Denied: a tool call \(Run npm test\)/))
+  expect(pushed).toContainEqual(noted(paneId, /^Got6 blocked one of this agent's tool calls \(Command\)\.$/))
 }, 30_000)
 
 test("Got6 offers no file writing or terminal: such a request is refused", async () => {

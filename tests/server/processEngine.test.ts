@@ -89,7 +89,7 @@ class FakeProcess implements OwnedProcess {
 let commandList: EngineCommandList | undefined
 let connections: ConnectionsStore | undefined
 
-function setup(initial: EngineSession[] = [], permissions?: PermissionHost, permissionModeOf?: (space: EngineSpace) => PermissionMode, extraDirsOf?: (agent: { paneId: string; name: string }) => string[], jobLimitsOf?: (paneId: string) => { mode: PermissionMode; readOnly: boolean } | null, modelArgsOf?: (agent: { paneId: string; name: string; kind: string }) => string[]) {
+function setup(initial: EngineSession[] = [], permissions?: PermissionHost, permissionModeOf?: (space: EngineSpace) => PermissionMode, extraDirsOf?: (agent: { paneId: string; name: string }) => string[], jobLimitsOf?: (paneId: string) => { mode: PermissionMode; readOnly: boolean } | null, modelArgsOf?: (agent: { paneId: string; name: string; kind: string }) => string[], leadOf?: (paneId: string) => boolean) {
   const events = createMemoryEngineEvents()
   const pushed: EngineEvent[] = []
   events.subscribe((event) => {
@@ -100,6 +100,7 @@ function setup(initial: EngineSession[] = [], permissions?: PermissionHost, perm
   const spawned: FakeProcess[] = []
   let id = 0
   const engine = createProcessEngine({
+    ...(leadOf ? { leadOf } : {}),
     sessions,
     spaces,
     events,
@@ -543,7 +544,7 @@ test("with a permission host each run loads its own config and prompt tool; a wa
   // A denial the owner gave is a plain note, not "blocked".
   env.spawned[0].emit('{"type":"result","subtype":"success","uuid":"r9","session_id":"sess-0001","is_error":false,"result":"","permission_denials":[{"tool_name":"Bash","tool_use_id":"x1","tool_input":{}}]}\n')
   expect(env.events.status(paneId)).toBe("idle")
-  expect(env.pushed).toContainEqual({ kind: "note", paneId, workspaceId: expect.any(String), agentName: "fixer", text: "Denied: a tool call (Bash)." })
+  expect(env.pushed).toContainEqual({ kind: "note", paneId, workspaceId: expect.any(String), agentName: "fixer", text: "One of this agent's tool calls (Bash) was denied." })
   expect(await env.engine.closeTab(tabId)).toEqual({ ok: true })
   expect(opened[0].closed).toBe(true)
   // A change after the run ended does nothing.
@@ -1353,4 +1354,15 @@ test("a Codex agent's run reaches the agent tools with the token only in its env
   expect(agent?.args.some((arg) => arg.includes("read_file"))).toBe(false)
   expect(lead?.args).toEqual(expect.arrayContaining(["--disable", "shell_tool", "--disable", "view_image"]))
   expect(agent?.args).not.toContain("--disable")
+})
+
+test("a push Claude Code blocked is named as the lead's, once, in the lead's chat", async () => {
+  const env = setup([], fakePermissionHost().host, undefined, undefined, undefined, undefined, () => true)
+  const { paneId } = await startOne(env)
+  await env.engine.prompt(paneId, "push it")
+  env.spawned[0].emit('{"type":"user","parent_tool_use_id":null,"message":{"role":"user","content":[{"type":"tool_result","content":"Permission for this action was denied","is_error":true,"tool_use_id":"x1"}]},"tool_result_meta":[{"id":"x1","non_execution_kind":"automode-blocked","refused_by":"auto_mode"}]}\n')
+  env.spawned[0].emit('{"type":"result","subtype":"success","uuid":"r9","session_id":"sess-0001","is_error":false,"result":"","permission_denials":[{"tool_name":"Bash","tool_use_id":"x1","tool_input":{"command":"git push origin main"}}]}\n')
+  const notes = env.pushed.filter((event) => event.kind === "note")
+  expect(notes.map((note) => note.text)).toEqual(["Claude Code blocked the lead from pushing to main on origin. Nothing ran."])
+  expect(env.events.status(paneId)).toBe("idle")
 })

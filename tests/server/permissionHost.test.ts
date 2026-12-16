@@ -98,7 +98,7 @@ test("each answer is told to the log, a failing log changes nothing; open tokens
   const first = call({ tool_name: "Bash", input: { command: "ls" } })
   requests.answer(requests.pending()[0].id, "deny")
   await first
-  expect(answered).toEqual([{ paneId: "p1", ask: { toolName: "Bash", description: "ls" }, outcome: { allow: false, reason: "The user denied this in Got6." } }])
+  expect(answered).toEqual([{ paneId: "p1", ask: { toolName: "Bash", description: "ls" }, outcome: { allow: false, reason: "The user denied this in Got6.", by: "owner" } }])
   fail = true
   const second = call({ tool_name: "Bash", input: { command: "pwd" } })
   requests.answer(requests.pending()[0].id, "allow")
