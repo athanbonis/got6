@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { ALL_CHECK_IDS, type SetupCheckId } from "../../src/shared/firstRun.js"
+import { InstallControl } from "./SetupInstall.js"
+import { installUi, isToolId, type InstallUi } from "./installView.js"
+import { useInstall } from "./useInstall.js"
 import { useOnHost } from "./onHost.js"
 import { fetchCheck } from "./setupApi.js"
 import { CopyCommand, SetupIcon, Spinner } from "./SetupParts.js"
-import { ALL_PENDING, toolsView, type ToolCard, type ToolStates } from "./setupTools.js"
+import { ALL_PENDING, toolsView, type OptionalTool, type ToolCard, type ToolStates } from "./setupTools.js"
 import { ToolMark } from "./ToolMark.js"
 import { TOOL_MARKS } from "./toolMarks.js"
 
@@ -15,9 +18,20 @@ function InstallLink({ id, link }: { id: SetupCheckId; link: string }) {
   )
 }
 
-function NeedsCard({ card, dark, busy, onCheck }: { card: ToolCard; dark: boolean; busy: boolean; onCheck: () => void }) {
+interface InstallProps {
+  ui: (id: SetupCheckId, missing: boolean) => InstallUi
+  start: (id: SetupCheckId) => void
+  cancel: () => void
+}
+
+// Install shows its own command, so the plain one is left out while it does.
+const showsCommand = (ui: InstallUi): boolean => ui.kind === "offer" || ui.kind === "copy" || ui.kind === "ended"
+
+function NeedsCard({ card, dark, busy, onCheck, install }: { card: ToolCard; dark: boolean; busy: boolean; onCheck: () => void; install: InstallProps }) {
   const onHost = useOnHost()
   const name = TOOL_MARKS[card.id].name
+  const ui = install.ui(card.id, card.missing)
+  const own = ui.kind !== "none" && ui.kind !== "link"
   return (
     <div className="setup-card" role="group" aria-label={name}>
       <ToolMark id={card.id} dark={dark} size={26} />
@@ -27,18 +41,42 @@ function NeedsCard({ card, dark, busy, onCheck }: { card: ToolCard; dark: boolea
           <span className="setup-needs">{card.tag}</span>
         </p>
         <p className="small">
-          {card.text}
+          {own ? card.lead : card.text}
           {!onHost && card.command !== null && " The terminal is on the PC."}
         </p>
         <div className="setup-card-row">
-          {card.command !== null && <CopyCommand command={card.command} />}
-          {card.link !== null && <InstallLink id={card.id} link={card.link} />}
+          {card.command !== null && !(own && showsCommand(ui)) && ui.kind !== "running" && ui.kind !== "done" && <CopyCommand command={card.command} />}
+          {card.link !== null && ui.kind === "none" && <InstallLink id={card.id} link={card.link} />}
           <button type="button" className="btn small" aria-label={`Check ${name} again`} aria-disabled={busy || undefined} onClick={() => !busy && onCheck()}>
             {busy ? "Checking…" : "Check again"}
           </button>
         </div>
+        {isToolId(card.id) && <InstallControl tool={card.id} name={name} ui={ui} onStart={() => install.start(card.id)} onCancel={install.cancel} />}
       </div>
     </div>
+  )
+}
+
+function OptionalRow({ tool, dark, checking, onCheck, install }: { tool: OptionalTool; dark: boolean; checking: boolean; onCheck: () => void; install: InstallProps }) {
+  const name = TOOL_MARKS[tool.id].name
+  const ui = install.ui(tool.id, tool.missing)
+  const own = ui.kind !== "none" && ui.kind !== "link"
+  return (
+    <li>
+      <ToolMark id={tool.id} dark={dark} size={18} />
+      <b>{name}</b>
+      <span className="muted small">{tool.text}</span>
+      <span className={tool.command !== null && !own ? "setup-optional-acts own-line" : "setup-optional-acts"}>
+        {tool.command !== null && !own && <CopyCommand command={tool.command} />}
+        {tool.link !== null && ui.kind === "none" && <InstallLink id={tool.id} link={tool.link} />}
+        {tool.again && ui.kind !== "running" && (
+          <button type="button" className="link-button" aria-label={`Check ${name} again`} aria-disabled={checking || undefined} onClick={onCheck}>
+            {checking ? "Checking…" : "Check again"}
+          </button>
+        )}
+      </span>
+      {isToolId(tool.id) && <InstallControl tool={tool.id} name={name} ui={ui} onStart={() => install.start(tool.id)} onCancel={install.cancel} />}
+    </li>
   )
 }
 
@@ -68,6 +106,14 @@ export function SetupTools({ dark }: { dark: boolean }) {
     if (hadFocus.current && (document.activeElement === null || document.activeElement === document.body)) summary.current?.focus()
     hadFocus.current = false
   }, [states])
+
+  const onHost = useOnHost()
+  const install = useInstall((tool) => void check(tool))
+  const installProps: InstallProps = {
+    ui: (id, missing) => installUi(install.view, id, missing, onHost, Date.now()),
+    start: (id) => isToolId(id) && void install.start(id),
+    cancel: () => void install.cancel(),
+  }
 
   const view = toolsView(states)
   return (
@@ -99,26 +145,13 @@ export function SetupTools({ dark }: { dark: boolean }) {
           {view.signedIn !== null && <p className="muted small">{view.signedIn}</p>}
           <ul>
             {view.optional.map((tool) => (
-              <li key={tool.id}>
-                <ToolMark id={tool.id} dark={dark} size={18} />
-                <b>{TOOL_MARKS[tool.id].name}</b>
-                <span className="muted small">{tool.text}</span>
-                <span className={tool.command !== null ? "setup-optional-acts own-line" : "setup-optional-acts"}>
-                  {tool.command !== null && <CopyCommand command={tool.command} />}
-                  {tool.link !== null && <InstallLink id={tool.id} link={tool.link} />}
-                  {tool.again && (
-                    <button type="button" className="link-button" aria-label={`Check ${TOOL_MARKS[tool.id].name} again`} aria-disabled={again.has(tool.id) || undefined} onClick={() => checkAgain(tool.id)}>
-                      {again.has(tool.id) ? "Checking…" : "Check again"}
-                    </button>
-                  )}
-                </span>
-              </li>
+              <OptionalRow key={tool.id} tool={tool} dark={dark} checking={again.has(tool.id)} onCheck={() => checkAgain(tool.id)} install={installProps} />
             ))}
           </ul>
         </div>
       </details>
       {view.cards.map((card) => (
-        <NeedsCard key={card.id} card={card} dark={dark} busy={again.has(card.id)} onCheck={() => checkAgain(card.id)} />
+        <NeedsCard key={card.id} card={card} dark={dark} busy={again.has(card.id)} onCheck={() => checkAgain(card.id)} install={installProps} />
       ))}
     </section>
   )

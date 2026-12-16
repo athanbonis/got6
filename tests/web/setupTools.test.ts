@@ -36,7 +36,7 @@ test("a needed tool that needs the owner leaves the line and gets a card", () =>
   expect(view).toMatchObject({ mark: "needs", say: "1 needs you", signedIn: "Signed in: Claude Code as sam@example.com." })
   expect(view.names.map((name) => name.id)).toEqual(["claude", "git"])
   expect(view.cards).toEqual([
-    { id: "gh", tag: "Needs sign-in", text: "Without it, pull requests don't show and private repos may not clone. Run this in a terminal, then check again.", command: "gh auth login", link: null },
+    { id: "gh", tag: "Needs sign-in", text: "Without it, pull requests don't show and private repos may not clone. Run this in a terminal, then check again.", lead: "Without it, pull requests don't show and private repos may not clone.", missing: false, command: "gh auth login", link: null },
   ])
 })
 
@@ -64,8 +64,8 @@ test("optional tools never count or get a card; what is wrong shows in their own
     }),
   )
   expect(view.mark).toBe("ok")
-  expect(view.optional.find((tool) => tool.id === "codex")).toEqual({ id: "codex", text: "Codex is not signed in. Run codex login.", command: "codex login", link: null, again: true })
-  expect(view.optional.find((tool) => tool.id === "tmux")).toEqual({ id: "tmux", text: "Not installed. Setup can bring in its projects.", command: "apt install tmux", link: null, again: false })
+  expect(view.optional.find((tool) => tool.id === "codex")).toEqual({ id: "codex", text: "Codex is not signed in. Run codex login.", missing: false, command: "codex login", link: null, again: true })
+  expect(view.optional.find((tool) => tool.id === "tmux")).toEqual({ id: "tmux", text: "Not installed. Setup can bring in its projects.", missing: true, command: "apt install tmux", link: null, again: false })
   expect(view.optional.find((tool) => tool.id === "orca")?.text).toBe("Got6 did not answer.")
 })
 

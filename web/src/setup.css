@@ -644,3 +644,54 @@ details[open] > summary .setup-chev,
     min-height: 42px;
   }
 }
+
+/* Installing a missing agent CLI: the command, one button, then progress and a plain result. */
+.setup-install {
+  flex-basis: 100%;
+  min-width: 0;
+  margin-top: 8px;
+}
+
+.setup-install p {
+  margin: 4px 0;
+}
+
+.setup-install-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.setup-failed {
+  color: var(--error);
+}
+
+.setup-tail,
+.setup-output pre {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  font: 12px ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.setup-output {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.setup-output summary {
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .setup-install .btn,
+  .setup-output summary {
+    min-height: 40px;
+  }
+}

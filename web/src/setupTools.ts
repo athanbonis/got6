@@ -11,6 +11,10 @@ export interface ToolCard {
   id: SetupCheckId
   tag: string
   text: string
+  // The text without how to install it, for when Install is on the card.
+  lead: string
+  // The tool's check says it is not installed (so Setup may offer to install it).
+  missing: boolean
   command: string | null
   link: string | null
 }
@@ -18,6 +22,7 @@ export interface ToolCard {
 export interface OptionalTool {
   id: SetupCheckId
   text: string
+  missing: boolean
   command: string | null
   link: string | null
   // Offers "Check again": not for a missing tool, which is fine to leave.
@@ -62,9 +67,9 @@ function cardText(check: SetupCheck): string {
 
 function card(id: SetupCheckId, state: CheckState): ToolCard | null {
   if (state === "pending") return null
-  if (state === "failed") return { id, tag: "Couldn't check", text: "Got6 did not answer. Check again.", command: null, link: null }
+  if (state === "failed") return { id, tag: "Couldn't check", text: "Got6 did not answer. Check again.", lead: "Got6 did not answer. Check again.", missing: false, command: null, link: null }
   if (state.ok || state.state === "ready") return null
-  return { id, tag: TAGS[state.state], text: cardText(state), command: state.command, link: state.command === null ? state.link : null }
+  return { id, tag: TAGS[state.state], text: cardText(state), lead: WITHOUT[id] ?? state.text, missing: state.state === "missing", command: state.command, link: state.command === null ? state.link : null }
 }
 
 // What each optional tool adds. Its row already has the name and sits under "optional tools".
@@ -85,9 +90,9 @@ function optionalText(check: SetupCheck): string {
 }
 
 function optionalTool(id: SetupCheckId, state: CheckState): OptionalTool {
-  if (state === "pending") return { id, text: "Checking…", command: null, link: null, again: false }
-  if (state === "failed") return { id, text: "Got6 did not answer.", command: null, link: null, again: true }
-  return { id, text: optionalText(state), command: state.command, link: state.command === null ? state.link : null, again: state.state === "failed" || state.state === "no-answer" || state.state === "sign-in" }
+  if (state === "pending") return { id, text: "Checking…", missing: false, command: null, link: null, again: false }
+  if (state === "failed") return { id, text: "Got6 did not answer.", missing: false, command: null, link: null, again: true }
+  return { id, text: optionalText(state), missing: state.state === "missing", command: state.command, link: state.command === null ? state.link : null, again: state.state === "failed" || state.state === "no-answer" || state.state === "sign-in" }
 }
 
 function signedIn(states: ToolStates): string | null {
