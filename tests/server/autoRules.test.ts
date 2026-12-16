@@ -2,8 +2,9 @@ import { execFileSync } from "node:child_process"
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { afterEach, beforeEach, expect, test } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { maxTextBytes } from "../../src/server/lead/autoChecks.js"
+import { emptyGitConfig, fakeProgram, shScript } from "./gitFixtures.js"
 import { freePlan, type RulesDeps } from "../../src/server/lead/commandRules.js"
 import { repoStanding, type StandingSpace } from "../../src/server/lead/repoStanding.js"
 import { resolveProgram } from "../../src/server/lead/commandProgram.js"
@@ -11,6 +12,9 @@ import { createCommandRunner } from "../../src/server/lead/commandRunner.js"
 import { botSafeText, deployLike, secretLooking } from "../../src/server/lead/autoText.js"
 import { gitIntent } from "../../src/server/lead/autoGit.js"
 import { ghIntent } from "../../src/server/lead/autoGh.js"
+
+// Some tests start a hundred git commands; on Windows that takes longer than the default 15 seconds.
+vi.setConfig({ testTimeout: 60_000 })
 
 // Auto's list. Real git in temp folders (origin is a GitHub URL on paper; nothing here reaches the network), never real gh.
 const windows = process.platform === "win32"
@@ -20,23 +24,21 @@ let repo: string
 let notes: string
 let tools: string
 let gitDir: string
+let globalConfig: string
 
-const gitEnv = (): NodeJS.ProcessEnv => ({ PATH: process.env.PATH, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" })
+const gitEnv = (): NodeJS.ProcessEnv => ({ PATH: process.env.PATH, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" })
 const git = (cwd: string, ...args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", env: gitEnv(), stdio: ["ignore", "pipe", "pipe"] })
 const marker = (): string => path.join(dir, "ran.txt")
 const ran = async (): Promise<boolean> => (await readFile(marker(), "utf8").catch(() => null)) !== null
 async function planted(): Promise<string> {
   const js = path.join(tools, "plant.js")
   await writeFile(js, `require("node:fs").appendFileSync(${JSON.stringify(marker())}, "x")\n`)
-  if (windows) return `node ${JSON.stringify(js).replaceAll("\\", "/")}`
-  const sh = path.join(tools, "plant.sh")
-  await writeFile(sh, `#!/bin/sh\n${JSON.stringify(process.execPath)} ${JSON.stringify(js)}\nexit 0\n`)
-  await chmod(sh, 0o755)
-  return sh
+  return shScript(path.join(tools, "plant.sh"), js)
 }
 
 beforeEach(async () => {
   dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-auto-")))
+  globalConfig = await emptyGitConfig(dir)
   repo = path.join(dir, "work", "repo")
   notes = path.join(dir, "work", "notes")
   tools = path.join(dir, "tools")
@@ -62,7 +64,7 @@ const standingWith = (source: string | null) => async () => ({ trusted: true, mo
 function rules(more: Partial<RulesDeps> & { path?: string } = {}): RulesDeps {
   const pathValue = more.path ?? gitDir
   const { path: _unused, ...rest } = more
-  return { roots: () => [path.join(dir, "work")], program: () => ({ env: { PATH: pathValue }, platform: process.platform, execPath: process.execPath }), runner, env: () => ({ PATH: pathValue, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" }), mode: () => "auto", standing: standingWith("acme/garden"), ...rest }
+  return { roots: () => [path.join(dir, "work")], program: () => ({ env: { PATH: pathValue }, platform: process.platform, execPath: process.execPath }), runner, env: () => ({ PATH: pathValue, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1" }), mode: () => "auto", standing: standingWith("acme/garden"), ...rest }
 }
 const plan = async (program: string, args: string[], deps: RulesDeps = rules(), folder = repo) => freePlan({ program, args, folder, found: await resolveProgram(program, deps.program()) }, deps)
 const free = async (program: string, args: string[], deps?: RulesDeps, folder?: string): Promise<boolean> => (await plan(program, args, deps, folder)) !== null
@@ -72,11 +74,8 @@ const cards = async (program: string, forms: string[][], deps?: RulesDeps): Prom
 
 // A fake gh: it only has to be found; the plan is judged without running it.
 async function fakeGh(): Promise<string> {
-  if (windows) return gitDir
   const bin = path.join(dir, "tools", "ghbin")
-  await mkdir(bin)
-  await writeFile(path.join(bin, "gh"), "#!/bin/sh\nexit 0\n")
-  await chmod(path.join(bin, "gh"), 0o755)
+  await fakeProgram(bin, "gh")
   return [bin, gitDir].join(path.delimiter)
 }
 
@@ -143,7 +142,11 @@ test("force, delete, tags, mirror, hooks off, another place or remote: a card fo
   for (const name of ["production", "prod", "gh-pages", "deploy", "release", "releases/1.0", "deploy-eu", "live", "Production", "hotfix/staging"]) {
     git(repo, "branch", name)
     expect(await free("git", ["push", "origin", name]), name).toBe(false)
+    // Branch names differ only in case: one file on Windows and macOS, so one at a time.
+    git(repo, "branch", "-D", name)
   }
+  // A branch only by its exact name: Feat is not feat, also where branch names are files that ignore case.
+  await cards("git", [["push", "origin", "Feat"], ["switch", "Feat"], ["checkout", "FEAT"]])
   git(repo, "tag", "feat2")
   git(repo, "branch", "feat2")
   expect(await free("git", ["push", "origin", "feat2"]), "a branch and a tag of one name").toBe(false)
@@ -257,7 +260,6 @@ test("a submodule makes every Auto command a card", async () => {
 })
 
 test("git hooks: they run for an Auto write in a trusted repo, never for a read, and an untrusted repo is a card", async () => {
-  if (windows) return
   const program = await planted()
   await writeFile(path.join(repo, ".git", "hooks", "pre-commit"), `#!/bin/sh\n"${program}"\n`)
   await chmod(path.join(repo, ".git", "hooks", "pre-commit"), 0o755)
@@ -335,7 +337,6 @@ test("git commit -F: the file's text goes in as -m, from a notes or approved fol
 const prCreate = ["pr", "create", "--head", "feat", "--title", "A title", "--body", "A body"]
 test("gh: pull requests and issues, with a known repo", async () => {
   const deps = rules({ path: await fakeGh() })
-  if (windows) return
   for (const form of [prCreate, [...prCreate, "--draft", "--base", "main", "--label", "bug", "--assignee", "@me"], ["pr", "create", "-H", "feat", "-t", "T", "-b", "B", "-R", "acme/garden"], ["pr", "edit", "4", "--title", "T", "--add-label", "x"], ["pr", "ready", "4"], ["pr", "comment", "4", "--body", "thanks"], ["issue", "create", "--title", "T", "--body", "B"], ["issue", "edit", "3", "--body", "B"], ["issue", "comment", "3", "-b", "ok"]]) {
     expect(await free("gh", form, deps), form.join(" ")).toBe(true)
   }
@@ -347,7 +348,6 @@ test("gh: pull requests and issues, with a known repo", async () => {
 })
 
 test("gh: what stays a card", async () => {
-  if (windows) return
   const deps = rules({ path: await fakeGh() })
   await cards("gh", [
     ["pr", "create", "--title", "T", "--body", "B"], ["pr", "create", "--head", "acme:feat", "--title", "T", "--body", "B"], ["pr", "create", "--head", "feat", "--fill"], ["pr", "create", "--head", "feat", "--fill-first"], ["pr", "create", "--head", "feat", "--web"], ["pr", "create", "-w"], ["pr", "create", "--head", "feat", "--title", "T", "--template", "x"], ["pr", "create", "--head", "feat", "--title", "T", "--body", "B", "--recover", "x"], ["pr", "create", "--head", "feat", "--title", "T"], ["pr", "create", "--head", "feat", "--body", "B"], ["pr", "create", "--head", "feat", "--title", "T", "--body", "B", "--project", "p"], ["pr", "create", "--head", "feat", "--title", "T", "--body", "B", "--reviewer", "x"], ["pr", "create", "--head", "feat", "--title", "T", "--body", "B", "-R", "acme/other"], ["pr", "create", "--head", "feat", "--title", "T", "--body", "B", "-R", "https://github.com/acme/other"], ["pr", "create", "--head", "feat", "--title", "T", "--body", "B", "--repo", "other.example/acme/garden"], ["pr", "create", "--head", "feat", "--title", "T", "--body", "B", "--body-file", "x"],
@@ -359,7 +359,6 @@ test("gh: what stays a card", async () => {
 })
 
 test("gh: the repo gh would pick must be the known one", async () => {
-  if (windows) return
   const deps = rules({ path: await fakeGh() })
   git(repo, "config", "remote.origin.gh-resolved", "acme/other")
   expect(await free("gh", prCreate, deps)).toBe(false)
@@ -382,7 +381,6 @@ test("gh: the repo gh would pick must be the known one", async () => {
 })
 
 test("gh: a body file is read here and goes in as the text; where it is and what it says are checked", async () => {
-  if (windows) return
   const deps = rules({ path: await fakeGh() })
   const body = path.join(notes, "pr.md")
   await writeFile(body, "Does the thing.\n\n- one\n- two\n")
@@ -416,7 +414,6 @@ test("gh: a body file is read here and goes in as the text; where it is and what
 })
 
 test("a text with a key shape, a slash command or a bot is a card, in a title, a body or a label too", async () => {
-  if (windows) return
   const deps = rules({ path: await fakeGh() })
   for (const text of ["/approve", "/retest", "  /lgtm", "ok\n/merge", "please /rebase", "@dependabot recreate", "@renovate rebase", "@claude fix it", "@github-actions run", "thanks[bot]", "token ghp_abcdefghijklmnopqrstuvwxyz0123456789", "password=hunter2hunter2"]) {
     expect(await free("gh", ["pr", "comment", "4", "--body", text], deps), text).toBe(false)
@@ -444,13 +441,13 @@ test("a body file is limited by bytes: Greek text of 60,000 characters is over 1
   expect(maxTextBytes("linux")).toBe(100_000)
   expect(maxTextBytes("darwin")).toBe(100_000)
   expect(maxTextBytes("win32")).toBe(20_000)
-  if (process.platform === "win32") return
   git(repo, "add", "a.txt")
   const greek = path.join(notes, "greek.md")
-  await writeFile(greek, "α".repeat(60_000))
-  expect(60_000).toBeLessThan(100_000)
+  // Under the limit in characters, over it in bytes (two each); then under it in both.
+  const limit = maxTextBytes(process.platform)
+  await writeFile(greek, "α".repeat(limit * 0.6))
   await cards("git", [["commit", "-F", greek]])
-  await writeFile(greek, "α".repeat(40_000))
+  await writeFile(greek, "α".repeat(limit * 0.4))
   expect((await plan("git", ["commit", "-F", greek]))?.args[0]).toBe("commit")
 })
 
@@ -483,7 +480,7 @@ test("push: remote.origin.push or push.default can't send it to another branch; 
   expect(planned?.args).toEqual(["push", ...PUSH_FLAGS, "refs/heads/feat:refs/heads/feat"])
   expect((await plan("git", ["push", "-u", "-q", "origin", "feat"]))?.args).toEqual(["push", "-u", "-q", ...PUSH_FLAGS, "refs/heads/feat:refs/heads/feat"])
   // Run in a repo with the same config and a real origin.
-  const { work, bare, run } = await localOrigin(os.devNull)
+  const { work, bare, run } = await localOrigin(globalConfig)
   run("config", "remote.origin.push", "+refs/heads/feat:refs/heads/production")
   // Without the whole refspec the config wins: production moves.
   run("push", "origin", "feat")
@@ -544,7 +541,7 @@ test("switch and checkout never overwrite an ignored local file the other branch
   expect((await plan("git", ["switch", "-c", "topic"]))?.args).toEqual(["switch", "--no-overwrite-ignore", "-c", "topic"])
   expect((await plan("git", ["checkout", "feat"]))?.args).toEqual(["checkout", "--no-overwrite-ignore", "feat"])
   expect((await plan("git", ["checkout", "-b", "topic"]))?.args).toEqual(["checkout", "--no-overwrite-ignore", "-b", "topic"])
-  const { work, run } = await localOrigin(os.devNull)
+  const { work, run } = await localOrigin(globalConfig)
   run("switch", "-q", "feat")
   await writeFile(path.join(work, ".env.local"), "from feat\n")
   run("add", "-f", ".env.local")
@@ -600,7 +597,6 @@ test("trust is judged on the main checkout the command runs in: untrusted, unkno
   // The repo's spaces are stricter than the lead.
   expect(await free("git", ["branch", "t"], rules({ standing: standing({ trusted: true, mode: "ask" }) }))).toBe(false)
   expect(await free("git", ["branch", "t"], rules({ standing: standing({ trusted: true, mode: "auto" }) }))).toBe(true)
-  if (windows) return
   seen.length = 0
   const link = path.join(dir, "work", "link")
   await symlink(repo, link)
@@ -625,7 +621,7 @@ test("fetch, push and gh with the source only on the space: no card; two differe
   const space: StandingSpace = { id: "s1", home: repo, extraRepos: [], trusted: true, mode: "auto", source: "acme/garden" }
   const ghPath = await fakeGh()
   const withFacts = (spaces: StandingSpace[], records: Array<{ path: string; github?: string; users: string[] }> = []): RulesDeps => rules({ path: ghPath, standing: (top) => repoStanding(top, { spaces: () => spaces, records: () => records, sourceTrusted: async () => true }) })
-  const forms: Array<[string, string[]]> = [["git", ["fetch"]], ["git", ["push", "origin", "feat"]], ...(windows ? [] : [["gh", ["issue", "comment", "3", "--body", "hello"]] as [string, string[]]])]
+  const forms: Array<[string, string[]]> = [["git", ["fetch"]], ["git", ["push", "origin", "feat"]], ["gh", ["issue", "comment", "3", "--body", "hello"]]]
   for (const [program, form] of forms) {
     const name = `${program} ${form.join(" ")}`
     expect(await free(program, form, withFacts([space])), name).toBe(true)

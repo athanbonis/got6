@@ -3,9 +3,10 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:f
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { commandMode, decide, freePlan, type RulesDeps } from "../../src/server/lead/commandRules.js"
+import { commandMode, decide, freePlan, pathOutside, type RulesDeps } from "../../src/server/lead/commandRules.js"
 import { resolveProgram } from "../../src/server/lead/commandProgram.js"
 import { createCommandRunner } from "../../src/server/lead/commandRunner.js"
+import { emptyGitConfig, fakeProgram, shScript } from "./gitFixtures.js"
 
 // Real git in temp folders, never real gh (a fake script stands in). A planted program must not run for a command with no card.
 const windows = process.platform === "win32"
@@ -14,24 +15,22 @@ let dir: string
 let repo: string
 let tools: string
 let gitDir: string
+let globalConfig: string
 
 const git = (cwd: string, ...args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", env: gitEnv(), stdio: ["ignore", "pipe", "pipe"] })
-const gitEnv = (): NodeJS.ProcessEnv => ({ PATH: process.env.PATH, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_ALLOW_PROTOCOL: "file" })
+const gitEnv = (): NodeJS.ProcessEnv => ({ PATH: process.env.PATH, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_ALLOW_PROTOCOL: "file" })
 const marker = (): string => path.join(dir, "ran.txt")
 const ran = async (): Promise<boolean> => (await readFile(marker(), "utf8").catch(() => null)) !== null
 // A program that records that it ran. Run by node, so it works everywhere; git is told to run it through this wrapper.
 async function planted(): Promise<string> {
   const js = path.join(tools, "plant.js")
   await writeFile(js, `require("node:fs").appendFileSync(${JSON.stringify(marker())}, "x")\n`)
-  if (windows) return `node ${JSON.stringify(js).replaceAll("\\", "/")}`
-  const sh = path.join(tools, "plant.sh")
-  await writeFile(sh, `#!/bin/sh\n${JSON.stringify(process.execPath)} ${JSON.stringify(js)}\nexit 0\n`)
-  await chmod(sh, 0o755)
-  return sh
+  return shScript(path.join(tools, "plant.sh"), js)
 }
 
 beforeEach(async () => {
   dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-rules-")))
+  globalConfig = await emptyGitConfig(dir)
   repo = path.join(dir, "work", "repo")
   tools = path.join(dir, "tools")
   await mkdir(repo, { recursive: true })
@@ -50,7 +49,7 @@ afterEach(async () => {
 function rules(more: Partial<RulesDeps> & { path?: string } = {}): RulesDeps {
   const pathValue = more.path ?? gitDir
   const { path: _unused, ...rest } = more
-  return { roots: () => [path.join(dir, "work")], program: () => ({ env: { PATH: pathValue }, platform: process.platform, execPath: process.execPath }), runner, env: () => ({ PATH: pathValue, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" }), mode: () => "ask", ...rest }
+  return { roots: () => [path.join(dir, "work")], program: () => ({ env: { PATH: pathValue }, platform: process.platform, execPath: process.execPath }), runner, env: () => ({ PATH: pathValue, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1" }), mode: () => "ask", ...rest }
 }
 const plan = async (deps: RulesDeps, program: string, args: string[], folder = repo) => freePlan({ program, args, folder, found: await resolveProgram(program, deps.program()) }, deps)
 
@@ -151,7 +150,7 @@ test("a hooks folder in the repo's own config (husky): a read runs with no card 
   await writeFile(path.join(repo, "a.txt"), "one\n")
   // Control: a plain git status refreshes the index and runs the hook.
   git(repo, "status")
-  if (!windows) expect(await ran()).toBe(true)
+  expect(await ran()).toBe(true)
   await rm(marker(), { force: true })
   for (const mode of ["ask", "auto"]) {
     for (const args of [["status"], ["status", "--short"], ["diff"], ["log", "-1"]]) {
@@ -181,11 +180,11 @@ test("fixed settings stop what they can even if the check were skipped: fsmonito
   await writeFile(path.join(repo, "a.txt"), "changed\n")
   // Control: without the fixed settings the planted program does run.
   execFileSync("git", ["status"], { cwd: repo, env: gitEnv(), stdio: "ignore" })
-  if (!windows) expect(await ran()).toBe(true)
+  expect(await ran()).toBe(true)
   await rm(marker(), { force: true })
   await writeFile(path.join(repo, "a.txt"), "changed again\n")
   const { readOnlyEnv } = await import("../../src/server/lead/readEnv.js")
-  const env = readOnlyEnv({ PATH: gitDir, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" })
+  const env = readOnlyEnv({ PATH: gitDir, HOME: dir, USERPROFILE: dir, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1" })
   for (const args of [["status"], ["diff"], ["log", "-1"]]) execFileSync("git", args, { cwd: repo, env, stdio: "ignore" })
   expect(await ran()).toBe(false)
 })
@@ -233,11 +232,9 @@ test("a git or gh that an agent could have put in a folder it works in is a card
   expect(await plan(rules(), path.join(gitDir, name), ["status"])).toBeNull()
 })
 
-test.skipIf(windows)("gh: free only when the git it would find is a real one too; outside a repo is fine; a planted repo config is a card", async () => {
+test("gh: free only when the git it would find is a real one too; outside a repo is fine; a planted repo config is a card", async () => {
   const bin = path.join(dir, "tools", "ghbin")
-  await mkdir(bin)
-  await writeFile(path.join(bin, "gh"), "#!/bin/sh\nexit 0\n")
-  await chmod(path.join(bin, "gh"), 0o755)
+  await fakeProgram(bin, "gh")
   const good = [bin, gitDir].join(path.delimiter)
   expect(await plan(rules({ path: good }), "gh", ["pr", "list"])).not.toBeNull()
   const plain = path.join(dir, "work", "plain")
@@ -245,20 +242,27 @@ test.skipIf(windows)("gh: free only when the git it would find is a real one too
   expect(await plan(rules({ path: good }), "gh", ["api", "user"], plain)).not.toBeNull()
   // A git inside an approved folder, ahead of the real one.
   const evil = path.join(dir, "work", "evilbin")
-  await mkdir(evil)
-  await writeFile(path.join(evil, "git"), "#!/bin/sh\nexit 0\n")
-  await chmod(path.join(evil, "git"), 0o755)
+  await fakeProgram(evil, "git")
   expect(await plan(rules({ path: [bin, evil, gitDir].join(path.delimiter) }), "gh", ["pr", "list"])).toBeNull()
   git(repo, "config", "--local", "core.fsmonitor", await planted())
   expect(await plan(rules({ path: good }), "gh", ["pr", "list"])).toBeNull()
   // A gh inside an approved folder.
   git(repo, "config", "--local", "--unset-all", "core.fsmonitor")
-  await mkdir(path.join(dir, "work", "ghin"))
-  await writeFile(path.join(dir, "work", "ghin", "gh"), "#!/bin/sh\nexit 0\n")
-  await chmod(path.join(dir, "work", "ghin", "gh"), 0o755)
+  await fakeProgram(path.join(dir, "work", "ghin"), "gh")
   expect(await plan(rules({ path: [path.join(dir, "work", "ghin"), gitDir].join(path.delimiter) }), "gh", ["pr", "list"])).toBeNull()
 })
 
 test("an unreadable or Auto-less mode never frees a command that is not a read", async () => {
   for (const mode of [undefined, "auto", "edits", 5]) expect(await plan(rules({ mode: () => mode }), "git", ["push"])).toBeNull()
+})
+
+test("PATH in an approved folder: on Windows a PATH name in any case counts", async () => {
+  const roots = [path.join(dir, "work")]
+  const inWork = path.join(dir, "work", "bin")
+  expect(await pathOutside({ PATH: gitDir }, process.platform, roots)).toBe(true)
+  expect(await pathOutside({ PATH: [gitDir, inWork].join(path.delimiter) }, process.platform, roots)).toBe(false)
+  expect(await pathOutside({ PATH: gitDir, path: inWork }, "win32", roots)).toBe(false)
+  expect(await pathOutside({ Path: inWork }, "win32", roots)).toBe(false)
+  // Elsewhere only PATH is PATH.
+  expect(await pathOutside({ PATH: gitDir, Path: inWork }, "linux", roots)).toBe(true)
 })

@@ -50,7 +50,8 @@ const inside = async (file: string, roots: readonly string[]): Promise<boolean> 
   const files = [file, await realpath(file).catch(() => file)]
   for (const root of roots) {
     if (!path.isAbsolute(root)) continue
-    const same = (candidate: string, dir: string): boolean => candidate === dir || isBelow(dir, candidate)
+    // relative is "" for the folder itself, also in another case or with a trailing separator on Windows.
+    const same = (candidate: string, dir: string): boolean => path.relative(dir, candidate) === "" || isBelow(dir, candidate)
     const dirs = [root, await realpath(root).catch(() => root)]
     if (files.some((candidate) => dirs.some((dir) => same(candidate, dir)))) return true
   }
@@ -78,8 +79,10 @@ export interface FreePlan {
 }
 
 // Every PATH entry is outside the approved folders: no program git or gh starts (ssh, gpg, a credential helper) can be one an agent put there.
-async function pathOutside(env: Record<string, string>, platform: NodeJS.Platform, roots: readonly string[]): Promise<boolean> {
-  const entries = (env.PATH ?? env.Path ?? "").split(platform === "win32" ? ";" : ":").filter((entry) => entry !== "")
+// On Windows a name in any case is PATH, so every one counts.
+export async function pathOutside(env: Record<string, string>, platform: NodeJS.Platform, roots: readonly string[]): Promise<boolean> {
+  const values = platform === "win32" ? Object.entries(env).filter(([name]) => name.toUpperCase() === "PATH").map(([, value]) => value) : [env.PATH ?? ""]
+  const entries = values.flatMap((value) => value.split(platform === "win32" ? ";" : ":")).filter((entry) => entry !== "")
   for (const entry of entries) if (await inside(entry, roots)) return false
   return true
 }
