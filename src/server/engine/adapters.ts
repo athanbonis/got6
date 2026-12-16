@@ -15,6 +15,9 @@ import { AGY_INSTALL } from "./antigravity/antigravityInstall.js"
 import { CLAUDE_INSTALL } from "./claude/claudeInstall.js"
 import { CODEX_INSTALL } from "./codex/codexInstall.js"
 import type { InstallSpec } from "../shell/installTypes.js"
+import type { CheckId } from "../../shared/firstRun.js"
+import type { Runnable, ToolAnswer } from "../../shared/toolAnswer.js"
+import { describeGrok } from "./grok/grokSetup.js"
 import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote, isClaudeSessionId } from "./claude/claudeHeadless.js"
 import { BRANCH_TYPES } from "../../shared/branchName.js"
 import type { HeadlessAgent } from "./headless.js"
@@ -116,6 +119,9 @@ export interface AgentAdapter {
   install?: InstallSpec
   // Still in beta: the New agent dialog marks it so.
   beta?: boolean
+  // Offered in Setup's "which agents do you use", and how it is checked. label: its name there, when not the usual
+  // one; checkId: one of Setup's own checks; describe: its answer from whether its program can start (and the environment, never a login file).
+  setup?: { label?: string; checkId?: CheckId; describe?: (found: Runnable, env: NodeJS.ProcessEnv) => ToolAnswer }
   // What Got6 can tell about its connectors (Settings > Connections); absent means it is not listed there.
   connections?: ConnectionsFacts
   // The Got6 features beyond the common ones that reach this kind (Settings page); absent means none.
@@ -281,6 +287,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     "claude",
     {
       label: "Claude",
+      setup: { label: "Claude Code", checkId: "claude" },
       connections: {
         label: "Claude Code",
         learns: "reported",
@@ -333,6 +340,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     {
       label: "Codex",
       beta: true,
+      setup: { checkId: "codex" },
       connections: { label: "Codex", learns: "unknown", unknownHint: "Unknown. Got6 can't see Codex's MCP servers. Check again." },
       available: () => codexLaunch() !== null,
       install: CODEX_INSTALL,
@@ -397,6 +405,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     {
       label: "Antigravity",
       beta: true,
+      setup: { checkId: "agy" },
       // Run headless only: there is no transcript file Got6 reads.
       readLastText: async () => null,
       readTranscript: async () => [],
@@ -422,6 +431,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     {
       label: "Grok",
       beta: true,
+      setup: { describe: describeGrok },
       // Got6 starts it with mcpServers: [].
       connections: { label: "Grok", learns: "none", noneHint: "Got6 starts Grok without connectors.", blocked: { sources: ["slack", "gmail"], hint: "Grok may not read Slack or Gmail. Got6 starts it without connectors." } },
       available: () => grokLaunch() !== null,
@@ -660,6 +670,52 @@ export function kindFacts(): Record<string, KindFacts> {
     }
     return [[kind, facts]]
   }))
+}
+
+// What Setup's choices need of one kind, from its adapter alone.
+export interface SetupKind {
+  kind: string
+  label: string
+  beta: boolean
+  hasGot6Tools: boolean
+  readOnly: boolean
+  honours: KindFeature[]
+  // The program Got6 starts.
+  command: string
+  checkId: CheckId | null
+  describe: ((found: Runnable, env: NodeJS.ProcessEnv) => ToolAnswer) | null
+}
+
+export function setupKindOf(kind: string, adapter: AgentAdapter): SetupKind | null {
+  if (adapter.setup === undefined || adapter.headless === undefined) return null
+  return {
+    kind,
+    label: adapter.setup.label ?? adapter.label,
+    beta: adapter.beta === true,
+    hasGot6Tools: adapter.headless.permissions !== undefined,
+    readOnly: adapter.headless.readOnly === true,
+    honours: [...(adapter.honours ?? [])],
+    command: adapter.headless.command,
+    checkId: adapter.setup.checkId ?? null,
+    describe: adapter.setup.describe ?? null,
+  }
+}
+
+// The kinds Setup offers.
+export function setupKinds(): SetupKind[] {
+  return [...ADAPTERS.entries()].flatMap(([kind, adapter]) => setupKindOf(kind, adapter) ?? [])
+}
+
+// The kind that runs API providers through its own program (providers use its facts), or null.
+export function providerHostKind(): SetupKind | null {
+  for (const [kind, adapter] of ADAPTERS) if (adapter.headless?.apiProviders === true) return setupKindOf(kind, { ...adapter, setup: adapter.setup ?? {} })
+  return null
+}
+
+// The vendor's install command for this system and its page; for a kind with no install recipe, nothing.
+export function kindInstall(kind: string, platform: NodeJS.Platform): { command: string | null; link: string | null } {
+  const spec = adapterFor(kind)?.install
+  return spec === undefined ? { command: null, link: null } : { command: spec.row(platform)?.command ?? null, link: spec.link }
 }
 
 // Kinds still in beta.

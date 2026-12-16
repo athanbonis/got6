@@ -8,6 +8,9 @@ export type ProviderId = "openrouter" | "bedrock" | "custom"
 export const PROVIDER_IDS: readonly ProviderId[] = ["openrouter", "bedrock", "custom"]
 export const PROVIDER_LABELS: Readonly<Record<ProviderId, string>> = { openrouter: "OpenRouter", bedrock: "Amazon Bedrock", custom: "Custom endpoint" }
 
+// The providers Setup offers as choices, in its order. Bedrock signs in with AWS, not a key, so it is not one.
+export const SETUP_PROVIDER_IDS: readonly ProviderId[] = ["openrouter", "custom"]
+
 // What is saved: names and addresses only. keyEnv is the NAME of an environment variable.
 export interface ProviderConfig {
   enabled: boolean
@@ -85,6 +88,14 @@ export function checkProviderConfig(_id: ProviderId, value: unknown, base: Provi
     next[field] = checked
   }
   return next
+}
+
+// What a saved config still lacks to start, from names and addresses only (no key value is read).
+export function providerGaps(id: ProviderId, config: ProviderConfig): ("address" | "key-name")[] {
+  const gaps: ("address" | "key-name")[] = []
+  if (id === "custom" && config.baseUrl === "") gaps.push("address")
+  if (id !== "bedrock" && config.keyEnv === "") gaps.push("key-name")
+  return gaps
 }
 
 export type ProviderStart = { ok: true; env: Record<string, string>; secret: string | null } | { ok: false; note: string }
