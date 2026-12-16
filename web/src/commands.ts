@@ -20,7 +20,7 @@ export const GOT6_PREFIX = "$"
 
 // Only these exact words, then the end or a space; any other text goes to the agent.
 const COMMAND = /^[$/](new|end|rename|close|standup)(?:$| ([^\n\t]*)$)/
-const OLD_FORM = /^\/(new|end|rename|close|standup|invite)(?:$|[ \t])/
+const OLD_FORM = /^\/(new|end|rename|close|standup)(?:$|[ \t])/
 
 export const COMMAND_HINTS: readonly CommandHint[] = [
   { word: "$new", usage: "$new [name]", description: "Start an agent here" },
@@ -29,9 +29,6 @@ export const COMMAND_HINTS: readonly CommandHint[] = [
   { word: "$close", usage: "$close", description: "Close this space" },
   { word: "$standup", usage: "$standup [question]", description: "Ask every idle agent here for a status" },
 ]
-
-// People; parsed by parseInviteCommand.
-export const INVITE_HINT: CommandHint = { word: "$invite", usage: "$invite @name <task>", description: "Invite a person to this space for a job" }
 
 // For an old "/" form of Got6's own command: its new "$" form.
 export function oldCommandNote(text: string): string | null {

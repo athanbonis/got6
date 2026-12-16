@@ -3407,34 +3407,6 @@ button.step-head:focus-visible {
   font-size: 0.85em;
 }
 
-/* People */
-.people-list {
-  margin: 8px 0;
-  padding: 0;
-  list-style: none;
-}
-
-.people-spaces {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 8px 0 0;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
-.people-space {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.people-memory {
-  font-family: ui-monospace, monospace;
-  resize: vertical;
-}
-
 /* Terminal commands ("!command") */
 
 .shell-run {

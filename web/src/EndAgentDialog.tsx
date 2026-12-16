@@ -7,8 +7,6 @@ import { endAgentView } from "./spaceManage.js"
 import { isInAgentWorktree } from "./worktree.js"
 import { STANDUP_BUSY_TEXT } from "./standup.js"
 import { useWorktreeChoices, WorktreeOptions } from "./WorktreeOptions.js"
-import { handoffLine, peopleErrorText } from "./people.js"
-import { askHandoff } from "./peopleApi.js"
 
 const ERRORS: Record<EndError, string> = {
   not_found: "That agent's tab is already closed.",
@@ -79,7 +77,6 @@ export function EndAgentDialog({ agent, live, onBusy, onEnded, onClose }: EndAge
         isInAgentWorktree((live ?? agent).cwd) && <p>Its worktree and branch stay on disk.</p>
       )}
       {view.kind === "live" && view.working && <p className="warning">It is working right now.</p>}
-      {live?.person && <HandoffAsk paneId={agent.paneId} person={live.person} disabled={ending} />}
       {error && (
         <p className="inline-error" role="alert">
           {error}
@@ -94,32 +91,5 @@ export function EndAgentDialog({ agent, live, onBusy, onEnded, onClose }: EndAge
         </button>
       </div>
     </Dialog>
-  )
-}
-
-// People: asks the job's agent once for its handoff; Got6 saves the reply to the person's memory.
-function HandoffAsk({ paneId, person, disabled }: { paneId: string; person: NonNullable<Agent["person"]>; disabled: boolean }) {
-  const [asking, setAsking] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const ask = async (): Promise<void> => {
-    setAsking(true)
-    const result = await askHandoff(paneId)
-    setAsking(false)
-    setError(result.ok ? null : peopleErrorText(result))
-  }
-  return (
-    <>
-      <p role="status">{handoffLine(person)}</p>
-      {person.handoff === null && (
-        <button type="button" className="btn" disabled={disabled || asking} onClick={() => void ask()}>
-          {asking ? "Asking…" : "Ask for handoff"}
-        </button>
-      )}
-      {error && (
-        <p className="inline-error" role="alert">
-          {error}
-        </p>
-      )}
-    </>
   )
 }

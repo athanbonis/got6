@@ -11,8 +11,6 @@ import { NewAgentDialog } from "./NewAgentDialog.js"
 import { NewSpaceDialog } from "./NewSpaceDialog.js"
 import { SetupDialog } from "./SetupDialog.js"
 import { SwitchModelDialog } from "./SwitchModelDialog.js"
-import { InviteDialog } from "./InviteDialog.js"
-import { PeopleDialog } from "./PeopleDialog.js"
 import { GuideDialog } from "./GuideDialog.js"
 import { WhatsNewDialog } from "./WhatsNewDialog.js"
 import { BugReportDialog } from "./BugReportDialog.js"
@@ -20,7 +18,7 @@ import { ScreenDialog } from "./ScreenDialog.js"
 import { NotebookDialog } from "./NotebookDialog.js"
 import { ExtensionsDialog } from "./ExtensionsDialog.js"
 
-export type Manage = { kind: "new"; space: Space; name: string } | { kind: "end"; agent: Agent } | { kind: "space" } | { kind: "close"; space: Space } | { kind: "model"; agent: Agent; preset?: SwitchPreset } | { kind: "avatar"; agent: Agent } | { kind: "myAvatar" } | { kind: "setup"; auto?: boolean } | { kind: "changes"; agent: Agent } | { kind: "gate"; agent: Agent } | { kind: "screen"; paneId: string; agentName: string; messageId: string | null } | { kind: "notebook"; paneId: string; agentName: string } | { kind: "people" } | { kind: "invite"; space: Space } | { kind: "guide" } | { kind: "whatsNew" } | { kind: "bugReport" } | { kind: "extensions" }
+export type Manage = { kind: "new"; space: Space; name: string } | { kind: "end"; agent: Agent } | { kind: "space" } | { kind: "close"; space: Space } | { kind: "model"; agent: Agent; preset?: SwitchPreset } | { kind: "avatar"; agent: Agent } | { kind: "myAvatar" } | { kind: "setup"; auto?: boolean } | { kind: "changes"; agent: Agent } | { kind: "gate"; agent: Agent } | { kind: "screen"; paneId: string; agentName: string; messageId: string | null } | { kind: "notebook"; paneId: string; agentName: string } | { kind: "guide" } | { kind: "whatsNew" } | { kind: "bugReport" } | { kind: "extensions" }
 
 interface ManageDialogsProps {
   manage: Manage | null
@@ -156,21 +154,8 @@ export function ManageDialogs({ manage, spaces, agents, messages, permissions, m
       return <BugReportDialog onClose={onClose} />
     case "guide":
       return <GuideDialog onClose={onClose} />
-    case "people":
-      return <PeopleDialog spaces={spaces} onChanged={onAvatarSaved} onClose={onClose} />
     case "extensions":
       return <ExtensionsDialog onChanged={onExtensionsChanged} onClose={onClose} />
-    case "invite":
-      return (
-        <InviteDialog
-          space={manage.space}
-          members={agents.filter((agent) => agent.workspaceId === manage.space.id)}
-          messages={messages}
-          onBusy={onBusy}
-          onInvited={(name) => onStarted(manage.space, name)}
-          onClose={onClose}
-        />
-      )
     default:
       manage satisfies never
       return null
