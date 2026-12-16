@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- A Codex agent whose sub-agents run no longer looks finished. Codex 0.178.0 reports sub-agents as `subAgentActivity`, which Got6 did not read; it now shows each one and counts it as running until it completes, is interrupted or its own thread ends, or the process ends. One sub-agent counts once, and it keeps counting after the agent's turn if Codex says it still runs. (Tried signed in on Linux with a small model: one agent.)
 - A Codex session opened from its reply shows its messages again. Codex 0.178.0 writes them in a new way, so only tool names were shown.
 - A 👍 on the last reply you can see now works while Got6 hands the agent over to a fresh session, and after it. During a handover it waits and goes once to the new session, with the reply it answers. Got6's own handover messages no longer count as newer. A newer message from you or the agent, or a session replaced any other way, still refuses it.
 
