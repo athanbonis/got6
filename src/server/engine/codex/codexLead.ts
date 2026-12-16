@@ -2,11 +2,12 @@ import { isRecord } from "../../../shared/guards.js"
 import { PERMISSION_MCP_SERVER } from "../toolNames.js"
 import { codexConfig } from "./codexAppServer.js"
 
-// Codex as the Lead desk's lead (beta, not tried signed in). The lead is held: no shell, no file edits, and it reads files only
+// Codex as the Lead desk's lead (beta). The lead is held: no shell, no file edits, and it reads files only
 // through Got6's read tool. Seen with codex 0.178.0 (a fake model server): `--disable shell_tool` removes exec_command and
 // write_stdin, also in code mode and for the sub-agents it starts; `--disable view_image` removes view_image; an unknown
 // feature name makes codex exit at start. A signed-in model also gets functions.exec, a JavaScript runner with no files, network or
-// processes of its own: it only calls the tools above. Sub-agents are not switched off (spawn_agent stays).
+// processes of its own: it only calls the lead's tools. Tried signed in: no command tool, patches refused; an owner allow rule and
+// the owner's MCP servers only with the fake model. Sub-agents are not switched off (spawn_agent stays).
 
 // Other features that could run code, act outside or bring tools of their own. Off by -c, which a codex without the name
 // ignores (--disable would make it exit); the start check refuses any that is still on.
