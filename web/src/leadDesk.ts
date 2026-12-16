@@ -142,7 +142,7 @@ export function deskSplit(width: number): boolean {
 
 const ERRORS: Readonly<Record<string, string>> = {
   already_running: "The lead is already running.",
-  no_lead_kind: "No agent kind here can be the lead. It needs Claude.",
+  no_lead_kind: "No agent that can lead is installed. Install one in Setup.",
   no_folder: "Got6 has no folder for the desk.",
   folder_failed: "Could not make the desk folder.",
   create_failed: "Could not make the desk.",
