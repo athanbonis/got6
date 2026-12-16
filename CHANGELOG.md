@@ -8,6 +8,7 @@
 - A 👍 on the last reply you can see now works while Got6 hands the agent over to a fresh session, and after it. During a handover it waits and goes once to the new session, with the reply it answers. Got6's own handover messages no longer count as newer. A newer message from you or the agent, or a session replaced any other way, still refuses it.
 
 ### New
+- Codex accounts: add more Codex sign-ins in Settings > Accounts. A new one starts clean (nothing is copied or linked from your Codex folder). An agent's restart stays on its account; if that login was deleted, the restart is refused and you can start a fresh session instead.
 
 - When a plan's usage limit stops an agent or the lead, it goes on by itself a minute after the limit resets, also if Got6 was closed meanwhile. The chat says when, with a Cancel, and messages held for it go first. Claude and Codex only; agents on an API provider don't. Settings, Agents has the switch, on by default.
 - The lead's messages waiting for a busy agent are kept over a restart.
