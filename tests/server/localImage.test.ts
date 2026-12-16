@@ -129,6 +129,8 @@ describe("POST /api/local-image", () => {
     for (const parts of [["shots", ".dot.png"], ["shots", ".cache", "c.png"], [".superpowers", "design", "sub", ".hidden", "b.png"], [".superpowers", "design", "sub", ".dot.png"]]) {
       expect((await ask(path.join(root, ...parts))).statusCode, parts.join("/")).toBe(403)
     }
+    // A missing one gets the same answer.
+    expect((await ask(path.join(design, "sub", ".gone.png"))).statusCode).toBe(403)
     // The design folder itself stays allowed.
     expect((await ask(path.join(design, "a.png"))).statusCode).toBe(200)
   })
