@@ -114,3 +114,12 @@ test("a closed Advanced says what is changed or locked inside", () => {
   expect(rowsNote(advanced({}), 2)).toBe("2 changed")
   expect(advancedNote(0)).toBeNull()
 })
+
+test("Go on after a usage limit sits under Advanced right after Sleep after, and search finds it there", () => {
+  const sections = buildSections(buildGroups(null))
+  const agents = sections.find((section) => section.def.id === "agents")!
+  const advanced = agents.advanced.map((row) => (row.kind === "link" ? row.link : row.id))
+  expect(advanced.indexOf("resumeAfterLimit")).toBe(advanced.indexOf("hibernateMinutes") + 1)
+  const hit = searchSettings(searchItems(sections), "usage limit").find((item) => item.key === "resumeAfterLimit")
+  expect(hit?.section).toBe("agents")
+})
