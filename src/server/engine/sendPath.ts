@@ -29,7 +29,7 @@ export interface StartContext {
 }
 
 // turn: the engine's turn that answers it, when it can tell (not for a held send).
-export type SendOutcome = { ok: true; message: Message; turn?: TurnTicket } | { ok: false; status: number; error: string }
+export type SendOutcome = { ok: true; message: Message; turn?: TurnTicket } | { ok: false; status: number; error: string; note?: string }
 
 export type SendPrompt = (
   agent: SnapshotAgent,
@@ -187,7 +187,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
         if (reminded !== null) deps.reminder?.giveBack(agent)
       }
       if (result.error === "agent_blocked") return { ok: false, status: 409, error: "agent_blocked" }
-      if (result.error === "not_found") return { ok: false, status: 404, error: "not_found" }
+      if (result.error === "not_found") return { ok: false, status: 404, error: "not_found", ...(result.refused ? { note: result.detail } : {}) }
       return { ok: false, status: 502, error: "engine_failed" }
     }
     const pickup = "pickup" in result ? result.pickup : undefined

@@ -537,7 +537,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       try {
         run = startRun(session, headless, session.sessionId, [])
       } catch (error) {
-        return { ok: false, error: "not_found", detail: error instanceof Error ? error.message : String(error) }
+        // A resume that cannot use its account: the owner sees why in the agent's chat; the text is not sent, and it is not "gone".
+        if (error instanceof StartRefused) events.push({ kind: "note", paneId, workspaceId: session.workspaceId, agentName: session.name, text: error.message })
+        return { ok: false, error: "not_found", detail: error instanceof Error ? error.message : String(error), ...(error instanceof StartRefused ? { refused: true as const } : {}) }
       }
     }
     // Written once and never retried, so a message is never typed twice.
