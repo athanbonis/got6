@@ -84,6 +84,20 @@ const FILE = "accounts.json"
 const MAX_BYTES = 256 * 1024
 const MAX_AGENTS = 500
 
+// Keeps the newest MAX_AGENTS pins. A kind that follows its session loses its started pins on the usual login first (no pin means the usual login), so an agent on an account keeps its pin.
+function trimAgents(agents: Data["agents"], follows: (kind: string) => boolean): Data["agents"] {
+  let extra = agents.length - MAX_AGENTS
+  if (extra <= 0) return agents
+  const out = agents.filter((a) => {
+    if (extra > 0 && a.id === null && a.started === true && follows(a.kind)) {
+      extra--
+      return false
+    }
+    return true
+  })
+  return out.slice(-MAX_AGENTS)
+}
+
 // An account's folder field: absent (Got6's own folder) or an absolute path. Anything else drops the account.
 const okFolder = (value: unknown): boolean => value === undefined || (typeof value === "string" && value.length <= 1024 && (path.win32.isAbsolute(value) || path.posix.isAbsolute(value)))
 
@@ -182,6 +196,7 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
     return k.accounts.find((a) => a.id === id) ?? k.kept.find((a) => a.id === id)
   }
   const folder = (kind: string, id: string): string => find(kind, id)?.folder ?? ownFolder(kind, id)
+  const isFollowing = (kind: string): boolean => deps.followsSession?.(kind) === true
   const known = (kind: string, id: string): boolean => {
     const k = kindOf(load(), kind)
     return k.accounts.some((a) => a.id === id) || k.kept.some((a) => a.id === id)
@@ -237,7 +252,7 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       if (k.kept.find((a) => a.id === id)?.folder === undefined) await rm(ownFolder(kind, id), { recursive: true, force: true })
       const d = load()
       // A kind whose resumes follow their account keeps its agents' pins: a resume then finds the account gone and is refused.
-      const keepPins = deps.followsSession?.(kind) === true
+      const keepPins = isFollowing(kind)
       await save({ ...withKind(d, kind, { ...k, kept: k.kept.filter((a) => a.id !== id) }), agents: keepPins ? d.agents : d.agents.filter((a) => !(a.kind === kind && a.id === id)), spaces: d.spaces.filter((s) => !(s.kind === kind && s.accountId === id)) })
       return true
     },
@@ -258,7 +273,7 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       const d = load()
       if (d.agents.some((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind && a.started === true)) return
       const rest = d.agents.filter((a) => !(a.paneId === agent.paneId && a.name === agent.name && a.kind === kind))
-      await save({ ...d, agents: id === null ? rest : [...rest, { ...agent, kind, id }].slice(-MAX_AGENTS) })
+      await save({ ...d, agents: id === null ? rest : trimAgents([...rest, { ...agent, kind, id }], isFollowing) })
     },
     hasStarted: (agent, kind) => deps.enabled() && load().agents.some((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind && a.started === true),
     agentChoice: (agent, kind) => (deps.enabled() ? (load().agents.find((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind)?.id ?? null) : null),
@@ -292,8 +307,13 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       return id === null ? null : folder(run.kind, id)
     },
     folderFor(run) {
-      const follows = deps.followsSession?.(run.kind) === true && !run.fresh
-      if (!deps.enabled() && !follows) return { folder: null }
+      const follows = isFollowing(run.kind) && !run.fresh
+      if (!deps.enabled() && !follows) {
+        // A fresh start of a following kind with the setting off runs on the usual login, so an old account pin is replaced: the next resume finds the thread there.
+        const old = isFollowing(run.kind) && run.fresh ? load().agents.find((a) => a.paneId === run.agent.paneId && a.name === run.agent.name && a.kind === run.kind && a.id !== null) : undefined
+        if (old !== undefined) void save({ ...load(), agents: trimAgents([...load().agents.filter((a) => a !== old), { ...run.agent, kind: run.kind, id: null, started: true as const }], isFollowing) }).catch(() => undefined)
+        return { folder: null }
+      }
       const d = load()
       const k = kindOf(d, run.kind)
       const pinned = d.agents.find((a) => a.paneId === run.agent.paneId && a.name === run.agent.name && a.kind === run.kind)
@@ -303,8 +323,8 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
           if (!deps.enabled()) return { folder: null, refuse: "off" }
           return known(run.kind, pinned.id) ? { folder: folder(run.kind, pinned.id) } : { folder: null, refuse: "gone" }
         }
-        // Started on the usual login, or before accounts existed: the usual login, and it is pinned so it stays there.
-        if (deps.enabled() && pinned?.started !== true) void save({ ...d, agents: [...d.agents.filter((a) => a !== pinned), { ...run.agent, kind: run.kind, id: null, started: true as const }].slice(-MAX_AGENTS) }).catch(() => undefined)
+        // Started on the usual login: no pin is needed. An unstarted choice left on the agent is replaced, so it is not mistaken for a start.
+        if (deps.enabled() && pinned !== undefined && pinned.started !== true) void save({ ...d, agents: trimAgents([...d.agents.filter((a) => a !== pinned), { ...run.agent, kind: run.kind, id: null, started: true as const }], isFollowing) }).catch(() => undefined)
         return { folder: null }
       }
       // A removed account still counts for the agent that started on it (resume); a new choice needs a live one.
@@ -330,7 +350,7 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       if (!fixed) {
         // Pin on the first run; the write is queued and a failure only means the next run decides again.
         const rest = d.agents.filter((a) => a !== pinned)
-        void save({ ...d, agents: [...rest, { ...run.agent, kind: run.kind, id, started: true as const }].slice(-MAX_AGENTS) }).catch(() => undefined)
+        void save({ ...d, agents: trimAgents([...rest, { ...run.agent, kind: run.kind, id, started: true as const }], isFollowing) }).catch(() => undefined)
       }
       return { folder: id === null ? null : folder(run.kind, id), ...(note === undefined ? {} : { note }) }
     },
