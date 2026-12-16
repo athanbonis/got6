@@ -130,7 +130,10 @@ export function leadProblem(view: LeadEngineView): string | null {
   if (effective.automatic) return null
   const picked = view.choices.find((one) => one.kind === effective.kind && one.provider === effective.provider)
   if (picked === undefined) return null
-  if (picked.provider === null) return picked.login === false ? `The lead won't start: ${picked.label} is not signed in. Sign in or pick another choice.` : null
+  if (picked.provider === null) {
+    if (picked.login === false) return `The lead won't start: ${picked.label} is not signed in. Sign in or pick another choice.`
+    return picked.ready ? null : `The lead won't start: ${picked.label} is not installed. Install it or pick another choice.`
+  }
   const provider = view.providers.find((one) => one.id === picked.provider)
   if (provider === undefined || !provider.enabled) return `The lead won't start: ${picked.label} is turned off. Turn it on under Agents, Providers, or pick another choice.`
   if (!provider.ready) return `The lead won't start: ${picked.label} has no key. The variable you named is empty or missing. Fix the key or pick another choice.`
@@ -152,6 +155,11 @@ export function leadRowModel(view: LeadEngineView, readOnly: boolean): LeadRowMo
 export const LEAD_ENGINE_NAME = "What runs the lead"
 export const LEAD_ENGINE_NOTE = "Automatic uses the first agent that is signed in. An API key is used only when you pick it here."
 export const LEAD_ENGINE_LATER = "A change takes effect at the lead's next fresh start. A running lead keeps what it started on."
+export const LEAD_ENGINE_LOAD_FAILED = "Could not load this. Try again."
+// Nothing while it loads the first time; after a failed load the row stays with a retry.
+export function leadEngineStage(view: LeadEngineView | null, tried: boolean): "loading" | "failed" | "ready" {
+  return view !== null ? "ready" : tried ? "failed" : "loading"
+}
 export const LEAD_ENGINE_READ_ONLY = "Change it on the computer"
 
 export function leadEngineSaveText(error: string): string {

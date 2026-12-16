@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { leadRowModel, parseLeadEngineView, type LeadEngineView } from "../../web/src/leadEngineRow.js"
+import { leadEngineStage, LEAD_ENGINE_LOAD_FAILED, leadRowModel, parseLeadEngineView, type LeadEngineView } from "../../web/src/leadEngineRow.js"
 
 const choices = (over: { codexCanLead?: boolean; orReady?: boolean; claudeLogin?: boolean } = {}) => [
   { kind: "claude", provider: null, label: "Claude", canLead: true, ready: true, login: over.claudeLogin ?? true },
@@ -88,4 +88,18 @@ test("a kind whose lead runs held says so, from the server's flag alone", () => 
   const model = leadRowModel(view({ choices: held }), false)
   expect(by(model, "codex/")).toMatchObject({ status: "signed in, no commands or edits", bad: false, disabled: false })
   expect(by(model, "claude/")?.status).toBe("signed in")
+})
+
+test("a chosen own-login agent that is not installed says the lead won't start", () => {
+  const gone = choices().map((one) => (one.kind === "codex" ? { ...one, ready: false, login: null } : one))
+  const model = leadRowModel(view({ choice: { kind: "codex", provider: null, model: null }, effective: run("codex", null, null, false), choices: gone }), false)
+  expect(by(model, "codex/")).toMatchObject({ status: "not installed", bad: true })
+  expect(model.problem).toBe("The lead won't start: Codex is not installed. Install it or pick another choice.")
+})
+
+test("the row stays when the view can't be loaded, and says so", () => {
+  expect(leadEngineStage(null, false)).toBe("loading")
+  expect(leadEngineStage(null, true)).toBe("failed")
+  expect(leadEngineStage(view({}), true)).toBe("ready")
+  expect(LEAD_ENGINE_LOAD_FAILED).toBe("Could not load this. Try again.")
 })
