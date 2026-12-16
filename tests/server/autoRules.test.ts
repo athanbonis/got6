@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:f
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
+import { maxTextBytes } from "../../src/server/lead/autoChecks.js"
 import { freePlan, type RulesDeps } from "../../src/server/lead/commandRules.js"
 import { resolveProgram } from "../../src/server/lead/commandProgram.js"
 import { createCommandRunner } from "../../src/server/lead/commandRunner.js"
@@ -435,4 +436,18 @@ test("the parts: names that look like secrets, deploy branches, bot text, and th
   expect(gitIntent(["push", "origin", "feat"])).toEqual({ kind: "push", branch: "feat", setUpstream: false })
   expect(gitIntent(["push", "origin", "-feat"])).toBeNull()
   expect(ghIntent(["pr", "create", "--head", "x"])).toBeNull()
+})
+
+test("a body file is limited by bytes: Greek text of 60,000 characters is over 100,000 bytes", async () => {
+  expect(maxTextBytes("linux")).toBe(100_000)
+  expect(maxTextBytes("darwin")).toBe(100_000)
+  expect(maxTextBytes("win32")).toBe(20_000)
+  if (process.platform === "win32") return
+  git(repo, "add", "a.txt")
+  const greek = path.join(notes, "greek.md")
+  await writeFile(greek, "α".repeat(60_000))
+  expect(60_000).toBeLessThan(100_000)
+  await cards("git", [["commit", "-F", greek]])
+  await writeFile(greek, "α".repeat(40_000))
+  expect((await plan("git", ["commit", "-F", greek]))?.args[0]).toBe("commit")
 })

@@ -27,7 +27,8 @@ export interface AutoCtx {
 
 type Out = { code: number | null; text: string } | null
 
-const MAX_TEXT = 100_000
+// By bytes, not characters: one argument is at most 128 KB on Linux, and a whole command line about 32,000 characters on Windows.
+export const maxTextBytes = (platform: string): number => (platform === "win32" ? 20_000 : 100_000)
 
 const lines = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line !== "")
 const names = (text: string): string[] => text.split("\0").filter((name) => name !== "")
@@ -132,7 +133,7 @@ async function bodyText(file: string, roots: readonly string[], bot: boolean): P
   const base = path.basename(file)
   if (base.startsWith(".") || secretLooking(base)) return null
   const read = await readLeadFile(file, roots)
-  if (!read.ok || read.text.length > MAX_TEXT || redactKeyShapes(read.text) !== read.text) return null
+  if (!read.ok || Buffer.byteLength(read.text, "utf8") > maxTextBytes(process.platform) || redactKeyShapes(read.text) !== read.text) return null
   return bot && !publishable(read.text) ? null : read.text
 }
 
