@@ -357,9 +357,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     // A read-only job gets no worktree tool: it may not edit anywhere.
     const folderArgs = folder !== null && job?.readOnly !== true ? (headless.folderSpaceArgs?.() ?? []) : []
     // Without a prompt tool, an agent reaches Got6's MCP endpoint only for the worktree tool; its token goes in the environment.
-    // A kind marked agentTools reaches the agent tools on every run but the lead's (the lead has no such kind yet).
+    // A kind marked agentTools reaches the agent tools on every run but the lead's.
     const wantsAgentTools = headless.mcp?.agentTools === true && !headless.permissions && job?.readOnly !== true && !isLead
-    // A held lead reaches the lead tools and the read tool the same way, and no agent tools.
+    // A held lead reaches the lead tools and the read tool the same way.
     const wantsLeadTools = heldLead && !headless.permissions && headless.mcp !== undefined
     const wantsMcp = (folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined) || wantsAgentTools || wantsLeadTools
     // A run with a prompt tool loads a config file that names the token variable; the token itself is only in the environment.

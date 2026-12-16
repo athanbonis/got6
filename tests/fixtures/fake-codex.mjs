@@ -19,6 +19,7 @@
 // Every method it gets is logged to the file in FAKE_CODEX_LOG, when set.
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
+// FAKE_CODEX_SERVERS (JSON) is the owner's mcp_servers in config/read; FAKE_CODEX_ON names one more feature listed as on.
 // config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions; FAKE_CODEX_NO_CONFIG=1 refuses it.
 // The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
 import { appendFileSync } from "node:fs"
@@ -177,12 +178,13 @@ lines.on("line", (line) => {
     if (mode === "error") return send({ id, error: { code: -32601, message: "unknown method" } })
     const feature = (name) => ({ name, stage: "stable", enabled: !disabled.includes(name) })
     const data = [feature("view_image"), feature("apply_patch_freeform")]
+    if (process.env.FAKE_CODEX_ON) data.push({ name: process.env.FAKE_CODEX_ON, stage: "stable", enabled: true })
     if (mode !== "missing") data.push(mode === "on" ? { name: "shell_tool", stage: "stable", enabled: true } : feature("shell_tool"))
     return send({ id, result: { data, nextCursor: null } })
   }
   if (method === "config/read") {
     if (process.env.FAKE_CODEX_NO_CONFIG === "1") return send({ id, error: { code: -32600, message: "Invalid request: unknown variant `config/read`" } })
-    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null }, origins: {}, layers: null } })
+    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, ...(process.env.FAKE_CODEX_SERVERS ? { mcp_servers: JSON.parse(process.env.FAKE_CODEX_SERVERS) } : {}) }, origins: {}, layers: null } })
   }
   if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
     return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })

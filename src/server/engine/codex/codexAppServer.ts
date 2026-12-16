@@ -9,7 +9,7 @@ import { helperName } from "../helperName.js"
 import { PERMISSION_MCP_SERVER } from "../toolNames.js"
 import { findProgram } from "../../shell/programPath.js"
 import { codexFolders } from "./codexInstall.js"
-import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, CODEX_LEAD_GUIDANCE, codexHeldLeadArgs, leadItemProblem, leadVerdict, shellCheck } from "./codexLead.js"
+import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, CODEX_LEAD_GUIDANCE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadServersOff, leadVerdict, shellCheck } from "./codexLead.js"
 
 // OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
@@ -421,13 +421,14 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     else request("thread/start", { cwd: start.cwd, ...settings }, "thread")
   }
 
-  // A new thread, or the saved one. A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
+  // A new thread, or the saved one; the lead reads the config first either way, to switch the owner's MCP servers off. A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
   const begin = (): void => {
-    if (start.resumeId === null) newThread()
+    if (start.resumeId === null || lead) newThread()
     else request("thread/resume", { threadId: start.resumeId, cwd: start.cwd, ...settings }, "thread")
   }
 
   // The lead's start check: experimentalFeature/list must list shell_tool as off. Nothing else is sent until it does.
+  // The time limit covers the config read after it too.
   let featureTimer: ReturnType<typeof setTimeout> | null = null
   const clearFeatureTimer = (): void => {
     if (featureTimer !== null) clearTimeout(featureTimer)
@@ -472,21 +473,29 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     }
     if (kind === "features") {
       if (run.broken) return EMPTY
-      clearFeatureTimer()
       const checked = error !== null ? ({ ok: false, note: CODEX_LEAD_UNCONFIRMED_NOTE } as const) : shellCheck(result)
       if (!checked.ok) return refuseLead(checked.note)
       begin()
       return EMPTY
     }
     if (kind === "config") {
+      if (run.broken) return EMPTY
+      clearFeatureTimer()
+      const servers = lead ? leadServersOff(error === null ? result.config : null) : {}
+      if (servers === null) return refuseLead(CODEX_LEAD_SERVERS_NOTE)
+      const config = lead ? { config: servers } : {}
+      if (lead && start.resumeId !== null && !run.restarted) {
+        request("thread/resume", { threadId: start.resumeId, cwd: start.cwd, ...settings, ...config }, "thread")
+        return EMPTY
+      }
       const own = isRecord(result.config) ? result.config.developer_instructions : undefined
       // Not known: the owner's own text might be lost, so Got6's is left out, and "What it did" says so.
       if (error !== null || !isRecord(result.config) || (own !== undefined && own !== null && typeof own !== "string")) {
-        request("thread/start", { cwd: start.cwd, ...settings }, "thread")
+        request("thread/start", { cwd: start.cwd, ...settings, ...config }, "thread")
         return { events: [{ kind: "guidance", text: null }], steps: [{ kind: "error", text: CODEX_NO_GUIDANCE_NOTE }] }
       }
       const developerInstructions = [own ?? "", instructions ?? ""].filter((text) => text.trim() !== "").join("\n\n")
-      request("thread/start", { cwd: start.cwd, ...settings, developerInstructions }, "thread")
+      request("thread/start", { cwd: start.cwd, ...settings, ...config, developerInstructions }, "thread")
       return { events: [{ kind: "guidance", text: instructions ?? null }], steps: [] }
     }
     if (kind === "thread") {

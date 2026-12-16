@@ -14,7 +14,7 @@ import { createPermissionRequests, type PermissionRequests } from "../../src/ser
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { HELD_LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
-import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE } from "../../src/server/engine/codex/codexLead.js"
+import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SERVERS_NOTE, leadItemProblem, leadServersOff } from "../../src/server/engine/codex/codexLead.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
@@ -200,4 +200,46 @@ test("a read-only People job on Codex is still refused", async () => {
   if (!tab.ok) throw new Error("no tab")
   const started = await engine.startAgent("job", "codex", tab.paneId, [])
   expect(started.ok).toBe(false)
+})
+
+test("the owner's own MCP servers are off for the lead's thread, on start and on resume", async () => {
+  runEnv.FAKE_CODEX_SERVERS = JSON.stringify({ mine: { url: "http://127.0.0.1:9/" }, got6: {}, "other-one": {} })
+  const off = { "mcp_servers.mine.enabled": false, "mcp_servers.other-one.enabled": false }
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "params")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
+  expect(JSON.parse(replies(paneId)[0].replace(/^params: /, "")).config).toEqual(off)
+  await engine.prompt(paneId, "crash")
+  await vi.waitFor(() => expect(notes().some((text) => /exit code 3/.test(text))).toBe(true), { timeout: 10_000 })
+  await engine.prompt(paneId, "params")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+  expect(await logOf()).toContain("thread/resume")
+  expect(JSON.parse(replies(paneId)[1].replace(/^params: /, ""))).toMatchObject({ config: off, sandbox: "read-only", approvalPolicy: "on-request" })
+}, 30_000)
+
+test("a lead does not start when the owner's MCP servers can't be read or named", async () => {
+  runEnv.FAKE_CODEX_NO_CONFIG = "1"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "hello")
+  await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_SERVERS_NOTE), { timeout: 10_000 })
+  expect(await logOf()).not.toContain("thread/start")
+  expect(leadServersOff({ mcp_servers: { "a.b": {} } })).toBeNull()
+  expect(leadServersOff({ mcp_servers: "x" })).toBeNull()
+  expect(leadServersOff({})).toEqual({})
+}, 30_000)
+
+for (const feature of CODEX_LEAD_OFF_FEATURES) {
+  test(`a lead does not start with ${feature} still on`, async () => {
+    runEnv.FAKE_CODEX_ON = feature
+    const paneId = await startAgent("lead")
+    await engine.prompt(paneId, "hello")
+    await vi.waitFor(() => expect(notes().some((text) => /did not start the lead/.test(text))).toBe(true), { timeout: 10_000 })
+    expect(await logOf()).not.toContain("thread/start")
+  }, 30_000)
+}
+
+test("a call to another MCP server stops the lead; Got6's and Codex's own resource tools don't", () => {
+  expect(leadItemProblem({ type: "mcpToolCall", server: "mine", tool: "x" })).toBe(CODEX_LEAD_FOREIGN_CALL_NOTE)
+  expect(leadItemProblem({ type: "mcpToolCall", server: "got6", tool: "status" })).toBeNull()
+  expect(leadItemProblem({ type: "mcpToolCall", server: "codex", tool: "list_mcp_resources" })).toBeNull()
 })

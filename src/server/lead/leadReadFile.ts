@@ -52,7 +52,7 @@ async function readChecked(value: unknown, roots: readonly string[]): Promise<Le
   if (handle === null) return { ok: false, error: "not_found" }
   try {
     const opened = await handle.stat()
-    if (!opened.isFile()) return { ok: false, error: "not_allowed" }
+    if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) return { ok: false, error: "not_allowed" }
     if (opened.size > LEAD_READ_MAX_BYTES) return { ok: false, error: "too_large" }
     const bytes = await handle.readFile()
     if (bytes.length > LEAD_READ_MAX_BYTES) return { ok: false, error: "too_large" }

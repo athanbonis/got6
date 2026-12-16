@@ -7,9 +7,13 @@ import { codexConfig } from "./codexAppServer.js"
 // write_stdin, also in code mode and for the sub-agents it starts; `--disable view_image` removes view_image; an unknown
 // feature name makes codex exit at start. Sub-agents are not switched off (spawn_agent stays).
 
+// Other features that could run code, act outside or bring tools of their own. Off by -c, which a codex without the name
+// ignores (--disable would make it exit); the start check refuses any that is still on.
+export const CODEX_LEAD_OFF_FEATURES: readonly string[] = ["js_repl", "js_repl_tools_only", "apps", "plugins", "computer_use", "browser_use", "browser_use_external", "in_app_browser"]
+
 // Root flags, before app-server. The sandbox is read-only and every escalation asks (and is declined) whatever the lead's mode.
 export function codexHeldLeadArgs(): string[] {
-  return ["--disable", "shell_tool", "--disable", "view_image", ...codexConfig("sandbox_mode", "read-only"), ...codexConfig("approval_policy", "on-request")]
+  return ["--disable", "shell_tool", "--disable", "view_image", ...CODEX_LEAD_OFF_FEATURES.flatMap((name) => ["-c", `features.${name}=false`]), ...codexConfig("sandbox_mode", "read-only"), ...codexConfig("approval_policy", "on-request")]
 }
 
 // The lead's working rules, sent as developerInstructions when its thread is made (the owner's own text stays before them).
@@ -23,22 +27,41 @@ export const CODEX_LEAD_GUIDANCE = [
 
 export const CODEX_LEAD_SHELL_ON_NOTE = "Codex started with its shell on, so Got6 did not start the lead. Check the codex version and your Codex config, then send again."
 export const CODEX_LEAD_UNCONFIRMED_NOTE = "Got6 could not confirm that Codex's shell is off, so it did not start the lead. Check the codex version, then send again."
+export const CODEX_LEAD_SERVERS_NOTE = "Got6 could not switch off your own MCP servers for Codex's lead, so it did not start the lead. Check the names under mcp_servers in your Codex config, then send again."
 export const CODEX_LEAD_COMMAND_NOTE = "Codex's lead tried to run a command. Got6 declined it and stopped the lead."
 export const CODEX_LEAD_EDIT_NOTE = "Codex's lead tried to change files. Got6 declined it: the lead never edits files."
 export const CODEX_LEAD_PERMISSION_NOTE = "Codex's lead asked for more access. Got6 declined it: the lead is held."
 export const CODEX_LEAD_FOREIGN_NOTE = "Codex's lead tried to use a tool from another MCP server. Got6 declined it: the lead uses Got6's tools only."
 
+export const CODEX_LEAD_FOREIGN_CALL_NOTE = "Codex's lead used a tool from another MCP server. Got6 stopped the lead: it uses Got6's tools only."
+
 // How long the start check may take before the lead is refused.
 export const CODEX_FEATURE_CHECK_MS = 10_000
 
 // experimentalFeature/list {limit: 300} answers {data: [{name, enabled, ...}]}. The lead starts only when shell_tool is
-// listed and enabled is false: a missing entry, any other shape or enabled: true refuses.
+// listed and enabled is false: a missing entry, any other shape or enabled: true refuses. So does any other switched-off feature
+// listed as on.
 export function shellCheck(result: unknown): { ok: true } | { ok: false; note: string } {
   const unconfirmed = { ok: false as const, note: CODEX_LEAD_UNCONFIRMED_NOTE }
   if (!isRecord(result) || !Array.isArray(result.data)) return unconfirmed
   const entry = result.data.find((candidate) => isRecord(candidate) && candidate.name === "shell_tool")
   if (!isRecord(entry) || typeof entry.enabled !== "boolean") return unconfirmed
-  return entry.enabled ? { ok: false, note: CODEX_LEAD_SHELL_ON_NOTE } : { ok: true }
+  if (entry.enabled) return { ok: false, note: CODEX_LEAD_SHELL_ON_NOTE }
+  const on = result.data.some((candidate) => isRecord(candidate) && typeof candidate.name === "string" && CODEX_LEAD_OFF_FEATURES.includes(candidate.name) && candidate.enabled !== false)
+  return on ? unconfirmed : { ok: true }
+}
+
+// Switches the owner's own MCP servers off for the lead's thread only (the config field of thread/start and thread/resume;
+// one set to approve would otherwise run unasked). Their names come from config/read's answer. Keys are dotted on purpose: a
+// nested mcp_servers would replace the whole table, Got6's server too. null when they can't be told or written: no start.
+const SERVER_NAME = /^[A-Za-z0-9_-]+$/
+export function leadServersOff(config: unknown): Record<string, boolean> | null {
+  if (!isRecord(config)) return null
+  const servers = config.mcp_servers ?? {}
+  if (!isRecord(servers)) return null
+  const names = Object.keys(servers).filter((name) => name !== PERMISSION_MCP_SERVER)
+  if (!names.every((name) => SERVER_NAME.test(name))) return null
+  return Object.fromEntries(names.map((name) => [`mcp_servers.${name}.enabled`, false]))
 }
 
 export type LeadVerdict = { decline: true; stop: boolean; note: string }
@@ -60,7 +83,9 @@ export function leadVerdict(method: string, params: Record<string, unknown>): Le
   }
 }
 
-// A command the lead's run reports as an item: it should never exist, so the run stops.
+// A command, or a call to another MCP server, that the lead's run reports as an item: it should never exist, so the run
+// stops. "codex" is the name Codex gives its own MCP resource tools.
 export function leadItemProblem(item: Record<string, unknown>): string | null {
-  return item.type === "commandExecution" ? CODEX_LEAD_COMMAND_NOTE : null
+  if (item.type === "commandExecution") return CODEX_LEAD_COMMAND_NOTE
+  return item.type === "mcpToolCall" && item.server !== PERMISSION_MCP_SERVER && item.server !== "codex" ? CODEX_LEAD_FOREIGN_CALL_NOTE : null
 }
