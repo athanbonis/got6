@@ -221,7 +221,7 @@ export function NewAgentDialog({ space, initialName, members, messages, modelsFo
           </p>
         )}
         <div className="dialog-actions">
-          <button type="submit" className="btn" disabled={starting}>
+          <button type="submit" className="btn" disabled={starting || !startKinds.includes(kind)}>
             {starting ? "Starting…" : "Start"}
           </button>
           <button type="button" className="btn" disabled={starting} onClick={close}>
