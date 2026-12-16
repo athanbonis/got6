@@ -11,7 +11,7 @@ import { openProfile, type Profile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import type { SetupDeps } from "../../src/server/settings/setupRoutes.js"
 import { openStore } from "../../src/server/messages/store.js"
-import { ALL_CHECK_IDS, FLOW_VERSION, setupCheck, type HooksState, type SetupCheck } from "../../src/shared/firstRun.js"
+import { CHECK_IDS, FLOW_VERSION, setupCheck, type HooksState, type SetupCheck } from "../../src/shared/firstRun.js"
 import { SIGNED_OUT_STATUS } from "../../src/shared/signedOut.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
@@ -173,11 +173,11 @@ test("a desk with spaces does not open setup by itself", async () => {
 })
 
 test("checks come back as a list, or one at a time by id", async () => {
-  expect((await get("/api/setup/checks")).json()).toEqual({ checks: ALL_CHECK_IDS.map((id) => ({ ...OK_CHECK, id })) })
+  expect((await get("/api/setup/checks")).json()).toEqual({ checks: CHECK_IDS.map((id) => ({ ...OK_CHECK, id })) })
   checksRun = 0
   expect((await get("/api/setup/checks/gh")).json()).toEqual({ ...OK_CHECK, id: "gh" })
   expect(checksRun).toBe(1)
-  expect((await get("/api/setup/checks/other")).statusCode).toBe(404)
+  for (const old of ["other", "herdr", "tmux", "orca"]) expect((await get(`/api/setup/checks/${old}`)).statusCode).toBe(404)
   expect(checksRun).toBe(1)
 })
 

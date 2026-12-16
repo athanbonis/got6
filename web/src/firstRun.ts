@@ -1,4 +1,4 @@
-import { isSetupCheckId, parseProgress, SETUP_STEPS, TOOL_STATES, type HooksState, type HooksView, type SetupCheck, type SetupCheckId, type SetupProgress, type SetupStep } from "../../src/shared/firstRun.js"
+import { isCheckId, parseProgress, SETUP_STEPS, TOOL_STATES, type HooksState, type HooksView, type SetupCheck, type CheckId, type SetupProgress, type SetupStep } from "../../src/shared/firstRun.js"
 import { isRecord } from "../../src/shared/guards.js"
 
 export interface SetupView {
@@ -21,7 +21,7 @@ export function setupViewFrom(value: unknown): SetupView | null {
 export function isCheck(value: unknown): value is SetupCheck {
   return (
     isRecord(value) &&
-    isSetupCheckId(value.id) &&
+    isCheckId(value.id) &&
     TOOL_STATES.some((state) => state === value.state) &&
     typeof value.optional === "boolean" &&
     typeof value.ok === "boolean" &&
@@ -37,7 +37,7 @@ export function isCheckList(value: unknown): value is { checks: SetupCheck[] } {
   return isRecord(value) && Array.isArray(value.checks) && value.checks.every(isCheck)
 }
 
-const CHECK_LABELS: Record<SetupCheckId, string> = { claude: "Claude Code", gh: "GitHub CLI", git: "git", agy: "Antigravity CLI", codex: "Codex (beta)", herdr: "herdr", tmux: "tmux", orca: "Orca" }
+const CHECK_LABELS: Record<CheckId, string> = { claude: "Claude Code", gh: "GitHub CLI", git: "git", agy: "Antigravity CLI", codex: "Codex (beta)" }
 
 // One check as the page knows it: still running, could not be asked, or its answer.
 export type CheckState = SetupCheck | "pending" | "failed"

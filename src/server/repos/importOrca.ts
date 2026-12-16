@@ -2,7 +2,6 @@ import type { ToolReader } from "../core/readTool.js"
 import { plural, suggestedName, type SourceItem } from "../../shared/foundProjects.js"
 import { isRecord } from "../../shared/guards.js"
 import { findOrca, type OrcaIdentityDeps } from "./orcaIdentity.js"
-import type { OrcaState } from "../settings/sourceChecks.js"
 
 // Setup's "Your projects", from Orca: its repos and, under each, a count of its worktrees. Two read commands only, run
 // through the launcher proven in orcaIdentity.ts: `repo list --json` and `worktree list --json`. Nothing is sent to
@@ -72,13 +71,6 @@ async function askRepos(read: ToolReader, identity: OrcaIdentityDeps): Promise<{
   if (found.command === null) return { answer: found.installed ? "no-command" : "missing", command: null, repos: null }
   const repos = await read(found.command, ["repo", "list", "--json"], ORCA_ENV)
   return { answer: result(repos, "repos") === null ? "no-answer" : "ready", command: found.command, repos }
-}
-
-// Setup's check: the import's own proof and first question, without the worktrees.
-export async function orcaAnswer(read: ToolReader, identity: OrcaIdentityDeps): Promise<OrcaState> {
-  const { answer } = await askRepos(read, identity)
-  if (answer === "ready" || answer === "missing") return { state: answer }
-  return { state: "no-answer", note: noteFor(answer) }
 }
 
 export async function orcaItems(read: ToolReader, identity: OrcaIdentityDeps): Promise<OrcaResult> {

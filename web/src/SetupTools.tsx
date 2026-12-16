@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react"
-import { ALL_CHECK_IDS, type SetupCheckId } from "../../src/shared/firstRun.js"
+import { CHECK_IDS, type CheckId } from "../../src/shared/firstRun.js"
 import { InstallButton, InstallControl, SignIn } from "./SetupInstall.js"
 import { createReturnWatch, installUi, isToolId, type InstallUi } from "./installView.js"
 import { useInstall } from "./useInstall.js"
 import { useOnHost } from "./onHost.js"
 import { fetchCheck } from "./setupApi.js"
 import { CopyCommand, SetupIcon, Spinner } from "./SetupParts.js"
-import { AGENT_IDS, ALL_PENDING, knownSignedIn, toolsView, type ChoiceRow, type OptionalTool, type ToolCard, type ToolStates } from "./setupTools.js"
+import { AGENT_IDS, ALL_PENDING, knownSignedIn, optionalLabel, toolsView, type ChoiceRow, type OptionalTool, type ToolCard, type ToolStates } from "./setupTools.js"
 import { ToolMark } from "./ToolMark.js"
 import { TOOL_MARKS } from "./toolMarks.js"
 
-function InstallLink({ id, link }: { id: SetupCheckId; link: string }) {
+function InstallLink({ id, link }: { id: CheckId; link: string }) {
   return (
     <a className="link-button" href={link} target="_blank" rel="noopener noreferrer">
       {TOOL_MARKS[id].name} install page
@@ -20,13 +20,13 @@ function InstallLink({ id, link }: { id: SetupCheckId; link: string }) {
 
 interface InstallProps {
   // A finished install has its own place (SignInCard), so a row never gets "done".
-  ui: (id: SetupCheckId, missing: boolean) => InstallUi
-  problem: (id: SetupCheckId) => string | null
-  start: (id: SetupCheckId) => void
+  ui: (id: CheckId, missing: boolean) => InstallUi
+  problem: (id: CheckId) => string | null
+  start: (id: CheckId) => void
   cancel: () => void
 }
 
-function Control({ id, ui, install, slim = false }: { id: SetupCheckId; ui: InstallUi; install: InstallProps; slim?: boolean }) {
+function Control({ id, ui, install, slim = false }: { id: CheckId; ui: InstallUi; install: InstallProps; slim?: boolean }) {
   if (!isToolId(id)) return null
   return <InstallControl tool={id} name={TOOL_MARKS[id].name} ui={ui} problem={install.problem(id)} slim={slim} onStart={() => install.start(id)} onCancel={install.cancel} />
 }
@@ -102,7 +102,7 @@ function ChoiceBlock({ rows, dark, install }: { rows: ChoiceRow[]; dark: boolean
 }
 
 // An agent was just installed: sign-in is the next step, in the main view.
-function SignInCard({ id, dark, onOpened }: { id: SetupCheckId; dark: boolean; onOpened: (tool: SetupCheckId) => void }) {
+function SignInCard({ id, dark, onOpened }: { id: CheckId; dark: boolean; onOpened: (tool: CheckId) => void }) {
   if (!isToolId(id)) return null
   return (
     <div className="setup-card" role="group" aria-label={TOOL_MARKS[id].name}>
@@ -143,22 +143,22 @@ function OptionalRow({ tool, dark, checking, onCheck, install }: { tool: Optiona
 export function SetupTools({ dark }: { dark: boolean }) {
   const [states, setStates] = useState<ToolStates>(ALL_PENDING)
   // Tools being checked again; they stay until the answer is in.
-  const [again, setAgain] = useState<ReadonlySet<SetupCheckId>>(new Set())
+  const [again, setAgain] = useState<ReadonlySet<CheckId>>(new Set())
   const summary = useRef<HTMLElement>(null)
   const hadFocus = useRef(false)
-  const check = async (id: SetupCheckId): Promise<void> => {
+  const check = async (id: CheckId): Promise<void> => {
     const answer = (await fetchCheck(id)) ?? "failed"
     hadFocus.current = document.activeElement?.closest(".setup-card, .setup-optional") != null
     setStates((current) => ({ ...current, [id]: answer }))
     setAgain((current) => new Set([...current].filter((other) => other !== id)))
   }
-  const checkAgain = (id: SetupCheckId): void => {
+  const checkAgain = (id: CheckId): void => {
     if (again.has(id)) return
     setAgain((current) => new Set(current).add(id))
     void check(id)
   }
   useEffect(() => {
-    for (const id of ALL_CHECK_IDS) void check(id)
+    for (const id of CHECK_IDS) void check(id)
   }, [])
   // A card or link that went away took the focus with it: keep it in this section.
   useEffect(() => {
@@ -187,7 +187,7 @@ export function SetupTools({ dark }: { dark: boolean }) {
   const onHost = useOnHost()
   const install = useInstall((tool) => void check(tool))
   const now = Date.now()
-  const rawUi = (id: SetupCheckId, missing: boolean): InstallUi => installUi(install.view, id, missing, onHost, now, knownSignedIn(states[id]))
+  const rawUi = (id: CheckId, missing: boolean): InstallUi => installUi(install.view, id, missing, onHost, now, knownSignedIn(states[id]))
   const justInstalled = AGENT_IDS.filter((id) => rawUi(id, false).kind === "done")
   const installProps: InstallProps = {
     ui: (id, missing) => {
@@ -220,19 +220,23 @@ export function SetupTools({ dark }: { dark: boolean }) {
               </li>
             ))}
           </ul>
-          <span className="setup-more">
-            {view.optional.length} optional tools
-            <SetupIcon name="chevron" className="setup-chev" />
-          </span>
+          {view.optional.length > 0 && (
+            <span className="setup-more">
+              {optionalLabel(view.optional.length)}
+              <SetupIcon name="chevron" className="setup-chev" />
+            </span>
+          )}
         </summary>
-        <div className="setup-optional">
-          {view.signedIn !== null && <p className="muted small">{view.signedIn}</p>}
-          <ul>
-            {view.optional.map((tool) => (
-              <OptionalRow key={tool.id} tool={tool} dark={dark} checking={again.has(tool.id)} onCheck={() => checkAgain(tool.id)} install={installProps} />
-            ))}
-          </ul>
-        </div>
+        {(view.signedIn !== null || view.optional.length > 0) && (
+          <div className="setup-optional">
+            {view.signedIn !== null && <p className="muted small">{view.signedIn}</p>}
+            <ul>
+              {view.optional.map((tool) => (
+                <OptionalRow key={tool.id} tool={tool} dark={dark} checking={again.has(tool.id)} onCheck={() => checkAgain(tool.id)} install={installProps} />
+              ))}
+            </ul>
+          </div>
+        )}
       </details>
       {view.choice !== null && <ChoiceBlock rows={view.choice} dark={dark} install={installProps} />}
       {view.signIn.map((id) => (

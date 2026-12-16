@@ -5,7 +5,7 @@ import { readTool, type ToolReader } from "../../src/server/core/readTool.js"
 import type { GitRunner } from "../../src/server/core/git.js"
 import { herdrItems, parseHerdr } from "../../src/server/repos/importHerdr.js"
 import { gitFolderItems, placeName, type GitFolderDeps } from "../../src/server/repos/importGitFolders.js"
-import { orcaAnswer, orcaItems, parseOrca, ORCA_NOT_READY, ORCA_NO_COMMAND } from "../../src/server/repos/importOrca.js"
+import { orcaItems, parseOrca, ORCA_NOT_READY, ORCA_NO_COMMAND } from "../../src/server/repos/importOrca.js"
 import type { OrcaIdentityDeps } from "../../src/server/repos/orcaIdentity.js"
 import { gather, gatherItems } from "../../src/server/repos/importSources.js"
 import { parseTmux, tmuxItems } from "../../src/server/repos/importTmux.js"
@@ -157,13 +157,11 @@ test("orca: installed but its command is off, or it does not answer, gives one l
   expect(await orcaItems(async () => "Orca is not running", orcaDisk())).toEqual({ items: [], note: ORCA_NOT_READY })
 })
 
-test("orca: Setup's check asks for the repos only and gives the import's own lines", async () => {
-  const asked: string[] = []
-  const answer = await orcaAnswer(async (_program, args) => (asked.push(args.join(" ")), fixture("orca-repos.json")), orcaDisk())
-  expect(answer).toEqual({ state: "ready" })
-  expect(asked).toEqual(["repo list --json"])
-  expect(await orcaAnswer(async () => null, orcaDisk())).toEqual({ state: "no-answer", note: ORCA_NOT_READY })
-  expect(await orcaAnswer(async () => null, { ...orcaDisk(false), exists: async (file) => file === "/home/ada/.config/orca" })).toEqual({ state: "no-answer", note: ORCA_NO_COMMAND })
+test("orca: on Linux a bare orca (the screen reader) is never run and reads as nothing", async () => {
+  const ran: string[] = []
+  const bare = { platform: "linux" as const, home: "/home/me", env: { PATH: "/usr/bin" }, realpath: async (file: string) => (file === "/usr/bin/orca" ? file : null), head: async () => "#!/usr/bin/python3", exists: async () => false }
+  expect(await orcaItems(async (program) => (ran.push(program), null), bare)).toEqual({ items: [], note: null })
+  expect(ran).toEqual([])
 })
 
 test("gathering: Orca's finds and its note come with the rest; a throwing Orca read adds nothing", async () => {

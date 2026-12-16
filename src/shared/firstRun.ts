@@ -82,20 +82,14 @@ export function shouldShowSetup(input: { progress: SetupProgress; spaceCount: nu
 // What Got6 needs (claude, gh, git) and the optional agents: agy (Antigravity, beta) and codex (beta).
 export const CHECK_IDS = ["claude", "gh", "git", "agy", "codex"] as const
 export type CheckId = (typeof CHECK_IDS)[number]
-// Other tools "Your projects" can read from. All optional.
-export const SOURCE_CHECK_IDS = ["herdr", "tmux", "orca"] as const
-export type SourceCheckId = (typeof SOURCE_CHECK_IDS)[number]
-export type SetupCheckId = CheckId | SourceCheckId
-export const ALL_CHECK_IDS: readonly SetupCheckId[] = [...CHECK_IDS, ...SOURCE_CHECK_IDS]
+const NEEDED_CHECKS: readonly CheckId[] = ["claude", "gh", "git"]
 
-const NEEDED_CHECKS: readonly SetupCheckId[] = ["claude", "gh", "git"]
-
-export function isSetupCheckId(value: unknown): value is SetupCheckId {
-  return ALL_CHECK_IDS.some((id) => id === value)
+export function isCheckId(value: unknown): value is CheckId {
+  return CHECK_IDS.some((id) => id === value)
 }
 
 // Got6 works without it: a missing optional tool is never a failure.
-export function isOptionalCheck(id: SetupCheckId): boolean {
+export function isOptionalCheck(id: CheckId): boolean {
   return !NEEDED_CHECKS.includes(id)
 }
 
@@ -113,7 +107,7 @@ export interface CheckAccount {
 }
 
 export interface SetupCheck {
-  id: SetupCheckId
+  id: CheckId
   state: ToolState
   optional: boolean
   // Nothing to do: ready, or optional and missing.
@@ -129,7 +123,7 @@ export interface SetupCheck {
 }
 
 // One check's answer; ok and optional follow from the id and the state.
-export function setupCheck(id: SetupCheckId, state: ToolState, text: string, more: Partial<Pick<SetupCheck, "fix" | "command" | "link" | "account">> = {}): SetupCheck {
+export function setupCheck(id: CheckId, state: ToolState, text: string, more: Partial<Pick<SetupCheck, "fix" | "command" | "link" | "account">> = {}): SetupCheck {
   const optional = isOptionalCheck(id)
   return { id, state, optional, ok: state === "ready" || (optional && state === "missing"), text, fix: more.fix ?? null, command: more.command ?? null, link: more.link ?? null, account: more.account ?? null }
 }

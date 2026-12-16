@@ -1,14 +1,14 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { foundKey, type FoundProject } from "../../src/shared/foundProjects.js"
-import type { SetupCheckId } from "../../src/shared/firstRun.js"
 import { importLine, importText, makesOutside, resumeOn, type ImportRow } from "./projectImport.js"
 import { ADD_FOLDER_HELP, approvalText, FOLDER_CHECK_TEXT, moreLabel, nameProblem, rowFacts } from "./projectsView.js"
 import { checkFolder, type FolderCheckError } from "./setupApi.js"
 import { SetupIcon, Spinner } from "./SetupParts.js"
 import { ToolMark } from "./ToolMark.js"
+import type { MarkId } from "./toolMarks.js"
 import type { SetupProjects as Projects } from "./useSetupProjects.js"
 
-const SOURCE_MARK: Partial<Record<FoundProject["source"], SetupCheckId>> = { herdr: "herdr", orca: "orca", tmux: "tmux", git: "git" }
+const SOURCE_MARK: Partial<Record<FoundProject["source"], MarkId>> = { herdr: "herdr", orca: "orca", tmux: "tmux", git: "git" }
 
 function ProjectRow({ project, projects, dark }: { project: FoundProject; projects: Projects; dark: boolean }) {
   const id = useId()

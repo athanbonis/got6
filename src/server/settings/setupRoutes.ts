@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify"
-import { ALL_CHECK_IDS, finished, isSetupCheckId, SETUP_STEPS, shouldShowSetup, skippedAll, skippedNew, withOutcome, type HooksView, type SetupCheck, type SetupCheckId, type SetupStep } from "../../shared/firstRun.js"
+import { CHECK_IDS, finished, isCheckId, SETUP_STEPS, shouldShowSetup, skippedAll, skippedNew, withOutcome, type HooksView, type SetupCheck, type CheckId, type SetupStep } from "../../shared/firstRun.js"
 import type { FoundProject } from "../../shared/foundProjects.js"
 import { isRecord } from "../../shared/guards.js"
 import type { FolderCheck } from "../repos/folderCheck.js"
@@ -12,7 +12,7 @@ export interface SetupDeps {
   firstRun: FirstRunStore
   // One check; each answers on its own so a slow one does not hold up the rest.
   // account: also who is signed in, for the owner's page on this computer only.
-  check: (id: SetupCheckId, want: { account: boolean }) => Promise<SetupCheck>
+  check: (id: CheckId, want: { account: boolean }) => Promise<SetupCheck>
   // The same code as `got6 setup`: old entries in the Claude Code settings, and their removal. Without it the page shows the command.
   hooks?: { state(): Promise<HooksView>; apply(): Promise<string[]> }
   // "Your projects": folders agents worked in, offered as spaces; read-only. Without it the step shows nothing found.
@@ -69,17 +69,17 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps):
     return reply.send(firstRun.progress())
   })
 
-  const check = async (id: SetupCheckId, request: FastifyRequest): Promise<SetupCheck> => {
+  const check = async (id: CheckId, request: FastifyRequest): Promise<SetupCheck> => {
     const account = deps.fromDevice?.(request) !== true && !fromLead(request)
     const done = await setup.check(id, { account })
     return account ? done : { ...done, account: null }
   }
 
-  app.get("/api/setup/checks", async (request, reply) => reply.send({ checks: await Promise.all(ALL_CHECK_IDS.map((id) => check(id, request))) }))
+  app.get("/api/setup/checks", async (request, reply) => reply.send({ checks: await Promise.all(CHECK_IDS.map((id) => check(id, request))) }))
 
   app.get("/api/setup/checks/:id", async (request, reply) => {
     const id = stringParam(request, "id")
-    if (!isSetupCheckId(id)) return reply.code(404).send({ error: "not_found" })
+    if (!isCheckId(id)) return reply.code(404).send({ error: "not_found" })
     return reply.send(await check(id, request))
   })
 

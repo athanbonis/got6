@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { ALL_CHECK_IDS } from "../../src/shared/firstRun.js"
+import { CHECK_IDS } from "../../src/shared/firstRun.js"
 import { LOGO_CREDITS } from "../../src/shared/logoCredits.js"
 import { TOOL_MARKS } from "../../web/src/toolMarks.js"
 
@@ -17,9 +17,10 @@ const SUMS = {
   "tmux.svg": "bdc956f2193c3cf4a49d304b76f43d6c6e69670224a45e0422b3e8066de8e358",
 }
 
-test("only GitHub, Git and tmux show their own logo; every tool has a name", () => {
-  expect(ALL_CHECK_IDS.filter((id) => TOOL_MARKS[id].art.kind === "logo")).toEqual(["gh", "git", "tmux"])
-  for (const id of ALL_CHECK_IDS) expect(TOOL_MARKS[id].name).not.toBe("")
+test("only GitHub, Git and tmux show their own logo; every tool and source has a name", () => {
+  const ids = [...CHECK_IDS, "herdr", "tmux", "orca"] as const
+  expect(ids.filter((id) => TOOL_MARKS[id].art.kind === "logo")).toEqual(["gh", "git", "tmux"])
+  for (const id of ids) expect(TOOL_MARKS[id].name).not.toBe("")
 })
 
 test("the logo files are the owners' own, byte for byte", () => {
