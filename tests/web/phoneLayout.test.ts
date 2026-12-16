@@ -64,3 +64,21 @@ test("Allow is off in both places until the whole command was on screen; Deny ne
   expect(read("PermissionAsks.tsx")).toContain('disabled={done || unread} onClick={() => onAnswer("allow")}')
   expect(read("PermissionAsks.tsx")).toContain('disabled={done} onClick={() => onAnswer("deny")}')
 })
+
+// WebKit's rule (LocalFrameView::fixedContainerEdges): a real fixed element, not a ::before, over 10px high, with a background colour.
+test("the iPhone home screen app has an element that colours the status bar, and it paints nothing and takes no taps", () => {
+  expect(readFileSync(path.resolve("web/index.html"), "utf8")).toMatch(/<div class="status-strip" aria-hidden="true"><\/div>\s*<div id="root">/)
+  const strip = /\.status-strip \{([^}]*)\}/.exec(css)?.[1] ?? ""
+  expect(strip).toMatch(/position: fixed;[^}]*top: 0;\s*right: 0;\s*left: 0;\s*height: 12px;\s*background-color: var\(--bg\)/)
+  expect(strip).toMatch(/[^-]background-clip: text;\s*pointer-events: none/)
+  expect(strip).not.toContain("backdrop-filter")
+})
+
+test("the phone's top bar wins over the compact layout's: one height with the page titles, no gaps between the 44px targets", () => {
+  expect(phone).toMatch(/\.app\[data-layout="compact"\] \.topbar \{\s*gap: 0;\s*min-height: 52px/)
+})
+
+test("Settings: the way back is in the header's own row, so it shares the title's centre line", () => {
+  expect(read("SettingsPage.tsx")).toMatch(/<header className="channel-head">\s*<BackToChat /)
+  expect(read("settings.css")).toMatch(/\.settings-page \.back-to-chat \{ position: static/)
+})

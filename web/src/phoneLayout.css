@@ -33,6 +33,22 @@
 
 /* Notch and home bar, also on its side. Zero everywhere else. */
 @media (pointer: coarse) {
+  /* Home screen app on iOS 26 and 27: the system blurs the top of the page unless a fixed or sticky element is there:
+     a real one (no ::before), nearly full width, over 10px high, with a solid background. Clipped to its text, of
+     which it has none, the background counts but nothing is painted. */
+  .status-strip {
+    position: fixed;
+    z-index: 100;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 12px;
+    background-color: var(--bg);
+    -webkit-background-clip: text;
+    background-clip: text;
+    pointer-events: none;
+  }
+
   .app {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
     background: var(--side-bg);
@@ -221,7 +237,7 @@
   }
 
   /* One row on top: on Lead the projects, elsewhere the page's own title, with search and the profile at its right. */
-  .app .topbar {
+  .app[data-layout="compact"] .topbar {
     gap: 0;
     min-height: 52px;
     padding: 0 8px;
@@ -354,36 +370,26 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.04em;
   }
 
-  /* A count or a tick has room to be bigger. */
+  /* A count or a tick needs less room: closer to the icons beside it. */
   .progress-ring.short {
-    font-size: 15px;
+    --ring-inset: 9px;
+    font-size: 13px;
   }
 
   .progress-ring::before {
     content: "";
     position: absolute;
-    inset: 3px;
+    inset: var(--ring-inset, 7px);
     border-radius: 50%;
     background: conic-gradient(var(--working) calc(var(--p) * 1%), color-mix(in srgb, var(--muted) 30%, transparent) 0);
-    -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
-    mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
-  }
-
-  /* The smallest phones: room for the ring beside Projects and its dot, part of it from the bar's own gap. */
-  @media (max-width: 359px) {
-    .projects-button {
-      padding-right: 4px;
-    }
-
-    .progress-ring {
-      margin-right: -4px;
-    }
+    -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+    mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
   }
 
   /* Strips that scroll sideways fade on the side that hides more. */
@@ -1078,8 +1084,6 @@
 
   /* Settings. */
   .app .btn.back-to-chat {
-    top: 4px;
-    left: 8px;
     justify-content: center;
     width: var(--tap);
     padding: 0;
@@ -1093,8 +1097,8 @@
   }
 
   .settings-page .channel-head {
-    gap: 14px;
-    padding-left: 60px;
+    gap: 8px;
+    padding-left: 8px;
   }
 
   .settings-page .channel-head h1 {

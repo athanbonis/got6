@@ -12,8 +12,8 @@ export function handoverLineText(handover: NoteHandover): string {
   return `${verb}${size === null ? "" : ` at ${size}`} · notebook saved`
 }
 
-const RESTART_ISSUES: Record<HandoverIssue, string> = {
-  cut: "Lead restarted. Its notebook was too long, so parts were cut",
+// A cut notebook is no failure: the lead carries on, so it has no line. The issue stays on the note.
+const RESTART_ISSUES: Record<Exclude<HandoverIssue, "cut">, string> = {
   odd: "Lead restarted, but its notebook reply had none of the usual headings",
   old: "Lead restarted from an older notebook",
   none: "Lead restarted without a notebook",
@@ -21,7 +21,7 @@ const RESTART_ISSUES: Record<HandoverIssue, string> = {
 
 // The line for the lead's restart in its own chat; null after a good one, which shows nothing.
 export function leadRestartText(handover: Pick<NoteHandover, "kind" | "issue">): string | null {
-  return handover.kind !== "handover" || handover.issue === undefined ? null : (RESTART_ISSUES[handover.issue] ?? "Lead restarted, but something went wrong with its notebook")
+  return handover.kind !== "handover" || handover.issue === undefined || handover.issue === "cut" ? null : (RESTART_ISSUES[handover.issue] ?? "Lead restarted, but something went wrong with its notebook")
 }
 
 // A handover of the lead that went well: kept in the notes, as it folds messages away, but shown as no line in its chat.

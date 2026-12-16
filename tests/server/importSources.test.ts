@@ -14,11 +14,58 @@ const fixture = (name: string): string => readFileSync(path.join(import.meta.dir
 const NOW = 1_800_000_000_000
 
 test("herdr: a workspace is an item named after it, in the folder most of its panes use, with counts", () => {
-  const items = parseHerdr(fixture("herdr-workspaces.json"), fixture("herdr-panes.json"), NOW)
+  const items = parseHerdr(fixture("herdr-workspaces.json"), fixture("herdr-panes.json"), NOW, "linux")
   expect(items).toEqual([
     { source: "herdr", folder: "/home/ada/Work/acme-web", name: "acme-web", lastUsed: NOW, seen: [], chips: ["3 tabs · 5 panes", "Claude in 2 panes", "Codex in 1 pane"], place: null },
     { source: "herdr", folder: "/home/ada/Work/infra", name: "infra", lastUsed: NOW, seen: [], chips: ["1 tab · 1 pane"], place: null },
   ])
+})
+
+// What herdr prints on native Windows: no foreground_cwd, a backslash cwd as the OS reports it, a trailing backslash at times.
+const WIN_WORKSPACES = JSON.stringify({ result: { workspaces: [
+  { workspace_id: "w1", label: "acme-web", tab_count: 1, pane_count: 3 },
+  { workspace_id: "w2", label: "tools", pane_count: 1 },
+  { workspace_id: "w3", label: "shell", pane_count: 2 },
+] } })
+const WIN_PANES = JSON.stringify({ result: { panes: [
+  { agent: "claude", cwd: "C:\\Users\\ada\\Work\\acme-web\\", pane_id: "w1:p1", workspace_id: "w1" },
+  { cwd: "C:\\Users\\ada\\Work\\acme-web", pane_id: "w1:p2", workspace_id: "w1" },
+  { cwd: "c:/Users/ada/Work/acme-web/docs", pane_id: "w1:p3", workspace_id: "w1" },
+  { cwd: "D:/code/tools", pane_id: "w2:p1", workspace_id: "w2" },
+  { cwd: "C:foo", pane_id: "w3:p1", workspace_id: "w3" },
+  { cwd: "\\\\server\\share\\x", pane_id: "w3:p2", workspace_id: "w3" },
+] } })
+
+test("herdr on Windows: drive paths count, a trailing slash is the same folder, and the first spelling is kept", () => {
+  expect(parseHerdr(WIN_WORKSPACES, WIN_PANES, NOW, "win32")).toEqual([
+    { source: "herdr", folder: "C:\\Users\\ada\\Work\\acme-web", name: "acme-web", lastUsed: NOW, seen: [], chips: ["1 tab · 3 panes", "Claude in 1 pane"], place: null },
+    { source: "herdr", folder: "D:/code/tools", name: "tools", lastUsed: NOW, seen: [], chips: ["1 pane"], place: null },
+  ])
+})
+
+test("herdr on Windows: case and slash direction of one folder count together; a drive's top keeps its slash", () => {
+  const panes = JSON.stringify({ result: { panes: [
+    { cwd: "C:\\Work\\App", workspace_id: "w1" },
+    { cwd: "c:/work/app/", workspace_id: "w1" },
+    { cwd: "C:\\", workspace_id: "w2" },
+  ] } })
+  const workspaces = JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "app" }, { workspace_id: "w2", label: "top" }] } })
+  expect(parseHerdr(workspaces, panes, NOW, "win32").map((item) => [item.folder, item.chips])).toEqual([["C:\\Work\\App", ["2 panes"]], ["C:\\", ["1 pane"]]])
+})
+
+test("herdr on Windows: a /c/Users path (Git Bash) is no folder, and a drive path is no folder elsewhere", () => {
+  const panes = JSON.stringify({ result: { panes: [{ cwd: "/c/Users/ada/Work/acme-web", workspace_id: "w1" }] } })
+  expect(parseHerdr(WIN_WORKSPACES, panes, NOW, "win32")).toEqual([])
+  expect(parseHerdr(WIN_WORKSPACES, WIN_PANES, NOW, "linux")).toEqual([])
+  expect(parseHerdr(WIN_WORKSPACES, WIN_PANES, NOW, "darwin")).toEqual([])
+})
+
+test("herdr: Linux paths still work on Linux and macOS and a trailing slash is one folder", () => {
+  const panes = JSON.stringify({ result: { panes: [{ cwd: "/home/ada/a/", workspace_id: "w1" }, { cwd: "/home/ada/a", workspace_id: "w1" }, { cwd: "/", workspace_id: "w2" }] } })
+  const workspaces = JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "a" }, { workspace_id: "w2", label: "root" }] } })
+  for (const platform of ["linux", "darwin"] as const) {
+    expect(parseHerdr(workspaces, panes, NOW, platform).map((item) => [item.folder, item.chips])).toEqual([["/home/ada/a", ["2 panes"]], ["/", ["1 pane"]]])
+  }
 })
 
 test("herdr: nothing, bad JSON or the wrong shape is an empty source", () => {
@@ -34,7 +81,7 @@ test("herdr: only the two list commands are run, and a missing herdr gives nothi
     calls.push(`${program} ${args.join(" ")}`)
     return args[0] === "workspace" ? fixture("herdr-workspaces.json") : fixture("herdr-panes.json")
   }
-  expect(await herdrItems(read, NOW)).toHaveLength(2)
+  expect(await herdrItems(read, NOW, "linux")).toHaveLength(2)
   expect(calls).toEqual(["herdr workspace list", "herdr pane list"])
   expect(await herdrItems(async () => null, NOW)).toEqual([])
 })
