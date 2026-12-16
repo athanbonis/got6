@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises"
 import { canRestart, takesMessage } from "../../shared/agentIdle.js"
 import { got6Fields, type Got6Tag } from "../../shared/got6Notes.js"
 import type { PastedRange } from "../../shared/pastedText.js"
@@ -9,6 +10,9 @@ import type { Pickups } from "./pickups.js"
 import type { ImageStore } from "../messages/images.js"
 import { messageSource, type Store } from "../messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
+
+// Every file is there to be read.
+const allThere = async (files: readonly string[]): Promise<boolean> => (await Promise.all(files.map((file) => access(file).then(() => true, () => false)))).every(Boolean)
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
@@ -75,7 +79,7 @@ export interface SendPathDeps {
 
 export interface PromptHold {
   on(): boolean
-  put(prompt: { paneId: string; name: string; text: string }): Promise<void>
+  put(prompt: { paneId: string; name: string; text: string; images?: string[] }): Promise<void>
 }
 
 export interface SendPath {
@@ -131,7 +135,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
   ): Promise<SendOutcome> => {
     const adapter = adapterFor(agent.agentType)
     if (!adapter) return { ok: false, status: 422, error: "unsupported_agent" }
-    if (images.length > 0 && !adapter.withImages) return { ok: false, status: 422, error: "images_unsupported" }
+    if (images.length > 0 && !adapter.withImages && adapter.imagesApart !== true) return { ok: false, status: 422, error: "images_unsupported" }
     // Got6 does these itself (switch, rename, fresh start); sent, they would put its state out of step with the agent.
     if (adapter.got6Command?.(text)) return { ok: false, status: 409, error: "got6_command" }
     if (deps.switching?.(agent.paneId) === true) return { ok: false, status: 409, error: "switch_pending" }
@@ -147,11 +151,16 @@ export function createSendPath(deps: SendPathDeps): SendPath {
   const promptAndStore = async (agent: SnapshotAgent, text: string, replyTo: string | undefined, onAccepted: () => void, standup: boolean, images: readonly AttachedImage[], bare: boolean, lead: string | undefined, pastes: readonly PastedRange[], note: Got6Tag | undefined, system: boolean, talk: boolean, context: string | undefined, device: string | undefined): Promise<SendOutcome> => {
     // Every prompt but a bare command carries the reply instruction in the text itself.
     const inline = !bare
-    const withImages = adapterFor(agent.agentType)?.withImages
+    const adapter = adapterFor(agent.agentType)
+    const withImages = adapter?.withImages
+    const apart = adapter?.imagesApart === true
     // Each image goes by its copy in the agent's own folder, the one place its run may read without asking.
     // A failed copy keeps the shared path: reading it then asks, as before.
-    const paths = images.length > 0 && withImages ? await Promise.all(images.map(async (image) => (await deps.images?.forAgent(image.id, agent.paneId, agent.cwd)) ?? image.path)) : []
+    const paths = images.length > 0 && (withImages || apart) ? await Promise.all(images.map(async (image) => (await deps.images?.forAgent(image.id, agent.paneId, agent.cwd)) ?? image.path)) : []
+    // A kind that takes pictures apart gets plain text and the paths beside it; the file must still be there.
+    if (apart && !(await allThere(paths))) return { ok: false, status: 400, error: "image_missing" }
     const typed = images.length > 0 && withImages ? withImages(text, paths) : text
+    const apartPaths = apart ? paths : []
     // The agent's own command goes exactly as typed; it may not start a turn, so no reply is expected or tracked.
     const command = images.length === 0 && adapterFor(agent.agentType)?.isRawCommand?.(text) === true
     // A new agent's first prompt carries the space's topic and links once, in the same typed text.
@@ -163,14 +172,14 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     const held = deps.hold?.on() === true
     if (held) {
       try {
-        await deps.hold?.put({ paneId: agent.paneId, name: agent.name, text: promptText })
+        await deps.hold?.put({ paneId: agent.paneId, name: agent.name, text: promptText, ...(apartPaths.length > 0 ? { images: apartPaths } : {}) })
       } catch {
         if (firstPrompt) startContext.giveBack(agent)
         if (reminded !== null) deps.reminder?.giveBack(agent)
         return { ok: false, status: 503, error: "hold_failed" }
       }
     }
-    const result = held ? ({ ok: true } as const) : await engine.prompt(agent.paneId, promptText)
+    const result = held ? ({ ok: true } as const) : await engine.prompt(agent.paneId, promptText, apartPaths.length > 0 ? { images: apartPaths } : undefined)
     if (!result.ok) {
       // A plain failure may come after the engine took the text, so only a definite refusal forgets it.
       if (result.error !== "failed") {

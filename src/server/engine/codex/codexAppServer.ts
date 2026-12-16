@@ -9,6 +9,8 @@ import { helperName } from "../helperName.js"
 import { PERMISSION_MCP_SERVER } from "../toolNames.js"
 import { findProgram } from "../../shell/programPath.js"
 import { codexFolders } from "./codexInstall.js"
+import { codexInput, firstMissing, pictureGoneNote } from "./codexImages.js"
+import { mayTakeSteer } from "./codexSteer.js"
 import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, CODEX_LEAD_GUIDANCE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadThreadConfig, leadVerdict, shellCheck } from "./codexLead.js"
 
 // OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
@@ -266,12 +268,14 @@ function resultOf(item: Record<string, unknown>): { output: string; error: boole
 const ENDED_AGENT = new Set(["completed", "errored", "shutdown", "notFound", "interrupted"])
 
 // A request Got6 sends and the reply it waits for.
-type Pending = "initialize" | "features" | "config" | "thread" | "turn" | "limits"
+type Pending = "initialize" | "features" | "config" | "thread" | "turn" | "steer" | "limits"
 
 // A message waiting for its turn; id when Got6 wants to know it was taken in.
 interface Waiting {
   text: string
   id: string | undefined
+  // Attached pictures' absolute paths; they go as localImage inputs beside the text.
+  images?: readonly string[]
 }
 
 // The run's state; changed only by the session below.
@@ -288,6 +292,12 @@ interface CodexRun {
   queue: Waiting[]
   // The message the turn now starting was given, until Codex takes it.
   startingId: string | undefined
+  // Ids of the messages the running turn answers: its own, then each steer Codex accepted.
+  answering: string[]
+  // Messages sent with turn/steer and not answered yet, by request id; the turn each was meant for.
+  steering: Map<number, { message: Waiting; turnId: string }>
+  // A steer was refused in this turn: the rest wait for their own turns.
+  steerBlocked: boolean
   lastText: string | null
   contextWindow: number | null
   usage: { inputTokens: number | null; outputTokens: number | null; cacheReadTokens: number | null }
@@ -365,6 +375,9 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     turnId: null,
     queue: [],
     startingId: undefined,
+    answering: [],
+    steering: new Map(),
+    steerBlocked: false,
     lastText: null,
     contextWindow: null,
     usage: { inputTokens: null, outputTokens: null, cacheReadTokens: null },
@@ -392,19 +405,60 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     send({ method: "account/rateLimits/read", id })
   }
 
-  const startTurn = ({ text, id }: Waiting): boolean => {
+  const startTurn = (waiting: Waiting): boolean => {
+    const { text, id } = waiting
     if (run.threadId === null) return false
     run.startingId = id
     run.turnActive = true
+    run.answering = []
+    run.steerBlocked = false
     run.lastText = null
-    return request("turn/start", { threadId: run.threadId, input: [{ type: "text", text: codexInputText(text) }], ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
+    return request("turn/start", { threadId: run.threadId, input: codexInput(codexInputText(text), waiting.images), ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
   }
 
-  // One message at a time: the next waits until the turn before it ends.
-  const flush = (): void => {
-    if (!run.ready || run.turnActive || run.broken) return
-    const next = run.queue.shift()
-    if (next !== undefined) startTurn(next)
+  // A picture that is gone when its turn starts: the message is refused with a plain note, and never sent.
+  const missingPicture = (waiting: Waiting): string | null => firstMissing(waiting.images ?? [])
+  const refusePicture = (waiting: Waiting, gone: string): HeadlessLine => ({
+    events: [turnEnd(false, null, waiting.id)],
+    steps: [{ kind: "error", text: pictureGoneNote(gone) }],
+  })
+
+  // The first message in line goes into the running turn, when Codex can take it there. If Codex refuses it, it stays
+  // first in line for a turn of its own, and nothing after it is steered past it.
+  const pumpSteer = (): void => {
+    const next = run.queue[0]
+    const turnId = run.turnId
+    if (next === undefined || turnId === null || run.threadId === null || !run.turnActive) return
+    const facts = { ready: run.ready, broken: run.broken, turnId, starting: run.startingId !== undefined, blocked: run.steerBlocked, inFlight: run.steering.size > 0 }
+    if (!mayTakeSteer(facts, codexInputText(next.text) !== next.text) || missingPicture(next) !== null) return
+    run.queue.shift()
+    const id = run.nextId++
+    run.pending.set(id, "steer")
+    run.steering.set(id, { message: next, turnId })
+    if (send({ method: "turn/steer", id, params: { threadId: run.threadId, input: codexInput(codexInputText(next.text), next.images), expectedTurnId: turnId } })) return
+    // Not written (the input is closed): nothing was sent, so it stays where it was.
+    run.pending.delete(id)
+    run.steering.delete(id)
+    run.queue.unshift(next)
+  }
+
+  // One turn at a time: the next waits until the turn before it ends, and until no steer is still unanswered.
+  // Returns what came before, then the refusals: those must follow the end of the turn before, or they would take its reply.
+  const flush = (before: HeadlessLine = EMPTY): HeadlessLine => {
+    const out = { events: [...before.events], steps: [...before.steps] }
+    while (run.ready && !run.turnActive && !run.broken && run.steering.size === 0) {
+      const next = run.queue.shift()
+      if (next === undefined) break
+      const gone = missingPicture(next)
+      if (gone === null) {
+        startTurn(next)
+        break
+      }
+      const refused = refusePicture(next, gone)
+      out.events.push(...refused.events)
+      out.steps.push(...refused.steps)
+    }
+    return out
   }
 
   // Codex input counts cached input too, so cached input is taken off; Codex does not split out cache writes.
@@ -414,7 +468,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     return spent
   }
 
-  const turnEnd = (ok: boolean, replyId: string | null): HeadlessEvent => ({
+  // dropped: the message Codex never took, when the end is a refusal.
+  const turnEnd = (ok: boolean, replyId: string | null, dropped?: string): HeadlessEvent => ({
     kind: "turnEnd",
     replyId,
     sessionId: run.threadId,
@@ -424,6 +479,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     costUsd: null,
     spentTokens: takeSpent(),
     contextWindows: run.contextWindow !== null && run.model !== null ? { [run.model]: run.contextWindow } : run.contextWindow !== null ? { codex: run.contextWindow } : {},
+    ...(dropped === undefined ? {} : { dropped: [dropped] }),
   })
 
   // A start that failed: the session cannot go on, so what waits is dropped and later messages are refused.
@@ -506,6 +562,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const error = isRecord(message.error) && typeof message.error.message === "string" ? message.error.message : message.error !== undefined ? "Codex refused the request." : null
     const result = isRecord(message.result) ? message.result : {}
     const errorKind = isRecord(message.error) ? rpcErrorKind(message.error) : null
+    if (kind === "steer") return onSteerResponse(id, error)
     if (kind === "limits") {
       const byId = isRecord(result.rateLimitsByLimitId) ? result.rateLimitsByLimitId : {}
       const limits = error === null ? codexLimits(byId.codex ?? result.rateLimits) : null
@@ -562,20 +619,40 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       run.model = typeof result.model === "string" && result.model !== "" ? result.model.slice(0, MAX_NAME) : null
       run.ready = true
       readLimits()
-      flush()
-      return { events: [{ kind: "session", sessionId: thread, model: run.model }], steps: [] }
+      return flush({ events: [{ kind: "session", sessionId: thread, model: run.model }], steps: [] })
     }
     // turn/start: its reply carries the turn, so Codex has the message; a refused one ends that turn here.
     const startedId = run.startingId
     run.startingId = undefined
     if (error !== null) {
       run.turnActive = false
-      const out = { events: [turnEnd(false, null)], steps: [{ kind: "error", text: boundedText(`Codex refused the message: ${error}`) } satisfies ActivityStep] }
-      flush()
-      return out
+      return flush({ events: [turnEnd(false, null, startedId)], steps: [{ kind: "error", text: boundedText(`Codex refused the message: ${error}`) } satisfies ActivityStep] })
     }
     if (isRecord(result.turn)) run.turnId = boundedId(result.turn.id) ?? run.turnId
-    return startedId === undefined ? EMPTY : { events: [{ kind: "taken", ids: [startedId] }], steps: [] }
+    if (startedId === undefined) return EMPTY
+    run.answering = [startedId]
+    pumpSteer()
+    return { events: [{ kind: "answering", ids: [...run.answering] }], steps: [] }
+  }
+
+  // turn/steer: Codex took the message into the turn (its answer is the message's ✓✓), or refused it, and it keeps its
+  // place in line for a turn of its own. A refusal means the turn is over or can't be steered; later messages wait too.
+  const onSteerResponse = (id: number, error: string | null): HeadlessLine => {
+    const sent = run.steering.get(id)
+    run.steering.delete(id)
+    if (sent === undefined) return EMPTY
+    if (error !== null) {
+      if (!run.broken) run.queue.unshift(sent.message)
+      run.steerBlocked = true
+      return flush()
+    }
+    const answeredId = sent.message.id
+    const inTurn = run.turnActive && run.turnId === sent.turnId
+    // Taken in, but the turn had already ended: it has no reply to give, so only the check marks come.
+    if (inTurn && answeredId !== undefined) run.answering.push(answeredId)
+    const line: HeadlessLine = answeredId === undefined ? EMPTY : { events: [inTurn ? { kind: "answering", ids: [...run.answering] } : { kind: "taken", ids: [answeredId] }], steps: [] }
+    pumpSteer()
+    return flush(line)
   }
 
   // Sub-agent threads report through the same connection; only the agent's own thread ends a turn.
@@ -697,15 +774,17 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     ]
     run.turnActive = false
     run.turnId = null
+    run.answering = []
+    run.steerBlocked = false
     run.lastText = null
-    flush()
-    return { events, steps }
+    return flush({ events, steps })
   }
 
   const onNotification = (method: string, params: Record<string, unknown>): HeadlessLine => {
     switch (method) {
       case "turn/started":
-        if (mine(params) && isRecord(params.turn)) run.turnId = boundedId(params.turn.id) ?? run.turnId
+        if (mine(params) && isRecord(params.turn) && run.turnActive) run.turnId = boundedId(params.turn.id) ?? run.turnId
+        pumpSteer()
         return EMPTY
       case "item/started":
         return itemStarted(params)
@@ -758,13 +837,17 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   request("initialize", { clientInfo: { name: "got6", title: "Got6", version: "1.0.0" } }, "initialize")
 
   return {
-    send(text, id) {
+    send(text, id, images) {
       if (run.broken) return false
+      const waiting: Waiting = { text, id, ...(images === undefined || images.length === 0 ? {} : { images }) }
       if (!run.ready || run.turnActive) {
-        run.queue.push({ text, id })
+        run.queue.push(waiting)
+        pumpSteer()
         return true
       }
-      return startTurn({ text, id })
+      // A picture gone already: refused outright, so the sender hears it and nothing is queued.
+      if (missingPicture(waiting) !== null) return false
+      return startTurn(waiting)
     },
     readLine(raw) {
       let message: unknown
@@ -927,6 +1010,7 @@ export const CODEX_HEADLESS = {
   takesGuidance: true,
   guidanceAtStartOnly: true,
   reportsPickup: true,
+  answersById: true,
   mcp: { args: codexMcpArgs, agentTools: true },
   heldLeadArgs: codexHeldLeadArgs,
 } satisfies HeadlessAgent

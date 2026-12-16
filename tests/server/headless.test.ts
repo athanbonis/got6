@@ -306,3 +306,21 @@ test("Talk: an agent that takes ids but reports none is counted; the last few tu
   // An exit ends every wait.
   expect(run([{ kind: "sent" }, { kind: "exited" }]).state.waiting).toBe(0)
 })
+
+test("a message steered into a running turn is taken once, and the turn's end answers every message it holds", () => {
+  const started = run([{ kind: "sent", id: "a" }, { kind: "answering", ids: ["a"] }, { kind: "sent", id: "b" }])
+  expect(started.out.filter((one) => one.kind === "taken")).toEqual([{ kind: "taken", ids: ["a"] }])
+  const steered = run([{ kind: "answering", ids: ["a", "b"] }], started.state)
+  expect(steered.out).toEqual([{ kind: "taken", ids: ["b"] }])
+  const ended = run([{ ...END, replyId: "t1" }], steered.state)
+  expect(ended.state.ended.at(-1)).toMatchObject({ ids: ["a", "b"], reply: "Done." })
+  expect(ended.state.unanswered).toEqual([])
+  expect(turnView(ended.state, { sent: 2, turn: 1, id: "b" })).toEqual({ draft: null, reply: "Done.", done: true })
+})
+
+test("an end that gives up on a refused message leaves it unanswered, never taken, and does not turn the run to counting", () => {
+  const { state, out } = run([{ kind: "sent", id: "a" }, { ...END, ok: false, text: null, dropped: ["a"] }])
+  expect(out.filter((one) => one.kind === "taken")).toEqual([])
+  expect(state.unanswered).toEqual([])
+  expect(state.byId).toBe("unknown")
+})
