@@ -69,7 +69,8 @@ import { readTool } from "./core/readTool.js"
 import { orcaAnswer } from "./repos/importOrca.js"
 import { readLinuxFamily } from "./settings/installCommands.js"
 import { keepStatusFields } from "./usage/accountStatus.js"
-import { findOnPath, isFile, runCheck } from "./settings/setupChecks.js"
+import { isFile, runCheck } from "./settings/setupChecks.js"
+import { findInstalled, openRealInstaller } from "./install/installWiring.js"
 import { describeAgy, findAgy } from "./engine/antigravity/antigravityProgram.js"
 import type { SetupDeps } from "./settings/setupRoutes.js"
 import { openSpaceGroups } from "./spaces/spaceGroups.js"
@@ -118,7 +119,7 @@ import { openStyleNotes } from "./settings/styleNotes.js"
 import { openFolderAgents, type FolderAgents } from "./worktrees/folderAgents.js"
 import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
-import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
+import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
 import { createActivityCleanup, scheduleActivitySweep } from "./messages/activityRetention.js"
@@ -209,9 +210,9 @@ async function setupDeps(dir: string, processes: AccountProcesses): Promise<Setu
       runCheck(
         id,
         {
-          find: (name) => findOnPath(name, process.env, process.platform),
+          find: (name) => findInstalled(name, process.env, process.platform, os.homedir()),
           runnable: (name) => {
-            const found = findProgram(name, process.env, process.platform)
+            const found = findProgram(name, process.env, process.platform, process.execPath, installFolders(name, process.env, process.platform, os.homedir()))
             return found.ok ? "found" : found.reason
           },
           gh: runGh,
@@ -424,6 +425,9 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   const accountProcesses = createAccountProcesses({ spawn: ownedSpawn(() => [sessionKey, hookToken, ...providers.secretValues()]), cwd: os.homedir() })
   runOnExit(process, [() => accountProcesses.stopAll()])
   const setup = await setupDeps(dir, accountProcesses)
+  // Setup's "Install" for an agent CLI: one install at a time; it ends with Got6 and the next start says so.
+  const install = await openRealInstaller(dir, () => [sessionKey, hookToken, ...providers.secretValues()])
+  runOnExit(process, [() => install.installer.stopAll()])
   const leftovers = createLeftovers({ dir, tools: realProcessTools(), runs: runPids, agents: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, name: agent.name, status: agent.status, cwd: agent.cwd })) ?? null, kill: killTree })
   await leftovers.open()
   const resources = createResources({ sample: realResourceSample(), self: process.pid, runs: runPids, names: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, name: agent.name })) ?? [] })
@@ -443,7 +447,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   })
   // Phone access (opt-in): its setting, paired devices (token hashes only) and log.
   const phoneStore = await openPhoneStore(dir, (line) => console.log(`Phone access: ${line}`))
-  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => (await runUpdateStep("git", ["fetch", "origin"], folder)).code === 0, agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), subagents, permissions, setup, activity, replies, people, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, got6Settings, trustedOrgs, approvedFolders: { store: approvedFolders, dataDir: dir, keep: [claudeFolderNow(dir)] }, accounts, providers, accountsChanged: () => accountsChanged(), openTerminal: (run) => openTerminalWindow(run, realTerminalDeps(shellEnv(process.env, [sessionKey, hookToken]))), accountTools: { processes: accountProcesses, usageSignedIn: async (kind, env) => (await adapterFor(kind)?.planUsage?.signedIn?.({ env: { ...process.env, ...env }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? false, homeEntries: () => listHomeEntries(os.homedir()), dataDir: dir, homedir: os.homedir(), platform: process.platform }, leadDone, leadWakeState, stepStore, schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true, kokoroOn: () => kokoroChosen((id) => got6Settings.value(id)) }) })
+  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => (await runUpdateStep("git", ["fetch", "origin"], folder)).code === 0, agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), subagents, permissions, setup, activity, replies, install, people, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, got6Settings, trustedOrgs, approvedFolders: { store: approvedFolders, dataDir: dir, keep: [claudeFolderNow(dir)] }, accounts, providers, accountsChanged: () => accountsChanged(), openTerminal: (run) => openTerminalWindow(run, realTerminalDeps(shellEnv(process.env, [sessionKey, hookToken]))), accountTools: { processes: accountProcesses, usageSignedIn: async (kind, env) => (await adapterFor(kind)?.planUsage?.signedIn?.({ env: { ...process.env, ...env }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? false, homeEntries: () => listHomeEntries(os.homedir()), dataDir: dir, homedir: os.homedir(), platform: process.platform }, leadDone, leadWakeState, stepStore, schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true, kokoroOn: () => kokoroChosen((id) => got6Settings.value(id)) }) })
   const port = await listenOnFreePort(app, hello?.port ?? null)
   tell(process.send?.bind(process), { kind: "listening", port })
   listening(port)

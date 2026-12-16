@@ -2,6 +2,7 @@ import os from "node:os"
 import path from "node:path"
 import { setupCheck, type SetupCheck } from "../../../shared/firstRun.js"
 import { findProgram, isRunnableFile, type Launch } from "../../shell/programPath.js"
+import { AGY_LINK, agyInstallCommand } from "./antigravityInstall.js"
 
 // Where Google Antigravity CLI (`agy`, beta in Got6) lives. It comes from a script installer, not npm:
 // https://antigravity.google/docs/getting-started?tab=cli puts it in ~/.local/bin (macOS, Linux) or
@@ -25,13 +26,15 @@ export function findAgy(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home:
   return fallback !== null && runnable(fallback) ? { file: fallback, prefix: [] } : null
 }
 
-// Looked up again after a while, so an install while Got6 runs shows up without a restart.
+// A found agy is remembered for a while; a missing one is looked for every time, so an install while Got6 runs shows up at once.
 const FIND_AGAIN_MS = 30_000
-let cached: { at: number; launch: Launch | null } | null = null
+let cached: { at: number; launch: Launch } | null = null
 
 export function agyLaunch(now: number = Date.now()): Launch | null {
-  if (cached === null || now - cached.at > FIND_AGAIN_MS) cached = { at: now, launch: findAgy(process.env, process.platform, os.homedir()) }
-  return cached.launch
+  if (cached !== null && now - cached.at <= FIND_AGAIN_MS) return cached.launch
+  const launch = findAgy(process.env, process.platform, os.homedir())
+  cached = launch === null ? null : { at: now, launch }
+  return launch
 }
 
 // https://antigravity.google/docs/install?tab=cli: sign-in is OAuth kept in the OS keyring, which Got6 never reads.
@@ -40,14 +43,9 @@ export function agyEnvAuth(env: NodeJS.ProcessEnv): boolean {
   return env.AGY_ADC_AUTH === "true" || (env.GEMINI_API_KEY ?? "") !== ""
 }
 
-// From github.com/google-antigravity/antigravity-cli (its README, "Installation").
-function agyInstall(platform: NodeJS.Platform): string {
-  return platform === "win32" ? "irm https://antigravity.google/cli/install.ps1 | iex" : "curl -fsSL https://antigravity.google/cli/install.sh | bash"
-}
-
 // The setup check's line. agy is optional, so a missing one is not a failure.
 export function describeAgy(found: boolean, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): SetupCheck {
-  if (!found) return setupCheck("agy", "missing", "agy not found. Optional: Antigravity agents (beta).", { fix: "To use them, install Antigravity CLI, then open a new terminal.", command: agyInstall(platform), link: "https://antigravity.google/docs/getting-started?tab=cli" })
+  if (!found) return setupCheck("agy", "missing", "agy not found. Optional: Antigravity agents (beta).", { fix: "To use them, install Antigravity CLI, then open a new terminal.", command: agyInstallCommand(platform), link: AGY_LINK })
   if (agyEnvAuth(env)) return setupCheck("agy", "ready", "agy found; it signs in from its environment.")
   return setupCheck("agy", "ready", "agy found. Its sign-in can't be checked.", { fix: "Run agy once in a terminal to sign in.", command: AGY })
 }

@@ -65,6 +65,7 @@ import { createStartSteps, registerStartRoutes } from "../spaces/startRoutes.js"
 import { registerRepoRoutes } from "../repos/repoRoutes.js"
 import { registerPermissionRoutes, type PermissionRouteDeps } from "../permissions/permissionRoutes.js"
 import { registerSetupRoutes, type SetupDeps } from "../settings/setupRoutes.js"
+import { registerInstallRoutes, type InstallRouteDeps } from "../install/installRoutes.js"
 import type { ActivityLog } from "../messages/activityLog.js"
 import { registerActivityRoutes } from "../messages/activityRoutes.js"
 import { cachedMergeCheck } from "../usage/costReadout.js"
@@ -323,6 +324,8 @@ export interface AppDeps {
   accountsChanged?: () => void
   // Multiple accounts' "Sign in": opens a terminal window on this computer. Absent: the page only shows the line to copy.
   openTerminal?: (run: { command: string; env: Record<string, string> }) => Promise<TerminalResult>
+  // Setup's "Install" for an agent CLI (PC only). Absent: those routes do not exist.
+  install?: Pick<InstallRouteDeps, "installer" | "signInRun">
   // Multiple accounts' browser sign-in, who is signed in, and found login folders. Absent: none of them.
   accountTools?: {
     processes: AccountProcesses
@@ -1031,6 +1034,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     notice: (id, text) => void addNote({ workspaceId: id, paneId: "", name: "Got6" }, text),
   })
   if (deps.managed && clone) registerRepoRoutes(app, clone)
+  if (deps.install) registerInstallRoutes(app, { ...deps.install, ...(deps.openTerminal ? { openTerminal: deps.openTerminal } : {}) })
   if (deps.setup) registerSetupRoutes(app, { setup: deps.setup, fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, poller, spaceHomes: () => (poller.current()?.spaces ?? []).flatMap((space) => spaceHomes.get(space) ?? []) })
   if (deps.launch) registerOpenPathRoute(app, { launch: deps.launch, findEditor: deps.findEditor })
   // Started on the first preview; ends with the app, and its tokens with it.

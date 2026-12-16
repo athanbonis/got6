@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto"
+import os from "node:os"
 import { boundedText, type ActivityStep, type ToolCategory } from "../../../shared/activity.js"
 import { isRecord } from "../../../shared/guards.js"
 import type { PermissionMode } from "../../../shared/permissionMode.js"
@@ -7,6 +8,7 @@ import type { HeadlessAgent, HeadlessEvent, HeadlessIo, HeadlessLaunch, Headless
 import { helperName } from "../helperName.js"
 import { PERMISSION_MCP_SERVER } from "../toolNames.js"
 import { findProgram } from "../../shell/programPath.js"
+import { codexFolders } from "./codexInstall.js"
 
 // OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
@@ -160,8 +162,9 @@ export function codexMergeArgs(args: readonly string[]): string[] {
 }
 
 // The npm package installs a .cmd shim on Windows; it runs through its script with Got6's Node, never a shell.
-export function codexLaunch(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): HeadlessLaunch | null {
-  const found = findProgram("codex", env, platform)
+// Also in the folder its installer uses, so a fresh install works without a restart.
+export function codexLaunch(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home: string = os.homedir()): HeadlessLaunch | null {
+  const found = findProgram("codex", env, platform, process.execPath, codexFolders(env, platform, home))
   return found.ok ? found.launch : null
 }
 

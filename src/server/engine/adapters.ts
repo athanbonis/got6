@@ -11,6 +11,10 @@ import { claudeGot6Command, createClaudeCommands } from "./claude/claudeCommands
 import { claudeFolder } from "./claude/claudeFolderSource.js"
 import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravity/antigravityHeadless.js"
 import { agyLaunch } from "./antigravity/antigravityProgram.js"
+import { AGY_INSTALL } from "./antigravity/antigravityInstall.js"
+import { CLAUDE_INSTALL } from "./claude/claudeInstall.js"
+import { CODEX_INSTALL } from "./codex/codexInstall.js"
+import type { InstallSpec } from "../shell/installTypes.js"
 import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote, isClaudeSessionId } from "./claude/claudeHeadless.js"
 import { BRANCH_TYPES } from "../../shared/branchName.js"
 import type { HeadlessAgent } from "./headless.js"
@@ -108,6 +112,8 @@ export interface AgentAdapter {
   contextMeter?: (reading: ContextReading) => ContextMeter
   // Whether a new agent of this kind can start on this machine (its program is found); absent means always.
   available?: () => boolean
+  // How its CLI is installed from Setup (its vendor's own command per OS) and where the installer puts it.
+  install?: InstallSpec
   // Still in beta: the New agent dialog marks it so.
   beta?: boolean
   // What Got6 can tell about its connectors (Settings > Connections); absent means it is not listed there.
@@ -313,6 +319,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       skillCommand: claudeSkillCommand(os.homedir(), claudeFolder),
       listSkills: claudeListSkills(os.homedir(), claudeFolder),
       headless: CLAUDE_HEADLESS,
+      install: CLAUDE_INSTALL,
       // stream-json input takes a user line mid-turn; Claude reads it once, after the current step.
       takesMidTurn: true,
       integrationArgs: claudeIntegrationArgs,
@@ -328,6 +335,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       beta: true,
       connections: { label: "Codex", learns: "unknown", unknownHint: "Unknown. Got6 can't see Codex's MCP servers. Check again." },
       available: () => codexLaunch() !== null,
+      install: CODEX_INSTALL,
       // History: only this agent's own session file under $CODEX_HOME/sessions (default ~/.codex), read-only, found by its thread id.
       readLastText: CODEX_SESSIONS.readLastText,
       readTranscript: CODEX_SESSIONS.readTranscript,
@@ -405,6 +413,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       efforts: { options: AGY_EFFORTS.map((id) => ({ id, label: id })), startArgs: (id) => ["--effort", id] },
       headless: AGY_HEADLESS,
       available: () => agyLaunch() !== null,
+      install: AGY_INSTALL,
     },
   ],
   [
@@ -457,7 +466,12 @@ export function accountOwner(store: { startedAccount(agent: { paneId: string; na
 export function accountSignIn(kind: string, folder: string): { command: string; env: Record<string, string> } | null {
   const adapter = adapterFor(kind)
   const env = adapter?.headless?.accountEnv?.(folder)
-  return adapter?.headless && env ? { command: adapter.headless.command, env } : null
+  if (!adapter?.headless || !env) return null
+  // The window runs the plain name; when the program is only in its installer's folder, that folder goes first on PATH.
+  const launch = adapter.headless.launch?.() ?? null
+  const bin = launch !== null && launch.prefix.length === 0 && path.isAbsolute(launch.file) ? path.dirname(launch.file) : null
+  const current = process.env.PATH ?? ""
+  return { command: adapter.headless.command, env: bin === null ? env : { ...env, PATH: current === "" ? bin : `${bin}${path.delimiter}${current}` } }
 }
 
 // Browser sign-in into an account's folder: the agent's own login command with the folder's env, and the hosts its
@@ -501,6 +515,16 @@ export function connectionAdapters(): { kind: string; facts: ConnectionsFacts; c
     const adapter = adapterFor(kind)
     return adapter?.connections === undefined ? [] : [{ kind, facts: adapter.connections, canProvider: adapter.headless?.apiProviders === true }]
   })
+}
+
+// The install recipes of the agents whose CLI Setup can install, by tool id.
+export function installSpecs(): InstallSpec[] {
+  return [...ADAPTERS.values()].flatMap((adapter) => (adapter.install ? [adapter.install] : []))
+}
+
+// Folders where a tool's installer puts it; empty for any other program.
+export function installFolders(name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home: string): string[] {
+  return installSpecs().find((spec) => spec.tool === name)?.folders(env, platform, home) ?? []
 }
 
 export function adapterFor(agentType: string): AgentAdapter | null {

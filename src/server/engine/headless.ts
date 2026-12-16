@@ -584,7 +584,7 @@ export interface StartContext {
 
 // The note when the command is not found: what is missing and how to fix it.
 export function notFoundNote(program: string, installHint: string | null): string {
-  return `${program} was not found on PATH. ${installHint ?? `Install ${program}, then restart Got6.`}`
+  return `${program} was not found on PATH. ${installHint ?? `Install ${program}, then try again.`}`
 }
 
 // The note for a process that ended without being asked to. ENOENT names what is missing: the folder or the program.
