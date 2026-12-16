@@ -1,10 +1,10 @@
 import { expect, test } from "vitest"
 import { choiceFrom, choicesFrom, leadEngineFrom, sameWay } from "../../web/src/setupAgentsData.js"
 
-const row = { id: "claude", label: "Claude Code", kind: "agent", state: "ready", text: "ok", fix: null, command: null, link: null, login: true, facts: { canLead: true, hasGot6Tools: true, readOnly: false, beta: false, honours: ["chrome", "nope"] }, limits: [{ code: "beta", text: "Beta." }, { code: "new", text: "?" }], provider: null }
+const row = { id: "claude", label: "Claude Code", kind: "agent", state: "ready", text: "ok", fix: null, command: null, link: null, login: true, facts: { canLead: true, hasGot6Tools: true, leadHeld: true, readOnly: false, beta: false, honours: ["chrome", "nope"] }, limits: [{ code: "beta", text: "Beta." }, { code: "held-lead", text: "Held." }, { code: "new", text: "?" }], provider: null }
 
 test("a choice is read only when every part fits; unknown limits and features are dropped", () => {
-  expect(choiceFrom(row)).toMatchObject({ id: "claude", login: true, facts: { honours: ["chrome"] }, limits: [{ code: "beta", text: "Beta." }] })
+  expect(choiceFrom(row)).toMatchObject({ id: "claude", login: true, facts: { honours: ["chrome"] }, limits: [{ code: "beta", text: "Beta." }, { code: "held-lead", text: "Held." }] })
   expect(choiceFrom({ ...row, state: "great" })).toBeNull()
   expect(choiceFrom({ ...row, kind: "provider" })).toBeNull()
   // A login or lead answer that is not a plain yes or no is "not known".

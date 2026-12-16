@@ -6,7 +6,7 @@ import { KIND_FEATURES } from "../../src/shared/types.js"
 // What the server says about the agents and the lead, checked before use. A row that does not fit is left out.
 
 const STATES: readonly ChoiceState[] = [...TOOL_STATES, "needs-config"]
-const LIMITS: readonly LimitCode[] = ["cannot-lead", "lead-unknown", "no-got6-tools", "read-only", "beta", "missing-features"]
+const LIMITS: readonly LimitCode[] = ["cannot-lead", "lead-unknown", "held-lead", "no-got6-tools", "read-only", "beta", "missing-features"]
 
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null)
 const yesNo = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null)
@@ -14,7 +14,7 @@ const yesNo = (value: unknown): boolean | null => (typeof value === "boolean" ? 
 function factsFrom(value: unknown): ChoiceFacts | null {
   if (!isRecord(value) || typeof value.hasGot6Tools !== "boolean" || typeof value.readOnly !== "boolean" || typeof value.beta !== "boolean") return null
   const honours: readonly unknown[] = Array.isArray(value.honours) ? value.honours : []
-  return { canLead: yesNo(value.canLead), hasGot6Tools: value.hasGot6Tools, readOnly: value.readOnly, beta: value.beta, honours: KIND_FEATURES.filter((feature) => honours.includes(feature)) }
+  return { canLead: yesNo(value.canLead), hasGot6Tools: value.hasGot6Tools, leadHeld: value.leadHeld === true, readOnly: value.readOnly, beta: value.beta, honours: KIND_FEATURES.filter((feature) => honours.includes(feature)) }
 }
 
 function limitsFrom(value: unknown): ChoiceLimit[] {

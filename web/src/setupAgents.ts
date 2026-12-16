@@ -1,4 +1,4 @@
-import { cantYetLine, summarizePicks, type AgentChoice } from "../../src/shared/agentChoices.js"
+import { cantYetLine, heldLeadLine, summarizePicks, type AgentChoice } from "../../src/shared/agentChoices.js"
 import type { InstallTool } from "../../src/shared/install.js"
 import { sameWay, type LeadEngine, type LeadWay } from "./setupAgentsData.js"
 import { FIELD_PROBLEM, FOOT, LOGIN_UNKNOWN, STATUS } from "./setupAgentsText.js"
@@ -54,11 +54,11 @@ export function statusOf(choice: AgentChoice, program: string | null): RowStatus
   return no(choice.provider.keyPresent ? STATUS.needsAddress : STATUS.keyNotSet)
 }
 
-// The plain lines under a picked agent: a sign-in that can't be told, and what it can't do yet.
+// The plain lines under a picked agent: a sign-in that can't be told, and what it can't do yet, also as the lead.
 export function agentLines(choice: AgentChoice): string[] {
   const cant = cantYetLine(choice.limits)
   const login = choice.kind === "agent" && choice.state === "ready" && choice.login === null ? [[LOGIN_UNKNOWN, choice.fix].filter((part) => part !== null).join(" ")] : []
-  return [...login, ...(cant === null ? [] : [cant])]
+  return [...login, ...[cant, heldLeadLine(choice.limits)].filter((line) => line !== null)]
 }
 
 export interface ProviderFields {

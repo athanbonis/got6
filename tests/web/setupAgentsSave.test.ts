@@ -5,7 +5,7 @@ import type { LeadEngine } from "../../web/src/setupAgentsData.js"
 import { saveAgents, type SaveCalls, type SaveInput } from "../../web/src/setupAgentsSave.js"
 import { SAVE_FAILED } from "../../web/src/setupAgentsText.js"
 
-const choice = (id: string, over: Partial<AgentChoice> = {}): AgentChoice => ({ id, label: id, kind: "agent", state: "ready", text: "", fix: null, command: null, link: null, login: true, provider: null, limits: [], facts: { canLead: true, hasGot6Tools: true, readOnly: false, beta: false, honours: [] }, ...over })
+const choice = (id: string, over: Partial<AgentChoice> = {}): AgentChoice => ({ id, label: id, kind: "agent", state: "ready", text: "", fix: null, command: null, link: null, login: true, provider: null, limits: [], facts: { canLead: true, hasGot6Tools: true, leadHeld: false, readOnly: false, beta: false, honours: [] }, ...over })
 const claude = choice("claude")
 const router = choice("openrouter", { kind: "provider", login: null, provider: { enabled: false, keyEnv: "", keyPresent: false }, state: "needs-config" })
 const routerReady = { ...router, state: "ready" as const, provider: { enabled: false, keyEnv: "R_KEY", keyPresent: true } }

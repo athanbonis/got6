@@ -23,7 +23,7 @@ Desktop app coming soon.
 - Windows 11, Linux (tested on Omarchy) or macOS (beta).
 - Node 22 or later (and pnpm, to run from source)
 - git, and the GitHub CLI (`gh`) for PRs
-- One coding agent that works: Claude Code (`claude`), or, in beta, Antigravity (`agy`), Codex (`codex`) or Grok (`grok`), signed in with your own account. OpenRouter and your own API (beta) run the Claude Code program with your key. Setup can install some of them. Running the lead needs Claude Code or one of those keys for now. See [docs/engines.md](docs/engines.md).
+- One coding agent that works: Claude Code (`claude`), or, in beta, Antigravity (`agy`), Codex (`codex`) or Grok (`grok`), signed in with your own account. OpenRouter and your own API (beta) run the Claude Code program with your key. Setup can install some of them. The lead runs on Claude Code, one of those keys or, in beta, Codex, which can't run commands or edit files as the lead yet. See [docs/engines.md](docs/engines.md).
 
 ## Getting started
 

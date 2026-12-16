@@ -4,12 +4,13 @@ import { agentLines, agentsView, changedFields, fieldProblem, idsOn, leadPlan, p
 import type { LeadEngine } from "../../web/src/setupAgentsData.js"
 import { FOOT } from "../../web/src/setupAgentsText.js"
 
-const FACTS: ChoiceFacts = { canLead: false, hasGot6Tools: true, readOnly: false, beta: false, honours: [] }
+const FACTS: ChoiceFacts = { canLead: false, hasGot6Tools: true, leadHeld: false, readOnly: false, beta: false, honours: [] }
 const choice = (id: string, over: Partial<Omit<AgentChoice, "facts">> & { facts?: Partial<ChoiceFacts> } = {}): AgentChoice => {
   const facts = { ...FACTS, ...over.facts }
   return { id, label: id, kind: "agent", state: "ready", text: "", fix: null, command: null, link: null, login: true, provider: null, limits: choiceLimits(facts), ...over, facts }
 }
 const claude = choice("claude", { label: "Claude Code", facts: { canLead: true } })
+// Stands for an agent that can't lead: only the facts decide.
 const codex = choice("codex", { label: "Codex" })
 const openrouter = choice("openrouter", { label: "OpenRouter", kind: "provider", login: null, facts: { canLead: true }, provider: { enabled: false, keyEnv: "OPENROUTER_API_KEY", keyPresent: true } })
 const engine = (over: Partial<LeadEngine> = {}): LeadEngine => ({
@@ -49,6 +50,7 @@ test("each state has a short status; an unknown sign-in is never called ready", 
 test("under a picked agent: what it can't do yet, and a sign-in that can't be told", () => {
   expect(agentLines(claude)).toEqual([])
   expect(agentLines(codex)).toEqual(["Can't yet: run the lead."])
+  expect(agentLines(choice("codex", { facts: { canLead: true, leadHeld: true } }))).toEqual(["As the lead it can't run commands or edit files yet, and it reads files only through Got6."])
   expect(agentLines(choice("antigravity", { login: null, fix: "Run agy once.", facts: { canLead: true } }))).toEqual(["Got6 can't tell if you are signed in. Run agy once."])
 })
 
