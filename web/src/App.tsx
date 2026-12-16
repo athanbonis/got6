@@ -60,7 +60,7 @@ import { ManageDialogs } from "./ManageDialogs.js"
 import { anyMenuOpen } from "./Menu.js"
 import { ProfileBar } from "./ProfileBar.js"
 import type { ProfileItemId } from "./profileMenu.js"
-import { acknowledgedIds, latestPerPane, reactionChips, replyStripText } from "./replies.js"
+import { acknowledgedIds, foldedIds, heldPanes, latestPerPane, reactionChips, replyStripText } from "./replies.js"
 import { leadReactionChips } from "../../src/shared/leadReact.js"
 import { isActivityPage, isOldHomeHash, replaceRoute, routeKey, useRoute, type Route } from "./route.js"
 import { ShellNav, SpacesToggle } from "./ShellNav.js"
@@ -714,7 +714,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
         return true
       case "react":
         if (selected?.kind !== "reply") return false
-        if (action.emoji === "👍" && (!latestPerPane(messages).has(selected.id) || !sameSession(selected, agentsByPane.get(selected.paneId)))) return false
+        if (action.emoji === "👍" && (!latestPerPane(messages, foldedIds(state?.notes ?? NO_NOTES, agents), heldPanes(agents)).has(selected.id) || !sameSession(selected, agentsByPane.get(selected.paneId), state?.notes ?? NO_NOTES))) return false
         void onReact(selected, action.emoji)
         return true
       case "escape":

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A 👍 on the last reply you can see now works while Got6 hands the agent over to a fresh session, and after it. During a handover it waits and goes once to the new session, with the reply it answers. Got6's own handover messages no longer count as newer. A newer message from you or the agent, or a session replaced any other way, still refuses it.
+
 ### New
 
 - Setup asks which agents you use: Antigravity, Claude Code, Codex, Grok, OpenRouter or your own API. One that works is enough, and Claude Code is no longer needed to finish. Each row says what it still needs, and the page says what the lead will run on, or that none of your agents can run it yet. Under Codex it says what a Codex lead can't do yet.

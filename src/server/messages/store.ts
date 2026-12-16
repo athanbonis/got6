@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { isMessage, isRecord, isStoredLeadReaction, isStoredNote, isStoredPickup, isStoredReaction } from "../../shared/guards.js"
-import type { LeadReaction, LeadReactionEmoji, Message, Note, Reaction, ReactionEmoji, StoredLeadReaction, StoredPickup, StoredReaction } from "../../shared/types.js"
+import type { LeadReaction, LeadReactionEmoji, Message, Note, NoteHandover, Reaction, ReactionEmoji, StoredLeadReaction, StoredPickup, StoredReaction } from "../../shared/types.js"
 
 // Who a message came from, copied from the live agent so it outlives the pane.
 export function messageSource(
@@ -32,6 +32,8 @@ export interface Store {
   // at: epoch ms, now when not given.
   addNote(note: Omit<Note, "kind" | "id" | "at">, at?: number): Promise<Note>
   notes(): Note[]
+  // Saves the session a Got6 handover started on the latest handover note that ended `from` and has none yet; false when none.
+  linkHandoverSession(paneId: string, from: string, to: string): Promise<boolean>
   // Runs after each saved write; for live updates.
   onWrite?(listener: () => void): void
 }
@@ -126,7 +128,12 @@ export async function openStore(dir: string): Promise<Store> {
   for (const line of rawMessages.split(/\r?\n/)) {
     const parsed = line.trim() ? parseLine(line) : null
     if (parsed === null) continue
-    if (parsed.kind === "note") notes.push(parsed)
+    if (parsed.kind === "note") {
+      // A note saved again under its id (a session linked later) replaces the earlier line.
+      const at = notes.findIndex((note) => note.id === parsed.id)
+      if (at >= 0) notes[at] = parsed
+      else notes.push(parsed)
+    }
     else if (parsed.kind === "pickup") setTaken(messages, untakenIndex(messages, parsed.messageId))
     else if (parsed.kind === "lead_reaction") {
       if (leadReacted.has(reactionKey(parsed.messageId, parsed.emoji))) continue
@@ -220,6 +227,16 @@ export async function openStore(dir: string): Promise<Store> {
       })
     },
     notes: () => [...notes],
+    linkHandoverSession(paneId, from, to) {
+      return enqueue(async () => {
+        const index = notes.findLastIndex((note) => note.paneId === paneId && note.handover?.kind === "handover" && note.handover.sessionId === from && note.handover.toSessionId === undefined)
+        if (index < 0) return false
+        const linked: Note = { ...notes[index], handover: { ...(notes[index].handover as NoteHandover), toSessionId: to } }
+        await appendLine(linked)
+        notes[index] = linked
+        return true
+      })
+    },
     onWrite(listener) {
       writeListeners.push(listener)
     },
