@@ -98,3 +98,6 @@ export function leadItemProblem(item: Record<string, unknown>): string | null {
   if (item.type === "commandExecution") return CODEX_LEAD_COMMAND_NOTE
   return item.type === "mcpToolCall" && item.server !== PERMISSION_MCP_SERVER && item.server !== "codex" ? CODEX_LEAD_FOREIGN_CALL_NOTE : null
 }
+
+// Settings' "Lead uses my connectors" is not read for a Codex lead: it always runs with the owner's MCP servers off.
+export const CODEX_LEAD_CONNECTORS_NOTE = "Does nothing for a Codex lead: it always runs with your MCP servers off and hands connector work to agents."

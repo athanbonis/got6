@@ -15,6 +15,10 @@ test("defaultAgentKind: the type of the space's last messaged supported agent, e
   expect(defaultAgentKind("w1", messages, ["claude"])).toBe("claude")
 })
 
+test("defaultAgentKind: nothing installed picks nothing", () => {
+  expect(defaultAgentKind("w1", [prompt("w1:p1", "2026-01-01T09:00:00Z")], [])).toBe("")
+})
+
 test("kindChoices lists every supported kind, marking which are installed and which are beta", () => {
   const kinds = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" }
   expect(kindChoices(kinds, ["claude"], ["codex", "antigravity"], ["claude", "antigravity", "codex"])).toEqual([

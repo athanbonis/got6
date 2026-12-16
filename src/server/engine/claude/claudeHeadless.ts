@@ -203,6 +203,13 @@ function claudeCompactWindow(run: { settings?: TokenSettings }): number {
   return Math.max(MIN_AUTOCOMPACT, run.settings?.contextTokens ?? Number(SETTING_DEFAULTS.handoverTokens))
 }
 
+// What Settings' "Lead uses my connectors" does for a Claude lead (see claudeTrimmedLeadArgs), in plain words.
+export function claudeLeadConnectorsNote(viaProvider: boolean): string {
+  return viaProvider
+    ? "This lead runs on a provider, so it has no claude.ai connectors. Off: it also drops the MCP servers from your Claude Code config, its helpers too, and hands that work to agents. Only while Trimmed lead is on. Applies at the lead's next start."
+    : "On: the lead and its helpers keep your claude.ai connectors and MCP servers. Off: only Got6's own tools, and it hands connector work to agents; each turn costs a little less. Only while Trimmed lead is on. Applies at the lead's next start."
+}
+
 // A trimmed lead (Settings, on by default): https://code.claude.com/docs/en/cli-reference. --setting-sources user drops
 // project and local settings; --disable-slash-commands drops all skills and commands. It keeps the owner's claude.ai
 // connectors and MCP servers unless Settings' "Lead uses my connectors" is off: then --strict-mcp-config keeps only the

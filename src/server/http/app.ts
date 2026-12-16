@@ -83,7 +83,7 @@ import { createReposOf } from "../repos/spaceRepos.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
 import { redactSecrets } from "../messages/activityLog.js"
-import { adapterFor, canWorkInFolder, leadIsHeld, planAccounts, worktreeIncludeFile } from "../engine/adapters.js"
+import { adapterFor, canWorkInFolder, leadConnectorsNote, leadIsHeld, planAccounts, worktreeIncludeFile } from "../engine/adapters.js"
 import { freshFolder } from "../handover/freshStart.js"
 import { isDirectory } from "../core/folders.js"
 import { copyIntoWorktree, includedFiles, mainCheckout } from "../worktrees/worktreeFiles.js"
@@ -106,7 +106,8 @@ import type { TerminalResult } from "../shell/terminalWindow.js"
 import type { AccountsStore } from "../usage/accountsStore.js"
 import { agentAccount, type AgentAccountView } from "../usage/agentAccounts.js"
 import { PROVIDER_IDS } from "../engine/claude/claudeProviders.js"
-import { runsOnProvider, shownAccounts } from "../usage/shownAccounts.js"
+import { ownLoginFacts } from "./ownLoginFacts.js"
+import { shownAccounts } from "../usage/shownAccounts.js"
 import { resolveLeadEngine, type LeadFacts } from "../settings/leadEngine.js"
 import { registerLeadEngineRoutes } from "../settings/leadEngineRoutes.js"
 import { leadFacts } from "../settings/leadFacts.js"
@@ -647,7 +648,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const git = deps.git ?? runGit
   const held = deps.updates?.held
   let updates: SelfUpdate | null = null
-  const hold = held ? { on: () => updates?.holding() === true, put: async (prompt: { paneId: string; name: string; text: string }) => void (await held.add({ ...prompt, at: new Date(now()).toISOString() })) } : undefined
+  const hold = held ? { on: () => updates?.holding() === true, put: async (prompt: { paneId: string; name: string; text: string; images?: string[] }) => void (await held.add({ ...prompt, at: new Date(now()).toISOString() })) } : undefined
   // Without the engine's events nothing would ever mark a prompt as taken in, so none is tracked.
   const pickups = deps.replies ? storePickups(store) : undefined
   const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups })
@@ -756,10 +757,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           held,
           run: runHeld,
           takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
-          prompt: async (paneId, text) => {
+          prompt: async (paneId, text, images) => {
             const done = paneBusy(paneId)
             try {
-              return await engine.prompt(paneId, text)
+              return await engine.prompt(paneId, text, images === undefined ? undefined : { images })
             } finally {
               done()
             }
@@ -842,23 +843,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // A kind's own login (its plan usage and sign-in note) shows only while the owner uses it.
   const leadEngine = deps.leadEngine
   const shownLogins = leadEngine && ((accounts: AccountUsage[], snapshot: EngineSnapshot | null) => {
-    const facts = leadEngine.facts()
-    const providers = deps.providers
-    return shownAccounts(accounts, planAccounts(), {
-      picks: deps.setup?.firstRun.progress().picks ?? [],
-      leadChoice: leadEngine.store.get(),
-      automaticKind: async () => {
-        const resolved = await resolveLeadEngine(null, facts, leadEngine.store.unusable())
-        return resolved.ok ? resolved.run.kind : null
-      },
-      agents: snapshot?.agents ?? [],
-      past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })),
-      onProvider: (agent) => {
-        const space = snapshot?.spaces.find((one) => one.id === agent.workspaceId)
-        return providers !== undefined && runsOnProvider(agent, { providerKind: facts.providerKind(agent.agentType), started: providers.hasStarted(agent), startedOn: providers.startedProvider(agent), first: () => (space ? (providers.firstRun(agent, space)?.id ?? null) : providers.agentChoice(agent)) })
-      },
-      startedOnProvider: (agent) => (providers?.startedProvider(agent) ?? null) !== null,
-    })
+    const sources = { picks: () => deps.setup?.firstRun.progress().picks ?? [], leadEngine, ...(deps.providers ? { providers: deps.providers } : {}), past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })) }
+    return shownAccounts(accounts, planAccounts(), ownLoginFacts(sources, snapshot))
   })
   registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
@@ -1077,7 +1063,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     found: async (kind, taken) => pickFoundFolders(await accountTools.homeEntries(), { platform: accountTools.platform, homedir: accountTools.homedir, defaultFolder: accountDefaultFolder(kind), dataDir: accountTools.dataDir, taken, labelOf: (name) => accountFolderLabel(kind, name) }),
   }
   if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}), ...(tools ? { tools } : {}) })
-  if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, ...(deps.providers ? { providers: { ids: PROVIDER_IDS, ready: (id) => deps.providers?.ready(id) === true, enabled: (id) => deps.providers?.view().find((view) => view.id === id)?.config.enabled === true } } : {}) })
+  if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: { ids: PROVIDER_IDS, ready: (id) => deps.providers?.ready(id) === true, enabled: (id) => deps.providers?.view().find((view) => view.id === id)?.config.enabled === true } } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
   if (updates) registerUpdateRoutes(app, updates)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })

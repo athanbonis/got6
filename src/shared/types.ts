@@ -188,7 +188,7 @@ export interface AccountUsage extends UsageLimits {
 
 export type UsageAlert =
   | { id: string; kind: "context"; paneId: string; workspaceId: string; agentName: string; threshold: number; at: number }
-  | { id: string; kind: "limit"; window: LimitWindowName; threshold: number; at: number }
+  | { id: string; kind: "limit"; window: LimitWindowName; owner?: string | null; threshold: number; at: number }
 
 interface MessageBase {
   id: string

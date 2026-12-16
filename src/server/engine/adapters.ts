@@ -13,12 +13,14 @@ import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravity/antigrav
 import { agyLaunch } from "./antigravity/antigravityProgram.js"
 import { AGY_INSTALL } from "./antigravity/antigravityInstall.js"
 import { CLAUDE_INSTALL } from "./claude/claudeInstall.js"
+import { claudeAvailable } from "./claude/claudeLaunch.js"
 import { CODEX_INSTALL } from "./codex/codexInstall.js"
 import type { InstallSpec } from "../shell/installTypes.js"
 import type { CheckId } from "../../shared/firstRun.js"
 import type { Runnable, ToolAnswer } from "../../shared/toolAnswer.js"
 import { describeGrok } from "./grok/grokSetup.js"
-import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote, isClaudeSessionId } from "./claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, CLAUDE_WORKTREE_TOOL, claudeAddDirArgs, claudeConnectorsOffNote, claudeLeadConnectorsNote, isClaudeSessionId } from "./claude/claudeHeadless.js"
+import { CODEX_LEAD_CONNECTORS_NOTE } from "./codex/codexLead.js"
 import { BRANCH_TYPES } from "../../shared/branchName.js"
 import type { HeadlessAgent } from "./headless.js"
 import { findSkill, listSkillFiles, parseSkillMeta, type InstalledSkill } from "./skillFinder.js"
@@ -87,6 +89,8 @@ export interface AgentAdapter {
   efforts?: AgentEfforts
   // The message text plus attached images' absolute paths, as the agent reads them; absent means no images.
   withImages?: (text: string, paths: readonly string[]) => string
+  // Takes pictures apart from the text instead (the engine gets their paths); the text carries no path.
+  imagesApart?: boolean
   // Reads plan usage with the agent's default saved login, read-only.
   planUsage?: PlanUsageSource
   // The agent's own slash commands and skills for an agent working in cwd; read only, never run.
@@ -115,6 +119,8 @@ export interface AgentAdapter {
   contextMeter?: (reading: ContextReading) => ContextMeter
   // Whether a new agent of this kind can start on this machine (its program is found); absent means always.
   available?: () => boolean
+  // What "Lead uses my connectors" does for this kind's lead, in plain words; viaProvider: on an API provider. Absent: none.
+  leadConnectorsNote?: (viaProvider: boolean) => string
   // How its CLI is installed from Setup (its vendor's own command per OS) and where the installer puts it.
   install?: InstallSpec
   // Still in beta: the New agent dialog marks it so.
@@ -277,11 +283,6 @@ const CODEX_EFFORTS: AgentEfforts = {
 
 const CODEX_SESSIONS = codexSessionReader({ env: process.env, homedir: os.homedir() })
 
-// Codex reads an image from a plain absolute path in the prompt, like Claude (its view_image tool). Unverified.
-export function codexWithImages(text: string, paths: readonly string[]): string {
-  return [text.trim(), ...paths].filter((part) => part !== "").join("\n")
-}
-
 const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter>([
   [
     "claude",
@@ -326,6 +327,9 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       skillCommand: claudeSkillCommand(os.homedir(), claudeFolder),
       listSkills: claudeListSkills(os.homedir(), claudeFolder),
       headless: CLAUDE_HEADLESS,
+      leadConnectorsNote: claudeLeadConnectorsNote,
+      // Also what OpenRouter and your own API run: the same Claude Code program.
+      available: () => claudeAvailable(),
       install: CLAUDE_INSTALL,
       // stream-json input takes a user line mid-turn; Claude reads it once, after the current step.
       takesMidTurn: true,
@@ -343,6 +347,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       setup: { checkId: "codex" },
       connections: { label: "Codex", learns: "unknown", unknownHint: "Unknown. Got6 can't see Codex's MCP servers. Check again." },
       available: () => codexLaunch() !== null,
+      leadConnectorsNote: () => CODEX_LEAD_CONNECTORS_NOTE,
       install: CODEX_INSTALL,
       // History: only this agent's own session file under $CODEX_HOME/sessions (default ~/.codex), read-only, found by its thread id.
       readLastText: CODEX_SESSIONS.readLastText,
@@ -357,7 +362,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       worktreeIncludeFile: ".worktreeinclude",
       models: CODEX_MODELS,
       efforts: CODEX_EFFORTS,
-      withImages: codexWithImages,
+      imagesApart: true,
       planUsage: CODEX_PLAN_USAGE,
       commands: listCodexCommands,
       isRawCommand: codexIsRawCommand,
@@ -594,6 +599,11 @@ export function leadKind(): string | null {
   return SUPPORTED_AGENT_TYPES.find((kind) => canLead(kind) && (adapterFor(kind)?.available?.() ?? true)) ?? null
 }
 
+// What "Lead uses my connectors" does for a lead of this kind; null when it has no lead or says nothing.
+export function leadConnectorsNote(kind: string, viaProvider: boolean): string | null {
+  return adapterFor(kind)?.leadConnectorsNote?.(viaProvider) ?? null
+}
+
 // The include file of the first agent kind that has one; null when none does.
 export function worktreeIncludeFile(): string | null {
   for (const kind of SUPPORTED_AGENT_TYPES) {
@@ -681,7 +691,7 @@ export function kindFacts(): Record<string, KindFacts> {
       worktree: adapter.worktreeBranch === undefined ? null : adapter.got6MakesWorktree === true ? "got6" : "agent",
       planUsage: adapter.planUsage !== undefined,
       commands: adapter.commands !== undefined,
-      images: adapter.withImages !== undefined,
+      images: adapter.withImages !== undefined || adapter.imagesApart === true,
       got6Tools: hasGot6Tools(kind),
       honours: [...(adapter.honours ?? [])],
     }

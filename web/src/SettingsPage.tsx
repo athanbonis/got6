@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { checkSettingValue, SETTING_DEFAULTS, type SettingId, type SettingValue } from "../../src/shared/got6Settings.js"
 import type { AccountUsage, KindFacts } from "../../src/shared/types.js"
 import { AccountsSection } from "./AccountsSection.js"
@@ -21,6 +21,8 @@ import { TalkSettings } from "./TalkSettings.js"
 import { TalkSetup } from "./TalkSetup.js"
 import { StyleNotesPanel } from "./StyleNotesPanel.js"
 import { LeadEngineChoice } from "./LeadEngineChoice.js"
+import { fetchLeadEngine } from "./leadEngineApi.js"
+import { connectorsRowNote, type LeadEngineView } from "./leadEngineRow.js"
 import { ProvidersSettings } from "./ProvidersSettings.js"
 import { SettingsIcon } from "./SettingsIcons.js"
 import { SettingsSearch } from "./SettingsSearch.js"
@@ -244,6 +246,15 @@ function KindSectionView({ section, state }: { section: KindSection; state: Sett
 export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, onBack, kindFacts, usage, version }: { target: { section: string; n: number } | null; profile: ProfileSettingsProps; onOpenSpaces: () => void; onUpdateChecked: () => void; onBack: () => void; kindFacts: Readonly<Record<string, KindFacts>>; usage: readonly AccountUsage[]; version: string | null }) {
   const state = useSettings()
   const paused = useLivePausedNote()
+  // What runs the lead decides what the connectors row does; a failed read keeps the row's own note.
+  const [engine, setEngine] = useState<LeadEngineView | null>(null)
+  const loadEngine = useCallback(async () => {
+    const next = await fetchLeadEngine()
+    setEngine((was) => next ?? was)
+  }, [])
+  useEffect(() => {
+    void loadEngine()
+  }, [loadEngine])
   const sections = useMemo(() => buildSections(buildGroups(state.view)), [state.view])
   const kinds = buildKindSections(state.view, kindFacts)
   const [current, setCurrent] = useState(() => readSettingsSection(SECTION_DEFS.map((def) => def.id)))
@@ -287,7 +298,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
     }, 0)
   }
 
-  const rowView = (row: Row) => (row.kind === "link" ? <LinkRowView key={row.link} row={row} onOpenSpaces={onOpenSpaces} /> : <SettingRowView key={row.id} row={row} state={state} pausedNote={row.id === "liveBackground" ? paused : null} />)
+  const rowView = (row: Row) => (row.kind === "link" ? <LinkRowView key={row.link} row={row} onOpenSpaces={onOpenSpaces} /> : <SettingRowView key={row.id} row={row} state={state} pausedNote={row.id === "liveBackground" ? paused : row.id === "leadConnectors" ? connectorsRowNote(row.note, engine) : null} />)
   return (
     <main className="channel settings-page" aria-label="Settings">
       <header className="channel-head">
@@ -330,7 +341,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
               {active.rows.some((row) => row.kind === "link" || row.id !== "leadMode") && (
                 <div className="card">
                   {active.def.id === "notify" && <NotificationsRow on={profile.notifications} note={profile.notificationsNote} onToggle={profile.onToggleNotifications} />}
-                  {active.def.id === "lead" && <LeadEngineChoice />}
+                  {active.def.id === "lead" && <LeadEngineChoice onChanged={() => void loadEngine()} />}
                   {active.rows.filter((row) => row.kind === "link" || row.id !== "leadMode").map(rowView)}
                   {active.def.id === "accounts" && <AccountsSection usage={usage} />}
                   {active.def.id === "general" && (
