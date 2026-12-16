@@ -626,9 +626,9 @@ export interface LeadDeskRouteDeps {
   refreshSnapshot: () => Promise<void>
   // What a lead start runs: the owner's choice or what automatic finds; no quiet fall back from a chosen one.
   leadRun: () => Promise<LeadResolved>
-  // Remembers the provider and model a new lead starts on, before its first run; false when the provider is off.
   // Whether the run could start now (a provider that is off or has no key cannot); asked before anything is created.
   leadReady: (run: { provider: ProviderId | null }) => boolean
+  // Remembers the provider and model a new lead starts on, before its first run; false when the provider is off.
   pinLead: (agent: { paneId: string; name: string }, run: { provider: ProviderId | null; model: string | null }) => Promise<boolean>
   // The normal send path to the lead, for Got6's own notes to it.
   send: (agent: SnapshotAgent, text: string, tag: Got6Tag) => Promise<SendOutcome>
