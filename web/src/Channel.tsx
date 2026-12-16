@@ -18,7 +18,7 @@ import { isNearTop, needsMoreToScroll } from "./chatLayout.js"
 import { arrivedAfter, followsAfterScroll, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
 import { chatRows, dayLabel, localDay, type ChatRow } from "./chatRows.js"
 import { Composer } from "./Composer.js"
-import { receipt, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
+import { receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
 import { formatTime, formatWorked } from "./format.js"
 import { standupGroups, type StandupEntry, type StandupResult } from "./standup.js"
@@ -515,9 +515,11 @@ export function Channel(props: ChannelProps) {
   const liveCount = members.filter((agent) => !agent.gone).length
   const named = namesAgents(members.map((agent) => agent.paneId), messages)
   const today = localDay(new Date().toISOString())
-  // Messages are append-only, so the count and last id say whether the list changed between polls.
+  // Messages are append-only, so the count and last id say whether the list changed between polls; only "taken in" is
+  // set later.
+  const takenIn = takenCount(messages)
   const lastId = messages.at(-1)?.id
-  const standups = useMemo(() => standupGroups(messages), [space.id, messages.length, lastId])
+  const standups = useMemo(() => standupGroups(messages), [space.id, messages.length, lastId, takenIn])
   // Autocomplete learns from this channel; the same while the messages and space are.
   const autocompleteSource = useMemo(() => ({ space, messages }), [space, messages])
   const standupEntries = (leadId: string): StandupEntry[] | null =>
@@ -529,7 +531,7 @@ export function Channel(props: ChannelProps) {
   const goAheads = goAheadPromptIds(messages, (id) => reactions.get(id)?.includes("👍") === true)
   const goAheadKey = [...goAheads].join(",")
   const hiddenPrompts = useMemo(() => new Set([...standups.hidden, ...goAheads]), [standups, goAheadKey])
-  const rows = useMemo(() => chatRows(messages, { dayOf: localDay, newId, hidden: hiddenPrompts, folded: foldedReplyIds(props.notes), skipBlocked: deckHere, noWorked: inLeadChat }), [space.id, messages.length, lastId, newId, hiddenPrompts, deckHere, inLeadChat, props.notes])
+  const rows = useMemo(() => chatRows(messages, { dayOf: localDay, newId, hidden: hiddenPrompts, folded: foldedReplyIds(props.notes), skipBlocked: deckHere, noWorked: inLeadChat }), [space.id, messages.length, lastId, takenIn, newId, hiddenPrompts, deckHere, inLeadChat, props.notes])
   const showMessage = useCallback((id: string) => show(standups.leadOf.get(id) ?? id), [show, standups])
   const loadToJump = useOlderJump(
     messages,

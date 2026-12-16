@@ -38,6 +38,8 @@ export type HeadlessEvent =
   | { kind: "notice"; text: string }
   // The running turn answers these messages from now on (ids Got6 gave them; answersById agents only).
   | { kind: "answering"; ids: string[] }
+  // The agent took these messages in (ids Got6 gave them; reportsPickup agents only).
+  | { kind: "taken"; ids: string[] }
   | {
       kind: "turnEnd"
       replyId: string | null
@@ -222,6 +224,9 @@ export interface HeadlessAgent {
   // userLine takes a message id and the agent reports which ids each turn answers (answering events, turnEnd.answered),
   // so Talk mode follows the right turn even when the agent folds a message into a running turn. Absent: counted.
   answersById?: boolean
+  // send (or userLine) takes a message id and the agent reports when it takes that message in (taken events), which may
+  // be long after it was sent. Absent: the chat's check marks go by the agent's status and replies.
+  reportsPickup?: true
   // Token-saving start arguments and environment for a run (the lead or another agent); absent means none. The environment
   // is a default: the owner's own value for a name wins.
   // guidance: what Got6 tells this run (src/shared/agentGuidance.ts); "" for the lead.
@@ -303,6 +308,8 @@ export type RunOutput =
   | { kind: "todos"; open: number; done: number; total: number; now?: string; items?: StepItem[] }
   // The turn's main-conversation tool calls reached the nudge threshold; given once a turn.
   | { kind: "toolCalls"; count: number }
+  // The agent took these messages in.
+  | { kind: "taken"; ids: string[] }
 
 type Helper = { toolUseId: string | null; background: boolean }
 
@@ -337,6 +344,8 @@ export interface RunState {
   // By message id (answersById): "yes" once the agent has reported an id; "no" when a turn ended without one while
   // ids were waiting (an older version); until then, counted.
   byId: "unknown" | "yes" | "no"
+  // The agent has reported a message as taken in, so it can be trusted to for the next ones.
+  pickupSeen: boolean
   // The ids the running turn answers now, and ids sent and not answered yet.
   answering: readonly string[]
   unanswered: readonly string[]
@@ -420,7 +429,7 @@ export type RunInput = HeadlessEvent | { kind: "sent"; id?: string } | { kind: "
 export const MAX_HELPERS = 50
 
 export function newRunState(sessionId: string | null = null, askHost = false): RunState {
-  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", limits: null, draft: null, open: false, sends: 0, settledSends: 0, settledTurns: 0, waiting: 0, byId: "unknown", answering: [], unanswered: [], ended: [] }
+  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", limits: null, draft: null, open: false, sends: 0, settledSends: 0, settledTurns: 0, waiting: 0, byId: "unknown", pickupSeen: false, answering: [], unanswered: [], ended: [] }
 }
 
 // A draft longer than this stops growing; Talk mode only needs its first sentences.
@@ -488,8 +497,11 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
     case "answering": {
       // A new message being answered: what was written before was for another one.
       const same = input.ids.length === state.answering.length && input.ids.every((id) => state.answering.includes(id))
-      return { state: { ...state, answering: input.ids, byId: "yes", draft: same ? state.draft : null, open: true }, out: [] }
+      // Answering a message proves it was taken in, also where no pickup was reported.
+      return { state: { ...state, answering: input.ids, byId: "yes", draft: same ? state.draft : null, open: true }, out: same ? [] : [{ kind: "taken", ids: input.ids }] }
     }
+    case "taken":
+      return { state: { ...state, pickupSeen: true }, out: [{ kind: "taken", ids: input.ids }] }
     case "settled":
       // Quiet after a turn: nothing more comes for what still waited.
       return state.open ? { state, out: [] } : { state: { ...state, waiting: 0, unanswered: [], settledSends: state.sends, settledTurns: state.turns }, out: [] }
@@ -548,6 +560,8 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       for (const call of input.denied) denied.set(call.toolUseId, call.toolName)
       const turns = state.turns + 1
       const text = (input.text?.trim() ? input.text : state.lastText) ?? ""
+      const answered = (input.answered ?? []).filter((id) => !state.answering.includes(id))
+      if (answered.length > 0) out.push({ kind: "taken", ids: answered })
       if (text.trim()) out.push({ kind: "reply", replyId: input.replyId ?? `${sessionId ?? "run"}:${turns}`, text, sessionId })
       if (!input.ok) out.push({ kind: "note", text: "The agent's turn ended with an error." })
       if (denied.size > 0) out.push({ kind: "note", text: deniedNote([...denied.values()], state.askHost) })

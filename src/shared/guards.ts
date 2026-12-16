@@ -1,4 +1,4 @@
-import { LEAD_REACTION_EMOJIS, REACTION_EMOJIS, type LeadReaction, type LeadReactionEmoji, type StoredLeadReaction, type Agent, type AccountUsage, type AgentFolder, type AgentPr,type AgentStatus, type AgentUsage, type LimitWindow, type UsageAlert, type UsageLimits, type AppState, type HistoryStarts, type Message, type MessagePage, type ModelOption, type Note, type Reaction, type ReactionEmoji, type Space, type StoredReaction, type TranscriptItem } from "./types.js"
+import { LEAD_REACTION_EMOJIS, REACTION_EMOJIS, type LeadReaction, type LeadReactionEmoji, type StoredLeadReaction, type Agent, type AccountUsage, type AgentFolder, type AgentPr,type AgentStatus, type AgentUsage, type LimitWindow, type UsageAlert, type UsageLimits, type AppState, type HistoryStarts, type Message, type MessagePage, type ModelOption, type Note, type Reaction, type ReactionEmoji, type Space, type StoredPickup, type StoredReaction, type TranscriptItem } from "./types.js"
 import { isAvatarChoice } from "./avatars.js"
 import { isGot6NoteKind } from "./got6Notes.js"
 import { parseImageIds } from "./imageId.js"
@@ -25,7 +25,7 @@ export function isMessage(value: unknown): value is Message {
   if (!allStrings(value, ["id", "workspaceId", "paneId", "agentName", "agentType", "at"])) return false
   switch (value.kind) {
     case "prompt":
-      return typeof value.text === "string" && typeof value.queued === "boolean" && isOptionalId(value.replyTo) && (value.standup === undefined || typeof value.standup === "boolean") && (value.images === undefined || parseImageIds(value.images) !== null) && (value.command === undefined || typeof value.command === "boolean") && (value.lead === undefined || typeof value.lead === "string") && (value.pastes === undefined || parsePastedRanges(value.pastes, value.text.length) !== null) && (value.source === undefined || value.source === "got6") && (value.noteKind === undefined || isGot6NoteKind(value.noteKind)) && (value.ownerText === undefined || typeof value.ownerText === "string") && (value.talk === undefined || typeof value.talk === "boolean") && (value.device === undefined || typeof value.device === "string")
+      return typeof value.text === "string" && typeof value.queued === "boolean" && isOptionalId(value.replyTo) && (value.standup === undefined || typeof value.standup === "boolean") && (value.images === undefined || parseImageIds(value.images) !== null) && (value.command === undefined || typeof value.command === "boolean") && (value.lead === undefined || typeof value.lead === "string") && (value.pastes === undefined || parsePastedRanges(value.pastes, value.text.length) !== null) && (value.source === undefined || value.source === "got6") && (value.noteKind === undefined || isGot6NoteKind(value.noteKind)) && (value.ownerText === undefined || typeof value.ownerText === "string") && (value.talk === undefined || typeof value.talk === "boolean") && (value.device === undefined || typeof value.device === "string") && (value.pickup === undefined || typeof value.pickup === "boolean") && (value.taken === undefined || typeof value.taken === "boolean")
     case "reply":
       return typeof value.text === "string" && typeof value.transcriptPath === "string" && isOptionalId(value.replyTo) && isOptionalId(value.sessionId) && (value.interim === undefined || typeof value.interim === "boolean") && isOptionalId(value.activity) && (value.quiet === undefined || typeof value.quiet === "boolean") && (value.heard === undefined || typeof value.heard === "string") && (value.spaces === undefined || (Array.isArray(value.spaces) && value.spaces.every((id) => typeof id === "string")))
     case "blocked":
@@ -57,6 +57,10 @@ function isLeadReaction(value: unknown): value is LeadReaction {
 
 export function isStoredLeadReaction(value: unknown): value is StoredLeadReaction {
   return isRecord(value) && value.kind === "lead_reaction" && typeof value.id === "string" && isLeadReaction(value)
+}
+
+export function isStoredPickup(value: unknown): value is StoredPickup {
+  return isRecord(value) && value.kind === "pickup" && allStrings(value, ["id", "messageId", "at"])
 }
 
 export function isStoredReaction(value: unknown): value is StoredReaction {

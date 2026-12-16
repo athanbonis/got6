@@ -352,8 +352,8 @@ export interface LeadToolDeps {
   noteStyle?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // write_note: a checked input; finds the space's folder and writes. Without it the tool is not offered.
   writeNote?: (input: NoteInput, snapshot: EngineSnapshot) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
-  // react: one emoji on the owner's latest message to this lead; without it the tool is not offered.
-  react?: (emoji: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
+  // react: one emoji on the owner's latest message to this lead, or one back messages earlier; without it the tool is not offered.
+  react?: (emoji: unknown, back?: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
 }
 
 const WITHDRAW_REFUSALS: Record<Exclude<CloseDecision, { ok: true }>["error"], (id: string) => string> = {
@@ -816,17 +816,17 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
   ]
 }
 
-// react: a 👍, 👀 or ✅ on the owner's latest message, where a reply would only say "got it", "on it" or "done".
+// react: a 👍 or ✅ on the owner's message where a reply would only say that, or a 👀 before longer work.
 function reactTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: EngineSnapshot) => Promise<ToolOut>) => (args: unknown) => Promise<ToolOut>): McpTool[] {
   if (!deps.react) return []
   const meanings = LEAD_REACTION_EMOJIS.map((emoji) => `${emoji} ${LEAD_REACTION_LABEL[emoji]}`).join(", ")
   return [
     {
       name: LEAD_REACT_TOOL,
-      description: `Puts an emoji on the owner's latest message to you, shown under it: ${meanings}. Use it instead of a reply that would only acknowledge; then reply with just ${QUIET_MARKER}. Not for messages said in Talk mode.`,
-      inputSchema: { type: "object", properties: { emoji: { type: "string", enum: [...LEAD_REACTION_EMOJIS] } }, required: ["emoji"] },
+      description: `Puts an emoji on the owner's latest message to you, shown under it: ${meanings}. Use 👍 or ✅ instead of a reply that would only acknowledge; then reply with just ${QUIET_MARKER}. Use 👀 first, before other tool calls, when the work takes more than a moment; a normal reply still follows. For an earlier message you haven't answered, set back. Not for messages said in Talk mode.`,
+      inputSchema: { type: "object", properties: { emoji: { type: "string", enum: [...LEAD_REACTION_EMOJIS] }, back: { type: "integer", minimum: 0, description: "How many of the owner's messages back from the latest; leave out for the latest." } }, required: ["emoji"] },
       call: guarded(async (args) => {
-        const done = await deps.react?.(isRecord(args) ? args.emoji : undefined)
+        const done = await (isRecord(args) ? deps.react?.(args.emoji, args.back) : deps.react?.(undefined))
         if (!done) return refuse("Reactions are not available here.")
         return done.ok ? { text: done.text, isError: false } : refuse(done.error)
       }),
