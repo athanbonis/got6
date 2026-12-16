@@ -11,7 +11,7 @@ import { cardBox, keepBox, type KeptText, keptText, PHONE_LEAD_BOX, unsentTexts 
 import { LeadIcon } from "./LeadIcon.js"
 import { leadDeskErrorText } from "./leadDesk.js"
 import { answerCard, answerCardTyped, dismissCard, fetchMe, fetchPhoneLead, pairPhone, sendLeadJob, sendToLeadPane } from "./phoneApi.js"
-import { aboutPrefix, cleanCode, guessDeviceName, NO_VOICE_HINT, pairErrorText, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, sendRoute } from "./phoneView.js"
+import { aboutPrefix, cleanCode, guessDeviceName, NO_VOICE_HINT, pairErrorText, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, sendRoute, showsHttpWarning } from "./phoneView.js"
 import { STAND_QUESTION } from "./standAsk.js"
 import { KeptTextContext } from "./useKeptBox.js"
 
@@ -68,13 +68,15 @@ export function PhoneApp() {
   )
   return (
     <div className="phone bubble-chat">
-      <div className="banner phone-warn" role="note">
-        <span>{PHONE_HTTP_SHORT}</span>
-        <button type="button" className="link" aria-expanded={whyOpen} onClick={() => setWhyOpen(!whyOpen)}>
-          {whyOpen ? "Hide" : "Why"}
-        </button>
-        {whyOpen && <p>{PLAIN_HTTP_WARNING}</p>}
-      </div>
+      {showsHttpWarning(window.location.protocol) && (
+        <div className="banner phone-warn" role="note">
+          <span>{PHONE_HTTP_SHORT}</span>
+          <button type="button" className="link" aria-expanded={whyOpen} onClick={() => setWhyOpen(!whyOpen)}>
+            {whyOpen ? "Hide" : "Why"}
+          </button>
+          {whyOpen && <p>{PLAIN_HTTP_WARNING}</p>}
+        </div>
+      )}
       {screen.kind === "loading" && <p className="muted phone-loading">Loading…</p>}
       {screen.kind === "pair" && <PairScreen note={screen.note} unsent={unsentTexts([kept.drafts, kept.boxes])} onPaired={(name, scope) => setScreen({ kind: "paired", name, scope })} />}
       {screen.kind === "paired" && <PairedScreen name={screen.name} scope={screen.scope} onOpen={open} />}

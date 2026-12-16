@@ -145,3 +145,23 @@ test("setScope saves, logs and changes the session length", async () => {
   expect(store.check(token)).toBeNull()
   expect(store.logs().map((entry) => entry.text)).toEqual(expect.arrayContaining(['"Pixel 8" joined with Lead only', '"Pixel 8" access changed to Full access', '"Pixel 8" access changed to Lead only']))
 })
+
+test("an older config reads as address mode; a bad Tailscale name or port is dropped", async () => {
+  const old = createPhoneStore({ file: null, initial: JSON.stringify({ on: true, address: "192.168.1.5", adapter: "Wi-Fi" }) })
+  expect(old.config()).toEqual({ on: true, mode: "address", address: "192.168.1.5", adapter: "Wi-Fi", hostName: null, port: null })
+  const serve = createPhoneStore({ file: null, initial: JSON.stringify({ on: true, mode: "tailscale-serve", hostName: "studio-pc.tail4c2e.ts.net", port: 4590 }) })
+  expect(serve.config()).toMatchObject({ mode: "tailscale-serve", hostName: "studio-pc.tail4c2e.ts.net", port: 4590 })
+  for (const [hostName, port] of [["https://studio-pc.tail4c2e.ts.net", 0], ["studio-pc.tail4c2e.ts.net:443", 70000], ["Studio-PC.tail4c2e.ts.net", 1.5], ["studio-pc.example.com", "4590"]]) {
+    const bad = createPhoneStore({ file: null, initial: JSON.stringify({ mode: "tailscale-serve", hostName, port }) })
+    expect(bad.config()).toMatchObject({ mode: "tailscale-serve", hostName: null, port: null })
+  }
+  expect(createPhoneStore({ file: null, initial: JSON.stringify({ mode: "other" }) }).config().mode).toBe("address")
+})
+
+test("the config round-trips through the file with its mode, name and port", async () => {
+  dir = await makeTempDir("got6-devices-")
+  const store = await openPhoneStore(dir)
+  await store.setConfig({ on: true, mode: "tailscale-serve", address: null, adapter: null, hostName: "studio-pc.tail4c2e.ts.net", port: 4591 })
+  await store.settled()
+  expect((await openPhoneStore(dir)).config()).toEqual({ on: true, mode: "tailscale-serve", address: null, adapter: null, hostName: "studio-pc.tail4c2e.ts.net", port: 4591 })
+})
