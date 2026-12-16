@@ -129,11 +129,10 @@ export interface WakeState {
   // The latest waking reply of each held name, by message id, for the inline excerpt.
   replies?: Record<string, string>
   // Marked "still running" replies held back, by agent name: the reply's id, and whether a nudge already named it.
-  // followed: a later reply came, so it no longer needs its stall watch.
   held?: Record<string, HeldReply>
 }
 
-export type HeldReply = { id: string; told: boolean; followed?: boolean }
+export type HeldReply = { id: string; told: boolean }
 
 const MAX_SEEN = 1000
 
@@ -150,7 +149,7 @@ export function parseWakeState(raw: unknown): WakeState | null {
   const held: Record<string, HeldReply> = {}
   if (typeof value.held === "object" && value.held !== null && !Array.isArray(value.held)) {
     for (const [name, one] of Object.entries(value.held as Record<string, unknown>)) {
-      if (typeof one === "object" && one !== null && typeof (one as { id?: unknown }).id === "string") held[name] = { id: (one as { id: string }).id, told: (one as { told?: unknown }).told === true, ...((one as { followed?: unknown }).followed === true ? { followed: true } : {}) }
+      if (typeof one === "object" && one !== null && typeof (one as { id?: unknown }).id === "string") held[name] = { id: (one as { id: string }).id, told: (one as { told?: unknown }).told === true }
     }
   }
   return { since: value.since, seen: strings(value.seen), names: strings(value.names), notices: strings(value.notices), sent, ...(Array.isArray(value.noted) ? { noted: strings(value.noted) } : {}), ...(Object.keys(replies).length > 0 ? { replies } : {}), ...(Object.keys(held).length > 0 ? { held } : {}) }
@@ -218,15 +217,15 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
     for (const { reply, answersLead } of leadReplies(deps.messages(), since, tasked, deps.answered?.() ?? [])) {
       if (seen.has(reply.id)) continue
       seen.add(reply.id)
-      // Anything later from the agent ends a held reply's stall watch; once named in a nudge it is dropped.
-      const earlier = held.get(reply.agentName)
-      if (earlier !== undefined && earlier.id !== reply.id) {
-        if (earlier.told) held.delete(reply.agentName)
-        else earlier.followed = true
-      }
       // Paused, the reply is not held for later; the lead's own replies never count. See wakesLeadReply for which wake it.
-      // A quiet reply (nothing open, nothing new) never wakes it.
-      if (desk.paused || reply.paneId === desk.paneId || isQuietReply(reply) || !wakesLeadReply(reply, answersLead)) continue
+      // A quiet reply (nothing open, nothing new) never wakes it. A reply that doesn't wake leaves a held one's stall
+      // watch on, told or not; the wait starts again from it.
+      if (desk.paused || reply.paneId === desk.paneId || isQuietReply(reply) || !wakesLeadReply(reply, answersLead)) {
+        if (held.has(reply.agentName)) stillSince.delete(reply.agentName)
+        continue
+      }
+      // A waking reply drops a held one, so a nudge never shows "still running" next to the finished reply.
+      if (held.delete(reply.agentName)) stillSince.delete(reply.agentName)
       // Marked "still running" and nothing waits on the owner: kept for the next nudge, its stall watch starts again.
       const blocked = snapshot.agents.find((agent) => agent.paneId === reply.paneId)?.status === "blocked"
       if (holdsReply(reply.text) && !blocked) {
@@ -248,7 +247,6 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
     const now = deps.now()
     let changed = false
     for (const [name, one] of [...held]) {
-      if (one.followed === true) continue
       const reply = byId.get(one.id)
       const agent = reply === undefined ? undefined : snapshot.agents.find((candidate) => candidate.paneId === reply.paneId)
       const still = agent !== undefined && takesMessage(agent) && deps.background?.(agent) !== true
@@ -330,7 +328,6 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
         return
       }
       sent.push(deps.now())
-      for (const [name, one] of untold) if (one.followed === true && held.get(name) === one) held.delete(name)
       for (const name of heldNames) if (!names.includes(name)) latest.delete(name)
       save()
     })

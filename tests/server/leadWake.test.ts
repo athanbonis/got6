@@ -584,7 +584,7 @@ test("a held reply wakes the lead once its agent sat idle with no background wor
   expect(sends[0]?.text).toContain("alpha replied:\nRun 123 is still going")
 })
 
-test("a reply after a held one ends its watch; held replies survive a restart", async () => {
+test("held replies survive a restart", async () => {
   const states: WakeState[] = []
   const save = (state: WakeState) => void states.push(structuredClone(state))
   const first = setup({ state: { initial: null, save } })
@@ -599,14 +599,74 @@ test("a reply after a held one ends its watch; held replies survive a restart", 
   second.later(HELD_STALL_MS)
   await second.tick()
   expect(second.sends).toHaveLength(1)
-  // Followed by another reply: no stall wake for the old one.
-  const third = setup()
-  third.wake.tasked("p1", "2026-12-16T21:00:00Z")
-  third.messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
-  await third.tick()
-  third.messages.push(reply("p1", "alpha", "2026-12-16T21:02:00Z", { text: "(quiet)", quiet: true }))
-  await third.tick()
-  third.later(HELD_STALL_MS * 2)
-  await third.tick()
-  expect(third.sends).toEqual([])
+})
+
+test("a quiet or interim reply after a held one keeps its watch: one wake once the agent sits idle", async () => {
+  for (const after of [{ text: "(quiet)", quiet: true }, { text: "Looking at the logs.", interim: true }] as Partial<Message>[]) {
+    const { wake, messages, sends, tick, later } = setup()
+    wake.tasked("p1", "2026-12-16T21:00:00Z")
+    messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+    await tick()
+    later(HELD_STALL_MS - 1)
+    await tick()
+    // A handover ended its run; the fresh session says nothing new. The 10 minutes start again from here.
+    messages.push(reply("p1", "alpha", "2026-12-16T21:11:00Z", after))
+    await tick()
+    later(HELD_STALL_MS - 1)
+    await tick()
+    expect(sends).toEqual([])
+    later(1)
+    await tick()
+    later(HELD_STALL_MS * 3)
+    await tick()
+    expect(sends).toHaveLength(1)
+    expect(sends[0]?.text).toContain("alpha replied:\nRun 123 is still going")
+  }
+})
+
+test("a held reply already named in a nudge still wakes once after a quiet reply and an idle agent", async () => {
+  const { wake, messages, sends, tick, later } = setup()
+  wake.tasked("p1", "2026-12-16T21:00:00Z")
+  wake.tasked("p2", "2026-12-16T21:00:00Z")
+  messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+  messages.push(reply("p2", "beta", "2026-12-16T21:02:00Z"))
+  await tick()
+  expect(sends).toHaveLength(1)
+  expect(sends[0]?.text).toContain(heldLine("alpha", RUNNING))
+  messages.push(reply("p1", "alpha", "2026-12-16T21:03:00Z", { text: "(quiet)", quiet: true }))
+  await tick()
+  later(HELD_STALL_MS)
+  await tick()
+  later(HELD_STALL_MS * 3)
+  await tick()
+  expect(sends).toHaveLength(2)
+  expect(sends[1]?.text).toContain("alpha replied:\nRun 123 is still going")
+})
+
+test("a waking reply after a held one drops it: one nudge, without the still running line", async () => {
+  const { wake, messages, sends, tick, later } = setup()
+  wake.tasked("p1", "2026-12-16T21:00:00Z")
+  messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+  messages.push(reply("p1", "alpha", "2026-12-16T21:05:00Z"))
+  await tick()
+  later(HELD_STALL_MS * 3)
+  await tick()
+  expect(sends).toHaveLength(1)
+  expect(sends[0]?.text).toContain(`alpha replied:\n${DIGEST}`)
+  expect(sends[0]?.text).not.toContain("still running")
+})
+
+test("a newer still running reply replaces the held one", async () => {
+  const { wake, messages, sends, tick, later } = setup()
+  wake.tasked("p1", "2026-12-16T21:00:00Z")
+  messages.push(reply("p1", "alpha", "2026-12-16T21:01:00Z", { text: RUNNING }))
+  await tick()
+  messages.push(reply("p1", "alpha", "2026-12-16T21:05:00Z", { text: "Run 124 now.\n(running)" }))
+  await tick()
+  later(HELD_STALL_MS)
+  await tick()
+  later(HELD_STALL_MS * 3)
+  await tick()
+  expect(sends).toHaveLength(1)
+  expect(sends[0]?.text).toContain("alpha replied:\nRun 124 now.")
 })
