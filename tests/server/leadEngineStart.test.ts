@@ -28,13 +28,14 @@ let engine: FakeEngine
 let app: FastifyInstance
 let providers: ReturnType<typeof openProvidersStore>
 let choice: LeadEngineStore
+let poller: ReturnType<typeof createPoller>
 
 beforeEach(async () => {
   dir = await makeTempDir("got6-lead-engine-start-")
   const root = path.join(dir, "Got6")
   const store = await openStore(dir)
   engine = fakeEngine(sampleSnapshot())
-  const poller = createPoller(engine, store)
+  poller = createPoller(engine, store)
   await poller.tick()
   const facts = () => leadFacts({ loginWorks: async () => true, providerReady: (id) => providers.ready(id) })
   choice = openLeadEngineStore(dir, facts)
@@ -82,4 +83,21 @@ test("a provider start that fails says why in plain words; a normal-login failur
   engine.startResult = { ok: false, detail: "C:/secret/path exploded" }
   const plain = await start()
   expect(plain.json()).toEqual({ error: "start_failed" })
+})
+
+test("the lead's first message after a start carries the connectors line of the login it runs on now", async () => {
+  const started = (await start()).json()
+  const paneId = started.paneId as string
+  engine.snap?.agents.push({ paneId, tabId: "w1:t9", workspaceId: started.workspaceId, name: "Got6", agentType: "claude", status: "idle", sessionId: "s-lead", cwd: dir })
+  await poller.tick()
+  // The engine pins the provider when the lead's session starts; the role text, read at the first message, follows the pin.
+  await providers.setConfig("openrouter", { enabled: true, keyEnv: "OR_KEY" })
+  await choice.set({ kind: "claude", provider: "openrouter", model: null })
+  expect(providers.startFor({ kind: "claude", agent: { paneId, name: "Got6" }, space: { id: "w", label: "Lead desk" }, lead: true, fresh: true })?.ok).toBe(true)
+  engine.prompts.length = 0
+  const sent = await app.inject({ method: "POST", url: "/api/messages", headers: { ...sessionHeaders(KEY), "content-type": "application/json" }, payload: { paneId, text: "hello" } })
+  expect(sent.statusCode).toBe(200)
+  const text = engine.prompts.map(([, prompt]) => prompt).join("\n")
+  expect(text).toContain("claude.ai connectors are not available to you")
+  expect(text).not.toContain("adds it in claude.ai connector settings")
 })

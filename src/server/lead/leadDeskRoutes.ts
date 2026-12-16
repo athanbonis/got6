@@ -141,8 +141,9 @@ export interface LeadDeskRuntimeDeps {
 
 export interface LeadDeskRuntime {
   // The lead's role text for its first message; null for any other agent.
-  introOf(paneId: string): string | null
-  setIntro(paneId: string, text: string | null): void
+  // onProvider: the lead's current session runs on an API provider (a handover may have moved it), so its connectors line differs.
+  introOf(paneId: string, onProvider?: boolean): string | null
+  setIntro(paneId: string, text: string | null, providerText?: string): void
   // The mode for a lead that starts now (its role text carries it).
   modeForStart(): string
   // The owner's style notes for a lead that starts now; "" when there are none.
@@ -189,7 +190,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   }
   // read_reply's digest reads and full-text re-fetches, since the app started.
   const replyTraffic = createReplyTraffic()
-  const intros = new Map<string, string>()
+  const intros = new Map<string, { text: string; providerText: string }>()
   const tone = createToneWatch(deps.leadMode?.())
   // A resumed lead has no role text; its next message carries the mode. The style notes are kept here as the send path cannot wait.
   let notesNow = ""
@@ -558,11 +559,14 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       return text
     },
     giveBackReminder: (paneId) => reminder.giveBack(paneId),
-    introOf: (paneId) => (isLead(paneId) ? (intros.get(paneId) ?? null) : null),
-    setIntro: (paneId, text) => {
+    introOf: (paneId, onProvider = false) => {
+      const intro = isLead(paneId) ? intros.get(paneId) : undefined
+      return intro === undefined ? null : onProvider ? intro.providerText : intro.text
+    },
+    setIntro: (paneId, text, providerText) => {
       if (text === null) intros.delete(paneId)
       else {
-        intros.set(paneId, text)
+        intros.set(paneId, { text, providerText: providerText ?? text })
         reminder.started(paneId)
       }
     },
@@ -769,7 +773,8 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     // Always read-only and asking first, whatever the person's own mode: the lead may still ask to run commands.
     await people.addJob({ paneId: tab.paneId, personId: person.id, workspaceId: space.id, access: "read", mode: "ask", at: deps.now() })
     await desk.setDesk({ paneId: tab.paneId })
-    runtime.setIntro(tab.paneId, leadIntroText(name.name, await people.memory(person.id), runtime.modeForStart(), await runtime.styleNotesForStart()))
+    const [memory, styleNotes, mode] = [await people.memory(person.id), await runtime.styleNotesForStart(), runtime.modeForStart()]
+    runtime.setIntro(tab.paneId, leadIntroText(name.name, memory, mode, styleNotes, false), leadIntroText(name.name, memory, mode, styleNotes, true))
     const started = await engine.startAgent(name.name, kind, tab.paneId)
     if (!started.ok) {
       runtime.setIntro(tab.paneId, null)
