@@ -120,5 +120,5 @@ See `docs/security.md` for the threat model and `docs/engines.md` for each engin
 
 ## Open questions
 
-- Only Claude runs are told Got6's guidance (`src/shared/agentGuidance.ts`), so only they are asked for the `Digest:` block. Codex gets the base text on its session start but does not send it until its `developerInstructions` field is confirmed (TODO in `engine/codex/codexAppServer.ts`); Kimi, Grok and Antigravity have no system-prompt channel. The lead gets none.
+- Only Claude and Codex runs are told Got6's guidance (`src/shared/agentGuidance.ts`), so only they are asked for the `Digest:` block. Codex is told it once, when its thread is made. Kimi, Grok and Antigravity have no system-prompt channel. The lead gets none.
 - `docs/engines.md` names Antigravity, Codex and Kimi but not Grok.
