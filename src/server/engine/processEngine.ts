@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
 import { stricterMode, type PermissionMode } from "../../shared/permissionMode.js"
 import type { ActivityRecorder } from "../messages/activityLog.js"
-import type { ChangeResult, Engine, EngineAgent, EngineSnapshot, EngineSpace, PromptResult } from "./engine.js"
+import type { ChangeResult, Engine, EngineAgent, EngineSnapshot, EngineSpace, PromptOptions, PromptResult } from "./engine.js"
 import type { EngineEvents } from "./engineEvents.js"
 import type { EngineSession, EngineSessions, EngineSpaces } from "./engineSessions.js"
 import { freshSession } from "./engineSessions.js"
@@ -513,7 +513,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     return { ok: true }
   }
 
-  const prompt = async (paneId: string, text: string): Promise<PromptResult> => {
+  const prompt = async (paneId: string, text: string, options?: PromptOptions): Promise<PromptResult> => {
     let run = runs.get(paneId)
     if (!run) {
       const session = sessionOf(paneId)
@@ -534,7 +534,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     // An id, where the agent reports which ids each turn answers (so Talk follows the right turn) or when it takes a
     // message in (for the chat's check marks).
     const messageId = run.headless.answersById || run.headless.reportsPickup ? randomUUID() : undefined
-    if (!run.session.send(text, messageId)) return { ok: false, error: "not_found", detail: "The agent's input is closed." }
+    if (!run.session.send(text, messageId, options?.images)) return { ok: false, error: "not_found", detail: "The agent's input is closed." }
     const id = run.headless.answersById ? messageId : undefined
     step(run, { kind: "sent", ...(id === undefined ? {} : { id }) })
     // An older version that has ended a turn without reporting anything will not report this one either.

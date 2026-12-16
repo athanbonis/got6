@@ -13,6 +13,7 @@ function harness(snap: EngineSnapshot = sampleSnapshot(), results: PromptResult[
   const saved: string[] = []
   const held = createHeldPrompts(async (text) => void saved.push(text))
   const typed: [string, string][] = []
+  const typedImages: (readonly string[] | undefined)[] = []
   const logs: string[] = []
   let busy = false
   const run: RunFresh = async (change) => (busy ? { ok: false, error: "busy" } : { ok: true, value: await change(structuredClone(snap)) })
@@ -21,13 +22,14 @@ function harness(snap: EngineSnapshot = sampleSnapshot(), results: PromptResult[
       held,
       run,
       takesMessage: (agent) => agent.status === "idle",
-      prompt: async (paneId, text) => {
+      prompt: async (paneId, text, images) => {
         typed.push([paneId, text])
+        typedImages.push(images)
         return results.shift() ?? { ok: true }
       },
       log: (line) => void logs.push(line),
     })
-  return { held, saved, typed, logs, deliver, setBusy: (value: boolean) => (busy = value) }
+  return { held, saved, typed, typedImages, logs, deliver, setBusy: (value: boolean) => (busy = value) }
 }
 
 test("held prompts are saved before they count and typed once, in order", async () => {
@@ -104,4 +106,16 @@ test("held prompts survive a restart on disk; a broken file holds nothing", asyn
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test("a held prompt keeps its pictures through the file and types them with the text", async () => {
+  const h = harness()
+  await h.held.add({ paneId: "w1:p1", name: "alpha", text: "look", images: ["/data/a.png"], at: AT })
+  await h.held.add({ paneId: "w1:p1", name: "alpha", text: "plain", at: AT })
+  const saved = parseHeldPrompts(h.saved.at(-1) ?? null)
+  expect(saved.map((p) => p.images)).toEqual([["/data/a.png"], undefined])
+  expect(parseHeldPrompts(JSON.stringify([{ ...saved[0], images: [3] }]))).toEqual([])
+  await h.deliver()
+  await h.deliver()
+  expect(h.typedImages).toEqual([["/data/a.png"], undefined])
 })
