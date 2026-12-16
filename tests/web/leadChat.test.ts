@@ -1,3 +1,4 @@
+import { autoCancelledNoteText, choiceNoteText, couldNotStartNoteText, failedNoteText, firstMessageFailedNoteText, heldLostNoteText } from "../../src/server/handover/handoverText.js"
 import { describe, expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { DoneEntry } from "../../src/shared/leadDone.js"
@@ -5,7 +6,7 @@ import type { BoardCard } from "../../web/src/boardCards.js"
 import {
   answeredLine,
   leadChatNotes,
-  leadRestartLine,
+  leadChatLines,
   withoutSystemPrompts,
   quietNoteText,
   shortTitle,
@@ -329,7 +330,16 @@ describe("the Lead chat's handover line", () => {
     expect(withoutSystemPrompts(messages).map((message) => message.id)).toEqual(["b", "c"])
   })
 
-  test("one plain line with the time", () => {
-    expect(leadRestartLine("14:05")).toBe("Lead restarted from its notes at 14:05")
+  test("a good restart draws no line; one with a bad notebook does, and so does every plain failure note", () => {
+    const lines = leadChatLines(
+      leadChatNotes([
+        { text: "good", handover: { kind: "handover" as const } },
+        { text: "cut", handover: { kind: "handover" as const, issue: "cut" as const } },
+        { text: "compact", handover: { kind: "compact" as const } },
+        ...[failedNoteText("Lead"), couldNotStartNoteText("Lead"), firstMessageFailedNoteText("Lead", true), autoCancelledNoteText("Lead", "timeout"), autoCancelledNoteText("Lead", "empty"), choiceNoteText("Lead", "timeout"), heldLostNoteText("Lead", "hi")].map((text) => ({ text })),
+      ]),
+    )
+    expect(lines.map((line) => line.text).slice(0, 2)).toEqual(["cut", "compact"])
+    expect(lines).toHaveLength(9)
   })
 })

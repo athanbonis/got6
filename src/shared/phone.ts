@@ -1,3 +1,4 @@
+import { foldedReplyIds, leadRestartText } from "./handoverLine.js"
 import { isQuietReply } from "./quietReply.js"
 import type { Decision } from "./leadDesk.js"
 import { questionOf } from "./leadDesk.js"
@@ -81,11 +82,18 @@ export interface PhoneAccessView {
   log: { at: number; text: string }[]
 }
 
-// The lead's chat as the phone shows it: its newest messages, oldest first.
+// The lead's chat as the phone shows it: its newest messages, oldest first. A handover of the lead shows as in the
+// desk's own Lead chat: none of its messages, and a line only when something was wrong.
 export function phoneMessages(all: readonly (Message | Note)[], workspaceId: string, limit = PHONE_MESSAGE_LIMIT): PhoneMessage[] {
   const rows: PhoneMessage[] = []
+  const folded = foldedReplyIds(all.filter((line) => line.kind === "note"))
   for (const message of all) {
-    if (message.workspaceId !== workspaceId) continue
+    if (message.workspaceId !== workspaceId || folded.has(message.id) || (message.kind === "prompt" && message.system === true)) continue
+    if (message.kind === "note" && (message.handover?.kind === "ask" || message.handover?.kind === "handover")) {
+      const text = leadRestartText(message.handover)
+      if (text !== null) rows.push({ id: message.id, from: "note", name: message.agentName, text, at: message.at })
+      continue
+    }
     if (message.kind === "reply" && isQuietReply(message)) continue
     if (message.kind === "reply") rows.push({ id: message.id, from: "lead", name: message.agentName, text: message.text, at: message.at })
     else if (message.kind === "note") rows.push({ id: message.id, from: "note", name: message.agentName, text: message.text, at: message.at })

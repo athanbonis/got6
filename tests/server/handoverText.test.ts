@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
-import { handoverFirstMessage, MAX_NOTEBOOK_LENGTH, NOTEBOOK_ASK, notebookAsk, notebookFromReply, sessionStartedAt, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
+import { handoverFirstMessage, NOTEBOOK_ASK, notebookAsk, notebookFromReply, sessionStartedAt, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
+import { MAX_NOTEBOOK_LENGTH } from "../../src/shared/notebook.js"
 import type { Message } from "../../src/shared/types.js"
 
 test("the ask names the decisions file when there is one", () => {
@@ -28,21 +29,23 @@ test("a session started with the prompt before its first reply", () => {
 test("the ask names every notebook section and wants the notebook only", () => {
   for (const section of ["Goal", "Decisions", "Open questions", "Current state", "Owner preferences", "Links"]) expect(NOTEBOOK_ASK).toContain(section)
   expect(NOTEBOOK_ASK).toContain("Reply with the notebook only")
+  expect(NOTEBOOK_ASK).toContain(`under ${MAX_NOTEBOOK_LENGTH} characters`)
 })
 
 test("a reply becomes the notebook trimmed; an empty one is none", () => {
-  expect(notebookFromReply("  ## Goal\nShip it.\n\n")).toBe("## Goal\nShip it.")
+  expect(notebookFromReply("  ## Goal\nShip it.\n\n")).toEqual({ text: "## Goal\nShip it.", cut: false, odd: false })
   expect(notebookFromReply(" \n\t ")).toBeNull()
   expect(notebookFromReply("")).toBeNull()
   expect(notebookFromReply("```markdown\n```")).toBeNull()
-  expect(notebookFromReply("```md\n## Goal\nShip it.\n```")).toBe("## Goal\nShip it.")
+  expect(notebookFromReply("```md\n## Goal\nShip it.\n```")).toEqual({ text: "## Goal\nShip it.", cut: false, odd: false })
 })
 
 test("a reply over the cap is cut, and says so", () => {
   const long = "x".repeat(MAX_NOTEBOOK_LENGTH + 500)
   const notebook = notebookFromReply(long)
-  expect(notebook?.length).toBeLessThanOrEqual(MAX_NOTEBOOK_LENGTH)
-  expect(notebook?.endsWith("[cut to fit]")).toBe(true)
+  expect(notebook).toMatchObject({ cut: true, odd: true })
+  expect(notebook?.text.length).toBeLessThanOrEqual(MAX_NOTEBOOK_LENGTH)
+  expect(notebook?.text.endsWith("[cut to fit]")).toBe(true)
 })
 
 test("the first message carries the takeover line and the notebook", () => {
@@ -50,4 +53,8 @@ test("the first message carries the takeover line and the notebook", () => {
   expect(text.startsWith(TAKEOVER_LINE)).toBe(true)
   expect(text).toContain("## Goal\nShip it.")
   expect(handoverFirstMessage("  ")).toContain("Your notebook is empty")
+})
+
+test("the lead's start rule comes last in the first message", () => {
+  expect(handoverFirstMessage("Goal: x", "Decisions made", "Start quietly.").endsWith("Decisions made\n\nStart quietly.")).toBe(true)
 })

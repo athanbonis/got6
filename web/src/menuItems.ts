@@ -63,6 +63,11 @@ export function screenItems(agent: Agent): MenuEntry<"screen">[] {
   return agent.gone ? [] : [entry("screen", "See its screen", "screen")]
 }
 
+// The lead's notebook; the other agents' is in their Details and on their handover lines. Read-only.
+export function notebookItems(agent: Agent): MenuEntry<"notebook">[] {
+  return agent.gone || agent.deskLead !== true ? [] : [entry("notebook", "Notebook", "fileRead")]
+}
+
 // The same rules as the message's own buttons.
 export function messageMenuItems(kind: Message["kind"], state: MessageMenuState): MenuEntry<MessageItemId>[] {
   if (kind === "prompt") return [entry("copy", "Copy text", "copy")]

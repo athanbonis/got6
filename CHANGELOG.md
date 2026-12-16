@@ -9,10 +9,12 @@
 ### Changed
 
 - On a phone, the Progress strip above the lead's chat is now a small ring in the top bar. One space shows its percentage and opens its Progress tab; several show how many, with the ring at their average, and open Spaces.
+- When the lead restarts from its notebook and all went well, its chat shows nothing: no line, and no "I've caught up" message. It writes only when something changed, something needs you, or you asked something it hasn't answered. A line shows if the handover failed or the notebook was cut. Its notebook is in the menu on its avatar.
 
 ### Fixed
 
 - HTML and Markdown previews give the same answer for a path outside the allowed folders whether or not the file exists.
+- A notebook that was too long lost its last sections (current state, preferences, links). Agents are now told the limit, and a notebook that is still too long keeps those sections and shortens the others, with a mark where text was cut.
 
 ## v0.9.0
 

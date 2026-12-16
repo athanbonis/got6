@@ -1,5 +1,6 @@
 import type { NoteHandover } from "../../../shared/types.js"
 import { isRecord } from "../../../shared/guards.js"
+import { NOTEBOOK_HEADINGS, NOTEBOOK_LIMIT_TEXT } from "../../../shared/notebook.js"
 
 // Claude Code compacts on its own; Got6 turns that into a safe handover. PreCompact steers the summary to be a notebook,
 // PostCompact saves the summary as the notebook, SessionStart(compact) hands the notebook back. All best effort.
@@ -31,11 +32,9 @@ export function parseCompactBody(value: unknown): CompactBody | null {
   return { event, paneId, sessionId: session, trigger: kind, summary: body }
 }
 
-const HEADINGS = "Goal, Decisions (with why), Open questions, Current state (what is done, what is next), Owner preferences, Links (PRs, tickets, docs, files)"
-
 // What the summary should be: the notebook, with where the space's decisions are and its newest entries. Under the cap.
 export function compactInstructions(decisionsFile: string | null, decisionsText: string | null): string {
-  const head = `Write the summary as a notebook so a fresh you can carry on, in markdown, under these headings: ${HEADINGS}.`
+  const head = `Write the summary as a notebook so a fresh you can carry on, in markdown, under these headings: ${NOTEBOOK_HEADINGS}. ${NOTEBOOK_LIMIT_TEXT}`
   const file = decisionsFile === null ? "" : ` Check ${decisionsFile} and keep the decisions that still matter in the Decisions section.`
   const base = `${head}${file}`
   if (decisionsText === null) return base
@@ -65,7 +64,7 @@ export interface CompactHookDeps {
   findAgent: (paneId: string) => CompactAgent | undefined
   notebooks: { read(agentId: string): Promise<string | null>; write(agentId: string, text: string): Promise<void> }
   // The notebook in a compaction summary (handover/handoverText.ts); null when empty.
-  notebookFromReply: (text: string) => string | null
+  notebookFromReply: (text: string) => { text: string } | null
   decisionsFileOf: (agent: CompactAgent) => string | null
   decisionsText: (agent: CompactAgent) => string | null
   addNote: (source: { workspaceId: string; paneId: string; name: string }, text: string, shift?: boolean, leadAction?: boolean, handover?: NoteHandover) => Promise<void>
@@ -95,7 +94,7 @@ export function createCompactHook(deps: CompactHookDeps): CompactHook {
       if (body.event === "postcompact") {
         const notebook = body.summary === null ? null : deps.notebookFromReply(body.summary)
         if (notebook === null) return null
-        if (await deps.notebooks.write(agent.paneId, notebook).then(() => true, () => false)) {
+        if (await deps.notebooks.write(agent.paneId, notebook.text).then(() => true, () => false)) {
           saved.add(agent.paneId)
           const tokens = before.get(agent.paneId) ?? deps.tokens?.(agent) ?? null
           before.delete(agent.paneId)

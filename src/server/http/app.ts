@@ -142,6 +142,7 @@ import type { LeadDone } from "../lead/leadDone.js"
 import { agentTarget } from "../../shared/leadDone.js"
 import type { WakeStore } from "../lead/leadWakeStore.js"
 import type { PrSnapshotStore } from "../prs/prSnapshotStore.js"
+import { leadQuietStart } from "../lead/leadRestart.js"
 import { createScheduler, type Scheduler } from "../lead/scheduler.js"
 import { registerScheduleRoutes } from "../lead/scheduleRoutes.js"
 import type { ScheduleStore } from "../lead/scheduleStore.js"
@@ -177,7 +178,7 @@ import { memoryNotebooks, type Notebooks } from "../handover/notebooks.js"
 import { cardEntry, handoverDecisionsText, parseEntries, recentDecisionsText } from "../spaces/decisionLog.js"
 import { createRecordLimiter, recordDecisionTool, type RecordedEntry } from "../agentTools/decisionTools.js"
 import { createStepBook, reportStepsTool } from "../agentTools/stepTools.js"
-import { notebookFromReply, sessionStartedAt } from "../handover/handoverText.js"
+import { isNotebookReply, notebookFromReply, sessionStartedAt } from "../handover/handoverText.js"
 import { PAUSED_TEXT } from "../lead/leadTools.js"
 import { agentConnectorsText, connectorsLine } from "../lead/leadConnectors.js"
 import { accountsLine, spaceAccountText, type LeadAccountKind } from "../lead/leadAccounts.js"
@@ -649,6 +650,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       if (text !== null && since !== null) handedDecisions.set(agent.paneId, since)
       return text
     },
+    isLead: isDeskLead,
+    leadStart: (agent, askedAt) => leadQuietStart(store.all(), store.leadReactions(), agent.paneId, askedAt),
     autoPercent: (agent, snapshot) => {
       const reading = usage.usage(agent.paneId, agent.sessionId)
       const lead = deps.leadDesk?.data().paneId === agent.paneId
@@ -769,7 +772,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       addNote,
       prAdded: (space) => spaceStatus.soon(space),
     })
-    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
+    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
   }
 
   registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)), device: deviceGate })

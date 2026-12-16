@@ -1,5 +1,5 @@
 import type { PastedRange } from "../../shared/pastedText.js"
-import type { AgentHandover, Message, NoteHandover } from "../../shared/types.js"
+import type { AgentHandover, HandoverIssue, Message, NoteHandover } from "../../shared/types.js"
 import type { ChangeResult, EngineSnapshot } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
 import {
@@ -8,6 +8,7 @@ import {
   autoCancelledNoteText,
   cancelledNoteText,
   choiceNoteText,
+  couldNotStartNoteText,
   failedNoteText,
   firstMessageFailedNoteText,
   handoverFirstMessage,
@@ -16,6 +17,7 @@ import {
   notebookAsk,
   notebookFromReply,
   shiftNoteText,
+  type ReplyNotebook,
 } from "./handoverText.js"
 import type { Notebooks } from "./notebooks.js"
 import type { AttachedImage, SendOutcome } from "../engine/sendPath.js"
@@ -58,6 +60,11 @@ export interface HandoverDeps {
   decisionsFileOf?: (agent: SnapshotAgent) => string | null
   // The space's decisions since the old session started, for the first message; none when left out.
   decisionsSince?: (agent: SnapshotAgent, oldSessionId: string | null) => string | null
+  // The desk's lead: its chat shows a restart only when something was wrong with it.
+  isLead?: (agent: SnapshotAgent) => boolean
+  // How the lead should start its fresh session, at the end of its first message; none when left out. askedAt: when
+  // the handover began.
+  leadStart?: (agent: SnapshotAgent, askedAt: string) => string
 }
 
 type Phase = AgentHandover["phase"] | "cancelling" | "sending"
@@ -70,9 +77,10 @@ interface Handover {
   askedAt: string
   deadline: number
   auto: boolean
+  lead: boolean
   phase: Phase
   reason?: "timeout" | "empty"
-  notebook: string | null
+  notebook: ReplyNotebook | null
   // Context tokens when it began.
   tokens: number | null
   // Messages the chat folds into the handover line: the ask, the notebook reply, the first message.
@@ -90,6 +98,8 @@ export interface Handovers {
   // A handover holds the pane: nothing but its own sends may go to it.
   blocks(paneId: string): boolean
   active(paneId: string): boolean
+  // The agent was asked for its notebook and no reply was taken yet.
+  awaitsNotebook(paneId: string): boolean
   // Keeps an owner message for after the handover; false when none is under way.
   hold(agent: SnapshotAgent, message: HeldMessage): Promise<boolean>
   // Each poll: picks up the notebook reply, times out, finishes or cancels when the guard is free, and applies the 85% rule.
@@ -112,6 +122,12 @@ function notebookReply(messages: readonly Message[], handover: Handover): Extrac
     return message
   }
   return null
+}
+
+// What the handover line says went wrong with the notebook; undefined when nothing did.
+function issueOf(fresh: ReplyNotebook | null, used: string): HandoverIssue | undefined {
+  if (fresh === null) return used.trim() === "" ? "none" : "old"
+  return fresh.odd ? "odd" : fresh.cut ? "cut" : undefined
 }
 
 export function createHandovers(deps: HandoverDeps): Handovers {
@@ -182,14 +198,25 @@ export function createHandovers(deps: HandoverDeps): Handovers {
       return drop(handover, agent)
     }
     deps.freshStarted(agent)
-    const notebook = handover.notebook ?? (await deps.notebooks.read(handover.paneId).catch(() => null)) ?? ""
+    const notebook = handover.notebook?.text ?? (await deps.notebooks.read(handover.paneId).catch(() => null)) ?? ""
+    const issue = issueOf(handover.notebook, notebook)
     // Sent once, never retried; the notebook stays in Details either way.
-    const first = await ownSend(agent, handoverFirstMessage(notebook, deps.decisionsSince?.(agent, handover.sessionId) ?? null), { system: true })
+    const first = await ownSend(agent, handoverFirstMessage(notebook, deps.decisionsSince?.(agent, handover.sessionId) ?? null, handover.lead ? (deps.leadStart?.(agent, handover.askedAt) ?? null) : null), { system: true })
     if (first.ok) handover.foldIds.push(first.message.id)
-    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds] }).catch(() => undefined)
-    if (!first.ok) await note(handover, firstMessageFailedNoteText(handover.name))
+    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds], ...(issue === undefined ? {} : { issue }) }).catch(() => undefined)
+    if (!first.ok) await note(handover, firstMessageFailedNoteText(handover.name, handover.lead))
     await sendHeld(handover, agent)
     if (items.get(handover.paneId) === handover) items.delete(handover.paneId)
+  }
+
+  // Saves the reply as the notebook; false when it could not be written. The lead's reply without the notebook's headings
+  // may be an error or an answer, so its chat keeps showing it.
+  const take = async (handover: Handover, notebook: ReplyNotebook, replyId: string): Promise<boolean> => {
+    const saved = await deps.notebooks.write(handover.paneId, notebook.text).then(() => true, () => false)
+    if (!saved) return false
+    handover.notebook = notebook
+    if (!notebook.odd || !handover.lead) handover.foldIds.push(replyId)
+    return true
   }
 
   // Reads the store for the notebook reply; no guard needed, nothing is typed here.
@@ -209,13 +236,7 @@ export function createHandovers(deps: HandoverDeps): Handovers {
       handover.reason = "empty"
       return note(handover, choiceNoteText(handover.name, "empty"))
     }
-    try {
-      await deps.notebooks.write(handover.paneId, notebook)
-    } catch {
-      return cancelLater(handover, failedNoteText(handover.name))
-    }
-    handover.notebook = notebook
-    handover.foldIds.push(reply.id)
+    if (!(await take(handover, notebook, reply.id))) return cancelLater(handover, failedNoteText(handover.name))
     handover.phase = "starting"
   }
 
@@ -227,13 +248,15 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     if (items.has(paneId)) return { ok: false, status: 409, error: "already" }
     if (!deps.isIdle(agent)) return { ok: false, status: 409, error: "agent_busy" }
     const askedAt = new Date(deps.now()).toISOString()
-    const handover: Handover = { paneId, workspaceId: agent.workspaceId, name: agent.name, sessionId: agent.sessionId, askedAt, deadline: deps.now() + waitMs, auto: autoNote !== null, phase: "asking", notebook: null, tokens: deps.tokens?.(agent) ?? null, foldIds: [], held: [] }
+    const handover: Handover = { paneId, workspaceId: agent.workspaceId, name: agent.name, sessionId: agent.sessionId, askedAt, deadline: deps.now() + waitMs, auto: autoNote !== null, lead: deps.isLead?.(agent) === true, phase: "asking", notebook: null, tokens: deps.tokens?.(agent) ?? null, foldIds: [], held: [] }
     // Claimed before the first await, so no send slips into the old session.
     items.set(paneId, handover)
     if (agent.sessionId !== null && autoNote !== null) triedSessions.add(`${paneId}\n${agent.sessionId}`)
     const sent = await ownSend(agent, notebookAsk(deps.decisionsFileOf?.(agent) ?? null), { bare: true, system: true })
     // A plain failure may still have reached the agent, so only a definite refusal ends the claim.
     if (!sent.ok && sent.status !== 502) {
+      // The owner asked for nothing here, so a note is the only place they can see it.
+      if (handover.auto) await note(handover, couldNotStartNoteText(handover.name))
       await drop(handover, agent)
       return { ok: false, status: sent.status, error: sent.error }
     }
@@ -250,12 +273,13 @@ export function createHandovers(deps: HandoverDeps): Handovers {
       await cancelIn(fresh, handover)
       return { ok: true }
     }
-    // A notebook that came in late still counts.
+    // A notebook that came in late still counts. One that cannot be saved ends the handover, as in settleAsk.
     const late = notebookReply(deps.messages(), handover)
     const notebook = late === null ? null : notebookFromReply(late.text)
-    if (notebook !== null && late !== null && (await deps.notebooks.write(handover.paneId, notebook).then(() => true, () => false))) {
-      handover.notebook = notebook
-      handover.foldIds.push(late.id)
+    if (notebook !== null && late !== null && !(await take(handover, notebook, late.id))) {
+      handover.cancelNote = failedNoteText(handover.name)
+      await cancelIn(fresh, handover)
+      return { ok: true }
     }
     handover.phase = "starting"
     await finishIn(fresh, handover)
@@ -304,6 +328,10 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     choose,
     blocks: (paneId) => items.has(paneId) && !ownSending.has(paneId),
     active: (paneId) => items.has(paneId),
+    awaitsNotebook(paneId) {
+      const phase = items.get(paneId)?.phase
+      return phase === "asking" || phase === "choose"
+    },
     hold,
     check,
     view(paneId) {

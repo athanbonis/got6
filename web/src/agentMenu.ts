@@ -1,6 +1,6 @@
 import type { Agent } from "../../src/shared/types.js"
 import { delegateMenuItems, mineMenuItems, switchMenuItems } from "./agentControls.js"
-import { agentMenuItems, changeAvatarItems, changesItems, screenItems } from "./menuItems.js"
+import { agentMenuItems, changeAvatarItems, changesItems, notebookItems, screenItems } from "./menuItems.js"
 import type { AgentSwitches, MenuItem } from "./menuTypes.js"
 import { handoverItems } from "./handover.js"
 
@@ -20,7 +20,7 @@ export function avatarMenuItems(agent: Agent | undefined, engineUp: boolean, swi
   return [...base, ...agentSwitchItems(agent, engineUp, switches)]
 }
 
-// The delegate and "mine" switches, "Switch model…", "Change avatar…", Changes and "See its screen" in an agent's menu.
+// The delegate and "mine" switches, "Switch model…", "Change avatar…", Changes, the lead's Notebook and "See its screen" in an agent's menu.
 export function agentSwitchItems(agent: Agent, engineUp: boolean, switches: AgentSwitches): MenuItem[] {
   return [
     ...delegateMenuItems(agent, engineUp).map((item): MenuItem => ({ ...item, onSelect: () => void switches.onDelegate(agent, !agent.delegate) })),
@@ -29,6 +29,7 @@ export function agentSwitchItems(agent: Agent, engineUp: boolean, switches: Agen
     ...(switches.onHandover ? handoverItems(agent, engineUp).map((item): MenuItem => ({ ...item, onSelect: () => switches.onHandover?.(agent) })) : []),
     ...changeAvatarItems(agent, engineUp).map((item): MenuItem => ({ ...item, onSelect: () => switches.onChangeAvatar(agent) })),
     ...changesItems(agent).map((item): MenuItem => ({ ...item, onSelect: () => switches.onShowChanges(agent) })),
+    ...(switches.onShowNotebook ? notebookItems(agent).map((item): MenuItem => ({ ...item, onSelect: () => switches.onShowNotebook?.(agent) })) : []),
     ...screenItems(agent).map((item): MenuItem => ({ ...item, onSelect: () => switches.onShowScreen(agent) })),
   ]
 }

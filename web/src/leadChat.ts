@@ -1,6 +1,7 @@
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { DoneEntry } from "../../src/shared/leadDone.js"
 import type { Message, Note, NoteHandover, PendingPermission, Space } from "../../src/shared/types.js"
+import { isGoodRestart } from "../../src/shared/handoverLine.js"
 import { inputFromDescription, toolLabel } from "../../src/shared/toolLabel.js"
 import type { BoardCard } from "./boardCards.js"
 import { doneNewestFirst } from "./leadDesk.js"
@@ -311,14 +312,14 @@ export function leadChatNotes<T extends Pick<Note, "text" | "leadAction"> & { ha
     .map((note) => ({ ...note, text: quietNoteText(note.text) }))
 }
 
-// The Lead chat shows no text Got6 wrote to the lead itself (a handover's ask and first message); one lasting line says it restarted.
+// The Lead chat shows no text Got6 wrote to the lead itself (a handover's ask and first message).
 export function withoutSystemPrompts<T extends Pick<Message, "kind"> & { system?: boolean }>(messages: readonly T[]): T[] {
   return messages.filter((message) => !(message.kind === "prompt" && message.system === true))
 }
 
-// The one line for a handover to a fresh session, shown in the Lead chat; time as the app shows it.
-export function leadRestartLine(time: string): string {
-  return `Lead restarted from its notes at ${time}`
+// The lines the Lead chat draws. A good restart has none, but its note stays in the list the chat folds messages by.
+export function leadChatLines<T extends Pick<Note, "text"> & { handover?: Pick<NoteHandover, "kind" | "issue"> }>(notes: readonly T[]): T[] {
+  return notes.filter((note) => !isGoodRestart(note))
 }
 
 // Card titles in the chat's event lines stay short: cut at 40 characters with an ellipsis.

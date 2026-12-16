@@ -10,9 +10,9 @@ const REQUEST_TIMEOUT_MS = 20_000
 const DEADLINE_MS = 25_000
 // Claude Code caps this text at 10 000 characters.
 const MAX_TEXT_CHARS = 10_000
-// Used when Got6 cannot answer: the same headings as Got6's notebook ask.
+// Used when Got6 cannot answer: the same headings and limit as Got6's notebook ask.
 const FALLBACK_INSTRUCTIONS =
-  "Write the summary as a notebook so a fresh you can carry on, in markdown, under these headings: Goal, Decisions (with why), Open questions, Current state (what is done, what is next), Owner preferences, Links (PRs, tickets, docs, files)."
+  "Write the summary as a notebook so a fresh you can carry on, in markdown, under these headings: Goal, Decisions (with why), Open questions, Current state (what is done, what is next), Owner preferences, Links (PRs, tickets, docs, files). Keep the whole notebook under 8192 characters. A longer one is cut: Current state, Owner preferences and Links are kept, the other sections are shortened."
 
 const quit = () => process.exit(0)
 process.on("uncaughtException", quit)

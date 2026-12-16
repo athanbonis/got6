@@ -188,9 +188,14 @@ Settings > Accounts' "Sign in" runs only the agent's own login command (`claude 
 
 A lead reply that is the marker `(quiet)` alone (any case, any whitespace around it), whatever it answers, is stored marked quiet; a stored reply with that text and the flag unset counts as quiet too. It is never shown in the Lead chat or on the phone, never unread, notified, chimed, counted in a badge, found by search or read aloud; the Activity page shows it muted and opens it in place to what the lead heard (`heard`). It never makes the owner's last shown reply stale for a 👍. The lead reacts (`react`) to the owner's message when it goes quiet, so that message does not look unanswered. The lead's reactions are their own line kind and never count as the owner's 👍 or ✅.
 
+The lead's notebook reply during a handover is kept quiet the same way, but only a full reply with at least one of the notebook's headings: an error or an answer stays visible. A lead restart that went well shows no line in its chat; one that failed, or whose notebook was cut, missing, old or odd, always does. An owner message that had no answer before the handover is in the new session's first message, and one typed during it goes once, after that message.
+
 - `shared/quietReply.test.ts`: "a stored reply that is the marker alone is quiet even with the flag unset, whatever surrounds it"; "a quiet reply is kept out of the owner's chat and the phone, never unread and never waits on the owner"
 - `shared/quietReply.test.ts`: "the latest for the owner skips quiet turns and their notes, but not a note still being answered"
 - `server/engineReplies.test.ts`: "the marker alone is stored marked quiet whatever it answers, with whitespace and case around it"
+- `server/engineReplies.test.ts`: "the lead's notebook reply is stored quiet; an interim one is not"
+- `server/leadRestart.test.ts`: the lead's handover through the app: good, cut, odd, late, failed, unsaved, with messages typed before and during it
+- `server/notebookFit.test.ts`: what an over-long notebook keeps
 - `web/notify.test.ts`: "shouldNotify: never for the lead's quiet turn, even on Lead"
 - `web/leadChime.test.ts`: "chime: never for the lead's quiet turn"
 - `web/derive.test.ts`: "the lead's quiet turn shows on Activity but is never an unread row"

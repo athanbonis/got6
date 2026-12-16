@@ -126,6 +126,21 @@ test("the marker alone is stored marked quiet whatever it answers, with whitespa
   expect(store.all()[5]).not.toHaveProperty("quiet")
 })
 
+test("the lead's notebook reply is stored quiet; an interim one is not", async () => {
+  await store.setManaged("m1")
+  const events = createMemoryEngineEvents()
+  let helpers = true
+  storeEngineReplies(events, { store, findAgent: () => AGENT, interim: () => helpers, keepQuiet: (_agent, text) => text.startsWith("## Goal") })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "## Goal\nShip", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(1))
+  helpers = false
+  events.push({ kind: "reply", paneId: "m1", replyId: "r2", text: "## Goal\nShip", sessionId: "s1" })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r3", text: "API Error", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(3))
+  expect(store.all().map((message) => message.kind === "reply" && message.quiet === true)).toEqual([false, true, false])
+  expect(store.all()[1]).not.toHaveProperty("heard")
+})
+
 test("a reply keeps the spaces its turn touched; a reply with none, or a quiet one, has no field", async () => {
   await store.setManaged("m1")
   const events = createMemoryEngineEvents()
