@@ -193,7 +193,7 @@ test("a fresh session (a handover) takes the account decided now, and keeps it f
   expect(await homeOf(paneId)).toBe(work.folder)
   await accounts.setDefault("codex", side.id)
   await accounts.setAgent(agentKey(paneId), "codex", null)
-  expect(await engine.startFresh(paneId, dir)).toMatchObject({ ok: true })
+  expect(await engine.startFresh?.(paneId, dir)).toMatchObject({ ok: true })
   expect(await homeOf(paneId)).toBe(side.folder)
   await accounts.setDefault("codex", work.id)
   await crash(paneId)
