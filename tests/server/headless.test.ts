@@ -324,3 +324,9 @@ test("an end that gives up on a refused message leaves it unanswered, never take
   expect(state.unanswered).toEqual([])
   expect(state.byId).toBe("unknown")
 })
+
+test("live context readings and a compaction pass through unchanged and do not change the state", () => {
+  const { out, state } = run([{ kind: "contextLive", tokens: 5, windowSize: 10, compactAt: 9 }, { kind: "compaction", phase: "started" }, { kind: "compaction", phase: "ended" }])
+  expect(out).toEqual([{ kind: "contextLive", tokens: 5, windowSize: 10, compactAt: 9 }, { kind: "compaction", phase: "started" }, { kind: "compaction", phase: "ended" }])
+  expect(state).toEqual(run([]).state)
+})

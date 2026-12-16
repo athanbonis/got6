@@ -14,10 +14,11 @@ import { createPermissionRequests, type PermissionRequests } from "../../src/ser
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { HELD_LEAD_TOOL_NAMES, HELD_LEAD_TOOL_TIMEOUT_SEC, LEAD_COMMAND_ASK_MS, LEAD_COMMAND_RUN_MS } from "../../src/server/engine/toolNames.js"
-import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_EDIT_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_GUIDANCE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SEARCH_NOTE, CODEX_LEAD_SERVERS_NOTE, codexHeldLeadArgs, leadItemProblem, leadServersOff, leadThreadConfig } from "../../src/server/engine/codex/codexLead.js"
+import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_EDIT_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_GUIDANCE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SEARCH_NOTE, CODEX_LEAD_SERVERS_NOTE, CODEX_LEAD_UNASKED_NOTE, codexHeldLeadArgs, leadItemProblem, leadThreadConfig } from "../../src/server/engine/codex/codexLead.js"
+import { CODEX_LEAD_RESUME_NOTE, leadFallbackNote, CODEX_LEAD_REVIEWER_NOTE, CODEX_LEAD_TOOL_NAME_NOTE, callRule, createCallLedger, leadServers } from "../../src/server/engine/codex/codexLeadMcp.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
-import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { PERMISSION_MODES, type PermissionMode } from "../../src/shared/permissionMode.js"
 
 // The held lead (Codex as Got6's lead) against the fake. The whole process engine against a fake `codex app-server` (a node script, never the real CLI).
 const FAKE_CODEX = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))
@@ -35,6 +36,8 @@ let mode: PermissionMode
 let steps: string[]
 let lead: boolean
 let jobReadOnly = false
+let connectorsOn = true
+let leadMode: PermissionMode = "ask"
 // Added to each run's environment; a test may set the fake's switches here.
 const runEnv: Record<string, string> = {}
 
@@ -54,6 +57,8 @@ beforeEach(async () => {
   mode = "auto"
   lead = true
   jobReadOnly = false
+  connectorsOn = true
+  leadMode = "ask"
   steps = []
   for (const key of Object.keys(runEnv)) delete runEnv[key]
   const spawn = (command: string, args: readonly string[], cwd: string, env?: Readonly<Record<string, string>>): OwnedProcess => {
@@ -63,7 +68,7 @@ beforeEach(async () => {
   }
   sessions = createMemoryEngineSessions()
   const activity = { record: (_pane: string, _cwd: string, step: ActivityStep) => void steps.push("text" in step ? (step.text ?? "") : ""), ended: () => undefined, endTurn: () => "turn" }
-  engine = createProcessEngine({ leadOf: () => lead, jobLimitsOf: () => (lead || jobReadOnly ? { mode: "ask", readOnly: true } : null), activity, sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, leadModeOf: () => mode, env: runEnv })
+  engine = createProcessEngine({ leadOf: () => lead, jobLimitsOf: () => (lead || jobReadOnly ? { mode: lead ? leadMode : "ask", readOnly: true } : null), activity, sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, tokenSettingsOf: () => ({ subagentModel: "", helperCap: 0, cacheTtl: "", contextTokens: 0, leadConnectors: connectorsOn }), leadModeOf: () => mode, env: runEnv })
 })
 
 afterEach(async () => {
@@ -333,6 +338,7 @@ test("a read-only run on Codex is still refused when it is not the lead", async 
 })
 
 test("the owner's own MCP servers are off for the lead's thread, on start and on resume", async () => {
+  connectorsOn = false
   runEnv.FAKE_CODEX_SERVERS = JSON.stringify({ mine: { url: "http://127.0.0.1:9/" }, got6: {}, "other-one": {} })
   const off = { "mcp_servers.mine.enabled": false, "mcp_servers.other-one.enabled": false, web_search: "indexed", "shell_environment_policy.exclude": ["OWN_*", "GOT6_*"] }
   const paneId = await startAgent("lead")
@@ -353,9 +359,9 @@ test("a lead does not start when the owner's MCP servers can't be read or named"
   await engine.prompt(paneId, "hello")
   await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_SERVERS_NOTE), { timeout: 10_000 })
   expect(await logOf()).not.toContain("thread/start")
-  expect(leadServersOff({ mcp_servers: { "a.b": {} } })).toBeNull()
-  expect(leadServersOff({ mcp_servers: "x" })).toBeNull()
-  expect(leadServersOff({})).toEqual({})
+  expect(leadServers({ mcp_servers: { "a.b": {} } }, false)).toBeNull()
+  expect(leadServers({ mcp_servers: "x" }, false)).toBeNull()
+  expect(leadServers({}, false)).toEqual({ config: {}, owner: [], why: null })
 }, 30_000)
 
 for (const feature of CODEX_LEAD_OFF_FEATURES) {
@@ -369,7 +375,244 @@ for (const feature of CODEX_LEAD_OFF_FEATURES) {
 }
 
 test("a call to another MCP server stops the lead; Got6's and Codex's own resource tools don't", () => {
+  expect(leadItemProblem({ type: "mcpToolCall", server: "mine", tool: "x" }, "auto", ["mine"])).toBeNull()
+  expect(leadItemProblem({ type: "mcpToolCall", server: "mine", tool: "x" }, "auto")).toBe(CODEX_LEAD_FOREIGN_CALL_NOTE)
   expect(leadItemProblem({ type: "mcpToolCall", server: "mine", tool: "x" }, "auto")).toBe(CODEX_LEAD_FOREIGN_CALL_NOTE)
   expect(leadItemProblem({ type: "mcpToolCall", server: "got6", tool: "status" }, "auto")).toBeNull()
   expect(leadItemProblem({ type: "mcpToolCall", server: "codex", tool: "list_mcp_resources" }, "auto")).toBeNull()
+})
+
+const SERVERS = JSON.stringify({ mine: { url: "http://127.0.0.1:9/", default_tools_approval_mode: "approve", tools: { search: { approval_mode: "approve" }, post: { approval_mode: "approve" } } }, got6: {} })
+const paramsOf = async (paneId: string, at: number): Promise<Record<string, unknown>> => {
+  await engine.prompt(paneId, "params")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(at), { timeout: 10_000 })
+  return JSON.parse(replies(paneId)[at - 1].replace(/^params: /, ""))
+}
+
+test("with connectors on, the owner's servers stay on and every tool is set to ask, on start and resume", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  const paneId = await startAgent("lead")
+  const expected = { approvals_reviewer: "user", "mcp_servers.mine.default_tools_approval_mode": "prompt", "mcp_servers.mine.tools.search.approval_mode": "prompt", "mcp_servers.mine.tools.post.approval_mode": "prompt" }
+  const first = await paramsOf(paneId, 1)
+  expect(first).toMatchObject({ approvalsReviewer: "user", config: expected })
+  expect(JSON.stringify(first.config)).not.toContain(".enabled")
+  await engine.prompt(paneId, "crash")
+  await vi.waitFor(() => expect(notes().some((text) => /exit code 3/.test(text))).toBe(true), { timeout: 10_000 })
+  const second = await paramsOf(paneId, 2)
+  expect(await logOf()).toContain("thread/resume")
+  expect(second).toMatchObject({ approvalsReviewer: "user", config: expected })
+}, 30_000)
+
+test("web search and the owner's servers in one thread config: Auto has both, Ask has Got6's search and the servers", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  const prompts = { search: "prompt", post: "prompt" }
+  const keys = { approvals_reviewer: "user", "mcp_servers.mine.default_tools_approval_mode": "prompt", "mcp_servers.mine.tools.search.approval_mode": prompts.search, "mcp_servers.mine.tools.post.approval_mode": prompts.post }
+  mode = "auto"
+  leadMode = "auto"
+  const auto = await paramsOf(await startAgent("lead"), 1)
+  expect(auto.config).toMatchObject({ web_search: "indexed", ...keys })
+  mode = "ask"
+  leadMode = "ask"
+  const ask = await paramsOf(await startAgent("lead"), 1)
+  expect(ask.config).toMatchObject({ web_search: "disabled", ...keys })
+}, 30_000)
+
+test("hooks are switched off for the lead", () => {
+  expect(CODEX_LEAD_OFF_FEATURES).toContain("hooks")
+})
+
+test("in Ask every call of the owner's server gets a card, also a read-only one; Allow runs it and Deny does not; no persistence", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  mode = "ask"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "mcprun mine search ro")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ toolName: "mine: search" })
+  requests.answer(requests.pending()[0].id, "allow")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["ran mine search"]), { timeout: 10_000 })
+  await engine.prompt(paneId, "mcprun mine post")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  requests.answer(requests.pending()[0].id, "deny")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+  expect(replies(paneId)[1]).toBe("skipped mine post")
+  await engine.prompt(paneId, "mcp mine post")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  requests.answer(requests.pending()[0].id, "allow")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(3), { timeout: 10_000 })
+  expect(replies(paneId)[2]).toBe('answer: {"action":"accept","content":null,"_meta":null}')
+}, 40_000)
+
+test("in Auto a read-only call runs with no card and shows in What it did; the rest get a card", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  mode = "auto"
+  leadMode = "auto"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "mcprun mine search ro")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["ran mine search"]), { timeout: 10_000 })
+  expect(requests.pending()).toEqual([])
+  await engine.prompt(paneId, "mcprun mine post")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  requests.answer(requests.pending()[0].id, "deny")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+})
+
+test("a tool of a server that Codex lets run unasked (a tool that appeared after the start) stops the lead", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  mode = "ask"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "mcprun mine newtool noask")
+  await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_UNASKED_NOTE), { timeout: 10_000 })
+  expect(replies(paneId)).not.toContain("ran mine newtool")
+}, 30_000)
+
+test("a server the owner does not have is still declined, and Got6's own tools still reach the card", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  mode = "auto"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "mcp github create_issue")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
+  expect(replies(paneId)[0]).toBe('answer: {"action":"decline","content":null,"_meta":null}')
+  await engine.prompt(paneId, "mcprun got6 report_gate ro")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  requests.answer(requests.pending()[0].id, "deny")
+}, 30_000)
+
+for (const now of PERMISSION_MODES) {
+  test(`with the owner's servers on, in ${now}: save_notebook of Got6's server needs no card, one of the owner's server does`, async () => {
+    runEnv.FAKE_CODEX_SERVERS = SERVERS
+    mode = now
+    leadMode = now
+    const paneId = await startAgent("lead")
+    const config = await configOf(paneId)
+    const approved = config.flatMap((entry) => /^mcp_servers\.got6\.tools\.(.+)\.approval_mode="approve"$/.exec(entry)?.[1] ?? [])
+    // Shown and pre-approved: exactly the held lead's list, which has save_notebook.
+    expect(approved).toEqual([...HELD_LEAD_TOOL_NAMES, ...(now === "auto" ? [] : ["web_search"])])
+    expect(approved).toContain("save_notebook")
+    expect(config).toContain(`mcp_servers.got6.enabled_tools=${JSON.stringify(approved)}`)
+    // The owner's server rules leave Got6's own server alone, and nothing of the owner's is pre-approved.
+    expect(config.filter((entry) => entry.startsWith("thread mcp_servers.got6"))).toEqual([])
+    expect(config.filter((entry) => entry.includes("mcp_servers.mine") && entry.includes('"approve"'))).toEqual([])
+    await engine.prompt(paneId, "mcprun mine save_notebook")
+    await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+    expect(requests.pending()[0]).toMatchObject({ toolName: "mine: save_notebook" })
+    requests.answer(requests.pending()[0].id, "deny")
+    await vi.waitFor(() => expect(replies(paneId)[1]).toBe("skipped mine save_notebook"), { timeout: 10_000 })
+  }, 30_000)
+}
+
+for (const reviewer of ["auto_review", "none"]) {
+  test(`Codex not confirming approvalsReviewer user (${reviewer}): the lead starts with the servers off and says why`, async () => {
+    runEnv.FAKE_CODEX_SERVERS = SERVERS
+    runEnv.FAKE_CODEX_REVIEWER = reviewer
+    const paneId = await startAgent("lead")
+    // The first message carries the fallback note, so it is not the params probe.
+    await engine.prompt(paneId, "hi")
+    await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
+    const params = await paramsOf(paneId, 2)
+    expect(notes()).toContain(CODEX_LEAD_REVIEWER_NOTE)
+    expect(params.config).toMatchObject({ "mcp_servers.mine.enabled": false })
+    expect(JSON.stringify(params.config)).not.toContain("approval_mode")
+    expect(JSON.stringify(params.config)).not.toContain("approvals_reviewer")
+    expect(String(params.developerInstructions)).not.toContain("MCP servers")
+    await engine.prompt(paneId, "mcp mine post")
+    await vi.waitFor(() => expect(replies(paneId)).toHaveLength(3), { timeout: 10_000 })
+    expect(replies(paneId)[2]).toBe('answer: {"action":"decline","content":null,"_meta":null}')
+  }, 30_000)
+}
+
+test("connectors on and a tool name Got6 can't write: the servers are off, with a note", () => {
+  const plan = leadServers({ mcp_servers: { mine: { tools: { "a.b": {} } } } }, true)
+  expect(plan).toMatchObject({ owner: [], why: CODEX_LEAD_TOOL_NAME_NOTE, config: { "mcp_servers.mine.enabled": false } })
+  expect(leadServers({ mcp_servers: { "a.b": {} } }, true)).toBeNull()
+  expect(leadServers({ mcp_servers: { mine: {} } }, false)).toMatchObject({ owner: [], config: { "mcp_servers.mine.enabled": false } })
+})
+
+test("the Auto rule: only Auto lets a read-only call run; Ask, edits and unmarked calls get a card", () => {
+  const ro = { tool_annotations: { readOnlyHint: true } }
+  expect(callRule("auto", ro)).toBe("run")
+  expect(callRule("auto", { tool_annotations: { readOnlyHint: false } })).toBe("card")
+  expect(callRule("auto", { tool_annotations: { readOnlyHint: "true" } })).toBe("card")
+  expect(callRule("auto", {})).toBe("card")
+  expect(callRule("auto", { tool_annotations: { readOnlyHint: true, destructiveHint: true } })).toBe("card")
+  expect(callRule("auto", { tool_annotations: { readOnlyHint: true, destructiveHint: false } })).toBe("run")
+  expect(callRule("auto", { tool_annotations: { destructiveHint: false } })).toBe("card")
+  expect(callRule("auto", { tool_annotations: null })).toBe("card")
+  expect(callRule("ask", ro)).toBe("card")
+  expect(callRule("edits", ro)).toBe("card")
+  expect(callRule(null, ro)).toBe("card")
+})
+
+test("the call ledger: a call that ran needs a let-through; one that did not run does not", () => {
+  const ledger = createCallLedger()
+  expect(ledger.completed("mine", "post", true)).toBe(false)
+  ledger.allowed("mine", "post")
+  expect(ledger.completed("mine", "post", true)).toBe(true)
+  expect(ledger.completed("mine", "post", true)).toBe(false)
+  expect(ledger.completed("mine", "post", false)).toBe(true)
+})
+
+test("when the servers fall back to off on a new thread, the lead's first message tells it so", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  runEnv.FAKE_CODEX_REVIEWER = "auto_review"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "hello")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
+  expect(replies(paneId)[0]).toBe(`echo: ${leadFallbackNote(CODEX_LEAD_REVIEWER_NOTE)}\n\nhello`)
+  await engine.prompt(paneId, "second")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+  expect(replies(paneId)[1]).toBe("echo: second")
+}, 30_000)
+
+test("a resume that Codex does not confirm is refused: no second resume, nothing sent, the process ends, a later try works", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "first")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: first"]), { timeout: 10_000 })
+  await engine.prompt(paneId, "crash")
+  await vi.waitFor(() => expect(notes().some((text) => /exit code 3/.test(text))).toBe(true), { timeout: 10_000 })
+  runEnv.FAKE_CODEX_REVIEWER = "auto_review"
+  const before = (await logOf()).filter((line) => line === "turn/start").length
+  const processes = exits.length
+  await engine.prompt(paneId, "again")
+  await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_RESUME_NOTE), { timeout: 10_000 })
+  const log = await logOf()
+  expect(log.filter((line) => line === "thread/resume")).toHaveLength(1)
+  expect(log.filter((line) => line === "turn/start")).toHaveLength(before)
+  expect(log.slice(log.lastIndexOf("thread/resume") + 1).filter((line) => line !== "account/rateLimits/read")).toEqual([])
+  // The refused run's process is closed, so nothing stays loaded with the servers on.
+  await exits[processes]
+  expect(replies(paneId)).toEqual(["echo: first"])
+  delete runEnv.FAKE_CODEX_REVIEWER
+  await engine.prompt(paneId, "again")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: first", "echo: again"]), { timeout: 10_000 })
+  expect((await logOf()).filter((line) => line === "thread/resume")).toHaveLength(2)
+}, 40_000)
+
+test("the ledger and the call rule use the names Codex gives: dashes, case and underscores are kept as they are", async () => {
+  runEnv.FAKE_CODEX_SERVERS = JSON.stringify({ mine: {} })
+  mode = "ask"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "mcprun mine My-Tool_2X")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ toolName: "mine: My-Tool_2X" })
+  requests.answer(requests.pending()[0].id, "allow")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["ran mine My-Tool_2X"]), { timeout: 10_000 })
+  expect(notes()).not.toContain(CODEX_LEAD_UNASKED_NOTE)
+  const ledger = createCallLedger()
+  ledger.allowed("mine", "My-Tool_2X")
+  expect(ledger.completed("mine", "my_tool_2x", true)).toBe(false)
+  expect(ledger.completed("mine", "My-Tool_2X", true)).toBe(true)
+}, 30_000)
+
+test("with the servers on, the first message is sent as typed", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "hello")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: hello"]), { timeout: 10_000 })
+})
+
+test("the fallback note says the lead has no servers and names why", () => {
+  const note = leadFallbackNote(CODEX_LEAD_TOOL_NAME_NOTE)
+  expect(note).toContain(CODEX_LEAD_TOOL_NAME_NOTE)
+  expect(note).toMatch(/none of the owner's MCP servers/)
 })

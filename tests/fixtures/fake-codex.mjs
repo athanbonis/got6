@@ -11,6 +11,7 @@
 //                    or mcp (a request, its answer reported), command, foreign or own (an item nobody asked about)
 //   "tool"           runs a command without asking, with output
 //   "mcp <server> <tool>"  asks mcpServer/elicitation/request for that tool call (as 0.178.0 does), then reports the answer
+//   "mcprun <server> <tool> [ro|noask]"  an MCP tool call item with its ask first; "ro" marks the tool readOnlyHint, "noask" runs it with no ask (a gap)
 //   "mcpbad <what>"        asks an elicitation that is not an mcp_tool_call approval ("kind"), has a form it should not ("field"), or another mode ("mode")
 //   "call <tool> <json>"   really calls that tool on Got6's MCP server (the url and token Codex was given) and reports the answer as
 //                          "result: <text>" (or "error: ..."). It gives up after FAKE_CODEX_TOOL_MS milliseconds (default: the
@@ -38,10 +39,15 @@
 //                    message starting "nosteer"; "late" and "latefail" end the turn first and answer the steer after it; "crash" exits unanswered.
 //                    A steer "search <query>" runs a hosted web search in the open turn.
 //                    Each steer's text is also logged to FAKE_CODEX_LOG as "steer: <text>".
+//   "long <n,n,...>" is a "hold" that first reports the thread's context as each n tokens, 40 ms apart (last.totalTokens, in a
+//                    window of FAKE_CODEX_WINDOW, default 10000). An entry "compact" is a context compaction (a contextCompaction item
+//                    started and completed); one may follow it with the smaller size. A steer "go" ends it; each steer is logged.
+//                    With FAKE_CODEX_LIMIT_ON_STEER=1 the first steer of the process is accepted and the turn then fails on the usage limit.
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
 // FAKE_CODEX_SERVERS (JSON) is the owner's mcp_servers in config/read; FAKE_CODEX_ON names one more feature listed as on.
 // config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions and OWN_* as their excluded variables; FAKE_CODEX_NO_CONFIG=1 refuses it.
+// config/read also gives FAKE_CODEX_COMPACT_LIMIT as the owner's model_auto_compact_token_limit.
 // The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
 import { appendFileSync, readdirSync } from "node:fs"
 import { createInterface } from "node:readline"
@@ -58,6 +64,7 @@ const notify = (method, params) => send({ method, params })
 const searchRun = config.includes('web_search="indexed"') && !config.some((entry) => entry.startsWith("mcp_servers.got6."))
 const searchCase = searchRun ? process.env.FAKE_CODEX_SEARCH : undefined
 let threadId = null
+let limitHit = false
 // The developerInstructions the thread was started or resumed with; null when none.
 let developerInstructions = null
 let startParams = null
@@ -83,14 +90,14 @@ const done = (turnId, value) => {
   notify("item/completed", { item: value, threadId, turnId, completedAtMs: Date.now() })
 }
 
-const usage = (turnId) =>
+const usage = (turnId, tokens = 1200) =>
   notify("thread/tokenUsage/updated", {
     threadId,
     turnId,
     tokenUsage: {
-      total: { totalTokens: 1200, inputTokens: 1000, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
-      last: { totalTokens: 1200, inputTokens: 1000, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
-      modelContextWindow: 10000,
+      total: { totalTokens: tokens, inputTokens: tokens - 200, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
+      last: { totalTokens: tokens, inputTokens: tokens - 200, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
+      modelContextWindow: Number(process.env.FAKE_CODEX_WINDOW ?? 10000),
     },
   })
 
@@ -106,6 +113,8 @@ const settings = (params) =>
   process.env.FAKE_CODEX_LOOSE === "1"
     ? { sandbox: { type: "dangerFullAccess" }, approvalPolicy: "never" }
     : {
+        // FAKE_CODEX_REVIEWER overrides what the thread says about who reviews approvals ("none" leaves it out).
+        ...(process.env.FAKE_CODEX_REVIEWER === "none" ? {} : { approvalsReviewer: process.env.FAKE_CODEX_REVIEWER ?? params.approvalsReviewer ?? "auto_review" }),
         sandbox: {
           type: process.env.FAKE_CODEX_WIDE === "1" ? "workspaceWrite" : (SANDBOX_TYPES[params.sandbox] ?? "workspaceWrite"),
           networkAccess: false,
@@ -151,6 +160,18 @@ async function runTurn(turnId, text) {
     reply(turnId, `token: ${process.env.GOT6_MCP_TOKEN ?? "none"}`)
   } else if (text.startsWith("call ")) {
     reply(turnId, await callTool(text))
+  } else if (text.startsWith("mcprun ")) {
+    const [, server, tool, flag] = text.split(" ")
+    const call = { type: "mcpToolCall", id: `mcp-${turnId}`, server, tool, status: "inProgress", arguments: { a: 1 } }
+    item(turnId, call)
+    let ran = true
+    if (flag !== "noask") {
+      const meta = { codex_approval_kind: "mcp_tool_call", tool_name: tool, tool_description: "A tool.", tool_params: { a: 1 }, tool_params_display: [], ...(flag === "ro" ? { tool_annotations: { readOnlyHint: true } } : {}) }
+      const answer = await request("mcpServer/elicitation/request", { threadId, turnId, serverName: server, environmentId: null, mode: "form", message: "Allow the tool?", requestedSchema: { type: "object", properties: {} }, _meta: meta })
+      ran = answer.action === "accept"
+    }
+    done(turnId, { ...call, status: ran ? "completed" : "declined", result: ran ? { content: [] } : null })
+    reply(turnId, ran ? `ran ${server} ${tool}` : `skipped ${server} ${tool}`)
   } else if (text.startsWith("mcp ") || text.startsWith("mcpbad ")) {
     const [word, first, second] = text.split(" ")
     const meta = { codex_approval_kind: "mcp_tool_call", tool_name: second ?? first, tool_description: "A tool.", tool_params: { a: 1 }, tool_params_display: [], persist: ["session", "always"] }
@@ -244,6 +265,26 @@ async function runTurn(turnId, text) {
     active = null
     reply(turnId, `held: ${steered.join(" | ")}`)
     if (outcome !== "completed") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: outcome, error: outcome === "failed" ? { message: "boom" } : null, durationMs: 5 } })
+  } else if (text.startsWith("long ")) {
+    const sizes = text.slice(5).split(",")
+    const outcome = new Promise((resolve) => {
+      const timer = setTimeout(() => resolve("completed"), 60000)
+      active = { turnId, steered: [], end: (status) => (clearTimeout(timer), resolve(status)) }
+    })
+    const mine = active
+    for (const size of sizes) {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      if (size === "compact") {
+        const marker = { type: "contextCompaction", id: `compact-${turnId}-${Date.now()}` }
+        item(turnId, marker)
+        done(turnId, marker)
+      } else usage(turnId, Number(size))
+    }
+    const status = await outcome
+    active = null
+    if (status === "limit") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "failed", error: { message: "You hit your usage limit", codexErrorInfo: "usageLimitExceeded" }, durationMs: 5 } })
+    reply(turnId, `held: ${mine.steered.join(" | ")}`)
+    if (status !== "completed") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status, error: null, durationMs: 5 } })
   } else if (text === "tool") {
     const run = { type: "commandExecution", id: `cmd-${turnId}`, command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] }
     item(turnId, run)
@@ -317,7 +358,7 @@ lines.on("line", (line) => {
   }
   if (method === "config/read") {
     if (process.env.FAKE_CODEX_NO_CONFIG === "1") return send({ id, error: { code: -32600, message: "Invalid request: unknown variant `config/read`" } })
-    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, shell_environment_policy: { exclude: ["OWN_*"] }, ...(process.env.FAKE_CODEX_SERVERS ? { mcp_servers: JSON.parse(process.env.FAKE_CODEX_SERVERS) } : {}) }, origins: {}, layers: null } })
+    return send({ id, result: { config: { ...(process.env.FAKE_CODEX_COMPACT_LIMIT ? { model_auto_compact_token_limit: Number(process.env.FAKE_CODEX_COMPACT_LIMIT) } : {}), developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, shell_environment_policy: { exclude: ["OWN_*"] }, ...(process.env.FAKE_CODEX_SERVERS ? { mcp_servers: JSON.parse(process.env.FAKE_CODEX_SERVERS) } : {}) }, origins: {}, layers: null } })
   }
   if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
     return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })
@@ -366,6 +407,10 @@ lines.on("line", (line) => {
     send({ id, result: { turnId } })
     // The running turn itself searches, as it would for a message it was steered with.
     if (said.startsWith("search ")) webSearch(turnId, said.slice(7), { type: "search", query: said.slice(7), queries: [said.slice(7)] })
+    if (process.env.FAKE_CODEX_LIMIT_ON_STEER && !limitHit) {
+      limitHit = true
+      return active.end("limit")
+    }
     if (said === "go") active.end("completed")
     if (said === "fail") active.end("failed")
     if (said === "interrupt") active.end("interrupted")

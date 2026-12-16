@@ -91,7 +91,7 @@ test("a turn's items become text, tool steps and one reply with usage", () => {
   expect(env.read({ method: "item/agentMessage/delta", params: { threadId: "thr_123", turnId: "turn_1", itemId: "msg_1", delta: "Two" } })).toEqual({ events: [], steps: [] })
   expect(env.read({ method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "agentMessage", id: "msg_1", text: "Two files.", phase: "final_answer" } } }).events).toEqual([{ kind: "text", text: "Two files." }])
   const usage = env.read({ method: "thread/tokenUsage/updated", params: { threadId: "thr_123", turnId: "turn_1", tokenUsage: { total: {}, last: { inputTokens: 3000, cachedInputTokens: 2000, outputTokens: 40, reasoningOutputTokens: 10, totalTokens: 3040 }, modelContextWindow: 272000 } } })
-  expect(usage.events).toEqual([{ kind: "context", inputTokens: 3000, outputTokens: 40 }])
+  expect(usage.events).toEqual([{ kind: "context", inputTokens: 3000, outputTokens: 40 }, { kind: "contextLive", tokens: 3040, windowSize: 272000, compactAt: 244800 }])
   const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "completed", items: [], error: null, durationMs: 900 } } })
   expect(end.events).toEqual([{ kind: "turnEnd", replyId: expect.stringMatching(/^thr_123:turn_1:/), sessionId: "thr_123", ok: true, text: "Two files.", denied: [], costUsd: null, spentTokens: 0, contextWindows: { "gpt-6.2-sol": 272000 } }])
   expect(end.steps).toEqual([{ kind: "usage", ok: true, costUsd: null, inputTokens: 1000, outputTokens: 40, durationMs: 900, cacheReadTokens: 2000 }])
