@@ -12,7 +12,7 @@ const DEADLINE_MS = 25_000
 const MAX_TEXT_CHARS = 10_000
 // Used when Got6 cannot answer: the same headings and limit as Got6's notebook ask.
 const FALLBACK_INSTRUCTIONS =
-  "Write the summary as a notebook so a fresh you can carry on, in markdown, under these headings: Goal, Decisions (with why), Open questions, Current state (what is done, what is next), Owner preferences, Links (PRs, tickets, docs, files). Keep the whole notebook under 8192 characters. A longer one is cut: Current state, Owner preferences and Links are kept, the other sections are shortened."
+  "Write the summary as a notebook so a fresh you can carry on, in markdown, under these headings: Goal, Decisions (with why), Open questions, Current state (what is done, what is next), Owner preferences, Links (PRs, tickets, docs, files). Aim for about 7000 characters (roughly 1000 words), with the most important first in each section. Over 8192 characters it is cut: Current state, Owner preferences and Links are kept, the other sections lose their end."
 
 const quit = () => process.exit(0)
 process.on("uncaughtException", quit)

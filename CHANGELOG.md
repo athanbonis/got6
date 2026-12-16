@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The lead's chat no longer says when its notebook was cut at a restart. Agents are asked for a shorter notebook, so it is cut less often.
+
 ## v0.9.1
 
 ### New

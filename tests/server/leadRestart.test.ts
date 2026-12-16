@@ -133,13 +133,14 @@ test("another agent's handover has no quiet rule and its notebook reply is not k
   expect(store.all().find((entry) => "text" in entry && entry.text === NOTEBOOK)).not.toHaveProperty("quiet")
 })
 
-test("a notebook that was cut shows a line", async () => {
+test("a notebook that was cut shows no line; the issue stays on the note, which still folds its messages", async () => {
   await handover()
   await pushReply(events, lead, `## Decisions\n${"x".repeat(MAX_NOTEBOOK_LENGTH)}\n## Current state\nDocs next.`, "s-lead")
   await poller.tick()
   expect(line()?.issue).toBe("cut")
   expect(first()).toContain("## Current state\nDocs next.")
-  expect(phone()).toEqual(["Lead restarted. Its notebook was too long, so parts were cut"])
+  expect(line()?.foldIds).toHaveLength(3)
+  expect(phone()).toEqual([])
 })
 
 test("a reply that is no notebook (an error, an answer) stays in the chat and shows a line", async () => {
