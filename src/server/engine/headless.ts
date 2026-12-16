@@ -177,6 +177,9 @@ export interface HeadlessSessionStart {
   readOnly: boolean
   // Got6's base guidance for the run (src/shared/agentGuidance.ts); absent or "" for none (the lead).
   instructions?: string
+  // This run is the Lead desk's lead. A kind with heldLeadArgs must then hold it: no commands, no edits, reads only
+  // through Got6's read tool.
+  lead?: boolean
 }
 
 // How to start a program without a shell: the file and the arguments before the agent's own.
@@ -217,6 +220,11 @@ export interface HeadlessAgent {
   folderSpaceEnv?: Readonly<Record<string, string>>
   // For the Lead desk's lead (beta): start arguments that pre-allow its tools on Got6's MCP server. Absent means the kind can't lead.
   leadArgs?(): string[]
+  // For a kind whose lead is held (no prompt tool): the start arguments that switch off its commands and keep it from
+  // editing files. The run reaches Got6's lead tools and read tool through mcp, shown and pre-approved; its session is
+  // told it is the lead (HeadlessSessionStart.lead) and must refuse to start unless the lead is held. A read-only lead
+  // job is allowed for such a kind. Absent: the kind can lead only through leadArgs.
+  heldLeadArgs?(): string[]
   // Run before each start of the lead desk's lead, with its folder: sets up what that folder needs (Claude: its notes permission). Must not throw.
   prepareLeadFolder?(folder: string): void
   // Start arguments that make the run also report its reply text while it writes it (draft events), for Talk mode.

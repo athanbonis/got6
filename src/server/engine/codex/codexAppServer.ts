@@ -9,6 +9,7 @@ import { helperName } from "../helperName.js"
 import { PERMISSION_MCP_SERVER } from "../toolNames.js"
 import { findProgram } from "../../shell/programPath.js"
 import { codexFolders } from "./codexInstall.js"
+import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, CODEX_LEAD_GUIDANCE, codexHeldLeadArgs, leadItemProblem, leadVerdict, shellCheck } from "./codexLead.js"
 
 // OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
@@ -245,7 +246,7 @@ function resultOf(item: Record<string, unknown>): { output: string; error: boole
 const ENDED_AGENT = new Set(["completed", "errored", "shutdown", "notFound", "interrupted"])
 
 // A request Got6 sends and the reply it waits for.
-type Pending = "initialize" | "config" | "thread" | "turn" | "limits"
+type Pending = "initialize" | "features" | "config" | "thread" | "turn" | "limits"
 
 // The run's state; changed only by the session below.
 interface CodexRun {
@@ -318,7 +319,10 @@ export function codexInputText(text: string): string {
 }
 
 export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo): HeadlessSession {
-  const wanted = start.mode === null ? null : CODEX_MODES[start.mode]
+  // The lead is held: read-only and asking, whatever the space's mode; Got6 declines every ask it makes.
+  const lead = start.lead === true
+  const wanted = lead ? CODEX_MODES.ask : start.mode === null ? null : CODEX_MODES[start.mode]
+  const instructions = lead ? CODEX_LEAD_GUIDANCE : start.instructions
   const run: CodexRun = {
     nextId: 1,
     nextSideId: SIDE_ID_START,
@@ -413,8 +417,37 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   // resume, and the thread keeps its own; seen with codex 0.178.0). They replace the owner's developer_instructions, so
   // Codex is asked for those first (config/read, only that one value is used) and they stay, before Got6's.
   const newThread = (): void => {
-    if (start.instructions) request("config/read", { includeLayers: false, cwd: start.cwd }, "config")
+    if (instructions) request("config/read", { includeLayers: false, cwd: start.cwd }, "config")
     else request("thread/start", { cwd: start.cwd, ...settings }, "thread")
+  }
+
+  // A new thread, or the saved one. A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
+  const begin = (): void => {
+    if (start.resumeId === null) newThread()
+    else request("thread/resume", { threadId: start.resumeId, cwd: start.cwd, ...settings }, "thread")
+  }
+
+  // The lead's start check: experimentalFeature/list must list shell_tool as off. Nothing else is sent until it does.
+  let featureTimer: ReturnType<typeof setTimeout> | null = null
+  const clearFeatureTimer = (): void => {
+    if (featureTimer !== null) clearTimeout(featureTimer)
+    featureTimer = null
+  }
+  // The lead may not go on: nothing more is sent and the run ends with the note.
+  const refuseLead = (note: string): HeadlessLine => {
+    run.broken = true
+    run.queue = []
+    clearFeatureTimer()
+    io.stop(note)
+    return EMPTY
+  }
+  const checkShell = (): void => {
+    request("experimentalFeature/list", { limit: 300 }, "features")
+    featureTimer = setTimeout(() => {
+      featureTimer = null
+      if (!run.broken && !run.ready) refuseLead(CODEX_LEAD_UNCONFIRMED_NOTE)
+    }, CODEX_FEATURE_CHECK_MS)
+    featureTimer.unref()
   }
 
   const onResponse = (id: number, message: Record<string, unknown>): HeadlessLine => {
@@ -432,9 +465,17 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (kind === "initialize") {
       if (error !== null) return fail(`Codex did not start: ${error}`, errorKind)
       send({ method: "initialized", params: {} })
-      if (start.resumeId === null) newThread()
-      // A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
-      else request("thread/resume", { threadId: start.resumeId, cwd: start.cwd, ...settings }, "thread")
+      // The lead starts a thread only once Codex says its shell is off.
+      if (lead) checkShell()
+      else begin()
+      return EMPTY
+    }
+    if (kind === "features") {
+      if (run.broken) return EMPTY
+      clearFeatureTimer()
+      const checked = error !== null ? ({ ok: false, note: CODEX_LEAD_UNCONFIRMED_NOTE } as const) : shellCheck(result)
+      if (!checked.ok) return refuseLead(checked.note)
+      begin()
       return EMPTY
     }
     if (kind === "config") {
@@ -444,9 +485,9 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
         request("thread/start", { cwd: start.cwd, ...settings }, "thread")
         return { events: [{ kind: "guidance", text: null }], steps: [{ kind: "error", text: CODEX_NO_GUIDANCE_NOTE }] }
       }
-      const developerInstructions = [own ?? "", start.instructions ?? ""].filter((text) => text.trim() !== "").join("\n\n")
+      const developerInstructions = [own ?? "", instructions ?? ""].filter((text) => text.trim() !== "").join("\n\n")
       request("thread/start", { cwd: start.cwd, ...settings, developerInstructions }, "thread")
-      return { events: [{ kind: "guidance", text: start.instructions ?? null }], steps: [] }
+      return { events: [{ kind: "guidance", text: instructions ?? null }], steps: [] }
     }
     if (kind === "thread") {
       // The saved thread is gone: a fresh one starts and the chat says so. Never silent, and once per run.
@@ -494,6 +535,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const item = isRecord(params.item) ? params.item : null
     const id = item === null ? null : boundedId(item.id)
     if (item === null) return EMPTY
+    const problem = lead ? leadItemProblem(item) : null
+    if (problem !== null) return refuseLead(problem)
     if (item.type === "fileChange" && id !== null) remember(id, changedFiles(item))
     const tool = toolOf(item)
     if (tool === null) return EMPTY
@@ -528,6 +571,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const item = isRecord(params.item) ? params.item : null
     if (item === null) return EMPTY
     const id = boundedId(item.id)
+    const problem = lead ? leadItemProblem(item) : null
+    if (problem !== null) return refuseLead(problem)
     const helper = helperOf(params)
     if (item.type === "agentMessage" && typeof item.text === "string") {
       if (helper !== null || !item.text.trim()) return EMPTY
@@ -629,6 +674,14 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   }
 
   const onRequest = (id: string | number, method: string, params: Record<string, unknown>): void => {
+    // A held lead is never asked about: no card, every such request is declined.
+    const held = lead ? leadVerdict(method, params) : null
+    if (held !== null) {
+      send({ id, result: approvalAnswer(method, params, false) })
+      if (held.stop) refuseLead(held.note)
+      else io.emit({ events: [], steps: [{ kind: "error", text: held.note }] })
+      return
+    }
     const ask = approvalAsk(method, params, run.files)
     if (ask === null) {
       send({ id, error: { code: -32601, message: "Got6 does not support this request." } })
@@ -819,4 +872,5 @@ export const CODEX_HEADLESS = {
   takesGuidance: true,
   guidanceAtStartOnly: true,
   mcp: { args: codexMcpArgs, agentTools: true },
+  heldLeadArgs: codexHeldLeadArgs,
 } satisfies HeadlessAgent

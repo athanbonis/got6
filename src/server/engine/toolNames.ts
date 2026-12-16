@@ -54,4 +54,9 @@ export const LEAD_MAKE_THEME_TOOL = "make_theme"
 export const LEAD_NOTE_STYLE_TOOL = "note_style"
 export const LEAD_WRITE_NOTE_TOOL = "write_note"
 export const LEAD_REACT_TOOL = "react"
+// The lead's read tool (lead/leadReadFile.ts), only for a lead whose kind has no file tool of its own (a held lead).
+export const LEAD_READ_FILE_TOOL = "read_file"
 export const LEAD_TOOL_NAMES: readonly string[] = [LEAD_STATUS_TOOL, LEAD_READ_REPLY_TOOL, LEAD_DECIDE_TOOL, LEAD_WITHDRAW_TOOL, LEAD_ANNOTATE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_START_AGENT_TOOL, LEAD_END_AGENT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_RENAME_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_GROUP_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ACKNOWLEDGE_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_SCHEDULE_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_WRITE_NOTE_TOOL, LEAD_REACT_TOOL]
+
+// What a held lead is shown on Got6's server, all pre-approved: the lead's tools and the read tool, never the agent tools.
+export const HELD_LEAD_TOOL_NAMES: readonly string[] = [...LEAD_TOOL_NAMES, LEAD_READ_FILE_TOOL]

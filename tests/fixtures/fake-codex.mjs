@@ -12,15 +12,23 @@
 //   "unauth"         fails the turn with an unauthorized error
 // FAKE_CODEX_NOAUTH=1 refuses thread/start as not signed in. FAKE_CODEX_GONE=1 refuses thread/resume as a missing thread.
 // FAKE_CODEX_LOOSE, FAKE_CODEX_WIDE and FAKE_CODEX_TMP make the thread report a looser sandbox.
+//   "perm"           asks item/permissions/requestApproval, then reports the answer
+//   "params"         reports the thread's start or resume params as JSON
+// experimentalFeature/list lists shell_tool (and view_image) as on unless a --disable flag turned it off. FAKE_CODEX_SHELL=on lists
+// shell_tool as on whatever the flags, missing leaves it out, error refuses the call and silent never answers.
+// Every method it gets is logged to the file in FAKE_CODEX_LOG, when set.
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
 // config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions; FAKE_CODEX_NO_CONFIG=1 refuses it.
 // The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
+import { appendFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 
 const args = process.argv.slice(2)
 const config = []
 for (let at = 0; at < args.length; at++) if (args[at] === "-c") config.push(args[++at])
+const disabled = []
+for (let at = 0; at < args.indexOf("app-server"); at++) if (args[at] === "--disable") disabled.push(args[++at])
 if (!args.includes("app-server")) process.exit(2)
 
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
@@ -28,6 +36,7 @@ const notify = (method, params) => send({ method, params })
 let threadId = null
 // The developerInstructions the thread was started or resumed with; null when none.
 let developerInstructions = null
+let startParams = null
 let turnNumber = 0
 let nextRequest = 1000
 const waiting = new Map()
@@ -119,6 +128,11 @@ async function runTurn(turnId, text) {
     const answer = await request("item/fileChange/requestApproval", { threadId, turnId, itemId: id, startedAtMs: Date.now(), reason: null, grantRoot: null })
     done(turnId, { ...change, status: answer.decision === "accept" ? "completed" : "declined" })
     reply(turnId, answer.decision === "accept" ? `edited ${file}` : `left ${file}`)
+  } else if (text === "perm") {
+    const answer = await request("item/permissions/requestApproval", { threadId, turnId, itemId: `perm-${turnId}`, cwd: process.cwd(), reason: "more access", permissions: {} })
+    reply(turnId, `answer: ${JSON.stringify(answer)}`)
+  } else if (text === "params") {
+    reply(turnId, `params: ${JSON.stringify(startParams)}`)
   } else if (text === "helper") {
     const call = { type: "collabAgentToolCall", id: `collab-${turnId}`, tool: "spawnAgent", status: "inProgress", senderThreadId: threadId, receiverThreadIds: [], prompt: "Check the tests", agentsStates: {} }
     item(turnId, call)
@@ -150,11 +164,21 @@ lines.on("line", (line) => {
     return
   }
   const { id, method, params } = message
+  if (process.env.FAKE_CODEX_LOG) appendFileSync(process.env.FAKE_CODEX_LOG, `${method}\n`)
   if (method === "initialize") return send({ id, result: { userAgent: "fake-codex/0" } })
   if (method === "initialized") return
   if (method === "account/rateLimits/read") {
     const codex = { limitId: "codex", primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 7, windowDurationMins: 10080, resetsAt: 1900500000 } }
     return send({ id, result: { rateLimits: codex, rateLimitsByLimitId: { codex } } })
+  }
+  if (method === "experimentalFeature/list") {
+    const mode = process.env.FAKE_CODEX_SHELL
+    if (mode === "silent") return
+    if (mode === "error") return send({ id, error: { code: -32601, message: "unknown method" } })
+    const feature = (name) => ({ name, stage: "stable", enabled: !disabled.includes(name) })
+    const data = [feature("view_image"), feature("apply_patch_freeform")]
+    if (mode !== "missing") data.push(mode === "on" ? { name: "shell_tool", stage: "stable", enabled: true } : feature("shell_tool"))
+    return send({ id, result: { data, nextCursor: null } })
   }
   if (method === "config/read") {
     if (process.env.FAKE_CODEX_NO_CONFIG === "1") return send({ id, error: { code: -32600, message: "Invalid request: unknown variant `config/read`" } })
@@ -163,6 +187,7 @@ lines.on("line", (line) => {
   if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
     return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })
   }
+  if (method === "thread/start" || method === "thread/resume") startParams = params
   if (method === "thread/start" || method === "thread/resume") developerInstructions = typeof params.developerInstructions === "string" ? params.developerInstructions : null
   if (method === "thread/start") {
     threadId = `thr-${process.pid}`

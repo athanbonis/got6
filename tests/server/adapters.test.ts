@@ -8,7 +8,7 @@ test("every supported agent type has an adapter", () => {
 test("only a kind with Got6's prompt tool and lead arguments can lead", () => {
   expect(canLead("claude")).toBe(true)
   expect(canLead("antigravity")).toBe(false)
-  expect(canLead("codex")).toBe(false)
+  expect(canLead("codex")).toBe(true)
   expect(canLead("nope")).toBe(false)
 })
 test("unsupported agent type has no adapter", () => {

@@ -39,6 +39,7 @@ import { LEAD_SCHEDULE_TOOL } from "../engine/toolNames.js"
 import { describeSchedule, type Job } from "../../shared/schedule.js"
 import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
+import { leadReadFileTool } from "./leadReadFile.js"
 import { leadWriteNote, type LeadNoteDeps } from "./leadNotes.js"
 import { draftTheme } from "../settings/themeDraft.js"
 import { createLeadSettings, type AgentSettingsNow } from "./leadSettings.js"
@@ -62,6 +63,8 @@ type SnapshotAgent = EngineSnapshot["agents"][number]
 export const LEAD_AVATAR: AvatarChoice = "star"
 
 export interface LeadDeskRuntimeDeps {
+  // A held lead (no shell of its own) gets read_file: the folders it may read, and which agent kinds are held.
+  fileReads?: { roots: () => readonly string[]; held: (kind: string) => boolean }
   // New spending heads-ups for the lead from this snapshot; each is given once.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
   // The owner's character mode now; a change is told once to a running lead.
@@ -424,7 +427,9 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     const leadName = (): string => deps.current()?.agents.find((agent) => agent.paneId === paneId)?.name ?? LEAD_DEFAULT_NAME
     const active = activeFor(paneId)
     const sender = senderFor(paneId)
-    return leadMcpTools({
+    const kind = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.agentType
+    const readTool = deps.fileReads && kind !== undefined && deps.fileReads.held(kind) ? [leadReadFileTool({ roots: deps.fileReads.roots, active })] : []
+    return [...readTool, ...leadMcpTools({
       replyTraffic,
       statusMemory: memoryFor(paneId, sessionId),
       active,
@@ -477,7 +482,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
       react: deps.addLeadReaction ? (emoji) => reactFor(paneId, emoji) : undefined,
       writeNote: spaceNotes ? (input, snapshot) => leadWriteNote({ ...spaceNotes, deskWorkspaceId: () => desk.data().workspaceId, done: record }, input, snapshot) : undefined,
-    })
+    })]
   }
 
   // Agents' own cards: the lead hears of each new one, and the agent's space gets a line.

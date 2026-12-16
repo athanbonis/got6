@@ -13,7 +13,7 @@ import { redactSecrets } from "../core/redactText.js"
 import { readableImagesFolder } from "../messages/images.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
-import { AGENT_TOOL_NAMES, PRE_ALLOWED_AGENT_TOOLS } from "./toolNames.js"
+import { AGENT_TOOL_NAMES, HELD_LEAD_TOOL_NAMES, PRE_ALLOWED_AGENT_TOOLS } from "./toolNames.js"
 import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidance.js"
 
 // Runs agents as processes Got6 owns, with no terminal. See docs/engines.md.
@@ -329,11 +329,13 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const limitArgs = !saved || !deps.integrationArgsOf ? [] : deps.integrationArgsOf({ id: session.workspaceId, label: session.spaceLabel }, session.agentType)
     if (limitArgs === null) throw new Error("The space's start limits were refused.")
     const job = deps.jobLimitsOf?.(session.paneId) ?? null
-    // A read-only job never runs on a kind that cannot be held to it.
-    if (job?.readOnly === true && !headless.readOnlyArgs) throw new Error(READ_ONLY_REFUSED)
+    const isLead = deps.leadOf?.(session.paneId) === true
+    // A lead of a kind with a held lead (no commands, no edits) is held whatever its job says.
+    const heldLead = isLead && headless.heldLeadArgs !== undefined
+    // A read-only job never runs on a kind that cannot be held to it; the lead of a held kind is the one exception.
+    if (job?.readOnly === true && !headless.readOnlyArgs && !heldLead) throw new Error(READ_ONLY_REFUSED)
     const channel = openChannel(session.paneId, headless)
     const permissionArgs = channel !== null && headless.permissions ? headless.permissions.args(channel.configFile) : []
-    const isLead = deps.leadOf?.(session.paneId) === true
     if (isLead) headless.prepareLeadFolder?.(cwd)
     const spaceMode = deps.permissionModeOf?.({ id: session.workspaceId, label: session.spaceLabel })
     const ownMode = job?.mode ?? spaceMode
@@ -357,10 +359,18 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     // Without a prompt tool, an agent reaches Got6's MCP endpoint only for the worktree tool; its token goes in the environment.
     // A kind marked agentTools reaches the agent tools on every run but the lead's (the lead has no such kind yet).
     const wantsAgentTools = headless.mcp?.agentTools === true && !headless.permissions && job?.readOnly !== true && !isLead
-    const wantsMcp = (folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined) || wantsAgentTools
+    // A held lead reaches the lead tools and the read tool the same way, and no agent tools.
+    const wantsLeadTools = heldLead && !headless.permissions && headless.mcp !== undefined
+    const wantsMcp = (folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined) || wantsAgentTools || wantsLeadTools
     // A run with a prompt tool loads a config file that names the token variable; the token itself is only in the environment.
     const mcpToken = (wantsMcp || (channel !== null && channel.configFile !== "")) && channel?.url && channel.token ? channel.token : null
-    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsAgentTools ? { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS } : undefined) : []
+    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: HELD_LEAD_TOOL_NAMES, preApproved: HELD_LEAD_TOOL_NAMES } : wantsAgentTools ? { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS } : undefined) : []
+    // A held lead without Got6's tools would have nothing to work with: it does not start.
+    if (wantsLeadTools && mcpArgs.length === 0) {
+      channel?.close()
+      throw new Error("Got6's tools are not reachable yet, so the lead did not start. Try again in a moment.")
+    }
+    const heldLeadArgs = heldLead && headless.heldLeadArgs ? headless.heldLeadArgs() : []
     // Only a read-only lead: its tools are pre-allowed, so it must not also be able to edit without asking.
     const leadArgs = deps.leadOf?.(session.paneId) === true && job?.readOnly === true && headless.leadArgs ? headless.leadArgs() : []
     // Talk mode: the lead's reply text as it is written. Kinds without it give their reply at turn end.
@@ -391,7 +401,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       // A provider that cannot start refuses: never a quiet fall back to the owner's login.
       if (provider && !provider.ok) throw new Error(provider.note)
       const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
-      const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgs, ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
+      const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...heldLeadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgs, ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
       const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
       proc = deps.spawn(launch.file, [...launch.prefix, ...args], cwd, env, provider ? provider.env : undefined)
       providerSecrets = provider?.secret ? [provider.secret] : []
@@ -405,7 +415,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null }
     if (headless.session) {
       try {
-        run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base }, ioFor(run))
+        run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(heldLead ? { lead: true } : {}) }, ioFor(run))
       } catch (error) {
         run.settled = true
         runAll([() => channel?.close(), () => proc.closeInput(), () => proc.killNow()])

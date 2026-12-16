@@ -238,6 +238,13 @@ The lead's engine is one saved choice (`lead-engine.json`: a kind, a provider id
 - `server/providersStore.test.ts`: "a lead on a chosen provider whose key is gone refuses; it never falls back"; "the lead's choice applies only to the kind it names"; "the lead's fresh run follows the owner's choice, with a model, never its space's provider"
 - `server/deviceScope.test.ts`, `server/phoneAccess.test.ts`: the change is on the PC-only list, 403 for a Full access device
 
+## 23. A Codex lead is held: no shell, no edits, files only through read_file
+
+A Codex lead starts only after Codex says its `shell_tool` is off (`experimentalFeature/list`); shell on, missing, an error or silence refuses the start, and no thread is made, on resume too. It runs read-only, asks for everything and gets no card: commands, patches, permission requests and MCP approvals other than Got6's are declined, and a command stops the run. Its tools and `read_file` are given to the lead only. `read_file` reads text files inside the preview folders, never a dotfile or dot folder (real path), never a folder, link out, big or binary file, and says the same for an outside path whether it exists or not. A read-only People job on Codex is still refused. Not tried signed in.
+
+- `server/codexLead.test.ts`: "a lead starts with the shell and picture tools off ..."; "a lead does not start when the shell check says on / missing / error / silent ..."; "a saved lead is refused the same way on resume ..."; "a command, a patch, a permission request and a foreign MCP call are declined without a card"; "a command approval on a lead is declined ..."; "a command item on a lead run stops the run"; "the lead's tools and read_file are shown and pre-approved to the lead only"; "an ordinary Codex agent gets neither ..."; "a read-only People job on Codex is still refused"
+- `server/leadReadFile.test.ts`: "dotfiles and dot folders are refused, also through a link"; "a link out of the approved folders is refused"; "a path outside the folders gets the same answer whether it exists or not"; "folders, relative paths, other kinds of path and big or binary files are refused"; "the tool answers only while the lead is on ..."
+
 ## Proposed tests
 
 None open.

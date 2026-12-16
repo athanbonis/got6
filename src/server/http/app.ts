@@ -79,7 +79,7 @@ import { createReposOf } from "../repos/spaceRepos.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
 import { redactSecrets } from "../messages/activityLog.js"
-import { adapterFor, canWorkInFolder, worktreeIncludeFile } from "../engine/adapters.js"
+import { adapterFor, leadIsHeld, canWorkInFolder, worktreeIncludeFile } from "../engine/adapters.js"
 import { freshFolder } from "../handover/freshStart.js"
 import { isDirectory } from "../core/folders.js"
 import { copyIntoWorktree, includedFiles, mainCheckout } from "../worktrees/worktreeFiles.js"
@@ -536,6 +536,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     deps.leadDesk && deps.people
       ? createLeadDeskRuntime({
           desk: deps.leadDesk,
+          fileReads: { roots: () => previewRoots(), held: leadIsHeld },
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),
           ...(deps.got6Settings ? { leadMode: () => deps.got6Settings?.value("leadMode") } : {}),
           current: () => poller.current(),
