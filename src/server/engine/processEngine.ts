@@ -13,6 +13,7 @@ import { redactSecrets } from "../core/redactText.js"
 import { readableImagesFolder } from "../messages/images.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
+import { AGENT_TOOL_NAMES, PRE_ALLOWED_AGENT_TOOLS } from "./toolNames.js"
 import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidance.js"
 
 // Runs agents as processes Got6 owns, with no terminal. See docs/engines.md.
@@ -227,6 +228,10 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         events.push({ kind: "usage", paneId: run.paneId, sessionId: out.sessionId, modelId: out.modelId, context, costUsd: out.costUsd, ...(out.spentTokens === undefined ? {} : { spentTokens: out.spentTokens }), ...(out.limits === undefined ? {} : { limits: out.limits }) })
         return
       }
+      case "guidance":
+        if (out.text === null) guidanceSent.delete(run.paneId)
+        else guidanceSent.set(run.paneId, out.text)
+        return
       case "helper":
         events.push({ kind: "helper", paneId: run.paneId, sessionId: run.state.sessionId, helperId: out.helperId, name: out.name, running: out.running, ...(out.task ? { task: out.task } : {}), ...(out.model ? { model: out.model } : {}), ...(out.type ? { type: out.type } : {}) })
         return
@@ -350,10 +355,12 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     // A read-only job gets no worktree tool: it may not edit anywhere.
     const folderArgs = folder !== null && job?.readOnly !== true ? (headless.folderSpaceArgs?.() ?? []) : []
     // Without a prompt tool, an agent reaches Got6's MCP endpoint only for the worktree tool; its token goes in the environment.
-    const wantsMcp = folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined
+    // A kind marked agentTools reaches the agent tools on every run but the lead's (the lead has no such kind yet).
+    const wantsAgentTools = headless.mcp?.agentTools === true && !headless.permissions && job?.readOnly !== true && !isLead
+    const wantsMcp = (folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined) || wantsAgentTools
     // A run with a prompt tool loads a config file that names the token variable; the token itself is only in the environment.
     const mcpToken = (wantsMcp || (channel !== null && channel.configFile !== "")) && channel?.url && channel.token ? channel.token : null
-    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV) : []
+    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsAgentTools ? { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS } : undefined) : []
     // Only a read-only lead: its tools are pre-allowed, so it must not also be able to edit without asking.
     const leadArgs = deps.leadOf?.(session.paneId) === true && job?.readOnly === true && headless.leadArgs ? headless.leadArgs() : []
     // Talk mode: the lead's reply text as it is written. Kinds without it give their reply at turn end.
@@ -408,8 +415,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     runs.set(session.paneId, run)
     if (isLead) deps.connections?.setLeadOff?.(trimmed && deps.tokenSettingsOf?.().leadConnectors === false)
     // A protocol session gets the base text; the system prompt gets base and pack.
-    if (headless.takesGuidance) guidanceSent.set(session.paneId, headless.session ? guidance.base : guidance.text)
-    else guidanceSent.delete(session.paneId)
+    // A guidanceAtStartOnly kind says itself what a new session was told; a resumed one keeps its record.
+    if (headless.takesGuidance && !headless.guidanceAtStartOnly) guidanceSent.set(session.paneId, headless.session ? guidance.base : guidance.text)
+    else if (!headless.takesGuidance || resumeId === null) guidanceSent.delete(session.paneId)
     // Any new run, for any reason, wakes it; the same session's sleep goes in its log.
     const asleep = sleeping.get(session.paneId)
     if (asleep !== undefined && asleep.sessionId === session.sessionId) deps.activity?.record(session.paneId, run.fallback.cwd, sleepStep(asleep.at, now(), asleep.savedBytes))

@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { CODEX_HEADLESS, CODEX_SIGN_IN_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
+import { CODEX_HEADLESS, CODEX_NO_GUIDANCE_NOTE, CODEX_SIGN_IN_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
 import { createMemoryEngineEvents, type EngineEvent } from "../../src/server/engine/engineEvents.js"
 import { trackEngineHelpers } from "../../src/server/engine/engineReplies.js"
 import { createMemoryEngineSessions, createMemoryEngineSpaces, type EngineSessions } from "../../src/server/engine/engineSessions.js"
@@ -13,6 +13,10 @@ import { createPermissionHost } from "../../src/server/permissions/permissionHos
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
+import { AGENT_TOOL_NAMES, PRE_ALLOWED_AGENT_TOOLS } from "../../src/server/engine/toolNames.js"
+import { UNKNOWN_REQUEST_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
+import { agentGuidance } from "../../src/shared/agentGuidance.js"
+import type { ActivityStep } from "../../src/shared/activity.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
 
 // The whole process engine against a fake `codex app-server` (a node script, never the real CLI).
@@ -23,10 +27,12 @@ let dir: string
 let engine: ProcessEngine
 let sessions: EngineSessions
 let requests: PermissionRequests
+let host: ReturnType<typeof createPermissionHost>
 let pushed: EngineEvent[]
 let exits: Promise<void>[]
 let subagents: ReturnType<typeof createSubagentTracker>
 let mode: PermissionMode
+let steps: string[]
 // Added to each run's environment; a test may set the fake's switches here.
 const runEnv: Record<string, string> = {}
 
@@ -41,9 +47,10 @@ beforeEach(async () => {
   trackEngineHelpers(events, subagents)
   requests = createPermissionRequests()
   // Not listening: the host still asks the owner for a protocol agent; it only has no MCP endpoint to give.
-  const host = createPermissionHost({ requests, dir, url: () => "http://127.0.0.1:9/unused" })
+  host = createPermissionHost({ requests, dir, url: () => "http://127.0.0.1:9/unused" })
   exits = []
   mode = "auto"
+  steps = []
   for (const key of Object.keys(runEnv)) delete runEnv[key]
   const spawn = (command: string, args: readonly string[], cwd: string, env?: Readonly<Record<string, string>>): OwnedProcess => {
     const proc = spawnOwnedProcess(command, args, cwd, env)
@@ -51,7 +58,8 @@ beforeEach(async () => {
     return proc
   }
   sessions = createMemoryEngineSessions()
-  engine = createProcessEngine({ sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, env: runEnv })
+  const activity = { record: (_pane: string, _cwd: string, step: ActivityStep) => void steps.push("text" in step ? (step.text ?? "") : ""), ended: () => undefined, endTurn: () => "turn" }
+  engine = createProcessEngine({ activity, sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, env: runEnv })
 })
 
 afterEach(async () => {
@@ -88,13 +96,29 @@ test("the space's mode and the model reach codex as config overrides before app-
   mode = "ask"
   const paneId = await startAgent("fixer", ["-c", 'model="gpt-6.2-sol"'])
   await engine.prompt(paneId, "config")
-  await vi.waitFor(() => expect(replies(paneId)).toEqual(['config: sandbox_mode="read-only" | approval_policy="on-request" | model="gpt-6.2-sol"']), { timeout: 10_000 })
+  await vi.waitFor(() => expect(replies(paneId)[0]).toMatch(/^config: sandbox_mode="read-only" \| approval_policy="on-request" \| mcp_servers\.got6\.url=.* \| model="gpt-6\.2-sol"$/), { timeout: 10_000 })
 }, 30_000)
 
-test("Got6's guidance is not sent to codex until its instructions field is confirmed", async () => {
+test("a new codex thread is told Got6's base guidance after the owner's own instructions; a resume sends none and keeps the record", async () => {
+  runEnv.FAKE_CODEX_OWNER_RULES = "Always write tests."
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "instructions")
+  const { base } = agentGuidance({ lead: false, pack: false, tools: ["report_steps", "attach_repo"] })
+  const told = `instructions: Always write tests.\n\n${base}`
+  await vi.waitFor(() => expect(replies(paneId)).toEqual([told]), { timeout: 10_000 })
+  expect(engine.guidanceSent(paneId)).toBe(base)
+  await engine.stopRun(paneId)
+  await engine.prompt(paneId, "instructions")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual([told, "instructions: none"]), { timeout: 10_000 })
+  expect(engine.guidanceSent(paneId)).toBe(base)
+}, 30_000)
+
+test("when codex will not say what the owner's instructions are, Got6's are left out and the message still goes once", async () => {
+  runEnv.FAKE_CODEX_NO_CONFIG = "1"
   const paneId = await startAgent("fixer")
   await engine.prompt(paneId, "instructions")
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["instructions: none"]), { timeout: 10_000 })
+  expect(steps).toContain(CODEX_NO_GUIDANCE_NOTE)
   expect(engine.guidanceSent(paneId)).toBeNull()
 }, 30_000)
 
@@ -191,4 +215,82 @@ test("a thread that runs looser than the space's mode is stopped before the mess
   // Stopped on purpose: no "process stopped" note follows.
   await Promise.all(exits)
   expect(pushed.filter((event) => event.kind === "note" && /exit code|stopped \(/.test(event.text))).toEqual([])
+}, 30_000)
+
+// Got6's own MCP tools for a Codex agent. The token is only in the environment; the fake reports what it was given.
+const configOf = async (paneId: string): Promise<string[]> => {
+  await engine.prompt(paneId, "config")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
+  return (replies(paneId)[0] ?? "").replace(/^config: /, "").split(" | ")
+}
+
+test("a Codex agent gets Got6's tools: the token only in its environment, never in an argument, and not in its commands", async () => {
+  const paneId = await startAgent("fixer")
+  const config = await configOf(paneId)
+  expect(config).toContain('mcp_servers.got6.url="http://127.0.0.1:9/unused"')
+  expect(config).toContain('mcp_servers.got6.bearer_token_env_var="GOT6_MCP_TOKEN"')
+  expect(config).toContain('shell_environment_policy.exclude=["GOT6_*"]')
+  const [token] = host.tokens()
+  expect(token).toBeTruthy()
+  expect(config.join(" ")).not.toContain(token ?? "?")
+  await engine.prompt(paneId, "env")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+  expect(replies(paneId)[1]).toBe(`token: ${token}`)
+}, 30_000)
+
+test("only the tools Claude agents also have without an ask are pre-approved; the model sees no others", async () => {
+  const paneId = await startAgent("fixer")
+  const config = await configOf(paneId)
+  expect(config).toContain(`mcp_servers.got6.enabled_tools=${JSON.stringify(AGENT_TOOL_NAMES)}`)
+  expect(config).toContain('mcp_servers.got6.default_tools_approval_mode="prompt"')
+  const approved = config.filter((entry) => entry.endsWith('.approval_mode="approve"')).map((entry) => entry.replace(/^mcp_servers\.got6\.tools\./, "").replace(/\.approval_mode.*$/, ""))
+  expect(approved).toEqual([...PRE_ALLOWED_AGENT_TOOLS])
+  expect(approved).not.toContain("report_gate")
+  expect(AGENT_TOOL_NAMES).toContain("report_gate")
+  // The prompt tool and the lead's tools are never shown or approved.
+  expect(config.join(" ")).not.toMatch(/approve"?\]|"decide"|"start_agent"|"status"/)
+}, 30_000)
+
+test("a call that must be asked about shows the usual card; Allow and Deny each answer once, for that call only", async () => {
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "mcp got6 report_gate")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ paneId, toolName: "got6: report_gate" })
+  expect(requests.pending()[0].description).toContain("MCP server: got6\nTool: report_gate")
+  expect(requests.pending()[0].description).toContain('"a": 1')
+  await vi.waitFor(async () => expect((await engine.snapshot())?.agents[0].status).toBe("blocked"))
+  const id = requests.pending()[0].id
+  expect(requests.answer(id, "allow")).toBe(true)
+  expect(requests.answer(id, "deny")).toBe(false)
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(['answer: {"action":"accept","content":null,"_meta":null}']), { timeout: 10_000 })
+
+  await engine.prompt(paneId, "mcp got6 report_gate")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  const second = requests.pending()[0].id
+  expect(requests.answer(second, "deny")).toBe(true)
+  expect(requests.answer(second, "allow")).toBe(false)
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+  expect(replies(paneId)[1]).toBe('answer: {"action":"decline","content":null,"_meta":null}')
+  expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: "Denied: a tool call (got6: report_gate)." }))
+}, 30_000)
+
+test("an owner's own MCP server asks on the same card, with the server's and the tool's name", async () => {
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "mcp github create_issue")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ toolName: "github: create_issue" })
+  expect(requests.pending()[0].description).toContain("MCP server: github")
+  requests.answer(requests.pending()[0].id, "allow")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(['answer: {"action":"accept","content":null,"_meta":null}']), { timeout: 10_000 })
+}, 30_000)
+
+test("an elicitation that is not a tool approval, or has a field Got6 does not know, is declined with a note and never asked", async () => {
+  const paneId = await startAgent("fixer")
+  for (const [at, what] of ["kind", "field", "mode"].entries()) {
+    await engine.prompt(paneId, `mcpbad ${what}`)
+    await vi.waitFor(() => expect(replies(paneId)).toHaveLength(at + 1), { timeout: 10_000 })
+    expect(replies(paneId)[at]).toBe('answer: {"action":"decline","content":null,"_meta":null}')
+    expect(requests.pending()).toEqual([])
+  }
+  expect(steps.filter((text) => text === UNKNOWN_REQUEST_NOTE)).toHaveLength(3)
 }, 30_000)

@@ -209,7 +209,15 @@ test("start arguments: config overrides before app-server; the mode maps to sand
     "-c",
     'mcp_servers.got6.bearer_token_env_var="GOT6_MCP_TOKEN"',
     "-c",
-    'shell_environment_policy.exclude=["GOT6_MCP_TOKEN"]',
+    'shell_environment_policy.exclude=["GOT6_*"]',
+  ])
+  expect(codexMcpArgs("http://x", "GOT6_MCP_TOKEN", { shown: ["a", "b"], preApproved: ["a"] })).toEqual([
+    "-c", 'mcp_servers.got6.url="http://x"',
+    "-c", 'mcp_servers.got6.bearer_token_env_var="GOT6_MCP_TOKEN"',
+    "-c", 'mcp_servers.got6.enabled_tools=["a","b"]',
+    "-c", 'mcp_servers.got6.default_tools_approval_mode="prompt"',
+    "-c", 'mcp_servers.got6.tools.a.approval_mode="approve"',
+    "-c", 'shell_environment_policy.exclude=["GOT6_*"]',
   ])
 })
 
@@ -333,7 +341,7 @@ test("permissions cards list each grant for the turn; Allow is never for the ses
 })
 
 test("the MCP token is kept from the commands Codex runs", () => {
-  expect(codexMcpArgs("http://x", "GOT6_MCP_TOKEN").slice(-2)).toEqual(["-c", 'shell_environment_policy.exclude=["GOT6_MCP_TOKEN"]'])
+  expect(codexMcpArgs("http://x", "GOT6_MCP_TOKEN").slice(-2)).toEqual(["-c", 'shell_environment_policy.exclude=["GOT6_*"]'])
 })
 
 test("integration start limits never reach Codex: config, sandbox, approval, profile and bypass flags in any spelling are refused", () => {
@@ -490,4 +498,30 @@ test("codexErrorKind reads the string and the one-key object forms", () => {
   expect(codexErrorKind({ codexErrorInfo: { unauthorized: {} } })).toBe("unauthorized")
   expect(codexErrorKind({ codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 500 } } })).toBe("httpconnectionfailed")
   expect(codexErrorKind({ message: "x" })).toBeNull()
+})
+
+const ELICIT = "mcpServer/elicitation/request"
+const elicit = (over: Record<string, unknown> = {}, meta: Record<string, unknown> = {}) => ({
+  threadId: "t", turnId: "u", serverName: "got6", environmentId: null, mode: "form", message: "Allow?", requestedSchema: { type: "object", properties: {} },
+  _meta: { codex_approval_kind: "mcp_tool_call", tool_name: "report_gate", tool_description: "Hands back a gate result.", tool_params: { slot: "tests" }, tool_params_display: [], persist: ["session", "always"], ...meta },
+  ...over,
+})
+
+test("an MCP tool approval shows the server, the tool and its arguments; Allow and Deny answer this call only, with nothing that persists", () => {
+  const ask = approvalAsk(ELICIT, elicit())
+  expect(ask).toEqual({ toolName: "got6: report_gate", description: 'MCP server: got6\nTool: report_gate\n\nHands back a gate result.\n\nCodex says: Allow?\n\nArguments:\n{\n  "slot": "tests"\n}' })
+  expect(approvalAnswer(ELICIT, elicit(), true)).toEqual({ action: "accept", content: null, _meta: null })
+  expect(approvalAnswer(ELICIT, elicit(), false)).toEqual({ action: "decline", content: null, _meta: null })
+})
+
+test("an elicitation that is no tool approval, or has an unknown field, mode or meta key, is refused", () => {
+  const refused = { refused: UNKNOWN_REQUEST_NOTE }
+  expect(approvalAsk(ELICIT, elicit({ extra: 1 }))).toEqual(refused)
+  expect(approvalAsk(ELICIT, elicit({ mode: "url" }))).toEqual(refused)
+  expect(approvalAsk(ELICIT, elicit({ requestedSchema: {} }))).toEqual(refused)
+  expect(approvalAsk(ELICIT, elicit({ requestedSchema: { type: "object", properties: { name: { type: "string" } } } }))).toEqual(refused)
+  expect(approvalAsk(ELICIT, elicit({}, { codex_approval_kind: "other" }))).toEqual(refused)
+  expect(approvalAsk(ELICIT, elicit({}, { somethingNew: true }))).toEqual(refused)
+  expect(approvalAsk(ELICIT, elicit({ serverName: 5 }))).toEqual(refused)
+  expect(approvalAsk(ELICIT, elicit({ _meta: null }))).toEqual(refused)
 })

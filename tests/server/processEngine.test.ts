@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { expect, test, vi } from "vitest"
+import { CODEX_HEADLESS } from "../../src/server/engine/codex/codexAppServer.js"
 import { CLAUDE_HEADLESS, claudeMergeArgs } from "../../src/server/engine/claude/claudeHeadless.js"
 import { createMemoryEngineEvents, type EngineEvent } from "../../src/server/engine/engineEvents.js"
 import { createMemoryEngineSessions, createMemoryEngineSpaces, openEngineSessions, openEngineSpaces, parseEngineSessions, parseEngineSpaces, type EngineSession } from "../../src/server/engine/engineSessions.js"
@@ -1240,4 +1241,31 @@ test("starting on a session is refused for a kind that cannot resume, and for a 
   expect(bad.ok).toBe(false)
   expect(env.spawned).toHaveLength(0)
   expect((await env.engine.snapshot())?.agents).toEqual([])
+})
+
+test("a Codex agent's run reaches the agent tools with the token only in its environment; the lead's run does not", async () => {
+  const seen: { paneId: string; args: readonly string[]; env: Readonly<Record<string, string>> | undefined }[] = []
+  const host: PermissionHost = { open: (paneId) => ({ configFile: "", url: "http://127.0.0.1:1/mcp", token: `tok-${paneId}`, close: () => undefined }) }
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [{ ...SESSION, agentType: "codex" }, { ...SESSION, paneId: "m3", tabId: "t3", sessionId: "s3", name: "lead", agentType: "codex" }]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd, env) => {
+      seen.push({ paneId: env?.GOT6_PANE_ID ?? "", args, env })
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: () => CODEX_HEADLESS,
+    permissions: host,
+    leadOf: (paneId) => paneId === "m3",
+  })
+  for (const paneId of ["m1", "m3"]) expect(await engine.prompt(paneId, "hi")).toMatchObject({ ok: true })
+  const agent = seen.find((run) => run.paneId === "m1")
+  expect(agent?.env?.GOT6_MCP_TOKEN).toBe("tok-m1")
+  expect(agent?.args.join(" ")).not.toContain("tok-m1")
+  expect(agent?.args).toContain('mcp_servers.got6.bearer_token_env_var="GOT6_MCP_TOKEN"')
+  expect(agent?.args).toContain('mcp_servers.got6.tools.report_steps.approval_mode="approve"')
+  expect(agent?.args.some((arg) => arg.includes("report_gate") && arg.includes("approval_mode"))).toBe(false)
+  const lead = seen.find((run) => run.paneId === "m3")
+  expect(lead?.env?.GOT6_MCP_TOKEN).toBeUndefined()
+  expect(lead?.args.some((arg) => arg.includes("mcp_servers"))).toBe(false)
 })

@@ -42,7 +42,8 @@ export function codexConfig(key: string, value: string | readonly string[]): str
 // values from SandboxMode and AskForApproval in v2/shared.rs). Every escalation asks Got6's card.
 // Auto and Edits: work inside the workspace sandbox and ask for anything beyond it. ("untrusted" exists on the wire as
 // AskForApproval::UnlessTrusted, but OpenAI's docs call it unsupported for app-server, so Edits uses on-request too.)
-// Ask: reads only, asks before any edit or command that needs more.
+// Ask: reads only, asks before any edit or command that needs more. The owner's own Codex allow rules run without a card in
+// every mode, as already allowed (seen with codex 0.178.0).
 // The same values go in thread/start and thread/resume, and the thread's reply is checked against them.
 // No read-only People jobs: Codex can't turn off the user's own MCP servers for one run, so the engine refuses them.
 export const CODEX_MODES: Record<PermissionMode, { sandbox: "read-only" | "workspace-write"; approval: "on-request" }> = {
@@ -114,11 +115,14 @@ export function codexIntegrationArgs(args: readonly string[]): string[] | null {
 }
 
 // Got6's MCP endpoint for this run, as a streamable HTTP server; the token is read from the named variable, which is
-// kept from the commands Codex runs (shell_environment_policy.exclude in codex-rs/config/src/shell_environment_policy.rs;
-// it replaces the owner's own exclude list for this run). Per-run MCP servers through -c are not documented: unverified.
-export function codexMcpArgs(url: string, tokenEnv: string): string[] {
+// kept from the commands Codex runs (shell_environment_policy.exclude, here every GOT6_* variable; it replaces the owner's
+// own exclude list for this run). Seen working with codex 0.178.0.
+// tools: the model sees only `shown` (enabled_tools); a tool in `preApproved` never asks, every other one asks the owner
+// (approval_mode "prompt"; the ask arrives as mcpServer/elicitation/request).
+export function codexMcpArgs(url: string, tokenEnv: string, tools?: { shown: readonly string[]; preApproved: readonly string[] }): string[] {
   const key = `mcp_servers.${PERMISSION_MCP_SERVER}`
-  return [...codexConfig(`${key}.url`, url), ...codexConfig(`${key}.bearer_token_env_var`, tokenEnv), ...codexConfig("shell_environment_policy.exclude", [tokenEnv])]
+  const perTool = tools === undefined ? [] : [...codexConfig(`${key}.enabled_tools`, tools.shown), ...codexConfig(`${key}.default_tools_approval_mode`, "prompt"), ...tools.preApproved.flatMap((name) => codexConfig(`${key}.tools.${name}.approval_mode`, "approve"))]
+  return [...codexConfig(`${key}.url`, url), ...codexConfig(`${key}.bearer_token_env_var`, tokenEnv), ...perTool, ...codexConfig("shell_environment_policy.exclude", ["GOT6_*"])]
 }
 
 // Strictest first. Any other value (danger-full-access) is dropped.
@@ -241,7 +245,7 @@ function resultOf(item: Record<string, unknown>): { output: string; error: boole
 const ENDED_AGENT = new Set(["completed", "errored", "shutdown", "notFound", "interrupted"])
 
 // A request Got6 sends and the reply it waits for.
-type Pending = "initialize" | "thread" | "turn" | "limits"
+type Pending = "initialize" | "config" | "thread" | "turn" | "limits"
 
 // The run's state; changed only by the session below.
 interface CodexRun {
@@ -402,6 +406,17 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     }
   }
 
+  // ThreadStartParams / ThreadResumeParams: sandbox (SandboxMode) and approvalPolicy (AskForApproval), as in the -c overrides.
+  const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
+
+  // Got6's base guidance goes as developerInstructions, which Codex reads only when a thread is made (it ignores them on a
+  // resume, and the thread keeps its own; seen with codex 0.178.0). They replace the owner's developer_instructions, so
+  // Codex is asked for those first (config/read, only that one value is used) and they stay, before Got6's.
+  const newThread = (): void => {
+    if (start.instructions) request("config/read", { includeLayers: false, cwd: start.cwd }, "config")
+    else request("thread/start", { cwd: start.cwd, ...settings }, "thread")
+  }
+
   const onResponse = (id: number, message: Record<string, unknown>): HeadlessLine => {
     const kind = run.pending.get(id)
     if (kind === undefined) return EMPTY
@@ -417,22 +432,27 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (kind === "initialize") {
       if (error !== null) return fail(`Codex did not start: ${error}`, errorKind)
       send({ method: "initialized", params: {} })
-      const resumeId = start.resumeId
-      // ThreadStartParams / ThreadResumeParams: sandbox (SandboxMode) and approvalPolicy (AskForApproval), as in the -c overrides.
-      const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
-      // TODO(workflow pack): start.instructions (Got6's base guidance) is not sent yet. ThreadStartParams and
-      // ThreadResumeParams likely take developerInstructions, but nothing here confirms the server accepts it; check
-      // v2/thread.rs, then add it to both requests below (the fake echoes it for "instructions").
+      if (start.resumeId === null) newThread()
       // A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
-      request(resumeId === null ? "thread/start" : "thread/resume", resumeId === null ? { cwd: start.cwd, ...settings } : { threadId: resumeId, cwd: start.cwd, ...settings }, "thread")
+      else request("thread/resume", { threadId: start.resumeId, cwd: start.cwd, ...settings }, "thread")
       return EMPTY
+    }
+    if (kind === "config") {
+      const own = isRecord(result.config) ? result.config.developer_instructions : undefined
+      // Not known: the owner's own text might be lost, so Got6's is left out, and "What it did" says so.
+      if (error !== null || !isRecord(result.config) || (own !== undefined && own !== null && typeof own !== "string")) {
+        request("thread/start", { cwd: start.cwd, ...settings }, "thread")
+        return { events: [{ kind: "guidance", text: null }], steps: [{ kind: "error", text: CODEX_NO_GUIDANCE_NOTE }] }
+      }
+      const developerInstructions = [own ?? "", start.instructions ?? ""].filter((text) => text.trim() !== "").join("\n\n")
+      request("thread/start", { cwd: start.cwd, ...settings, developerInstructions }, "thread")
+      return { events: [{ kind: "guidance", text: start.instructions ?? null }], steps: [] }
     }
     if (kind === "thread") {
       // The saved thread is gone: a fresh one starts and the chat says so. Never silent, and once per run.
       if (error !== null && start.resumeId !== null && !run.restarted && threadGone(message.error)) {
         run.restarted = true
-        const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
-        request("thread/start", { cwd: start.cwd, ...settings }, "thread")
+        newThread()
         return { events: [{ kind: "notice", text: CODEX_LOST_CONTEXT_NOTE }], steps: [{ kind: "error", text: CODEX_LOST_CONTEXT_NOTE }] }
       }
       const thread = isRecord(result.thread) ? boundedId(result.thread.id) : null
@@ -673,6 +693,19 @@ const PROFILE_FIELDS = new Set(["network", "fileSystem"])
 const NETWORK_FIELDS = new Set(["enabled"])
 const FILE_SYSTEM_FIELDS = new Set(["read", "write", "globScanMaxDepth", "entries"])
 
+// An MCP tool call that needs approval (McpServerElicitationRequestParams; seen with codex 0.178.0). Any other field,
+// mode or kind is declined unseen.
+export const ELICITATION_METHOD = "mcpServer/elicitation/request"
+const ELICITATION_FIELDS = new Set(["threadId", "turnId", "serverName", "environmentId", "mode", "message", "requestedSchema", "_meta"])
+const ELICITATION_META_FIELDS = new Set(["codex_approval_kind", "tool_name", "tool_description", "tool_params", "tool_params_display", "tool_annotations", "persist"])
+
+// An approval sends an empty form ({type: "object", properties: {}}); one with questions needs more than Allow or Deny.
+function asksNothingMore(schema: unknown): boolean {
+  if (schema === undefined || schema === null) return true
+  return isRecord(schema) && onlyKnown(schema, SCHEMA_FIELDS) && schema.type === "object" && isRecord(schema.properties) && Object.keys(schema.properties).length === 0
+}
+const SCHEMA_FIELDS = new Set(["type", "properties"])
+
 export const UNKNOWN_REQUEST_NOTE = "Codex asked for something Got6 can't show in full, so it was declined without asking you."
 
 type Refused = { refused: string }
@@ -744,6 +777,16 @@ export function approvalAsk(method: string, params: Record<string, unknown>, fil
     const root = typeof params.grantRoot === "string" ? [`Allow also lets it write anything in ${params.grantRoot} for the rest of this session.`] : []
     return { toolName: "File change", description: wholeText([...root, ...changed, ...why].join("\n\n")) }
   }
+  if (method === ELICITATION_METHOD) {
+    const meta = params._meta
+    if (!onlyKnown(params, ELICITATION_FIELDS) || params.mode !== "form" || !isRecord(meta) || !onlyKnown(meta, ELICITATION_META_FIELDS)) return refused
+    if (!asksNothingMore(params.requestedSchema)) return refused
+    if (meta.codex_approval_kind !== "mcp_tool_call" || typeof params.serverName !== "string" || typeof meta.tool_name !== "string") return refused
+    const about = typeof meta.tool_description === "string" && meta.tool_description.trim() !== "" ? [meta.tool_description.trim()] : []
+    const asked = typeof params.message === "string" && params.message.trim() !== "" ? [`Codex says: ${params.message.trim()}`] : []
+    const given = meta.tool_params === undefined || meta.tool_params === null ? [] : [`Arguments:\n${json(meta.tool_params)}`]
+    return { toolName: `${params.serverName}: ${meta.tool_name}`, description: wholeText([`MCP server: ${params.serverName}\nTool: ${meta.tool_name}`, ...about, ...asked, ...given].join("\n\n")) }
+  }
   if (method === "item/permissions/requestApproval") {
     if (!onlyKnown(params, PERMISSION_FIELDS)) return refused
     const lines = profileLines(params.permissions)
@@ -757,9 +800,13 @@ export function approvalAsk(method: string, params: Record<string, unknown>, fil
 // Allow is one approval for this call only (accept, never acceptForSession; or the asked permissions for this turn);
 // Deny declines and the turn goes on.
 export function approvalAnswer(method: string, params: Record<string, unknown>, allow: boolean): Record<string, unknown> {
+  // This call only: nothing that persists (no _meta, so no "session" or "always").
+  if (method === ELICITATION_METHOD) return { action: allow ? "accept" : "decline", content: null, _meta: null }
   if (method === "item/permissions/requestApproval") return { permissions: allow && isRecord(params.permissions) ? params.permissions : {}, scope: "turn" }
   return { decision: allow ? "accept" : "decline" }
 }
+
+export const CODEX_NO_GUIDANCE_NOTE = "Got6's working rules were left out: Codex did not say what your own developer_instructions are."
 
 export const CODEX_HEADLESS = {
   command: "codex",
@@ -769,5 +816,7 @@ export const CODEX_HEADLESS = {
   modeArgs: codexModeArgs,
   mergeArgs: codexMergeArgs,
   session: createCodexSession,
-  mcp: { args: codexMcpArgs },
+  takesGuidance: true,
+  guidanceAtStartOnly: true,
+  mcp: { args: codexMcpArgs, agentTools: true },
 } satisfies HeadlessAgent

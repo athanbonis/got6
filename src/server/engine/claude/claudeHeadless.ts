@@ -13,7 +13,7 @@ import { CLAUDE_AUTH_STATUS, CLAUDE_LOGIN, claudeAccountFolderLabel } from "./cl
 import { prepareClaudeLeadFolder } from "./claudeLeadFolder.js"
 import { claudeInstallHint, claudeLaunch } from "./claudeLaunch.js"
 import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
-import { ASK_OWNER_TOOL, ATTACH_REPO_TOOL, LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, RECORD_DECISION_TOOL, REPORT_STEPS_TOOL, WORKTREE_MCP_TOOL } from "../toolNames.js"
+import { LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, PRE_ALLOWED_AGENT_TOOLS, WORKTREE_MCP_TOOL } from "../toolNames.js"
 
 // Claude Code in print mode, reading and writing newline-delimited JSON. Flags: https://code.claude.com/docs/en/cli-reference
 // Stream messages: https://code.claude.com/docs/en/headless and https://code.claude.com/docs/en/agent-sdk/typescript
@@ -734,7 +734,7 @@ export function claudePermissionConfig(url: string, token: string, timeoutMs: nu
 }
 
 // ask_owner and record_decision are pre-allowed, so Ask and Edits modes run them without an Allow / Deny first.
-const PRE_ALLOWED_TOOLS = [ASK_OWNER_TOOL, ATTACH_REPO_TOOL, RECORD_DECISION_TOOL, REPORT_STEPS_TOOL].map(mcpToolName)
+const PRE_ALLOWED_TOOLS = PRE_ALLOWED_AGENT_TOOLS.map(mcpToolName)
 
 export function claudePermissionArgs(configFile: string): string[] {
   return ["--mcp-config", configFile, "--permission-prompt-tool", PROMPT_TOOL_NAME, "--allowedTools", PRE_ALLOWED_TOOLS.join(",")]
