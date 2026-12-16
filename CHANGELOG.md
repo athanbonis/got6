@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- A setting for what runs the lead: an agent kind and, for Claude, an optional API provider (OpenRouter, Amazon Bedrock or a custom address) with a model. Automatic is the default: the first choice that works on this computer, so a computer with only an OpenRouter key gets a lead with no Claude login. An install from before keeps exactly what it has. A change takes effect at the lead's next fresh start, and a chosen provider that cannot start refuses; it never falls back to another login. Only the owner on this computer changes it. (Beta, not tried on a real install.)
+
 ## v0.9.1
 
 ### New

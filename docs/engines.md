@@ -308,7 +308,7 @@ So Got6 uses the headless CLI, not the SDK, and keeps the login entirely inside 
 
 Not tried on a real install. Claude agents can run on OpenRouter, Amazon Bedrock or a custom Anthropic-compatible address. It is the same `claude -p` run with different environment variables, not a new agent kind. Code: `src/server/engine/claude/claudeProviders.ts` (pure env and checks), `providersStore.ts`, `providerRoutes.ts`.
 
-- **Off by default.** Each provider is turned on in Settings. A space, or a new agent, picks one; the default is the normal Claude login. The lead always uses the normal login.
+- **Off by default.** Each provider is turned on in Settings. A space, or a new agent, picks one; the default is the normal Claude login. The lead follows its own setting, `lead-engine.json` (see "Lead engine" below): automatic by default, or a kind with an optional provider and model.
 - **Pinned on the first run.** An agent keeps what it started on, also on resume. An agent that started on the normal login stays on it. A pinned provider that is later turned off refuses to start; it never falls back to the owner's login.
 - **Key.** Only from an environment variable the owner names (Got6 saves the name in `providers.json`, never a value). The OS keychain is not supported yet: the candidate is `@napi-rs/keyring`, a native module, so it needs an owner decision on desktop packaging.
 - **Key flow.** `providersStore.startFor` (called by the engine in `startRun`) reads the variable at spawn. `ownedSpawn` drops that variable from every agent's inherited environment, then adds the provider's variables last, for that run only. The engine redacts the key from every output line of the run before parsing. Errors name the variable, never the value. Keys of 16 characters or more are also dropped by `shellEnv`; shorter ones rely on the engine's redaction.
@@ -326,3 +326,13 @@ An optional model per provider sets `ANTHROPIC_DEFAULT_OPUS_MODEL`, `_SONNET_`, 
 Unconfirmed: stream-json and tool calls through each provider; that empty `ANTHROPIC_*` values act as intended; Bedrock SSO refresh in headless mode; the betas switch for Claude models behind OpenRouter.
 
 Sources: https://openrouter.ai/docs/guides/guides/claude-code-integration, https://code.claude.com/docs/en/amazon-bedrock, https://code.claude.com/docs/en/llm-gateway-connect.
+
+## Lead engine
+
+What runs the lead is one setting: `lead-engine.json` in the data folder holds a choice (`kind`, `provider` or null, `model` or null; names only) or nothing, which is automatic. Code: `src/server/settings/leadEngine.ts` (pure rules), `leadEngineStore.ts`, `leadEngineRoutes.ts` (`GET`/`PUT /api/lead-desk/engine`), `leadFacts.ts` (what this computer can do, from the adapters).
+
+- **Automatic** picks the first kind that can lead, is installed and whose own login is not known to be missing. If none, the first ready provider on a provider-capable kind. If still none, the first installed kind, as before. An install from before the setting gets what it had.
+- **A choice** is used as it is. A provider that is off or has no key refuses the start; it never falls back to another login or provider.
+- **Fresh starts decide.** A new lead start and a fresh session of the same lead (handover) read the setting; a resume keeps what the lead started on. For automatic, a fresh session of a running lead keeps what it started on.
+- **A model** is only saved with a provider (its own id, for example `anthropic/claude-sonnet-4.5`); it replaces the provider's saved model for the lead.
+- **Owner only on this computer.** The lead's calls get 403; a paired device may read it but not change it. Replies hold names and flags, never a key.

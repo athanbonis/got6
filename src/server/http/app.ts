@@ -101,6 +101,11 @@ import { signInShell } from "../../shared/accounts.js"
 import type { TerminalResult } from "../shell/terminalWindow.js"
 import type { AccountsStore } from "../usage/accountsStore.js"
 import { agentAccount, type AgentAccountView } from "../usage/agentAccounts.js"
+import { PROVIDER_IDS } from "../engine/claude/claudeProviders.js"
+import { resolveLeadEngine, type LeadFacts } from "../settings/leadEngine.js"
+import { registerLeadEngineRoutes } from "../settings/leadEngineRoutes.js"
+import { leadFacts } from "../settings/leadFacts.js"
+import type { LeadEngineStore } from "../settings/leadEngineStore.js"
 import { registerProviderRoutes, startProvider } from "../settings/providerRoutes.js"
 import type { ProvidersStore } from "../settings/providersStore.js"
 import { deliverOneHeld, type HeldPrompts } from "../updates/heldPrompts.js"
@@ -156,7 +161,7 @@ import { takesLeadMessage } from "../../shared/agentIdle.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
 import { registerDecisionLogRoutes } from "../spaces/decisionLogRoutes.js"
 import type { ManageApi, RouteCall } from "../lead/leadAgents.js"
-import { accountDefaultFolder, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools, leadKind } from "../engine/adapters.js"
+import { accountDefaultFolder, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools } from "../engine/adapters.js"
 import { acknowledgedIds } from "../../shared/needsYou.js"
 import { createHandovers } from "../handover/handover.js"
 import { createHibernator, hibernateDelay, HIBERNATE_DEFAULT_MINUTES } from "../engine/hibernate.js"
@@ -340,6 +345,8 @@ export interface AppDeps {
   }
   // API providers (beta); without it, those routes do not exist.
   providers?: ProvidersStore
+  // What runs the lead (Settings); without it the lead runs as before: the first kind that can lead.
+  leadEngine?: { store: LeadEngineStore; facts: () => LeadFacts }
   // Report a bug (and the lead's bug-report draft); without it those routes and tools do not exist.
   bugReports?: BugReports
   // Loopback host for the HTML preview listener; one host, no fallback: 127.0.0.2 (127.0.0.1 on macOS) when not given.
@@ -372,6 +379,8 @@ type SnapshotAgent = EngineSnapshot["agents"][number]
 // The composition root: builds the shared pieces and registers every route module.
 // How often the scheduler looks for due jobs.
 const SCHEDULE_CHECK_MS = 60_000
+
+const defaultLeadFacts = (): LeadFacts => leadFacts({ loginWorks: async () => null, providerReady: () => false })
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const { engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot } = deps
@@ -1021,6 +1030,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     found: async (kind, taken) => pickFoundFolders(await accountTools.homeEntries(), { platform: accountTools.platform, homedir: accountTools.homedir, defaultFolder: accountDefaultFolder(kind), dataDir: accountTools.dataDir, taken, labelOf: (name) => accountFolderLabel(kind, name) }),
   }
   if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}), ...(tools ? { tools } : {}) })
+  if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, ...(deps.providers ? { providers: { ids: PROVIDER_IDS, ready: (id) => deps.providers?.ready(id) === true, enabled: (id) => deps.providers?.view().find((view) => view.id === id)?.config.enabled === true } } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
   if (updates) registerUpdateRoutes(app, updates)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })
@@ -1149,7 +1159,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       rememberAvatar: steps.rememberAvatar,
       startContext,
       refreshSnapshot,
-      leadKind,
+      leadRun: () => resolveLeadEngine(deps.leadEngine?.store.get() ?? null, (deps.leadEngine?.facts ?? defaultLeadFacts)()),
+      pinLead: async (agent, run) => (run.provider === null ? true : (deps.providers?.setAgent(agent, run.provider, run.model) ?? Promise.resolve(false))),
       send: (agent, text, tag) => sendPrompt(agent, text, undefined, undefined, false, [], false, undefined, [], tag),
       addNote,
       leadNote: (source, text) => addNote(source, text, false, true),
