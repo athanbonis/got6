@@ -4,8 +4,14 @@
 //   "ask <command>"  asks item/commandExecution/requestApproval, then runs or skips the command by the answer
 //   "edit <file>"    asks item/fileChange/requestApproval for that file
 //   "helper"         spawns a sub-agent (collabAgentToolCall) that finishes within the turn
+//   "subact"         a sub-agent as 0.178.0 reports it (subAgentActivity started, then completed), twice each as item/started and item/completed
+//   "subact fail"    the same, but the sub-agent's own thread ends failed and no "completed" is sent
+//   "subact hold"    started; the turn ends first and "completed" follows 3 s later
+//   "sub <what>"     starts a sub-agent as 0.178.0 reports it (subAgentActivity) and plays, from the sub-agent's thread: edit, ask, perm
+//                    or mcp (a request, its answer reported), command, foreign or own (an item nobody asked about)
 //   "tool"           runs a command without asking, with output
 //   "mcp <server> <tool>"  asks mcpServer/elicitation/request for that tool call (as 0.178.0 does), then reports the answer
+//   "mcprun <server> <tool> [ro|noask]"  an MCP tool call item with its ask first; "ro" marks the tool readOnlyHint, "noask" runs it with no ask (a gap)
 //   "mcpbad <what>"        asks an elicitation that is not an mcp_tool_call approval ("kind"), has a form it should not ("field"), or another mode ("mode")
 //   "call <tool> <json>"   really calls that tool on Got6's MCP server (the url and token Codex was given) and reports the answer as
 //                          "result: <text>" (or "error: ..."). It gives up after FAKE_CODEX_TOOL_MS milliseconds (default: the
@@ -21,14 +27,27 @@
 // shell_tool as on whatever the flags, missing leaves it out, error refuses the call and silent never answers.
 // A turn/start or turn/steer also logs "input: <its input as JSON>".
 // Every method it gets is logged to the file in FAKE_CODEX_LOG, when set.
+//   "search <query>" runs a hosted web search: a webSearch item (its query only known when it is done), then "searched"
+//   "open <url>"     opens a page with the hosted web search
+// A process started with no Got6 MCP server and web_search="indexed" is a search run: any text it gets is searched for. It writes
+// what it was given (arguments, folder, GOT6_* names, thread params and the text) as JSON to FAKE_CODEX_SEARCH_LOG, and
+// FAKE_CODEX_SEARCH picks how it goes: "command", "patch", "mcp" or "ask" (it tries one), "none" (answers without searching),
+// "hang" (never ends), "crash", "fail", "nofiles" (thread/start doesn't say which instruction files it reads; FAKE_CODEX_SOURCES, a JSON list, is what it says else), "server" (an MCP
+// server still on), "noservers" (the list is refused), "loose" (may write).
 //   "hold [ms]"      keeps the turn open until a steer says "go" (or "fail", "interrupt") or the time (default 60 s) is up, then
 //                    replies "held: <what was steered>". turn/steer is refused when the turn is not the active one, and for a
 //                    message starting "nosteer"; "late" and "latefail" end the turn first and answer the steer after it; "crash" exits unanswered.
+//                    A steer "search <query>" runs a hosted web search in the open turn.
 //                    Each steer's text is also logged to FAKE_CODEX_LOG as "steer: <text>".
+//   "long <n,n,...>" is a "hold" that first reports the thread's context as each n tokens, 40 ms apart (last.totalTokens, in a
+//                    window of FAKE_CODEX_WINDOW, default 10000). An entry "compact" is a context compaction (a contextCompaction item
+//                    started and completed); one may follow it with the smaller size. A steer "go" ends it; each steer is logged.
+//                    With FAKE_CODEX_LIMIT_ON_STEER=1 the first steer of the process is accepted and the turn then fails on the usage limit.
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
 // FAKE_CODEX_SERVERS (JSON) is the owner's mcp_servers in config/read; FAKE_CODEX_ON names one more feature listed as on.
 // config/read gives FAKE_CODEX_OWNER_RULES as the owner's developer_instructions and OWN_* as their excluded variables; FAKE_CODEX_NO_CONFIG=1 refuses it.
+// config/read also gives FAKE_CODEX_COMPACT_LIMIT as the owner's model_auto_compact_token_limit.
 // The thread's developerInstructions are reported back as "instructions: ..." (or "none") when the text is "instructions".
 // Accounts: CODEX_HOME is the account's folder. With FAKE_CODEX_HOMES=1 a thread exists only in the folder it was started in
 // (a marker file under $CODEX_HOME/sessions), so a resume on another folder is "no rollout found". $CODEX_HOME/fake-config.json
@@ -36,7 +55,7 @@
 // `login status` (as `codex login status`: its answer on stderr) is "Logged in using ChatGPT" (exit 0) when $CODEX_HOME/fake-auth
 // exists, else "Not logged in" (exit 1). `login` prints a localhost link, then the sign-in link, writes fake-auth after
 // FAKE_CODEX_LOGIN_MS (default 50) and exits 0 (1 with FAKE_CODEX_LOGIN_FAIL=1). It never opens a browser or any network.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { createInterface } from "node:readline"
 
@@ -75,7 +94,10 @@ const ownServers = () => {
 
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
 const notify = (method, params) => send({ method, params })
+const searchRun = config.includes('web_search="indexed"') && !config.some((entry) => entry.startsWith("mcp_servers.got6."))
+const searchCase = searchRun ? process.env.FAKE_CODEX_SEARCH : undefined
 let threadId = null
+let limitHit = false
 // The developerInstructions the thread was started or resumed with; null when none.
 let developerInstructions = null
 let startParams = null
@@ -101,14 +123,14 @@ const done = (turnId, value) => {
   notify("item/completed", { item: value, threadId, turnId, completedAtMs: Date.now() })
 }
 
-const usage = (turnId) =>
+const usage = (turnId, tokens = 1200) =>
   notify("thread/tokenUsage/updated", {
     threadId,
     turnId,
     tokenUsage: {
-      total: { totalTokens: 1200, inputTokens: 1000, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
-      last: { totalTokens: 1200, inputTokens: 1000, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
-      modelContextWindow: 10000,
+      total: { totalTokens: tokens, inputTokens: tokens - 200, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
+      last: { totalTokens: tokens, inputTokens: tokens - 200, cachedInputTokens: 800, outputTokens: 200, reasoningOutputTokens: 50 },
+      modelContextWindow: Number(process.env.FAKE_CODEX_WINDOW ?? 10000),
     },
   })
 
@@ -124,6 +146,8 @@ const settings = (params) =>
   process.env.FAKE_CODEX_LOOSE === "1"
     ? { sandbox: { type: "dangerFullAccess" }, approvalPolicy: "never" }
     : {
+        // FAKE_CODEX_REVIEWER overrides what the thread says about who reviews approvals ("none" leaves it out).
+        ...(process.env.FAKE_CODEX_REVIEWER === "none" ? {} : { approvalsReviewer: process.env.FAKE_CODEX_REVIEWER ?? params.approvalsReviewer ?? "auto_review" }),
         sandbox: {
           type: process.env.FAKE_CODEX_WIDE === "1" ? "workspaceWrite" : (SANDBOX_TYPES[params.sandbox] ?? "workspaceWrite"),
           networkAccess: false,
@@ -134,7 +158,28 @@ const settings = (params) =>
 
 const reply = (turnId, text) => done(turnId, { type: "agentMessage", id: `msg-${turnId}`, text, phase: "final_answer" })
 
+const webSearch = (turnId, query, action) => {
+  const id = `ws-${turnId}`
+  item(turnId, { type: "webSearch", id, query: "", action: null })
+  done(turnId, { type: "webSearch", id, query, action, results: [{ title: "Example page", url: "https://example.com/a", snippet: "A page.", domain: "example.com" }] })
+}
+
+async function runSearch(turnId, text) {
+  if (process.env.FAKE_CODEX_SEARCH_LOG) appendFileSync(process.env.FAKE_CODEX_SEARCH_LOG, `${JSON.stringify({ args, cwd: process.cwd(), pid: process.pid, files: readdirSync(process.cwd()), got6: Object.keys(process.env).filter((name) => name.startsWith("GOT6_")), home: HOME ?? null, params: startParams, text })}\n`)
+  if (searchCase === "crash") process.exit(3)
+  if (searchCase === "hang") return
+  if (searchCase === "fail") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "failed", error: { message: "no luck" }, durationMs: 1 } })
+  if (searchCase === "command") return item(turnId, { type: "commandExecution", id: "c1", command: "ls", status: "inProgress" })
+  if (searchCase === "patch") return item(turnId, { type: "fileChange", id: "p1", changes: [], status: "inProgress" })
+  if (searchCase === "mcp") return item(turnId, { type: "mcpToolCall", id: "m1", server: "mine", tool: "x", status: "inProgress" })
+  if (searchCase === "ask") return void request("item/commandExecution/requestApproval", { threadId, turnId, itemId: "c1", command: "ls" })
+  if (searchCase !== "none") webSearch(turnId, text, { type: "search", query: text, queries: [text] })
+  reply(turnId, process.env.FAKE_CODEX_SEARCH_ANSWER ?? `found: ${text}`)
+  notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "completed", error: null, durationMs: 5 } })
+}
+
 async function runTurn(turnId, text) {
+  if (searchRun) return runSearch(turnId, text)
   if (text === "crash") process.exit(3)
   if (text === "unauth") {
     notify("error", { threadId, turnId, willRetry: false, error: { message: "401", codexErrorInfo: "unauthorized" } })
@@ -150,6 +195,18 @@ async function runTurn(turnId, text) {
     reply(turnId, `token: ${process.env.GOT6_MCP_TOKEN ?? "none"}`)
   } else if (text.startsWith("call ")) {
     reply(turnId, await callTool(text))
+  } else if (text.startsWith("mcprun ")) {
+    const [, server, tool, flag] = text.split(" ")
+    const call = { type: "mcpToolCall", id: `mcp-${turnId}`, server, tool, status: "inProgress", arguments: { a: 1 } }
+    item(turnId, call)
+    let ran = true
+    if (flag !== "noask") {
+      const meta = { codex_approval_kind: "mcp_tool_call", tool_name: tool, tool_description: "A tool.", tool_params: { a: 1 }, tool_params_display: [], ...(flag === "ro" ? { tool_annotations: { readOnlyHint: true } } : {}) }
+      const answer = await request("mcpServer/elicitation/request", { threadId, turnId, serverName: server, environmentId: null, mode: "form", message: "Allow the tool?", requestedSchema: { type: "object", properties: {} }, _meta: meta })
+      ran = answer.action === "accept"
+    }
+    done(turnId, { ...call, status: ran ? "completed" : "declined", result: ran ? { content: [] } : null })
+    reply(turnId, ran ? `ran ${server} ${tool}` : `skipped ${server} ${tool}`)
   } else if (text.startsWith("mcp ") || text.startsWith("mcpbad ")) {
     const [word, first, second] = text.split(" ")
     const meta = { codex_approval_kind: "mcp_tool_call", tool_name: second ?? first, tool_description: "A tool.", tool_params: { a: 1 }, tool_params_display: [], persist: ["session", "always"] }
@@ -189,6 +246,50 @@ async function runTurn(turnId, text) {
     item(turnId, { ...wait, status: "inProgress" })
     done(turnId, wait)
     reply(turnId, "helper done")
+  } else if (text.startsWith("search ")) {
+    webSearch(turnId, text.slice(7), { type: "search", query: text.slice(7), queries: [text.slice(7)] })
+    reply(turnId, "searched")
+  } else if (text.startsWith("open ")) {
+    webSearch(turnId, "", { type: "openPage", url: text.slice(5) })
+    reply(turnId, "opened")
+  } else if (text.startsWith("subact")) {
+    const how = text.slice(7)
+    const activity = (kind, extra = {}) => {
+      const value = { type: "subAgentActivity", id: `${kind}-${turnId}`, kind, agentThreadId: `sub-act-${turnId}`, agentPath: "/root/checker", ...extra }
+      notify("item/started", { threadId, turnId, item: value, startedAtMs: Date.now() })
+      done(turnId, value)
+    }
+    activity("started", { model: "gpt-6-luna" })
+    activity("started", { model: "gpt-6-luna" })
+    if (how === "hold") {
+      setTimeout(() => activity("completed"), 3000)
+      reply(turnId, "sub-agent open")
+    } else {
+      if (how === "fail") notify("turn/completed", { threadId: `sub-act-${turnId}`, turn: { id: "sub-turn", items: [], status: "failed", error: { message: "boom" }, durationMs: 1 } })
+      else activity("completed")
+      reply(turnId, "sub-agent done")
+    }
+  } else if (text.startsWith("sub ")) {
+    const what = text.slice(4)
+    const sub = { threadId: "sub-1", turnId: "sub-turn" }
+    const activity = (kind) => done(turnId, { type: "subAgentActivity", id: `${kind}-${turnId}`, kind, agentThreadId: "sub-1", agentPath: "/root/sub" })
+    activity("started")
+    const asks = {
+      edit: ["item/fileChange/requestApproval", { itemId: "sub-item", startedAtMs: Date.now(), reason: null, grantRoot: null }],
+      ask: ["item/commandExecution/requestApproval", { itemId: "sub-item", startedAtMs: Date.now(), command: "ls", cwd: process.cwd(), reason: null }],
+      perm: ["item/permissions/requestApproval", { itemId: "sub-item", cwd: process.cwd(), reason: "more access", permissions: {} }],
+      mcp: ["mcpServer/elicitation/request", { serverName: "github", mode: "form", message: "Allow?", requestedSchema: { type: "object", properties: {} }, _meta: { codex_approval_kind: "mcp_tool_call" } }],
+    }
+    const items = {
+      command: { type: "commandExecution", id: "sub-item", command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] },
+      foreign: { type: "mcpToolCall", id: "sub-item", server: "github", tool: "create_issue", arguments: {}, status: "inProgress" },
+      own: { type: "mcpToolCall", id: "sub-item", server: "got6", tool: "run_command", arguments: {}, status: "inProgress" },
+    }
+    let said = "done"
+    if (asks[what]) said = JSON.stringify(await request(asks[what][0], { ...sub, ...asks[what][1] }))
+    else notify("item/started", { item: items[what], ...sub, startedAtMs: Date.now() })
+    activity("completed")
+    reply(turnId, `sub: ${said}`)
   } else if (text === "hold" || text.startsWith("hold ")) {
     const ms = Number(text.slice(5)) || 60000
     const outcome = await new Promise((resolve) => {
@@ -199,6 +300,26 @@ async function runTurn(turnId, text) {
     active = null
     reply(turnId, `held: ${steered.join(" | ")}`)
     if (outcome !== "completed") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: outcome, error: outcome === "failed" ? { message: "boom" } : null, durationMs: 5 } })
+  } else if (text.startsWith("long ")) {
+    const sizes = text.slice(5).split(",")
+    const outcome = new Promise((resolve) => {
+      const timer = setTimeout(() => resolve("completed"), 60000)
+      active = { turnId, steered: [], end: (status) => (clearTimeout(timer), resolve(status)) }
+    })
+    const mine = active
+    for (const size of sizes) {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      if (size === "compact") {
+        const marker = { type: "contextCompaction", id: `compact-${turnId}-${Date.now()}` }
+        item(turnId, marker)
+        done(turnId, marker)
+      } else usage(turnId, Number(size))
+    }
+    const status = await outcome
+    active = null
+    if (status === "limit") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "failed", error: { message: "You hit your usage limit", codexErrorInfo: "usageLimitExceeded" }, durationMs: 5 } })
+    reply(turnId, `held: ${mine.steered.join(" | ")}`)
+    if (status !== "completed") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status, error: null, durationMs: 5 } })
   } else if (text === "tool") {
     const run = { type: "commandExecution", id: `cmd-${turnId}`, command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] }
     item(turnId, run)
@@ -254,6 +375,8 @@ lines.on("line", (line) => {
   }
   const { id, method, params } = message
   if (process.env.FAKE_CODEX_LOG) appendFileSync(process.env.FAKE_CODEX_LOG, `${method}\n`)
+  // The reviewer each request asked for, one line each, for a test.
+  if (process.env.FAKE_CODEX_REVIEWERS && ["thread/start", "thread/resume", "turn/start"].includes(method)) appendFileSync(process.env.FAKE_CODEX_REVIEWERS, `${method} ${params?.approvalsReviewer ?? "none"}\n`)
   if (method === "initialize") return send({ id, result: { userAgent: "fake-codex/0" } })
   if (method === "initialized") return
   if (method === "account/rateLimits/read") {
@@ -272,9 +395,10 @@ lines.on("line", (line) => {
   }
   if (method === "config/read") {
     if (process.env.FAKE_CODEX_NO_CONFIG === "1") return send({ id, error: { code: -32600, message: "Invalid request: unknown variant `config/read`" } })
-    return send({ id, result: { config: { developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, shell_environment_policy: { exclude: ["OWN_*"] }, ...(ownServers() ? { mcp_servers: ownServers() } : {}) }, origins: {}, layers: null } })
+    return send({ id, result: { config: { ...(process.env.FAKE_CODEX_COMPACT_LIMIT ? { model_auto_compact_token_limit: Number(process.env.FAKE_CODEX_COMPACT_LIMIT) } : {}), developer_instructions: process.env.FAKE_CODEX_OWNER_RULES ?? null, shell_environment_policy: { exclude: ["OWN_*"] }, ...(ownServers() ? { mcp_servers: ownServers() } : {}) }, origins: {}, layers: null } })
   }
-  if (method === "thread/start" && process.env.FAKE_CODEX_NOAUTH === "1") {
+  // FAKE_CODEX_AUTH_FILE=1: signed in only when $CODEX_HOME/fake-auth exists (as `login status` above).
+  if (method === "thread/start" && (process.env.FAKE_CODEX_NOAUTH === "1" || (process.env.FAKE_CODEX_AUTH_FILE === "1" && !(HOME && existsSync(path.join(HOME, "fake-auth")))))) {
     return send({ id, error: { code: -32000, message: "Not logged in", data: { codexErrorInfo: "unauthorized" } } })
   }
   if (method === "thread/start" || method === "thread/resume") startParams = params
@@ -286,7 +410,8 @@ lines.on("line", (line) => {
       mkdirSync(path.join(HOME, "sessions"), { recursive: true })
       writeFileSync(path.join(HOME, "sessions", threadId), "x")
     }
-    send({ id, result: { thread: { id: threadId }, model: "gpt-fake", modelProvider: "openai", cwd: params.cwd, ...settings(params) } })
+    const sources = searchCase === "nofiles" ? {} : { instructionSources: JSON.parse(process.env.FAKE_CODEX_SOURCES ?? "[]") }
+    send({ id, result: { thread: { id: threadId, ephemeral: params.ephemeral === true }, model: "gpt-fake", modelProvider: "openai", cwd: params.cwd, ...sources, ...settings(params), ...(searchCase === "loose" ? { sandbox: { type: "workspaceWrite" } } : {}) } })
     return notify("thread/started", { thread: { id: threadId } })
   }
   if (method === "thread/resume") {
@@ -294,6 +419,12 @@ lines.on("line", (line) => {
     if (process.env.FAKE_CODEX_HOMES === "1" && !(HOME && existsSync(path.join(HOME, "sessions", params.threadId)))) return send({ id, error: { code: -32600, message: `no rollout found for thread id ${params.threadId}` } })
     threadId = params.threadId
     return send({ id, result: { thread: { id: threadId }, model: "gpt-fake", modelProvider: "openai", ...settings(params) } })
+  }
+  if (method === "mcpServerStatus/list") {
+    if (searchCase === "noservers") return send({ id, error: { code: -32601, message: "unknown method" } })
+    const names = Object.keys(process.env.FAKE_CODEX_SERVERS ? JSON.parse(process.env.FAKE_CODEX_SERVERS) : {})
+    const off = (name) => threadConfig.includes(`thread mcp_servers.${name}.enabled=false`) && searchCase !== "server"
+    return send({ id, result: { data: names.map((name) => ({ name, runtimeStatus: off(name) ? "disabled" : "connected", tools: {} })), nextCursor: null } })
   }
   if (process.env.FAKE_CODEX_LOG && (method === "turn/start" || method === "turn/steer")) appendFileSync(process.env.FAKE_CODEX_LOG, `input: ${JSON.stringify(params.input)}\n`)
   if (method === "turn/start") {
@@ -317,6 +448,12 @@ lines.on("line", (line) => {
       return void setTimeout(() => send(said === "late" ? { id, result: { turnId } } : { id, error: { code: -32600, message: "no active turn to steer" } }), 100)
     }
     send({ id, result: { turnId } })
+    // The running turn itself searches, as it would for a message it was steered with.
+    if (said.startsWith("search ")) webSearch(turnId, said.slice(7), { type: "search", query: said.slice(7), queries: [said.slice(7)] })
+    if (process.env.FAKE_CODEX_LIMIT_ON_STEER && !limitHit) {
+      limitHit = true
+      return active.end("limit")
+    }
     if (said === "go") active.end("completed")
     if (said === "fail") active.end("failed")
     if (said === "interrupt") active.end("interrupted")

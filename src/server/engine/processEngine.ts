@@ -13,7 +13,7 @@ import { redactSecrets } from "../core/redactText.js"
 import { readableImagesFolder } from "../messages/images.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
-import { AGENT_TOOL_NAMES, HELD_LEAD_TOOL_NAMES, HELD_LEAD_TOOL_TIMEOUT_SEC, PRE_ALLOWED_AGENT_TOOLS } from "./toolNames.js"
+import { AGENT_TOOL_NAMES, heldLeadToolNames, HELD_LEAD_TOOL_TIMEOUT_SEC, PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL } from "./toolNames.js"
 import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidance.js"
 
 // Runs agents as processes Got6 owns, with no terminal. See docs/engines.md.
@@ -135,6 +135,8 @@ interface Run {
   connectorTimer: ReturnType<typeof setTimeout> | null
   // Keys to remove from what the run writes.
   secrets: readonly string[]
+  // The added account's login folder it started on; null: the usual login.
+  accountFolder: string | null
   // Ends a wait for a turn that will not come (see SETTLE_MS in headless.ts).
   settleTimer: ReturnType<typeof setTimeout> | null
 }
@@ -179,6 +181,7 @@ export interface ProcessEngine extends Engine {
   runPids(): { paneId: string; pid: number }[]
   // The guidance the agent's last run start was told; null when none was delivered since Got6 started.
   guidanceSent(paneId: string): string | null
+  accountFolderOf(paneId: string): string | null | undefined
 }
 
 // A run that must not start (a provider that cannot, or a resume that cannot use its account): a plain note. Other start failures are not this.
@@ -251,6 +254,12 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         return
       case "taken":
         events.push({ kind: "taken", paneId: run.paneId, ids: out.ids })
+        return
+      case "contextLive":
+        events.push({ kind: "contextLive", paneId: run.paneId, sessionId: run.state.sessionId, tokens: out.tokens, windowSize: out.windowSize, compactAt: out.compactAt })
+        return
+      case "compaction":
+        events.push({ kind: "compaction", paneId: run.paneId, sessionId: run.state.sessionId, phase: out.phase })
         return
       case "todos":
         events.push({ kind: "todos", paneId: run.paneId, sessionId: run.state.sessionId, open: out.open, done: out.done, total: out.total, ...(out.now === undefined ? {} : { now: out.now }), ...(out.items === undefined ? {} : { items: out.items }) })
@@ -378,13 +387,13 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const wantsMcp = (folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined) || wantsAgentTools || wantsLeadTools
     // A run with a prompt tool loads a config file that names the token variable; the token itself is only in the environment.
     const mcpToken = (wantsMcp || (channel !== null && channel.configFile !== "")) && channel?.url && channel.token ? channel.token : null
-    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: HELD_LEAD_TOOL_NAMES, preApproved: HELD_LEAD_TOOL_NAMES, toolTimeoutSec: HELD_LEAD_TOOL_TIMEOUT_SEC } : wantsAgentTools ? { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS } : undefined) : []
+    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: heldLeadToolNames(mode ?? null), preApproved: heldLeadToolNames(mode ?? null), toolTimeoutSec: HELD_LEAD_TOOL_TIMEOUT_SEC } : wantsAgentTools ? (headless.savesNotebookBeforeCompaction === true ? { shown: [...AGENT_TOOL_NAMES, SAVE_NOTEBOOK_TOOL], preApproved: [...PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL] } : { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS }) : undefined) : []
     // A held lead without Got6's tools would have nothing to work with: it does not start.
     if (wantsLeadTools && mcpArgs.length === 0) {
       channel?.close()
       throw new Error("Got6's tools are not reachable yet, so the lead did not start. Try again in a moment.")
     }
-    const heldLeadArgs = heldLead && headless.heldLeadArgs ? headless.heldLeadArgs() : []
+    const heldLeadArgs = heldLead && headless.heldLeadArgs ? headless.heldLeadArgs(mode ?? null) : []
     // Only a read-only lead: its tools are pre-allowed, so it must not also be able to edit without asking.
     const leadArgs = deps.leadOf?.(session.paneId) === true && job?.readOnly === true && headless.leadArgs ? headless.leadArgs() : []
     // Talk mode: the lead's reply text as it is written. Kinds without it give their reply at turn end.
@@ -400,6 +409,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const guidance = agentGuidance({ lead: isLead, pack: deps.workflowPackOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? false, tools: mcpToken !== null ? [STEPS_TOOL, ATTACH_TOOL] : [] })
     let proc: OwnedProcess
     let providerSecrets: readonly string[] = []
+    let runAccount: string | null = null
     let viaProvider = false
     try {
       const launch = headless.launch ? headless.launch() : { file: headless.command, prefix: [] }
@@ -413,6 +423,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       if (account?.refuse === "gone") throw new StartRefused(ACCOUNT_GONE_NOTE)
       if (account?.refuse === "off") throw new StartRefused(ACCOUNT_OFF_NOTE)
       const accountFolder = account?.folder ?? null
+      runAccount = accountFolder
       if (account?.note) events.push({ kind: "note", paneId: session.paneId, workspaceId: session.workspaceId, agentName: session.name, text: account.note })
       const provider = headless.apiProviders ? deps.providerOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : null
       // A provider that cannot start refuses: never a quiet fall back to the owner's login.
@@ -429,10 +440,10 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null, accountFolder: runAccount }
     if (headless.session) {
       try {
-        run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(heldLead ? { lead: true } : {}) }, ioFor(run))
+        run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))
       } catch (error) {
         run.settled = true
         runAll([() => channel?.close(), () => proc.closeInput(), () => proc.killNow()])
@@ -554,7 +565,14 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     return { ok: true, turn: { run: run.id, ...markOfSend(run.state, id) }, ...(run.headless.reportsPickup && messageId !== undefined && !silent ? { pickup: messageId } : {}) }
   }
 
+  // Got6's own text into the turn now running: never stored, never a run of its own, and false when nothing was sent.
+  const steer = async (paneId: string, text: string): Promise<boolean> => {
+    const run = runs.get(paneId)
+    return run !== undefined && !run.ending && !run.settled && run.session.steerNow?.(text) === true
+  }
+
   return {
+    steer,
     snapshot: async () =>
       processSnapshot(
         sessions.list(),
@@ -619,6 +637,10 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     stopAll,
     runPids: () => [...runs.values()].flatMap((run) => (run.proc.pid === undefined ? [] : [{ paneId: run.paneId, pid: run.proc.pid }])),
     guidanceSent: (paneId) => guidanceSent.get(paneId) ?? null,
+    accountFolderOf: (paneId) => {
+      const run = runs.get(paneId)
+      return run === undefined || run.settled ? undefined : run.accountFolder
+    },
     turnSaid: (paneId, ticket) => {
       const run = runs.get(paneId)
       // A run that ended or restarted will not end this turn.

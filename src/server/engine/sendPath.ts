@@ -66,6 +66,9 @@ export interface SendPathDeps {
   instructionOf: (agent: SnapshotAgent) => string | null
   // The lead's mode reminder after a restart: given once with a message, handed back if the engine refused it.
   reminder?: { take: (agent: SnapshotAgent) => string | null; giveBack: (agent: SnapshotAgent) => void }
+  // What a kind that compacts mid-turn owes its agent after a compaction (handover/compactionSave.ts): given once with the
+  // next message of the agent's own, handed back if the engine refused it.
+  restore?: { take: (agent: SnapshotAgent) => string | null; giveBack: (agent: SnapshotAgent, text: string) => void }
   images?: ImageStore
   // The agent's new worktree is still being set up; nothing goes to it until that ends.
   settingUp?: (paneId: string) => boolean
@@ -82,13 +85,20 @@ export interface PromptHold {
   put(prompt: { paneId: string; name: string; text: string; images?: string[] }): Promise<void>
 }
 
+export interface SystemOptions {
+  bare?: boolean
+  replyTo?: string
+  // This message makes the agent go on with its own work, so it carries what a compaction owes it (SendPathDeps.restore).
+  restore?: boolean
+}
+
 export interface SendPath {
   // Prompts being sent and replies being stored per pane; a 👍 must not slip in before them.
   pendingWrites: ReadonlyMap<string, number>
   paneBusy: (paneId: string) => () => void
   sendPrompt: SendPrompt
   // For text the app wrote itself; see sendPrompt's system flag.
-  sendSystem: (agent: SnapshotAgent, text: string, options?: { bare?: boolean; replyTo?: string }) => Promise<SendOutcome>
+  sendSystem: (agent: SnapshotAgent, text: string, options?: SystemOptions) => Promise<SendOutcome>
   attachedImages: (ids: readonly string[]) => Promise<AttachedImage[] | null>
   isIdle: (agent: SnapshotAgent) => boolean
   // Idle enough to type into; background helpers may still run.
@@ -132,6 +142,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     talk = false,
     context?: string,
     device?: string,
+    restore = !system,
   ): Promise<SendOutcome> => {
     const adapter = adapterFor(agent.agentType)
     if (!adapter) return { ok: false, status: 422, error: "unsupported_agent" }
@@ -143,12 +154,12 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     if (deps.handingOver?.(agent.paneId) === true) return { ok: false, status: 409, error: "handover_pending" }
     const done = paneBusy(agent.paneId)
     try {
-      return await promptAndStore(agent, text, replyTo, onAccepted, standup, images, bare, lead, pastes, note, system, talk, context, device)
+      return await promptAndStore(agent, text, replyTo, onAccepted, standup, images, bare, lead, pastes, note, system, talk, context, device, restore)
     } finally {
       done()
     }
   }
-  const promptAndStore = async (agent: SnapshotAgent, text: string, replyTo: string | undefined, onAccepted: () => void, standup: boolean, images: readonly AttachedImage[], bare: boolean, lead: string | undefined, pastes: readonly PastedRange[], note: Got6Tag | undefined, system: boolean, talk: boolean, context: string | undefined, device: string | undefined): Promise<SendOutcome> => {
+  const promptAndStore = async (agent: SnapshotAgent, text: string, replyTo: string | undefined, onAccepted: () => void, standup: boolean, images: readonly AttachedImage[], bare: boolean, lead: string | undefined, pastes: readonly PastedRange[], note: Got6Tag | undefined, system: boolean, talk: boolean, context: string | undefined, device: string | undefined, restore: boolean): Promise<SendOutcome> => {
     // Every prompt but a bare command carries the reply instruction in the text itself.
     const inline = !bare
     const adapter = adapterFor(agent.agentType)
@@ -166,8 +177,10 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     // A new agent's first prompt carries the space's topic and links once, in the same typed text.
     const firstPrompt = !command && startContext.take(agent)
     const reminded = command ? null : (deps.reminder?.take(agent) ?? null)
+    // Got6's own sends don't carry it, but for the one that makes an agent go on after its usage limit: they must not take it from the next message of the owner or the lead.
+    const restored = command || !restore ? null : (deps.restore?.take(agent) ?? null)
     const talking = talk && !command
-    const extra = command ? [] : [firstPrompt ? spaceContextOf(agent) : null, reminded, inline ? instructionOf(agent) : null, talking ? TALK_NOTE : null].filter((part) => part !== null)
+    const extra = command ? [] : [firstPrompt ? spaceContextOf(agent) : null, reminded, restored, inline ? instructionOf(agent) : null, talking ? TALK_NOTE : null].filter((part) => part !== null)
     const promptText = command ? text : toPromptText(context === undefined ? typed : `${context}\n\n${typed}`, extra.length > 0 ? extra.join("\n\n") : null)
     const held = deps.hold?.on() === true
     if (held) {
@@ -176,6 +189,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
       } catch {
         if (firstPrompt) startContext.giveBack(agent)
         if (reminded !== null) deps.reminder?.giveBack(agent)
+        if (restored !== null) deps.restore?.giveBack(agent, restored)
         return { ok: false, status: 503, error: "hold_failed" }
       }
     }
@@ -185,6 +199,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
       if (result.error !== "failed") {
         if (firstPrompt) startContext.giveBack(agent)
         if (reminded !== null) deps.reminder?.giveBack(agent)
+        if (restored !== null) deps.restore?.giveBack(agent, restored)
       }
       if (result.error === "agent_blocked") return { ok: false, status: 409, error: "agent_blocked" }
       if (result.error === "not_found") return result.refused ? { ok: false, status: 404, error: "start_refused", note: result.detail } : { ok: false, status: 404, error: "not_found" }
@@ -232,8 +247,8 @@ export function createSendPath(deps: SendPathDeps): SendPath {
   const takesMessageNow = (agent: SnapshotAgent): boolean => takesMessage(agent) && !pendingWrites.has(agent.paneId)
 
   // Every prompt the app writes itself goes this way, so none changes who the agent answers to.
-  const sendSystem = (agent: SnapshotAgent, text: string, options: { bare?: boolean; replyTo?: string } = {}): Promise<SendOutcome> =>
-    sendPrompt(agent, text, options.replyTo, undefined, false, [], options.bare ?? false, undefined, [], undefined, true)
+  const sendSystem = (agent: SnapshotAgent, text: string, options: SystemOptions = {}): Promise<SendOutcome> =>
+    sendPrompt(agent, text, options.replyTo, undefined, false, [], options.bare ?? false, undefined, [], undefined, true, false, undefined, undefined, options.restore === true)
 
   return { pendingWrites, paneBusy, sendPrompt, sendSystem, attachedImages, isIdle, takesMessage: takesMessageNow }
 }

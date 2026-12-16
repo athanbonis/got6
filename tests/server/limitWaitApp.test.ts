@@ -2,13 +2,17 @@ import { readFileSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 import type { FastifyInstance } from "fastify"
-import { afterEach, beforeEach, expect, test } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { buildApp } from "../../src/server/http/app.js"
 import { CLAUDE_HEADLESS } from "../../src/server/engine/claude/claudeHeadless.js"
+import { CODEX_HEADLESS } from "../../src/server/engine/codex/codexAppServer.js"
 import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.js"
 import { createMemoryEngineSessions, createMemoryEngineSpaces } from "../../src/server/engine/engineSessions.js"
-import type { OwnedProcess } from "../../src/server/engine/ownedProcess.js"
+import { spawnOwnedProcess, type OwnedProcess } from "../../src/server/engine/ownedProcess.js"
+import type { HeadlessAgent } from "../../src/server/engine/headless.js"
+import { notebookSaveAsk } from "../../src/server/handover/handoverText.js"
 import { PROVIDER_LIMIT_NOTE } from "../../src/server/engine/headless.js"
 import { CARRY_ON_TEXT } from "../../src/server/engine/limitWait.js"
 import type { LimitWait } from "../../src/server/engine/limitWait.js"
@@ -211,4 +215,63 @@ test("an agent on an API provider gets a note and no wait", async () => {
   await settle()
   expect(seen).toContain(PROVIDER_LIMIT_NOTE)
   expect(seen).not.toContain("limit")
+})
+
+// The fake `codex app-server`, never the real one: Got6 asks for the notebook mid-turn, and the limit stops that turn.
+test("Codex: a usage limit during the notebook save before compaction: the ask goes once more, with the one carry-on message", async () => {
+  const fake: HeadlessAgent = { ...CODEX_HEADLESS, launch: () => ({ file: process.execPath, prefix: [fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))] }) }
+  const log = path.join(dir, "fake.log")
+  const events = createMemoryEngineEvents()
+  const exits: Promise<void>[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(),
+    spaces: createMemoryEngineSpaces(),
+    events,
+    spawn: (command, args, cwd, env) => {
+      const proc = spawnOwnedProcess(command, args, cwd, env)
+      exits.push(new Promise((resolve) => proc.onExit(() => resolve())))
+      return proc
+    },
+    headlessFor: (kind) => (kind === "codex" ? fake : null),
+    env: { FAKE_CODEX_LOG: log, FAKE_CODEX_LIMIT_ON_STEER: "1" },
+  })
+  const poller = createPoller(engine, store)
+  const clock = { at: Date.now() }
+  const settings = createSettingsService({ store: createMemorySettingsStore(), sources: () => ({ user: {}, policy: {} }) })
+  let saved: LimitWait[] = []
+  await appFor(engine, poller, { now: () => clock.at, got6Settings: settings, replies: { events, linked: () => true }, limitWaits: { initial: [], save: async (waits: readonly LimitWait[]) => void (saved = structuredClone([...waits])) } })
+  const logged = (start: string) => readFileSync(log, "utf8").split(/\r?\n/).filter((entry) => entry.startsWith(start))
+  const ask = notebookSaveAsk(null, true)
+  const space = await engine.createWorkspace("Garden", dir)
+  if (!space.ok) throw new Error("no space")
+  try {
+    const tab = await engine.createTab(space.workspaceId, dir, "fixer")
+    if (!tab.ok) throw new Error("no tab")
+    expect(await engine.startAgent("fixer", "codex", tab.paneId, [])).toEqual({ ok: true })
+    await poller.tick()
+    expect(await engine.prompt(tab.paneId, "long 2000,8500")).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(saved).toMatchObject([{ phase: "waiting" }]), { timeout: 10_000 })
+    expect(logged("steer: ")).toEqual([`steer: ${ask}`])
+    await poller.tick()
+    expect(logged("turn/start")).toHaveLength(1)
+
+    clock.at += 16 * MINUTE
+    await poller.tick()
+    await vi.waitFor(() => expect(logged("input: ").filter((entry) => entry.includes(CARRY_ON_TEXT))).toHaveLength(1), { timeout: 10_000 })
+    const carried = logged("input: ").find((entry) => entry.includes(CARRY_ON_TEXT))!
+    expect(carried.split(ask)).toHaveLength(2)
+    await vi.waitFor(() => expect(saved).toEqual([]), { timeout: 10_000 })
+
+    clock.at += 16 * MINUTE
+    await poller.tick()
+    expect(logged("steer: ")).toHaveLength(1)
+    expect(logged("turn/start")).toHaveLength(2)
+    // The chat keeps the short message only.
+    const prompts = store.all().flatMap((message) => (message.kind === "prompt" ? [message.text] : []))
+    expect(prompts).toContain(CARRY_ON_TEXT)
+    expect(prompts.join("\n")).not.toContain("save_notebook")
+  } finally {
+    await engine.closeWorkspace(space.workspaceId)
+    await Promise.all(exits)
+  }
 })

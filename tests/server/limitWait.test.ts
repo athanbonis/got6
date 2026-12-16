@@ -109,6 +109,35 @@ test("after a restart the wait goes on, also when the reset passed while Got6 wa
   }
 })
 
+test("two refused turns in a row with the same reset: one wait, one note, and it still goes on once", async () => {
+  const { w, waits, stop, status, at } = world()
+  stop(1)
+  const first = w.saved[0]!
+  // The next queued turn starts and is refused a second later; then one that never showed as working.
+  w.now = START + 1000
+  status("w1:p1", "working")
+  stop(1)
+  stop(1)
+  expect(w.notes).toHaveLength(1)
+  expect(w.saved).toEqual([{ ...first, at: START + 1000 }])
+  expect(waits.holds("w1:p1")).toBe(true)
+  await at(DUE)
+  await at(DUE + MINUTE)
+  expect(w.sent).toHaveLength(1)
+})
+
+test("refused again with another reset, or after a cancel and a new message: a new wait and a new note", async () => {
+  const { w, waits, stop, status } = world()
+  stop(1)
+  stop(1, RESET + 30 * MINUTE)
+  expect(w.notes.map((note) => note.text)).toEqual(["Usage limit reached. Goes on by itself at 13:01.", "Usage limit reached. Goes on by itself at 13:31."])
+  await waits.cancel(w.saved[0]!.id)
+  status("w1:p1", "working")
+  stop(1, RESET + 30 * MINUTE)
+  expect(w.notes).toHaveLength(4)
+  expect(w.saved[0]!.cancelled).toBeUndefined()
+})
+
 test("two agents do not go on in the same moment", async () => {
   const { w, stop, at } = world()
   stop(1)

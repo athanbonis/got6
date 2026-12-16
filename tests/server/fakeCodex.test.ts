@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -96,7 +96,7 @@ test("the space's mode and the model reach codex as config overrides before app-
   mode = "ask"
   const paneId = await startAgent("fixer", ["-c", 'model="gpt-6.2-sol"'])
   await engine.prompt(paneId, "config")
-  await vi.waitFor(() => expect(replies(paneId)[0]).toMatch(/^config: sandbox_mode="read-only" \| approval_policy="on-request" \| mcp_servers\.got6\.url=.* \| model="gpt-6\.2-sol" \| thread /), { timeout: 10_000 })
+  await vi.waitFor(() => expect(replies(paneId)[0]).toMatch(/^config: sandbox_mode="read-only" \| approval_policy="on-request" \| mcp_servers\.got6\.url=.* \| model="gpt-6\.2-sol" \| approvals_reviewer="user" \| thread /), { timeout: 10_000 })
 }, 30_000)
 
 test("a new codex thread is told Got6's base guidance after the owner's own instructions; a resume sends none and keeps the record", async () => {
@@ -158,6 +158,29 @@ test("a sub-agent shows while it works; a crash leaves a note and the next messa
   expect(sessions.list()[0].sessionId).toBe(thread)
 }, 30_000)
 
+test("a sub-agent reported as subAgentActivity counts once while it runs and stops counting when it ends", async () => {
+  const paneId = await startAgent("lead")
+  const running = () => subagents.details(paneId, null, Date.now()).length
+  await engine.prompt(paneId, "subact")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["sub-agent done"]), { timeout: 10_000 })
+  expect(pushed.filter((p) => p.kind === "helper" && p.running === true)).toHaveLength(1)
+  expect(pushed).toContainEqual(expect.objectContaining({ kind: "helper", paneId, name: "checker", running: true }))
+  expect(running()).toBe(0)
+  await engine.prompt(paneId, "subact fail")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["sub-agent done", "sub-agent done"]), { timeout: 10_000 })
+  expect(running()).toBe(0)
+  await engine.prompt(paneId, "subact hold")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(3), { timeout: 10_000 })
+  expect(running()).toBe(1)
+  await vi.waitFor(() => expect(running()).toBe(0), { timeout: 10_000 })
+  // A sub-agent still counted when the process dies stops counting.
+  await engine.prompt(paneId, "subact hold")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(4), { timeout: 10_000 })
+  expect(running()).toBe(1)
+  await engine.prompt(paneId, "crash")
+  await vi.waitFor(() => expect(running()).toBe(0), { timeout: 10_000 })
+}, 30_000)
+
 test("stopping an agent while a request waits denies it", async () => {
   const paneId = await startAgent("fixer")
   await engine.prompt(paneId, "ask ls")
@@ -214,6 +237,29 @@ test("a thread that runs looser than the space's mode is stopped before the mess
   expect(pushed.filter((event) => event.kind === "note" && /exit code|stopped \(/.test(event.text))).toEqual([])
 }, 30_000)
 
+test("every request asks for the owner as the approvals reviewer, in any mode, for agents and the lead", async () => {
+  for (const [name, m] of [["fixer", "auto"], ["lead", "ask"], ["fixer", "edits"]] as const) {
+    mode = m
+    const file = path.join(dir, `reviewers-${name}-${m}.log`)
+    runEnv.FAKE_CODEX_REVIEWERS = file
+    const paneId = await startAgent(name)
+    await engine.prompt(paneId, "hello")
+    await vi.waitFor(() => expect(replies(paneId)).toEqual(["echo: hello"]), { timeout: 10_000 })
+    const lines = (await readFile(file, "utf8")).trim().split("\n")
+    expect(lines).toContain("thread/start user")
+    expect(lines).toContain("turn/start user")
+    expect(lines.filter((line) => line.endsWith(" none"))).toEqual([])
+  }
+}, 60_000)
+
+test("a thread that reports another reviewer is stopped before the message goes", async () => {
+  runEnv.FAKE_CODEX_REVIEWER = "auto_review"
+  const paneId = await startAgent("fixer")
+  expect(await engine.prompt(paneId, "hello")).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: expect.stringMatching(/^Codex did not take Got6's approval setting \(approvals reviewer auto_review/) })), { timeout: 10_000 })
+  expect(replies(paneId)).toEqual([])
+}, 30_000)
+
 // Got6's own MCP tools for a Codex agent. The token is only in the environment; the fake reports what it was given.
 const configOf = async (paneId: string): Promise<string[]> => {
   await engine.prompt(paneId, "config")
@@ -239,10 +285,10 @@ test("a Codex agent gets Got6's tools: the token only in its environment, never 
 test("only the tools Claude agents also have without an ask are pre-approved; the model sees no others", async () => {
   const paneId = await startAgent("fixer")
   const config = await configOf(paneId)
-  expect(config).toContain(`mcp_servers.got6.enabled_tools=${JSON.stringify(AGENT_TOOL_NAMES)}`)
+  expect(config).toContain(`mcp_servers.got6.enabled_tools=${JSON.stringify([...AGENT_TOOL_NAMES, "save_notebook"])}`)
   expect(config).toContain('mcp_servers.got6.default_tools_approval_mode="prompt"')
   const approved = config.filter((entry) => entry.endsWith('.approval_mode="approve"')).map((entry) => entry.replace(/^mcp_servers\.got6\.tools\./, "").replace(/\.approval_mode.*$/, ""))
-  expect(approved).toEqual([...PRE_ALLOWED_AGENT_TOOLS])
+  expect(approved).toEqual([...PRE_ALLOWED_AGENT_TOOLS, "save_notebook"])
   expect(approved).not.toContain("report_gate")
   expect(AGENT_TOOL_NAMES).toContain("report_gate")
   // The prompt tool and the lead's tools are never shown or approved.

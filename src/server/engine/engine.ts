@@ -30,11 +30,17 @@ export type CloseTabResult = ChangeResult
 export interface Engine {
   // True when startAgent returns only once the agent is up, so what it makes as it starts (its worktree) exists by then.
   readyOnStart?: boolean
+  // The added account's login folder the agent's running process started on: null for the usual login, undefined when
+  // none runs now. An engine without it has no added accounts.
+  accountFolderOf?(paneId: string): string | null | undefined
   // Every space and agent the engine knows now, or null when it cannot be read.
   snapshot(): Promise<EngineSnapshot | null>
   // Types text into the agent as if the user typed it and pressed Enter.
   // options.images: absolute paths of pictures, for a kind that takes them apart from the text (imagesApart); others ignore them.
   prompt(paneId: string, text: string, options?: PromptOptions): Promise<PromptResult>
+  // Got6's own text into the turn the agent is running now, as a steer. It is never stored, never starts a run or a turn,
+  // and never waits: true only when it was sent. Absent when the engine cannot.
+  steer?(paneId: string, text: string): Promise<boolean>
   // Ends the agent's process, if one runs, keeping its session: its next message resumes it with the start settings read again.
   stopRun(paneId: string): Promise<void>
   // Hibernate: ends the agent's process like stopRun and marks it sleeping; its next prompt resumes the same session first, then types

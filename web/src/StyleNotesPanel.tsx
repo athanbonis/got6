@@ -30,11 +30,12 @@ export function StyleNotesPanel() {
     setBusy(false)
   }
 
-  if (saved === null) return failed === null ? <p className="muted">Loading…</p> : <p className="inline-error small">{failed}</p>
+  if (saved === null) return <div id="settings-row-styleNotes">{failed === null ? <p className="muted">Loading…</p> : <p className="inline-error small">{failed}</p>}</div>
   return (
-    <div className="card style-notes">
+    <div className="card style-notes" id="settings-row-styleNotes">
+      <div className="name">Style notes</div>
       <p className="muted small">
-        Short notes your lead keeps on how you like it written, from your corrections. Stored here only and used only in the lead's own prompt. One note per line, up to {MAX_NOTE_LINES} lines of {MAX_NOTE_LENGTH} characters. A new lead session reads them.
+        How you like your lead to write: one note per line, up to {MAX_NOTE_LINES} lines of {MAX_NOTE_LENGTH} characters.
       </p>
       <textarea className="field" rows={6} aria-label="Style notes" value={draft} disabled={busy} placeholder="Nothing yet." onChange={(event) => setDraft(event.target.value)} />
       <div className="ctl">

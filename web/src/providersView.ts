@@ -62,3 +62,11 @@ export function providerPatch(fields: Partial<ProviderConfigView>): Partial<Prov
   if (fields.enabled !== undefined) patch.enabled = fields.enabled
   return patch
 }
+
+// On, but still missing what it needs to run.
+export function needsSetup(item: ProviderItem): boolean {
+  const { enabled, keyEnv, baseUrl } = item.config
+  if (!enabled) return false
+  if (keyEnv !== "" ? !item.keyPresent : item.id !== "bedrock") return true
+  return item.id === "custom" && baseUrl === ""
+}

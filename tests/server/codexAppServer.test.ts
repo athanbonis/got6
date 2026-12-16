@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { approvalAnswer, approvalAsk, CODEX_HEADLESS, CODEX_SIGN_IN_NOTE, codexEnvPolicy, codexErrorKind, CODEX_MODES, codexArgs, CODEX_LOST_CONTEXT_NOTE, codexInputText, codexIntegrationArgs, codexMcpArgs, codexMergeArgs, codexModeArgs, turnSandbox, createCodexSession, UNKNOWN_REQUEST_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
+import { approvalAnswer, approvalAsk, CODEX_HEADLESS, CODEX_SIGN_IN_NOTE, codexEnvPolicy, codexErrorKind, CODEX_MODES, codexArgs, reviewerProblem, CODEX_LOST_CONTEXT_NOTE, codexInputText, codexIntegrationArgs, codexMcpArgs, codexMergeArgs, codexModeArgs, turnSandbox, createCodexSession, UNKNOWN_REQUEST_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
 import { adapterFor } from "../../src/server/engine/adapters.js"
 import { codexGot6Command, codexIsRawCommand, readCodexCommands } from "../../src/server/engine/codex/codexCommands.js"
 import { codexLimitReached, codexLimits, readCodexSignedIn } from "../../src/server/engine/codex/codexPlanUsage.js"
@@ -53,13 +53,13 @@ test("the session opens with initialize, then initialized and thread/start in th
   const env = session()
   expect(env.written).toEqual([{ method: "initialize", id: 1, params: { clientInfo: { name: "got6", title: "Got6", version: "1.0.0" } } }])
   expect(ready(env)).toEqual({ events: [{ kind: "session", sessionId: "thr_123", model: "gpt-6.2-sol" }], steps: [] })
-  expect(env.written.slice(1)).toEqual([{ method: "initialized", params: {} }, { method: "config/read", id: 1_000_000, params: { includeLayers: false, cwd: "/work/garden" } }, { method: "thread/start", id: 2, params: { cwd: "/work/garden", config: OWN_ENV } }, { method: "account/rateLimits/read", id: 1_000_001 }])
+  expect(env.written.slice(1)).toEqual([{ method: "initialized", params: {} }, { method: "config/read", id: 1_000_000, params: { includeLayers: false, cwd: "/work/garden" } }, { method: "thread/start", id: 2, params: { cwd: "/work/garden", approvalsReviewer: "user", config: OWN_ENV } }, { method: "account/rateLimits/read", id: 1_000_001 }])
 })
 
 test("a resumed session asks for its thread", () => {
   const env = session("thr_9")
   env.read({ id: 1, result: {} })
-  expect(env.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", config: OWN_ENV } })
+  expect(env.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", approvalsReviewer: "user", config: OWN_ENV } })
 })
 
 test("a message sent early waits for the thread; one sent during a turn waits for its end; each goes once", () => {
@@ -67,7 +67,7 @@ test("a message sent early waits for the thread; one sent during a turn waits fo
   expect(env.codex.send("first")).toBe(true)
   expect(env.written).toHaveLength(1)
   ready(env)
-  expect(env.written.at(-1)).toEqual({ method: "turn/start", id: 3, params: { threadId: "thr_123", input: [{ type: "text", text: "first" }] } })
+  expect(env.written.at(-1)).toEqual({ method: "turn/start", id: 3, params: { threadId: "thr_123", input: [{ type: "text", text: "first" }], approvalsReviewer: "user" } })
   expect(env.codex.send("second")).toBe(true)
   expect(env.written.filter((message) => message.method === "turn/start")).toHaveLength(1)
   env.read({ id: 3, result: { turn: { id: "turn_1", status: "inProgress", items: [] } } })
@@ -91,7 +91,7 @@ test("a turn's items become text, tool steps and one reply with usage", () => {
   expect(env.read({ method: "item/agentMessage/delta", params: { threadId: "thr_123", turnId: "turn_1", itemId: "msg_1", delta: "Two" } })).toEqual({ events: [], steps: [] })
   expect(env.read({ method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "agentMessage", id: "msg_1", text: "Two files.", phase: "final_answer" } } }).events).toEqual([{ kind: "text", text: "Two files." }])
   const usage = env.read({ method: "thread/tokenUsage/updated", params: { threadId: "thr_123", turnId: "turn_1", tokenUsage: { total: {}, last: { inputTokens: 3000, cachedInputTokens: 2000, outputTokens: 40, reasoningOutputTokens: 10, totalTokens: 3040 }, modelContextWindow: 272000 } } })
-  expect(usage.events).toEqual([{ kind: "context", inputTokens: 3000, outputTokens: 40 }])
+  expect(usage.events).toEqual([{ kind: "context", inputTokens: 3000, outputTokens: 40 }, { kind: "contextLive", tokens: 3040, windowSize: 272000, compactAt: 244800 }])
   const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "completed", items: [], error: null, durationMs: 900 } } })
   expect(end.events).toEqual([{ kind: "turnEnd", replyId: expect.stringMatching(/^thr_123:turn_1:/), sessionId: "thr_123", ok: true, text: "Two files.", denied: [], costUsd: null, spentTokens: 0, contextWindows: { "gpt-6.2-sol": 272000 } }])
   expect(end.steps).toEqual([{ kind: "usage", ok: true, costUsd: null, inputTokens: 1000, outputTokens: 40, durationMs: 900, cacheReadTokens: 2000 }])
@@ -122,11 +122,11 @@ test("a gone thread starts a fresh one and says so in the chat, once; the waitin
   const lost = env.read({ id: 2, error: { code: -32600, message: "no rollout found for thread id thr_gone" } })
   expect(lost.events).toEqual([{ kind: "notice", text: CODEX_LOST_CONTEXT_NOTE }])
   expect(lost.steps).toEqual([{ kind: "error", text: "Codex lost its earlier context." }])
-  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 3, params: { cwd: "/work/garden", config: OWN_ENV } })
+  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 3, params: { cwd: "/work/garden", approvalsReviewer: "user", config: OWN_ENV } })
   expect(env.written.some((message) => message.method === "turn/start")).toBe(false)
   const fresh = env.read({ id: 3, result: { thread: { id: "thr_new" }, model: "m" } })
   expect(fresh.events).toEqual([{ kind: "session", sessionId: "thr_new", model: "m" }])
-  expect(env.written.filter((message) => message.method === "turn/start")).toEqual([{ method: "turn/start", id: 4, params: { threadId: "thr_new", input: [{ type: "text", text: "hello" }] } }])
+  expect(env.written.filter((message) => message.method === "turn/start")).toEqual([{ method: "turn/start", id: 4, params: { threadId: "thr_new", input: [{ type: "text", text: "hello" }], approvalsReviewer: "user" } }])
 })
 
 test("when the fresh start fails too, the run ends with the reason and no second restart", () => {
@@ -161,6 +161,70 @@ test("spawned sub-agents start as helpers named by their prompt and end by their
   expect(wait.steps).toEqual([{ kind: "helper", helperId: "sub-1", name: "", running: false, summary: "All green" }])
   const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "completed" } } })
   expect(end.events[0]).toEqual({ kind: "helperUpdate", helperId: "sub-2", background: null, ended: true })
+})
+
+function activity(kind: string, id = "sub-9", extra: Record<string, unknown> = {}) {
+  return { method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "subAgentActivity", id: `${kind}-1`, kind, agentThreadId: id, agentPath: "/root/checker", ...extra } } }
+}
+
+test("a subAgentActivity starts a helper once, whichever event or form reports it, and ends it", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const start = env.read(activity("started"))
+  expect(start.events).toEqual([{ kind: "helperStart", helperId: "sub-9", toolUseId: "started-1", name: "checker", background: true }])
+  expect(start.steps).toEqual([{ kind: "helper", helperId: "sub-9", name: "checker", running: true, summary: "" }])
+  expect(env.read({ method: "item/started", params: { threadId: "thr_123", item: activity("started").params.item } })).toEqual({ events: [], steps: [] })
+  expect(env.read(activity("started"))).toEqual({ events: [], steps: [] })
+  expect(env.read(activity("interacted"))).toEqual({ events: [], steps: [] })
+  // The old form naming the same thread adds nothing.
+  const spawn = env.read({ method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "collabAgentToolCall", id: "c1", tool: "spawnAgent", status: "completed", senderThreadId: "thr_123", receiverThreadIds: ["sub-9"], prompt: "x", agentsStates: {} } } })
+  expect(spawn.events).toEqual([])
+  const end = env.read(activity("completed"))
+  expect(end.events).toEqual([{ kind: "helperUpdate", helperId: "sub-9", background: null, ended: true }])
+  expect(end.steps).toEqual([{ kind: "helper", helperId: "sub-9", name: "", running: false, summary: "completed" }])
+  // A late repeat neither ends it twice nor starts it again.
+  expect(env.read(activity("completed"))).toEqual({ events: [], steps: [] })
+  expect(env.read(activity("started"))).toEqual({ events: [], steps: [] })
+})
+
+test("a sub-agent ends when it is interrupted or when its own thread ends, and outlives its parent's turn", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  env.read(activity("started", "a"))
+  env.read(activity("started", "b"))
+  env.read(activity("started", "c"))
+  expect(env.read(activity("interrupted", "a")).events).toEqual([{ kind: "helperUpdate", helperId: "a", background: null, ended: true }])
+  const own = env.read({ method: "turn/completed", params: { threadId: "b", turn: { id: "t", status: "failed" } } })
+  expect(own.events).toEqual([{ kind: "helperUpdate", helperId: "b", background: null, ended: true }])
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "completed" } } })
+  expect(end.events.filter((e) => e.kind === "helperUpdate")).toEqual([])
+  // Codex reports its end after the turn's; the process's exit ends any that never are.
+  expect(env.read(activity("completed", "c")).events).toEqual([{ kind: "helperUpdate", helperId: "c", background: null, ended: true }])
+})
+
+test("an ended sub-agent counts again when its own thread starts a new turn, and ends with it", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const own = (method: string, threadId: string) => env.read({ method, params: { threadId, turn: { id: "t", status: method === "turn/completed" ? "completed" : "inProgress" } } })
+  // Its first turn is the one already counted.
+  env.read(activity("started"))
+  expect(own("turn/started", "sub-9")).toEqual({ events: [], steps: [] })
+  expect(own("turn/completed", "sub-9").events).toHaveLength(1)
+  expect(env.read(activity("completed"))).toEqual({ events: [], steps: [] })
+  env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "completed" } } })
+  // Woken again, even between the agent's turns.
+  expect(env.read(activity("interacted"))).toEqual({ events: [], steps: [] })
+  const again = own("turn/started", "sub-9")
+  expect(again.events).toEqual([{ kind: "helperStart", helperId: "sub-9", toolUseId: null, name: "checker", background: true }])
+  expect(again.steps).toEqual([{ kind: "helper", helperId: "sub-9", name: "checker", running: true, summary: "" }])
+  expect(own("turn/started", "sub-9")).toEqual({ events: [], steps: [] })
+  expect(own("turn/completed", "sub-9").events).toEqual([{ kind: "helperUpdate", helperId: "sub-9", background: null, ended: true }])
+  expect(env.read(activity("started"))).toEqual({ events: [], steps: [] })
+  // A thread never reported as a sub-agent is not counted.
+  expect(own("turn/started", "other")).toEqual({ events: [], steps: [] })
 })
 
 test("a command approval asks the owner and answers accept or decline once; a decline is reported as denied", async () => {
@@ -205,7 +269,7 @@ test("rate limits become the plan's windows by their length; another limit id is
 })
 
 test("start arguments: config overrides before app-server; every mode starts read-only, and the approval policy is the mode's", () => {
-  expect(codexArgs(null, ["-c", 'model="gpt-6.2-sol"'])).toEqual(["-c", 'model="gpt-6.2-sol"', "app-server"])
+  expect(codexArgs(null, ["-c", 'model="gpt-6.2-sol"'])).toEqual(["-c", 'model="gpt-6.2-sol"', "-c", 'approvals_reviewer="user"', "app-server"])
   expect(() => codexArgs("bad id; rm", [])).toThrow()
   // Writable only in the agent's own folder: no extra roots, no temp folders.
   const own = ["-c", "sandbox_workspace_write.writable_roots=[]", "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "-c", "sandbox_workspace_write.exclude_slash_tmp=true"]
@@ -250,10 +314,10 @@ test("merged arguments keep each key once; the strictest sandbox wins and full a
 test("thread/start and thread/resume ask for a read-only thread in every mode, so Codex never saves the repo as trusted", () => {
   const fresh = session(null, "ask")
   fresh.read({ id: 1, result: {} })
-  expect(fresh.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request", config: OWN_ENV } })
+  expect(fresh.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request", approvalsReviewer: "user", config: OWN_ENV } })
   const resumed = session("thr_9", "edits")
   resumed.read({ id: 1, result: {} })
-  expect(resumed.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request", config: OWN_ENV } })
+  expect(resumed.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request", approvalsReviewer: "user", config: OWN_ENV } })
 })
 
 test("a mode that may write gives each turn its sandbox: the agent's folder only; the thread must be read-only and in that folder", () => {
@@ -516,6 +580,16 @@ test("a turn that failed on the usage limit tells the limit before the turn's en
   expect(kinds.indexOf("rateLimit")).toBeLessThan(kinds.indexOf("turnEnd"))
 })
 
+test("a turn stopped by the usage limit leaves a sub-agent that can outlive it running", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  env.read(activity("started"))
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "t", status: "failed", items: [], error: { message: "You hit your usage limit", codexErrorInfo: "usageLimitExceeded" } } } })
+  expect(end.events.map((event) => event.kind)).toEqual(["rateLimit", "turnEnd"])
+  expect(env.read(activity("completed")).events).toEqual([{ kind: "helperUpdate", helperId: "sub-9", background: null, ended: true }])
+})
+
 test("a failed turn with an unauthorized error says to sign in", () => {
   const env = session()
   ready(env)
@@ -585,5 +659,34 @@ test("when the owner's list can't be read it is left alone, and only the blank t
   for (const policy of ["x", { exclude: "x" }, { exclude: [1] }, { filters: ["x"] }]) expect(codexEnvPolicy({ shell_environment_policy: policy })).toBeNull()
   const env = session(null, null, { error: { code: -32600, message: "unknown variant" } })
   env.read({ id: 1, result: {} })
-  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden" } })
+  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden", approvalsReviewer: "user" } })
+})
+
+test("the reviewer in a reply: the owner or none is fine, anything else is a problem", () => {
+  expect(reviewerProblem({ approvalsReviewer: "user" })).toBeNull()
+  expect(reviewerProblem({})).toBeNull()
+  expect(reviewerProblem({ approvalsReviewer: "guardian_subagent" })).toMatch(/guardian_subagent/)
+  expect(reviewerProblem({ approvalsReviewer: { x: 1 } })).toMatch(/unknown/)
+})
+
+test("a tool call's arguments in What it did have key shapes taken out", () => {
+  const env = session()
+  const line = env.read({ method: "item/started", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "mcpToolCall", id: "m1", server: "got6", tool: "run_command", arguments: { program: "gh", args: ["api", "-H", "Authorization: token ghp_abcdefghijklmnopqrstuvwxyz0123456789"] }, status: "inProgress" } } })
+  const input = (line.steps[0] as { input: string }).input
+  expect(input).toContain("run_command".length > 0 ? "gh" : "")
+  expect(input).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz0123456789")
+})
+
+test("Got6's file tools show as a read and as searches; another server's tool of the same name does not", () => {
+  const env = session()
+  ready(env)
+  const category = (server: string, tool: string) => {
+    const line = env.read({ method: "item/started", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "mcpToolCall", id: `${server}-${tool}`, server, tool, arguments: { folder: "/work" }, status: "inProgress" } } })
+    return line.steps.flatMap((step) => (step.kind === "tool" ? [[step.name, step.category]] : []))
+  }
+  expect(category("got6", "read_file")).toEqual([["got6.read_file", "read"]])
+  expect(category("got6", "list_files")).toEqual([["got6.list_files", "search"]])
+  expect(category("got6", "search_files")).toEqual([["got6.search_files", "search"]])
+  expect(category("got6", "status")).toEqual([["got6.status", "other"]])
+  expect(category("mine", "search_files")).toEqual([["mine.search_files", "other"]])
 })

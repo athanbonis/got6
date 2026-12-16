@@ -108,6 +108,13 @@ export function dueAt(resetsAt: number | null, tries: number, now: number): numb
   return tries === 0 ? resetsAt + RESET_GRACE_MS : Math.max(resetsAt + RESET_GRACE_MS, now + lookAfter(tries - 1))
 }
 
+// Whether a wait covers a new refusal. Not when Got6 made it go on, or someone wrote to it after a cancel: that is a new stop.
+function stillStands(wait: LimitWait, event: LimitEvent, resetsAt: number | null, now: number): boolean {
+  if (wait.phase === "released" || wait.due <= now || wait.sessionId !== event.sessionId) return false
+  if (wait.phase === "going" && (wait.own === true || wait.cancelled === true)) return false
+  return wait.resetsAt === null || resetsAt === null ? wait.resetsAt === resetsAt : Math.abs(wait.resetsAt - resetsAt) < MINUTE
+}
+
 const two = (n: number): string => String(n).padStart(2, "0")
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -156,6 +163,11 @@ export function createLimitWaits(deps: LimitWaitsDeps): LimitWaits {
     const tries = before === undefined ? 0 : before.tries + (before.phase === "going" && before.own === true ? 1 : 0)
     const due = dueAt(event.resetsAt, tries, now)
     const known = event.resetsAt !== null && event.resetsAt > now && due >= event.resetsAt
+    // Refused again before the same reset, as when two queued turns are refused in a row: the wait and its note still stand.
+    if (before !== undefined && stillStands(before, event, known ? event.resetsAt : null, now)) {
+      if (before.phase === "going") void put({ ...before, phase: "waiting", at: now })
+      return
+    }
     const wait: LimitWait = { id: randomUUID(), paneId: event.paneId, workspaceId: event.workspaceId, agentName: event.agentName, sessionId: event.sessionId, account: deps.accountOf({ paneId: event.paneId, name: event.agentName }), window: event.window, resetsAt: known ? event.resetsAt : null, due, tries, at: now, phase: "waiting" }
     void put(wait)
     const source = { workspaceId: event.workspaceId, paneId: event.paneId, name: event.agentName }

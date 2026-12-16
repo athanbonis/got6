@@ -7,7 +7,7 @@ import type { PlanAccount, PlanUsageSource } from "./planUsage.js"
 import { accountOwnerLabel, type AccountStatus } from "../../shared/accounts.js"
 import { COMMAND_NAME, type AgentCommand, type Got6Action } from "../../shared/agentCommand.js"
 import type { ContextMeter, ContextReading } from "../../shared/contextMeter.js"
-import { claudeGot6Command, createClaudeCommands } from "./claude/claudeCommands.js"
+import { claudeConfigDir, claudeGot6Command, createClaudeCommands } from "./claude/claudeCommands.js"
 import { claudeFolder } from "./claude/claudeFolderSource.js"
 import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravity/antigravityHeadless.js"
 import { agyLaunch } from "./antigravity/antigravityProgram.js"
@@ -137,13 +137,11 @@ export interface AgentAdapter {
   // finds them. Absent when its sessions do not depend on the folder, or that is not known.
   folderMoved?: (from: string, to: string) => Promise<void>
   // Start with an existing session of the agent (the start route's `resume`): validId is the id's shape; exists reads the
-  // agent's own saved sessions in the account's login folder (null: the default login's), read-only. Absent means the kind cannot be started on a session.
+  // agent's own saved sessions in the account's login folder (null: the usual login's own, also when an added account is the default), read-only. Absent means the kind cannot be started on a session.
   resumeSession?: { validId: (id: string) => boolean; exists: (id: string, accountFolder: string | null) => Promise<boolean> }
   // Setup's "Your projects": folders the agent's own history says it worked in since then, read-only. Only folder
   // paths and dates; never chat text. Absent means none are found for this kind.
   recentFolders?: (since: number) => Promise<SeenFolder[]>
-  // Extra environment for reading the Default login's plan usage, read at each poll; absent means the process environment.
-  defaultLoginEnv?: () => Record<string, string>
 }
 
 // used_percentage is Claude's own number (input tokens of the last reply against the full window, per
@@ -308,7 +306,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       readTranscript,
       worktreeArgs: (name) => ["--worktree", name],
       folderMoved: async (from, to) => void (await copyClaudeSessions(claudeFolder(), from, to)),
-      resumeSession: { validId: isClaudeSessionId, exists: (id, accountFolder) => claudeSessionExists(accountFolder ?? claudeFolder(), id) },
+      resumeSession: { validId: isClaudeSessionId, exists: (id, accountFolder) => claudeSessionExists(accountFolder ?? claudeConfigDir(process.env, os.homedir()), id) },
       recentFolders: (since) => claudeRecentFolders({ env: { ...process.env, CLAUDE_CONFIG_DIR: claudeFolder() }, homedir: os.homedir() }, since),
       // Claude names the worktree's new branch worktree-<name>.
       worktreeBranch: (name) => `worktree-${name}`,
@@ -327,7 +325,6 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       efforts: CLAUDE_EFFORTS,
       withImages: claudeWithImages,
       planUsage: CLAUDE_PLAN_USAGE,
-      defaultLoginEnv: () => ({ CLAUDE_CONFIG_DIR: claudeFolder() }),
       commands: createClaudeCommands({ configDir: claudeFolder }),
       isRawCommand: claudeIsRawCommand,
       got6Command: claudeGot6Command,
@@ -630,14 +627,14 @@ export function usageOwner(agentType: string): string | null {
   return adapterFor(agentType)?.label ?? null
 }
 
-// The default login of each agent kind that can read plan usage, labelled like its status line reports.
+// The usual login of each agent kind that can read plan usage, labelled like its status line reports. Read with Got6's own
+// environment, as an agent on the usual login runs, whichever account is the default: an added account has its own reading.
 export function planAccounts(): PlanAccount[] {
   return SUPPORTED_AGENT_TYPES.flatMap((kind) => {
     const adapter = adapterFor(kind)
     const source = adapter?.planUsage
     if (adapter === null || source === undefined) return []
-    const env = adapter.defaultLoginEnv
-    return [{ accountLabel: adapter.label, kind, source: env === undefined ? source : { ...source, read: (deps) => source.read({ ...deps, env: { ...deps.env, ...env() } }) } }]
+    return [{ accountLabel: adapter.label, kind, source }]
   })
 }
 

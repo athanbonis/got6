@@ -16,6 +16,7 @@ import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { HELD_LEAD_TOOL_NAMES, HELD_LEAD_TOOL_TIMEOUT_SEC, LEAD_COMMAND_ASK_MS, LEAD_COMMAND_RUN_MS } from "../../src/server/engine/toolNames.js"
 import { CODEX_LEAD_SERVERS_NOTE } from "../../src/server/engine/codex/codexLead.js"
 import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
+import { accountStatusRun, adapterFor } from "../../src/server/engine/adapters.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
@@ -167,6 +168,24 @@ test("a restart or resume stays on the account, also after the space and the def
   expect(accounts.startedAccount(agentKey(paneId), "codex")?.id).toBe(work.id)
 }, 30_000)
 
+// As #161 did for Claude: the usual login is its own folder, never the default account's, once the default moved.
+test("an agent on the usual login keeps reading the usual login after the default moves to an account", async () => {
+  const work = await newAccount("Work")
+  const paneId = await startOn(null)
+  const usual = process.env.CODEX_HOME ?? "none"
+  expect(await homeOf(paneId)).toBe(usual)
+  await accounts.setDefault("codex", work.id)
+  // Its restart, the folder its lead search would get, its history and its sign-in check: the usual login.
+  await crash(paneId)
+  expect(await homeOf(paneId)).toBe(usual)
+  expect(engine.accountFolderOf(paneId)).toBeNull()
+  const agent = { paneId, name: "fixer" }
+  expect(accounts.startedAccount(agent, "codex")).toBeNull()
+  expect(adapterFor("codex")?.transcriptRef?.("thread-1", accounts.startedAccount(agent, "codex")?.id)).toBe("codex:thread-1")
+  expect(accountStatusRun("codex", null)?.env).toEqual({})
+  expect(accountStatusRun("codex", work.folder)?.env).toEqual({ CODEX_HOME: work.folder })
+}, 30_000)
+
 test("a resume on a removed account still works; after its login data is deleted it is refused and starts nothing", async () => {
   const work = await newAccount("Work")
   const paneId = await startOn(work.id)
@@ -197,7 +216,7 @@ test("a fresh session (a handover) takes the account decided now, and keeps it f
   expect(await homeOf(paneId)).toBe(side.folder)
 }, 30_000)
 
-test("the held lead on an account keeps every limit, and only the account's own MCP servers are switched off", async () => {
+test("the held lead on an account keeps every limit, and only the account's own MCP servers are set to ask", async () => {
   runEnv.FAKE_CODEX_SERVERS = JSON.stringify({ owners: { url: "http://127.0.0.1:9/" } })
   const work = await newAccount("Work", { mcp_servers: { mine: { url: "http://127.0.0.1:9/" }, got6: {}, third: {} } })
   await accounts.setDefault("codex", work.id)
@@ -212,15 +231,20 @@ test("the held lead on an account keeps every limit, and only the account's own 
   await engine.prompt(paneId, "params")
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
   const params = JSON.parse(replies(paneId)[1]!.replace(/^params: /, ""))
-  expect(params.config).toMatchObject({ "mcp_servers.mine.enabled": false, "mcp_servers.third.enabled": false })
-  expect(params.config).not.toHaveProperty("mcp_servers.owners.enabled")
+  // "Lead uses my connectors" is on by default: the account's servers stay, every tool set to ask (#153).
+  expect(params.config).toMatchObject({ "mcp_servers.mine.default_tools_approval_mode": "prompt", "mcp_servers.third.default_tools_approval_mode": "prompt" })
+  expect(JSON.stringify(params.config)).not.toContain("mcp_servers.owners.")
   expect(params).toMatchObject({ sandbox: "read-only", approvalPolicy: "on-request" })
   expect(await homeOf(paneId)).toBe(work.folder)
+  // The lead's web search is given the folder its running process started on; none while nothing runs.
+  expect(engine.accountFolderOf(paneId)).toBe(work.folder)
   // The restart keeps every limit on the same account.
   await crash(paneId)
+  expect(engine.accountFolderOf(paneId)).toBeUndefined()
   await engine.prompt(paneId, "params")
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(4), { timeout: 10_000 })
-  expect(JSON.parse(replies(paneId)[3]!.replace(/^params: /, ""))).toMatchObject({ sandbox: "read-only", approvalPolicy: "on-request", config: { "mcp_servers.mine.enabled": false } })
+  expect(engine.accountFolderOf(paneId)).toBe(work.folder)
+  expect(JSON.parse(replies(paneId)[3]!.replace(/^params: /, ""))).toMatchObject({ sandbox: "read-only", approvalPolicy: "on-request", config: { "mcp_servers.mine.default_tools_approval_mode": "prompt" } })
 }, 40_000)
 
 test("the held lead does not start on an account whose MCP servers cannot be read, or whose shell is on", async () => {
