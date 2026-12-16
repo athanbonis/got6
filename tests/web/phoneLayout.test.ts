@@ -44,6 +44,13 @@ test("tap targets are 44px, Allow and Deny taller, and iOS does not zoom into a 
   expect(phone).toMatch(/\.composer-field \{\s*font-size: 16px !important/)
 })
 
+test("a code block's copy button sits beside the code, 44px, never over it", () => {
+  expect(phone).toMatch(/\.code-box \{\s*display: flex/)
+  expect(phone).toMatch(/\.code-box > :is\(pre, code\) \{[^}]*min-width: 0/)
+  expect(phone).toMatch(/\.code-copy \{\s*position: relative;[^}]*flex: none/)
+  expect(phone).toMatch(/\.code-copy-button,\n\s*\.code-copy-button:hover \{\s*width: var\(--tap\);\s*height: var\(--tap\)/)
+})
+
 test("the page leaves room for the notch and the home bar, and follows the keyboard", () => {
   expect(readFileSync(path.resolve("web/index.html"), "utf8")).toContain("viewport-fit=cover")
   expect(css).toContain("env(safe-area-inset-top)")
