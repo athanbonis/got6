@@ -18,7 +18,7 @@ import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_EDIT_NOTE, 
 import { CODEX_LEAD_RESUME_NOTE, leadFallbackNote, CODEX_LEAD_REVIEWER_NOTE, CODEX_LEAD_TOOL_NAME_NOTE, callRule, createCallLedger, leadServers } from "../../src/server/engine/codex/codexLeadMcp.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
-import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { PERMISSION_MODES, type PermissionMode } from "../../src/shared/permissionMode.js"
 
 // The held lead (Codex as Got6's lead) against the fake. The whole process engine against a fake `codex app-server` (a node script, never the real CLI).
 const FAKE_CODEX = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))
@@ -476,6 +476,29 @@ test("a server the owner does not have is still declined, and Got6's own tools s
   await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
   requests.answer(requests.pending()[0].id, "deny")
 }, 30_000)
+
+for (const now of PERMISSION_MODES) {
+  test(`with the owner's servers on, in ${now}: save_notebook of Got6's server needs no card, one of the owner's server does`, async () => {
+    runEnv.FAKE_CODEX_SERVERS = SERVERS
+    mode = now
+    leadMode = now
+    const paneId = await startAgent("lead")
+    const config = await configOf(paneId)
+    const approved = config.flatMap((entry) => /^mcp_servers\.got6\.tools\.(.+)\.approval_mode="approve"$/.exec(entry)?.[1] ?? [])
+    // Shown and pre-approved: exactly the held lead's list, which has save_notebook.
+    expect(approved).toEqual([...HELD_LEAD_TOOL_NAMES, ...(now === "auto" ? [] : ["web_search"])])
+    expect(approved).toContain("save_notebook")
+    expect(config).toContain(`mcp_servers.got6.enabled_tools=${JSON.stringify(approved)}`)
+    // The owner's server rules leave Got6's own server alone, and nothing of the owner's is pre-approved.
+    expect(config.filter((entry) => entry.startsWith("thread mcp_servers.got6"))).toEqual([])
+    expect(config.filter((entry) => entry.includes("mcp_servers.mine") && entry.includes('"approve"'))).toEqual([])
+    await engine.prompt(paneId, "mcprun mine save_notebook")
+    await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+    expect(requests.pending()[0]).toMatchObject({ toolName: "mine: save_notebook" })
+    requests.answer(requests.pending()[0].id, "deny")
+    await vi.waitFor(() => expect(replies(paneId)[1]).toBe("skipped mine save_notebook"), { timeout: 10_000 })
+  }, 30_000)
+}
 
 for (const reviewer of ["auto_review", "none"]) {
   test(`Codex not confirming approvalsReviewer user (${reviewer}): the lead starts with the servers off and says why`, async () => {
