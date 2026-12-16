@@ -4,7 +4,7 @@ import { fetchLeadEngine, saveLeadEngine } from "./leadEngineApi.js"
 import { LEAD_ENGINE_LATER, LEAD_ENGINE_NAME, LEAD_ENGINE_NOTE, LEAD_ENGINE_READ_ONLY, leadEngineSaveText, leadRowModel, LEAD_ENGINE_LOAD_FAILED, leadEngineStage, type LeadEngineBody, type LeadEngineView } from "./leadEngineRow.js"
 
 // What runs the lead: automatic, an agent's own login, or an API provider. Read-only on a paired device (the server refuses too).
-export function LeadEngineChoice({ readOnly = onDevicePage }: { readOnly?: boolean }) {
+export function LeadEngineChoice({ readOnly = onDevicePage, onChanged }: { readOnly?: boolean; onChanged?: () => void }) {
   const [view, setView] = useState<LeadEngineView | null>(null)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -24,6 +24,7 @@ export function LeadEngineChoice({ readOnly = onDevicePage }: { readOnly?: boole
     const result = await saveLeadEngine(body)
     if (!result.ok) setFailed(leadEngineSaveText(result.error))
     await load()
+    onChanged?.()
     setSaving(false)
   }
   const stage = leadEngineStage(view, tried)

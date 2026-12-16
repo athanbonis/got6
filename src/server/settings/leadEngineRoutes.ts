@@ -11,6 +11,8 @@ export interface LeadEngineRouteDeps {
   providers?: { ids: readonly ProviderId[]; ready: (id: ProviderId) => boolean; enabled: (id: ProviderId) => boolean }
   // For the page: the kind's own name.
   label: (kind: string) => string
+  // What "Lead uses my connectors" does for a lead of this kind (on a provider or not); absent or null: nothing to say.
+  connectorsNote?: (kind: string, viaProvider: boolean) => string | null
 }
 
 export interface LeadChoice {
@@ -37,6 +39,8 @@ export interface LeadEngineView {
   // Every way to run the lead that Got6 knows, possible or not: one per agent kind's own login, one per provider on a
   // provider-capable kind. canLead says whether it could ever lead; ready whether it could start now.
   choices: LeadChoice[]
+  // What "Lead uses my connectors" does for what would run the lead now; null when it can't start.
+  connectors: string | null
   // Names and flags only, never a key.
   providers: { id: ProviderId; label: string; enabled: boolean; ready: boolean }[]
 }
@@ -58,9 +62,11 @@ export async function leadChoices(deps: LeadEngineRouteDeps): Promise<LeadChoice
 export async function leadEngineView(deps: LeadEngineRouteDeps): Promise<LeadEngineView> {
   const facts = deps.facts()
   const choice = deps.store.get()
+  const effective = await resolveLeadEngine(choice, facts, deps.store.unusable())
   return {
     choice,
-    effective: await resolveLeadEngine(choice, facts, deps.store.unusable()),
+    effective,
+    connectors: effective.ok ? (deps.connectorsNote?.(effective.run.kind, effective.run.provider !== null) ?? null) : null,
     kinds: facts.kinds.map((kind) => ({ kind, label: deps.label(kind), providerKind: facts.providerKind(kind) })),
     choices: await leadChoices(deps),
     providers: (deps.providers?.ids ?? []).map((id) => ({ id, label: PROVIDER_LABELS[id], enabled: deps.providers?.enabled(id) === true, ready: deps.providers?.ready(id) === true })),

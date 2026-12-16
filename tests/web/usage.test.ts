@@ -90,6 +90,8 @@ test("alert wording", () => {
   expect(alertText(contextAlert)).toBe("api's context is 80% full")
   expect(alertText(limitAlert)).toBe("Weekly usage limit is 95% used")
   expect(alertText({ ...limitAlert, window: "fiveHour", threshold: 80 })).toBe("5-hour usage limit is 80% used")
+  expect(alertText({ ...limitAlert, owner: "Codex" })).toBe("Codex weekly usage limit is 95% used")
+  expect(alertText({ ...limitAlert, owner: null })).toBe("Weekly usage limit is 95% used")
 })
 
 test("an alert notifies when enabled, once, and only while the Got6 window is not focused", () => {

@@ -8,6 +8,7 @@ const workers = Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 2
 export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
+    setupFiles: ["tests/setupClaudeStub.ts"],
     maxWorkers: workers,
     // Process tests wait on real stops; a little more than the 5 s default keeps them from racing the stop grace.
     testTimeout: 15_000,
