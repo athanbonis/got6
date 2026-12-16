@@ -279,7 +279,7 @@ export interface HeadlessAgent {
   // Browser sign-in into an account's folder (with accountEnv): the agent's own login command, run with no window and
   // its input closed. It prints a sign-in page link, opens the browser itself, and exits 0 once signed in.
   // hosts: the only hosts a printed link may point at (https only). Absent: sign-in is in a terminal only.
-  login?: { command: string; args: readonly string[]; hosts: readonly string[] }
+  login?: { command: string; args: readonly string[]; hosts: readonly string[]; exclusive?: string }
   // Who is signed in to a folder: the agent's own read-only status command, and a parser that keeps only
   // AccountStatus's fields (null when the output is not understood). Absent: not shown.
   // stderr: the answer is on the error stream (read instead of stdout); parse also gets the exit code (null: unknown).

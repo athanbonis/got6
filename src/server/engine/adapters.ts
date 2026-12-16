@@ -498,13 +498,13 @@ export function accountSignIn(kind: string, folder: string): { command: string; 
 
 // Browser sign-in into an account's folder: the agent's own login command with the folder's env, and the hosts its
 // printed link may point at. null when the kind has none.
-export function accountLoginRun(kind: string, folder: string): { command: string; args: string[]; env: Record<string, string>; hosts: readonly string[]; exclusive: string } | null {
+export function accountLoginRun(kind: string, folder: string): { command: string; args: string[]; env: Record<string, string>; hosts: readonly string[]; exclusive?: string } | null {
   const headless = adapterFor(kind)?.headless
   const env = headless?.accountEnv?.(folder)
   if (!headless?.login || !env) return null
   const run = launched(headless, headless.login.command, headless.login.args)
-  // One sign-in per kind at a time: an agent's sign-in page may use one fixed local port, and a second would stop the first.
-  return { ...run, env, hosts: headless.login.hosts, exclusive: kind }
+  // exclusive: set by an agent whose sign-in page uses one fixed local port, so only one of its sign-ins runs at a time.
+  return { ...run, env, hosts: headless.login.hosts, ...(headless.login.exclusive === undefined ? {} : { exclusive: headless.login.exclusive }) }
 }
 
 // The kind's own command started the way its runs are (launch: e.g. an npm shim's program on Windows), never a shell.

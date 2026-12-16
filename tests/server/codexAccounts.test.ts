@@ -55,6 +55,8 @@ test("the adapter has the Codex account facts", () => {
   const login = accountLoginRun("codex", "/f")
   expect(login).toMatchObject({ env: { CODEX_HOME: "/f" }, hosts: ["auth.openai.com"], exclusive: "codex" })
   expect(login?.args.at(-1)).toBe("login")
+  // Claude's sign-ins are not held up by each other.
+  expect(accountLoginRun("claude", "/f")).not.toHaveProperty("exclusive")
   // The usual login runs with the owner's own environment: no variable set.
   expect(accountStatusRun("codex", null)).toMatchObject({ env: {}, stderr: true })
   expect(accountStatusRun("codex", "/f")).toMatchObject({ env: { CODEX_HOME: "/f" }, stderr: true })

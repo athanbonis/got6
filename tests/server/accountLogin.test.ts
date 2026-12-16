@@ -231,15 +231,18 @@ test("logins of one exclusive group never run together; others and finished ones
   expect(await processes.startLogin("codex/b", run)).toEqual({ ok: false, error: "busy" })
   expect(procs).toHaveLength(1)
   // Another group, or no group, is not held up.
-  const other = processes.startLogin("claude/a", { ...RUN, exclusive: "claude" })
-  expect(procs).toHaveLength(2)
+  const other = processes.startLogin("claude/a", RUN)
+  const another = processes.startLogin("claude/b", RUN)
+  expect(procs).toHaveLength(3)
   procs[0]!.exit(0)
   procs[1]!.exit(0)
+  procs[2]!.exit(0)
   await first
   await other
+  await another
   void fire
   const after = processes.startLogin("codex/b", run)
-  expect(procs).toHaveLength(3)
-  procs[2]!.exit(0)
+  expect(procs).toHaveLength(4)
+  procs[3]!.exit(0)
   await after
 })

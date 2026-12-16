@@ -9,8 +9,7 @@ import type { AccountStatus } from "../../../shared/accounts.js"
 // A login in the environment (OPENAI_API_KEY, CODEX_API_KEY) can be used instead of an account's own: CODEX_API_KEY is
 // read before any saved login by the runs' app server.
 
-export const CODEX_LOGIN = { command: "codex", args: ["login"], hosts: ["auth.openai.com"] } as const
-export const CODEX_LOGIN_GROUP = "codex"
+export const CODEX_LOGIN = { command: "codex", args: ["login"], hosts: ["auth.openai.com"], exclusive: "codex" } as const
 
 export function codexAccountEnv(folder: string): Record<string, string> {
   return { CODEX_HOME: folder }
