@@ -571,7 +571,15 @@ export function canWorkInFolder(kind: string): boolean {
 // Lead desk (beta): a kind that reaches Got6's MCP server on every run and can pre-allow the lead tools.
 export function canLead(kind: string): boolean {
   const headless = adapterFor(kind)?.headless
-  return headless?.permissions !== undefined && headless.leadArgs !== undefined
+  if (headless === undefined) return false
+  if (headless.permissions !== undefined && headless.leadArgs !== undefined) return true
+  // A held lead: no prompt tool, but its tools come with the MCP server and its session holds it.
+  return headless.heldLeadArgs !== undefined && headless.mcp !== undefined && headless.session !== undefined
+}
+
+// The lead of this kind runs held: no commands, no edits, and it reads files only through Got6's read tool.
+export function leadIsHeld(kind: string): boolean {
+  return adapterFor(kind)?.headless?.heldLeadArgs !== undefined
 }
 
 // Every run of this kind reaches Got6's MCP tools (ask_owner among them); others ask the owner in their replies.
