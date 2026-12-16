@@ -112,6 +112,8 @@ export interface AgentInfo {
   // "#12 https://github.com/o/r/pull/12 (draft)"
   pr: string | null
   context: number | null
+  // It waits for its usage limit to reset (at: ISO, null when not known) and then goes on by itself.
+  limit?: { at: string | null } | null
   // " · connectors: Slack, Gmail" from the agent's own latest report (leadConnectors.ts); absent or "" shows nothing.
   connectors?: string
 }
@@ -125,7 +127,11 @@ function spaceInfoText(info: SpaceInfo | undefined): string {
 
 function agentInfoText(info: AgentInfo | undefined): string {
   if (info === undefined) return ""
-  return `${info.pr === null ? "" : ` · PR ${info.pr}`}${info.context === null ? "" : ` · context ${Math.round(info.context)}%`}${info.connectors ?? ""}`
+  return `${info.pr === null ? "" : ` · PR ${info.pr}`}${info.context === null ? "" : ` · context ${Math.round(info.context)}%`}${limitText(info.limit)}${info.connectors ?? ""}`
+}
+
+function limitText(limit: AgentInfo["limit"]): string {
+  return limit === undefined || limit === null ? "" : ` · waiting for its usage limit to reset, goes on by itself${limit.at === null ? "" : ` at ${limit.at}`}; messages to it are held until then`
 }
 
 function waitText(wait: OwnerWait): string {
@@ -167,15 +173,17 @@ export function statusText(input: StatusInput): string {
     for (const agent of agents) {
       // The lead's message queued for it answers what came before, as a prompt would.
       const answeredAt = input.queued?.find((task) => task.paneId === agent.paneId)?.at ?? null
-      const wait = ownerWait(agent.status, latest.get(agent.paneId), input.acknowledged, waiting.get(agent.paneId) ?? 0, answeredAt)
-      const question = wait === null ? openQuestion(byPane.get(agent.paneId) ?? [], agent.paneId, input.acknowledged, answeredAt) : null
+      const info = input.agentInfo?.(agent)
+      const atLimit = info?.limit !== undefined && info.limit !== null
+      const wait = atLimit ? null : ownerWait(agent.status, latest.get(agent.paneId), input.acknowledged, waiting.get(agent.paneId) ?? 0, answeredAt)
+      const question = wait === null && !atLimit ? openQuestion(byPane.get(agent.paneId) ?? [], agent.paneId, input.acknowledged, answeredAt) : null
       const need = wait !== null ? waitText(wait) : question === null ? null : `an unanswered question: "${question}"`
       if (need !== null) needs.push(`${agent.name} in ${space.label}: ${need}`)
       const reply = replies.get(agent.paneId)
       const last = reply ? ` · last reply ${reply.at.slice(11, 16)}: ${firstLine(reply.text)}` : ""
       const mine = input.mine?.(agent) === true ? " · mine (read only)" : ""
       const yours = startedIds.has(agent.paneId) ? " · started by you" : ""
-      const line = `- ${agent.name} [${agent.paneId}] (${agent.agentType}, ${agent.status})${yours}${mine}${agentInfoText(input.agentInfo?.(agent))}${need === null ? "" : ` · needs the owner: ${need}`}${last}`
+      const line = `- ${agent.name} [${agent.paneId}] (${agent.agentType}, ${agent.status})${yours}${mine}${agentInfoText(info)}${need === null ? "" : ` · needs the owner: ${need}`}${last}`
       if (digest?.unchanged(`agent:${agent.paneId}`, line) === true && need === null) quiet.push(`${agent.name} [${agent.paneId}]`)
       else lines.push(line)
     }

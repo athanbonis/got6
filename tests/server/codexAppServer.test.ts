@@ -570,6 +570,26 @@ test("a usage-limit error marks the plan's limit reached; an error Codex will re
   expect(env.read({ method: "error", params: { threadId: "thr_123", willRetry: true, error: { message: "Reconnecting 1/5" } } })).toEqual({ events: [], steps: [] })
 })
 
+test("a turn that failed on the usage limit tells the limit before the turn's end", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "t", status: "failed", items: [], error: { message: "You hit your usage limit", codexErrorInfo: "usageLimitExceeded" } } } })
+  const kinds = end.events.map((event) => event.kind)
+  expect(kinds).toContain("rateLimit")
+  expect(kinds.indexOf("rateLimit")).toBeLessThan(kinds.indexOf("turnEnd"))
+})
+
+test("a turn stopped by the usage limit leaves a sub-agent that can outlive it running", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  env.read(activity("started"))
+  const end = env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "t", status: "failed", items: [], error: { message: "You hit your usage limit", codexErrorInfo: "usageLimitExceeded" } } } })
+  expect(end.events.map((event) => event.kind)).toEqual(["rateLimit", "turnEnd"])
+  expect(env.read(activity("completed")).events).toEqual([{ kind: "helperUpdate", helperId: "sub-9", background: null, ended: true }])
+})
+
 test("a failed turn with an unauthorized error says to sign in", () => {
   const env = session()
   ready(env)

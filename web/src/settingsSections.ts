@@ -14,7 +14,7 @@ export const SECTION_DEFS: readonly SectionDef[] = [
   { id: "profile", title: "Profile", lede: "Your name and avatar.", icon: "accounts", rows: [] },
   { id: "general", title: "General", lede: "Updates and chat basics.", icon: "general", rows: ["updateChannel", "autoUpdate", "autocomplete", "awayMinutes"] },
   { id: "lead", title: "Lead", lede: "How your lead talks to you and what it may do.", icon: "lead", rows: ["leadPermissionMode", "leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadMode"] },
-  { id: "agents", title: "Agents & providers", lede: "What agents may do on their own, and the providers that can run them.", icon: "agents", rows: ["autoHandover", "handoverTokens", "handoverPercent", "hibernate", "hibernateMinutes", "commandQueue", "commandQueueSlots", "repoTrustDefault", "agentModel", "permissionMode"] },
+  { id: "agents", title: "Agents & providers", lede: "What agents may do on their own, and the providers that can run them.", icon: "agents", rows: ["autoHandover", "handoverTokens", "handoverPercent", "hibernate", "hibernateMinutes", "resumeAfterLimit", "commandQueue", "commandQueueSlots", "repoTrustDefault", "agentModel", "permissionMode"] },
   { id: "accounts", title: "Accounts", lede: "Which sign-ins agents can use.", icon: "accounts", rows: ["multiAccounts"] },
   { id: "notify", title: "Notifications & sound", lede: "When Got6 tells you something.", icon: "notify", rows: ["leadSound"] },
   { id: "extensions", title: "Extensions (beta)", lede: "Add-ons that run on this computer.", icon: "agents", rows: [] },
@@ -78,6 +78,7 @@ const SYNONYMS: Readonly<Record<string, string>> = {
   multiAccounts: "login profiles switch",
   prSlopCheck: "pull request filler",
   autoHandover: "context compact summary",
+  resumeAfterLimit: "usage limit reset resume continue auto",
   hibernate: "hibernation memory ram idle stop resume",
   spendingOn: "budget limit cost money tokens warning",
 }

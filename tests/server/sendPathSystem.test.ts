@@ -73,6 +73,10 @@ test("what a compaction owes the agent goes once with its next own message, neve
   expect(prompts[2]).toBe("Hello\n\nYour context was compacted.")
   await path_.sendPrompt(agent, "Again", undefined)
   expect(prompts[3]).toBe("Again")
+  // The one message of Got6's that makes the agent go on carries it too.
+  owed = "Save your notebook."
+  await path_.sendSystem(agent, "Go on.", { restore: true })
+  expect(prompts[4]).toBe("Go on.\n\nSave your notebook.")
   const stored = store.all().filter((message) => message.kind === "prompt").map((message) => (message.kind === "prompt" ? message.text : ""))
   expect(stored).not.toContain("Hello\n\nYour context was compacted.")
 })

@@ -1,6 +1,6 @@
 import type { ContextReading } from "../../shared/contextMeter.js"
 import type { AgentStatus, StepItem } from "../../shared/types.js"
-import type { RunLimits } from "./headless.js"
+import type { LimitWindow, RunLimits } from "./headless.js"
 
 // What an engine that owns its agents reports itself, in place of the agents' hooks.
 // replyId is the engine's own id for that reply; the same id is passed on once only.
@@ -10,6 +10,8 @@ export type EngineEvent =
   | { kind: "reply"; paneId: string; replyId: string; text: string; sessionId: string | null; activity?: string }
   // A quiet line in the agent's channel; it names the space and agent since the agent may be gone already.
   | { kind: "note"; paneId: string; workspaceId: string; agentName: string; text: string }
+  // The agent's turn stopped at its plan's usage limit; pushed before its idle status. resetsAt in epoch ms.
+  | { kind: "limit"; paneId: string; workspaceId: string; agentName: string; sessionId: string | null; resetsAt: number | null; window: LimitWindow | null }
   // limits: the plan's windows, when the agent reports them in its own stream (Unix seconds for resetsAt).
   | { kind: "usage"; paneId: string; sessionId: string | null; modelId: string | null; context: ContextReading; costUsd: number | null; spentTokens?: number; limits?: RunLimits }
   // A helper (subagent) of the agent started or stopped; name is what it does, empty on a stop.

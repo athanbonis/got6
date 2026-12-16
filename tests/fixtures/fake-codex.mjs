@@ -42,6 +42,7 @@
 //   "long <n,n,...>" is a "hold" that first reports the thread's context as each n tokens, 40 ms apart (last.totalTokens, in a
 //                    window of FAKE_CODEX_WINDOW, default 10000). An entry "compact" is a context compaction (a contextCompaction item
 //                    started and completed); one may follow it with the smaller size. A steer "go" ends it; each steer is logged.
+//                    With FAKE_CODEX_LIMIT_ON_STEER=1 the first steer of the process is accepted and the turn then fails on the usage limit.
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
 // FAKE_CODEX_SERVERS (JSON) is the owner's mcp_servers in config/read; FAKE_CODEX_ON names one more feature listed as on.
@@ -63,6 +64,7 @@ const notify = (method, params) => send({ method, params })
 const searchRun = config.includes('web_search="indexed"') && !config.some((entry) => entry.startsWith("mcp_servers.got6."))
 const searchCase = searchRun ? process.env.FAKE_CODEX_SEARCH : undefined
 let threadId = null
+let limitHit = false
 // The developerInstructions the thread was started or resumed with; null when none.
 let developerInstructions = null
 let startParams = null
@@ -280,6 +282,7 @@ async function runTurn(turnId, text) {
     }
     const status = await outcome
     active = null
+    if (status === "limit") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "failed", error: { message: "You hit your usage limit", codexErrorInfo: "usageLimitExceeded" }, durationMs: 5 } })
     reply(turnId, `held: ${mine.steered.join(" | ")}`)
     if (status !== "completed") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status, error: null, durationMs: 5 } })
   } else if (text === "tool") {
@@ -404,6 +407,10 @@ lines.on("line", (line) => {
     send({ id, result: { turnId } })
     // The running turn itself searches, as it would for a message it was steered with.
     if (said.startsWith("search ")) webSearch(turnId, said.slice(7), { type: "search", query: said.slice(7), queries: [said.slice(7)] })
+    if (process.env.FAKE_CODEX_LIMIT_ON_STEER && !limitHit) {
+      limitHit = true
+      return active.end("limit")
+    }
     if (said === "go") active.end("completed")
     if (said === "fail") active.end("failed")
     if (said === "interrupt") active.end("interrupted")

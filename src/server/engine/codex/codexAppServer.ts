@@ -893,12 +893,13 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       run.helpers.delete(helperId)
       run.helperNames.delete(helperId)
     }
+    const error = isRecord(turn.error) && typeof turn.error.message === "string" ? turn.error.message : null
+    const reported = error === null || !isRecord(turn.error) ? EMPTY : errorLine(error, codexErrorKind(turn.error))
+    // Before the turn's end: a limit must be known when the turn stops on it.
+    events.push(...reported.events)
     // Turn ids are not documented as unique across processes, so each process adds its own nonce: a reply is still passed on once.
     events.push(turnEnd(ok, `${run.threadId ?? "thread"}:${turnId ?? run.turns}:${run.nonce}`))
-    const error = isRecord(turn.error) && typeof turn.error.message === "string" ? turn.error.message : null
     const duration = count(turn.durationMs)
-    const reported = error === null || !isRecord(turn.error) ? EMPTY : errorLine(error, codexErrorKind(turn.error))
-    events.push(...reported.events)
     const steps: ActivityStep[] = [
       ...reported.steps,
       { kind: "usage", ok, costUsd: null,

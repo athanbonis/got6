@@ -38,8 +38,12 @@ interface PaneState {
   saved: boolean
   // The context size at the last reading before the compaction, for the note.
   tokens: number | null
-  // Text for the agent once its compaction ended, kept until it went in (a steer, or the next message).
+  // Text for the agent, kept until it went in (a steer, or the next message): what its compaction owes it, or an ask the usage limit cut off.
   restore: string | null
+  // That text is the ask from before the compaction.
+  restoreAsks: boolean
+  // Got6's last steer until the agent has surely read it, with the readings still to come: a usage limit may stop the turn first.
+  steered: { text: string; asks: boolean; unread: number } | null
   // A reading is being decided on.
   deciding: boolean
 }
@@ -64,7 +68,7 @@ export interface CompactionSaveDeps {
 }
 
 export interface CompactionSave {
-  // Listens to the engine's events (contextLive and compaction); others are ignored.
+  // Listens to the engine's events (contextLive, compaction and limit); others are ignored.
   event(event: EngineEvent): Promise<void>
   // save_notebook was called in this session and the notebook is written.
   save(agent: { paneId: string; workspaceId: string; name: string }, sessionId: string, text: string): Promise<boolean>
@@ -79,7 +83,7 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
   const stateOf = (paneId: string, sessionId: string): PaneState => {
     const known = panes.get(paneId)
     if (known !== undefined && known.sessionId === sessionId) return known
-    const fresh: PaneState = { sessionId, asked: false, askUnread: 0, compacting: false, saved: false, tokens: null, restore: null, deciding: false }
+    const fresh: PaneState = { sessionId, asked: false, askUnread: 0, compacting: false, saved: false, tokens: null, restore: null, restoreAsks: false, steered: null, deciding: false }
     panes.set(paneId, fresh)
     return fresh
   }
@@ -94,6 +98,7 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
     if (!state.compacting) {
       state.tokens = event.tokens
       if (state.askUnread > 0) state.askUnread--
+      if (state.steered !== null && --state.steered.unread <= 0) state.steered = null
     }
     if (state.asked || state.deciding) return
     const quick = deps.quickMark(event.paneId, event.windowSize)
@@ -111,8 +116,10 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
         // A save from before the ask is old by the compaction, so only one after it counts.
         const early = state.saved
         state.saved = false
-        state.asked = await deps.steer(agent.paneId, notebookSaveAsk(deps.decisionsFileOf(agent), true))
+        const ask = notebookSaveAsk(deps.decisionsFileOf(agent), true)
+        state.asked = await deps.steer(agent.paneId, ask)
         state.askUnread = state.asked ? READINGS_TO_READ : 0
+        if (state.asked) state.steered = { text: ask, asks: true, unread: READINGS_TO_READ }
         if (!state.asked && early) state.saved = true
       })
     } finally {
@@ -134,6 +141,11 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
     state.asked = false
     state.saved = false
     state.tokens = null
+    state.steered = null
+    if (state.restoreAsks) {
+      state.restore = null
+      state.restoreAsks = false
+    }
     // The agent as the last fresh look has it: the note names it, the text names its decisions file.
     // Switched off: no note and no text.
     const looked = await deps.run(async (fresh) => {
@@ -165,26 +177,55 @@ export function createCompactionSave(deps: CompactionSaveDeps): CompactionSave {
       const again = mine(fresh, event.paneId, event.sessionId)
       return again !== undefined && panes.get(event.paneId) === state && !deps.busy(again) && (await deps.steer(again.paneId, text))
     })
-    if (sent.ok && sent.value) return true
+    if (sent.ok && sent.value) {
+      if (panes.get(event.paneId) === state) state.steered = { text, asks: false, unread: READINGS_TO_READ }
+      return true
+    }
     if (panes.get(event.paneId) === state && state.restore === null) state.restore = text
     return false
+  }
+
+  // The usage limit stopped the turn. A steer the agent may not have read goes once more, with the message that makes it go
+  // on: in that one message, so it is acted on once even if the agent kept the first. A saved notebook still counts.
+  const limited = (event: Extract<EngineEvent, { kind: "limit" }>): void => {
+    const state = panes.get(event.paneId)
+    if (state === undefined || state.sessionId !== event.sessionId) return
+    // A compaction the limit cut off never says it ended.
+    state.compacting = false
+    const steered = state.steered
+    state.steered = null
+    if (steered === null || state.restore !== null) return
+    state.restore = steered.text
+    state.restoreAsks = steered.asks
+    if (steered.asks) state.askUnread = 0
   }
 
   return {
     async event(event) {
       if (event.kind === "contextLive") await reading(event)
       else if (event.kind === "compaction") await compacted(event)
+      else if (event.kind === "limit") limited(event)
     },
     async save(agent, sessionId, text) {
       const written = await deps.notebooks.write(agent.paneId, text).then(() => true, () => false)
-      if (written) stateOf(agent.paneId, sessionId).saved = true
-      return written
+      if (!written) return false
+      const state = stateOf(agent.paneId, sessionId)
+      state.saved = true
+      if (state.steered?.asks === true) state.steered = null
+      if (state.restoreAsks) {
+        state.restore = null
+        state.restoreAsks = false
+      }
+      return true
     },
     takeRestore(agent) {
       const state = panes.get(agent.paneId)
       if (state === undefined || agent.sessionId === null || state.sessionId !== agent.sessionId || state.restore === null) return null
       const text = state.restore
       state.restore = null
+      // Now the ask is on its way again, so a compaction that comes before it is read doesn't ask twice.
+      if (state.restoreAsks) state.askUnread = READINGS_TO_READ
+      state.restoreAsks = false
       return text
     },
     giveBackRestore(agent, text) {

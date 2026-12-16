@@ -88,6 +88,7 @@ A failed send puts the text back in its box, in front of anything typed since; a
 - `server/appUpdate.test.ts`: "held while waiting; after a failed update they are typed once and the error shows"
 - `server/hibernateApp.test.ts`: "a wake that cannot start answers an error and stores nothing, so the composer keeps the text; the retry delivers it once"
 - `server/leadQueue.test.ts`: "at most 10 held per agent; more is refused and nothing is lost"
+- `server/leadQueue.test.ts`: "the queue is saved on each change and comes back in order"
 - `web/talkLoop.test.ts` (Talk mode): "words that come after a stop go into the box once, never sent"; "stop from each phase: everything stops, and only what runs there is stopped"
 - `web/talkPieces.test.ts`: "unsent talk words go after what is in the box, never in place of it"
 - `web/useKeptBox.test.ts`: "a typed card answer is there again when the card or the whole app comes back"; "a sent text is gone from its box, and is not shown as unsent"
@@ -102,7 +103,7 @@ Anything that sends to an agent or changes one takes the shared guard, decides o
 - `server/app.test.ts`: "start with resume: the id goes to the engine once, under the guard"; "start with resume: no support is 422, a bad id 400, an id another agent holds 409, a missing id 422; nothing starts"
 - `server/leadSend.test.ts`: "send_task sends once, under the guard, marked as from the lead, with a line in the desk"; "paused or replaced between the call and the guard, nothing is sent"
 - `server/heldPrompts.test.ts`: "a guard held elsewhere waits for a later tick"
-- Got6's own mid-turn ask to save a notebook (Codex) follows it too: decided on a fresh snapshot under the guard, once a context window, sent only into a running turn with no owner message waiting, and never retried after the engine refuses it. It is not an owner message. `save_notebook` writes only the caller's own notebook, for the session running now.
+- Got6's own mid-turn ask to save a notebook (Codex) follows it too: decided on a fresh snapshot under the guard, once a context window, sent only into a running turn with no owner message waiting, and never retried after the engine refuses it. If the usage limit stops the turn before the agent has surely read it, it goes once more, inside the one message that makes the agent go on, never as a message or steer of its own. It is not an owner message. `save_notebook` writes only the caller's own notebook, for the session running now.
 - `server/compactionSave.test.ts`: "once per window", "retry after a refused steer", "session checks"
 
 ## 10. The lead leaves the owner's agents alone
@@ -296,3 +297,10 @@ In Auto it has Codex's own web search, over OpenAI's index (`indexed`), never `l
 ## Proposed tests
 
 None open.
+
+## 26. An agent stopped by its usage limit goes on once, and never in a loop
+
+The wait is saved, and saved again as "going" before anything is typed, so a restart never types twice. Messages held meanwhile go first, in order, in place of the carry-on message. It is decided on a fresh snapshot under the shared guard. It does not happen when the agent went on, ended, changed session, the owner cancelled, the lead is paused or the switch is off. The stall watchdog and auto handover leave the agent alone. A provider's refusal is never resumed.
+
+- `server/limitWait.test.ts`: "it goes on once, a minute after the reset, and the wait is saved before typing"; "after a restart the wait goes on, also when the reset passed while Got6 was closed"; "refused again: it waits for the new reset, and ever longer without one"; "two refused turns in a row with the same reset: one wait, one note, and it still goes on once"; "held messages go first and replace the carry-on message"; "cancelled: no message, no nudge, until someone writes to it"
+- `server/limitWaitApp.test.ts`: "a limit stop shows in the state and the chat, and goes on once after the reset, also over a restart"; "Codex: a usage limit during the notebook save before compaction: the ask goes once more, with the one carry-on message"
