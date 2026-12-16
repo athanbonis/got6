@@ -4,6 +4,7 @@ import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import type { EngineSnapshot } from "../engine/engine.js"
 import { checkPreviewPath, readTitle, type PreviewError } from "./htmlPreview.js"
+import { hideOutside, htmlAllowed } from "./missingPath.js"
 import type { PathKind } from "../shell/openPath.js"
 import type { PreviewServer, PreviewTokens } from "./previewServer.js"
 import { checkedConfig, devicePreviewUrl, NO_DEVICE_PREVIEWS, type DevicePreviewConfig } from "./devicePreviews.js"
@@ -57,7 +58,8 @@ export function registerHtmlPreviewRoute(app: FastifyInstance, deps: HtmlPreview
     const config = deps.devicePreviews?.() ?? NO_DEVICE_PREVIEWS
     // Decided before any file is looked at: without a public preview origin, a device gets no previews.
     if (device && checkedConfig(config).publicOrigin === null) return reply.code(409).send({ error: "on_pc" })
-    const checked = await checkPreviewPath(value, deps.roots(), deps.kind)
+    const roots = deps.roots()
+    const checked = await hideOutside(await checkPreviewPath(value, roots, deps.kind), value, roots, htmlAllowed)
     if (!checked.ok) {
       return reply.code(STATUS[checked.error]).send(checked.error === "too_large" ? { error: checked.error, bytes: checked.bytes } : { error: checked.error })
     }

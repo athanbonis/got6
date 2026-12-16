@@ -2,12 +2,17 @@
 
 ## Unreleased
 
+### New
+
+- A full path to a png, jpg, webp or gif in a lead or agent reply shows as a small picture under it that opens large. It works only for files in the folders HTML previews allow, never dotfiles or dot folders, and never svg. Anywhere else the path stays plain text. It works on paired devices with Full access too.
+
 ### Changed
 
 - When the lead restarts from its notebook and all went well, its chat shows nothing: no line, and no "I've caught up" message. It writes only when something changed, something needs you, or you asked something it hasn't answered. A line shows if the handover failed or the notebook was cut. Its notebook is in the menu on its avatar.
 
 ### Fixed
 
+- HTML and Markdown previews give the same answer for a path outside the allowed folders whether or not the file exists.
 - A notebook that was too long lost its last sections (current state, preferences, links). Agents are now told the limit, and a notebook that is still too long keeps those sections and shortens the others, with a mark where text was cut.
 
 ## v0.9.0

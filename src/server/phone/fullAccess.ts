@@ -71,6 +71,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/leftovers/orphans/stop": ["POST"],
   "/api/leftovers/stop": ["POST"],
   "/api/leftovers/stop-all": ["POST"],
+  "/api/local-image": ["POST"],
   "/api/md-preview": ["POST"],
   "/api/messages": ["GET"],
   "/api/messages/:id/activity": ["GET"],

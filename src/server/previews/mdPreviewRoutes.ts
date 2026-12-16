@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify"
 import { checkMdPath, readMdText, type MdError } from "./mdPreview.js"
+import { hideOutside, mdAllowed } from "./missingPath.js"
 import type { PathKind } from "../shell/openPath.js"
 
 const BODY_LIMIT = 4096
@@ -16,7 +17,8 @@ export function registerMdPreviewRoute(app: FastifyInstance, deps: MdPreviewDeps
   app.post("/api/md-preview", { bodyLimit: BODY_LIMIT }, async (request, reply) => {
     const body: unknown = request.body
     const record = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {}
-    const checked = await checkMdPath(record.path, deps.roots(), deps.kind)
+    const roots = deps.roots()
+    const checked = await hideOutside(await checkMdPath(record.path, roots, deps.kind), record.path, roots, mdAllowed)
     if (!checked.ok) {
       return reply.code(STATUS[checked.error]).send(checked.error === "too_large" ? { error: checked.error, bytes: checked.bytes } : { error: checked.error })
     }
