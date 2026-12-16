@@ -36,7 +36,7 @@ test("everything found reads as ok with nothing to fix", () => {
 test("each missing piece gets one line to fix it and a command where there is one", () => {
   const checks = describeChecks({ claudeFound: false, ghFound: true, ghSignedIn: false, gitFound: false }, "win32")
   const byId = new Map(checks.map((check) => [check.id, check]))
-  expect(byId.get("claude")).toMatchObject({ ok: false, text: "claude not found on PATH." })
+  expect(byId.get("claude")).toMatchObject({ state: "missing", optional: true, ok: true, text: "claude not found on PATH." })
   expect(byId.get("claude")?.command).toContain("install")
   expect(byId.get("gh")).toMatchObject({ ok: false, text: "gh is not signed in.", command: "gh auth login" })
   expect(byId.get("git")).toMatchObject({ ok: false, command: "winget install --id Git.Git -e --source winget" })
@@ -88,7 +88,7 @@ test("runCheck runs only what its own check needs", async () => {
     gh: async () => ({ code: 0, stdout: "", stderr: "", missing: false }),
   }
   expect(await runCheck("git", deps, "linux")).toMatchObject({ id: "git", ok: true })
-  expect(await runCheck("claude", deps, "linux")).toMatchObject({ id: "claude", ok: false })
+  expect(await runCheck("claude", deps, "linux")).toMatchObject({ id: "claude", state: "missing", optional: true, ok: true })
   expect(found).toEqual(["git", "claude"])
   expect(await runCheck("gh", deps, "linux")).toMatchObject({ id: "gh", ok: false, text: "gh not found." })
 })
@@ -108,7 +108,7 @@ test("claude found is checked for a sign-in when that can be told", async () => 
       return true
     },
   }
-  expect(await runCheck("claude", missing, "linux")).toMatchObject({ ok: false, text: "claude not found on PATH." })
+  expect(await runCheck("claude", missing, "linux")).toMatchObject({ state: "missing", optional: true, ok: true, text: "claude not found on PATH." })
   expect(asked).toBe(false)
 })
 
@@ -121,7 +121,7 @@ test("claude passes only when Got6 can start it; a lone .cmd it cannot run says 
   const gh = async () => ({ code: 0, stdout: "", stderr: "", missing: false })
   const deps = (runnable: "found" | "missing" | "refused") => ({ find: async (name: string) => `C:\\npm\\${name}.cmd`, runnable: () => runnable, gh })
   expect(await runCheck("claude", deps("refused"), "win32")).toMatchObject({ ok: false, text: "claude is only a .cmd file here, which Got6 cannot start.", command: "irm https://claude.ai/install.ps1 | iex" })
-  expect(await runCheck("claude", deps("missing"), "win32")).toMatchObject({ ok: false, text: "claude not found on PATH." })
+  expect(await runCheck("claude", deps("missing"), "win32")).toMatchObject({ state: "missing", optional: true, ok: true, text: "claude not found on PATH." })
   expect(await runCheck("claude", deps("found"), "win32")).toMatchObject({ ok: true })
   expect((await runChecks(deps("refused"))).claudeFound).toBe(false)
 })

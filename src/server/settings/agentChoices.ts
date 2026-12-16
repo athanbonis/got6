@@ -1,6 +1,6 @@
 import { choiceLimits, type AgentChoice, type ChoiceFacts, type ChoiceState } from "../../shared/agentChoices.js"
 import type { ToolAnswer } from "../../shared/toolAnswer.js"
-import { providerGaps, SETUP_PROVIDER_IDS, type ProviderId } from "../engine/claude/claudeProviders.js"
+import { PROVIDER_LABELS, providerGaps, SETUP_PROVIDER_IDS, type ProviderId } from "../engine/claude/claudeProviders.js"
 import type { SetupKind } from "../engine/adapters.js"
 import type { ProviderView } from "./providersStore.js"
 import type { Runnable } from "./setupChecks.js"
@@ -42,8 +42,6 @@ export interface Choices {
   all(): Promise<AgentChoice[]>
 }
 
-const PROVIDER_LABELS: Readonly<Record<string, string>> = { openrouter: "OpenRouter", custom: "Your own API" }
-
 function withLimits(base: Omit<AgentChoice, "limits">): AgentChoice {
   return { ...base, limits: choiceLimits(base.facts) }
 }
@@ -52,7 +50,7 @@ export function createChoices(deps: ChoicesDeps): Choices {
   // By name: no choice comes before another for any other reason.
   const ids = (): string[] => {
     const kinds = deps.kinds().map((kind) => ({ id: kind.kind, label: kind.label }))
-    const providers = deps.providerHost() === null ? [] : SETUP_PROVIDER_IDS.map((id) => ({ id: String(id), label: PROVIDER_LABELS[id] ?? id }))
+    const providers = deps.providerHost() === null ? [] : SETUP_PROVIDER_IDS.map((id) => ({ id: String(id), label: PROVIDER_LABELS[id] }))
     return [...kinds, ...providers].sort((a, b) => a.label.localeCompare(b.label, "en")).map((choice) => choice.id)
   }
 
@@ -68,15 +66,15 @@ export function createChoices(deps: ChoicesDeps): Choices {
   const kindChoice = async (kind: SetupKind, rows: readonly LeadRow[]): Promise<AgentChoice> => {
     const row = rowOf(rows, kind.kind, null)
     const answer = await deps.kindCheck(kind).catch((): ToolAnswer => ({ state: "no-answer", text: `${kind.label} did not answer.`, fix: null, command: null, link: null }))
-    const facts: ChoiceFacts = { canLead: row?.canLead ?? null, hasGot6Tools: kind.hasGot6Tools, readOnly: kind.readOnly, beta: kind.beta, honours: kind.honours }
+    const facts: ChoiceFacts = { canLead: row?.canLead ?? null, hasGot6Tools: kind.hasGot6Tools, leadHeld: kind.leadHeld, readOnly: kind.readOnly, beta: kind.beta, honours: kind.honours }
     return withLimits({ id: kind.kind, label: kind.label, kind: "agent", ...answer, login: await loginOf(kind.kind, answer.state, row), facts, provider: null })
   }
 
   const providerChoice = async (id: ProviderId, host: SetupKind, rows: readonly LeadRow[]): Promise<AgentChoice | null> => {
     const view = deps.providers().find((candidate) => candidate.id === id)
     if (view === undefined) return null
-    const label = PROVIDER_LABELS[id] ?? view.label
-    const facts: ChoiceFacts = { canLead: rowOf(rows, host.kind, id)?.canLead ?? null, hasGot6Tools: host.hasGot6Tools, readOnly: host.readOnly, beta: true, honours: host.honours }
+    const label = PROVIDER_LABELS[id]
+    const facts: ChoiceFacts = { canLead: rowOf(rows, host.kind, id)?.canLead ?? null, hasGot6Tools: host.hasGot6Tools, leadHeld: host.leadHeld, readOnly: host.readOnly, beta: true, honours: host.honours }
     const provider = { enabled: view.config.enabled, keyEnv: view.config.keyEnv, keyPresent: view.keyPresent }
     const base = { id, label, kind: "provider" as const, login: null, facts, provider }
     const say = (state: ChoiceState, text: string, more: Partial<Pick<AgentChoice, "fix" | "command" | "link">> = {}): AgentChoice => withLimits({ ...base, state, text, fix: more.fix ?? null, command: more.command ?? null, link: more.link ?? null })

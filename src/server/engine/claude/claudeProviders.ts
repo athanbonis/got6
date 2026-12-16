@@ -6,7 +6,7 @@
 
 export type ProviderId = "openrouter" | "bedrock" | "custom"
 export const PROVIDER_IDS: readonly ProviderId[] = ["openrouter", "bedrock", "custom"]
-export const PROVIDER_LABELS: Readonly<Record<ProviderId, string>> = { openrouter: "OpenRouter", bedrock: "Amazon Bedrock", custom: "Custom endpoint" }
+export const PROVIDER_LABELS: Readonly<Record<ProviderId, string>> = { openrouter: "OpenRouter", bedrock: "Amazon Bedrock", custom: "Your own API" }
 
 // The providers Setup offers as choices, in its order. Bedrock signs in with AWS, not a key, so it is not one.
 export const SETUP_PROVIDER_IDS: readonly ProviderId[] = ["openrouter", "custom"]

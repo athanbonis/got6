@@ -7,6 +7,8 @@ import { readOptional, writeAtomically } from "../core/folders.js"
 export interface FirstRunStore {
   progress(): SetupProgress
   save(progress: SetupProgress): Promise<void>
+  // Changes what is saved when its turn comes, so two changes at once both stay.
+  update(change: (current: SetupProgress) => SetupProgress): Promise<void>
 }
 
 const FIRST_RUN_FILE = "first-run.json"
@@ -14,18 +16,16 @@ const FIRST_RUN_FILE = "first-run.json"
 export function createMemoryFirstRun(persist: (text: string) => Promise<void> = async () => undefined, initial: SetupProgress = EMPTY_PROGRESS): FirstRunStore {
   let current = initial
   let queue: Promise<unknown> = Promise.resolve()
-  return {
-    progress: () => current,
-    save: (progress) => {
-      const write = async (): Promise<void> => {
-        await persist(JSON.stringify(progress))
-        current = progress
-      }
-      const next = queue.then(write)
-      queue = next.catch(() => undefined)
-      return next
-    },
+  const update: FirstRunStore["update"] = (change) => {
+    const next = queue.then(async () => {
+      const progress = change(current)
+      await persist(JSON.stringify(progress))
+      current = progress
+    })
+    queue = next.catch(() => undefined)
+    return next
   }
+  return { progress: () => current, save: (progress) => update(() => progress), update }
 }
 
 // known: the ids that exist now; a saved pick that is not one is dropped.

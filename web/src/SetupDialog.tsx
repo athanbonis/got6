@@ -8,14 +8,17 @@ import { Dialog } from "./Dialog.js"
 import { leaveAction, shownSteps } from "./firstRun.js"
 import { makeLabel, resumeLine } from "./projectsView.js"
 import { fetchHooks, fetchSetup, finishSetup, saveStep, skipAllSetup, skipNewSetup } from "./setupApi.js"
+import { SetupAgentList } from "./SetupAgentList.js"
+import { FOOT } from "./setupAgentsText.js"
+import { sameWay } from "./setupAgentsData.js"
 import { SetupCleanup, type HooksFound } from "./SetupCleanup.js"
 import { SetupExtras } from "./SetupExtras.js"
-import { Spinner } from "./SetupParts.js"
+import { Choices, SetupIcon, Spinner } from "./SetupParts.js"
 import { SetupProjects } from "./SetupProjects.js"
 import { displayNameProblem, isDarkTheme } from "./setupSummary.js"
-import { SetupTools } from "./SetupTools.js"
 import { SetupYou } from "./SetupYou.js"
 import { readTheme } from "./theme.js"
+import { useSetupAgents } from "./useSetupAgents.js"
 import { useSettings } from "./useSettings.js"
 import { useSetupProjects } from "./useSetupProjects.js"
 import { reloadForVoice, settingNow } from "./welcomeExtras.js"
@@ -100,6 +103,7 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
   const showYou = has("you") || has("look")
   const projects = useSetupProjects(has("projects"))
   const making = projects.phase === "making"
+  const agents = useSetupAgents(has("checks"))
 
   // Voice as it was when Setup opened; turned on here, the page reloads on leaving for the speech runtime's policy.
   // Never while spaces are being made: a reload would stop them.
@@ -112,12 +116,29 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
   const gone = useRef(false)
   const pressed = useRef(false)
   const finishing = useRef<Promise<unknown>>(Promise.resolve())
-  const closeState = useRef({ only, progress, steps })
-  closeState.current = { only, progress, steps }
+  // The main button's saves; leaving waits for them, so two writes never cross.
+  const pressing = useRef<Promise<unknown>>(Promise.resolve())
+  const closeState = useRef({ only, progress, steps, keep: agents.keep })
+  closeState.current = { only, progress, steps, keep: agents.keep }
+  // Changed picks first, then how Setup was left: both are in one file.
+  const keepAndLeave = async (): Promise<void> => {
+    const { keep, ...state } = closeState.current
+    const action = leaveAction({ ...state, settled: settled.current })
+    const open = !settled.current
+    settled.current = true
+    await pressing.current
+    if (open) await keep()
+    await saveLeave(action)
+  }
+  const keepNow = useRef(keepAndLeave)
+  keepNow.current = keepAndLeave
   // For a close that did not come through leave(), like the app going to another page.
   useEffect(
     () => () => {
-      void saveLeave(leaveAction({ ...closeState.current, settled: settled.current }))
+      // Nothing read yet (also React's trial unmount in dev): nothing to save.
+      if (closeState.current.progress === null) return
+      gone.current = true
+      void keepNow.current()
     },
     [],
   )
@@ -125,13 +146,12 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
   const leave = async (): Promise<void> => {
     if (gone.current) return
     gone.current = true
-    const action = leaveAction({ only, progress, steps, settled: settled.current })
     // A typed name is kept, also when Setup is left.
     const typed = name.trim()
     const keepName = showYou && !settled.current && typed !== me.displayName && displayNameProblem(typed) === null
-    settled.current = true
+    const left = keepAndLeave()
     const keep = keepName ? saveDisplayName(typed).then(onChanged) : Promise.resolve()
-    await within(Promise.all([saveLeave(action), keep, finishing.current]))
+    await within(Promise.all([left, keep, finishing.current]))
     onClose()
     if (reload) window.location.reload()
   }
@@ -189,12 +209,27 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
   }, [projects.phase])
   // Still looking with nothing ticked: finishing now would leave the projects unseen. "Not now" still leaves.
   const looking = has("projects") && projects.phase === "looking"
-  const resting = restedPhase !== projects.phase || saving || progress === null || (looking && projects.picked.length === 0)
+  const mainLabel = making ? "Go to Lead" : makeLabel(projects.picked.length, looking)
+  const agentsNow = agents.view(mainLabel)
+  // No agent that works yet: the footer says so, and "Not now" still leaves.
+  const blocked = !making && !agentsNow.ready
+  const resting = restedPhase !== projects.phase || saving || progress === null || blocked || (looking && projects.picked.length === 0)
 
   const badYou = (text: string): void => {
     setNameError(text)
     setYouOpen(true)
     setFocusName((count) => count + 1)
+  }
+
+  // Everything the page holds is saved before anything is made.
+  const saveBefore = async (): Promise<boolean> => {
+    if (!(await agents.save(mainLabel, () => gone.current)) || gone.current) return false
+    if (!showYou) return true
+    const saved = await saveDisplayName(name.trim())
+    if (gone.current) return false
+    if (!saved.ok) badYou("Could not save the name.")
+    else onChanged()
+    return saved.ok
   }
 
   const press = async (): Promise<void> => {
@@ -209,17 +244,15 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
     }
     // What the button counted is what is made, whatever changes while the name saves.
     const plan = projects.plan()
-    if (showYou) {
-      pressed.current = true
-      setSaving(true)
-      const saved = await saveDisplayName(name.trim())
-      pressed.current = false
-      setSaving(false)
-      // Left meanwhile: nothing is made.
-      if (gone.current) return
-      if (!saved.ok) return badYou("Could not save the name.")
-      onChanged()
-    }
+    pressed.current = true
+    setSaving(true)
+    const saves = saveBefore()
+    pressing.current = saves
+    const go = await saves
+    pressed.current = false
+    setSaving(false)
+    // Left meanwhile, or something could not be saved: nothing is made.
+    if (gone.current || !go) return
     settle()
     if (plan.length === 0) return openLead()
     projects.make(plan)
@@ -245,7 +278,7 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
               Opening setup…
             </p>
           )}
-          {has("checks") && <SetupTools dark={dark} />}
+          {has("checks") && <SetupAgentList agents={agents} dark={dark} />}
           {has("projects") && <SetupProjects projects={projects} dark={dark} focusRow={focusRow} />}
           {showYou && (
             <SetupYou
@@ -269,7 +302,35 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
           {has("hooks") && hooks !== null && <SetupCleanup found={hooks} onCleaned={() => setCleaned(true)} />}
         </div>
         <footer className="setup-foot">
-          <div className="setup-foot-note">
+          <div className="setup-foot-note" id="setup-foot-note">
+            {!making && agentsNow.foot.kind === "switch" && (
+              <div className="lead-pick">
+                <span>{FOOT.leadLabel}</span>
+                <Choices
+                  label={FOOT.leadLabel}
+                  choices={agentsNow.lead.options.map((option, index) => ({ id: String(index), name: option.label, pressed: sameWay(option, agentsNow.lead.selected) }))}
+                  locked={false}
+                  busy={saving}
+                  onPick={(id) => {
+                    const option = agentsNow.lead.options[Number(id)]
+                    if (option !== undefined) agents.lead({ kind: option.kind, provider: option.provider })
+                  }}
+                />
+              </div>
+            )}
+            <div role="status">
+              {!making && agentsNow.foot.kind !== "none" && agentsNow.foot.text !== null && (
+                <p className="lead-note">
+                  {(agentsNow.foot.kind === "switch" || agentsNow.foot.warn) && <SetupIcon name="warn" />}
+                  <span>{agentsNow.foot.text}</span>
+                </p>
+              )}
+            </div>
+            {agents.failed !== null && (
+              <p className="inline-error" role="alert">
+                {agents.failed}
+              </p>
+            )}
             {note !== null && (
               <p className="muted small">
                 <span role="status">{note}</span>{" "}
@@ -298,8 +359,8 @@ export function SetupDialog({ me, onChanged, onOpenLead, onClose, auto = false }
               </p>
             )}
           </div>
-          <button type="button" className="btn send setup-main" aria-disabled={resting || undefined} onClick={() => void press()}>
-            {saving ? "Saving…" : making ? "Go to Lead" : makeLabel(projects.picked.length, looking)}
+          <button type="button" className={`btn send setup-main${blocked ? " off" : ""}`} aria-disabled={resting || undefined} aria-describedby="setup-foot-note" onClick={() => void press()}>
+            {saving ? "Saving…" : mainLabel}
           </button>
         </footer>
       </div>
