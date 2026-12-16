@@ -324,7 +324,8 @@ test("a message typed during a handover shows on the agent as held, and the new 
   // The old session is still showing: nothing to save yet.
   await poller.tick()
   expect(shift()?.toSessionId).toBeUndefined()
-  engine.snap = { ...engine.snap, agents: engine.snap.agents.map((agent) => (agent.paneId === "w1:p1" ? { ...agent, sessionId: "s-new" } : agent)) }
+  const now = sampleSnapshot()
+  engine.snap = { ...now, agents: now.agents.map((agent) => (agent.paneId === "w1:p1" ? { ...agent, sessionId: "s-new" } : agent)) }
   await poller.tick()
   expect(shift()?.toSessionId).toBe("s-new")
 })
