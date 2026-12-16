@@ -7,7 +7,7 @@ import type { PlanAccount, PlanUsageSource } from "./planUsage.js"
 import { accountOwnerLabel, type AccountStatus } from "../../shared/accounts.js"
 import { COMMAND_NAME, type AgentCommand, type Got6Action } from "../../shared/agentCommand.js"
 import type { ContextMeter, ContextReading } from "../../shared/contextMeter.js"
-import { claudeGot6Command, createClaudeCommands } from "./claude/claudeCommands.js"
+import { claudeConfigDir, claudeGot6Command, createClaudeCommands } from "./claude/claudeCommands.js"
 import { claudeFolder } from "./claude/claudeFolderSource.js"
 import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravity/antigravityHeadless.js"
 import { agyLaunch } from "./antigravity/antigravityProgram.js"
@@ -136,7 +136,7 @@ export interface AgentAdapter {
   // finds them. Absent when its sessions do not depend on the folder, or that is not known.
   folderMoved?: (from: string, to: string) => Promise<void>
   // Start with an existing session of the agent (the start route's `resume`): validId is the id's shape; exists reads the
-  // agent's own saved sessions in the account's login folder (null: the default login's), read-only. Absent means the kind cannot be started on a session.
+  // agent's own saved sessions in the account's login folder (null: the usual login's own, also when an added account is the default), read-only. Absent means the kind cannot be started on a session.
   resumeSession?: { validId: (id: string) => boolean; exists: (id: string, accountFolder: string | null) => Promise<boolean> }
   // Setup's "Your projects": folders the agent's own history says it worked in since then, read-only. Only folder
   // paths and dates; never chat text. Absent means none are found for this kind.
@@ -299,7 +299,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       readTranscript,
       worktreeArgs: (name) => ["--worktree", name],
       folderMoved: async (from, to) => void (await copyClaudeSessions(claudeFolder(), from, to)),
-      resumeSession: { validId: isClaudeSessionId, exists: (id, accountFolder) => claudeSessionExists(accountFolder ?? claudeFolder(), id) },
+      resumeSession: { validId: isClaudeSessionId, exists: (id, accountFolder) => claudeSessionExists(accountFolder ?? claudeConfigDir(process.env, os.homedir()), id) },
       recentFolders: (since) => claudeRecentFolders({ env: { ...process.env, CLAUDE_CONFIG_DIR: claudeFolder() }, homedir: os.homedir() }, since),
       // Claude names the worktree's new branch worktree-<name>.
       worktreeBranch: (name) => `worktree-${name}`,
