@@ -7,8 +7,7 @@ import { withoutReplyTemplate } from "../../shared/replyTemplate.js"
 import { isLeadReactionEmoji, isRecord } from "../../shared/guards.js"
 import { leadReactTarget } from "../../shared/leadReact.js"
 import { QUIET_MARKER } from "../../shared/quietReply.js"
-import { answerNoteText, answerText, answerWords, chosenText, cleanAnswerText, dismissText, leadQuestionLine, MAX_ANSWER_TEXT, LEAD_DEFAULT_NAME, LEAD_ROLE, LEAD_SPACE_LABEL, MAX_JOB_TEXT, MAX_OPEN_PER_AGENT, sortDecisions, tellsRaiser, toLeadText, waitsForLead, type Decision, type DecisionClosed, type DecisionDelivery, type HeldJob, type LeadDeskView } from "../../shared/leadDesk.js"
-import type { Person } from "../../shared/people.js"
+import { answerNoteText, answerText, answerWords, chosenText, cleanAnswerText, dismissText, leadQuestionLine, MAX_ANSWER_TEXT, LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL, MAX_JOB_TEXT, MAX_OPEN_PER_AGENT, sortDecisions, tellsRaiser, toLeadText, waitsForLead, type Decision, type DecisionClosed, type DecisionDelivery, type HeldJob, type LeadDeskView } from "../../shared/leadDesk.js"
 import { LEAD_REACTION_EMOJIS, type LeadReactionEmoji, type Message, type Note, type NoteHandover, type NoteJob } from "../../shared/types.js"
 import type { Engine, EngineSnapshot, EngineSpace } from "../engine/engine.js"
 import { createSpaceFolder } from "../spaces/folderSpaces.js"
@@ -49,7 +48,7 @@ import { createStructural, createStructuralLimiter } from "./leadStructural.js"
 import type { SpaceAbout } from "../../shared/spaceAbout.js"
 import type { SpaceGroup } from "../../shared/spaceGroups.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
-import type { People } from "./people.js"
+import { newLeadId } from "./leadMemory.js"
 import type { LeadResolved, ProviderId } from "../settings/leadEngine.js"
 import { stringParam } from "../core/requestParams.js"
 import type { SendOutcome, StartContext } from "../engine/sendPath.js"
@@ -613,7 +612,8 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
 export interface LeadDeskRouteDeps {
   desk: LeadDesk
   runtime: LeadDeskRuntime
-  people: People
+  // The lead's own notes by its saved id; "" when there are none.
+  memoryOf: (id: string | null) => Promise<string>
   engine: Pick<Engine, "createWorkspace" | "createTab" | "startAgent" | "stopRun">
   withFreshSnapshot: WithFreshSnapshot
   // The same shared guard withFreshSnapshot holds.
@@ -657,24 +657,6 @@ const SMALL_BODY = 1024
 // A typed answer: up to MAX_ANSWER_TEXT characters, JSON escapes and all.
 const ANSWER_BODY = 8 * MAX_ANSWER_TEXT + 1024
 
-// The lead is a People person (role lead), made once and scoped to the desk read-only, whether People is on or not.
-async function leadPerson(people: People, desk: LeadDesk, space: EngineSpace): Promise<Person | null> {
-  const known = desk.data().personId
-  const found = (known === null ? undefined : people.get(known)) ?? people.list().find((person) => person.role.toLowerCase() === LEAD_ROLE)
-  const entry = { workspaceId: space.id, label: space.label, access: "read" as const }
-  if (found) {
-    const spaces = [...found.spaces.filter((old) => old.workspaceId !== space.id), entry]
-    const updated = await people.update(found.id, { ...found, spaces })
-    return updated.ok ? updated.person : null
-  }
-  for (const name of [LEAD_DEFAULT_NAME, `${LEAD_DEFAULT_NAME}-lead`]) {
-    const added = await people.add({ name, role: LEAD_ROLE, avatar: LEAD_AVATAR, spaces: [entry], mode: "ask" })
-    if (added.ok) return added.person
-    if (added.error !== "name_taken") return null
-  }
-  return null
-}
-
 // What a card's action touched, for the Done feed.
 function actionTargets(action: CardAction, fresh: EngineSnapshot): DoneTarget[] {
   if (action.kind === "lead_messages") return [{ kind: "space", id: action.workspaceId, name: action.space, workspaceId: action.workspaceId }]
@@ -695,7 +677,7 @@ export interface LeadDeskRoutes {
 }
 
 export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRouteDeps): LeadDeskRoutes {
-  const { desk, runtime, people, engine, withFreshSnapshot } = deps
+  const { desk, runtime, engine, withFreshSnapshot } = deps
   // A phone may not touch a card that isn't the lead's, nor pick an option that acts beyond the lead.
   const deviceRefused = (request: FastifyRequest, option: number | null = null): boolean => {
     if (deps.fromDevice?.(request) !== true) return false
@@ -763,32 +745,29 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     const place = await deskSpace(fresh)
     if ("error" in place) return failed(place.status, place.error)
     const { space, cwd } = place
-    const person = await leadPerson(people, desk, space)
-    if (person === null) return failed(409, "person_failed")
-    await desk.setDesk({ personId: person.id })
-    const name = checkAgentName(person.name, fresh.agents.filter((agent) => agent.workspaceId === space.id).map((agent) => agent.name))
+    // The saved id names the lead's notes folder; kept as it is, made once.
+    const personId = desk.data().personId ?? newLeadId()
+    await desk.setDesk({ personId })
+    const name = checkAgentName(LEAD_DEFAULT_NAME, fresh.agents.filter((agent) => agent.workspaceId === space.id).map((agent) => agent.name))
     if (!name.ok) return failed(409, name.error)
     const tab = await engine.createTab(space.id, cwd, name.name)
     if (!tab.ok) return failed(502, "create_failed")
     const agent = { paneId: tab.paneId, name: name.name }
     if (!(await deps.pinLead(agent, resolved.run).catch(() => false))) return failed(409, "provider_off")
-    // Saved before the start: each run reads the job's read-only limits and whether it is the lead.
-    // Always read-only and asking first, whatever the person's own mode: the lead may still ask to run commands.
-    await people.addJob({ paneId: tab.paneId, personId: person.id, workspaceId: space.id, access: "read", mode: "ask", at: deps.now() })
+    // Saved before the start: each run reads whether it is the lead, which is always read-only and asking first.
     await desk.setDesk({ paneId: tab.paneId })
-    const [memory, styleNotes, mode] = [await people.memory(person.id), await runtime.styleNotesForStart(), runtime.modeForStart()]
+    const [memory, styleNotes, mode] = [await deps.memoryOf(personId), await runtime.styleNotesForStart(), runtime.modeForStart()]
     runtime.setIntro(tab.paneId, leadIntroText(name.name, memory, mode, styleNotes, false), leadIntroText(name.name, memory, mode, styleNotes, true))
     const started = await engine.startAgent(name.name, kind, tab.paneId)
     if (!started.ok) {
       runtime.setIntro(tab.paneId, null)
       await desk.setDesk({ paneId: null })
-      await people.removeJobs([tab.paneId]).catch(() => undefined)
       // A provider that cannot start says why in plain words (names only, never a key); other failures keep the generic code.
       return failed(502, "start_failed", started.providerNote)
     }
     deps.startContext.started({ paneId: tab.paneId, workspaceId: space.id })
     await deps.rememberStart(agent)
-    await deps.rememberAvatar(agent, person.avatar ?? LEAD_AVATAR)
+    await deps.rememberAvatar(agent, LEAD_AVATAR)
     await deps.refreshSnapshot()
     return { ok: true, workspaceId: space.id, paneId: tab.paneId }
   }

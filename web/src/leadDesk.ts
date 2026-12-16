@@ -146,7 +146,6 @@ const ERRORS: Readonly<Record<string, string>> = {
   no_folder: "Got6 has no folder for the desk.",
   folder_failed: "Could not make the desk folder.",
   create_failed: "Could not make the desk.",
-  person_failed: "Could not save the lead as a person.",
   name_taken: "An agent in the desk already has the lead's name.",
   start_failed: "The lead did not start.",
   answered: "That card is already answered.",

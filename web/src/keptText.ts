@@ -3,7 +3,7 @@
 export interface KeptText {
   // The app's channel and drawer boxes: useDrafts keeps its drafts in this map itself.
   drafts: Map<string, string>
-  // Other boxes by key: the Lead's boxes, typed card answers, an invite's task and a bug report.
+  // Other boxes by key: the Lead's boxes, typed card answers and a bug report.
   boxes: Map<string, string>
 }
 
@@ -13,10 +13,6 @@ export const PHONE_LEAD_BOX = "phone-lead"
 export const LEAD_LANDING_BOX = "lead-landing"
 export const BUG_WHAT_BOX = "bug-what"
 export const BUG_EXPECTED_BOX = "bug-expected"
-
-export function inviteBox(spaceId: string): string {
-  return `invite:${spaceId}`
-}
 
 export function cardBox(decisionId: string): string {
   return `card:${decisionId}`

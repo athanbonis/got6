@@ -44,7 +44,7 @@ export function codexConfig(key: string, value: string | readonly string[]): str
 // AskForApproval::UnlessTrusted, but OpenAI's docs call it unsupported for app-server, so Edits uses on-request too.)
 // Ask: reads only, asks before any edit or command that needs more.
 // The same values go in thread/start and thread/resume, and the thread's reply is checked against them.
-// No read-only People jobs: Codex can't turn off the user's own MCP servers for one run, so the engine refuses them.
+// No read-only runs (the lead's): Codex can't turn off the user's own MCP servers for one run, so the engine refuses them.
 export const CODEX_MODES: Record<PermissionMode, { sandbox: "read-only" | "workspace-write"; approval: "on-request" }> = {
   auto: { sandbox: "workspace-write", approval: "on-request" },
   edits: { sandbox: "workspace-write", approval: "on-request" },

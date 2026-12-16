@@ -8,7 +8,6 @@ import { createPoller } from "../../src/server/engine/poller.js"
 import { buildApp } from "../../src/server/http/app.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
-import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { openLeadEngineStore, type LeadEngineStore } from "../../src/server/settings/leadEngineStore.js"
 import { leadFacts } from "../../src/server/settings/leadFacts.js"
@@ -41,7 +40,7 @@ beforeEach(async () => {
   choice = openLeadEngineStore(dir, facts)
   providers = openProvidersStore({ dir, env: () => ({ OR_KEY: "sk-test-0123456789abcdef" }), leadChoice: () => choice.get() })
   const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
-  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile, sessionKey: KEY, hookToken: "t", webRoot: null, people: await openPeople(memoryPeopleFiles()), leadDesk: createMemoryLeadDesk(), leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, decisions: memorySpaceDecisions(root), replies: { events: createMemoryEngineEvents() }, schedule: { initial: null, save: () => undefined }, providers, leadEngine: { store: choice, facts } })
+  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile, sessionKey: KEY, hookToken: "t", webRoot: null, leadDesk: createMemoryLeadDesk(), leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, decisions: memorySpaceDecisions(root), replies: { events: createMemoryEngineEvents() }, schedule: { initial: null, save: () => undefined }, providers, leadEngine: { store: choice, facts } })
 })
 afterEach(async () => {
   await app.close()

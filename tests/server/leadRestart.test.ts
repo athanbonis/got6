@@ -9,7 +9,6 @@ import { buildApp } from "../../src/server/http/app.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
 import { leadQuietStart, QUIET_START, unansweredByLead } from "../../src/server/lead/leadRestart.js"
-import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { memorySpaceDecisions } from "../../src/server/spaces/spaceDecisions.js"
@@ -54,7 +53,7 @@ beforeEach(async () => {
   ahead = 0
   const root = path.join(dir, "Got6")
   const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
-  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile, sessionKey: KEY, hookToken: "t", webRoot: null, people: await openPeople(memoryPeopleFiles()), leadDesk: createMemoryLeadDesk(), leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, decisions: memorySpaceDecisions(root), replies: { events }, schedule: { initial: null, save: () => undefined }, notebooks, usage, handoverWaitMs: 60_000, now: () => Date.now() + ahead })
+  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile, sessionKey: KEY, hookToken: "t", webRoot: null, leadDesk: createMemoryLeadDesk(), leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, decisions: memorySpaceDecisions(root), replies: { events }, schedule: { initial: null, save: () => undefined }, notebooks, usage, handoverWaitMs: 60_000, now: () => Date.now() + ahead })
   await poller.tick()
   const started = await app.inject({ method: "POST", url: "/api/lead-desk/start", headers: COOKIE })
   expect(started.statusCode).toBe(201)

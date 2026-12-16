@@ -7,7 +7,6 @@ import { httpsLink } from "./panelText.js"
 // Lead desk: a lead agent that coordinates and brings the owner Decision cards. Agent-neutral.
 
 export const LEAD_DEFAULT_NAME = "Got6"
-export const LEAD_ROLE = "lead"
 export const LEAD_SPACE_LABEL = "Lead desk"
 
 export type DecisionPriority = "blocking" | "today" | "whenever"

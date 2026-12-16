@@ -56,6 +56,7 @@ import type { TrustedOrgs } from "../repos/trustedOrgs.js"
 import type { ApprovedFolders } from "../repos/approvedFolders.js"
 import { registerApprovedFolderRoutes } from "../repos/approvedFolderRoutes.js"
 import { defaultRules } from "../repos/outsideFolders.js"
+import { leadLimitsOf } from "../lead/leadLimits.js"
 import { createCloneJobs } from "../repos/cloneJobs.js"
 import { createCloner, repoPresent, type ManagedWorkspace } from "../repos/managedRepo.js"
 import { isPlainSpaceFolder } from "../spaces/folderSpaces.js"
@@ -119,8 +120,6 @@ import { SETTING_DEFAULTS, speechRuntimeOn } from "../../shared/got6Settings.js"
 import { registerExtraReposRoutes } from "../repos/extraReposRoutes.js"
 import { attachExtraRepo, createExtraAttacher, type AttachDeps } from "../repos/attachExtraRepo.js"
 import { extraWorktreesText } from "../worktrees/extraWorktrees.js"
-import type { People } from "../lead/people.js"
-import { createPeopleJobs, registerPeopleRoutes } from "../lead/peopleRoutes.js"
 import { createIntegrationGrants } from "../extensions/integrationGrants.js"
 import type { Extensions } from "../extensions/extensions.js"
 import { registerExtensionRoutes } from "../extensions/extensionRoutes.js"
@@ -279,8 +278,6 @@ export interface AppDeps {
   git?: GitRunner
   // Waits between checks for a new worktree; a timer when not given.
   setupWait?: (ms: number) => Promise<void>
-  // People; without it, those routes do not exist.
-  people?: People
   // Whether an agent kind's guard and enter hooks are in place, so it may start in the main checkout; never when not given.
   worktreeHooksReady?: (kind: string) => Promise<boolean>
   // Extensions (beta); without it, those routes do not exist.
@@ -297,8 +294,10 @@ export interface AppDeps {
   // Processes agents left running; without it, those routes do not exist.
   leftovers?: Leftovers
   resources?: Resources
-  // Lead desk; needs People for its lead. Without either, those routes do not exist.
+  // Lead desk; without it, those routes do not exist.
   leadDesk?: LeadDesk
+  // The lead's own notes by its saved id, for its first message; none when not given.
+  leadMemory?: (id: string | null) => Promise<string>
   // The lead's Done feed; nothing is logged without it.
   leadDone?: LeadDone
   // The lead wake's held state across a restart; kept in memory only when not given.
@@ -445,7 +444,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   const startContext = createStartContext(now)
   const notebooks = deps.notebooks ?? memoryNotebooks()
-  const jobs = deps.people ? createPeopleJobs({ people: deps.people, store, now, notebookOf: (paneId) => notebooks.read(paneId) }) : null
+  const leadLimits = leadLimitsOf(() => deps.leadDesk?.data().paneId ?? null)
   // Each space's decisions file: cards the owner answered and record_decision calls.
   const decisions = deps.decisions ?? memorySpaceDecisions(deps.managed?.root)
   const recordLimiter = createRecordLimiter(now)
@@ -478,7 +477,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const enter = record?.deferred && record.enteredAt === undefined ? (adapterFor(agent.agentType)?.enterWorktreeText?.(record.name) ?? null) : null
     const folder = folderAgents.find(agent)
     const folderText = folder === null ? null : folderSpaceText(agentRepos(folder, repoRecords).map(({ repo }) => ({ name: repoLabel(repo), path: repo.path })), adapterFor(agent.agentType)?.worktreeToolText?.() ?? null)
-    const parts = [leadRuntime?.introOf(agent.paneId, deps.providers?.startedProvider(agent) != null) ?? null, jobs?.introOf(agent.paneId) ?? null, space ? spaceContextText(space.label, spaceHomes.promptAbout(space)) : null, decisionsOf(agent), enter, extraWorktreesText(record), folderText, record === null && folder === null ? null : NO_NESTED_CLONES]
+    const parts = [leadRuntime?.introOf(agent.paneId, deps.providers?.startedProvider(agent) != null) ?? null, space ? spaceContextText(space.label, spaceHomes.promptAbout(space)) : null, decisionsOf(agent), enter, extraWorktreesText(record), folderText, record === null && folder === null ? null : NO_NESTED_CLONES]
     const text = parts.filter((part) => part !== null).join("\n\n")
     return text === "" ? null : text
   }
@@ -531,10 +530,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // Scheduler: a due job hands its message to the lead through the owner's job path (set once the Lead desk routes exist).
   let scheduled: ((text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
   const scheduler: Scheduler | null =
-    deps.schedule && deps.leadDesk && deps.people ? createScheduler({ initial: deps.schedule.initial, save: deps.schedule.save, now, fire: async (text) => (scheduled ? scheduled(text) : { ok: false, reason: "not_ready" }) }) : null
-  // Lead desk: its lead is a People person, so it needs People.
+    deps.schedule && deps.leadDesk ? createScheduler({ initial: deps.schedule.initial, save: deps.schedule.save, now, fire: async (text) => (scheduled ? scheduled(text) : { ok: false, reason: "not_ready" }) }) : null
   const leadRuntime =
-    deps.leadDesk && deps.people
+    deps.leadDesk
       ? createLeadDeskRuntime({
           desk: deps.leadDesk,
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),
@@ -556,7 +554,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             isIdle: (agent) => !switching.has(agent.paneId) && idleForOthers(agent),
             takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
             leadTakes: (agent) => !switching.has(agent.paneId) && !handovers.active(agent.paneId) && !send.pendingWrites.has(agent.paneId) && takesLeadMessage(agent, adapterFor(agent.agentType)?.takesMidTurn === true),
-            permissionModeOf: (agent, space) => deps.people?.job(agent.paneId)?.mode ?? spaceHomes.permissionMode(space),
+            permissionModeOf: (agent, space) => leadLimits(agent.paneId)?.mode ?? spaceHomes.permissionMode(space),
             leadMessagesIn: (space) => spaceHomes.leadMessages(space),
             send: (agent, text, leadName) => send.sendPrompt(agent, text, undefined, undefined, false, [], false, leadName),
             workFolder: async (agent) => (await freshFolderOf(agent)) ?? onlyWorktree(folderAgents.find(agent)) ?? agent.cwd,
@@ -818,7 +816,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   poller.onTick?.(async (snapshot) => {
     if (viewChanged(JSON.stringify([snapshot, deps.permissions?.requests.pending().map((ask) => ask.id) ?? []]))) stateEvents.changed()
   })
-  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, people: jobs ? { personOf: jobs.view } : undefined, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
+  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
@@ -871,7 +869,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const startInMain = { on: (space: { id: string; label: string }) => spaceHomes.startInMain(space), ready: worktreeHooksReady }
   const repoTrust = createNewRepoTrust({ trustAll: () => deps.got6Settings?.value("repoTrustDefault") === true, trustedOrgs: () => deps.trustedOrgs?.list() ?? [], ownLogin: createGhLogin(deps.prStatusGh ?? null) })
   const outside = deps.approvedFolders && deps.managed ? { store: deps.approvedFolders.store, rules: defaultRules(deps.approvedFolders.dataDir, deps.managed.root, deps.approvedFolders.keep), isOutside: (space: { id: string; label: string }) => spaceHomes.outside(space), homeOf: (space: { id: string; label: string }) => spaceHomes.get(space) } : undefined
-  registerStartRoutes(app, { outside, fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, jobs: jobs ?? undefined, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
+  registerStartRoutes(app, { outside, fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
       if (grant.action !== undefined) await deps.extensions?.started(grant.action.extension, grant.action.id, agent)
     }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, accountFolder: deps.accounts ? (kind, name, space) => deps.accounts?.folderPreview({ kind, agent: { paneId: "", name }, space }) ?? null : undefined, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
   const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
@@ -932,7 +930,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     for (const agent of snapshot.agents) if (agent.status === "idle") commandQueue.releaseAll(agent.paneId)
     commandQueue.wake()
   })
-  const readOnlyJob = (paneId: string): boolean => deps.people?.job(paneId)?.access === "read"
+  // The lead is read-only.
+  const readOnlyJob = (paneId: string): boolean => leadLimits(paneId) !== null
   const folderWorktrees = createFolderWorktrees({
     ...setup,
     slowGit: deps.git ?? runGitClone,
@@ -1133,10 +1132,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     // An extension turned off, removed or changed keeps no folder it prepared ready to open.
     deps.extensions.onStop((name) => grants.revokeWhere((grant) => name === null || grant.source.startsWith(`${name} `)))
   }
-  if (deps.people && jobs) {
-    poller.onTick?.(jobs.settle)
-    registerPeopleRoutes(app, { people: deps.people, withFreshSnapshot, isIdle, send: (agent, text) => sendSystem(agent, text), now, notebookOf: (paneId) => notebooks.read(paneId), leadOf: () => ({ paneId: deps.leadDesk?.data().paneId ?? null, mode: deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask" }) })
-  }
   if (deps.leadDesk) {
     const desk = deps.leadDesk
     // The Decisions tab's log: read-only, every space's decisions file.
@@ -1146,11 +1141,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       cardOf: (id) => desk.data().decisions.find((card) => card.id === id),
     })
   }
-  if (deps.leadDesk && deps.people && leadRuntime) {
+  if (deps.leadDesk && leadRuntime) {
     const registered = registerLeadDeskRoutes(app, {
       desk: deps.leadDesk,
       runtime: leadRuntime,
-      people: deps.people,
+      memoryOf: (id) => deps.leadMemory?.(id) ?? Promise.resolve(""),
       engine,
       withFreshSnapshot,
       guard,
