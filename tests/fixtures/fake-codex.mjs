@@ -19,6 +19,7 @@
 //   "params"         reports the thread's start or resume params as JSON
 // experimentalFeature/list lists shell_tool (and view_image) as on unless a --disable flag turned it off. FAKE_CODEX_SHELL=on lists
 // shell_tool as on whatever the flags, missing leaves it out, error refuses the call and silent never answers.
+// A turn/start or turn/steer also logs "input: <its input as JSON>".
 // Every method it gets is logged to the file in FAKE_CODEX_LOG, when set.
 //   "search <query>" runs a hosted web search: a webSearch item (its query only known when it is done), then "searched"
 //   "open <url>"     opens a page with the hosted web search
@@ -27,6 +28,11 @@
 // FAKE_CODEX_SEARCH picks how it goes: "command", "patch", "mcp" or "ask" (it tries one), "none" (answers without searching),
 // "hang" (never ends), "crash", "fail", "files" (thread/start lists an AGENTS.md), "nofiles" (it doesn't say), "server" (an MCP
 // server still on), "noservers" (the list is refused), "loose" (may write).
+//   "hold [ms]"      keeps the turn open until a steer says "go" (or "fail", "interrupt") or the time (default 60 s) is up, then
+//                    replies "held: <what was steered>". turn/steer is refused when the turn is not the active one, and for a
+//                    message starting "nosteer"; "late" and "latefail" end the turn first and answer the steer after it; "crash" exits unanswered.
+//                    A steer "search <query>" runs a hosted web search in the open turn.
+//                    Each steer's text is also logged to FAKE_CODEX_LOG as "steer: <text>".
 //   anything else    replies "echo: <text>" with token usage and rate limits
 // Its -c arguments are reported back in the first reply as "config: ..." when the text is "config".
 // FAKE_CODEX_SERVERS (JSON) is the owner's mcp_servers in config/read; FAKE_CODEX_ON names one more feature listed as on.
@@ -54,6 +60,8 @@ let startParams = null
 let threadConfig = []
 let turnNumber = 0
 let nextRequest = 1000
+// The running "hold" turn, when there is one.
+let active = null
 const waiting = new Map()
 
 const request = (method, params) =>
@@ -183,6 +191,16 @@ async function runTurn(turnId, text) {
   } else if (text.startsWith("open ")) {
     webSearch(turnId, "", { type: "openPage", url: text.slice(5) })
     reply(turnId, "opened")
+  } else if (text === "hold" || text.startsWith("hold ")) {
+    const ms = Number(text.slice(5)) || 60000
+    const outcome = await new Promise((resolve) => {
+      const timer = setTimeout(() => resolve("completed"), ms)
+      active = { turnId, steered: [], end: (status) => (clearTimeout(timer), resolve(status)) }
+    })
+    const steered = active.steered
+    active = null
+    reply(turnId, `held: ${steered.join(" | ")}`)
+    if (outcome !== "completed") return notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: outcome, error: outcome === "failed" ? { message: "boom" } : null, durationMs: 5 } })
   } else if (text === "tool") {
     const run = { type: "commandExecution", id: `cmd-${turnId}`, command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] }
     item(turnId, run)
@@ -195,6 +213,9 @@ async function runTurn(turnId, text) {
   limits()
   notify("turn/completed", { threadId, turn: { id: turnId, items: [], status: "completed", error: null, durationMs: 5 } })
 }
+
+// What the model would see: the text, then "[image name]" for each localImage (its file's name, either slash style).
+const inputText = (input) => input.map((part) => (part.type === "localImage" ? ` [image ${part.path.split(/[\\/]/).pop()}]` : (part.text ?? ""))).join("")
 
 const configValue = (key) => {
   const entry = [...config, ...threadConfig].find((candidate) => typeof candidate === "string" && candidate.startsWith(`${key}=`))
@@ -278,12 +299,33 @@ lines.on("line", (line) => {
     const off = (name) => threadConfig.includes(`thread mcp_servers.${name}.enabled=false`) && searchCase !== "server"
     return send({ id, result: { data: names.map((name) => ({ name, runtimeStatus: off(name) ? "disabled" : "connected", tools: {} })), nextCursor: null } })
   }
+  if (process.env.FAKE_CODEX_LOG && (method === "turn/start" || method === "turn/steer")) appendFileSync(process.env.FAKE_CODEX_LOG, `input: ${JSON.stringify(params.input)}\n`)
   if (method === "turn/start") {
     if (params.threadId !== threadId) return send({ id, error: { code: -32600, message: "unknown thread" } })
     const turnId = `turn-${++turnNumber}`
     send({ id, result: { turn: { id: turnId, items: [], status: "inProgress", error: null } } })
     notify("turn/started", { threadId, turn: { id: turnId } })
-    void runTurn(turnId, params.input.map((part) => part.text ?? "").join(""))
+    void runTurn(turnId, inputText(params.input))
+    return
+  }
+  if (method === "turn/steer") {
+    const said = inputText(params.input)
+    if (process.env.FAKE_CODEX_LOG) appendFileSync(process.env.FAKE_CODEX_LOG, `steer: ${said}\n`)
+    if (params.threadId !== threadId || active === null || params.expectedTurnId !== active.turnId) return send({ id, error: { code: -32600, message: "expected turn id does not match the active turn" } })
+    if (said.startsWith("nosteer")) return send({ id, error: { code: -32600, message: "this turn cannot be steered" } })
+    if (said === "crash") process.exit(3)
+    if (said !== "latefail") active.steered.push(said)
+    const turnId = active.turnId
+    if (said === "late" || said === "latefail") {
+      active.end("completed")
+      return void setTimeout(() => send(said === "late" ? { id, result: { turnId } } : { id, error: { code: -32600, message: "no active turn to steer" } }), 100)
+    }
+    send({ id, result: { turnId } })
+    // The running turn itself searches, as it would for a message it was steered with.
+    if (said.startsWith("search ")) webSearch(turnId, said.slice(7), { type: "search", query: said.slice(7), queries: [said.slice(7)] })
+    if (said === "go") active.end("completed")
+    if (said === "fail") active.end("failed")
+    if (said === "interrupt") active.end("interrupted")
     return
   }
   if (id !== undefined) send({ id, error: { code: -32601, message: "unknown method" } })

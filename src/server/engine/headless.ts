@@ -60,6 +60,8 @@ export type HeadlessEvent =
       contextWindows: Record<string, number>
       // The message ids this turn answered, when the agent reports them (answersById).
       answered?: string[]
+      // Message ids this end gives up on: the agent refused them, so nothing answers them and they were never taken in.
+      dropped?: string[]
     }
 
 // What Got6 shows for a permission request: the tool and a short description of the call.
@@ -168,8 +170,9 @@ export interface HeadlessIo {
 // One run of an agent that speaks a long-lived protocol on its input and output (requests, answers, its own
 // requests to Got6), in place of userLine and readLine. Made once per process, right after it starts.
 export interface HeadlessSession {
+  // images: absolute paths of attached pictures, for an agent that takes them apart from the text (imagesApart); line sessions ignore them.
   // Sends the owner's message once, now or when the agent is ready for it; false when it cannot be taken.
-  send(text: string, messageId?: string): boolean
+  send(text: string, messageId?: string, images?: readonly string[]): boolean
   // One line of the agent's output; may write answers through HeadlessIo.
   readLine(line: string): HeadlessLine
 }
@@ -337,7 +340,7 @@ export interface HeadlessSearch {
 // A line-based agent as a session: each message is one userLine, each output line is read on its own.
 export function lineSession(agent: HeadlessAgent, io: Pick<HeadlessIo, "write">): HeadlessSession {
   return {
-    send: (text, messageId) => (agent.userLine ? io.write(agent.userLine(text, messageId)) : false),
+    send: (text, messageId, _images) => (agent.userLine ? io.write(agent.userLine(text, messageId)) : false),
     readLine: (line) => (agent.readLine ? agent.readLine(line) : { events: agent.parseLine?.(line) ?? [], steps: [] }),
   }
 }
@@ -559,8 +562,9 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
     case "answering": {
       // A new message being answered: what was written before was for another one.
       const same = input.ids.length === state.answering.length && input.ids.every((id) => state.answering.includes(id))
-      // Answering a message proves it was taken in, also where no pickup was reported.
-      return { state: { ...state, answering: input.ids, byId: "yes", draft: same ? state.draft : null, open: true }, out: same ? [] : [{ kind: "taken", ids: input.ids }] }
+      // Answering a message proves it was taken in, also where no pickup was reported. Said once for each id.
+      const fresh = input.ids.filter((id) => !state.answering.includes(id))
+      return { state: { ...state, answering: input.ids, byId: "yes", draft: same ? state.draft : null, open: true }, out: fresh.length === 0 ? [] : [{ kind: "taken", ids: fresh }] }
     }
     case "taken":
       return { state: { ...state, pickupSeen: true }, out: [{ kind: "taken", ids: input.ids }] }
@@ -653,9 +657,10 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       out.push({ kind: "status", status: denied.size > 0 && !state.askHost ? "blocked" : "idle" })
       // The ids it answered: from the turn's end, else from its replies; none when the agent reports none.
       const ids = input.answered && input.answered.length > 0 ? input.answered : state.answering
-      const byId = ids.length > 0 ? "yes" : state.byId === "unknown" && state.unanswered.length > 0 ? "no" : state.byId
+      const dropped = input.dropped ?? []
+      const unanswered = state.unanswered.filter((id) => !ids.includes(id) && !dropped.includes(id))
+      const byId = ids.length > 0 ? "yes" : state.byId === "unknown" && unanswered.length > 0 ? "no" : state.byId
       const ended = [...state.ended, { turn: turns, ids, reply: text.trim() ? text : null }].slice(-KEPT_TURNS)
-      const unanswered = state.unanswered.filter((id) => !ids.includes(id))
       return { state: { ...left.state, sessionId, lastText: null, denied: new Map(), refusals: new Map(), turns, draft: null, open: false, waiting: Math.max(0, state.waiting - 1), byId, answering: [], unanswered, ended }, out }
     }
   }

@@ -80,10 +80,11 @@ A Claude Code agent's guard hook denies edits and writing commands in any main c
 
 ## 8. Typed text is never lost or duplicated
 
-A failed send puts the text back in its box, in front of anything typed since; a send that worked leaves no draft to send again. Prompts held during an update or a wake are saved first and typed once, in order. On a device page, a sign-out or a scope change keeps unsent text for the tab: the pair page shows it to copy, and pairing again puts it back in its boxes.
+A failed send puts the text back in its box, in front of anything typed since; a send that worked leaves no draft to send again. Prompts held during an update or a wake are saved first and typed once, in order, with their pictures (Codex takes them as `localImage` inputs). On a device page, a sign-out or a scope change keeps unsent text for the tab: the pair page shows it to copy, and pairing again puts it back in its boxes.
 
 - `web/drafts.test.ts`: "success after switching away leaves no draft, so coming back cannot send it twice"; "failure keeps text typed meanwhile and puts the sent text back in front of new text"; "a failed send reopens the box with its draft only when that box was remounted"
 - `server/heldPrompts.test.ts`: "held prompts are saved before they count and typed once, in order"; "a refusal holds it again; any other failure never types it twice"; "held prompts survive a restart on disk; a broken file holds nothing"
+- `server/heldPrompts.test.ts`: "a held prompt keeps its pictures through the file and types them with the text"; `server/codexImagesSend.test.ts`: "a held prompt keeps its pictures"
 - `server/appUpdate.test.ts`: "held while waiting; after a failed update they are typed once and the error shows"
 - `server/hibernateApp.test.ts`: "a wake that cannot start answers an error and stores nothing, so the composer keeps the text; the retry delivers it once"
 - `server/leadQueue.test.ts`: "at most 10 held per agent; more is refused and nothing is lost"
@@ -255,7 +256,9 @@ A prompt whose agent reports taking messages in shows ✓✓ only after that rep
 - `web/history.test.ts`: "a known prompt that was taken in since replaces the old one, and only then"
 - `server/pickups.test.ts`: "taken in is kept across a restart; only a tracked prompt is marked, and once"; "a sent prompt is tracked only when the engine will report it, and marked when it does"
 - `server/fakeClaude.test.ts`: "a message sent to a busy agent is taken in when it picks it up mid-turn, before the turn's reply"
-- `server/fakeCodex.test.ts`, `server/fakeKimi.test.ts`, `server/fakeGrok.test.ts`: "a message sent while a turn runs is taken in only when its own turn starts"
+- `server/fakeCodex.test.ts`, `server/fakeKimi.test.ts`, `server/fakeGrok.test.ts`: "a message sent while a turn runs is taken in only when its own turn starts" (Codex: or when Codex accepts it as a steer)
+- `server/fakeCodexImages.test.ts`, `server/codexImagesSend.test.ts`: a picture to Codex goes apart from the text, never twice, and a gone file is refused, not sent
+- `server/fakeCodexSteer.test.ts`: all of it: a steer is taken in when Codex accepts it; a refused one stays first, goes as its own turn, never twice; order is kept
 
 ## 24. A Codex lead is held: no shell, no edits, files only through read_file
 
@@ -280,7 +283,7 @@ Every call asks, in every mode and for a sub-agent's call too (one token, so the
 
 In Auto it has Codex's own web search, over OpenAI's index (`indexed`), never `live`. In Ask, Edits or no known mode that is off, a search Codex reports anyway stops the run, and the lead gets `web_search` instead: every call asks on a card with the exact query, with no "always", and no answer is a no. A query with a line break or a hidden character, or over 1000 characters, is refused with no card. If Codex gives up, or the lead is stopped, paused or replaced, the card goes away and a late Allow searches nothing. The search is a Codex run of its own, held like the lead, with no Got6 tools or `GOT6_*` variables, in a new empty folder. It gets the query and nothing else, and only after Codex confirms the hold; one that does anything but search and answer is stopped. One at a time, 2 minutes; the run and its folder are gone after a timeout, a stop, a pause or Got6 closing. What it finds is redacted, cut at 20,000 characters and marked as data. Not checked: the owner's own Codex skills and hooks in that run.
 
-- `server/codexLead.test.ts`: "in ask / edits the lead's own web search is off ..."; "in Auto the lead is not shown Got6's web_search"; "a lead with no known mode is held like Ask"; "a resumed lead follows the mode it has now ..."
+- `server/codexLead.test.ts`: "in ask / edits the lead's own web search is off ..."; "in Auto the lead is not shown Got6's web_search"; "in ask / edits a search of its own in a steered turn stops the run too"; "a lead with no known mode is held like Ask"; "a resumed lead follows the mode it has now ..."
 - `server/leadWebSearch.test.ts`: the card, the refusals, the checks after Allow and the text the lead gets
 - `server/leadWebSearchCodex.test.ts` (the search run, a fake Codex): "a search answers with its text and links, and gives the run nothing but the query"; "when ..., the query is never sent"; "a run that tries something else ... is stopped"; "a run past its time is ended"; "a stop ends the run and its folder ..."; "when Got6 exits, killAll ends a running search and removes its folder"
 - `server/leadWebSearchCard.test.ts` (the whole engine, a fake Codex that really calls the tool): "Allow: the card shows the query ..."; "Deny: nothing is searched and Codex is told"; "stopping the lead takes the card away ..."; "stopping the lead while it searches ends the search ..."

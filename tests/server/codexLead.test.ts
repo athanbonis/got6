@@ -177,6 +177,33 @@ test("a web search of the lead's own in Ask stops the run: it should not exist",
   expect(replies(paneId)).not.toContain("searched")
 }, 30_000)
 
+for (const strict of ["ask", "edits"] as const) {
+  test(`in ${strict} a search of its own in a steered turn stops the run too`, async () => {
+    mode = strict
+    const paneId = await startAgent("lead")
+    await engine.prompt(paneId, "hold")
+    await vi.waitFor(async () => expect(await logOf()).toContain("turn/start"), { timeout: 10_000 })
+    await engine.prompt(paneId, "search tides")
+    await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_SEARCH_NOTE), { timeout: 10_000 })
+    // It was the open turn that searched, not a turn of its own.
+    const log = await logOf()
+    expect(log).toContain("steer: search tides")
+    expect(log.filter((line) => line === "turn/start")).toHaveLength(1)
+    expect(replies(paneId)).toEqual([])
+  }, 30_000)
+}
+
+test("in Auto a search in a steered turn is fine", async () => {
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "hold")
+  await vi.waitFor(async () => expect(await logOf()).toContain("turn/start"), { timeout: 10_000 })
+  await engine.prompt(paneId, "search tides")
+  await vi.waitFor(async () => expect(await logOf()).toContain("steer: search tides"), { timeout: 10_000 })
+  await engine.prompt(paneId, "go")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["held: search tides | go"]), { timeout: 10_000 })
+  expect(notes()).not.toContain(CODEX_LEAD_SEARCH_NOTE)
+}, 30_000)
+
 test("the guidance fits every mode, as a thread keeps it when the mode changes", () => {
   expect(CODEX_LEAD_GUIDANCE).toContain("web_search")
   expect(CODEX_LEAD_GUIDANCE).toContain("your own web search")
