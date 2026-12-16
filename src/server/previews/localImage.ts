@@ -3,9 +3,9 @@ import { open, realpath, stat } from "node:fs/promises"
 import path from "node:path"
 import { IMAGE_MIME, MAX_IMAGE_BYTES, type ImageKind } from "../../shared/imageId.js"
 import { sniffImage } from "../core/imageType.js"
-import { normaliseFolder } from "../core/folders.js"
 import type { PathKind } from "../shell/openPath.js"
-import { checkRootedFile, isDotName, isPlainLocal, pageFolderFor, samePath } from "./htmlPreview.js"
+import { checkRootedFile, isDotName, isPlainLocal, pageFolderIn, samePath } from "./htmlPreview.js"
+import { hideOutside, type Allows } from "./missingPath.js"
 
 export type LocalImageError = "not_found" | "not_allowed" | "too_large" | "not_image"
 export type LocalImageResult = { ok: true; bytes: Buffer; mime: string } | { ok: false; error: LocalImageError; size?: number }
@@ -17,30 +17,16 @@ function hasDotName(folder: string, file: string): boolean {
   return path.relative(folder, file).split(path.sep).some(isDotName)
 }
 
-// The file's own real path if it exists, else its deepest existing folder's real path with the rest joined on; null if none.
-async function realWhereItWouldBe(target: string): Promise<string | null> {
-  const rest: string[] = []
-  let here = target
-  for (;;) {
-    const real = await realpath(here).catch(() => null)
-    if (real !== null) return path.join(real, ...rest)
-    const parent = path.dirname(here)
-    if (samePath(parent, here)) return null
-    rest.unshift(path.basename(here))
-    here = parent
+// Where a picture may be, whether or not it exists; the same rules as for an existing one.
+const imageAllowed: Allows = async (real, roots) => {
+  if (!isPlainLocal(real) || !IMAGE_EXT.test(real)) return false
+  for (const root of roots) {
+    if (!path.isAbsolute(root) || !isPlainLocal(root)) continue
+    const realRoot = await realpath(root).catch(() => null)
+    const folder = realRoot === null ? null : pageFolderIn(realRoot, real)
+    if (folder !== null && !hasDotName(folder, real)) return true
   }
-}
-
-// A missing file says "not found" only where an existing one would have been allowed, so no answer tells whether a file
-// outside the allowed folders exists.
-async function missingAnswer(value: unknown, roots: readonly string[]): Promise<"not_found" | "not_allowed"> {
-  if (typeof value !== "string") return "not_allowed"
-  const target = normaliseFolder(value.trim())
-  if (target === null || !isPlainLocal(target)) return "not_allowed"
-  const real = await realWhereItWouldBe(target)
-  if (real === null || !IMAGE_EXT.test(real)) return "not_allowed"
-  const folder = await pageFolderFor(real, roots)
-  return folder === null || hasDotName(folder, real) ? "not_allowed" : "not_found"
+  return false
 }
 
 export type CheckedImage = { file: string; folder: string; bytes: number }
@@ -52,8 +38,8 @@ export async function checkLocalImagePath(
   roots: readonly string[],
   kind?: PathKind,
 ): Promise<{ ok: true; image: CheckedImage } | { ok: false; error: "not_found" | "not_allowed" | "too_large"; size?: number }> {
-  const checked = await checkRootedFile(value, IMAGE_EXT, roots, kind)
-  if (!checked.ok) return { ok: false, error: checked.error === "not_found" ? await missingAnswer(value, roots) : checked.error }
+  const checked = await hideOutside(await checkRootedFile(value, IMAGE_EXT, roots, kind), value, roots, imageAllowed)
+  if (!checked.ok) return checked
   if (hasDotName(checked.folder, checked.file)) return { ok: false, error: "not_allowed" }
   if (checked.bytes > MAX_IMAGE_BYTES) return { ok: false, error: "too_large", size: checked.bytes }
   return { ok: true, image: { file: checked.file, folder: checked.folder, bytes: checked.bytes } }
