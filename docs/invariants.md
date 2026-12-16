@@ -121,11 +121,11 @@ Only `got6 setup`, `got6 uninstall` and the Setup page's confirmed "Yes, remove"
 - `server/installHook.test.ts`: "removal takes out exactly the old entries, puts the status line back and keeps the user's own"; "nothing to remove writes nothing, and a missing file stays missing"; "worktreeHookSettings: the guard and enter entries, as settings for one run, with an absolute Node path"
 - `server/settingsBoundary.test.ts`: "only the allowed modules name the Claude Code settings path"; "claudeSettingsRead.ts imports no file-writing function"
 
-## 12. The lead's write_note writes only notes
+## 12. The lead's write_note writes only notes and preview pages
 
-`write_note` writes only `.md` or `.txt` files under `notes/` or `docs/` of a plain space folder (or the lead's desk): no git checkout, no hidden or instruction files, no links out, size caps, and only while the setting is on.
+`write_note` writes only `.md` or `.txt` files under `notes/` or `docs/`, and `.html` pages under `previews/`, of a plain space folder (or the lead's desk): never HTML in `notes/` or `docs/`, no git checkout, no hidden or instruction files, no links out (nor a link to another of these folders or file types), size caps (20,000 characters a call for a note, 60,000 for a page, 256 KB a file), and only while the setting is on. A page opens only through the normal HTML preview, on the preview's own origin.
 
-- `server/leadNotes.test.ts`: "paths: only notes/ or docs/, .md or .txt, plain names"; "instruction files, hidden files and git checkouts are refused"; "a docs folder linked out of the space, or back to its top, is refused"; "a file link out of the space is refused"; "big or non-text files and folders are refused"; "the lead's write goes to a plain space's folder, is logged, and obeys the switch"
+- `server/leadNotes.test.ts`: "paths: only notes/ or docs/, .md or .txt, plain names"; "instruction files, hidden files and git checkouts are refused"; "a docs folder linked out of the space, or back to its top, is refused"; "a file link out of the space is refused"; "big or non-text files and folders are refused"; "the lead's write goes to a plain space's folder, is logged, and obeys the switch"; "pages: only .html under previews/, never in notes/ or docs/"; "a page is written under previews/ and opens through the HTML preview, its own folder only"; "a link can't move a page into notes or docs, or a note into previews"; "the lead writes a page on the Lead desk under the switch; both leads are told how"
 
 ## 13. An npm self-update runs only on a plain npm global install
 
