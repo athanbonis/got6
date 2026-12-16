@@ -21,6 +21,7 @@ export const STATUS = {
   needsProgram: (program: string): string => `Needs ${program}`,
 } as const
 
+export const NO_ANSWER = "Got6 did not answer. Check again."
 export const LOGIN_UNKNOWN = "Got6 can't tell if you are signed in."
 export const ON_THE_PC = "The terminal is on the PC."
 export const signedInAs = (name: string): string => `Signed in as ${name}.`
@@ -40,6 +41,7 @@ export const FIELD_PROBLEM = {
   empty: "Fill in every box first.",
   key: "That is not a variable name, so it was not saved and the box was cleared. Never paste the key itself here.",
   address: "An address can't hold a login, ?, or #, so it was not saved and the box was cleared.",
+  scheme: "Not saved. An address starts with https:// (http:// only for localhost).",
 } as const
 
 export const FOOT = {

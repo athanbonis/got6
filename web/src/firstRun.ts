@@ -49,11 +49,13 @@ export function shownSteps(input: { hooks: HooksState; only?: readonly SetupStep
   return SETUP_STEPS.filter((step) => (only === null || only.includes(step)) && (step !== "hooks" || input.hooks === "found"))
 }
 
-// One short note for tools Got6 needs and cannot find; null when all is well. Optional tools never show here.
-export function problemNote(checks: readonly SetupCheck[]): string | null {
+// One short note when no agent works or a tool Got6 needs is not ready; null when all is well. No single agent is needed, so none
+// is ever named here. agentWorks null: can't be told, so it says nothing about it.
+export function problemNote(checks: readonly SetupCheck[], agentWorks: boolean | null): string | null {
   const missing = checks.filter((check) => !check.ok && !check.optional).map((check) => CHECK_LABELS[check.id])
-  if (missing.length === 0) return null
-  return `${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} missing, so some features are off. Setup has the details.`
+  const tools = missing.length === 0 ? null : `${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} missing`
+  const parts = [agentWorks === false ? "None of your agents works yet" : null, tools].filter((part) => part !== null)
+  return parts.length === 0 ? null : `${parts.join(" and ")}, so some features are off. Setup has the details.`
 }
 
 // What leaving Setup saves. "Not now", Esc and a click outside all do the same.

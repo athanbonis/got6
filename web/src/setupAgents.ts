@@ -66,7 +66,8 @@ export interface ProviderFields {
   baseUrl: string
 }
 
-export const hasAddress = (id: string): boolean => id === "custom"
+// The boxes a provider has, in the order they show. Only "Your own API" has an address of its own.
+export const fieldNames = (id: string): (keyof ProviderFields)[] => (id === "custom" ? ["baseUrl", "keyEnv"] : ["keyEnv"])
 
 // A key pasted where its variable's name belongs. Caught here, so it is never sent or kept.
 function looksLikeKey(name: string): boolean {
@@ -78,7 +79,9 @@ export function fieldProblem(field: keyof ProviderFields, value: string): { text
   const typed = value.trim()
   if (typed === "") return { text: FIELD_PROBLEM.empty, clear: false }
   if (field === "keyEnv") return looksLikeKey(typed) ? { text: FIELD_PROBLEM.key, clear: true } : null
-  return /[?#@]/.test(typed) ? { text: FIELD_PROBLEM.address, clear: true } : null
+  if (/[?#@]/.test(typed)) return { text: FIELD_PROBLEM.address, clear: true }
+  // No scheme: a forgotten https:// stays in the box, anything that is no address at all goes.
+  return /^https?:\/\//i.test(typed) ? null : { text: FIELD_PROBLEM.scheme, clear: !/^(localhost|[a-z0-9-]+(\.[a-z0-9-]+)+)(:\d+)?(\/\S*)?$/i.test(typed) }
 }
 
 // Only the boxes that differ from what is saved, so the rest of the provider's settings stay.
@@ -87,6 +90,16 @@ export function changedFields(saved: ProviderFields, typed: Partial<ProviderFiel
   if (typed.keyEnv !== undefined && typed.keyEnv.trim() !== saved.keyEnv) changed.keyEnv = typed.keyEnv.trim()
   if (typed.baseUrl !== undefined && typed.baseUrl.trim() !== saved.baseUrl) changed.baseUrl = typed.baseUrl.trim()
   return changed
+}
+
+// The boxes to save with the main button, or the box that stops it. An emptied box is left as it was saved.
+export function pendingFields(saved: ProviderFields, typed: Partial<ProviderFields>): { changed: Partial<ProviderFields> } | { field: keyof ProviderFields } {
+  const changed = changedFields(saved, typed)
+  if (changed.keyEnv === "") delete changed.keyEnv
+  if (changed.baseUrl === "") delete changed.baseUrl
+  if (changed.keyEnv !== undefined && fieldProblem("keyEnv", changed.keyEnv) !== null) return { field: "keyEnv" }
+  if (changed.baseUrl !== undefined && fieldProblem("baseUrl", changed.baseUrl) !== null) return { field: "baseUrl" }
+  return { changed }
 }
 
 export interface LeadOption extends LeadWay {

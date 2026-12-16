@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { choiceLimits, type AgentChoice, type ChoiceFacts } from "../../src/shared/agentChoices.js"
-import { agentLines, agentsView, changedFields, fieldProblem, idsOn, leadPlan, picksNow, someAgentWorks, startTicks, statusOf, toolOf, type AgentsInput } from "../../web/src/setupAgents.js"
+import { agentLines, agentsView, changedFields, fieldProblem, idsOn, leadPlan, pendingFields, picksNow, someAgentWorks, startTicks, statusOf, toolOf, type AgentsInput } from "../../web/src/setupAgents.js"
 import type { LeadEngine } from "../../web/src/setupAgentsData.js"
 import { FOOT } from "../../web/src/setupAgentsText.js"
 
@@ -67,6 +67,16 @@ test("a pasted key is caught before it is sent, and its box is cleared; real nam
   expect(fieldProblem("keyEnv", " ")).toMatchObject({ clear: false })
   expect(fieldProblem("baseUrl", "https://llm.example.com/v1")).toBeNull()
   expect(fieldProblem("baseUrl", "https://me:pw@llm.example.com")).toMatchObject({ clear: true })
+  expect(fieldProblem("baseUrl", "llm.example.com/v1")).toMatchObject({ clear: false })
+  expect(fieldProblem("baseUrl", "sk-or-v1-0123456789abcdef")).toMatchObject({ clear: true })
+})
+
+test("the main button saves what was typed, stops at a box that is wrong, and never empties a saved one", () => {
+  const saved = { keyEnv: "A_KEY", baseUrl: "" }
+  expect(pendingFields(saved, { keyEnv: "B_KEY", baseUrl: "https://a.example.com " })).toEqual({ changed: { keyEnv: "B_KEY", baseUrl: "https://a.example.com" } })
+  expect(pendingFields(saved, { keyEnv: "" })).toEqual({ changed: {} })
+  expect(pendingFields(saved, { keyEnv: "sk-or-v1-0123456789abcdef" })).toEqual({ field: "keyEnv" })
+  expect(pendingFields(saved, { baseUrl: "a.example.com" })).toEqual({ field: "baseUrl" })
 })
 
 test("only a changed box is sent", () => {

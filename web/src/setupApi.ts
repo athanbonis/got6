@@ -1,8 +1,10 @@
+import type { AgentChoice } from "../../src/shared/agentChoices.js"
 import type { CheckId, HooksView, SetupCheck, SetupProgress, SetupStep, StepOutcome } from "../../src/shared/firstRun.js"
 import { parseProgress } from "../../src/shared/firstRun.js"
 import { foundNotesFrom, foundProjectsFrom, isFoundProject, type FoundProject } from "../../src/shared/foundProjects.js"
 import { isRecord } from "../../src/shared/guards.js"
 import { apiFetch } from "./apiFetch.js"
+import { choiceFrom, choicesFrom, leadEngineFrom, type ChoicesAnswer, type LeadEngine, type LeadWay } from "./setupAgentsData.js"
 import { hooksViewFrom, isCheck, setupViewFrom, type SetupView } from "./firstRun.js"
 
 async function getJson(url: string): Promise<{ ok: boolean; status: number; body: unknown } | null> {
@@ -44,6 +46,32 @@ export async function finishSetup(): Promise<SetupProgress | null> {
 export async function fetchCheck(id: CheckId): Promise<SetupCheck | null> {
   const result = await getJson(`/api/setup/checks/${id}`)
   return result?.ok && isCheck(result.body) && result.body.id === id ? result.body : null
+}
+
+// "Which agents do you use": every choice with its check, and the saved picks.
+export async function fetchChoices(): Promise<ChoicesAnswer | null> {
+  const result = await getJson("/api/setup/choices")
+  return result?.ok ? choicesFrom(result.body) : null
+}
+
+export async function fetchChoice(id: string): Promise<AgentChoice | null> {
+  const result = await getJson(`/api/setup/choices/${encodeURIComponent(id)}`)
+  const choice = result?.ok ? choiceFrom(result.body) : null
+  return choice?.id === id ? choice : null
+}
+
+export async function savePicks(picks: readonly string[]): Promise<boolean> {
+  return (await sendJson("PUT", "/api/setup/picks", { picks }))?.ok === true
+}
+
+// What runs the lead. Only the PC may change it.
+export async function fetchLeadEngine(): Promise<LeadEngine | null> {
+  const result = await getJson("/api/lead-desk/engine")
+  return result?.ok ? leadEngineFrom(result.body) : null
+}
+
+export async function saveLeadEngine(way: LeadWay): Promise<boolean> {
+  return (await sendJson("PUT", "/api/lead-desk/engine", { kind: way.kind, provider: way.provider }))?.ok === true
 }
 
 export async function fetchHooks(): Promise<{ view: HooksView; manual: boolean } | null> {
