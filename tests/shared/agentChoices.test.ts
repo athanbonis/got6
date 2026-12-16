@@ -1,9 +1,9 @@
 import { expect, test } from "vitest"
-import { cantYetLine, choiceLimits, choiceWork, summarizePicks, type ChoiceFacts } from "../../src/shared/agentChoices.js"
+import { cantYetLine, heldLeadLine, choiceLimits, choiceWork, summarizePicks, type ChoiceFacts } from "../../src/shared/agentChoices.js"
 import { KIND_FEATURES } from "../../src/shared/types.js"
 import { finished, parsePicks, parseProgress, skippedAll, skippedNew, withOutcome, withPicks } from "../../src/shared/firstRun.js"
 
-const FULL: ChoiceFacts = { canLead: true, hasGot6Tools: true, readOnly: false, beta: false, honours: [...KIND_FEATURES] }
+const FULL: ChoiceFacts = { canLead: true, hasGot6Tools: true, leadHeld: false, readOnly: false, beta: false, honours: [...KIND_FEATURES] }
 const codes = (facts: ChoiceFacts): string[] => choiceLimits(facts).map((limit) => limit.code)
 
 test("a choice with every fact in its favour has no limit", () => {
@@ -29,6 +29,14 @@ test("the short line says only what it can't do, and goes when nothing is left",
   expect(line({ canLead: false, hasGot6Tools: false })).toBe("Can't yet: run the lead, or use Got6's tools.")
   expect(line({ canLead: false, hasGot6Tools: false, readOnly: true })).toBe("Can't yet: run the lead, use Got6's tools, or edit files (it only reads).")
   expect(line({ canLead: null, beta: true, honours: [] })).toBeNull()
+})
+
+test("a held lead says what it can't do as the lead, only while it can lead", () => {
+  const limits = (facts: Partial<ChoiceFacts>) => choiceLimits({ ...FULL, leadHeld: true, ...facts })
+  expect(limits({}).map((limit) => limit.code)).toEqual(["held-lead"])
+  expect(heldLeadLine(limits({}))).toBe("As the lead it can't run commands or edit files yet, and it reads files only through Got6.")
+  expect(cantYetLine(limits({}))).toBeNull()
+  for (const canLead of [false, null]) expect(heldLeadLine(limits({ canLead }))).toBeNull()
 })
 
 test("what works, what is still unknown and what is broken are told apart", () => {

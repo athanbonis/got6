@@ -68,7 +68,7 @@ export function createChoices(deps: ChoicesDeps): Choices {
   const kindChoice = async (kind: SetupKind, rows: readonly LeadRow[]): Promise<AgentChoice> => {
     const row = rowOf(rows, kind.kind, null)
     const answer = await deps.kindCheck(kind).catch((): ToolAnswer => ({ state: "no-answer", text: `${kind.label} did not answer.`, fix: null, command: null, link: null }))
-    const facts: ChoiceFacts = { canLead: row?.canLead ?? null, hasGot6Tools: kind.hasGot6Tools, readOnly: kind.readOnly, beta: kind.beta, honours: kind.honours }
+    const facts: ChoiceFacts = { canLead: row?.canLead ?? null, hasGot6Tools: kind.hasGot6Tools, leadHeld: kind.leadHeld, readOnly: kind.readOnly, beta: kind.beta, honours: kind.honours }
     return withLimits({ id: kind.kind, label: kind.label, kind: "agent", ...answer, login: await loginOf(kind.kind, answer.state, row), facts, provider: null })
   }
 
@@ -76,7 +76,7 @@ export function createChoices(deps: ChoicesDeps): Choices {
     const view = deps.providers().find((candidate) => candidate.id === id)
     if (view === undefined) return null
     const label = PROVIDER_LABELS[id] ?? view.label
-    const facts: ChoiceFacts = { canLead: rowOf(rows, host.kind, id)?.canLead ?? null, hasGot6Tools: host.hasGot6Tools, readOnly: host.readOnly, beta: true, honours: host.honours }
+    const facts: ChoiceFacts = { canLead: rowOf(rows, host.kind, id)?.canLead ?? null, hasGot6Tools: host.hasGot6Tools, leadHeld: host.leadHeld, readOnly: host.readOnly, beta: true, honours: host.honours }
     const provider = { enabled: view.config.enabled, keyEnv: view.config.keyEnv, keyPresent: view.keyPresent }
     const base = { id, label, kind: "provider" as const, login: null, facts, provider }
     const say = (state: ChoiceState, text: string, more: Partial<Pick<AgentChoice, "fix" | "command" | "link">> = {}): AgentChoice => withLimits({ ...base, state, text, fix: more.fix ?? null, command: more.command ?? null, link: more.link ?? null })

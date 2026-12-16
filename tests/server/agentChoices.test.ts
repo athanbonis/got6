@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { createChoices, type ChoicesDeps, type LeadRow } from "../../src/server/settings/agentChoices.js"
-import { adapterFor, setupKindOf, setupKinds, providerHostKind, type SetupKind } from "../../src/server/engine/adapters.js"
+import { adapterFor, canLead, setupKindOf, setupKinds, providerHostKind, type SetupKind } from "../../src/server/engine/adapters.js"
 import { describeGrok } from "../../src/server/engine/grok/grokSetup.js"
 import { providerGaps, EMPTY_PROVIDER } from "../../src/server/engine/claude/claudeProviders.js"
 import { KIND_FEATURES } from "../../src/shared/types.js"
@@ -10,7 +10,7 @@ import type { ToolAnswer } from "../../src/shared/toolAnswer.js"
 
 const SECRET = "sk-secret-value-123"
 const READY: ToolAnswer = { state: "ready", text: "found.", fix: null, command: null, link: null }
-const HOST: SetupKind = { kind: "claude", label: "Claude Code", beta: false, hasGot6Tools: true, readOnly: false, honours: [...KIND_FEATURES], command: "claude", checkId: "claude", describe: null }
+const HOST: SetupKind = { kind: "claude", label: "Claude Code", beta: false, hasGot6Tools: true, leadHeld: false, readOnly: false, honours: [...KIND_FEATURES], command: "claude", checkId: "claude", describe: null }
 const CODEX: SetupKind = { ...HOST, kind: "codex", label: "Codex", beta: true, honours: ["autoHandover"], command: "codex", checkId: "codex" }
 const GROK: SetupKind = { ...HOST, kind: "grok", label: "Grok", beta: true, readOnly: true, command: "grok", checkId: null }
 
@@ -93,6 +93,16 @@ test("lifting the read-only fact removes its line; the fact is read from the ada
   expect(setupKindOf("codex", { ...other, headless: { ...other.headless, readOnly: true } })?.readOnly).toBe(true)
 })
 
+test("the real adapters: Codex has Got6's tools and leads held, Claude leads in full", async () => {
+  const { choices } = make({ kinds: setupKinds, canLead: canLead })
+  expect(await choices.one("codex")).toMatchObject({ facts: { canLead: true, hasGot6Tools: true, leadHeld: true } })
+  const codes = (await choices.one("codex"))?.limits.map((limit) => limit.code)
+  expect(codes).toContain("held-lead")
+  expect(codes).not.toContain("cannot-lead")
+  expect(codes).not.toContain("no-got6-tools")
+  expect((await choices.one("claude"))?.facts).toMatchObject({ canLead: true, leadHeld: false })
+})
+
 test("a provider can lead when the lead engine says so; with no row there it is not known, told apart from no", async () => {
   const { choices } = make({ canLead: (id) => (id === "claude" ? true : id === "codex" ? false : null) })
   expect((await choices.one("claude"))?.facts.canLead).toBe(true)
@@ -108,7 +118,7 @@ test("a provider can lead when the lead engine says so; with no row there it is 
 
 test("login: the lead engine's answer, else the kind's own; null is never read as signed out", async () => {
   expect((await make({ login: true }).choices.one("claude"))?.login).toBe(true)
-  // Codex can't lead, so its row has no login answer; its own sign-in is asked.
+  // A row with no login answer: the kind's own sign-in is asked.
   expect((await make({ signedIn: async (kind) => kind === "codex" }).choices.one("codex"))?.login).toBe(true)
   expect(await make().choices.one("claude")).toMatchObject({ state: "ready", login: null })
   expect((await make({ signedIn: async () => { throw new Error("boom") } }).choices.one("codex"))?.login).toBeNull()

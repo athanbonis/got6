@@ -152,11 +152,11 @@ function describeClaude(found: Runnable, platform: NodeJS.Platform, signedIn: bo
   return setupCheck("claude", "ready", signedIn === true ? "claude is signed in." : "claude found on PATH.")
 }
 
-const CODEX_NOT_INSTALLED: SetupCheck = setupCheck("codex", "missing", "codex is on PATH (mise) but not installed. Optional: it adds Codex agents (beta).", { fix: "Install it with mise, then open a new terminal.", command: "mise install" })
+const CODEX_NOT_INSTALLED: SetupCheck = setupCheck("codex", "missing", "codex is on PATH (mise) but not installed.", { fix: "Install it with mise, then open a new terminal.", command: "mise install" })
 
-// Optional: Codex agents (beta) are offered only when codex is on PATH.
+// Codex agents (beta) are offered only when codex is on PATH.
 function describeCodex(found: boolean, signedIn: boolean | null, platform: NodeJS.Platform): SetupCheck {
-  if (!found) return setupCheck("codex", "missing", "codex not found. Optional: it adds Codex agents (beta).", { fix: "Install the Codex CLI to use them, then open a new terminal.", command: codexInstallCommand(platform), link: CODEX_LINK })
+  if (!found) return setupCheck("codex", "missing", "codex not found.", { fix: "Install the Codex CLI, then open a new terminal.", command: codexInstallCommand(platform), link: CODEX_LINK })
   if (signedIn === false) return setupCheck("codex", "sign-in", "codex is not signed in.", { fix: "Run codex login in a terminal.", command: "codex login" })
   return setupCheck("codex", "ready", signedIn === true ? "codex is signed in (beta)." : "codex found on PATH (beta).")
 }

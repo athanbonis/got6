@@ -21,7 +21,7 @@ import type { SetupKind } from "../../src/server/engine/adapters.js"
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
 const LEAD = { ...COOKIE, [LEAD_HEADER]: "1" }
-const HOST: SetupKind = { kind: "claude", label: "Claude Code", beta: false, hasGot6Tools: true, readOnly: false, honours: [], command: "claude", checkId: "claude", describe: null }
+const HOST: SetupKind = { kind: "claude", label: "Claude Code", beta: false, hasGot6Tools: true, leadHeld: false, readOnly: false, honours: [], command: "claude", checkId: "claude", describe: null }
 const CODEX: SetupKind = { ...HOST, kind: "codex", label: "Codex", beta: true, command: "codex", checkId: "codex" }
 
 let dir: string

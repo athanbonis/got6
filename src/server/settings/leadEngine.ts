@@ -32,6 +32,8 @@ export interface LeadFacts {
   providerKind: (kind: string) => boolean
   // Whether the provider could start a run now.
   providerReady: (id: ProviderId) => boolean
+  // The kind's lead runs held: no commands, no edits, project files only through Got6's read tool. Absent: none does.
+  held?: (kind: string) => boolean
 }
 
 export type LeadResolved = { ok: true; run: LeadRun } | { ok: false; error: "no_lead_kind" | "bad_choice" }

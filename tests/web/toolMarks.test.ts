@@ -18,7 +18,7 @@ const SUMS = {
 }
 
 test("only GitHub, Git and tmux show their own logo; every tool and source has a name", () => {
-  const ids = [...CHECK_IDS, "herdr", "tmux", "orca"] as const
+  const ids = [...CHECK_IDS, "grok", "openrouter", "custom", "herdr", "tmux", "orca"] as const
   expect(ids.filter((id) => TOOL_MARKS[id].art.kind === "logo")).toEqual(["gh", "git", "tmux"])
   for (const id of ids) expect(TOOL_MARKS[id].name).not.toBe("")
 })
