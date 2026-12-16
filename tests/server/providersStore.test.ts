@@ -8,7 +8,7 @@ import { removeTempDir } from "./tempDir.js"
 const KEY = "sk-test-0123456789abcdef"
 const SPACE = { id: "w1", label: "Garden" }
 const agent = { paneId: "m1", name: "fixer" }
-const run = (patch: Partial<Parameters<ProvidersStore["startFor"]>[0]> = {}) => ({ agent, space: SPACE, lead: false, fresh: true, ...patch })
+const run = (patch: Partial<Parameters<ProvidersStore["startFor"]>[0]> = {}) => ({ kind: "claude", agent, space: SPACE, lead: false, fresh: true, ...patch })
 
 let dir: string
 let env: Record<string, string | undefined>
@@ -137,7 +137,7 @@ test("settled waits for the pin a run writes in the background", async () => {
 })
 
 test("the lead's fresh run follows the owner's choice, with a model, never its space's provider", async () => {
-  let choice: { provider: "openrouter" | null; model: string | null } | null = { provider: "openrouter", model: "anthropic/claude-sonnet-4.5" }
+  let choice: { kind: string; provider: "openrouter" | null; model: string | null } | null = { kind: "claude", provider: "openrouter", model: "anthropic/claude-sonnet-4.5" }
   const store = openProvidersStore({ dir, env: () => env, leadChoice: () => choice })
   opened.push(store)
   await setUp(store)
@@ -146,11 +146,23 @@ test("the lead's fresh run follows the owner's choice, with a model, never its s
   expect(first).toMatchObject({ ok: true, label: "OpenRouter" })
   expect(first !== null && first.ok && first.env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe("anthropic/claude-sonnet-4.5")
   // A resume keeps what it started on, even after the choice changes.
-  choice = { provider: null, model: null }
+  choice = { kind: "claude", provider: null, model: null }
   const resumed = store.startFor(run({ lead: true, fresh: false }))
   expect(resumed).toMatchObject({ ok: true, label: "OpenRouter" })
   // A fresh start reads the choice again: the normal login.
   expect(store.startFor(lead)).toBeNull()
+})
+
+test("the lead's choice applies only to the kind it names; another kind's lead keeps what it started on", async () => {
+  let choice = { kind: "claude", provider: "openrouter" as "openrouter" | null, model: null as string | null }
+  const store = openProvidersStore({ dir, env: () => env, leadChoice: () => choice })
+  opened.push(store)
+  await setUp(store)
+  const lead = run({ lead: true, kind: "claude" })
+  expect(store.startFor(lead)).toMatchObject({ ok: true, label: "OpenRouter" })
+  // The owner picks Codex (no provider): the Claude lead's next fresh start stays on what it started on.
+  choice = { kind: "codex", provider: null, model: null }
+  expect(store.startFor(lead)).toMatchObject({ ok: true, label: "OpenRouter" })
 })
 
 test("a lead with no choice on an install from before keeps the normal login, whatever its space has", async () => {
@@ -161,7 +173,7 @@ test("a lead with no choice on an install from before keeps the normal login, wh
 })
 
 test("a lead on a chosen provider whose key is gone refuses; it never falls back", async () => {
-  const store = openProvidersStore({ dir, env: () => ({}), leadChoice: () => ({ provider: "openrouter", model: null }) })
+  const store = openProvidersStore({ dir, env: () => ({}), leadChoice: () => ({ kind: "claude", provider: "openrouter", model: null }) })
   opened.push(store)
   await setUp(store)
   expect(store.startFor(run({ lead: true }))).toMatchObject({ ok: false })

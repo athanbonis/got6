@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
@@ -20,7 +20,6 @@ const machine = (patch: Partial<LeadFacts> = {}): LeadFacts => ({
   loginWorks: async () => true,
   providerKind: (kind) => kind === "claude",
   providerReady: () => false,
-  modelOk: (_kind, model) => model === "opus",
   ...patch,
 })
 
@@ -29,17 +28,16 @@ test("automatic: an existing install keeps the first kind's own login", async ()
 })
 
 test("automatic: a login that cannot be told still counts as the login", async () => {
-  expect((await resolveLeadEngine(null, machine({ loginWorks: async () => null }))).ok).toBe(true)
   const run = await resolveLeadEngine(null, machine({ loginWorks: async () => null, providerReady: () => true }))
   expect(run).toMatchObject({ ok: true, run: { kind: "claude", provider: null } })
 })
 
-test("automatic: no Claude login but OpenRouter ready gives a lead on OpenRouter", async () => {
+test("automatic never picks a provider: a ready provider and a signed-out login still give provider null", async () => {
   const facts = machine({ kinds: ["claude"], loginWorks: async () => false, providerReady: (id) => id === "openrouter" })
-  expect(await resolveLeadEngine(null, facts)).toEqual({ ok: true, run: { kind: "claude", provider: "openrouter", model: null, automatic: true } })
+  expect(await resolveLeadEngine(null, facts)).toEqual({ ok: true, run: { kind: "claude", provider: null, model: null, automatic: true } })
 })
 
-test("automatic: another kind that is signed in leads before a provider is tried", async () => {
+test("automatic: another kind that is signed in leads", async () => {
   const facts = machine({ loginWorks: async (kind) => kind === "codex", providerReady: () => true })
   expect(await resolveLeadEngine(null, facts)).toMatchObject({ ok: true, run: { kind: "codex", provider: null } })
 })
@@ -47,6 +45,10 @@ test("automatic: another kind that is signed in leads before a provider is tried
 test("automatic: nothing works keeps the old behaviour, the first installed kind", async () => {
   expect(await resolveLeadEngine(null, machine({ loginWorks: async () => false }))).toMatchObject({ ok: true, run: { kind: "claude", provider: null } })
   expect(await resolveLeadEngine(null, machine({ installed: () => false }))).toEqual({ ok: false, error: "no_lead_kind" })
+})
+
+test("a file that cannot be used refuses; it is never automatic", async () => {
+  expect(await resolveLeadEngine(null, machine(), true)).toEqual({ ok: false, error: "bad_choice" })
 })
 
 test("a choice is used as it is: never a quiet fall back to another login or provider", async () => {
@@ -60,8 +62,7 @@ test("the body: automatic, a kind, a provider with a model; anything else is ref
   expect(checkLeadEngineBody({ auto: true }, facts)).toEqual({ ok: true, choice: null })
   expect(checkLeadEngineBody({ auto: true, kind: "claude" }, facts).ok).toBe(false)
   expect(checkLeadEngineBody({ kind: "claude", provider: "openrouter", model: "anthropic/claude-sonnet-4.5" }, facts)).toEqual({ ok: true, choice: { kind: "claude", provider: "openrouter", model: "anthropic/claude-sonnet-4.5" } })
-  expect(checkLeadEngineBody({ kind: "claude", model: "opus" }, facts)).toMatchObject({ ok: true })
-  expect(checkLeadEngineBody({ kind: "claude", model: "made-up" }, facts).ok).toBe(false)
+  expect(checkLeadEngineBody({ kind: "claude", model: "opus" }, facts).ok).toBe(false)
   expect(checkLeadEngineBody({ kind: "codex", provider: "openrouter" }, facts).ok).toBe(false)
   expect(checkLeadEngineBody({ kind: "antigravity" }, facts).ok).toBe(false)
   expect(checkLeadEngineBody({ kind: "claude", provider: "nope" }, facts).ok).toBe(false)
@@ -69,10 +70,10 @@ test("the body: automatic, a kind, a provider with a model; anything else is ref
   expect(checkLeadEngineBody("claude", facts).ok).toBe(false)
 })
 
-test("a damaged file means automatic", () => {
-  expect(parseLeadEngine("{nope", machine())).toBeNull()
-  expect(parseLeadEngine(null, machine())).toBeNull()
-  expect(parseLeadEngine(JSON.stringify({ kind: "gone" }), machine())).toBeNull()
+test("a damaged file, or a kind that cannot lead, is unusable; no file is automatic", () => {
+  expect(parseLeadEngine("{nope", machine())).toBe("unusable")
+  expect(parseLeadEngine(JSON.stringify({ kind: "gone" }), machine())).toBe("unusable")
+  expect(parseLeadEngine(JSON.stringify({ auto: true }), machine())).toBeNull()
 })
 
 let dir: string
@@ -108,6 +109,32 @@ test("the view lists every choice with whether it could lead and whether it is r
   expect(find("claude", "bedrock")).toMatchObject({ canLead: true, ready: false })
   expect(find("codex", "openrouter")).toBeUndefined()
   expect(JSON.stringify(view)).not.toContain(KEY)
+})
+
+test("the view says whether each own login works: true, false or unknown", async () => {
+  const store = openLeadEngineStore(dir, () => machine())
+  opened.push(store)
+  const facts = machine({ loginWorks: async (kind) => (kind === "claude" ? false : null) })
+  const second = Fastify()
+  registerLeadEngineRoutes(second, { store, facts: () => facts, label: (kind) => kind })
+  const view = (await second.inject({ method: "GET", url: "/api/lead-desk/engine" })).json()
+  await second.close()
+  const find = (kind: string) => view.choices.find((c: { kind: string; provider: string | null }) => c.kind === kind && c.provider === null)
+  expect(find("claude")).toMatchObject({ login: false, ready: false })
+  expect(find("codex")).toMatchObject({ login: null, ready: true })
+  expect(find("antigravity")).toMatchObject({ login: null, ready: false })
+})
+
+test("a damaged saved file refuses the start; a failed save changes nothing", async () => {
+  await writeFile(path.join(dir, "lead-engine.json"), "{nope")
+  const store = openLeadEngineStore(dir, () => machine())
+  expect(store.unusable()).toBe(true)
+  const blocked = await mkdtemp(path.join(os.tmpdir(), "got6-lead-engine-"))
+  const failing = openLeadEngineStore(path.join(blocked, "file", "sub"), () => machine())
+  await writeFile(path.join(blocked, "file"), "x")
+  await expect(failing.set({ kind: "claude", provider: null, model: null })).rejects.toThrow()
+  expect(failing.get()).toBeNull()
+  await removeTempDir(blocked, [failing.settled()])
 })
 
 test("the owner sets a choice; it is saved as names only and goes back to automatic", async () => {

@@ -13,37 +13,42 @@ const MAX_BYTES = 4096
 export interface LeadEngineStore {
   // null: automatic.
   get(): LeadEngineChoice | null
+  // A file that exists but cannot be used as a choice: a start refuses (never a quiet automatic).
+  unusable(): boolean
   set(choice: LeadEngineChoice | null): Promise<void>
   settled(): Promise<void>
 }
 
-export function openLeadEngineStore(dir: string, facts: () => Pick<LeadFacts, "kinds" | "providerKind" | "modelOk">): LeadEngineStore {
+export function openLeadEngineStore(dir: string, facts: () => Pick<LeadFacts, "kinds" | "providerKind">): LeadEngineStore {
   const file = path.join(dir, FILE)
-  let value: LeadEngineChoice | null | undefined
+  let value: LeadEngineChoice | null | "unusable" | undefined
   let queue: Promise<unknown> = Promise.resolve()
-  const load = (): LeadEngineChoice | null => {
+  const load = (): LeadEngineChoice | null | "unusable" => {
     if (value !== undefined) return value
-    let raw: string | null = null
     try {
-      raw = readFileSync(file, "utf8")
-      if (raw.length > MAX_BYTES) raw = null
-    } catch {
-      raw = null
+      const raw = readFileSync(file, "utf8")
+      value = raw.length > MAX_BYTES ? "unusable" : parseLeadEngine(raw, facts())
+    } catch (error) {
+      value = (error as NodeJS.ErrnoException).code === "ENOENT" ? null : "unusable"
     }
-    value = parseLeadEngine(raw, facts())
     return value
   }
   return {
-    get: load,
+    get: () => {
+      const v = load()
+      return v === "unusable" ? null : v
+    },
+    unusable: () => load() === "unusable",
     async set(choice) {
-      value = choice
       const done = queue.then(async () => {
         if (choice === null) return rm(file, { force: true })
         await mkdir(dir, { recursive: true })
         await writeAtomically(file, JSON.stringify(choice))
       })
+      // The value changes only once the write has worked: a failed save does not take effect.
       queue = done.catch(() => undefined)
       await done
+      value = choice
     },
     settled: () => queue.then(() => undefined),
   }

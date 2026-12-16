@@ -19,7 +19,10 @@ export interface LeadChoice {
   provider: ProviderId | null
   label: string
   canLead: boolean
+  // Whether it could start now: installed and, for the kind's own login, not known signed out; for a provider, on and with its key.
   ready: boolean
+  // Own-login rows only: true signed in, false signed out, null cannot be told (never a guess).
+  login?: boolean | null
 }
 
 export interface LeadEngineView {
@@ -37,9 +40,15 @@ export interface LeadEngineView {
 }
 
 // Every kind with its own login, then every provider on each provider-capable kind that can lead.
-export function leadChoices(deps: LeadEngineRouteDeps): LeadChoice[] {
+export async function leadChoices(deps: LeadEngineRouteDeps): Promise<LeadChoice[]> {
   const facts = deps.facts()
-  const own = facts.allKinds.map((kind) => ({ kind, provider: null, label: deps.label(kind), canLead: facts.kinds.includes(kind), ready: facts.kinds.includes(kind) && facts.installed(kind) }))
+  const own = await Promise.all(
+    facts.allKinds.map(async (kind): Promise<LeadChoice> => {
+      const canLead = facts.kinds.includes(kind)
+      const login = canLead && facts.installed(kind) ? await facts.loginWorks(kind).catch(() => null) : null
+      return { kind, provider: null, label: deps.label(kind), canLead, ready: canLead && facts.installed(kind) && login !== false, login }
+    }),
+  )
   const viaProvider = facts.allKinds.filter((kind) => facts.providerKind(kind)).flatMap((kind) => (deps.providers?.ids ?? []).map((id) => ({ kind, provider: id, label: PROVIDER_LABELS[id], canLead: facts.kinds.includes(kind), ready: facts.kinds.includes(kind) && facts.installed(kind) && deps.providers?.ready(id) === true })))
   return [...own, ...viaProvider]
 }
@@ -49,9 +58,9 @@ export async function leadEngineView(deps: LeadEngineRouteDeps): Promise<LeadEng
   const choice = deps.store.get()
   return {
     choice,
-    effective: await resolveLeadEngine(choice, facts),
+    effective: await resolveLeadEngine(choice, facts, deps.store.unusable()),
     kinds: facts.kinds.map((kind) => ({ kind, label: deps.label(kind), providerKind: facts.providerKind(kind) })),
-    choices: leadChoices(deps),
+    choices: await leadChoices(deps),
     providers: (deps.providers?.ids ?? []).map((id) => ({ id, label: PROVIDER_LABELS[id], enabled: deps.providers?.enabled(id) === true, ready: deps.providers?.ready(id) === true })),
   }
 }

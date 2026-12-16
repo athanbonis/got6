@@ -44,7 +44,7 @@ export interface ProvidersStore {
   startedLabel(agent: AgentKey): string | undefined
   // What a run starts with: null for the normal login, else the environment for the provider or a plain note on why it
   // cannot start. A new session decides (agent, space, normal login) and pins it; a resume keeps the pinned one.
-  startFor(run: { agent: AgentKey; space: SpaceKey; lead: boolean; fresh: boolean }): ProviderRun | null
+  startFor(run: { kind: string; agent: AgentKey; space: SpaceKey; lead: boolean; fresh: boolean }): ProviderRun | null
   // Whether the provider could start a run now: on, and with what it needs. Never reads or returns a key.
   ready(id: ProviderId): boolean
   // The key values now in the named variables, so logs and replies can redact them.
@@ -88,7 +88,7 @@ export interface ProvidersDeps {
   // The environment keys are read from, at each run start; Got6's own by default.
   env?: () => Readonly<Record<string, string | undefined>>
   // What the owner chose for the lead (Settings); null when automatic. A fresh lead run on a chosen provider follows it.
-  leadChoice?: () => { provider: ProviderId | null; model: string | null } | null
+  leadChoice?: () => { kind: string; provider: ProviderId | null; model: string | null } | null
 }
 
 // settled: resolves once every queued write is done (for a clean stop and for tests).
@@ -165,7 +165,9 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
       const pinned = pinnedOf(run.agent)
       // The lead's fresh run follows what the owner chose for it, never its space; an automatic choice keeps what the lead
       // was started on. A resume keeps what the agent started on; an agent from before this feature stays on the normal login.
-      const chosen = run.lead && run.fresh ? (deps.leadChoice?.() ?? null) : null
+      const choice = run.lead && run.fresh ? (deps.leadChoice?.() ?? null) : null
+      // The choice applies only to the kind it names; another kind's lead keeps what it started on.
+      const chosen = choice !== null && choice.kind === run.kind ? choice : null
       const id = !run.fresh ? (pinned?.started === true ? pinned.provider : null) : chosen !== null ? chosen.provider : run.lead ? (pinned?.provider ?? null) : (pinned?.provider ?? spaceOf(run.space))
       const model = id === null ? null : chosen !== null ? chosen.model : (pinned?.model ?? null)
       let result: ProviderRun | null = null

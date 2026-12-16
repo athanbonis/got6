@@ -32,24 +32,19 @@ export interface LeadFacts {
   providerKind: (kind: string) => boolean
   // Whether the provider could start a run now.
   providerReady: (id: ProviderId) => boolean
-  // A model the kind's own menu offers, for a normal login.
-  modelOk: (kind: string, model: string) => boolean
 }
 
 export type LeadResolved = { ok: true; run: LeadRun } | { ok: false; error: "no_lead_kind" | "bad_choice" }
 
 // A saved choice is used as it is: no quiet fall back to another login or provider (a provider that cannot start refuses at
-// the start). Automatic: the first kind whose own login works here; if none does, the first ready provider; else the first
-// kind installed, as before this setting.
-export async function resolveLeadEngine(choice: LeadEngineChoice | null, facts: LeadFacts): Promise<LeadResolved> {
+// the start). A file that cannot be used refuses too. Automatic never picks a provider (the owner's rule: an API key is used
+// only when chosen): the first kind whose own login is not known missing, else the first kind installed, as before this setting.
+export async function resolveLeadEngine(choice: LeadEngineChoice | null, facts: LeadFacts, unusable = false): Promise<LeadResolved> {
+  if (unusable) return { ok: false, error: "bad_choice" }
   if (choice !== null) return facts.kinds.includes(choice.kind) ? { ok: true, run: { ...choice, automatic: false } } : { ok: false, error: "bad_choice" }
   const installed = facts.kinds.filter((kind) => facts.installed(kind))
   for (const kind of installed) {
     if ((await facts.loginWorks(kind)) !== false) return { ok: true, run: { kind, provider: null, model: null, automatic: true } }
-  }
-  for (const kind of installed.filter(facts.providerKind)) {
-    const provider = PROVIDER_IDS.find((id) => facts.providerReady(id))
-    if (provider !== undefined) return { ok: true, run: { kind, provider, model: null, automatic: true } }
   }
   const first = installed[0]
   return first === undefined ? { ok: false, error: "no_lead_kind" } : { ok: true, run: { kind: first, provider: null, model: null, automatic: true } }
@@ -58,7 +53,7 @@ export async function resolveLeadEngine(choice: LeadEngineChoice | null, facts: 
 export type LeadEngineBody = { ok: true; choice: LeadEngineChoice | null } | { ok: false }
 
 // A request body: {auto: true} for automatic, else {kind, provider?, model?}. Only known values; null provider or model clears.
-export function checkLeadEngineBody(body: unknown, facts: Pick<LeadFacts, "kinds" | "providerKind" | "modelOk">): LeadEngineBody {
+export function checkLeadEngineBody(body: unknown, facts: Pick<LeadFacts, "kinds" | "providerKind">): LeadEngineBody {
   if (!isRecord(body)) return { ok: false }
   if (body.auto === true) return Object.keys(body).length === 1 ? { ok: true, choice: null } : { ok: false }
   const kind = body.kind
@@ -67,18 +62,19 @@ export function checkLeadEngineBody(body: unknown, facts: Pick<LeadFacts, "kinds
   if (provider !== null && (!isProviderId(provider) || !facts.providerKind(kind))) return { ok: false }
   const rawModel = body.model ?? null
   if (rawModel === null || rawModel === "") return { ok: true, choice: { kind, provider, model: null } }
-  if (provider === null) return typeof rawModel === "string" && facts.modelOk(kind, rawModel) ? { ok: true, choice: { kind, provider, model: rawModel } } : { ok: false }
+  // A model is a provider's own id; the normal login picks its model elsewhere, so a model without a provider is refused.
+  if (provider === null) return { ok: false }
   const model = checkModelId(rawModel)
   return model === null ? { ok: false } : { ok: true, choice: { kind, provider, model } }
 }
 
-// A saved file's content: a choice, or null for automatic or anything unreadable.
-export function parseLeadEngine(raw: string | null, facts: Pick<LeadFacts, "kinds" | "providerKind" | "modelOk">): LeadEngineChoice | null {
+// A saved file's content: a choice, or "unusable" for a file that cannot be read as a choice. A missing file is automatic and is
+// handled by the caller (null raw).
+export function parseLeadEngine(raw: string, facts: Pick<LeadFacts, "kinds" | "providerKind">): LeadEngineChoice | null | "unusable" {
   try {
-    const parsed: unknown = JSON.parse(raw ?? "")
-    const checked = checkLeadEngineBody(parsed, facts)
-    return checked.ok ? checked.choice : null
+    const checked = checkLeadEngineBody(JSON.parse(raw), facts)
+    return checked.ok ? checked.choice : "unusable"
   } catch {
-    return null
+    return "unusable"
   }
 }

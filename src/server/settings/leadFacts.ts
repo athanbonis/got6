@@ -1,6 +1,6 @@
 import type { ProviderId } from "../engine/claude/claudeProviders.js"
 import { SUPPORTED_AGENT_TYPES } from "../../shared/types.js"
-import { adapterFor, canLead, modelOption } from "../engine/adapters.js"
+import { adapterFor, canLead } from "../engine/adapters.js"
 import type { LeadFacts } from "./leadEngine.js"
 
 // What this computer can do for the lead, read from the agent adapters. The two checks that need the machine (a login, a
@@ -13,6 +13,5 @@ export function leadFacts(machine: { loginWorks: (kind: string) => Promise<boole
     loginWorks: machine.loginWorks,
     providerKind: (kind) => adapterFor(kind)?.headless?.apiProviders === true,
     providerReady: machine.providerReady,
-    modelOk: (kind, model) => modelOption(kind, model) !== null,
   }
 }

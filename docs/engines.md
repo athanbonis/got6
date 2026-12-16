@@ -331,8 +331,10 @@ Sources: https://openrouter.ai/docs/guides/guides/claude-code-integration, https
 
 What runs the lead is one setting: `lead-engine.json` in the data folder holds a choice (`kind`, `provider` or null, `model` or null; names only) or nothing, which is automatic. Code: `src/server/settings/leadEngine.ts` (pure rules), `leadEngineStore.ts`, `leadEngineRoutes.ts` (`GET`/`PUT /api/lead-desk/engine`), `leadFacts.ts` (what this computer can do, from the adapters).
 
-- **Automatic** picks the first kind that can lead, is installed and whose own login is not known to be missing. If none, the first ready provider on a provider-capable kind. If still none, the first installed kind, as before. An install from before the setting gets what it had.
+- **Automatic** picks the first kind that can lead, is installed and whose own login is not known to be missing. If none, the first installed kind, as before. Automatic never picks a provider: an API key is used only when the owner chooses it (Setup saves that choice for a computer with only a key). A saved file that cannot be read, or names a kind that cannot lead, refuses the start with a plain note; it is never read as automatic. An install from before the setting gets what it had.
 - **A choice** is used as it is. A provider that is off or has no key refuses the start; it never falls back to another login or provider.
+- **The kind matters.** The saved choice applies only to the lead of the kind it names; a lead of another kind keeps what it started on. The provider is checked before anything is created, so a refused start leaves no tab.
 - **Fresh starts decide.** A new lead start and a fresh session of the same lead (handover) read the setting; a resume keeps what the lead started on. For automatic, a fresh session of a running lead keeps what it started on.
-- **A model** is only saved with a provider (its own id, for example `anthropic/claude-sonnet-4.5`); it replaces the provider's saved model for the lead.
+- **The view** (`choices`) says per row whether it could lead and is ready, and for each own login `login`: true, false, or null when it cannot be told (macOS keeps Claude's login in the Keychain, so it reads null there, never signed out).
+- **A model** is only saved with a provider; a model without one is refused (its own id, for example `anthropic/claude-sonnet-4.5`); it replaces the provider's saved model for the lead.
 - **Owner only on this computer.** The lead's calls get 403; a paired device may read it but not change it. Replies hold names and flags, never a key.
