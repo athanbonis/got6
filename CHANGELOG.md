@@ -2,9 +2,17 @@
 
 ## Unreleased
 
+### New
+
+- A full path to a png, jpg, webp or gif in a lead or agent reply shows as a small picture under it that opens large. It works only for files in the folders HTML previews allow, never dotfiles or dot folders, and never svg. Anywhere else the path stays plain text. It works on paired devices with Full access too.
+
 ### Changed
 
 - On a phone, the Progress strip above the lead's chat is now a small ring in the top bar. One space shows its percentage and opens its Progress tab; several show how many, with the ring at their average, and open Spaces.
+
+### Fixed
+
+- HTML and Markdown previews give the same answer for a path outside the allowed folders whether or not the file exists.
 
 ## v0.9.0
 
