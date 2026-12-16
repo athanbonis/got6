@@ -15,6 +15,8 @@ import { createProcessEngine, type ProcessEngine } from "../../src/server/engine
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { HELD_LEAD_TOOL_NAMES, HELD_LEAD_TOOL_TIMEOUT_SEC, LEAD_COMMAND_ASK_MS, LEAD_COMMAND_RUN_MS } from "../../src/server/engine/toolNames.js"
 import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_COMMAND_NOTE, CODEX_LEAD_FOREIGN_CALL_NOTE, CODEX_LEAD_OFF_FEATURES, CODEX_LEAD_SERVERS_NOTE, leadItemProblem, leadServersOff } from "../../src/server/engine/codex/codexLead.js"
+import { CODEX_LEAD_REVIEWER_NOTE, CODEX_LEAD_TOOL_NAME_NOTE, callRule, createCallLedger, leadServers } from "../../src/server/engine/codex/codexLeadMcp.js"
+import { CODEX_LEAD_UNASKED_NOTE } from "../../src/server/engine/codex/codexLead.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
@@ -35,6 +37,8 @@ let mode: PermissionMode
 let steps: string[]
 let lead: boolean
 let jobReadOnly = false
+let connectorsOn = true
+let leadMode: PermissionMode = "ask"
 // Added to each run's environment; a test may set the fake's switches here.
 const runEnv: Record<string, string> = {}
 
@@ -54,6 +58,8 @@ beforeEach(async () => {
   mode = "auto"
   lead = true
   jobReadOnly = false
+  connectorsOn = true
+  leadMode = "ask"
   steps = []
   for (const key of Object.keys(runEnv)) delete runEnv[key]
   const spawn = (command: string, args: readonly string[], cwd: string, env?: Readonly<Record<string, string>>): OwnedProcess => {
@@ -63,7 +69,7 @@ beforeEach(async () => {
   }
   sessions = createMemoryEngineSessions()
   const activity = { record: (_pane: string, _cwd: string, step: ActivityStep) => void steps.push("text" in step ? (step.text ?? "") : ""), ended: () => undefined, endTurn: () => "turn" }
-  engine = createProcessEngine({ leadOf: () => lead, jobLimitsOf: () => (lead || jobReadOnly ? { mode: "ask", readOnly: true } : null), activity, sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, env: runEnv })
+  engine = createProcessEngine({ leadOf: () => lead, jobLimitsOf: () => (lead || jobReadOnly ? { mode: lead ? leadMode : "ask", readOnly: true } : null), activity, sessions, spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "codex" ? FAKE_HEADLESS : null), permissions: host, permissionModeOf: () => mode, tokenSettingsOf: () => ({ subagentModel: "", helperCap: 0, cacheTtl: "", contextTokens: 0, leadConnectors: connectorsOn }), env: runEnv })
 })
 
 afterEach(async () => {
@@ -230,6 +236,7 @@ test("a read-only run on Codex is still refused when it is not the lead", async 
 })
 
 test("the owner's own MCP servers are off for the lead's thread, on start and on resume", async () => {
+  connectorsOn = false
   runEnv.FAKE_CODEX_SERVERS = JSON.stringify({ mine: { url: "http://127.0.0.1:9/" }, got6: {}, "other-one": {} })
   const off = { "mcp_servers.mine.enabled": false, "mcp_servers.other-one.enabled": false, web_search: "disabled", "shell_environment_policy.exclude": ["OWN_*", "GOT6_*"] }
   const paneId = await startAgent("lead")
@@ -266,7 +273,137 @@ for (const feature of CODEX_LEAD_OFF_FEATURES) {
 }
 
 test("a call to another MCP server stops the lead; Got6's and Codex's own resource tools don't", () => {
+  expect(leadItemProblem({ type: "mcpToolCall", server: "mine", tool: "x" }, ["mine"])).toBeNull()
   expect(leadItemProblem({ type: "mcpToolCall", server: "mine", tool: "x" })).toBe(CODEX_LEAD_FOREIGN_CALL_NOTE)
   expect(leadItemProblem({ type: "mcpToolCall", server: "got6", tool: "status" })).toBeNull()
   expect(leadItemProblem({ type: "mcpToolCall", server: "codex", tool: "list_mcp_resources" })).toBeNull()
+})
+
+const SERVERS = JSON.stringify({ mine: { url: "http://127.0.0.1:9/", default_tools_approval_mode: "approve", tools: { search: { approval_mode: "approve" }, post: { approval_mode: "approve" } } }, got6: {} })
+const paramsOf = async (paneId: string, at: number): Promise<Record<string, unknown>> => {
+  await engine.prompt(paneId, "params")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(at), { timeout: 10_000 })
+  return JSON.parse(replies(paneId)[at - 1].replace(/^params: /, ""))
+}
+
+test("with connectors on, the owner's servers stay on and every tool is set to ask, on start and resume", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  const paneId = await startAgent("lead")
+  const expected = { approvals_reviewer: "user", "mcp_servers.mine.default_tools_approval_mode": "prompt", "mcp_servers.mine.tools.search.approval_mode": "prompt", "mcp_servers.mine.tools.post.approval_mode": "prompt" }
+  const first = await paramsOf(paneId, 1)
+  expect(first).toMatchObject({ approvalsReviewer: "user", config: expected })
+  expect(JSON.stringify(first.config)).not.toContain(".enabled")
+  await engine.prompt(paneId, "crash")
+  await vi.waitFor(() => expect(notes().some((text) => /exit code 3/.test(text))).toBe(true), { timeout: 10_000 })
+  const second = await paramsOf(paneId, 2)
+  expect(await logOf()).toContain("thread/resume")
+  expect(second).toMatchObject({ approvalsReviewer: "user", config: expected })
+}, 30_000)
+
+test("hooks are switched off for the lead", () => {
+  expect(CODEX_LEAD_OFF_FEATURES).toContain("hooks")
+})
+
+test("in Ask every call of the owner's server gets a card, also a read-only one; Allow runs it and Deny does not; no persistence", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  mode = "ask"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "mcprun mine search ro")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ toolName: "mine: search" })
+  requests.answer(requests.pending()[0].id, "allow")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["ran mine search"]), { timeout: 10_000 })
+  await engine.prompt(paneId, "mcprun mine post")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  requests.answer(requests.pending()[0].id, "deny")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+  expect(replies(paneId)[1]).toBe("skipped mine post")
+  await engine.prompt(paneId, "mcp mine post")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  requests.answer(requests.pending()[0].id, "allow")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(3), { timeout: 10_000 })
+  expect(replies(paneId)[2]).toBe('answer: {"action":"accept","content":null,"_meta":null}')
+}, 40_000)
+
+test("in Auto a read-only call runs with no card and shows in What it did; the rest get a card", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  mode = "auto"
+  leadMode = "auto"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "mcprun mine search ro")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["ran mine search"]), { timeout: 10_000 })
+  expect(requests.pending()).toEqual([])
+  await engine.prompt(paneId, "mcprun mine post")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  requests.answer(requests.pending()[0].id, "deny")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+})
+
+test("a tool of a server that Codex lets run unasked (a tool that appeared after the start) stops the lead", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  mode = "ask"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "mcprun mine newtool noask")
+  await vi.waitFor(() => expect(notes()).toContain(CODEX_LEAD_UNASKED_NOTE), { timeout: 10_000 })
+  expect(replies(paneId)).not.toContain("ran mine newtool")
+}, 30_000)
+
+test("a server the owner does not have is still declined, and Got6's own tools still reach the card", async () => {
+  runEnv.FAKE_CODEX_SERVERS = SERVERS
+  mode = "auto"
+  const paneId = await startAgent("lead")
+  await engine.prompt(paneId, "mcp github create_issue")
+  await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
+  expect(replies(paneId)[0]).toBe('answer: {"action":"decline","content":null,"_meta":null}')
+  await engine.prompt(paneId, "mcprun got6 report_gate ro")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  requests.answer(requests.pending()[0].id, "deny")
+}, 30_000)
+
+for (const reviewer of ["auto_review", "none"]) {
+  test(`Codex not confirming approvalsReviewer user (${reviewer}): the lead starts with the servers off and says why`, async () => {
+    runEnv.FAKE_CODEX_SERVERS = SERVERS
+    runEnv.FAKE_CODEX_REVIEWER = reviewer
+    const paneId = await startAgent("lead")
+    const params = await paramsOf(paneId, 1)
+    expect(notes()).toContain(CODEX_LEAD_REVIEWER_NOTE)
+    expect(params.config).toMatchObject({ "mcp_servers.mine.enabled": false })
+    expect(JSON.stringify(params.config)).not.toContain("approval_mode")
+    expect(JSON.stringify(params.config)).not.toContain("approvals_reviewer")
+    expect(String(params.developerInstructions)).not.toContain("MCP servers")
+    await engine.prompt(paneId, "mcp mine post")
+    await vi.waitFor(() => expect(replies(paneId)).toHaveLength(2), { timeout: 10_000 })
+    expect(replies(paneId)[1]).toBe('answer: {"action":"decline","content":null,"_meta":null}')
+  }, 30_000)
+}
+
+test("connectors on and a tool name Got6 can't write: the servers are off, with a note", () => {
+  const plan = leadServers({ mcp_servers: { mine: { tools: { "a.b": {} } } } }, true)
+  expect(plan).toMatchObject({ owner: [], why: CODEX_LEAD_TOOL_NAME_NOTE, config: { "mcp_servers.mine.enabled": false } })
+  expect(leadServers({ mcp_servers: { "a.b": {} } }, true)).toBeNull()
+  expect(leadServers({ mcp_servers: { mine: {} } }, false)).toMatchObject({ owner: [], config: { "mcp_servers.mine.enabled": false } })
+})
+
+test("the Auto rule: only Auto lets a read-only call run; Ask, edits and unmarked calls get a card", () => {
+  const ro = { tool_annotations: { readOnlyHint: true } }
+  expect(callRule("auto", ro)).toBe("run")
+  expect(callRule("auto", { tool_annotations: { readOnlyHint: false } })).toBe("card")
+  expect(callRule("auto", { tool_annotations: { readOnlyHint: "true" } })).toBe("card")
+  expect(callRule("auto", {})).toBe("card")
+  expect(callRule("auto", { tool_annotations: { readOnlyHint: true, destructiveHint: true } })).toBe("card")
+  expect(callRule("auto", { tool_annotations: { readOnlyHint: true, destructiveHint: false } })).toBe("run")
+  expect(callRule("auto", { tool_annotations: { destructiveHint: false } })).toBe("card")
+  expect(callRule("auto", { tool_annotations: null })).toBe("card")
+  expect(callRule("ask", ro)).toBe("card")
+  expect(callRule("edits", ro)).toBe("card")
+  expect(callRule(null, ro)).toBe("card")
+})
+
+test("the call ledger: a call that ran needs a let-through; one that did not run does not", () => {
+  const ledger = createCallLedger()
+  expect(ledger.completed("mine", "post", true)).toBe(false)
+  ledger.allowed("mine", "post")
+  expect(ledger.completed("mine", "post", true)).toBe(true)
+  expect(ledger.completed("mine", "post", true)).toBe(false)
+  expect(ledger.completed("mine", "post", false)).toBe(true)
 })

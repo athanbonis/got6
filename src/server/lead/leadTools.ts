@@ -975,9 +975,12 @@ const LEAD_FRAMING_REMINDER = "each reply is the Slack message a teammate sends 
 export interface LeadIntroRun {
   held?: boolean
   onProvider?: boolean
+  // held and "Lead uses my connectors" on: the owner's own MCP servers stay on, each call asked on a card.
+  connectors?: boolean
 }
 
 function missingConnector(run: LeadIntroRun): string {
+  if (run.held && run.connectors) return "Only if neither you nor an agent lists it, say which connector is missing. Yours are the owner's MCP servers from their Codex config: each call is asked on a card (in Auto, a call the server marks read-only may run at once); claude.ai connectors are Claude-only, so do not point the owner to claude.ai connector settings for yours."
   if (run.held) return "Only if no agent lists it, say which connector is missing. You have no connectors of your own; do not point the owner to connector settings for yours."
   if (run.onProvider) return "Only if no agent lists it, say which connector is missing. You run on a provider, so claude.ai connectors are not available to you; do not point the owner to claude.ai connector settings for yours."
   return "Only if no agent lists it, say which connector is missing and that the owner adds it in claude.ai connector settings."

@@ -6,6 +6,7 @@
 //   "helper"         spawns a sub-agent (collabAgentToolCall) that finishes within the turn
 //   "tool"           runs a command without asking, with output
 //   "mcp <server> <tool>"  asks mcpServer/elicitation/request for that tool call (as 0.178.0 does), then reports the answer
+//   "mcprun <server> <tool> [ro|noask]"  an MCP tool call item with its ask first; "ro" marks the tool readOnlyHint, "noask" runs it with no ask (a gap)
 //   "mcpbad <what>"        asks an elicitation that is not an mcp_tool_call approval ("kind"), has a form it should not ("field"), or another mode ("mode")
 //   "call <tool> <json>"   really calls that tool on Got6's MCP server (the url and token Codex was given) and reports the answer as
 //                          "result: <text>" (or "error: ..."). It gives up after FAKE_CODEX_TOOL_MS milliseconds (default: the
@@ -84,6 +85,8 @@ const settings = (params) =>
   process.env.FAKE_CODEX_LOOSE === "1"
     ? { sandbox: { type: "dangerFullAccess" }, approvalPolicy: "never" }
     : {
+        // FAKE_CODEX_REVIEWER overrides what the thread says about who reviews approvals ("none" leaves it out).
+        ...(process.env.FAKE_CODEX_REVIEWER === "none" ? {} : { approvalsReviewer: process.env.FAKE_CODEX_REVIEWER ?? params.approvalsReviewer ?? "auto_review" }),
         sandbox: {
           type: process.env.FAKE_CODEX_WIDE === "1" ? "workspaceWrite" : (SANDBOX_TYPES[params.sandbox] ?? "workspaceWrite"),
           networkAccess: false,
@@ -108,6 +111,18 @@ async function runTurn(turnId, text) {
     reply(turnId, `token: ${process.env.GOT6_MCP_TOKEN ?? "none"}`)
   } else if (text.startsWith("call ")) {
     reply(turnId, await callTool(text))
+  } else if (text.startsWith("mcprun ")) {
+    const [, server, tool, flag] = text.split(" ")
+    const call = { type: "mcpToolCall", id: `mcp-${turnId}`, server, tool, status: "inProgress", arguments: { a: 1 } }
+    item(turnId, call)
+    let ran = true
+    if (flag !== "noask") {
+      const meta = { codex_approval_kind: "mcp_tool_call", tool_name: tool, tool_description: "A tool.", tool_params: { a: 1 }, tool_params_display: [], ...(flag === "ro" ? { tool_annotations: { readOnlyHint: true } } : {}) }
+      const answer = await request("mcpServer/elicitation/request", { threadId, turnId, serverName: server, environmentId: null, mode: "form", message: "Allow the tool?", requestedSchema: { type: "object", properties: {} }, _meta: meta })
+      ran = answer.action === "accept"
+    }
+    done(turnId, { ...call, status: ran ? "completed" : "declined", result: ran ? { content: [] } : null })
+    reply(turnId, ran ? `ran ${server} ${tool}` : `skipped ${server} ${tool}`)
   } else if (text.startsWith("mcp ") || text.startsWith("mcpbad ")) {
     const [word, first, second] = text.split(" ")
     const meta = { codex_approval_kind: "mcp_tool_call", tool_name: second ?? first, tool_description: "A tool.", tool_params: { a: 1 }, tool_params_display: [], persist: ["session", "always"] }
