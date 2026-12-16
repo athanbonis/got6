@@ -107,6 +107,8 @@ export interface Agent {
   handover?: AgentHandover
   // The lead's message waiting until this agent is idle; left out when none.
   leadQueued?: { text: string; at: string }
+  // Stopped at its usage limit and goes on by itself at this time (null: not known yet); left out otherwise.
+  limitWait?: { id: string; at: string | null }
   // Its process was stopped after a while idle; its next message resumes the same session. savedBytes: its memory just
   // before it stopped, null when that could not be read. Left out when awake.
   sleeping?: { savedBytes: number | null; afterMinutes?: number }
@@ -276,6 +278,8 @@ export interface Note {
   handover?: NoteHandover
   // A note about a scheduled job; the chat shows Pause and Delete on it.
   job?: NoteJob
+  // The agent stopped at its usage limit; the chat offers Cancel while that wait (Agent.limitWait) is still there.
+  limit?: { id: string }
 }
 
 export interface NoteJob {

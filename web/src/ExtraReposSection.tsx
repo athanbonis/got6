@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react"
 import { MAX_EXTRA_REPOS } from "../../src/shared/extraRepos.js"
 import { fetchExtraRepos, saveExtraRepos } from "./api.js"
 import { extraReposText, reposFromText } from "./extraRepos.js"
+import { useReportChanged } from "./advancedChanges.js"
 
 interface ExtraReposSectionProps {
   spaceId: string
@@ -28,6 +29,7 @@ export function ExtraReposSection({ spaceId, disabled }: ExtraReposSectionProps)
   useEffect(() => {
     void load()
   }, [load])
+  useReportChanged("extraRepos", saved !== null && saved.length > 0)
 
   if (failed) return <p className="muted small">Could not load the extra repos.</p>
   if (saved === null) return null
@@ -56,7 +58,7 @@ export function ExtraReposSection({ spaceId, disabled }: ExtraReposSectionProps)
         Extra repos
       </h2>
       <p className="muted small">
-        Each agent that starts in its own worktree also gets one in each of these, on the same branch. One per line, at most {MAX_EXTRA_REPOS}: a full folder path, or a GitHub org/repo (cloned into Got6's folder when saved, which can take a while).
+        New agents also get a worktree in each of these: a folder path or a GitHub org/repo, one per line, at most {MAX_EXTRA_REPOS}.
       </p>
       <textarea
         id={`${id}-repos`}

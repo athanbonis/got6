@@ -115,10 +115,10 @@ function automaticLabel(view: LeadEngineView): string {
 function status(view: LeadEngineView, choice: LeadChoiceView, selected: boolean): { text: string; bad: boolean; disabled: boolean } {
   if (!choice.canLead) return { text: "can't lead yet", bad: true, disabled: true }
   if (choice.provider === null) {
-    if (choice.login === false) return { text: choice.held ? "not signed in, asks before each command, no edits" : "not signed in", bad: true, disabled: false }
+    if (choice.login === false) return { text: choice.held ? "not signed in, asks before most commands, no edits" : "not signed in", bad: true, disabled: false }
     if (!choice.ready) return { text: "not installed", bad: true, disabled: true }
     const base = choice.login === true ? "signed in" : "installed"
-    return { text: choice.held ? `${base}, asks before each command, no edits` : base, bad: false, disabled: false }
+    return { text: choice.held ? `${base}, asks before most commands, no edits` : base, bad: false, disabled: false }
   }
   const provider = view.providers.find((one) => one.id === choice.provider)
   if (provider === undefined || !provider.enabled) return { text: "turned off", bad: true, disabled: !selected }
@@ -161,7 +161,7 @@ export function leadRowModel(view: LeadEngineView, readOnly: boolean): LeadRowMo
 
 export const LEAD_ENGINE_NAME = "What runs the lead"
 export const LEAD_ENGINE_NOTE = "Automatic uses the first agent that is signed in. An API key is used only when you pick it here."
-export const LEAD_ENGINE_LATER = "A change takes effect at the lead's next fresh start. A running lead keeps what it started on."
+export const LEAD_ENGINE_LATER = "A change takes effect at the lead's next fresh start."
 export const LEAD_ENGINE_LOAD_FAILED = "Could not load this. Try again."
 // Nothing while it loads the first time; after a failed load the row stays with a retry.
 export function leadEngineStage(view: LeadEngineView | null, tried: boolean): "loading" | "failed" | "ready" {

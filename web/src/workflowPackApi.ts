@@ -16,7 +16,7 @@ export interface GuidanceView {
 }
 
 export const WORKFLOW_PACK_LABEL = "Workflow pack"
-export const WORKFLOW_PACK_NOTE = "Also tells agents the sub-agent model rules and to add screenshots for UI changes, and the PR card checks for them. Applies when an agent next starts or resumes."
+export const WORKFLOW_PACK_NOTE = "Adds rules on sub-agent models and UI screenshots when an agent next starts or resumes."
 
 const KIND_NAMES: Readonly<Record<string, string>> = { claude: "Claude", codex: "Codex", kimi: "Kimi", grok: "Grok", antigravity: "Antigravity" }
 

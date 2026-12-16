@@ -7,7 +7,7 @@ import type { PlanAccount, PlanUsageSource } from "./planUsage.js"
 import { accountOwnerLabel, type AccountStatus } from "../../shared/accounts.js"
 import { COMMAND_NAME, type AgentCommand, type Got6Action } from "../../shared/agentCommand.js"
 import type { ContextMeter, ContextReading } from "../../shared/contextMeter.js"
-import { claudeGot6Command, createClaudeCommands } from "./claude/claudeCommands.js"
+import { claudeConfigDir, claudeGot6Command, createClaudeCommands } from "./claude/claudeCommands.js"
 import { claudeFolder } from "./claude/claudeFolderSource.js"
 import { AGY_EFFORTS, AGY_HEADLESS, agyAddDirArgs } from "./antigravity/antigravityHeadless.js"
 import { agyLaunch } from "./antigravity/antigravityProgram.js"
@@ -62,7 +62,8 @@ export interface AgentAdapter {
   readTranscript(path: string): Promise<TranscriptItem[]>
   // What a stored reply keeps as its transcript path for a session, when the agent's history is found by session id
   // rather than a path; absent or empty means no history link.
-  transcriptRef?: (sessionId: string) => string
+  // accountId: the added account the session ran on (none: the usual login), so its history is read from that account's own folder.
+  transcriptRef?: (sessionId: string, accountId?: string) => string
   worktreeArgs?: (name: string) => string[]
   // The new branch the agent creates for its worktree; required with worktreeArgs for Got6 to offer cleanup.
   worktreeBranch?: (name: string) => string
@@ -136,13 +137,11 @@ export interface AgentAdapter {
   // finds them. Absent when its sessions do not depend on the folder, or that is not known.
   folderMoved?: (from: string, to: string) => Promise<void>
   // Start with an existing session of the agent (the start route's `resume`): validId is the id's shape; exists reads the
-  // agent's own saved sessions in the account's login folder (null: the default login's), read-only. Absent means the kind cannot be started on a session.
+  // agent's own saved sessions in the account's login folder (null: the usual login's own, also when an added account is the default), read-only. Absent means the kind cannot be started on a session.
   resumeSession?: { validId: (id: string) => boolean; exists: (id: string, accountFolder: string | null) => Promise<boolean> }
   // Setup's "Your projects": folders the agent's own history says it worked in since then, read-only. Only folder
   // paths and dates; never chat text. Absent means none are found for this kind.
   recentFolders?: (since: number) => Promise<SeenFolder[]>
-  // Extra environment for reading the Default login's plan usage, read at each poll; absent means the process environment.
-  defaultLoginEnv?: () => Record<string, string>
 }
 
 // used_percentage is Claude's own number (input tokens of the last reply against the full window, per
@@ -281,7 +280,13 @@ const CODEX_EFFORTS: AgentEfforts = {
   startArgs: (id) => codexConfig("model_reasoning_effort", id),
 }
 
-const CODEX_SESSIONS = codexSessionReader({ env: process.env, homedir: os.homedir() })
+// Where an added account's login folder is, for the history of an agent that ran on it. Bound once at start (main.ts) to the
+// accounts store; until then, and for an id the store does not know, nothing is read.
+let accountFolders: (kind: string, id: string) => string | null = () => null
+export function bindAccountFolders(find: (kind: string, id: string) => string | null): void {
+  accountFolders = find
+}
+const CODEX_SESSIONS = codexSessionReader({ env: process.env, homedir: os.homedir(), accountFolder: (id) => accountFolders("codex", id) })
 
 const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter>([
   [
@@ -301,7 +306,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       readTranscript,
       worktreeArgs: (name) => ["--worktree", name],
       folderMoved: async (from, to) => void (await copyClaudeSessions(claudeFolder(), from, to)),
-      resumeSession: { validId: isClaudeSessionId, exists: (id, accountFolder) => claudeSessionExists(accountFolder ?? claudeFolder(), id) },
+      resumeSession: { validId: isClaudeSessionId, exists: (id, accountFolder) => claudeSessionExists(accountFolder ?? claudeConfigDir(process.env, os.homedir()), id) },
       recentFolders: (since) => claudeRecentFolders({ env: { ...process.env, CLAUDE_CONFIG_DIR: claudeFolder() }, homedir: os.homedir() }, since),
       // Claude names the worktree's new branch worktree-<name>.
       worktreeBranch: (name) => `worktree-${name}`,
@@ -320,7 +325,6 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       efforts: CLAUDE_EFFORTS,
       withImages: claudeWithImages,
       planUsage: CLAUDE_PLAN_USAGE,
-      defaultLoginEnv: () => ({ CLAUDE_CONFIG_DIR: claudeFolder() }),
       commands: createClaudeCommands({ configDir: claudeFolder }),
       isRawCommand: claudeIsRawCommand,
       got6Command: claudeGot6Command,
@@ -491,12 +495,13 @@ export function accountSignIn(kind: string, folder: string): { command: string; 
 
 // Browser sign-in into an account's folder: the agent's own login command with the folder's env, and the hosts its
 // printed link may point at. null when the kind has none.
-export function accountLoginRun(kind: string, folder: string): { command: string; args: string[]; env: Record<string, string>; hosts: readonly string[] } | null {
+export function accountLoginRun(kind: string, folder: string): { command: string; args: string[]; env: Record<string, string>; hosts: readonly string[]; exclusive?: string } | null {
   const headless = adapterFor(kind)?.headless
   const env = headless?.accountEnv?.(folder)
   if (!headless?.login || !env) return null
   const run = launched(headless, headless.login.command, headless.login.args)
-  return { ...run, env, hosts: headless.login.hosts }
+  // exclusive: set by an agent whose sign-in page uses one fixed local port, so only one of its sign-ins runs at a time.
+  return { ...run, env, hosts: headless.login.hosts, ...(headless.login.exclusive === undefined ? {} : { exclusive: headless.login.exclusive }) }
 }
 
 // The kind's own command started the way its runs are (launch: e.g. an npm shim's program on Windows), never a shell.
@@ -506,17 +511,22 @@ function launched(headless: HeadlessAgent, command: string, args: readonly strin
 }
 
 // Who is signed in: the agent's read-only status command, with the folder's env (null folder: the default account).
-export function accountStatusRun(kind: string, folder: string | null): { command: string; args: string[]; env: Record<string, string>; parse: (output: string) => AccountStatus | null } | null {
+export function accountStatusRun(kind: string, folder: string | null): { command: string; args: string[]; env: Record<string, string>; stderr?: true; parse: (output: string, code: number | null) => AccountStatus | null } | null {
   const headless = adapterFor(kind)?.headless
   const status = headless?.authStatus
   if (!status) return null
   const env = folder === null ? {} : headless.accountEnv?.(folder)
-  return env ? { ...launched(headless, status.command, status.args), env, parse: status.parse } : null
+  return env ? { ...launched(headless, status.command, status.args), env, ...(status.stderr ? { stderr: true as const } : {}), parse: status.parse } : null
 }
 
 // The account name a home folder entry's name suggests for the kind (".claude-smt": "smt"); null when it is not one.
 export function accountFolderLabel(kind: string, name: string): string | null {
   return adapterFor(kind)?.headless?.accountFolderLabel?.(name) ?? null
+}
+
+// The line shown once where accounts of the kind are added; null when the kind has none.
+export function accountNote(kind: string): string | null {
+  return adapterFor(kind)?.headless?.accountNote?.(process.env) ?? null
 }
 
 // The kind's default login folder (its main account), so it is not added again as an account; null when not known.
@@ -617,14 +627,14 @@ export function usageOwner(agentType: string): string | null {
   return adapterFor(agentType)?.label ?? null
 }
 
-// The default login of each agent kind that can read plan usage, labelled like its status line reports.
+// The usual login of each agent kind that can read plan usage, labelled like its status line reports. Read with Got6's own
+// environment, as an agent on the usual login runs, whichever account is the default: an added account has its own reading.
 export function planAccounts(): PlanAccount[] {
   return SUPPORTED_AGENT_TYPES.flatMap((kind) => {
     const adapter = adapterFor(kind)
     const source = adapter?.planUsage
     if (adapter === null || source === undefined) return []
-    const env = adapter.defaultLoginEnv
-    return [{ accountLabel: adapter.label, kind, source: env === undefined ? source : { ...source, read: (deps) => source.read({ ...deps, env: { ...deps.env, ...env() } }) } }]
+    return [{ accountLabel: adapter.label, kind, source }]
   })
 }
 

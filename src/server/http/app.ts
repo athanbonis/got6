@@ -8,7 +8,7 @@ import type { EngineCommandList } from "../engine/engineCommandList.js"
 import { createChangesReader, type ChangesReader } from "../worktrees/changesReader.js"
 import { registerChangesRoutes } from "../worktrees/changesRoutes.js"
 import { readOwnChangelog, registerChangelogRoutes, type ChangelogReader } from "../updates/changelogRoutes.js"
-import { connectionAdapters } from "../engine/adapters.js"
+import { accountOwner, connectionAdapters } from "../engine/adapters.js"
 import { registerConnectionsRoutes } from "../settings/connectionsRoutes.js"
 import { createConnectionsStore, type ConnectionsStore } from "../settings/connectionsStore.js"
 import { createMemoryAgentSettings, type AgentSettings } from "../engine/agentSettings.js"
@@ -25,6 +25,7 @@ import { createMemorySpaceGroups, type SpaceGroups } from "../spaces/spaceGroups
 import { registerImageRoutes } from "../messages/imageRoutes.js"
 import type { ImageStore } from "../messages/images.js"
 import { createHomeResolver, type SpaceHomes } from "../spaces/spaceHomes.js"
+import { stricterMode } from "../../shared/permissionMode.js"
 import { createStartContext, decisionsContextText, folderSpaceText, NO_NESTED_CLONES, spaceContextText } from "../spaces/spaceContext.js"
 import type { Store } from "../messages/store.js"
 import { createMemoryReadState, type ReadStateStore } from "../messages/readState.js"
@@ -50,6 +51,7 @@ import { runFreshUnderGuard } from "../engine/freshGuard.js"
 import { registerLeadMessagesRoutes } from "../lead/leadMessagesRoutes.js"
 import { createTalkWaits, registerTalkRoutes } from "../lead/talkRoutes.js"
 import { registerRepoTrustRoutes } from "../repos/repoTrustRoutes.js"
+import { repoStanding } from "../lead/repoStanding.js"
 import { createCloneApprovals } from "../repos/repoTrust.js"
 import { createCloneSources, recordedSource, createGhLogin, gitRemoteOf, createNewRepoTrust } from "../repos/repoTrustPolicy.js"
 import type { TrustedOrgs } from "../repos/trustedOrgs.js"
@@ -114,7 +116,7 @@ import { leadFacts } from "../settings/leadFacts.js"
 import type { LeadEngineStore } from "../settings/leadEngineStore.js"
 import { registerProviderRoutes, startProvider } from "../settings/providerRoutes.js"
 import type { ProvidersStore } from "../settings/providersStore.js"
-import { deliverOneHeld, type HeldPrompts } from "../updates/heldPrompts.js"
+import { deliverOneHeld, type HeldPrompts, type RefusedStarts } from "../updates/heldPrompts.js"
 import { createSelfUpdate, type SelfUpdate, type SelfUpdateDeps } from "../updates/selfUpdate.js"
 import { registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
@@ -154,6 +156,9 @@ import type { NewDecision } from "../../shared/leadDesk.js"
 import type { LeadDone } from "../lead/leadDone.js"
 import { agentTarget } from "../../shared/leadDone.js"
 import type { WakeStore } from "../lead/leadWakeStore.js"
+import type { LeadQueueStore } from "../lead/leadQueue.js"
+import { createLimitWaits, type LimitWaitStore } from "../engine/limitWait.js"
+import { registerLimitWaitRoutes } from "./limitWaitRoutes.js"
 import type { PrSnapshotStore } from "../prs/prSnapshotStore.js"
 import { leadQuietStart } from "../lead/leadRestart.js"
 import { createScheduler, type Scheduler } from "../lead/scheduler.js"
@@ -169,7 +174,7 @@ import { takesLeadMessage } from "../../shared/agentIdle.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
 import { registerDecisionLogRoutes } from "../spaces/decisionLogRoutes.js"
 import type { ManageApi, RouteCall } from "../lead/leadAgents.js"
-import { accountDefaultFolder, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools } from "../engine/adapters.js"
+import { accountDefaultFolder, accountNote, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools } from "../engine/adapters.js"
 import { acknowledgedIds } from "../../shared/needsYou.js"
 import { createHandovers } from "../handover/handover.js"
 import { createHibernator, hibernateDelay, HIBERNATE_DEFAULT_MINUTES } from "../engine/hibernate.js"
@@ -314,6 +319,10 @@ export interface AppDeps {
   leadDone?: LeadDone
   // The lead wake's held state across a restart; kept in memory only when not given.
   leadWakeState?: WakeStore
+  // The lead's held messages across a restart; kept in memory only when not given.
+  leadQueue?: LeadQueueStore
+  // Agents waiting for their usage limit to reset, across a restart; kept in memory only when not given.
+  limitWaits?: LimitWaitStore
   // Agents' step lists across a restart and new sessions; kept in memory only when not given.
   stepStore?: StepStore
   // Scheduler: the jobs file; with the Lead desk, jobs wake the lead. Without either, no scheduler.
@@ -424,6 +433,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const attached = repoRecords.attached(space.id)
     return attached.length > 0 ? attached : repoRecords.all().filter((repo) => home !== null && repo.path === home)
   }
+  // What Got6's records say of the repos and spaces, for run_command's Auto list (repoStanding.ts). Read at each call.
+  const standingFacts = (): Parameters<typeof repoStanding>[1] => ({
+    spaces: () => (poller.current()?.spaces ?? []).map((space) => ({ id: space.id, home: spaceHomes.get(space), extraRepos: spaceHomes.extraRepos(space), trusted: spaceHomes.trusted(space), mode: spaceHomes.permissionMode(space), source: spaceHomes.source(space) })),
+    records: () => repoRecords.all().map((record) => ({ path: record.path, ...(record.github === undefined ? {} : { github: record.github }), users: repoRecords.users(record.id) })),
+    sourceTrusted: (source) => repoTrust.trusted(source),
+  })
   // What the lead sees of a space's repos. With no record, what is on disk is shown, never trusted. Other spaces are named.
   const repoStatus = (space: EngineSpace): string => {
     const records = recordsOf(space)
@@ -500,8 +515,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const { guard, withFreshSnapshot, withStandupGuard } = createSharedGuard(poller)
 
   // Called without awaiting first, a note is queued in call order. A lost note only loses the channel line.
-  const addNote = async (source: { workspaceId: string; paneId: string; name: string }, text: string, shift = false, leadAction = false, handover?: NoteHandover, job?: NoteJob): Promise<void> => {
-    await store.addNote({ workspaceId: source.workspaceId, paneId: source.paneId, agentName: source.name, text, ...(shift ? { shift: true } : {}), ...(leadAction ? { leadAction: true } : {}), ...(handover === undefined ? {} : { handover }), ...(job === undefined ? {} : { job }) }, now()).catch(() => undefined)
+  const addNote = async (source: { workspaceId: string; paneId: string; name: string }, text: string, shift = false, leadAction = false, handover?: NoteHandover, job?: NoteJob, limit?: { id: string }): Promise<void> => {
+    await store.addNote({ workspaceId: source.workspaceId, paneId: source.paneId, agentName: source.name, text, ...(shift ? { shift: true } : {}), ...(leadAction ? { leadAction: true } : {}), ...(handover === undefined ? {} : { handover }), ...(job === undefined ? {} : { job }), ...(limit === undefined ? {} : { limit }) }, now()).catch(() => undefined)
   }
 
   // end_agent runs $end's own steps; set once the manage routes are registered below.
@@ -552,14 +567,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.commandRunner
-                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), standing: (top) => repoStanding(top, standingFacts()), ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.searchRunner && deps.permissions
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.searchRunner
-                return { webSearches: { runner, args: (agent: EngineSnapshot["agents"][number]) => savedRunArgs(agent.agentType, settings.model(agent), settings.effort(agent)), secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { webSearches: { runner, args: (agent: EngineSnapshot["agents"][number]) => savedRunArgs(agent.agentType, settings.model(agent), settings.effort(agent)), accountFolder: (paneId: string) => (deps.engine.accountFolderOf ? deps.engine.accountFolderOf(paneId) : null), secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),
@@ -579,8 +594,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             run: runFreshUnderGuard(guard, poller),
             isMine: (agent) => settings.mine(agent),
             isIdle: (agent) => !switching.has(agent.paneId) && idleForOthers(agent),
-            takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
-            leadTakes: (agent) => !switching.has(agent.paneId) && !handovers.active(agent.paneId) && !send.pendingWrites.has(agent.paneId) && takesLeadMessage(agent, adapterFor(agent.agentType)?.takesMidTurn === true),
+            // Held while it waits for its usage limit (limitWait.ts); they go once it resets.
+            takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId) && !limitWaits.holds(agent.paneId),
+            leadTakes: (agent) => !limitWaits.holds(agent.paneId) && !switching.has(agent.paneId) && !handovers.active(agent.paneId) && !send.pendingWrites.has(agent.paneId) && takesLeadMessage(agent, adapterFor(agent.agentType)?.takesMidTurn === true),
             permissionModeOf: (agent, space) => leadLimits(agent.paneId)?.mode ?? spaceHomes.permissionMode(space),
             leadMessagesIn: (space) => spaceHomes.leadMessages(space),
             send: (agent, text, leadName) => send.sendPrompt(agent, text, undefined, undefined, false, [], false, leadName),
@@ -614,7 +630,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             spaceInfo: (space) => ({ repo: repoStatus(space), topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space), account: deps.accounts ? spaceAccountText(leadAccountKinds(), (kind) => deps.accounts?.spaceChoice(space, kind) ?? null) : "" }),
             agentInfo: (agent) => {
               const pr = agentPrs.get(agent.cwd) ?? null
-              return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null, connectors: agentConnectorsText(adapterFor(agent.agentType)?.connections ?? null, deps.connections?.of(agent.paneId) ?? null) }
+              return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null, limit: limitWaits.view(agent.paneId), connectors: agentConnectorsText(adapterFor(agent.agentType)?.connections ?? null, deps.connections?.of(agent.paneId) ?? null) }
             },
             accounts: () => accountsLine(leadAccountKinds()),
             connectors: () => connectorsLine({ lead: { off: deps.connections?.leadOff() ?? null, found: (() => { const lead = deps.leadDesk?.data().paneId ?? null; return lead === null ? null : (deps.connections?.of(lead) ?? null) })() }, kinds: connectionAdapters().map((adapter) => ({ facts: adapter.facts })) }),
@@ -623,6 +639,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           hasTools: (agent) => hasGot6Tools(agent.agentType),
           done: deps.leadDone,
           ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
+          ...(deps.leadQueue ? { queueStore: deps.leadQueue } : {}),
+          atLimit: (paneId: string) => limitWaits.has(paneId),
           ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead") } } : {}),
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
           ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
@@ -711,7 +729,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         sessionId: agent.sessionId,
         percent: reading.contextPercent,
         readingAt: reading.at,
-        idle: !switching.has(agent.paneId) && send.isIdle(agent),
+        idle: !switching.has(agent.paneId) && send.isIdle(agent) && !limitWaits.has(agent.paneId),
         lastPromptAt: lastPrompt ? Date.parse(lastPrompt.at) : null,
         tried: agent.sessionId !== null && handovers.autoTried(agent.paneId, agent.sessionId),
         handingOver: handovers.active(agent.paneId),
@@ -746,7 +764,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     addNote,
   })
   deps.replies?.events.subscribe(async (event) => {
-    if (event.kind === "contextLive" || event.kind === "compaction") await compactionSave?.event(event)
+    if (event.kind === "contextLive" || event.kind === "compaction" || event.kind === "limit") await compactionSave?.event(event)
   })
   // Hibernate: an idle agent's process stops after a while and its next message resumes it. Not the lead, whose wake path is its own.
   const hibernator = createHibernator({
@@ -776,12 +794,38 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
   poller.onTick?.(async (snapshot) => spaceStatus.check(snapshot.spaces))
   if (leadRuntime) poller.onTick?.((snapshot) => leadRuntime.check(snapshot))
+  // An agent stopped by its plan's usage limit goes on by itself once it resets; what waits for it goes first.
+  const limitOwner = (agent: { paneId: string; name: string; agentType: string }): string | null => (deps.accounts ? accountOwner(deps.accounts, agent) : undefined) ?? adapterFor(agent.agentType)?.label ?? null
+  const limitWaits = createLimitWaits({
+    run: runFreshUnderGuard(guard, poller),
+    ...(deps.limitWaits ? { store: deps.limitWaits } : {}),
+    on: () => deps.got6Settings?.value("resumeAfterLimit") !== false,
+    takes: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
+    held: (agent) => leadRuntime?.heldFor(agent.paneId) === true,
+    paused: (paneId) => deps.leadDesk?.data().paneId === paneId && deps.leadDesk.data().paused,
+    accountOf: (pane) => {
+      const agent = findAgent(pane.paneId)
+      return agent === undefined ? null : limitOwner(agent)
+    },
+    reading: (agent) => {
+      const owner = limitOwner(agent)
+      const found = usage.accounts().find((account) => account.owner === owner)
+      return found === undefined ? undefined : { id: null, windows: [found.fiveHour, found.sevenDay] }
+    },
+    send: (agent, text) => sendSystem(agent, text, { restore: true }),
+    note: (source, text, limitId) => addNote(source, text, false, false, undefined, undefined, limitId === undefined ? undefined : { id: limitId }),
+    now,
+  })
+  deps.replies?.events.subscribe((event) => limitWaits.event(event))
+  poller.onTick?.((snapshot) => limitWaits.check(snapshot))
+  registerLimitWaitRoutes(app, { cancel: limitWaits.cancel })
   // Idle for anything but the handover itself: a handover under way holds the agent.
   const idleForOthers = (agent: SnapshotAgent): boolean => send.isIdle(agent) && !handovers.active(agent.paneId)
   const isIdle = idleForOthers
   if (deps.updates && held) {
     const runHeld = runFreshUnderGuard(guard, poller)
     const log = deps.updates.log
+    const refused: RefusedStarts = new Map()
     const selfUpdate = createSelfUpdate({
       ...deps.updates,
       heldCount: () => held.count(),
@@ -792,14 +836,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           held,
           run: runHeld,
           takesMessage: (agent) => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId),
-          prompt: async (paneId, text, images) => {
+          prompt: async (paneId, text, images, quiet) => {
             const done = paneBusy(paneId)
             try {
-              return await engine.prompt(paneId, text, images === undefined ? undefined : { images })
+              return await engine.prompt(paneId, text, { ...(images === undefined ? {} : { images }), ...(quiet ? { quietRefusal: true as const } : {}) })
             } finally {
               done()
             }
           },
+          refused,
+          now: () => Date.now(),
           log,
         }),
     })
@@ -842,7 +888,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       prAdded: (space) => spaceStatus.soon(space),
     })
     if (pickups) followPickups(deps.replies.events, pickups)
-    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId) => adapterFor(kind)?.transcriptRef?.(sessionId) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
+    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
   }
 
   registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)), device: deviceGate })
@@ -881,7 +927,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const sources = { picks: () => deps.setup?.firstRun.progress().picks ?? [], leadEngine, ...(deps.providers ? { providers: deps.providers } : {}), past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })) }
     return shownAccounts(accounts, planAccounts(), ownLoginFacts(sources, snapshot))
   })
-  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), queuedOf: (paneId) => {
+  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), limitWaitOf: limitWaits.view, queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
@@ -1098,7 +1144,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     },
     found: async (kind, taken) => pickFoundFolders(await accountTools.homeEntries(), { platform: accountTools.platform, homedir: accountTools.homedir, defaultFolder: accountDefaultFolder(kind), dataDir: accountTools.dataDir, taken, labelOf: (name) => accountFolderLabel(kind, name) }),
   }
-  if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}), ...(tools ? { tools } : {}) })
+  if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, kindNote: accountNote, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}), ...(tools ? { tools } : {}) })
   if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: { ids: PROVIDER_IDS, ready: (id) => deps.providers?.ready(id) === true, enabled: (id) => deps.providers?.view().find((view) => view.id === id)?.config.enabled === true } } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
   if (updates) registerUpdateRoutes(app, updates)

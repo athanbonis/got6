@@ -20,15 +20,22 @@ export interface SettingsGroup {
   settings: SettingId[]
 }
 
-export function settingsGroups(space: { folderSpace?: boolean; leadDesk?: boolean }): SettingsGroup[] {
+export interface SpaceSettingsLayout {
+  // Shown at once.
+  first: SettingId[]
+  // Under the closed Advanced.
+  advanced: SettingsGroup[]
+}
+
+export function spaceSettingsLayout(space: { folderSpace?: boolean; leadDesk?: boolean }): SpaceSettingsLayout {
   const folder = space.folderSpace === true
   const desk = space.leadDesk === true
-  const agents: SettingId[] = ["account", "provider", "permissions", ...(folder ? [] : ["startInMain" as const]), "autoHandover", "workflowPack"]
-  const repo: SettingId[] = [...(folder ? ["attachedRepos" as const] : ["worktreeSetup" as const, "extraRepos" as const]), ...(desk ? [] : ["repoTrust" as const])]
-  const limits: SettingId[] = ["spendLimit", "spaceLimits", desk ? "leadPause" : "leadMessages"]
-  return [
-    { title: "Agents", settings: agents },
-    { title: "Repo", settings: repo },
-    { title: "Limits and lead", settings: limits },
-  ]
+  return {
+    first: ["permissions", "account", "provider", ...(folder ? ["attachedRepos" as const] : []), desk ? "leadPause" : "repoTrust"],
+    advanced: [
+      { title: "Agents", settings: ["autoHandover", "workflowPack"] },
+      ...(folder ? [] : [{ title: "Worktrees", settings: ["startInMain" as const, "worktreeSetup" as const, "extraRepos" as const] }]),
+      { title: "Limits and lead", settings: ["spendLimit", "spaceLimits", ...(desk ? [] : ["leadMessages" as const])] },
+    ],
+  }
 }

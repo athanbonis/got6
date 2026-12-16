@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { AccountUsage } from "../../src/shared/types.js"
-import { accountErrorText, accountUsageFor, foundFolderText, isAccountsList, parseStatuses, pickableKinds, FORGET_TEXT, removeConfirmText, ringsText, safeSignInLink, sameLoginNotes, signInWhere, statusText, usageNoteFor, withAccountTag } from "../../web/src/accountsView.js"
+import { accountErrorText, accountUsageFor, folderExample, foundFolderText, isAccountsList, parseStatuses, pickableKinds, FORGET_TEXT, removeConfirmText, ringsText, safeSignInLink, sameLoginNotes, signInWhere, statusText, usageNoteFor, withAccountTag } from "../../web/src/accountsView.js"
 
 const item = { id: "abc123", label: "Work", owner: "Claude Code - Work", users: [], signIn: { command: "claude", env: { CLAUDE_CONFIG_DIR: "C:/d/accounts/claude/abc123" }, folder: "C:/d/accounts/claude/abc123", line: '$env:CLAUDE_CONFIG_DIR="C:/d/accounts/claude/abc123"; claude', shell: "powershell" as const, window: true } }
 const list = { enabled: true, kinds: [{ kind: "claude", label: "Claude Code", fallback: true, accounts: [item], kept: [] }, { kind: "codex", label: "Codex", fallback: true, accounts: [], kept: [] }] }
@@ -66,4 +66,9 @@ test("statuses and found folders are checked; only an https sign-in link is show
   expect(safeSignInLink("http://claude.ai/")).toBeNull()
   expect(safeSignInLink(null)).toBeNull()
   expect(foundFolderText({ name: ".claude-smt", folder: "/home/me/.claude-smt", label: "smt" })).toBe("~/.claude-smt")
+})
+
+test("the folder example is named after the agent", () => {
+  expect(folderExample("claude")).toBe("Full path, e.g. ~/.claude-side")
+  expect(folderExample("codex")).toBe("Full path, e.g. ~/.codex-side")
 })

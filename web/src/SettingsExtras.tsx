@@ -10,7 +10,7 @@ export function ModesPicker({ value, disabled, save }: { value: SettingValue; di
   return (
     <div className="modes-wrap" id="settings-row-leadMode">
       <div className="name">Character mode</div>
-      <div className="desc">Pick how your lead sounds. Tone only: facts and rules stay the same. Applies from the lead's next session; a running lead is told.</div>
+      <div className="desc">How your lead sounds; facts and rules stay the same.</div>
       <div className="modes">
         {modeCards(value).map((mode) => (
           <button key={mode.id} type="button" className="mode" aria-pressed={mode.pressed} disabled={disabled} onClick={() => void pickMode(save, mode.id)}>

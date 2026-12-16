@@ -57,7 +57,7 @@ beforeEach(async () => {
       active: () => "ok",
       identity: () => who,
       ask: (card, options) => requests.ask(paneId, card, options),
-      search: (run) => runner.run("codex", { ...run, args: [] }),
+      search: (run) => runner.run("codex", { ...run, args: [], accountFolder: null }),
       slot,
       secrets: () => [],
       limits: { watchMs: 30 },

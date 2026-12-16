@@ -1,0 +1,84 @@
+/* The closed "Advanced" in Settings and in a space's settings. */
+.settings-advanced {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.settings-advanced > summary {
+  cursor: pointer;
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.advanced-note {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--warn-text);
+  font-size: 11px;
+}
+
+/* In a space's settings the groups inside keep the panel's spacing. */
+.space-panel .settings-advanced > .space-settings-group:first-of-type {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-page .settings-advanced > .card + .card {
+  margin-top: 12px;
+}
+
+.settings-page .settings-advanced .grp-sub {
+  margin: 20px 0 8px;
+}
+
+.settings-page .settings-advanced .grp {
+  margin: 20px 0 0;
+}
+
+.settings-page .grp .settings-advanced .grp h2 {
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+
+.settings-page .modes-wrap + #settings-row-styleNotes {
+  margin-top: 12px;
+}
+
+/* One provider: name and switch on a line, "Set up" under them. */
+.settings-page .provider-row {
+  min-width: 0;
+  margin: 0;
+  border-width: 1px 0 0;
+}
+
+.settings-page .provider-row > details,
+.settings-page .provider-row > .inline-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.settings-page .provider-row summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* The phone's finger padding stays, without the gap it makes. */
+@media (max-width: 559px) {
+  .settings-page .provider-row summary {
+    margin-block: -8px;
+  }
+}
+
+.settings-page .provider-row details > label {
+  display: grid;
+  gap: 4px;
+  max-width: 420px;
+  margin-top: 10px;
+}

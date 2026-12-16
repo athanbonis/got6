@@ -33,6 +33,8 @@ export interface KindAccounts {
   fallback: boolean
   // The account new starts use when nothing else picks one; null or absent is the usual login.
   defaultId?: string | null
+  // One short line for the add form (what a new account starts without).
+  note?: string
   accounts: AccountItem[]
   kept: AccountItem[]
 }
@@ -53,7 +55,7 @@ function isItem(value: unknown): value is AccountItem {
 }
 
 function isKind(value: unknown): value is KindAccounts {
-  return isRecord(value) && typeof value.kind === "string" && typeof value.label === "string" && typeof value.fallback === "boolean" && (value.defaultId === undefined || value.defaultId === null || typeof value.defaultId === "string") && Array.isArray(value.accounts) && value.accounts.every(isItem) && Array.isArray(value.kept) && value.kept.every(isItem)
+  return isRecord(value) && typeof value.kind === "string" && typeof value.label === "string" && typeof value.fallback === "boolean" && (value.defaultId === undefined || value.defaultId === null || typeof value.defaultId === "string") && (value.note === undefined || typeof value.note === "string") && Array.isArray(value.accounts) && value.accounts.every(isItem) && Array.isArray(value.kept) && value.kept.every(isItem)
 }
 
 export function isAccountsList(value: unknown): value is AccountsList {
@@ -76,7 +78,7 @@ export function removeConfirmText(label: string, agents: readonly string[], ownF
   return agents.length === 0 ? `Remove ${label}? Its login folder stays on disk.` : `${names} ${agents.length === 1 ? "is" : "are"} still on ${label} and can only resume while its login folder stays. Remove it anyway? The folder is kept.`
 }
 
-export const DELETE_LOGIN_TEXT = "Delete the login data of this account? You will have to sign in again to use it. This cannot be undone."
+export const DELETE_LOGIN_TEXT = "Delete the login data of this account? You will have to sign in again to use it. The folder also holds its saved chats, so agents on it cannot resume. This cannot be undone."
 export const FORGET_TEXT = "Forget this account? Got6 drops it from the list. Your folder and the login in it stay as they are."
 
 // The account's limits, matched by owner label; null when none are known yet.
@@ -114,7 +116,7 @@ export function accountErrorText(error: string): string {
     case "no_terminal":
       return "Could not open a terminal here. Copy the line below and run it yourself."
     case "busy":
-      return "A sign-in is already running for this account."
+      return "A sign-in is already running. Wait for it to finish, then try again."
     case "no_browser":
       return "Browser sign-in is not available here. Sign in in a terminal instead."
     case "timeout":
@@ -216,3 +218,6 @@ export function safeSignInLink(url: string | null | undefined): string | null {
 export function foundFolderText(found: FoundFolder): string {
   return `~/${found.name}`
 }
+
+// The example in the folder field, named after the agent whose login it is.
+export const folderExample = (kind: string): string => `Full path, e.g. ~/.${kind}-side`

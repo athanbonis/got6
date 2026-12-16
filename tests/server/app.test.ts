@@ -12,6 +12,7 @@ import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHo
 import { RECORD_DECISION_LINE } from "../../src/server/spaces/spaceContext.js"
 import { openProfile, type Profile } from "../../src/server/settings/profile.js"
 import { createPoller, type Poller } from "../../src/server/engine/poller.js"
+import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { createSubagentTracker, type SubagentTracker } from "../../src/server/engine/subagents.js"
 import { createUsageTracker, type UsageTracker } from "../../src/server/usage/usage.js"
@@ -1595,6 +1596,21 @@ test("renaming an agent renames its tab, on a fresh tick, then refreshes once mo
   expect(ticks()).toBe(2)
   const state = (await app.inject({ method: "GET", url: "/api/state", headers: COOKIE })).json()
   expect(state.agents.find((agent: { paneId: string }) => agent.paneId === "w1:p1")).toMatchObject({ name: "fixer", gone: false })
+})
+
+test("renaming an agent keeps its account pin, so a resume stays on its login", async () => {
+  const accounts = openAccountsStore({ dir, enabled: () => true, followsSession: (kind) => kind === "codex" })
+  const work = (await accounts.add("codex", "Work"))!
+  await accounts.setAgent({ paneId: "w1:p1", name: "alpha" }, "codex", work.id)
+  const space = { id: "w1", label: "alpha" }
+  accounts.folderFor({ kind: "codex", agent: { paneId: "w1:p1", name: "alpha" }, space, lead: false, fresh: true })
+  await app.close()
+  app = buildApp({ engine, store, poller, spaceHomes, profile, sessionKey: KEY, hookToken: TOKEN, webRoot: null, accounts })
+  expect((await renameAgent({ name: "fixer" })).statusCode).toBe(204)
+  const run = (name: string) => accounts.folderFor({ kind: "codex", agent: { paneId: "w1:p1", name }, space, lead: false, fresh: false })
+  expect(run("fixer").folder).toBe(accounts.folderOf("codex", work.id))
+  expect(run("alpha")).toEqual({ folder: null })
+  await accounts.settled()
 })
 
 test("renaming an agent that is gone on the fresh tick is 404", async () => {
