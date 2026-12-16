@@ -136,3 +136,15 @@ test("a queued message whose picture went is refused with a note, never sent, an
   expect(JSON.stringify(await inputs())).not.toContain("never.png")
   expect(notes.join("\n")).toContain("A picture is gone")
 }, 30_000)
+
+test("a refused picture behind a running turn does not take that turn's reply: the reply comes once, as its own", async () => {
+  const paneId = await startAgent("fixer")
+  const running = await engine.prompt(paneId, "hold 400")
+  if (!running.ok || running.turn === undefined) throw new Error("no ticket")
+  await vi.waitFor(() => expect(taken()).toHaveLength(1), wait)
+  await say(paneId, "later", [path.join(dir, "never.png")])
+  await say(paneId, "after")
+  await vi.waitFor(() => expect(replies(paneId)).toContain("echo: after"), wait)
+  expect(replies(paneId)).toEqual(["held: ", "echo: after"])
+  expect(engine.turnSaid?.(paneId, running.turn)).toEqual({ draft: null, reply: "held: ", done: true })
+}, 30_000)

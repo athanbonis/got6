@@ -406,8 +406,6 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   const startTurn = (waiting: Waiting): boolean => {
     const { text, id } = waiting
     if (run.threadId === null) return false
-    const gone = missingPicture(waiting)
-    if (gone !== null) return refusePicture(waiting, gone)
     run.startingId = id
     run.turnActive = true
     run.answering = []
@@ -418,13 +416,10 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
 
   // A picture that is gone when its turn starts: the message is refused with a plain note, and never sent.
   const missingPicture = (waiting: Waiting): string | null => firstMissing(waiting.images ?? [])
-  const refusePicture = (waiting: Waiting, gone: string): boolean => {
-    // Nothing is running here, so the refusal ends nothing: it only answers the message.
-    const line = { events: [{ ...turnEnd(false, null), dropped: waiting.id === undefined ? [] : [waiting.id] }], steps: [{ kind: "error", text: pictureGoneNote(gone) } satisfies ActivityStep] }
-    io.emit(line)
-    flush()
-    return true
-  }
+  const refusePicture = (waiting: Waiting, gone: string): HeadlessLine => ({
+    events: [turnEnd(false, null, waiting.id)],
+    steps: [{ kind: "error", text: pictureGoneNote(gone) }],
+  })
 
   // The first message in line goes into the running turn, when Codex can take it there. If Codex refuses it, it stays
   // first in line for a turn of its own, and nothing after it is steered past it.
@@ -446,10 +441,22 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   }
 
   // One turn at a time: the next waits until the turn before it ends, and until no steer is still unanswered.
-  const flush = (): void => {
-    if (!run.ready || run.turnActive || run.broken || run.steering.size > 0) return
-    const next = run.queue.shift()
-    if (next !== undefined) startTurn(next)
+  // Returns what came before, then the refusals: those must follow the end of the turn before, or they would take its reply.
+  const flush = (before: HeadlessLine = EMPTY): HeadlessLine => {
+    const out = { events: [...before.events], steps: [...before.steps] }
+    while (run.ready && !run.turnActive && !run.broken && run.steering.size === 0) {
+      const next = run.queue.shift()
+      if (next === undefined) break
+      const gone = missingPicture(next)
+      if (gone === null) {
+        startTurn(next)
+        break
+      }
+      const refused = refusePicture(next, gone)
+      out.events.push(...refused.events)
+      out.steps.push(...refused.steps)
+    }
+    return out
   }
 
   // Codex input counts cached input too, so cached input is taken off; Codex does not split out cache writes.
@@ -459,7 +466,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     return spent
   }
 
-  const turnEnd = (ok: boolean, replyId: string | null): HeadlessEvent => ({
+  // dropped: the message Codex never took, when the end is a refusal.
+  const turnEnd = (ok: boolean, replyId: string | null, dropped?: string): HeadlessEvent => ({
     kind: "turnEnd",
     replyId,
     sessionId: run.threadId,
@@ -469,6 +477,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     costUsd: null,
     spentTokens: takeSpent(),
     contextWindows: run.contextWindow !== null && run.model !== null ? { [run.model]: run.contextWindow } : run.contextWindow !== null ? { codex: run.contextWindow } : {},
+    ...(dropped === undefined ? {} : { dropped: [dropped] }),
   })
 
   // A start that failed: the session cannot go on, so what waits is dropped and later messages are refused.
@@ -608,17 +617,14 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       run.model = typeof result.model === "string" && result.model !== "" ? result.model.slice(0, MAX_NAME) : null
       run.ready = true
       readLimits()
-      flush()
-      return { events: [{ kind: "session", sessionId: thread, model: run.model }], steps: [] }
+      return flush({ events: [{ kind: "session", sessionId: thread, model: run.model }], steps: [] })
     }
     // turn/start: its reply carries the turn, so Codex has the message; a refused one ends that turn here.
     const startedId = run.startingId
     run.startingId = undefined
     if (error !== null) {
       run.turnActive = false
-      const out = { events: [{ ...turnEnd(false, null), dropped: startedId === undefined ? [] : [startedId] }], steps: [{ kind: "error", text: boundedText(`Codex refused the message: ${error}`) } satisfies ActivityStep] }
-      flush()
-      return out
+      return flush({ events: [turnEnd(false, null, startedId)], steps: [{ kind: "error", text: boundedText(`Codex refused the message: ${error}`) } satisfies ActivityStep] })
     }
     if (isRecord(result.turn)) run.turnId = boundedId(result.turn.id) ?? run.turnId
     if (startedId === undefined) return EMPTY
@@ -636,8 +642,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (error !== null) {
       if (!run.broken) run.queue.unshift(sent.message)
       run.steerBlocked = true
-      flush()
-      return EMPTY
+      return flush()
     }
     const answeredId = sent.message.id
     const inTurn = run.turnActive && run.turnId === sent.turnId
@@ -645,8 +650,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (inTurn && answeredId !== undefined) run.answering.push(answeredId)
     const line: HeadlessLine = answeredId === undefined ? EMPTY : { events: [inTurn ? { kind: "answering", ids: [...run.answering] } : { kind: "taken", ids: [answeredId] }], steps: [] }
     pumpSteer()
-    flush()
-    return line
+    return flush(line)
   }
 
   // Sub-agent threads report through the same connection; only the agent's own thread ends a turn.
@@ -770,8 +774,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.answering = []
     run.steerBlocked = false
     run.lastText = null
-    flush()
-    return { events, steps }
+    return flush({ events, steps })
   }
 
   const onNotification = (method: string, params: Record<string, unknown>): HeadlessLine => {
