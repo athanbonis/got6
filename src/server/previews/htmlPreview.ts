@@ -37,12 +37,16 @@ export function hasStreamName(value: string, platform: NodeJS.Platform = process
   return platform === "win32" && value.slice(2).includes(":")
 }
 
+// Not a UNC, device or stream path.
+export function isPlainLocal(value: string, platform: NodeJS.Platform = process.platform): boolean {
+  return !NOT_LOCAL.test(value) && !hasStreamName(value, platform)
+}
+
 // Refused before the disk is touched.
 export function plainPreviewPath(value: unknown, platform: NodeJS.Platform = process.platform): value is string {
   if (typeof value !== "string") return false
   const trimmed = value.trim()
-  if (NOT_LOCAL.test(trimmed) || hasStreamName(trimmed, platform)) return false
-  return HTML_EXT.test(trimmed)
+  return isPlainLocal(trimmed, platform) && HTML_EXT.test(trimmed)
 }
 
 function isDesignPair(first: string, second: string, platform: NodeJS.Platform): boolean {
@@ -106,22 +110,31 @@ export async function pageFolderFor(realFile: string, roots: readonly string[]):
   return null
 }
 
-// Only an existing .html/.htm file inside an allowed root, links followed; see pageFolderIn for its folder.
-export async function checkPreviewPath(value: unknown, roots: readonly string[], kind?: PathKind): Promise<PreviewCheck> {
-  if (!plainPreviewPath(value)) return { ok: false, error: "not_allowed" }
+export type RootedFile = { ok: true; file: string; folder: string; bytes: number } | { ok: false; error: "not_found" | "not_allowed" }
+
+// An existing file with the wanted extension (asked and real name) inside an allowed root, links followed; no size check.
+export async function checkRootedFile(value: unknown, extension: RegExp, roots: readonly string[], kind?: PathKind): Promise<RootedFile> {
+  if (typeof value !== "string" || !isPlainLocal(value.trim()) || !extension.test(value.trim())) return { ok: false, error: "not_allowed" }
   const checked = await checkOpenPath(value, kind)
   if (!checked.ok) return { ok: false, error: checked.error === "not_found" ? "not_found" : "not_allowed" }
   if (checked.isDirectory) return { ok: false, error: "not_allowed" }
   const real = await realpath(checked.path).catch(() => null)
   if (real === null) return { ok: false, error: "not_found" }
-  if (NOT_LOCAL.test(real) || hasStreamName(real) || !HTML_EXT.test(real)) return { ok: false, error: "not_allowed" }
+  if (!isPlainLocal(real) || !extension.test(real)) return { ok: false, error: "not_allowed" }
   const info = await stat(real).catch(() => null)
   if (info === null) return { ok: false, error: "not_found" }
   if (!info.isFile()) return { ok: false, error: "not_allowed" }
   const folder = await pageFolderFor(real, roots)
   if (folder === null) return { ok: false, error: "not_allowed" }
-  if (info.size > MAX_PREVIEW_BYTES) return { ok: false, error: "too_large", bytes: info.size }
   return { ok: true, file: real, folder, bytes: info.size }
+}
+
+// Only an existing .html/.htm file inside an allowed root, links followed; see pageFolderIn for its folder.
+export async function checkPreviewPath(value: unknown, roots: readonly string[], kind?: PathKind): Promise<PreviewCheck> {
+  const checked = await checkRootedFile(value, HTML_EXT, roots, kind)
+  if (!checked.ok) return checked
+  if (checked.bytes > MAX_PREVIEW_BYTES) return { ok: false, error: "too_large", bytes: checked.bytes }
+  return checked
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " }

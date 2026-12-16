@@ -1,7 +1,8 @@
 import { chipRow, type RowChip } from "./chipRow.js"
 import { parseRichText, previewPlainText, type Block } from "./richText.js"
 import { previewLinks } from "./htmlPreview.js"
-import { findHtmlLinks, findMdLinks, type HtmlLink } from "./localPaths.js"
+import { findHtmlLinks, findImageLinks, findMdLinks, type HtmlLink } from "./localPaths.js"
+import { localImagePaths } from "./localImagePaths.js"
 import { mdChipPaths } from "./mdPreview.js"
 
 // Messages never change, so a parse is kept per message id; the text check guards against reuse of an id.
@@ -14,6 +15,7 @@ const previews = new Map<string, Entry<string>>()
 const buttons = new Map<string, Entry<RowChip[]>>()
 const pages = new Map<string, Entry<HtmlLink[]>>()
 const mdFiles = new Map<string, Entry<string[]>>()
+const pictures = new Map<string, Entry<string[]>>()
 
 function remember<T>(cache: Map<string, Entry<T>>, key: string, text: string, make: (text: string) => T): T {
   const hit = cache.get(key)
@@ -38,6 +40,11 @@ export function htmlLinksFor(id: string, text: string): HtmlLink[] {
 
 export function mdPathsFor(id: string, text: string): string[] {
   return remember(mdFiles, id, text, (source) => mdChipPaths(findMdLinks(source)))
+}
+
+// The local pictures a reply names, to show as thumbnails; none in the owner's own message.
+export function localImagesFor(id: string, text: string, fromOwner: boolean): string[] {
+  return remember(pictures, id, text, (source) => localImagePaths(findImageLinks(source), fromOwner))
 }
 
 // The chips under a bubble: only links the text does not already show.

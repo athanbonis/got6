@@ -198,24 +198,36 @@ export function findHtmlLinks(text: string): HtmlLink[] {
 export type MdLink = { start: number; end: number; path: string }
 
 // A full stop after the file ends a sentence; "notes.md5" or "notes.md.bak" is another file.
-const MD_END = String.raw`\.md(?![\p{L}\p{N}_\\/-]|\.[\p{L}\p{N}_])`
-const WINDOWS_MD = new RegExp(String.raw`(?<![\p{L}\p{N}_\\/.:~-])([A-Za-z]:[\\/][^\s<>"|?*\x60#]*?${MD_END})`, "giu")
-const POSIX_MD = new RegExp(String.raw`(?<![\p{L}\p{N}_\\/.:~-])(\/(?:${POSIX_ROOTS})(?:\/[\w.@+-]+)*?${MD_END})`, "giu")
+const AFTER_EXT = String.raw`(?![\p{L}\p{N}_\\/-]|\.[\p{L}\p{N}_])`
+const MD_END = String.raw`\.md${AFTER_EXT}`
+const IMAGE_EXT = String.raw`\.(?:png|jpe?g|webp|gif)`
+const IMAGE_END = `${IMAGE_EXT}${AFTER_EXT}`
 const MD_FILE = /\.md$/i
+const IMAGE_FILE = /\.(?:png|jpe?g|webp|gif)$/i
 
-// Local .md paths in plain text or Markdown link targets, in text order.
-export function findMdLinks(text: string): MdLink[] {
+function fileLinkPatterns(end: string): [RegExp, RegExp] {
+  return [
+    new RegExp(String.raw`(?<![\p{L}\p{N}_\\/.:~-])([A-Za-z]:[\\/][^\s<>"|?*\x60#]*?${end})`, "giu"),
+    new RegExp(String.raw`(?<![\p{L}\p{N}_\\/.:~-])(\/(?:${POSIX_ROOTS})(?:\/[\w.@+-]+)*?${end})`, "giu"),
+  ]
+}
+
+const MD_PATTERNS = fileLinkPatterns(MD_END)
+const IMAGE_PATTERNS = fileLinkPatterns(IMAGE_END)
+
+// Local paths of one file type in plain text or Markdown link targets, in text order.
+function findFileLinks(text: string, fileType: RegExp, patterns: readonly RegExp[]): MdLink[] {
   const found: MdLink[] = []
   const targets: MdLink[] = []
   for (const match of text.matchAll(MARKDOWN_TARGET)) {
     const angle = match[1] !== undefined
     const target = localLinkTarget(match[1] ?? match[2])
-    if (target === null || !MD_FILE.test(target.path)) continue
+    if (target === null || !fileType.test(target.path)) continue
     const start = match.index + (angle ? 3 : 2)
     targets.push({ start, end: match.index + match[0].length - (angle ? 2 : 1), path: target.path })
   }
   found.push(...targets)
-  for (const pattern of [WINDOWS_MD, POSIX_MD]) {
+  for (const pattern of patterns) {
     for (const match of text.matchAll(pattern)) {
       const end = match.index + match[0].length
       if (!inBounds(match[1]) || targets.some((link) => match.index < link.end && end > link.start)) continue
@@ -223,4 +235,14 @@ export function findMdLinks(text: string): MdLink[] {
     }
   }
   return found.sort((a, b) => a.start - b.start).filter((link, index, all) => index === 0 || link.start >= all[index - 1].end)
+}
+
+// Local .md paths in plain text or Markdown link targets, in text order.
+export function findMdLinks(text: string): MdLink[] {
+  return findFileLinks(text, MD_FILE, MD_PATTERNS)
+}
+
+// Local .png, .jpg, .jpeg, .webp and .gif paths (never .svg) in plain text or Markdown link targets, in text order.
+export function findImageLinks(text: string): MdLink[] {
+  return findFileLinks(text, IMAGE_FILE, IMAGE_PATTERNS)
 }

@@ -14,6 +14,7 @@ import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
 
 const KEY = "session-key-123"
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24, 1)])
 const REFUSED = { status: 403, body: '{"error":"not_allowed"}' }
 const MISSING = { status: 404, body: '{"error":"not_found"}' }
 
@@ -40,10 +41,11 @@ beforeEach(async () => {
   out = path.join(dir, "out")
   await mkdir(path.join(root, "docs"), { recursive: true })
   await mkdir(path.join(out, "sub"), { recursive: true })
-  for (const ext of ["html", "md"]) {
-    for (const name of ["real", ".dot"]) await writeFile(path.join(out, `${name}.${ext}`), "x")
-    await writeFile(path.join(root, "docs", `real.${ext}`), "x")
-    await writeFile(path.join(root, `.dot.${ext}`), "x")
+  for (const ext of ["html", "md", "png"]) {
+    const bytes = ext === "png" ? PNG : "x"
+    for (const name of ["real", ".dot"]) await writeFile(path.join(out, `${name}.${ext}`), bytes)
+    await writeFile(path.join(root, "docs", `real.${ext}`), bytes)
+    await writeFile(path.join(root, `.dot.${ext}`), bytes)
   }
   await writeFile(path.join(out, "key.txt"), "x")
   port = await freePort()
@@ -108,6 +110,8 @@ const CASES: [string, string, () => Ask | Promise<Ask>][] = [
   ["HTML on the PC page", "html", () => desk("/api/html-preview")],
   ["Markdown on the PC page", "md", () => desk("/api/md-preview")],
   ["Markdown from a Full access device", "md", () => device("full", "/api/md-preview")],
+  ["A picture on the PC page", "png", () => desk("/api/local-image")],
+  ["A picture from a Full access device", "png", () => device("full", "/api/local-image")],
 ]
 
 describe.each(CASES)("%s", (_name, ext, asker) => {
@@ -161,17 +165,17 @@ describe.each(CASES)("%s", (_name, ext, asker) => {
   })
 })
 
-test("HTML: a dot name in an allowed folder gets one answer too", async () => {
-  const ask = desk("/api/html-preview")
-  for (const name of [".dot.html", ".gone.html"]) expect(await ask(path.join(root, name)), name).toEqual(REFUSED)
+test.each([["html", "/api/html-preview"], ["png", "/api/local-image"]])("%s: a dot name in an allowed folder gets one answer too", async (ext, url) => {
+  const ask = desk(url)
+  for (const name of [".dot", ".gone"]) expect(await ask(path.join(root, `${name}.${ext}`)), name).toEqual(REFUSED)
 })
 
-test("a Full access device still gets no HTML preview, and a Lead-only one neither kind", async () => {
+test("a Full access device still gets no HTML preview, and a Lead-only one no preview or picture", async () => {
   const files = (ext: string) => [path.join(root, "docs", `real.${ext}`), path.join(out, `real.${ext}`), path.join(out, `gone.${ext}`)]
   const fullHtml = await device("full", "/api/html-preview")
   for (const file of files("html")) expect(await fullHtml(file)).toEqual({ status: 409, body: '{"error":"on_pc"}' })
-  for (const ext of ["html", "md"]) {
-    const lead = await device("lead", `/api/${ext}-preview`)
+  for (const [ext, url] of [["html", "/api/html-preview"], ["md", "/api/md-preview"], ["png", "/api/local-image"]] as const) {
+    const lead = await device("lead", url)
     const answers = await Promise.all(files(ext).map(lead))
     for (const answer of answers) expect(answer).toEqual({ status: 403, body: answers[0].body })
   }

@@ -30,7 +30,7 @@ export async function realWhereItWouldBe(target: string, links = { left: MAX_LIN
   return here
 }
 
-type Allows = (real: string, roots: readonly string[]) => Promise<boolean>
+export type Allows = (real: string, roots: readonly string[]) => Promise<boolean>
 
 export const htmlAllowed: Allows = async (real, roots) => {
   if (!plainPreviewPath(real)) return false

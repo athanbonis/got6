@@ -108,3 +108,8 @@
   object-fit: contain;
   align-self: center;
 }
+
+/* Local pictures appear as they load; nothing, not even the margin, until then. */
+.msg-images:empty {
+  display: none;
+}
