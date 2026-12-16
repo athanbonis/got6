@@ -1153,6 +1153,7 @@ test("a lead on a provider: wake keeps it, a fresh handover follows the owner's 
     },
     headlessFor: () => PLAIN_CLAUDE,
     leadOf: (paneId) => paneId === leadPane,
+    modelArgsOf: () => ["--model", "claude-opus-5-5"],
     providerOf: (run) => store.startFor(run),
     memoryOf: async () => 1,
   })
@@ -1176,6 +1177,8 @@ test("a lead on a provider: wake keeps it, a fresh handover follows the owner's 
     await engine.hibernate?.(leadPane, "sess-0001")
     expect(await engine.prompt(leadPane, "wake")).toMatchObject({ ok: true })
     expect(token(1)).toBe(PROVIDER_KEY)
+    // A Claude model name saved for the agent must not override the provider's own model.
+    expect(spawned[1]?.proc.args).not.toContain("--model")
     await settle(1)
     // The owner picked another kind: the Claude lead's fresh session keeps what it started on.
     choice = { kind: "codex", provider: null, model: null }
