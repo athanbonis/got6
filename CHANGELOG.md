@@ -9,6 +9,8 @@
 
 ### New
 
+- When a plan's usage limit stops an agent or the lead, it goes on by itself a minute after the limit resets, also if Got6 was closed meanwhile. The chat says when, with a Cancel, and messages held for it go first. Claude and Codex only; agents on an API provider don't. Settings, Agents has the switch, on by default.
+- The lead's messages waiting for a busy agent are kept over a restart.
 - Pictures you attach to a Codex agent now really reach it, as image inputs beside the text (on a new turn and in a mid-turn message), not as a path in the text. A picture whose file is gone is refused with a plain note. Held messages keep their pictures. Tried signed in on Linux.
 - A message you send to a Codex agent while it works now reaches it at once, as a steer into the running turn, and gets its ✓✓ when Codex accepts it. If Codex refuses it, it waits and goes as its own turn, in order. Slash commands still wait for their own turn. Tried signed in on Linux.
 - Setup asks which agents you use: Antigravity, Claude Code, Codex, Grok, OpenRouter or your own API. One that works is enough, and Claude Code is no longer needed to finish. Each row says what it still needs, and the page says what the lead will run on, or that none of your agents can run it yet. Under Codex it says what a Codex lead can't do yet.
@@ -18,6 +20,7 @@
 - A lead on a provider no longer shows Claude plan limits, is not told to add claude.ai connectors, and keeps the provider's model instead of a saved Claude model id, on a first start and on a resume (its effort and a model alias still apply; your own API with no model set keeps the id).
 - Codex can now be the lead (beta; tried signed in on Linux with one small model; its sub-agents keep the same limits). It is held: no shell, no file edits, every ask declined with no card, and project files only through a new `read_file` tool (text files in your approved folders, never hidden files or folders). It does not start unless Codex confirms its shell is off. Your own MCP servers are off for the lead only. Choose it in the lead setting; automatic still picks Claude first.
 - A Codex lead can now run a program (gh, git) with a new `run_command` tool. Every call shows a card with the exact command and folder, in every mode, and nothing runs until you press Allow; no answer means no, and there is no "always". It runs one program with its arguments, no shell, in one of your approved folders, one at a time, for 2 minutes at most, with no input, no Got6 variables or API keys and its output cut at 30,000 characters. If Codex gives up or you stop the lead, the card goes away and the command does not run. The folder is where it starts, not a sandbox. A Codex lead started before this keeps its old instructions until a fresh session. Tried signed in on Linux; not on macOS or Windows.
+- A Codex lead can now find files: `list_files` (what is in a folder, or by name below it) and `search_files` (plain text, answered with path and line number). Same folders and rules as `read_file`, no card: never hidden files, links are not followed, `node_modules` and similar folders are skipped, and a long answer is cut and says so. No regular expressions. A Codex lead started before this keeps its old instructions until a fresh session.
 
 ### Changed
 

@@ -41,6 +41,7 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
       { id: "handoverPercent", name: "Handover mark", note: "How close to compacting an agent gets before it hands over.", kind: "number", unit: { divisor: 1, suffix: "%" } },
       { id: "hibernate", name: "Sleep when idle", note: "Stops an idle Claude or Codex agent to free memory; its next message wakes it.", kind: "switch" },
       { id: "hibernateMinutes", name: "Sleep after", note: "Minutes idle before an agent sleeps, never sooner than its prompt cache lasts.", kind: "number", unit: { divisor: 1, suffix: " min" } },
+      { id: "resumeAfterLimit", name: "Go on after a usage limit", note: "A Claude or Codex agent stopped by its usage limit goes on by itself after the reset.", kind: "switch" },
       { id: "commandQueue", name: "Queue heavy commands", note: "Claude agents started from now on take turns with tests, builds and installs.", kind: "switch" },
       { id: "commandQueueSlots", name: "Heavy commands at once", note: "How many run at the same time; 0 picks it from this computer's cores.", kind: "number", unit: { divisor: 1, suffix: "" } },
       { id: "repoTrustDefault", name: REPO_TRUST_ALL_NAME, note: REPO_TRUST_ALL_NOTE, kind: "switch" },

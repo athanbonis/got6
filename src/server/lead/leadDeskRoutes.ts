@@ -22,7 +22,7 @@ import { isLeadCard, phoneMayPick } from "../../shared/phone.js"
 import { applyCardAction, type CardActionSetters } from "../spaces/cardActionApply.js"
 import { cardActionLabel, type CardAction } from "../../shared/cardActions.js"
 import { createAnswerDelivery, fateDelivery, type AnswerDelivery } from "./leadAnswers.js"
-import { createLeadQueue, type QueuedTask } from "./leadQueue.js"
+import { createLeadQueue, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
 import { createLeadSender, type LeadSender } from "./leadSend.js"
 import { createLeadWake, type WakeState } from "./leadWake.js"
 import { createLeadReminder, toneReminder } from "./leadReminder.js"
@@ -38,6 +38,7 @@ import { LEAD_SCHEDULE_TOOL } from "../engine/toolNames.js"
 import { describeSchedule, type Job } from "../../shared/schedule.js"
 import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
+import { leadListFilesTool, leadSearchFilesTool } from "./leadFindFiles.js"
 import { leadReadFileTool } from "./leadReadFile.js"
 import { createCommandSlot, leadRunCommandTool, type RunCommandDeps } from "./leadRunCommand.js"
 import { leadWriteNote, type LeadNoteDeps } from "./leadNotes.js"
@@ -63,7 +64,7 @@ type SnapshotAgent = EngineSnapshot["agents"][number]
 export const LEAD_AVATAR: AvatarChoice = "star"
 
 export interface LeadDeskRuntimeDeps {
-  // A held lead (no shell of its own) gets read_file: the folders it may read, and which agent kinds are held.
+  // A held lead (no shell of its own) gets read_file, list_files and search_files: the folders it may read, and which agent kinds are held.
   fileReads?: { roots: () => readonly string[]; held: (kind: string) => boolean }
   // A held lead also gets run_command, in the same folders: what runs it, and the owner's card (never a mode or a rule).
   runCommands?: Pick<RunCommandDeps, "runner" | "program" | "env" | "secrets"> & { ask: (paneId: string, ask: Parameters<RunCommandDeps["ask"]>[0], options: Parameters<RunCommandDeps["ask"]>[1]) => ReturnType<RunCommandDeps["ask"]> }
@@ -142,6 +143,10 @@ export interface LeadDeskRuntimeDeps {
   openSteps?: (agent: SnapshotAgent) => number | null
   // The agent waits on a background job it started itself; the stall watchdog leaves it alone then.
   waitingOnJob?: (agent: SnapshotAgent) => boolean
+  // The agent stopped at its usage limit and has not gone on since; the stall watchdog leaves it alone then.
+  atLimit?: (paneId: string) => boolean
+  // The lead's held messages kept on disk; without it a restart forgets them.
+  queueStore?: LeadQueueStore
 }
 
 export interface LeadDeskRuntime {
@@ -172,6 +177,8 @@ export interface LeadDeskRuntime {
   notice(text: string): void
   // The lead's message waiting for this agent, shown in its chat until sent.
   queuedFor(paneId: string): QueuedTask | null
+  // Something waits for this agent that goes by itself once it is free: a lead message, an answer, a job.
+  heldFor(paneId: string): boolean
   // Sends the oldest held job to the lead now, if it is there, idle and not paused.
   deliverJobs(): Promise<JobDelivery>
   // The owner takes a held job back, unless it is being sent right now.
@@ -268,7 +275,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         },
       })
     : null
-  const queue = createLeadQueue()
+  const queue = createLeadQueue(deps.queueStore)
   const owner = sends?.owner
   const answers = sends && owner ? createAnswerDelivery({ desk, run: sends.run, takesMessage, send: owner, notice: wake?.notice, now: sends.now ?? Date.now, done: record }) : null
   const openSteps = deps.openSteps
@@ -279,7 +286,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         openSteps,
         watched: (agent) => agent.workspaceId !== desk.data().workspaceId && !isLead(agent.paneId) && !sends.isMine(agent),
         isIdle: sends.isIdle,
-        waiting: (agent) => queue.get(agent.paneId) !== null || answers?.waiting(agent.paneId) === true || deps.waitingOnJob?.(agent) === true,
+        waiting: (agent) => queue.get(agent.paneId) !== null || answers?.waiting(agent.paneId) === true || deps.atLimit?.(agent.paneId) === true || deps.waitingOnJob?.(agent) === true,
         asks: (agent) => agentAsks(agent, deps.messages(), deps.acknowledged(), desk.data().decisions, deps.pending(), queue.get(agent.paneId)?.at ?? null),
         send: sends.watchdog ?? owner,
         wakeLead: (agent, open) => {
@@ -436,7 +443,8 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     const sender = senderFor(paneId)
     const kind = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.agentType
     const held = deps.fileReads !== undefined && kind !== undefined && deps.fileReads.held(kind)
-    const readTool = deps.fileReads && held ? [leadReadFileTool({ roots: deps.fileReads.roots, active })] : []
+    const fileDeps = deps.fileReads && held ? { roots: deps.fileReads.roots, active } : null
+    const fileTools = fileDeps ? [leadReadFileTool(fileDeps), leadListFilesTool(fileDeps), leadSearchFilesTool(fileDeps)] : []
     const commands = deps.runCommands
     const commandTool =
       deps.fileReads && commands && held
@@ -454,7 +462,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
             }),
           ]
         : []
-    return [...readTool, ...commandTool, ...leadMcpTools({
+    return [...fileTools, ...commandTool, ...leadMcpTools({
       replyTraffic,
       statusMemory: memoryFor(paneId, sessionId),
       active,
@@ -626,6 +634,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     },
     notice: (text) => wake?.notice(text),
     queuedFor: (paneId) => queue.get(paneId),
+    heldFor: (paneId) => queue.get(paneId) !== null || answers?.waiting(paneId) === true || (isLead(paneId) && desk.data().held.length > 0),
     answers,
     resumed: () => limiter.reset(),
     record,
@@ -662,7 +671,7 @@ export interface LeadDeskRouteDeps {
   leadRun: () => Promise<LeadResolved>
   // Whether the run could start now (a provider that is off or has no key cannot); asked before anything is created.
   leadReady: (run: { provider: ProviderId | null }) => boolean
-  // The kind's lead has no shell and reads files only with read_file; its role text says so.
+  // The kind's lead has no shell and reads files only with Got6's file tools; its role text says so.
   leadHeld: (kind: string) => boolean
   // Remembers the provider and model a new lead starts on, before its first run; false when the provider is off.
   pinLead: (agent: { paneId: string; name: string }, run: { provider: ProviderId | null; model: string | null }) => Promise<boolean>

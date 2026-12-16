@@ -179,6 +179,8 @@ export function createLeadSender(deps: LeadSendDeps): LeadSender {
     // Over the limit it waits; the window moves on.
     if (!deps.limiter.check(agent.paneId).ok) return
     if (!queue.take(task)) return
+    // On disk before it is typed, so a restart never sends it again.
+    await queue.saved()
     const sent = await sendNow(fresh, agent, task.space, task.text, "queued_delivery")
     if (sent.landed) {
       if (!sent.result.ok) deps.notice?.(`Queued message to ${task.name}: ${sent.result.error}`)
