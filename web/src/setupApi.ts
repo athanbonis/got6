@@ -1,4 +1,4 @@
-import type { SetupCheckId, HooksView, SetupCheck, SetupProgress, SetupStep, StepOutcome } from "../../src/shared/firstRun.js"
+import type { CheckId, HooksView, SetupCheck, SetupProgress, SetupStep, StepOutcome } from "../../src/shared/firstRun.js"
 import { parseProgress } from "../../src/shared/firstRun.js"
 import { foundNotesFrom, foundProjectsFrom, isFoundProject, type FoundProject } from "../../src/shared/foundProjects.js"
 import { isRecord } from "../../src/shared/guards.js"
@@ -41,7 +41,7 @@ export async function finishSetup(): Promise<SetupProgress | null> {
   return result?.ok ? parseProgress(result.body) : null
 }
 
-export async function fetchCheck(id: SetupCheckId): Promise<SetupCheck | null> {
+export async function fetchCheck(id: CheckId): Promise<SetupCheck | null> {
   const result = await getJson(`/api/setup/checks/${id}`)
   return result?.ok && isCheck(result.body) && result.body.id === id ? result.body : null
 }

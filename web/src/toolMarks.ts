@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import type { SetupCheckId } from "../../src/shared/firstRun.js"
+import type { CheckId } from "../../src/shared/firstRun.js"
 import gitLogo from "./logos/git.svg?no-inline"
 import githubBlack from "./logos/github-black.svg?no-inline"
 import githubWhite from "./logos/github-white.svg?no-inline"
@@ -14,7 +14,11 @@ export type ToolMarkArt =
   // A 16x16 line path in the text colour.
   | { kind: "icon"; path: string }
 
-export const TOOL_MARKS: Readonly<Record<SetupCheckId, { name: string; art: ToolMarkArt }>> = {
+// The apps "Your projects" can read from: marks for their rows only, never a tool row.
+export type SourceMarkId = "herdr" | "tmux" | "orca"
+export type MarkId = CheckId | SourceMarkId
+
+export const TOOL_MARKS: Readonly<Record<MarkId, { name: string; art: ToolMarkArt }>> = {
   claude: { name: "Claude Code", art: { kind: "icon", path: "M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2zM5.5 7h5" } },
   gh: { name: "GitHub", art: { kind: "logo", onLight: githubBlack, onDark: githubWhite, tile: false } },
   git: { name: "Git", art: { kind: "logo", onLight: gitLogo, onDark: gitLogo, tile: false } },

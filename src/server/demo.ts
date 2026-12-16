@@ -23,7 +23,7 @@ import { createMemoryFirstRun } from "./settings/firstRunStore.js"
 import { folderChecker, projectFinder } from "./repos/projectFinder.js"
 import { resolveManagedRoot } from "./repos/managedRepo.js"
 import { defaultRules } from "./repos/outsideFolders.js"
-import { FLOW_VERSION, SETUP_STEPS, setupCheck, type SetupCheck, type SetupCheckId } from "../shared/firstRun.js"
+import { FLOW_VERSION, SETUP_STEPS, setupCheck, type SetupCheck, type CheckId } from "../shared/firstRun.js"
 import { openSpaceHomes } from "./spaces/spaceHomes.js"
 import { diskSpaceDecisions } from "./spaces/spaceDecisions.js"
 import { openStore } from "./messages/store.js"
@@ -418,7 +418,7 @@ async function run(): Promise<void> {
   const setup = process.argv.includes("--setup-projects")
     ? {
         firstRun: createMemoryFirstRun(undefined, { steps: Object.fromEntries(SETUP_STEPS.filter((step) => step !== "projects").map((step) => [step, "done"])), finished: true, version: FLOW_VERSION - 1 }),
-        check: async (id: SetupCheckId): Promise<SetupCheck> => setupCheck(id, "ready", "found"),
+        check: async (id: CheckId): Promise<SetupCheck> => setupCheck(id, "ready", "found"),
         projects: projectFinder(),
         folder: folderChecker(defaultRules(dir, resolveManagedRoot())),
       }

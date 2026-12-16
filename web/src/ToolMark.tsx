@@ -1,8 +1,7 @@
-import type { SetupCheckId } from "../../src/shared/firstRun.js"
-import { TOOL_MARKS } from "./toolMarks.js"
+import { TOOL_MARKS, type MarkId } from "./toolMarks.js"
 
 // Decorative: show the tool's name (TOOL_MARKS[id].name) beside it. dark: the theme's own scheme, not the system's.
-export function ToolMark({ id, dark, size = 20 }: { id: SetupCheckId; dark: boolean; size?: number }) {
+export function ToolMark({ id, dark, size = 20 }: { id: MarkId; dark: boolean; size?: number }) {
   const { art } = TOOL_MARKS[id]
   if (art.kind === "icon") {
     return (

@@ -1,11 +1,10 @@
 import { stat } from "node:fs/promises"
 import path from "node:path"
-import { setupCheck, type CheckAccount, type SetupCheck, type SetupCheckId } from "../../shared/firstRun.js"
+import { setupCheck, type CheckAccount, type SetupCheck, type CheckId } from "../../shared/firstRun.js"
 import type { GhResult, GhRunner } from "../core/gh.js"
 import { CLAUDE_LINK, claudeInstallCommand } from "../engine/claude/claudeInstall.js"
 import { CODEX_LINK, codexInstallCommand } from "../engine/codex/codexInstall.js"
 import { installHelp, type LinuxFamily } from "./installCommands.js"
-import { checkOrca, checkTerminalTool, type SourceCheckDeps } from "./sourceChecks.js"
 
 // Read-only checks for the first-run setup. The only claude run is its own read-only status command, for the account.
 
@@ -64,8 +63,6 @@ export interface CheckDeps {
   ghTokenInEnv?: boolean
   // Which Linux, for the install commands; null when not known.
   linux?: LinuxFamily | null
-  // herdr, tmux and Orca; without it they are not checked.
-  sources?: Omit<SourceCheckDeps, "find" | "shimNotInstalled">
   // Override for tests; the default keeps a stuck gh from holding up setup.
   ghTimeoutMs?: number
 }
@@ -122,13 +119,8 @@ async function ghAccount(deps: CheckDeps): Promise<CheckAccount | null> {
 const CLAUDE_ACCOUNT_TIMEOUT_MS = 8000
 
 // One check on its own, so the page can show each as it finishes. account: also say who is signed in.
-export async function runCheck(id: SetupCheckId, deps: CheckDeps, platform: NodeJS.Platform, want: { account: boolean } = { account: false }): Promise<SetupCheck> {
+export async function runCheck(id: CheckId, deps: CheckDeps, platform: NodeJS.Platform, want: { account: boolean } = { account: false }): Promise<SetupCheck> {
   const linux = deps.linux ?? null
-  if (id === "herdr" || id === "tmux" || id === "orca") {
-    if (!deps.sources) return setupCheck(id, "missing", `${id} not checked.`)
-    const sources: SourceCheckDeps = { ...deps.sources, find: deps.find, ...(deps.shimNotInstalled ? { shimNotInstalled: deps.shimNotInstalled } : {}) }
-    return id === "orca" ? checkOrca(sources, platform, linux) : checkTerminalTool(id, sources, platform, linux)
-  }
   if (id === "gh") {
     const check = describeGh(await ghFacts(deps), platform, linux)
     return want.account && check.state === "ready" ? { ...check, account: await ghAccount(deps) } : check

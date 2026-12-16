@@ -65,8 +65,6 @@ import { createPoller, type Poller } from "./engine/poller.js"
 import { openProfile } from "./settings/profile.js"
 import { openFirstRun } from "./settings/firstRunStore.js"
 import { miseDeps, shimNotInstalled } from "./settings/miseShim.js"
-import { readTool } from "./core/readTool.js"
-import { orcaAnswer } from "./repos/importOrca.js"
 import { readLinuxFamily } from "./settings/installCommands.js"
 import { keepStatusFields } from "./usage/accountStatus.js"
 import { isFile, runCheck } from "./settings/setupChecks.js"
@@ -99,7 +97,7 @@ import { checkoutPlace, createAgentPrs, ghMergeCheck } from "./prs/agentPrs.js"
 import { openGateStore } from "./gates/gateStore.js"
 import { spaceLimitArgs } from "./extensions/integrationGrants.js"
 import { resolveManagedRoot } from "./repos/managedRepo.js"
-import { folderChecker, orcaIdentity, projectFinder } from "./repos/projectFinder.js"
+import { folderChecker, projectFinder } from "./repos/projectFinder.js"
 import { createUsageTracker, reportEngineUsage, type UsageTracker } from "./usage/usage.js"
 import { openWorktreeRecords, type WorktreeRecords } from "./worktrees/worktreeRecords.js"
 import { extraFolders } from "./worktrees/extraWorktrees.js"
@@ -228,7 +226,6 @@ async function setupDeps(dir: string, processes: AccountProcesses): Promise<Setu
           },
           ghTokenInEnv: [process.env.GH_TOKEN, process.env.GITHUB_TOKEN].some((token) => token !== undefined && token !== ""),
           linux,
-          sources: { read: readTool, orca: () => orcaAnswer(readTool, orcaIdentity()) },
           claudeSignedIn: async () => (await adapterFor("claude")?.planUsage?.signedIn?.({ env: { ...process.env, CLAUDE_CONFIG_DIR: claudeFolderNow(dir) }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? null,
         },
         process.platform,

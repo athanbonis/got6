@@ -1,18 +1,15 @@
 import { expect, test } from "vitest"
-import { setupCheck, type SetupCheckId } from "../../src/shared/firstRun.js"
-import { ALL_PENDING, knownSignedIn, toolsView, type ToolStates } from "../../web/src/setupTools.js"
+import { setupCheck, type CheckId } from "../../src/shared/firstRun.js"
+import { ALL_PENDING, knownSignedIn, optionalLabel, toolsView, type ToolStates } from "../../web/src/setupTools.js"
 
 const fine = (over: Partial<ToolStates> = {}): ToolStates => {
-  const ready = (id: SetupCheckId) => setupCheck(id, "ready", `${id} found.`)
+  const ready = (id: CheckId) => setupCheck(id, "ready", `${id} found.`)
   return {
     claude: setupCheck("claude", "ready", "", { account: { name: "sam@example.com", plan: "max" } }),
     gh: setupCheck("gh", "ready", "", { account: { name: "sam-example", plan: null } }),
     git: ready("git"),
     codex: ready("codex"),
     agy: ready("agy"),
-    herdr: ready("herdr"),
-    tmux: ready("tmux"),
-    orca: ready("orca"),
     ...over,
   }
 }
@@ -21,7 +18,8 @@ test("all fine: one line, no cards, and who is signed in", () => {
   const view = toolsView(fine())
   expect(view).toMatchObject({ mark: "ok", say: "All ready", cards: [], signedIn: "Signed in: Claude Code as sam@example.com, GitHub as sam-example." })
   expect(view.names).toEqual([{ id: "claude", busy: false }, { id: "codex", busy: false }, { id: "agy", busy: false }, { id: "gh", busy: false }, { id: "git", busy: false }])
-  expect(view.optional.map((tool) => tool.id)).toEqual(["herdr", "tmux", "orca"])
+  // Nothing is left to fold away, so the page shows no "optional tools" link at all.
+  expect(view.optional).toEqual([])
 })
 
 test("while checking, every needed tool shows as busy and nobody is named", () => {
@@ -57,14 +55,12 @@ test("optional tools never count or get a card; what is wrong shows in their own
   const view = toolsView(
     fine({
       codex: setupCheck("codex", "sign-in", "Codex is not signed in.", { fix: "Run codex login.", command: "codex login" }),
-      tmux: setupCheck("tmux", "missing", "tmux is not installed.", { fix: "Run this.", command: "apt install tmux", link: "https://example.com" }),
-      orca: "failed",
+      agy: "failed",
     }),
   )
   expect(view.mark).toBe("ok")
   expect(view.optional.find((tool) => tool.id === "codex")).toEqual({ id: "codex", text: "Codex is not signed in. Run codex login.", missing: false, command: "codex login", link: null, again: true })
-  expect(view.optional.find((tool) => tool.id === "tmux")).toEqual({ id: "tmux", text: "Not installed. Setup can bring in its projects.", missing: true, command: "apt install tmux", link: null, again: false })
-  expect(view.optional.find((tool) => tool.id === "orca")?.text).toBe("Got6 did not answer.")
+  expect(view.optional.find((tool) => tool.id === "agy")?.text).toBe("Got6 did not answer.")
 })
 
 test("an optional tool offers to check again when the check failed, got no answer or needs sign-in, never when ready or missing", () => {
@@ -81,13 +77,10 @@ test("two tools that need the owner are counted", () => {
   expect(view.cards.map((card) => card.id)).toEqual(["gh", "git"])
 })
 
-test("an optional row is short: no name again, and Orca's long note stays under Your projects", () => {
+test("an optional row is short: no name again", () => {
   const text = (check: ReturnType<typeof setupCheck>): string | undefined => toolsView(fine({ [check.id]: check })).optional.find((tool) => tool.id === check.id)?.text
   expect(text(setupCheck("codex", "missing", "codex not found. Optional: it adds Codex agents (beta).", { fix: "Install it.", command: "npm install -g @openai/codex" }))).toBe("Not installed. It adds Codex agents (beta).")
-  expect(text(setupCheck("herdr", "missing", "herdr not found. Optional: Setup can bring in its projects.", { link: "https://herdr.dev" }))).toBe("Not installed. Setup can bring in its projects.")
-  expect(text(setupCheck("orca", "missing", "Got6 can't read Orca on this system. Optional."))).toBe("Got6 can't read Orca on this system.")
-  expect(text(setupCheck("orca", "no-answer", "Orca is installed but did not answer. Open Orca, then look again."))).toBe("Installed, but Got6 can't read it yet.")
-  expect(text(setupCheck("tmux", "failed", "tmux is installed but did not run.", { fix: "Try it in a terminal." }))).toBe("tmux is installed but did not run. Try it in a terminal.")
+  expect(text(setupCheck("agy", "failed", "agy is installed but did not run.", { fix: "Try it in a terminal." }))).toBe("agy is installed but did not run. Try it in a terminal.")
 })
 
 // The three agents. The block only when none is there; one that is there but not ready gets a card.
@@ -106,7 +99,7 @@ test("all three missing: one block with the three, no agent card, counted as one
   expect(view.cards).toEqual([])
   expect(view.names.map((name) => name.id)).toEqual(["gh", "git"])
   expect(view).toMatchObject({ mark: "needs", say: "1 needs you" })
-  expect(view.optional.map((tool) => tool.id)).toEqual(["herdr", "tmux", "orca"])
+  expect(view.optional).toEqual([])
   expect(toolsView(none({ gh: "failed" })).say).toBe("2 need you")
 })
 
@@ -132,7 +125,7 @@ test("an agent that is there but not ready, with none ready, gets its own card; 
   expect(view.choice).toBeNull()
   expect(view.cards.map((card) => [card.id, card.tag])).toEqual([["codex", "Needs sign-in"]])
   expect(view).toMatchObject({ mark: "needs", say: "1 needs you" })
-  expect(view.optional.map((tool) => [tool.id, tool.missing])).toEqual([["claude", true], ["agy", true], ["herdr", false], ["tmux", false], ["orca", false]])
+  expect(view.optional.map((tool) => [tool.id, tool.missing])).toEqual([["claude", true], ["agy", true]])
   const two = toolsView(none({ claude: setupCheck("claude", "sign-in", "Claude Code is not signed in."), agy: "failed" }))
   expect(two.cards.map((card) => [card.id, card.tag])).toEqual([["claude", "Needs sign-in"], ["agy", "Couldn't check"]])
   expect(two.say).toBe("2 need you")
@@ -176,7 +169,7 @@ test("an agent just installed and waiting for sign-in stays in the main view, an
   expect(view.cards).toEqual([])
   expect(view.signIn).toEqual(["claude"])
   expect(view).toMatchObject({ mark: "needs", say: "1 needs you" })
-  expect(view.optional.map((tool) => tool.id)).toEqual(["agy", "codex", "herdr", "tmux", "orca"])
+  expect(view.optional.map((tool) => tool.id)).toEqual(["agy", "codex"])
   const ready = toolsView(none({ agy: setupCheck("agy", "ready", "") }), ["agy"])
   expect(ready.signIn).toEqual(["agy"])
   expect(ready.names.map((name) => name.id)).toContain("agy")
@@ -186,4 +179,18 @@ test("the check knows who is signed in only when it has an account", () => {
   expect(knownSignedIn(setupCheck("claude", "ready", "", { account: { name: "sam@example.com", plan: null } }))).toBe(true)
   expect(knownSignedIn(setupCheck("agy", "ready", ""))).toBe(false)
   expect(knownSignedIn("pending")).toBe(false)
+})
+
+test("the optional-tools link: nothing for none, singular for one", () => {
+  expect(optionalLabel(0)).toBeNull()
+  expect(optionalLabel(1)).toBe("1 optional tool")
+  expect(optionalLabel(2)).toBe("2 optional tools")
+  expect(optionalLabel(toolsView(fine()).optional.length)).toBeNull()
+  expect(optionalLabel(toolsView(fine({ codex: setupCheck("codex", "missing", "", { command: "x" }) })).optional.length)).toBe("1 optional tool")
+})
+
+test("the tools never list or count herdr, Orca or tmux", () => {
+  const view = toolsView(fine())
+  expect(JSON.stringify(view)).not.toMatch(/herdr|orca|tmux/i)
+  expect(Object.keys(ALL_PENDING).sort()).toEqual(["agy", "claude", "codex", "gh", "git"])
 })
