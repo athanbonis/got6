@@ -57,7 +57,6 @@ interface SidebarProps extends SpaceActions {
   now: number
   navigate: (route: Route) => void
   onNewAgent: () => void
-  onInvite?: () => void
   onNewSpace: () => void
   onEndAgent: (agent: Agent) => void
   onMention: (agent: Agent) => void
@@ -275,7 +274,6 @@ function Member({ agent, kind, space, now, messages, acknowledged, line, engineU
               )}
               <AgentTags agent={agent} kind={kind} onModel={onModel} />
               <ReposBadge agent={agent} />
-              {agent.person && <span className="agent-tag muted small" title={`A job for ${agent.person.name}`}>{agent.person.name}'s job</span>}
             </span>
           ) : (
             <InlineNameField
@@ -478,22 +476,17 @@ function GroupBlock({ section, index, count, list }: { section: GroupSection; in
 }
 
 // "Other folder…" is always available, so a space without agents can still get one.
-function NewAgentButton({ engineUp, onNewAgent, onInvite }: { engineUp: boolean; onNewAgent: () => void; onInvite?: () => void }) {
+function NewAgentButton({ engineUp, onNewAgent }: { engineUp: boolean; onNewAgent: () => void }) {
   return (
     <div className="new-agent">
       <button type="button" className="link small" aria-haspopup="dialog" disabled={!engineUp} onClick={onNewAgent}>
         + New agent
       </button>
-      {onInvite && (
-        <button type="button" className="link small" aria-haspopup="dialog" disabled={!engineUp} onClick={onInvite}>
-          + Invite a person
-        </button>
-      )}
     </div>
   )
 }
 
-export type SpaceAgentsProps = Pick<SidebarProps, "members" | "messages" | "acknowledged" | "engineUp" | "now" | "kinds" | "agentRenames" | "agentSwitches" | "prsNeedSignIn" | "onNewAgent" | "onInvite" | "onEndAgent" | "onMention"> & {
+export type SpaceAgentsProps = Pick<SidebarProps, "members" | "messages" | "acknowledged" | "engineUp" | "now" | "kinds" | "agentRenames" | "agentSwitches" | "prsNeedSignIn" | "onNewAgent" | "onEndAgent" | "onMention"> & {
   openSpace: Space
   onPick?: (agent: Agent) => void
 }
@@ -525,7 +518,7 @@ export function SpaceAgents(props: SpaceAgentsProps) {
         ))}
       </ul>
       {showSignInHint(props.prsNeedSignIn, members) && <p className="side-hint muted small">Sign in with gh to see PRs</p>}
-      <NewAgentButton engineUp={engineUp} onNewAgent={onNewAgent} onInvite={props.onInvite} />
+      <NewAgentButton engineUp={engineUp} onNewAgent={onNewAgent} />
     </>
   )
 }

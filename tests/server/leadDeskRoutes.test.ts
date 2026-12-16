@@ -9,7 +9,6 @@ import { NUDGE_TEXT } from "../../src/server/agentTools/stallWatch.js"
 import { runGit } from "../../src/server/core/git.js"
 import { createMemoryLeadDesk, type LeadDesk } from "../../src/server/lead/leadDesk.js"
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
-import { memoryPeopleFiles, openPeople, type People } from "../../src/server/lead/people.js"
 import { createPermissionHost, type PrivateFiles } from "../../src/server/permissions/permissionHost.js"
 import { PERMISSION_MCP_ROUTE } from "../../src/server/permissions/permissionMcp.js"
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
@@ -22,6 +21,7 @@ import { createSubagentTracker, type SubagentTracker } from "../../src/server/en
 import { fakeEngine, type FakeEngine, fakeEvents, type FakeEvents, pushReply, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders, TEST_HOST } from "./session.js"
 import { REPLY_INSTRUCTION } from "../../src/shared/types.js"
+import { leadLimitsOf } from "../../src/server/lead/leadLimits.js"
 import { makeTempDir } from "./tempDir.js"
 
 // Lead desk, through the app: a fake engine only; no real agent starts.
@@ -35,7 +35,7 @@ let root: string
 let store: Store
 let engine: FakeEngine
 let poller: Poller
-let people: People
+let memories: Map<string, string>
 let desk: LeadDesk
 let requests: PermissionRequests
 let host: ReturnType<typeof createPermissionHost>
@@ -53,7 +53,7 @@ beforeEach(async () => {
   engine = fakeEngine(sampleSnapshot())
   poller = createPoller(engine, store)
   await poller.tick()
-  people = await openPeople(memoryPeopleFiles())
+  memories = new Map()
   desk = createMemoryLeadDesk()
   requests = createPermissionRequests()
   tokens = 0
@@ -63,7 +63,7 @@ beforeEach(async () => {
   homes = await openSpaceHomes(dir)
   decisions = memorySpaceDecisions(root)
   events = fakeEvents()
-  app = buildApp({ engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "t", webRoot: null, people, leadDesk: desk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, permissions: { endpoint: host, requests }, subagents, decisions, replies: { events }, schedule: { initial: null, save: () => undefined } })
+  app = buildApp({ engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "t", webRoot: null, leadDesk: desk, leadMemory: async (id) => (id === null ? "" : (memories.get(id) ?? "")), leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git: runGit }, permissions: { endpoint: host, requests }, subagents, decisions, replies: { events }, schedule: { initial: null, save: () => undefined } })
 })
 afterEach(async () => {
   requests.cancelAll()
@@ -107,7 +107,7 @@ test("always there, but nothing is made or started until the owner first opens t
   expect(await toolNames(leadToken("w1:p1"))).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "report_steps"])
   expect(engine.workspaceCreates).toEqual([])
   expect(engine.starts).toEqual([])
-  expect(people.list()).toEqual([])
+  expect(desk.data().personId).toBeNull()
 })
 
 test("a run with no prompt tool (Codex) is listed the agent tools only, and can neither see nor call the lead's", async () => {
@@ -123,15 +123,14 @@ test("a run with no prompt tool (Codex) is listed the agent tools only, and can 
   expect(await toolNames(tokenOf(paneId))).toContain("decide")
 })
 
-test("start makes the desk folder, the lead person and starts it read-only, once", async () => {
+test("start makes the desk folder and starts the lead, once", async () => {
   const paneId = await startLead()
   const folder = path.join(root, "spaces", "lead-desk")
   expect(existsSync(path.join(folder, "SPACE.md"))).toBe(true)
   expect(engine.workspaceCreates).toEqual([["Lead desk", folder]])
   expect(engine.starts).toEqual([["Got6", "claude", paneId]])
-  const [lead] = people.list()
-  expect(lead).toMatchObject({ name: "Got6", role: "lead", avatar: "star", spaces: [{ workspaceId: "w7", label: "Lead desk", access: "read" }], mode: "ask" })
-  expect(people.job(paneId)).toMatchObject({ access: "read", workspaceId: "w7" })
+  expect(desk.data().personId).toMatch(/^[a-f0-9]{12}$/)
+  expect(leadLimitsOf(() => desk.data().paneId)(paneId)).toEqual({ mode: "ask", readOnly: true })
   const view = await state()
   expect(view.leadDesk).toEqual({ workspaceId: "w7", paneId, paused: false, decisions: [], held: [] })
   expect(view.spaces.find((space: { id: string }) => space.id === "w7").leadDesk).toBe(true)
@@ -338,7 +337,7 @@ async function cloneCard(): Promise<{ token: string; id: string }> {
     return { code: 0, stdout: args[0] === "remote" ? "" : "ok", stderr: "" }
   }
   const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
-  app = buildApp({ engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "t", webRoot: null, people, leadDesk: desk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git }, permissions: { endpoint: host, requests }, subagents, decisions, replies: { events }, schedule: { initial: null, save: () => undefined } })
+  app = buildApp({ engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "t", webRoot: null, leadDesk: desk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root, git }, permissions: { endpoint: host, requests }, subagents, decisions, replies: { events }, schedule: { initial: null, save: () => undefined } })
   const token = leadToken(await startLead())
   const decided = await callTool(token, "decide", { question: "Clone acme/api?", options: [{ label: "Clone it", action: { kind: "clone", repo: "acme/api" } }, { label: "No" }], pick: "Clone it", why: "w", priority: "today" })
   expect(decided.isError).toBeUndefined()
@@ -551,17 +550,20 @@ test("paused, the lead's tools refuse and its run stops", async () => {
   expect(engine.stops).toEqual([paneId])
 })
 
-test("an existing lead person is reused and its memory reaches the role text", async () => {
-  const added = await people.add({ name: "Boss", role: "lead", avatar: null, spaces: [], mode: "auto" })
-  if (!added.ok) throw new Error("no person")
-  await people.setMemory(added.person.id, "Prefers small PRs.")
-  const started = await call("POST", "/api/lead-desk/start")
-  expect(started.statusCode).toBe(201)
-  expect(people.list()).toHaveLength(1)
-  expect(people.get(added.person.id)?.spaces).toEqual([{ workspaceId: "w7", label: "Lead desk", access: "read" }])
-  expect(engine.starts[0]?.[0]).toBe("Boss")
-  // Whatever the person's own mode, the lead's job asks first.
-  expect(people.job(started.json().paneId)).toMatchObject({ access: "read", mode: "ask" })
+test("an old saved lead id is kept and its memory reaches the role text", async () => {
+  await desk.setDesk({ personId: "abc123abc123" })
+  memories.set("abc123abc123", "Prefers small PRs.")
+  listLead()
+  expect((await call("POST", "/api/lead-desk/job", { text: "Do it.", workspaceId: "w1" })).statusCode).toBe(200)
+  expect(desk.data().personId).toBe("abc123abc123")
+  expect(engine.prompts[0]?.[1]).toContain("Prefers small PRs.")
+})
+
+test("no saved memory means no memory part and no error", async () => {
+  await desk.setDesk({ personId: "abc123abc123" })
+  listLead()
+  expect((await call("POST", "/api/lead-desk/job", { text: "Do it.", workspaceId: "w1" })).statusCode).toBe(200)
+  expect(engine.prompts[0]?.[1]).not.toContain("Prefers")
 })
 
 test("pause waits its turn under the shared guard", async () => {

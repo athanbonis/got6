@@ -46,7 +46,7 @@ export interface FolderWorktreeDeps {
   // Where the agent kind puts its worktree in a repo's main checkout, and the file listing ignored files to copy; null when it has none.
   worktreeFolderOf: (kind: string) => ((top: string, name: string) => string) | null
   includeFileOf: (kind: string) => string | null
-  // A person's read-only job may not edit anywhere, so it gets no worktree; never when not given.
+  // The read-only lead may not edit anywhere, so it gets no worktree; never when not given.
   readOnly?: (paneId: string) => boolean
   wait?: (ms: number) => Promise<void>
   // Before a worktree in a clone other spaces use too: fetches when the last fetch is old. A failure is ignored.

@@ -15,6 +15,5 @@ test("Settings finds the moved items, also by their old menu names", () => {
   expect(first("change avatar")).toMatchObject({ key: "profileAvatar", section: "profile" })
   expect(first("theme")).toMatchObject({ key: "theme", section: "look" })
   expect(first("notifications")).toMatchObject({ key: "notifications", section: "notify" })
-  expect(first("people")).toMatchObject({ key: "people", section: "people" })
   expect(first("extensions")).toMatchObject({ key: "extensions", section: "extensions" })
 })
