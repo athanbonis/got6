@@ -40,7 +40,7 @@ async function thumbsUp(lead: boolean, original: Message) {
   const calls: { text: string; replyTo: string | undefined; context: string | undefined }[] = []
   app = Fastify()
   registerMessageRoutes(app, {
-    store: { get: (id: string) => (id === original.id ? original : undefined), all: () => [BEFORE, original], hasReaction: () => false, addReaction: async () => {}, reactions: () => [] } as never,
+    store: { get: (id: string) => (id === original.id ? original : undefined), all: () => [BEFORE, original], notes: () => [], hasReaction: () => false, addReaction: async () => {}, reactions: () => [] } as never,
     doneEntries: () => DONE as never,
     poller: { tick: async () => ({ spaces: [{ id: "w1", label: "Got6" }], agents: [AGENT] }) as never },
     findAgent: () => AGENT as never,

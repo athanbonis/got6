@@ -199,3 +199,15 @@ test("a store without notes loads unchanged", async () => {
   expect(reopened.all()).toHaveLength(1)
   expect(reopened.notes()).toEqual([])
 })
+
+test("a handover's new session is saved on its note, and kept when reopened", async () => {
+  const store = await openStore(dir)
+  const fields = { workspaceId: SOURCE.workspaceId, paneId: SOURCE.paneId, agentName: SOURCE.agentName, text: "New shift", handover: { kind: "handover" as const, tokens: null, sessionId: "s1" } }
+  const note = await store.addNote(fields)
+  expect(await store.linkHandoverSession(SOURCE.paneId, "other", "s2")).toBe(false)
+  expect(await store.linkHandoverSession(SOURCE.paneId, "s1", "s2")).toBe(true)
+  expect(await store.linkHandoverSession(SOURCE.paneId, "s1", "s3")).toBe(false)
+  const reopened = await openStore(dir)
+  expect(reopened.notes()).toHaveLength(1)
+  expect(reopened.notes()[0]).toMatchObject({ id: note.id, handover: { sessionId: "s1", toSessionId: "s2" } })
+})
