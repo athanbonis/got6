@@ -288,8 +288,12 @@ export function createGrokSession(start: HeadlessSessionStart, io: HeadlessIo): 
   }
 }
 
+// The one place that says Grok runs read-only; Setup reads it through the adapter. The layers above enforce it.
+export const GROK_READ_ONLY = true
+
 export const GROK_HEADLESS = {
   command: "grok",
+  readOnly: GROK_READ_ONLY,
   launch: () => grokLaunch(),
   args: grokArgs,
   session: createGrokSession,

@@ -69,7 +69,8 @@ import { openFirstRun } from "./settings/firstRunStore.js"
 import { miseDeps, shimNotInstalled } from "./settings/miseShim.js"
 import { readLinuxFamily } from "./settings/installCommands.js"
 import { keepStatusFields } from "./usage/accountStatus.js"
-import { isFile, runCheck } from "./settings/setupChecks.js"
+import { isFile, runCheck, type Runnable } from "./settings/setupChecks.js"
+import { createChoices } from "./settings/agentChoices.js"
 import { findInstalled, openRealInstaller } from "./install/installWiring.js"
 import { describeAgy, findAgy } from "./engine/antigravity/antigravityProgram.js"
 import type { SetupDeps } from "./settings/setupRoutes.js"
@@ -119,7 +120,7 @@ import { openStyleNotes } from "./settings/styleNotes.js"
 import { openFolderAgents, type FolderAgents } from "./worktrees/folderAgents.js"
 import { folderRunDirs } from "./worktrees/folderGuard.js"
 import { openRepoRecords, type RepoRecords } from "./repos/repoRecords.js"
-import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, installFolders, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
+import { accountDefaultFolder, accountKindFacts, accountOwner, accountStatusRun, adapterFor, agentsRecentFolders, canLead, installFolders, kindInstall, providerHostKind, setupKinds, planAccounts, savedRunArgs, startOptionsHelp } from "./engine/adapters.js"
 import { createPlanUsagePoller } from "./engine/planUsage.js"
 import { openActivityLog, redactSecrets, type ActivityLog } from "./messages/activityLog.js"
 import { createActivityCleanup, scheduleActivitySweep } from "./messages/activityRetention.js"
@@ -202,19 +203,37 @@ interface OpenedEngine {
 }
 
 // The first-run setup's checks and hooks.
-async function setupDeps(dir: string, processes: AccountProcesses): Promise<SetupDeps> {
+async function setupDeps(dir: string, processes: AccountProcesses, providers: ProvidersStore): Promise<SetupDeps> {
   const linux = await readLinuxFamily(process.platform)
-  return {
-    firstRun: await openFirstRun(dir),
+  const runnableNow = (name: string): Runnable => {
+    const found = findProgram(name, process.env, process.platform, process.execPath, installFolders(name, process.env, process.platform, os.homedir()))
+    return found.ok ? "found" : found.reason
+  }
+  // Which agents and providers the owner uses. The lead's own agent kinds say whether they can lead; a provider's answer is not known yet.
+  const choices = createChoices({
+    platform: process.platform,
+    env: () => process.env,
+    kinds: setupKinds,
+    providerHost: providerHostKind,
+    providers: () => providers.view(),
+    kindCheck: async (kind) => {
+      if (kind.describe !== null) return kind.describe(runnableNow(kind.command), process.env)
+      const check = kind.checkId === null ? null : await setup.check(kind.checkId, { account: false })
+      return check === null ? { state: "no-answer", text: `${kind.label} was not checked.`, fix: null, command: null, link: null } : { state: check.state, text: check.text, fix: check.fix, command: check.command, link: check.link }
+    },
+    program: runnableNow,
+    install: kindInstall,
+    canLead: (id) => (setupKinds().some((kind) => kind.kind === id) ? canLead(id) : null),
+  })
+  const setup: SetupDeps = {
+    firstRun: await openFirstRun(dir, () => choices.ids()),
+    choices,
     check: (id, want) =>
       runCheck(
         id,
         {
           find: (name) => findInstalled(name, process.env, process.platform, os.homedir()),
-          runnable: (name) => {
-            const found = findProgram(name, process.env, process.platform, process.execPath, installFolders(name, process.env, process.platform, os.homedir()))
-            return found.ok ? "found" : found.reason
-          },
+          runnable: runnableNow,
           gh: runGh,
           shimNotInstalled: (name, file) => shimNotInstalled(name, file, miseDeps(process.env, process.platform)),
           codexSignedIn: async () => (await adapterFor("codex")?.planUsage?.signedIn?.({ env: process.env, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile, exists: isFile })) ?? null,
@@ -238,6 +257,7 @@ async function setupDeps(dir: string, processes: AccountProcesses): Promise<Setu
     projects: projectFinder(),
     folder: folderChecker(defaultRules(dir, resolveManagedRoot(), [claudeFolderNow(dir)])),
   }
+  return setup
 }
 
 // The model and effort the owner chose at start or switched to, as the agent kind's own start arguments.
@@ -435,7 +455,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   // Multiple accounts' browser sign-in and status commands: no window, Got6's secrets left out, stopped when Got6 exits.
   const accountProcesses = createAccountProcesses({ spawn: ownedSpawn(() => [sessionKey, hookToken, ...providers.secretValues()]), cwd: os.homedir() })
   runOnExit(process, [() => accountProcesses.stopAll()])
-  const setup = await setupDeps(dir, accountProcesses)
+  const setup = await setupDeps(dir, accountProcesses, providers)
   // Setup's "Install" for an agent CLI: one install at a time; it ends with Got6 and the next start says so.
   const install = await openRealInstaller(dir, () => [sessionKey, hookToken, ...providers.secretValues()])
   runOnExit(process, [() => install.installer.stopAll()])
