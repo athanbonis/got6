@@ -170,7 +170,7 @@ export interface HeadlessSessionStart {
   // The permission mode this run starts with (a job's own, else the space's); null when none is set. The session may
   // send it in its protocol too, and must check the agent took it.
   mode: PermissionMode | null
-  // A read-only People job.
+  // The lead: read-only.
   readOnly: boolean
   // Got6's base guidance for the run (src/shared/agentGuidance.ts); absent or "" for none (the lead).
   instructions?: string

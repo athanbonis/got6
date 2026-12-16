@@ -628,7 +628,7 @@ test("the space's permission mode is passed on start and on resume, read each ti
   expect(asked[1]).toEqual({ id: "w1", label: "Garden" })
 })
 
-test("a person's job uses its own mode over the space's, and read-only takes the editing tools away on start and resume", async () => {
+test("a read-only limited run (the lead's) uses its limits' own mode over the space's, and read-only takes the editing tools away on start and resume", async () => {
   const env = setup([SESSION], undefined, () => "auto", undefined, (paneId) => (paneId === "m1" ? { mode: "ask", readOnly: true } : null))
   await startOne(env)
   expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--model", "sonnet"])
@@ -731,7 +731,7 @@ test("the queue hook is added to a run only while the queue switch is on at its 
   expect(seen[1]).toContain("--settings")
 })
 
-test("a person's job that starts in the main checkout gets both its limits and the worktree hooks, on start and resume", async () => {
+test("a read-only limited run (the lead's) that starts in the main checkout gets both its limits and the worktree hooks, on start and resume", async () => {
   const seen: (readonly string[])[] = []
   const engine = createProcessEngine({
     sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),

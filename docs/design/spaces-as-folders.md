@@ -34,7 +34,6 @@ For Claude the operation is a second tool on Got6's existing MCP server (`got6`,
 - **Start in main checkout:** goes. Starting in the space folder with worktrees on demand is the only mode (for kinds with the guard).
 - **Setup command:** moves from the space to the repo record. Files to copy: unchanged (per repo `.worktreeinclude`), edited from the repo, not the space.
 - **Permission mode, integration limits:** stay per space; they are about how agents behave there.
-- **People:** a person's limits list spaces, and per repo read or edit. The worktree operation refuses a repo the person may only read; reading stays allowed. This fits better than today's one-repo check.
 - **Extension actions** (such as a PR Review or Fix): the prepared PR folder (already a worktree on the PR branch) is attached as a **checkout**: a second attachment kind the agent edits directly. Got6 makes no worktree in it and never cleans it up (the extension owns it). The grant rules stay.
 - **PR links:** looked up per (worktree, branch), so an agent shows one PR chip per repo it touched.
 - **Space folder edits by several agents:** not isolated. Fine for notes; code belongs in repos.

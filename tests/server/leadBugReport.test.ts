@@ -10,7 +10,6 @@ import { runGit } from "../../src/server/core/git.js"
 import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { createMemoryLeadDesk, type LeadDesk } from "../../src/server/lead/leadDesk.js"
 import { createLeadDone } from "../../src/server/lead/leadDone.js"
-import { memoryPeopleFiles, openPeople } from "../../src/server/lead/people.js"
 import { createPermissionHost, type PrivateFiles } from "../../src/server/permissions/permissionHost.js"
 import { PERMISSION_MCP_ROUTE } from "../../src/server/permissions/permissionMcp.js"
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
@@ -79,7 +78,7 @@ beforeEach(async () => {
     sessionKey: KEY,
     hookToken: "t",
     webRoot: null,
-    people: await openPeople(memoryPeopleFiles()),
+   
     leadDesk: desk,
     leadDone: createLeadDone({ append: async () => undefined }),
     managed: { root, git: runGit },

@@ -5,7 +5,7 @@ import { isRecord } from "../../shared/guards.js"
 import type { LeadDeskView } from "../../shared/leadDesk.js"
 import { queryWords } from "../../shared/searchText.js"
 import type { UpdateView } from "../../shared/update.js"
-import type { Agent, AgentHandover, AgentPerson, AgentQueued, AgentSteps, Reaction } from "../../shared/types.js"
+import type { Agent, AgentHandover, AgentQueued, AgentSteps, Reaction } from "../../shared/types.js"
 import type { AgentFolders } from "../engine/agentFolders.js"
 import type { AgentPrs } from "../prs/agentPrs.js"
 import type { AgentSettings } from "../engine/agentSettings.js"
@@ -55,8 +55,6 @@ export interface StateRouteDeps {
   permissions?: Pick<PermissionRequests, "pending">
   // Worktrees Got6 made for agents; their extra repos show in the state.
   worktrees?: Pick<WorktreeRecords, "find">
-  // People: the person each job agent works for.
-  people?: { personOf: (paneId: string) => AgentPerson | undefined }
   // Agents in plain space folders with their worktrees per repo, and those spaces' attached repos.
   folderAgents?: Pick<FolderAgents, "find">
   repoRecords?: Pick<RepoRecords, "attached">
@@ -104,10 +102,6 @@ function withHandover<A extends object>(agent: A, handover: AgentHandover | unde
   return handover === undefined ? agent : { ...agent, handover }
 }
 
-function withPerson(agent: Agent, person: AgentPerson | undefined): Agent {
-  return person === undefined ? agent : { ...agent, person }
-}
-
 // The state poll, scroll-back, search and read points.
 export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps): void {
   const { poller, store, readState, subagents, unsavedReactions, profile, usage, settings, agentFolders, agentPrs, homes, groups } = deps
@@ -134,10 +128,8 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
       const cloning = deps.cloning?.(space.id) ?? []
       return cloning.length === 0 ? withAttached : { ...withAttached, cloning }
     })
-    const people = deps.people ?? null
-    const withPeople = people ? withRepos.map((agent) => withPerson(agent, people.personOf(agent.paneId))) : withRepos
     const lead = deps.leadDesk?.view() ?? null
-    const desk = lead ? withLeadDesk(spaces, withPeople, lead, deps.leadDesk?.deskId() ?? null) : { spaces, agents: withPeople }
+    const desk = lead ? withLeadDesk(spaces, withRepos, lead, deps.leadDesk?.deskId() ?? null) : { spaces, agents: withRepos }
     const handoverOf = deps.handoverOf
     const withHandovers = handoverOf ? desk.agents.map((agent) => withHandover(agent, handoverOf(agent.paneId))) : desk.agents
     const queuedFor = deps.leadDesk?.queuedFor

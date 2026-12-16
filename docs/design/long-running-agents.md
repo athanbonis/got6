@@ -17,7 +17,6 @@ Goal: the same for agents. The lead keeps a notebook, delegates to sub-agents, a
   - It needs no write access outside the agent's folder, and the guard stays simple.
 - **Size cap:** about 8 KB. An update that goes over is refused with "trim Decisions or Current state first", so the agent cuts, not Got6.
 - **Owner:** reads and edits it in Details ("Notebook"). An owner edit wins and is dated; the agent sees it on its next read.
-- **People:** a person's job gets a notebook like any agent. At job end the handoff Got6 already asks for (`personJob.ts`) is drawn from the notebook, so memory gets the lessons and the job's notebook is kept with it (`people/<id>/jobs/<date>.md`). Memory is for the person across jobs; the notebook is for one job or one agent's life.
 
 ## Handover to a fresh session
 
@@ -63,7 +62,6 @@ Typed text is never lost: a message the owner typed during the handover waits an
 - **Notebook drift:** notes go stale or wrong, and a wrong decision carries into every shift. Mitigation: dated updates, history, owner edits win, and the handover ask always rewrites Current state.
 - **Cost of the extra turn:** the update ask is one more turn on a full context, so the priciest turn. Mitigation: suggest at 70%, not 95%; one ask only.
 - **The agent skips the tool:** some agents won't call `notes.update` unprompted. The handover ask covers the minimum.
-- **Two memories:** notebook and People memory may confuse. Clear labels: "Notebook (this agent)", "Memory (this person)".
 
 ## Rollout, small reversible steps
 
@@ -71,7 +69,7 @@ Typed text is never lost: a message the owner typed during the handover waits an
 2. **The 70% / 85% suggestion** in the chat.
 3. **The `notes` MCP tool**, size cap, history, owner edits in Details, the delegation line.
 4. **Sub-agent tokens** in See its screen; old-shift resume.
-5. **Auto hand over at 85%** (on by default, per-space switch), and the People job link.
+5. **Auto hand over at 85%** (on by default, per-space switch).
 
 Each step is additive. Deleting `notebooks/` returns Got6 to today.
 

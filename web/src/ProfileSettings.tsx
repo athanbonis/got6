@@ -13,7 +13,6 @@ export interface ProfileSettingsProps {
   notifications: boolean
   notificationsNote: string | null
   onToggleNotifications: () => void
-  onOpenPeople: () => void
   onOpenExtensions: () => void
 }
 
@@ -78,14 +77,6 @@ export function NotificationsRow({ on, note, onToggle }: { on: boolean; note: st
       <div className="desc" role="status">
         {note ?? "Desktop alerts when an agent needs you and Got6 is in the background."}
       </div>
-    </div>
-  )
-}
-
-export function PeopleSection({ onOpen }: { onOpen: () => void }) {
-  return (
-    <div className="card">
-      <OpenRow id="people" name="People" note="Invite people and see who is in your spaces." button="Open People…" onOpen={onOpen} />
     </div>
   )
 }
