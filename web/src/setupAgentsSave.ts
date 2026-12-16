@@ -1,4 +1,4 @@
-import type { AgentChoice } from "../../src/shared/agentChoices.js"
+import { choiceWork, type AgentChoice } from "../../src/shared/agentChoices.js"
 import type { LeadPlan, ProviderFields } from "./setupAgents.js"
 import { sameWay, type LeadEngine, type LeadWay } from "./setupAgentsData.js"
 import { SAVE_FAILED } from "./setupAgentsText.js"
@@ -46,6 +46,10 @@ export async function saveAgents(input: SaveInput, calls: SaveCalls): Promise<Sa
   // Looked at again: what worked when the page opened may not work now. No answer keeps what was known.
   const fresh = await Promise.all(picked.map(async (choice) => (await calls.fetchChoice(choice.id)) ?? choice))
   if (!fresh.some((choice) => choice.state === "ready")) return stop(SAVE_FAILED.stopped)
+  // The lead about to be saved must not be one that stopped, whatever else works.
+  const leadId = lead.save && lead.selected !== null ? (lead.selected.provider ?? lead.selected.kind) : null
+  const leadNow = fresh.find((choice) => choice.id === leadId)
+  if (leadNow !== undefined && choiceWork(leadNow.state) === "broken") return stop(SAVE_FAILED.leadStopped(leadNow.label))
   for (const choice of fresh) {
     if (choice.provider === null || choice.provider.enabled || choice.state !== "ready") continue
     if (calls.left()) return stop(null)

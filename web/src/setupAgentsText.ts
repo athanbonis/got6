@@ -66,6 +66,7 @@ export const SAVE_FAILED = {
   picks: "Could not save your agents, so nothing was made. Try again.",
   provider: (name: string): string => `Could not save ${name}, so nothing was made. Look at it above, then try again.`,
   stopped: "The agent you picked stopped working, so nothing was made. Look at it above.",
+  leadStopped: (name: string): string => `${name} stopped working, so it can't run the lead and nothing was made. Look at it above.`,
   lead: "Could not save what runs the lead, so nothing was made. Try again.",
   leadChanged: "What runs the lead was changed elsewhere, so nothing was made. Look at it here, then press again.",
 } as const

@@ -53,6 +53,30 @@ test("an agent that stopped working meanwhile stops it before anything is made",
   expect(log).toEqual([])
 })
 
+test("a chosen lead that stopped working stops it, also while another pick works; no answer does not", async () => {
+  const codex = choice("codex", { label: "Codex" })
+  const onCodex = { kind: "codex", provider: null, label: "Codex" }
+  const codexLead: LeadPlan = { ...noLead, options: [onCodex], selected: onCodex, save: true }
+  const both = input({ choices: [claude, codex], picks: ["claude", "codex"], edits: new Map(), lead: codexLead })
+  for (const state of ["sign-in", "missing", "failed"] as const) {
+    const { log, calls } = setup({}, { claude, codex: { ...codex, state } })
+    expect(await saveAgents(both, calls)).toEqual({ ok: false, text: SAVE_FAILED.leadStopped("Codex") })
+    expect(log).toEqual([])
+  }
+  for (const fresh of [null, { ...codex, state: "no-answer" as const }]) {
+    const { log, calls } = setup({}, { claude, codex: fresh })
+    expect(await saveAgents(both, calls)).toEqual({ ok: true })
+    expect(log).toEqual(["lead codex/null", "picks claude,codex"])
+  }
+  // A provider's own row counts, not the agent that runs it.
+  const provider = setup({}, { claude, openrouter: router })
+  expect(await saveAgents(input({ choices: [claude, routerReady], picks: ["claude", "openrouter"], edits: new Map() }), provider.calls)).toEqual({ ok: false, text: SAVE_FAILED.leadStopped("openrouter") })
+  expect(provider.log).toEqual([])
+  // Not the lead: another pick that stopped working changes nothing.
+  const other = setup({}, { claude, codex: { ...codex, state: "sign-in" } })
+  expect(await saveAgents({ ...both, lead: noLead }, other.calls)).toEqual({ ok: true })
+})
+
 test("a lead changed elsewhere is never overwritten; the newer answer comes back", async () => {
   const other = engine({ kind: "claude", provider: null })
   const { log, calls } = setup({ fetchLeadEngine: async () => other }, { openrouter: { ...routerReady, provider: { enabled: true, keyEnv: "R_KEY", keyPresent: true } } })
