@@ -36,11 +36,12 @@ import { FormattedText } from "./FormattedText.js"
 import { PasteChip } from "./PasteChip.js"
 import { pastedSegments } from "./pastedText.js"
 import { MessageImages } from "./MessageImages.js"
+import { LocalImages } from "./LocalImages.js"
 import { ticksFor } from "./ticks.js"
 import { StatusDot } from "./StatusDot.js"
 import { InterimNote } from "./TeamList.js"
 import { ContextPeek, useContextLimit } from "./UsageMeters.js"
-import { htmlLinksFor, linkButtonsFor, mdPathsFor } from "./textCache.js"
+import { htmlLinksFor, linkButtonsFor, localImagesFor, mdPathsFor } from "./textCache.js"
 import { HtmlPreviewChip } from "./HtmlPreviewChip.js"
 import { MdPreviewChip } from "./MdPreviewChip.js"
 
@@ -510,6 +511,7 @@ export function MessageItem(props: MessageItemProps) {
           </div>
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
           <PreviewChips id={message.id} text={textOf(message)} />
+          <LocalImages paths={localImagesFor(message.id, textOf(message), mine)} />
         </div>
       </li>
     )

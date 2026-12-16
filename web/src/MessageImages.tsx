@@ -22,12 +22,8 @@ function Thumbnail({ id, index, onOpen }: { id: string; index: number; onOpen: (
   return <ImageThumbnail id={id} index={index} onOpen={onOpen} />
 }
 
-function ImageThumbnail({ id, index, onOpen }: { id: string; index: number; onOpen: (source: string, label: string) => void }) {
-  const source = useImage(id)
-  const label = `Image ${index + 1}`
-  if (source === "expired") return <span className="msg-image placeholder muted small">Image expired</span>
-  if (source === null) return <span className="msg-image placeholder muted small">Image not loaded</span>
-  if (source === "loading") return <span className="msg-image placeholder" aria-label={`${label}, loading`} />
+// A picture as a button that opens it large.
+export function ImageThumb({ source, label, onOpen }: { source: string; label: string; onOpen: (source: string, label: string) => void }) {
   return (
     <button type="button" className="msg-image" title="View full size" onClick={() => onOpen(source, label)}>
       <img src={source} alt={label} />
@@ -35,8 +31,43 @@ function ImageThumbnail({ id, index, onOpen }: { id: string; index: number; onOp
   )
 }
 
+function ImageThumbnail({ id, index, onOpen }: { id: string; index: number; onOpen: (source: string, label: string) => void }) {
+  const source = useImage(id)
+  const label = `Image ${index + 1}`
+  if (source === "expired") return <span className="msg-image placeholder muted small">Image expired</span>
+  if (source === null) return <span className="msg-image placeholder muted small">Image not loaded</span>
+  if (source === "loading") return <span className="msg-image placeholder" aria-label={`${label}, loading`} />
+  return <ImageThumb source={source} label={label} onOpen={onOpen} />
+}
+
+export type OpenImage = { source: string; label: string }
+
+// The large view; Esc closes it before the app-wide Esc acts.
+export function ImageViewer({ open, onClose }: { open: OpenImage | null; onClose: () => void }) {
+  if (open === null) return null
+  return (
+    <Dialog label={open.label} size="wide" onClose={onClose}>
+      <div
+        className="image-view"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return
+          // Handled here, so the app-wide Esc does not also act.
+          event.preventDefault()
+          event.stopPropagation()
+          onClose()
+        }}
+      >
+        <img src={open.source} alt={open.label} />
+        <button type="button" className="btn" autoFocus onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
 export function MessageImages({ ids }: { ids: readonly string[] }) {
-  const [open, setOpen] = useState<{ source: string; label: string } | null>(null)
+  const [open, setOpen] = useState<OpenImage | null>(null)
   return (
     <>
       <div className="msg-images">
@@ -44,25 +75,7 @@ export function MessageImages({ ids }: { ids: readonly string[] }) {
           <Thumbnail key={id} id={id} index={index} onOpen={(source, label) => setOpen({ source, label })} />
         ))}
       </div>
-      {open !== null && (
-        <Dialog label={open.label} size="wide" onClose={() => setOpen(null)}>
-          <div
-            className="image-view"
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return
-              // Handled here, so the app-wide Esc does not also act.
-              event.preventDefault()
-              event.stopPropagation()
-              setOpen(null)
-            }}
-          >
-            <img src={open.source} alt={open.label} />
-            <button type="button" className="btn" autoFocus onClick={() => setOpen(null)}>
-              Close
-            </button>
-          </div>
-        </Dialog>
-      )}
+      <ImageViewer open={open} onClose={() => setOpen(null)} />
     </>
   )
 }
