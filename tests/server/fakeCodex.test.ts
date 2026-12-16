@@ -96,7 +96,7 @@ test("the space's mode and the model reach codex as config overrides before app-
   mode = "ask"
   const paneId = await startAgent("fixer", ["-c", 'model="gpt-6.2-sol"'])
   await engine.prompt(paneId, "config")
-  await vi.waitFor(() => expect(replies(paneId)[0]).toMatch(/^config: sandbox_mode="read-only" \| approval_policy="on-request" \| mcp_servers\.got6\.url=.* \| model="gpt-6\.2-sol"$/), { timeout: 10_000 })
+  await vi.waitFor(() => expect(replies(paneId)[0]).toMatch(/^config: sandbox_mode="read-only" \| approval_policy="on-request" \| mcp_servers\.got6\.url=.* \| model="gpt-6\.2-sol" \| thread /), { timeout: 10_000 })
 }, 30_000)
 
 test("a new codex thread is told Got6's base guidance after the owner's own instructions; a resume sends none and keeps the record", async () => {
@@ -229,7 +229,8 @@ test("a Codex agent gets Got6's tools: the token only in its environment, never 
   const config = await configOf(paneId)
   expect(config).toContain('mcp_servers.got6.url="http://127.0.0.1:9/unused"')
   expect(config).toContain('mcp_servers.got6.bearer_token_env_var="GOT6_MCP_TOKEN"')
-  expect(config).toContain('shell_environment_policy.exclude=["GOT6_*"]')
+  expect(config).toContain('shell_environment_policy.set.GOT6_MCP_TOKEN=""')
+  expect(config).toContain('thread shell_environment_policy.exclude=["OWN_*","GOT6_*"]')
   const [token] = host.tokens()
   expect(token).toBeTruthy()
   expect(config.join(" ")).not.toContain(token ?? "?")

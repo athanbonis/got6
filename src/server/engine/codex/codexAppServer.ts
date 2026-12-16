@@ -115,14 +115,30 @@ export function codexIntegrationArgs(args: readonly string[]): string[] | null {
 }
 
 // Got6's MCP endpoint for this run, as a streamable HTTP server; the token is read from the named variable, which is
-// kept from the commands Codex runs (shell_environment_policy.exclude, here every GOT6_* variable; it replaces the owner's
-// own exclude list for this run). Seen working with codex 0.178.0.
+// blank in the commands Codex runs (shell_environment_policy.set). An exclude here would replace the owner's own list, so
+// the thread sends both (codexEnvPolicy). Seen working with codex 0.178.0.
 // tools: the model sees only `shown` (enabled_tools); a tool in `preApproved` never asks, every other one asks the owner
 // (approval_mode "prompt"; the ask arrives as mcpServer/elicitation/request).
 export function codexMcpArgs(url: string, tokenEnv: string, tools?: { shown: readonly string[]; preApproved: readonly string[] }): string[] {
   const key = `mcp_servers.${PERMISSION_MCP_SERVER}`
   const perTool = tools === undefined ? [] : [...codexConfig(`${key}.enabled_tools`, tools.shown), ...codexConfig(`${key}.default_tools_approval_mode`, "prompt"), ...tools.preApproved.flatMap((name) => codexConfig(`${key}.tools.${name}.approval_mode`, "approve"))]
-  return [...codexConfig(`${key}.url`, url), ...codexConfig(`${key}.bearer_token_env_var`, tokenEnv), ...perTool, ...codexConfig("shell_environment_policy.exclude", ["GOT6_*"])]
+  return [...codexConfig(`${key}.url`, url), ...codexConfig(`${key}.bearer_token_env_var`, tokenEnv), ...perTool, ...codexConfig(`shell_environment_policy.set.${tokenEnv}`, "")]
+}
+
+const OWN_ENV = "GOT6_*"
+
+// What keeps Got6's variables from the commands Codex runs, as a thread's `config`: the owner's own list (config/read) with
+// Got6's added. Codex has two styles and refuses a mix: exclude (an array) or filters (pattern: "include" | "exclude").
+// null when the owner's list can't be read: theirs then stays as it is, and only the token is blank (codexMcpArgs).
+export function codexEnvPolicy(config: unknown): Record<string, unknown> | null {
+  if (!isRecord(config)) return null
+  const policy = config.shell_environment_policy ?? {}
+  if (!isRecord(policy)) return null
+  const filters = policy.filters ?? null
+  if (filters !== null) return isRecord(filters) ? { "shell_environment_policy.filters": { ...filters, [OWN_ENV]: "exclude" } } : null
+  const exclude = policy.exclude ?? []
+  if (!Array.isArray(exclude) || !exclude.every((entry) => typeof entry === "string")) return null
+  return { "shell_environment_policy.exclude": [...exclude.filter((entry) => entry !== OWN_ENV), OWN_ENV] }
 }
 
 // Strictest first. Any other value (danger-full-access) is dropped.
@@ -409,13 +425,28 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   // ThreadStartParams / ThreadResumeParams: sandbox (SandboxMode) and approvalPolicy (AskForApproval), as in the -c overrides.
   const settings = wanted === null ? {} : { sandbox: wanted.sandbox, approvalPolicy: wanted.approval }
 
+  // The thread's own config overrides; null until the owner's config was asked for.
+  let envPolicy: Record<string, unknown> | null = null
+  const threadParams = (): Record<string, unknown> => ({ cwd: start.cwd, ...settings, ...(envPolicy === null ? {} : { config: envPolicy }) })
+
   // Got6's base guidance goes as developerInstructions, which Codex reads only when a thread is made (it ignores them on a
   // resume, and the thread keeps its own; seen with codex 0.178.0). They replace the owner's developer_instructions, so
-  // Codex is asked for those first (config/read, only that one value is used) and they stay, before Got6's.
-  const newThread = (): void => {
-    if (start.instructions) request("config/read", { includeLayers: false, cwd: start.cwd }, "config")
-    else request("thread/start", { cwd: start.cwd, ...settings }, "thread")
+  // those stay, before Got6's. own: the owner's text; null when Codex did not say.
+  const newThread = (own: string | null): HeadlessLine => {
+    if (!start.instructions) {
+      request("thread/start", threadParams(), "thread")
+      return EMPTY
+    }
+    // Not known: the owner's own text might be lost, so Got6's is left out, and "What it did" says so.
+    if (own === null) {
+      request("thread/start", threadParams(), "thread")
+      return { events: [{ kind: "guidance", text: null }], steps: [{ kind: "error", text: CODEX_NO_GUIDANCE_NOTE }] }
+    }
+    const developerInstructions = [own, start.instructions].filter((text) => text.trim() !== "").join("\n\n")
+    request("thread/start", { ...threadParams(), developerInstructions }, "thread")
+    return { events: [{ kind: "guidance", text: start.instructions }], steps: [] }
   }
+  let ownInstructions: string | null = null
 
   const onResponse = (id: number, message: Record<string, unknown>): HeadlessLine => {
     const kind = run.pending.get(id)
@@ -432,28 +463,28 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (kind === "initialize") {
       if (error !== null) return fail(`Codex did not start: ${error}`, errorKind)
       send({ method: "initialized", params: {} })
-      if (start.resumeId === null) newThread()
-      // A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
-      else request("thread/resume", { threadId: start.resumeId, cwd: start.cwd, ...settings }, "thread")
+      // The owner's own values that Got6's would replace; only these two are used.
+      const id = run.nextSideId++
+      run.pending.set(id, "config")
+      send({ method: "config/read", id, params: { includeLayers: false, cwd: start.cwd } })
       return EMPTY
     }
     if (kind === "config") {
-      const own = isRecord(result.config) ? result.config.developer_instructions : undefined
-      // Not known: the owner's own text might be lost, so Got6's is left out, and "What it did" says so.
-      if (error !== null || !isRecord(result.config) || (own !== undefined && own !== null && typeof own !== "string")) {
-        request("thread/start", { cwd: start.cwd, ...settings }, "thread")
-        return { events: [{ kind: "guidance", text: null }], steps: [{ kind: "error", text: CODEX_NO_GUIDANCE_NOTE }] }
-      }
-      const developerInstructions = [own ?? "", start.instructions ?? ""].filter((text) => text.trim() !== "").join("\n\n")
-      request("thread/start", { cwd: start.cwd, ...settings, developerInstructions }, "thread")
-      return { events: [{ kind: "guidance", text: start.instructions ?? null }], steps: [] }
+      const config = error === null && isRecord(result.config) ? result.config : null
+      const own = config === null ? null : (config.developer_instructions ?? "")
+      ownInstructions = typeof own === "string" ? own : null
+      envPolicy = codexEnvPolicy(config)
+      if (start.resumeId === null) return newThread(ownInstructions)
+      // A resume names the folder too, so the sandbox is rooted there whatever the process's own folder is.
+      request("thread/resume", { threadId: start.resumeId, ...threadParams() }, "thread")
+      return EMPTY
     }
     if (kind === "thread") {
       // The saved thread is gone: a fresh one starts and the chat says so. Never silent, and once per run.
       if (error !== null && start.resumeId !== null && !run.restarted && threadGone(message.error)) {
         run.restarted = true
-        newThread()
-        return { events: [{ kind: "notice", text: CODEX_LOST_CONTEXT_NOTE }], steps: [{ kind: "error", text: CODEX_LOST_CONTEXT_NOTE }] }
+        const fresh = newThread(ownInstructions)
+        return { events: [{ kind: "notice", text: CODEX_LOST_CONTEXT_NOTE }, ...fresh.events], steps: [{ kind: "error", text: CODEX_LOST_CONTEXT_NOTE }, ...fresh.steps] }
       }
       const thread = isRecord(result.thread) ? boundedId(result.thread.id) : null
       if (error !== null || thread === null || !THREAD_ID.test(thread)) return fail(`Codex could not ${start.resumeId === null ? "start" : "resume"} the thread${error === null ? "." : `: ${error}`}`, errorKind)

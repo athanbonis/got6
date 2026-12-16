@@ -1254,7 +1254,7 @@ test("a Codex agent's run reaches the agent tools with the token only in its env
       seen.push({ paneId: env?.GOT6_PANE_ID ?? "", args, env })
       return new FakeProcess(command, args, cwd)
     },
-    headlessFor: () => CODEX_HEADLESS,
+    headlessFor: () => ({ ...CODEX_HEADLESS, launch: () => ({ file: "codex", prefix: [] }) }),
     permissions: host,
     leadOf: (paneId) => paneId === "m3",
   })

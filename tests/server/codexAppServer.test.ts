@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { approvalAnswer, approvalAsk, CODEX_HEADLESS, CODEX_SIGN_IN_NOTE, codexErrorKind, CODEX_MODES, codexArgs, CODEX_LOST_CONTEXT_NOTE, codexInputText, codexIntegrationArgs, codexMcpArgs, codexMergeArgs, codexModeArgs, createCodexSession, UNKNOWN_REQUEST_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
+import { approvalAnswer, approvalAsk, CODEX_HEADLESS, CODEX_SIGN_IN_NOTE, codexEnvPolicy, codexErrorKind, CODEX_MODES, codexArgs, CODEX_LOST_CONTEXT_NOTE, codexInputText, codexIntegrationArgs, codexMcpArgs, codexMergeArgs, codexModeArgs, createCodexSession, UNKNOWN_REQUEST_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
 import { adapterFor } from "../../src/server/engine/adapters.js"
 import { codexGot6Command, codexIsRawCommand, readCodexCommands } from "../../src/server/engine/codex/codexCommands.js"
 import { codexLimitReached, codexLimits, readCodexSignedIn } from "../../src/server/engine/codex/codexPlanUsage.js"
@@ -11,7 +11,9 @@ import type { PermissionMode } from "../../src/shared/permissionMode.js"
 
 // Lines below follow the shapes in codex-rs/app-server-protocol/src/protocol/v2 and the app-server docs.
 
-function session(resumeId: string | null = null, mode: PermissionMode | null = null) {
+const OWN_ENV = { "shell_environment_policy.exclude": ["GOT6_*"] }
+
+function session(resumeId: string | null = null, mode: PermissionMode | null = null, configReply: Record<string, unknown> = { result: { config: {} } }) {
   const stopped: string[] = []
   const written: Record<string, unknown>[] = []
   const emitted: HeadlessLine[] = []
@@ -27,7 +29,16 @@ function session(resumeId: string | null = null, mode: PermissionMode | null = n
     stop: (note) => void stopped.push(note),
   }
   const codex = createCodexSession({ resumeId, cwd: "/work/garden", mode, readOnly: false }, io)
-  const read = (value: unknown): HeadlessLine => codex.readLine(JSON.stringify(value))
+  // Codex is asked for the owner's config once, after initialize; the helper answers it like app-server does.
+  let asked = false
+  const read = (value: unknown): HeadlessLine => {
+    const line = codex.readLine(JSON.stringify(value))
+    const ask = written.find((message) => message.method === "config/read")
+    if (asked || ask === undefined) return line
+    asked = true
+    const next = codex.readLine(JSON.stringify({ id: ask.id, ...configReply }))
+    return { events: [...line.events, ...next.events], steps: [...line.steps, ...next.steps] }
+  }
   return { codex, written, emitted, asks, read, stopped }
 }
 
@@ -41,13 +52,13 @@ test("the session opens with initialize, then initialized and thread/start in th
   const env = session()
   expect(env.written).toEqual([{ method: "initialize", id: 1, params: { clientInfo: { name: "got6", title: "Got6", version: "1.0.0" } } }])
   expect(ready(env)).toEqual({ events: [{ kind: "session", sessionId: "thr_123", model: "gpt-6.2-sol" }], steps: [] })
-  expect(env.written.slice(1)).toEqual([{ method: "initialized", params: {} }, { method: "thread/start", id: 2, params: { cwd: "/work/garden" } }, { method: "account/rateLimits/read", id: 1_000_000 }])
+  expect(env.written.slice(1)).toEqual([{ method: "initialized", params: {} }, { method: "config/read", id: 1_000_000, params: { includeLayers: false, cwd: "/work/garden" } }, { method: "thread/start", id: 2, params: { cwd: "/work/garden", config: OWN_ENV } }, { method: "account/rateLimits/read", id: 1_000_001 }])
 })
 
 test("a resumed session asks for its thread", () => {
   const env = session("thr_9")
   env.read({ id: 1, result: {} })
-  expect(env.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden" } })
+  expect(env.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", config: OWN_ENV } })
 })
 
 test("a message sent early waits for the thread; one sent during a turn waits for its end; each goes once", () => {
@@ -110,7 +121,7 @@ test("a gone thread starts a fresh one and says so in the chat, once; the waitin
   const lost = env.read({ id: 2, error: { code: -32600, message: "no rollout found for thread id thr_gone" } })
   expect(lost.events).toEqual([{ kind: "notice", text: CODEX_LOST_CONTEXT_NOTE }])
   expect(lost.steps).toEqual([{ kind: "error", text: "Codex lost its earlier context." }])
-  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 3, params: { cwd: "/work/garden" } })
+  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 3, params: { cwd: "/work/garden", config: OWN_ENV } })
   expect(env.written.some((message) => message.method === "turn/start")).toBe(false)
   const fresh = env.read({ id: 3, result: { thread: { id: "thr_new" }, model: "m" } })
   expect(fresh.events).toEqual([{ kind: "session", sessionId: "thr_new", model: "m" }])
@@ -209,7 +220,7 @@ test("start arguments: config overrides before app-server; the mode maps to sand
     "-c",
     'mcp_servers.got6.bearer_token_env_var="GOT6_MCP_TOKEN"',
     "-c",
-    'shell_environment_policy.exclude=["GOT6_*"]',
+    'shell_environment_policy.set.GOT6_MCP_TOKEN=""',
   ])
   expect(codexMcpArgs("http://x", "GOT6_MCP_TOKEN", { shown: ["a", "b"], preApproved: ["a"] })).toEqual([
     "-c", 'mcp_servers.got6.url="http://x"',
@@ -217,7 +228,7 @@ test("start arguments: config overrides before app-server; the mode maps to sand
     "-c", 'mcp_servers.got6.enabled_tools=["a","b"]',
     "-c", 'mcp_servers.got6.default_tools_approval_mode="prompt"',
     "-c", 'mcp_servers.got6.tools.a.approval_mode="approve"',
-    "-c", 'shell_environment_policy.exclude=["GOT6_*"]',
+    "-c", 'shell_environment_policy.set.GOT6_MCP_TOKEN=""',
   ])
 })
 
@@ -231,10 +242,10 @@ test("merged arguments keep each key once; the strictest sandbox wins and full a
 test("thread/start and thread/resume ask for the mode's sandbox and approval policy too", () => {
   const fresh = session(null, "ask")
   fresh.read({ id: 1, result: {} })
-  expect(fresh.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request" } })
+  expect(fresh.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden", sandbox: "read-only", approvalPolicy: "on-request", config: OWN_ENV } })
   const resumed = session("thr_9", "edits")
   resumed.read({ id: 1, result: {} })
-  expect(resumed.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", sandbox: "workspace-write", approvalPolicy: "on-request" } })
+  expect(resumed.written.at(-1)).toEqual({ method: "thread/resume", id: 2, params: { threadId: "thr_9", cwd: "/work/garden", sandbox: "workspace-write", approvalPolicy: "on-request", config: OWN_ENV } })
 })
 
 test("a workspace-write thread must be rooted at the agent's folder, with no other writable root and no temp folders", () => {
@@ -341,7 +352,7 @@ test("permissions cards list each grant for the turn; Allow is never for the ses
 })
 
 test("the MCP token is kept from the commands Codex runs", () => {
-  expect(codexMcpArgs("http://x", "GOT6_MCP_TOKEN").slice(-2)).toEqual(["-c", 'shell_environment_policy.exclude=["GOT6_*"]'])
+  expect(codexMcpArgs("http://x", "GOT6_MCP_TOKEN").slice(-2)).toEqual(["-c", 'shell_environment_policy.set.GOT6_MCP_TOKEN=""'])
 })
 
 test("integration start limits never reach Codex: config, sandbox, approval, profile and bypass flags in any spelling are refused", () => {
@@ -524,4 +535,26 @@ test("an elicitation that is no tool approval, or has an unknown field, mode or 
   expect(approvalAsk(ELICIT, elicit({}, { somethingNew: true }))).toEqual(refused)
   expect(approvalAsk(ELICIT, elicit({ serverName: 5 }))).toEqual(refused)
   expect(approvalAsk(ELICIT, elicit({ _meta: null }))).toEqual(refused)
+})
+
+// The two styles and their refusal to mix were seen with codex 0.178.0.
+test("the owner's own list of variables to keep from commands stays, with Got6's added, on a start and a resume", () => {
+  for (const resumeId of [null, "thr_9"]) {
+    const env = session(resumeId, null, { result: { config: { shell_environment_policy: { exclude: ["OWN_*"], filters: null } } } })
+    env.read({ id: 1, result: {} })
+    expect(env.written.at(-1)).toMatchObject({ method: resumeId === null ? "thread/start" : "thread/resume", params: { config: { "shell_environment_policy.exclude": ["OWN_*", "GOT6_*"] } } })
+  }
+})
+
+test("the owner's filters style is kept as filters, never mixed with exclude; Got6's entry wins", () => {
+  expect(codexEnvPolicy({ shell_environment_policy: { exclude: null, filters: { "*": "include", "OWN_*": "exclude", "GOT6_*": "include" } } })).toEqual({ "shell_environment_policy.filters": { "*": "include", "OWN_*": "exclude", "GOT6_*": "exclude" } })
+  expect(codexEnvPolicy({ shell_environment_policy: { exclude: ["GOT6_*", "A"] } })).toEqual({ "shell_environment_policy.exclude": ["A", "GOT6_*"] })
+  expect(codexEnvPolicy({ shell_environment_policy: null })).toEqual(OWN_ENV)
+})
+
+test("when the owner's list can't be read it is left alone, and only the blank token stands", () => {
+  for (const policy of ["x", { exclude: "x" }, { exclude: [1] }, { filters: ["x"] }]) expect(codexEnvPolicy({ shell_environment_policy: policy })).toBeNull()
+  const env = session(null, null, { error: { code: -32600, message: "unknown variant" } })
+  env.read({ id: 1, result: {} })
+  expect(env.written.at(-1)).toEqual({ method: "thread/start", id: 2, params: { cwd: "/work/garden" } })
 })
