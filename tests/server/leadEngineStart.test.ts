@@ -66,3 +66,16 @@ test("an unusable saved file refuses the start with bad_choice and makes nothing
   expect(engine.workspaceCreates).toEqual([])
   expect(engine.starts).toEqual([])
 })
+
+test("a provider start that fails says why in plain words; a normal-login failure keeps the generic code only", async () => {
+  await providers.setConfig("openrouter", { enabled: true, keyEnv: "OR_KEY" })
+  await choice.set({ kind: "claude", provider: "openrouter", model: null })
+  engine.startResult = { ok: false, detail: "OpenRouter needs its key in the environment variable OR_KEY." }
+  const refused = await start()
+  expect(refused.statusCode).toBe(502)
+  expect(refused.json()).toEqual({ error: "start_failed", note: "OpenRouter needs its key in the environment variable OR_KEY." })
+  await choice.set(null)
+  engine.startResult = { ok: false, detail: "C:/secret/path exploded" }
+  const plain = await start()
+  expect(plain.json()).toEqual({ error: "start_failed" })
+})

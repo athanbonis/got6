@@ -742,8 +742,8 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     return { space, cwd: folder.path }
   }
 
-  type LeadStart = { ok: true; workspaceId: string; paneId: string } | { ok: false; status: number; error: string }
-  const failed = (status: number, error: string): LeadStart => ({ ok: false, status, error })
+  type LeadStart = { ok: true; workspaceId: string; paneId: string } | { ok: false; status: number; error: string; note?: string }
+  const failed = (status: number, error: string, note?: string): LeadStart => ({ ok: false, status, error, ...(note === undefined ? {} : { note }) })
 
   // Makes the desk and its lead when needed and starts the lead; one lead at a time. Under the shared guard, on a fresh snapshot.
   const startLead = async (fresh: EngineSnapshot): Promise<LeadStart> => {
@@ -775,7 +775,8 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
       runtime.setIntro(tab.paneId, null)
       await desk.setDesk({ paneId: null })
       await people.removeJobs([tab.paneId]).catch(() => undefined)
-      return failed(502, "start_failed")
+      // A provider that cannot start says why in plain words (names only, never a key); other failures keep the generic code.
+      return failed(502, "start_failed", resolved.run.provider === null ? undefined : started.detail)
     }
     deps.startContext.started({ paneId: tab.paneId, workspaceId: space.id })
     await deps.rememberStart(agent)
@@ -788,7 +789,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     const ran = await deps.run(startLead)
     if (!ran.ok) return ran.error === "busy" ? reply.code(409).send(busyBody(deps.guard)) : reply.code(502).send({ error: ran.error })
     const result = ran.value
-    if (!result.ok) return reply.code(result.status).send({ error: result.error })
+    if (!result.ok) return reply.code(result.status).send({ error: result.error, ...(result.note === undefined ? {} : { note: result.note }) })
     // Jobs held for the lead go now, its role text first.
     await runtime.deliverJobs()
     return reply.code(201).send({ workspaceId: result.workspaceId, paneId: result.paneId })

@@ -14,6 +14,7 @@ import { createProcessEngine, MAX_RUNNING, tooManyRunning } from "../../src/serv
 import type { PermissionHost } from "../../src/server/engine/headless.js"
 import type { EngineSpace } from "../../src/server/engine/engine.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { openProvidersStore } from "../../src/server/settings/providersStore.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 
 // Records what the engine asks of the permission host; tests drive the waiting count by hand.
@@ -1115,6 +1116,63 @@ test("a key an agent's output echoes never reaches a reply, a note or an event",
   seen[0]?.proc.end(1, null)
   expect(pushed.length).toBeGreaterThan(0)
   expect(JSON.stringify(pushed)).not.toContain(PROVIDER_KEY)
+})
+
+test("a lead on a provider: wake keeps it, a fresh handover follows the owner's choice only for its own kind", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-lead-provider-run-"))
+  let choice: { kind: string; provider: "openrouter" | null; model: string | null } = { kind: "claude", provider: "openrouter", model: "anthropic/claude-sonnet-4.5" }
+  const store = openProvidersStore({ dir, env: () => ({ OR_KEY: PROVIDER_KEY }), leadChoice: () => choice })
+  await store.setConfig("openrouter", { enabled: true, keyEnv: "OR_KEY" })
+  const spawned: { late: Readonly<Record<string, string>> | undefined; proc: FakeProcess }[] = []
+  const events = createMemoryEngineEvents()
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, []),
+    spaces: createMemoryEngineSpaces(),
+    events,
+    spawn: (command, args, cwd, _env, late) => {
+      const proc = new FakeProcess(command, args, cwd)
+      spawned.push({ late, proc })
+      return proc
+    },
+    headlessFor: () => PLAIN_CLAUDE,
+    leadOf: (paneId) => paneId === leadPane,
+    providerOf: (run) => store.startFor(run),
+    memoryOf: async () => 1,
+  })
+  let leadPane = ""
+  const token = (index: number) => spawned[index]?.late?.ANTHROPIC_AUTH_TOKEN
+  const settle = async (index: number) => {
+    spawned[index]?.proc.emit(FIXTURE)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  try {
+    const space = await engine.createWorkspace("Lead desk", "C:/work/garden")
+    if (!space.ok) throw new Error("no space")
+    const tab = await engine.createTab(space.workspaceId, "C:/work/garden", "Got6")
+    if (!tab.ok) throw new Error("no tab")
+    leadPane = tab.paneId
+    expect(await engine.startAgent("Got6", "claude", leadPane)).toEqual({ ok: true })
+    expect(token(0)).toBe(PROVIDER_KEY)
+    await settle(0)
+    // Sleep and wake: a resume keeps the provider it started on, whatever is chosen now.
+    choice = { kind: "claude", provider: null, model: null }
+    await engine.hibernate?.(leadPane, "sess-0001")
+    expect(await engine.prompt(leadPane, "wake")).toMatchObject({ ok: true })
+    expect(token(1)).toBe(PROVIDER_KEY)
+    await settle(1)
+    // The owner picked another kind: the Claude lead's fresh session keeps what it started on.
+    choice = { kind: "codex", provider: null, model: null }
+    expect(await engine.startFresh?.(leadPane, "C:/work/garden")).toEqual({ ok: true })
+    expect(token(2)).toBe(PROVIDER_KEY)
+    await settle(2)
+    // The owner picked Claude's own login: the next fresh session moves to it, never silently the other way round.
+    choice = { kind: "claude", provider: null, model: null }
+    expect(await engine.startFresh?.(leadPane, "C:/work/garden")).toEqual({ ok: true })
+    expect(spawned[3]?.late).toBeUndefined()
+  } finally {
+    await store.settled()
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 // Hibernate: an idle agent's process stops, its session stays, and its next message resumes it once.
