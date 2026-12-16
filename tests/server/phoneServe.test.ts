@@ -6,6 +6,7 @@ import { createPhoneStore, type PhoneStore } from "../../src/server/phone/device
 import { createPairing, type Pairing } from "../../src/server/phone/pairing.js"
 import { CHECK_HOLD_MS } from "../../src/server/phone/phoneRoutes.js"
 import { createPoller } from "../../src/server/engine/poller.js"
+import { openLeadEngineStore } from "../../src/server/settings/leadEngineStore.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
@@ -65,6 +66,8 @@ async function freePort(): Promise<number> {
   return typeof address === "object" && address !== null ? address.port : 0
 }
 
+const engineFacts = { kinds: ["claude"], allKinds: ["claude"], installed: () => true, loginWorks: async () => true, providerKind: () => false, providerReady: () => false }
+
 async function build(saved?: object): Promise<void> {
   const engine = fakeEngine(sampleSnapshot())
   const store = await openStore(dir)
@@ -73,6 +76,7 @@ async function build(saved?: object): Promise<void> {
   phoneStore = createPhoneStore({ file: null, now: () => time, initial: saved === undefined ? null : JSON.stringify(saved) })
   pairing = createPairing(() => time)
   app = buildApp({
+    leadEngine: { store: openLeadEngineStore(dir, () => engineFacts), facts: () => engineFacts },
     engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile: await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" }), sessionKey: KEY, hookToken: "hook-token", webRoot: null,
     phone: {
       store: phoneStore, pairing, interfaces: () => ({}), now: () => time,
@@ -259,4 +263,17 @@ test("a saved serve setting comes back at start once a device is paired", async 
   await build(saved)
   await expect.poll(async () => (await desktop("GET", "/api/phone")).json().url).toBe(ORIGIN)
   expect((await device("GET", "/api/phone/ping", served())).status).toBe(200)
+})
+
+test("what runs the lead can be read but never changed from a paired device, Lead only or Full access", async () => {
+  await serveOn()
+  for (const scope of ["lead", "full"] as const) {
+    const { code } = await newCode(scope)
+    const paired = await device("POST", "/api/phone/pair", served(), { code, name: scope })
+    const cookie = `${DEVICE_COOKIE}=${/hc_key_device=([^;]+)/.exec(String(paired.headers["set-cookie"]))?.[1]}`
+    expect((await device("PUT", "/api/lead-desk/engine", served({ cookie }), { auto: true })).status, scope).toBe(403)
+    expect((await device("PUT", "/api/lead-desk/engine", served({ cookie }), { kind: "claude" })).status, scope).toBe(403)
+  }
+  expect((await desktop("GET", "/api/lead-desk/engine")).json().choice).toBeNull()
+  expect((await desktop("PUT", "/api/lead-desk/engine", { kind: "claude" })).statusCode).toBe(204)
 })
