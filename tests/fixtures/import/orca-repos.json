@@ -1,0 +1,15 @@
+{
+  "id": "1",
+  "ok": true,
+  "result": {
+    "repos": [
+      { "id": "r1", "path": "/home/ada/Work/acme-web", "displayName": "acme-web", "badgeColor": "#0a0", "addedAt": 1700000000000, "kind": "git" },
+      { "id": "r2", "path": "/home/ada/notes", "displayName": "notes", "badgeColor": "#00a", "addedAt": 1700000500000, "kind": "folder" },
+      { "id": "r3", "path": "/srv/api", "displayName": "remote-api", "badgeColor": "#a00", "addedAt": 1700000000000, "connectionId": "my-server" },
+      { "id": "r4", "path": "/srv/api2", "displayName": "remote-api2", "badgeColor": "#a00", "addedAt": 1700000000000, "executionHostId": "ssh:box" },
+      { "id": "r5", "path": "/home/ada/old", "displayName": "old", "badgeColor": "#aaa", "addedAt": 1600000000000, "hiddenAt": 1700000000000 },
+      { "id": "r6", "path": "C:\\Work\\win", "displayName": "win", "badgeColor": "#aaa", "addedAt": 1700000000000 }
+    ]
+  },
+  "_meta": { "runtimeId": "rt" }
+}

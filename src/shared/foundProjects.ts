@@ -43,14 +43,14 @@ function takeSeen(list: SeenAgent[], entry: SeenAgent): void {
 }
 
 // Where a find came from, best first: a row shows under its best source.
-export type SourceId = "herdr" | "tmux" | "git" | "history"
-export const SOURCE_ORDER: readonly SourceId[] = ["herdr", "tmux", "git", "history"]
+export type SourceId = "herdr" | "orca" | "tmux" | "git" | "history"
+export const SOURCE_ORDER: readonly SourceId[] = ["herdr", "orca", "tmux", "git", "history"]
 
 // One folder one source names, before git is asked about it.
 export interface SourceItem {
   source: SourceId
   folder: string
-  // A herdr workspace's or tmux session's name; null when the source has none.
+  // A herdr workspace's, Orca project's or tmux session's name; null when the source has none.
   name: string | null
   // Milliseconds; for a live herdr workspace, now.
   lastUsed: number
@@ -236,6 +236,8 @@ export function groupTitle(source: SourceId, projects: readonly FoundProject[]):
   switch (source) {
     case "herdr":
       return `From herdr · ${plural(count, "workspace")}`
+    case "orca":
+      return `From Orca · ${plural(count, "project")}`
     case "tmux":
       return `From tmux · ${plural(count, "session")}`
     case "git": {
@@ -283,4 +285,10 @@ export function isFoundProject(value: unknown): value is FoundProject {
 export function foundProjectsFrom(body: unknown): FoundProject[] | null {
   if (!isRecord(body) || !Array.isArray(body.projects)) return null
   return body.projects.filter(isFoundProject)
+}
+
+// The route's short lines for the owner (such as Orca installed but not answering); anything but plain text is dropped.
+export function foundNotesFrom(body: unknown): string[] {
+  if (!isRecord(body) || !Array.isArray(body.notes)) return []
+  return body.notes.filter((note): note is string => typeof note === "string" && note !== "" && note.length <= 200).slice(0, 3)
 }

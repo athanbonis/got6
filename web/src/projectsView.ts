@@ -62,7 +62,7 @@ export function nameProblem(name: string): string | null {
 }
 
 export function liveSources(found: readonly FoundProject[]): boolean {
-  return found.some((project) => project.source === "herdr" || project.source === "tmux")
+  return found.some((project) => project.source === "herdr" || project.source === "orca" || project.source === "tmux")
 }
 
 // The lead's job for "Set me up from herdr": every herdr workspace found, with the name to use. The lead makes the spaces
