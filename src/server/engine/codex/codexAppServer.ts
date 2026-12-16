@@ -309,8 +309,9 @@ interface CodexRun {
   totalStarted: boolean
   files: Map<string, string[]>
   helpers: Set<string>
-  // Sub-agents already ended, so a repeated "started" does not bring one back.
-  endedHelpers: Set<string>
+  // Names of the sub-agents running, and of those already ended: a repeated "started" does not bring one back, a new turn on its own thread does.
+  helperNames: Map<string, string>
+  endedHelpers: Map<string, string>
   // Sub-agents reported as subAgentActivity: they can outlive the turn that started them, so the turn's end leaves them.
   lasting: Set<string>
   // This process's own mark, and its turns so far.
@@ -391,7 +392,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     totalStarted: false,
     files: new Map(),
     helpers: new Set(),
-    endedHelpers: new Set(),
+    helperNames: new Map(),
+    endedHelpers: new Map(),
     lasting: new Set(),
     nonce: randomBytes(6).toString("hex"),
     turns: 0,
@@ -686,7 +688,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     if (!run.helpers.delete(helperId)) return
     run.lasting.delete(helperId)
     if (run.endedHelpers.size >= MAX_ENDED) run.endedHelpers.clear()
-    run.endedHelpers.add(helperId)
+    run.endedHelpers.set(helperId, run.helperNames.get(helperId) ?? "sub-agent")
+    run.helperNames.delete(helperId)
     events.push({ kind: "helperUpdate", helperId, background: null, ended: true })
     steps.push({ kind: "helper", helperId, name: "", running: false, summary: boundedText(summary) })
   }
@@ -703,6 +706,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       run.lasting.add(helperId)
       const path = typeof item.agentPath === "string" ? item.agentPath.split("/").filter(Boolean).pop() : undefined
       const name = helperName(path, "sub-agent")
+      run.helperNames.set(helperId, name)
       events.push({ kind: "helperStart", helperId, toolUseId: boundedId(item.id), name, background: true })
       steps.push({ kind: "helper", helperId, name, running: true, summary: "" })
     } else if (item.kind === "completed" || item.kind === "interrupted") {
@@ -721,6 +725,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
         if (helperId === null || run.helpers.has(helperId)) continue
         run.helpers.add(helperId)
         const name = helperName(item.prompt, "sub-agent")
+        run.helperNames.set(helperId, name)
         events.push({ kind: "helperStart", helperId, toolUseId: callId, name, background: true })
         steps.push({ kind: "helper", helperId, name, running: true, summary: "" })
       }
@@ -797,6 +802,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       if (run.lasting.has(helperId)) continue
       events.push({ kind: "helperUpdate", helperId, background: null, ended: true })
       run.helpers.delete(helperId)
+      run.helperNames.delete(helperId)
     }
     // Turn ids are not documented as unique across processes, so each process adds its own nonce: a reply is still passed on once.
     events.push(turnEnd(ok, `${run.threadId ?? "thread"}:${turnId ?? run.turns}:${run.nonce}`))
@@ -827,10 +833,26 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     return { events, steps }
   }
 
+  // An ended sub-agent given more work starts a new turn on its own thread: it counts again until that turn ends.
+  const subAgentTurnStarted = (params: Record<string, unknown>): HeadlessLine => {
+    const helperId = boundedId(params.threadId)
+    const name = helperId === null ? undefined : run.endedHelpers.get(helperId)
+    if (helperId === null || name === undefined || run.helpers.has(helperId)) return EMPTY
+    run.endedHelpers.delete(helperId)
+    run.helpers.add(helperId)
+    run.lasting.add(helperId)
+    run.helperNames.set(helperId, name)
+    return {
+      events: [{ kind: "helperStart", helperId, toolUseId: null, name, background: true }],
+      steps: [{ kind: "helper", helperId, name, running: true, summary: "" }],
+    }
+  }
+
   const onNotification = (method: string, params: Record<string, unknown>): HeadlessLine => {
     switch (method) {
       case "turn/started":
-        if (mine(params) && isRecord(params.turn) && run.turnActive) run.turnId = boundedId(params.turn.id) ?? run.turnId
+        if (!mine(params)) return subAgentTurnStarted(params)
+        if (isRecord(params.turn) && run.turnActive) run.turnId = boundedId(params.turn.id) ?? run.turnId
         pumpSteer()
         return EMPTY
       case "item/started":

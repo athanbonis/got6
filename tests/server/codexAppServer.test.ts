@@ -204,6 +204,29 @@ test("a sub-agent ends when it is interrupted or when its own thread ends, and o
   expect(env.read(activity("completed", "c")).events).toEqual([{ kind: "helperUpdate", helperId: "c", background: null, ended: true }])
 })
 
+test("an ended sub-agent counts again when its own thread starts a new turn, and ends with it", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("go")
+  const own = (method: string, threadId: string) => env.read({ method, params: { threadId, turn: { id: "t", status: method === "turn/completed" ? "completed" : "inProgress" } } })
+  // Its first turn is the one already counted.
+  env.read(activity("started"))
+  expect(own("turn/started", "sub-9")).toEqual({ events: [], steps: [] })
+  expect(own("turn/completed", "sub-9").events).toHaveLength(1)
+  expect(env.read(activity("completed"))).toEqual({ events: [], steps: [] })
+  env.read({ method: "turn/completed", params: { threadId: "thr_123", turn: { id: "turn_1", status: "completed" } } })
+  // Woken again, even between the agent's turns.
+  expect(env.read(activity("interacted"))).toEqual({ events: [], steps: [] })
+  const again = own("turn/started", "sub-9")
+  expect(again.events).toEqual([{ kind: "helperStart", helperId: "sub-9", toolUseId: null, name: "checker", background: true }])
+  expect(again.steps).toEqual([{ kind: "helper", helperId: "sub-9", name: "checker", running: true, summary: "" }])
+  expect(own("turn/started", "sub-9")).toEqual({ events: [], steps: [] })
+  expect(own("turn/completed", "sub-9").events).toEqual([{ kind: "helperUpdate", helperId: "sub-9", background: null, ended: true }])
+  expect(env.read(activity("started"))).toEqual({ events: [], steps: [] })
+  // A thread never reported as a sub-agent is not counted.
+  expect(own("turn/started", "other")).toEqual({ events: [], steps: [] })
+})
+
 test("a command approval asks the owner and answers accept or decline once; a decline is reported as denied", async () => {
   const env = session()
   ready(env)
