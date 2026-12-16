@@ -41,7 +41,12 @@ export async function openRealInstaller(dir: string, secrets: () => readonly str
       env: () => shellEnv(process.env, secrets()),
       cwd: home,
       has: (program) => findProgram(program, process.env, platform).ok,
-      found: async (tool) => (await findInstalled(tool, process.env, platform, home)) !== null,
+      found: async (tool) => findProgram(tool, process.env, platform, process.execPath, installFolders(tool, process.env, platform, home)).ok,
+      present: async (tool) => {
+        if ((await findInstalled(tool, process.env, platform, home)) !== null) return true
+        const seen = findProgram(tool, process.env, platform, process.execPath, installFolders(tool, process.env, platform, home))
+        return seen.ok || seen.reason === "refused"
+      },
       spawn: spawnShell,
       launchFor: installLaunch(platform, process.env),
       marker,
@@ -52,7 +57,7 @@ export async function openRealInstaller(dir: string, secrets: () => readonly str
     installer,
     // The tool's own name, run in a terminal window, with its folder on PATH when it is not already.
     signInRun: (tool) => {
-            const found = findProgram(tool, process.env, platform, process.execPath, installFolders(tool, process.env, platform, home))
+      const found = findProgram(tool, process.env, platform, process.execPath, installFolders(tool, process.env, platform, home))
       if (!found.ok) return null
       const folder = found.launch.prefix.length === 0 ? path.dirname(found.launch.file) : null
       const current = process.env.PATH ?? ""

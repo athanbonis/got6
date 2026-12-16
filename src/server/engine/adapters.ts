@@ -466,7 +466,12 @@ export function accountOwner(store: { startedAccount(agent: { paneId: string; na
 export function accountSignIn(kind: string, folder: string): { command: string; env: Record<string, string> } | null {
   const adapter = adapterFor(kind)
   const env = adapter?.headless?.accountEnv?.(folder)
-  return adapter?.headless && env ? { command: adapter.headless.command, env } : null
+  if (!adapter?.headless || !env) return null
+  // The window runs the plain name; when the program is only in its installer's folder, that folder goes first on PATH.
+  const launch = adapter.headless.launch?.() ?? null
+  const bin = launch !== null && launch.prefix.length === 0 && path.isAbsolute(launch.file) ? path.dirname(launch.file) : null
+  const current = process.env.PATH ?? ""
+  return { command: adapter.headless.command, env: bin === null ? env : { ...env, PATH: current === "" ? bin : `${bin}${path.delimiter}${current}` } }
 }
 
 // Browser sign-in into an account's folder: the agent's own login command with the folder's env, and the hosts its

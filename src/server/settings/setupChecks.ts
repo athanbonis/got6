@@ -152,7 +152,6 @@ export async function runCheck(id: SetupCheckId, deps: CheckDeps, platform: Node
   return describeGit((await deps.find("git")) !== null, platform, linux)
 }
 
-
 // signedIn null: not known, so only PATH counts.
 function describeClaude(found: Runnable, platform: NodeJS.Platform, signedIn: boolean | null = null): SetupCheck {
   if (found === "refused") return setupCheck("claude", "failed", "claude is only a .cmd file here, which Got6 cannot start.", { fix: "Install Claude Code with its native installer, then check again.", command: claudeInstallCommand(platform), link: CLAUDE_LINK })

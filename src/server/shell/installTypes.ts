@@ -8,8 +8,6 @@ export interface InstallRow {
   shell: "sh" | "bash" | "powershell"
   // The part handed to that shell, when it differs from command (Windows: the inside of a "powershell -c" line).
   script?: string
-  // Added to the child's environment: only switches that turn prompts off.
-  env?: Readonly<Record<string, string>>
   // Programs the command itself needs on PATH (curl, bash).
   needs: readonly string[]
 }

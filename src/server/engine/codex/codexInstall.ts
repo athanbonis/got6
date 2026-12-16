@@ -7,16 +7,17 @@ export const CODEX_LINK = "https://github.com/openai/codex#readme"
 const SCRIPT_URL = "https://chatgpt.com/codex/install.sh"
 const PS_URL = "https://chatgpt.com/codex/install.ps1"
 
-// Turns off its questions ("Start Codex now?" and replacing another install).
-const QUIET = { CODEX_NON_INTERACTIVE: "1" } as const
+// CODEX_NON_INTERACTIVE=1 turns off its questions ("Start Codex now?"). It is part of the command shown and run, set
+// where the script reads it: on the shell that runs it, not only on curl.
+const POWERSHELL_SCRIPT = `$env:CODEX_NON_INTERACTIVE='1'; irm ${PS_URL} | iex`
 
 export function codexInstallCommand(platform: NodeJS.Platform): string {
-  return platform === "win32" ? `powershell -ExecutionPolicy ByPass -c "irm ${PS_URL} | iex"` : `curl -fsSL ${SCRIPT_URL} | sh`
+  return platform === "win32" ? `powershell -ExecutionPolicy ByPass -c "${POWERSHELL_SCRIPT}"` : `curl -fsSL ${SCRIPT_URL} | CODEX_NON_INTERACTIVE=1 sh`
 }
 
 function codexRow(platform: NodeJS.Platform): InstallRow | null {
-  if (platform === "win32") return { command: codexInstallCommand(platform), shell: "powershell", script: `irm ${PS_URL} | iex`, env: QUIET, needs: [] }
-  if (platform === "darwin" || platform === "linux") return { command: codexInstallCommand(platform), shell: "sh", env: QUIET, needs: ["curl", "sh"] }
+  if (platform === "win32") return { command: codexInstallCommand(platform), shell: "powershell", script: POWERSHELL_SCRIPT, needs: [] }
+  if (platform === "darwin" || platform === "linux") return { command: codexInstallCommand(platform), shell: "sh", needs: ["curl", "sh"] }
   return null
 }
 

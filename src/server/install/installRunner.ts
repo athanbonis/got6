@@ -27,8 +27,11 @@ export interface InstallerDeps {
   cwd: string
   // Whether a program is on PATH, for what the plans need.
   has: (program: string) => boolean
-  // Whether the tool can be found now, on PATH or where its installer puts it.
+  // Whether the tool can be found and run now, on PATH or where its installer puts it. This is the success.
   found: (tool: InstallTool) => Promise<boolean>
+  // Whether something of that name is already there, even if it cannot run (a mise shim that is not installed, a
+  // Windows .cmd): never installed over. Defaults to found.
+  present?: (tool: InstallTool) => Promise<boolean>
   spawn: SpawnShell
   // How the row's shell is started.
   launchFor: (row: InstallRow) => ShellLaunch
@@ -51,8 +54,10 @@ export function createInstaller(deps: InstallerDeps, interrupted: InstallTool | 
   const now = deps.now ?? Date.now
   const timeoutMs = deps.timeoutMs ?? INSTALL_TIMEOUT_MS
   let job: InstallState = interrupted === null ? IDLE_INSTALL : { ...IDLE_INSTALL, tool: interrupted, phase: "interrupted", reason: "Got6 stopped while it was installing. Check again." }
-  let live: { process: ShellProcess; stopped: "cancel" | "timeout" | null } | null = null
+  let live: { process: ShellProcess; stopped: "cancel" | "timeout" | null; exited: boolean } | null = null
   let starting = false
+  // A cancel that came while a start was still looking (before any process): the start ends as cancelled.
+  let cancelWanted = false
 
   const specOf = (tool: InstallTool): InstallSpec | null => deps.specs().find((spec) => spec.tool === tool) ?? null
   const plans = (): InstallPlanView[] => INSTALL_TOOLS.flatMap((tool) => {
@@ -65,6 +70,7 @@ export function createInstaller(deps: InstallerDeps, interrupted: InstallTool | 
     // Decided without a wait between the check and the claim, so two clicks never start two.
     if (live !== null || starting) return { ok: false, error: "busy" }
     starting = true
+    cancelWanted = false
     try {
       const spec = specOf(tool)
       const row = spec?.row(deps.platform) ?? null
@@ -72,19 +78,28 @@ export function createInstaller(deps: InstallerDeps, interrupted: InstallTool | 
       const plan = planView(spec, deps.platform, deps.has)
       if (plan.mode !== "run") return { ok: false, error: "not_run" }
       // A fresh look: a tool that is there is never installed over.
-      if (await deps.found(tool).catch(() => false)) return { ok: false, error: "already" }
+      if (await (deps.present ?? deps.found)(tool).catch(() => false)) return { ok: false, error: "already" }
       const keeper = createOutputKeeper(KEEP_BUFFER)
       const startedAt = now()
+      if (cancelWanted) {
+        job = { tool, phase: "cancelled", startedAt, endedAt: now(), reason: "You stopped it.", output: "" }
+        return { ok: true }
+      }
       await deps.marker.mark(tool).catch(() => undefined)
+      if (cancelWanted) {
+        await deps.marker.clear().catch(() => undefined)
+        job = { tool, phase: "cancelled", startedAt, endedAt: now(), reason: "You stopped it.", output: "" }
+        return { ok: true }
+      }
       let process: ShellProcess
       try {
-        process = deps.spawn(deps.launchFor(row), row.script ?? row.command, deps.cwd, { ...deps.env(), ...(row.env ?? {}) })
+        process = deps.spawn(deps.launchFor(row), row.script ?? row.command, deps.cwd, deps.env())
       } catch (error) {
         await deps.marker.clear().catch(() => undefined)
         job = { tool, phase: "failed", startedAt, endedAt: now(), reason: `The installer could not start (${error instanceof Error ? error.message : "error"}).`, output: "" }
         return { ok: true }
       }
-      const run: { process: ShellProcess; stopped: "cancel" | "timeout" | null } = { process, stopped: null }
+      const run: { process: ShellProcess; stopped: "cancel" | "timeout" | null; exited: boolean } = { process, stopped: null, exited: false }
       live = run
       const output = (): string => plainOutput(keeper.text()).slice(-OUTPUT_KEPT)
       job = { tool, phase: "running", startedAt, endedAt: null, reason: null, output: "" }
@@ -93,12 +108,14 @@ export function createInstaller(deps: InstallerDeps, interrupted: InstallTool | 
         if (live === run) job = { ...job, output: output() }
       })
       const timer = setTimeout(() => {
+        if (run.exited) return
         run.stopped ??= "timeout"
         process.kill()
       }, timeoutMs)
       timer.unref()
       process.onExit((code, error) => {
         clearTimeout(timer)
+        run.exited = true
         void (async () => {
           const there = await deps.found(tool).catch(() => false)
           const text = output()
@@ -118,7 +135,13 @@ export function createInstaller(deps: InstallerDeps, interrupted: InstallTool | 
     view: () => ({ plans: plans(), job }),
     start,
     cancel() {
-      if (live === null) return false
+      if (live === null) {
+        if (!starting) return false
+        cancelWanted = true
+        return true
+      }
+      // Already ended and being looked at: nothing to stop, and the outcome stays what it was.
+      if (live.exited) return false
       live.stopped ??= "cancel"
       live.process.kill()
       return true
