@@ -34,7 +34,7 @@ test("the short line says only what it can't do, and goes when nothing is left",
 test("a held lead says what it can't do as the lead, only while it can lead", () => {
   const limits = (facts: Partial<ChoiceFacts>) => choiceLimits({ ...FULL, leadHeld: true, ...facts })
   expect(limits({}).map((limit) => limit.code)).toEqual(["held-lead"])
-  expect(heldLeadLine(limits({}))).toBe("As the lead it can't run commands or edit files yet, and it reads files only through Got6.")
+  expect(heldLeadLine(limits({}))).toBe("As the lead it asks you before each command and can't edit files yet, and it reads files only through Got6.")
   expect(cantYetLine(limits({}))).toBeNull()
   for (const canLead of [false, null]) expect(heldLeadLine(limits({ canLead }))).toBeNull()
 })
