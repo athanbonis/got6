@@ -397,6 +397,7 @@ test("a read-only turn touches each space it read, through its agent; status tou
 test("a held lead's role text names read_file and no shell, commands or web search of its own; any other lead's is unchanged", () => {
   const held = leadIntroText("Got6", "", undefined, "", { held: true })
   expect(held).toContain("read text files with read_file")
+  expect(held).toContain("find them with list_files (by name) and search_files (by text)")
   expect(held).toContain("You have no shell. For gh or git use run_command")
   expect(held).toContain("each call needs their Allow")
   expect(held).toContain("You can't edit files")
@@ -407,6 +408,6 @@ test("a held lead's role text names read_file and no shell, commands or web sear
   expect(held).not.toContain("claude.ai")
   const plain = leadIntroText("Got6", "")
   expect(plain).toContain("run got6 status --json")
-  expect(plain).not.toContain("read_file")
+  expect(plain).not.toMatch(/read_file|list_files|search_files/)
   expect(leadIntroText("Got6", "", undefined, "", {})).toBe(plain)
 })

@@ -4,6 +4,11 @@
 //   "ask <command>"  asks item/commandExecution/requestApproval, then runs or skips the command by the answer
 //   "edit <file>"    asks item/fileChange/requestApproval for that file
 //   "helper"         spawns a sub-agent (collabAgentToolCall) that finishes within the turn
+//   "subact"         a sub-agent as 0.178.0 reports it (subAgentActivity started, then completed), twice each as item/started and item/completed
+//   "subact fail"    the same, but the sub-agent's own thread ends failed and no "completed" is sent
+//   "subact hold"    started; the turn ends first and "completed" follows 3 s later
+//   "sub <what>"     starts a sub-agent as 0.178.0 reports it (subAgentActivity) and plays, from the sub-agent's thread: edit, ask, perm
+//                    or mcp (a request, its answer reported), command, foreign or own (an item nobody asked about)
 //   "tool"           runs a command without asking, with output
 //   "mcp <server> <tool>"  asks mcpServer/elicitation/request for that tool call (as 0.178.0 does), then reports the answer
 //   "mcpbad <what>"        asks an elicitation that is not an mcp_tool_call approval ("kind"), has a form it should not ("field"), or another mode ("mode")
@@ -191,6 +196,44 @@ async function runTurn(turnId, text) {
   } else if (text.startsWith("open ")) {
     webSearch(turnId, "", { type: "openPage", url: text.slice(5) })
     reply(turnId, "opened")
+  } else if (text.startsWith("subact")) {
+    const how = text.slice(7)
+    const activity = (kind, extra = {}) => {
+      const value = { type: "subAgentActivity", id: `${kind}-${turnId}`, kind, agentThreadId: `sub-act-${turnId}`, agentPath: "/root/checker", ...extra }
+      notify("item/started", { threadId, turnId, item: value, startedAtMs: Date.now() })
+      done(turnId, value)
+    }
+    activity("started", { model: "gpt-6-luna" })
+    activity("started", { model: "gpt-6-luna" })
+    if (how === "hold") {
+      setTimeout(() => activity("completed"), 3000)
+      reply(turnId, "sub-agent open")
+    } else {
+      if (how === "fail") notify("turn/completed", { threadId: `sub-act-${turnId}`, turn: { id: "sub-turn", items: [], status: "failed", error: { message: "boom" }, durationMs: 1 } })
+      else activity("completed")
+      reply(turnId, "sub-agent done")
+    }
+  } else if (text.startsWith("sub ")) {
+    const what = text.slice(4)
+    const sub = { threadId: "sub-1", turnId: "sub-turn" }
+    const activity = (kind) => done(turnId, { type: "subAgentActivity", id: `${kind}-${turnId}`, kind, agentThreadId: "sub-1", agentPath: "/root/sub" })
+    activity("started")
+    const asks = {
+      edit: ["item/fileChange/requestApproval", { itemId: "sub-item", startedAtMs: Date.now(), reason: null, grantRoot: null }],
+      ask: ["item/commandExecution/requestApproval", { itemId: "sub-item", startedAtMs: Date.now(), command: "ls", cwd: process.cwd(), reason: null }],
+      perm: ["item/permissions/requestApproval", { itemId: "sub-item", cwd: process.cwd(), reason: "more access", permissions: {} }],
+      mcp: ["mcpServer/elicitation/request", { serverName: "github", mode: "form", message: "Allow?", requestedSchema: { type: "object", properties: {} }, _meta: { codex_approval_kind: "mcp_tool_call" } }],
+    }
+    const items = {
+      command: { type: "commandExecution", id: "sub-item", command: "ls", cwd: process.cwd(), status: "inProgress", commandActions: [] },
+      foreign: { type: "mcpToolCall", id: "sub-item", server: "github", tool: "create_issue", arguments: {}, status: "inProgress" },
+      own: { type: "mcpToolCall", id: "sub-item", server: "got6", tool: "run_command", arguments: {}, status: "inProgress" },
+    }
+    let said = "done"
+    if (asks[what]) said = JSON.stringify(await request(asks[what][0], { ...sub, ...asks[what][1] }))
+    else notify("item/started", { item: items[what], ...sub, startedAtMs: Date.now() })
+    activity("completed")
+    reply(turnId, `sub: ${said}`)
   } else if (text === "hold" || text.startsWith("hold ")) {
     const ms = Number(text.slice(5)) || 60000
     const outcome = await new Promise((resolve) => {
