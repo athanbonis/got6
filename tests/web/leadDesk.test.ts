@@ -31,7 +31,7 @@ test("after a job went to the lead: nothing to add when sent; a short line when 
   expect(jobSentText({ held: false, paused: false, startError: null }, "Got6")).toBeNull()
   expect(jobSentText({ held: true, paused: false, startError: null }, "Got6")).toBeNull()
   expect(jobSentText({ held: true, paused: true, startError: null }, "Got6")).toBe("Held: Got6 is paused. Resume it to send the job.")
-  expect(jobSentText({ held: true, paused: false, startError: "no_lead_kind" }, "Got6")).toBe("Held for the lead; it didn't start: No agent kind here can be the lead. It needs Claude.")
+  expect(jobSentText({ held: true, paused: false, startError: "no_lead_kind" }, "Got6")).toBe("Held for the lead; it didn't start: No agent that can lead is installed. Install one in Setup.")
 })
 
 test("removing a held job says why when it can't", () => {
@@ -114,7 +114,8 @@ test("Decisions sit beside the chat only when both fit", () => {
 })
 
 test("error codes read as plain text", () => {
-  expect(leadDeskErrorText("no_lead_kind")).toContain("Claude")
+  expect(leadDeskErrorText("no_lead_kind")).toBe("No agent that can lead is installed. Install one in Setup.")
+  expect(leadDeskErrorText("no_lead_kind")).not.toContain("Claude")
   expect(leadDeskErrorText("changed")).toBe("That card changed. Look again and choose.")
   expect(leadDeskErrorText("weird")).toBe("That didn't work.")
 })

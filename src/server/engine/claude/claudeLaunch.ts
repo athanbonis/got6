@@ -16,6 +16,29 @@ export function claudeLaunch(env: NodeJS.ProcessEnv = process.env, platform: Nod
   return found.ok ? found.launch : { file: "claude", prefix: [] }
 }
 
+// Whether claude can be started here: the same places and rules as claudeLaunch, so a program it could not start is not
+// counted. Runs nothing; a few file checks.
+export function claudeFound(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home: string = os.homedir()): boolean {
+  return findProgram("claude", env, platform, process.execPath, claudeFolders(env, platform, home)).ok
+}
+
+// A found claude is remembered for a while (state is read often); a missing one is looked for every time, so an install
+// while Got6 runs shows up at once.
+const FIND_AGAIN_MS = 30_000
+let seenAt: number | null = null
+
+export function claudeAvailable(now: number = Date.now()): boolean {
+  if (seenAt !== null && now - seenAt <= FIND_AGAIN_MS) return true
+  const found = claudeFound()
+  seenAt = found ? now : null
+  return found
+}
+
+// For tests: forget what was found.
+export function forgetClaudeFound(): void {
+  seenAt = null
+}
+
 // What to do when claude cannot be started.
 export function claudeInstallHint(platform: NodeJS.Platform): string {
   return `Install Claude Code (${claudeInstallCommand(platform)}), then check again in Setup.`

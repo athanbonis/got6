@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { leadEngineStage, LEAD_ENGINE_LOAD_FAILED, leadRowModel, parseLeadEngineView, type LeadEngineView } from "../../web/src/leadEngineRow.js"
+import { connectorsRowNote, leadEngineStage, LEAD_ENGINE_LOAD_FAILED, leadRowModel, parseLeadEngineView, type LeadEngineView } from "../../web/src/leadEngineRow.js"
 
 const choices = (over: { codexCanLead?: boolean; orReady?: boolean; claudeLogin?: boolean } = {}) => [
   { kind: "claude", provider: null, label: "Claude", canLead: true, ready: true, login: over.claudeLogin ?? true },
@@ -102,4 +102,16 @@ test("the row stays when the view can't be loaded, and says so", () => {
   expect(leadEngineStage(null, true)).toBe("failed")
   expect(leadEngineStage(view({}), true)).toBe("ready")
   expect(LEAD_ENGINE_LOAD_FAILED).toBe("Could not load this. Try again.")
+})
+
+test("the note for the connectors row comes with the view, or is null", () => {
+  expect(view({ connectors: "Does nothing for Codex." }).connectors).toBe("Does nothing for Codex.")
+  expect(view({}).connectors).toBeNull()
+  expect(view({ connectors: 5 }).connectors).toBeNull()
+})
+
+test("the connectors row shows the note for what runs the lead, else its own", () => {
+  expect(connectorsRowNote("own", view({ connectors: "for the lead" }))).toBe("for the lead")
+  expect(connectorsRowNote("own", view({}))).toBe("own")
+  expect(connectorsRowNote("own", null)).toBe("own")
 })
