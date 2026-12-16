@@ -420,7 +420,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
     store: leadEngineStore,
     facts: () => leadFacts({ loginWorks: (kind) => signedInFor(kind, dir), providerReady: (id) => providers.ready(id) }),
   }
-  const limitsFile = openLimitsFile(dir)
+  const limitsFile = openLimitsFile(dir, accountKindFacts().map((facts) => facts.label))
   const usage = createUsageTracker({ saved: await limitsFile.load(), onLimits: limitsFile.save, ownerOfAgent: (agent) => accountOwner(accounts, agent), onProvider: (agent) => providers.startedProvider(agent) !== null })
   const subagents = createSubagentTracker()
   const sessionKey = hello?.sessionKey ?? newSecret()

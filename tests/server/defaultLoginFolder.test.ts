@@ -8,7 +8,8 @@ import { claudeConfigDir } from "../../src/server/engine/claude/claudeCommands.j
 import { setClaudeFolderSource } from "../../src/server/engine/claude/claudeFolderSource.js"
 import { makeTempDir, removeTempDir } from "./tempDir.js"
 
-// The Default login's Claude folder follows the default account (multiple accounts on), else CLAUDE_CONFIG_DIR.
+// The Default login's Claude folder follows the default account (multiple accounts on), else CLAUDE_CONFIG_DIR. Plan usage
+// does not: the usual login's reading is always its own (usualLoginUsage.test.ts).
 
 const ID = "abc123def456"
 let root: string
@@ -52,15 +53,7 @@ test("slash commands come from the default account's folder", async () => {
   expect(names).toContain("ship")
 })
 
-test("the Default login's usage reads the default account's login file", async () => {
-  const source = planAccounts().find((account) => account.kind === "claude")?.source
-  const read: string[] = []
-  await source?.read({ fetch: async () => new Response("{}"), env: process.env, homedir: root, platform: "linux", now: () => 0, readFile: async (file) => (read.push(file), null) })
-  expect(read).toEqual([path.join(work, ".credentials.json")])
-})
-
-test("with multiple accounts off it is still CLAUDE_CONFIG_DIR", async () => {
-  await writeFile(path.join(root, "data", "settings.json"), JSON.stringify({ multiAccounts: false }))
+test("the usual login's usage reads its own login file, also with an added account as the default", async () => {
   const source = planAccounts().find((account) => account.kind === "claude")?.source
   const read: string[] = []
   await source?.read({ fetch: async () => new Response("{}"), env: process.env, homedir: root, platform: "linux", now: () => 0, readFile: async (file) => (read.push(file), null) })
