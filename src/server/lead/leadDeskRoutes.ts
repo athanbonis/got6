@@ -50,6 +50,7 @@ import type { SpaceAbout } from "../../shared/spaceAbout.js"
 import type { SpaceGroup } from "../../shared/spaceGroups.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import type { People } from "./people.js"
+import type { LeadResolved, ProviderId } from "../settings/leadEngine.js"
 import { stringParam } from "../core/requestParams.js"
 import type { SendOutcome, StartContext } from "../engine/sendPath.js"
 
@@ -623,8 +624,12 @@ export interface LeadDeskRouteDeps {
   rememberAvatar: (agent: { paneId: string; name: string }, avatar: AvatarChoice | null) => Promise<void>
   startContext: StartContext
   refreshSnapshot: () => Promise<void>
-  // The kind the lead runs as; null when none on this machine can.
-  leadKind: () => string | null
+  // What a lead start runs: the owner's choice or what automatic finds; no quiet fall back from a chosen one.
+  leadRun: () => Promise<LeadResolved>
+  // Remembers the provider and model a new lead starts on, before its first run; false when the provider is off.
+  // Whether the run could start now (a provider that is off or has no key cannot); asked before anything is created.
+  leadReady: (run: { provider: ProviderId | null }) => boolean
+  pinLead: (agent: { paneId: string; name: string }, run: { provider: ProviderId | null; model: string | null }) => Promise<boolean>
   // The normal send path to the lead, for Got6's own notes to it.
   send: (agent: SnapshotAgent, text: string, tag: Got6Tag) => Promise<SendOutcome>
   addNote: (source: { workspaceId: string; paneId: string; name: string }, text: string, shift?: boolean, leadAction?: boolean, handover?: NoteHandover, job?: NoteJob) => Promise<void>
@@ -744,8 +749,10 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
   const startLead = async (fresh: EngineSnapshot): Promise<LeadStart> => {
     const running = desk.data().paneId
     if (running !== null && fresh.agents.some((agent) => agent.paneId === running)) return failed(409, "already_running")
-    const kind = deps.leadKind()
-    if (kind === null) return failed(422, "no_lead_kind")
+    const resolved = await deps.leadRun()
+    if (!resolved.ok) return failed(422, resolved.error)
+    const { kind } = resolved.run
+    if (!deps.leadReady(resolved.run)) return failed(409, "provider_off")
     const place = await deskSpace(fresh)
     if ("error" in place) return failed(place.status, place.error)
     const { space, cwd } = place
@@ -757,6 +764,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     const tab = await engine.createTab(space.id, cwd, name.name)
     if (!tab.ok) return failed(502, "create_failed")
     const agent = { paneId: tab.paneId, name: name.name }
+    if (!(await deps.pinLead(agent, resolved.run).catch(() => false))) return failed(409, "provider_off")
     // Saved before the start: each run reads the job's read-only limits and whether it is the lead.
     // Always read-only and asking first, whatever the person's own mode: the lead may still ask to run commands.
     await people.addJob({ paneId: tab.paneId, personId: person.id, workspaceId: space.id, access: "read", mode: "ask", at: deps.now() })

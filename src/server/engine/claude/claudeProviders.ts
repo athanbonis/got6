@@ -51,6 +51,12 @@ export function checkEndpointUrl(value: unknown): string | null {
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}`
 }
 
+// A model id as a provider names it; null when it is not one.
+export function checkModelId(value: unknown): string | null {
+  const text = typeof value === "string" ? value.trim() : ""
+  return MODEL.test(text) ? text : null
+}
+
 type TextField = Exclude<keyof ProviderConfig, "enabled">
 
 // A saved config from a request body: only the known fields; an empty text clears a field. Null when any field is bad.

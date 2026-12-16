@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
-import { checkProviderConfig, EMPTY_PROVIDER, isProviderId, PROVIDER_IDS, PROVIDER_LABELS, providerStartEnv, type ProviderConfig, type ProviderId } from "../engine/claude/claudeProviders.js"
+import { checkModelId, checkProviderConfig, EMPTY_PROVIDER, isProviderId, PROVIDER_IDS, PROVIDER_LABELS, providerStartEnv, type ProviderConfig, type ProviderId } from "../engine/claude/claudeProviders.js"
 import { writeAtomically } from "../core/folders.js"
 
 // API providers for the Claude kind (beta). providers.json in the data folder holds names and addresses only: the
@@ -35,7 +35,7 @@ export interface ProvidersStore {
   setSpace(space: SpaceKey, id: ProviderId | null): Promise<boolean>
   spaceChoice(space: SpaceKey): ProviderId | null
   // An agent's own choice, only before its first run (false after). The agent beats its space.
-  setAgent(agent: AgentKey, id: ProviderId | null): Promise<boolean>
+  setAgent(agent: AgentKey, id: ProviderId | null, model?: string | null): Promise<boolean>
   agentChoice(agent: AgentKey): ProviderId | null
   hasStarted(agent: AgentKey): boolean
   // The provider the agent started on; null for the normal login.
@@ -44,7 +44,9 @@ export interface ProvidersStore {
   startedLabel(agent: AgentKey): string | undefined
   // What a run starts with: null for the normal login, else the environment for the provider or a plain note on why it
   // cannot start. A new session decides (agent, space, normal login) and pins it; a resume keeps the pinned one.
-  startFor(run: { agent: AgentKey; space: SpaceKey; lead: boolean; fresh: boolean }): ProviderRun | null
+  startFor(run: { kind: string; agent: AgentKey; space: SpaceKey; lead: boolean; fresh: boolean }): ProviderRun | null
+  // Whether the provider could start a run now: on, and with what it needs. Never reads or returns a key.
+  ready(id: ProviderId): boolean
   // The key values now in the named variables, so logs and replies can redact them.
   secretValues(): string[]
 }
@@ -52,7 +54,7 @@ export interface ProvidersStore {
 interface Data {
   providers: Record<ProviderId, ProviderConfig>
   spaces: { id: string; label: string; provider: ProviderId }[]
-  agents: { paneId: string; name: string; provider: ProviderId | null; started?: true }[]
+  agents: { paneId: string; name: string; provider: ProviderId | null; started?: true; model?: string }[]
 }
 
 const FILE = "providers.json"
@@ -74,7 +76,7 @@ export function parseProvidersFile(raw: string | null): Data {
       }
     }
     if (Array.isArray(parsed.spaces)) data.spaces = parsed.spaces.filter((s): s is Data["spaces"][number] => isRecord(s) && typeof s.id === "string" && typeof s.label === "string" && isProviderId(s.provider))
-    if (Array.isArray(parsed.agents)) data.agents = parsed.agents.filter((a): a is Data["agents"][number] => isRecord(a) && typeof a.paneId === "string" && typeof a.name === "string" && (a.provider === null || isProviderId(a.provider)) && (a.started === undefined || a.started === true)).slice(-MAX_AGENTS)
+    if (Array.isArray(parsed.agents)) data.agents = parsed.agents.filter((a): a is Data["agents"][number] => isRecord(a) && typeof a.paneId === "string" && typeof a.name === "string" && (a.provider === null || isProviderId(a.provider)) && (a.started === undefined || a.started === true) && (a.model === undefined || checkModelId(a.model) !== null)).slice(-MAX_AGENTS)
     return data
   } catch {
     return data
@@ -85,6 +87,8 @@ export interface ProvidersDeps {
   dir: string
   // The environment keys are read from, at each run start; Got6's own by default.
   env?: () => Readonly<Record<string, string | undefined>>
+  // What the owner chose for the lead (Settings); null when automatic. A fresh lead run on a chosen provider follows it.
+  leadChoice?: () => { kind: string; provider: ProviderId | null; model: string | null } | null
 }
 
 // settled: resolves once every queued write is done (for a clean stop and for tests).
@@ -139,11 +143,12 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
       return true
     },
     spaceChoice: spaceOf,
-    async setAgent(agent, id) {
+    async setAgent(agent, id, model = null) {
       if ((id !== null && !isOn(id)) || pinnedOf(agent)?.started === true) return false
+      if (model !== null && checkModelId(model) === null) return false
       const d = load()
       const rest = d.agents.filter((a) => !same(agent)(a))
-      await save({ ...d, agents: id === null ? rest : [...rest, { ...agent, provider: id }].slice(-MAX_AGENTS) })
+      await save({ ...d, agents: id === null ? rest : [...rest, { ...agent, provider: id, ...(model === null ? {} : { model }) }].slice(-MAX_AGENTS) })
       return true
     },
     agentChoice: (agent) => pinnedOf(agent)?.provider ?? null,
@@ -157,13 +162,18 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
       return pinned?.started === true && pinned.provider !== null ? PROVIDER_LABELS[pinned.provider] : undefined
     },
     startFor(run) {
-      if (run.lead) return null
       const pinned = pinnedOf(run.agent)
-      // A resume keeps what the agent started on; an agent from before this feature stays on the normal login.
-      const id = !run.fresh ? (pinned?.started === true ? pinned.provider : null) : (pinned?.provider ?? spaceOf(run.space))
+      // The lead's fresh run follows what the owner chose for it, never its space; an automatic choice keeps what the lead
+      // was started on. A resume keeps what the agent started on; an agent from before this feature stays on the normal login.
+      const choice = run.lead && run.fresh ? (deps.leadChoice?.() ?? null) : null
+      // The choice applies only to the kind it names; another kind's lead keeps what it started on.
+      const chosen = choice !== null && choice.kind === run.kind ? choice : null
+      const id = !run.fresh ? (pinned?.started === true ? pinned.provider : null) : chosen !== null ? chosen.provider : run.lead ? (pinned?.provider ?? null) : (pinned?.provider ?? spaceOf(run.space))
+      const model = id === null ? null : chosen !== null ? chosen.model : (pinned?.model ?? null)
       let result: ProviderRun | null = null
       if (id !== null) {
-        const started = providerStartEnv(id, load().providers[id], env())
+        const config = load().providers[id]
+        const started = providerStartEnv(id, model === null ? config : { ...config, model }, env())
         // Never a quiet fall back to the owner's login: a provider that cannot start refuses.
         if (!started.ok) return started
         result = { ...started, label: PROVIDER_LABELS[id] }
@@ -172,10 +182,11 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
         const d = load()
         const rest = d.agents.filter((a) => !same(run.agent)(a))
         // The write is queued; a failure only means the next run decides again.
-        void save({ ...d, agents: [...rest, { ...run.agent, provider: id, started: true as const }].slice(-MAX_AGENTS) }).catch(() => undefined)
+        void save({ ...d, agents: [...rest, { ...run.agent, provider: id, started: true as const, ...(model === null ? {} : { model }) }].slice(-MAX_AGENTS) }).catch(() => undefined)
       }
       return result
     },
+    ready: (id) => isOn(id) && providerStartEnv(id, load().providers[id], env()).ok,
     secretValues: () => PROVIDER_IDS.flatMap((id) => {
       const name = load().providers[id].keyEnv
       const value = name === "" ? "" : (env()[name] ?? "").trim()
