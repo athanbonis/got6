@@ -1,16 +1,16 @@
 # Changelog
 
-## Unreleased
+## v0.9.2
 
 ### Changed
 
-- The lead's chat no longer says when its notebook was cut at a restart. Agents are asked for a shorter notebook, so it is cut less often.
+- The lead's chat no longer shows a line when its notebook was cut at a restart. Agents are asked for a shorter notebook, so it should be cut less often.
 
 ### Fixed
 
-- On Windows, Setup's "Your projects" now finds your herdr workspaces; it dropped every folder with a drive path, such as `C:\Work\app`. A folder written with another case or slash is one row, and is matched to the space it already has.
+- On Windows, Setup's "Your projects" now finds your herdr workspaces. It used to skip every folder with a drive path, such as `C:\Work\app`. The same folder written with another case or slash shows as one row and is matched to the space it already has.
 - On a phone, the progress ring in the top bar is smaller, and the ring, search, graph and avatar are evenly spaced on one line.
-- iPhone home screen app: the top bar should no longer look blurred. It is an iOS effect that Apple reports fixed in iOS 27.3; Got6 now also gives iOS a solid colour for the status bar.
+- iPhone home screen app: Got6 now gives iOS a solid colour for the status bar, which may stop the top bar from looking blurred. The blur comes from iOS; Apple lists it as fixed in iOS 27.3.
 - In Settings, "Back to chat", the title, Search and Ctrl K sit on one line.
 
 ## v0.9.1
