@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { Dialog } from "./Dialog.js"
-import { isPreviewEsc } from "./htmlPreview.js"
+import { isPreviewEsc, shortPreviewPath } from "./htmlPreview.js"
 import { isStandalone } from "./homeScreen.js"
 import "./htmlPreview.css"
 
@@ -39,6 +39,7 @@ export function HtmlPreviewModal({ title, path, url, onClose }: HtmlPreviewModal
       <div className="preview-head">
         <div className="preview-title" title={path}>
           <b>{title}</b>
+          <small title={path}>{shortPreviewPath(path)}</small>
         </div>
         <div className="preview-actions">
           <span className="preview-sandbox" title="Runs in a sandbox: no access to Got6, no network">
