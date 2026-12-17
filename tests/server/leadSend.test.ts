@@ -132,3 +132,13 @@ test("each send that may have arrived marks the agent as tasked, so its reply wa
   await sender.askReview({ agent: "rev", space: null, about: { pr: "#1" }, note: "", goal: "", authorReport: "" })
   expect(tasked).toEqual(["w1:p1@t"])
 })
+
+test("a follow-up's send goes only to the agent it was set for", async () => {
+  const { sender, sends } = setup()
+  const wrong = await sender.sendTask({ agent: "w1:p1", space: null, text: "Go.", workspaceId: "other" })
+  expect(wrong.ok).toBe(false)
+  expect(sends).toEqual([])
+  const right = await sender.sendTask({ agent: "w1:p1", space: null, text: "Go.", workspaceId: "w1" })
+  expect(right.ok).toBe(true)
+  expect(sends).toHaveLength(1)
+})
