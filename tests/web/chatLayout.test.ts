@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { chatWindowRoom, composerHeight, composerTakesFocus, highlightTail, isAtBottom, isNearBottom, isNearTop, needsMoreToScroll } from "../../web/src/chatLayout.js"
+import { caretScrollTop, chatWindowRoom, composerHeight, composerTakesFocus, highlightTail, isAtBottom, isNearBottom, isNearTop, needsMoreToScroll } from "../../web/src/chatLayout.js"
 
 test("older messages load near either end, and on their own when nothing can scroll", () => {
   expect(isNearTop({ scrollTop: 40 })).toBe(true)
@@ -56,4 +56,18 @@ test("composerTakesFocus: not under a dialog, not when keyboard browsing left fo
   expect(composerTakesFocus({ dialogOpen: false, keptInSidebar: true })).toBe(false)
   // Opening a space by touch must not bring up the keyboard.
   expect(composerTakesFocus({ dialogOpen: false, keptInSidebar: false, touch: true })).toBe(false)
+})
+
+test("composerHeight: a full box ends on a whole line, so none is cut off", () => {
+  expect(composerHeight({ contentHeight: 600, minHeight: 42, windowHeight: 844, compact: true, lineHeight: 23.2 }).height).toBeCloseTo(208.8, 5)
+  // Not full: unchanged.
+  expect(composerHeight({ contentHeight: 120, minHeight: 42, windowHeight: 844, compact: true, lineHeight: 23.2 })).toEqual({ height: 120, scrolls: false })
+})
+
+test("caretScrollTop: a full box follows a caret at the end, otherwise leaves it", () => {
+  const box = { scrolls: true, scrollHeight: 325, clientHeight: 162 }
+  expect(caretScrollTop({ ...box, atEnd: true, scrollTop: 100 })).toBe(163)
+  expect(caretScrollTop({ ...box, atEnd: true, scrollTop: 163 })).toBeNull()
+  expect(caretScrollTop({ ...box, atEnd: false, scrollTop: 0 })).toBeNull()
+  expect(caretScrollTop({ ...box, atEnd: true, scrolls: false, scrollTop: 0 })).toBeNull()
 })
