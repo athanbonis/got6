@@ -5,6 +5,9 @@
 ### New
 
 - After a handover or a New session the lead's first message carries a status snapshot (agents, PRs, who needs you, open cards, queued messages, scheduled jobs), marked "status at restart" with the time, so it needs no `status` call before it can answer you. Its next `status` call shows only what changed since. `status` now lists scheduled jobs too.
+- An Ask / Auto switch in the lead's own chat, beside "Where we stand?". It is the same setting as Settings, Lead, and the running lead takes it from its next turn, without a restart (Claude and Codex).
+- On a phone, the same switch is a small Ask / Auto label in the lead's top bar; a tap opens the two choices.
+- The lead in Auto gets the same Allow / Deny card as agents when Claude Code's own check blocks a call (now covered by a test).
 - When the lead already has 6 agents it started, `start_agent` ends its most idle one that is safe to end (idle 30 minutes, nothing waiting on you or the lead, worktree clean and pushed) and says which. If none is safe it refuses as before, with why each was kept. `status` marks such agents "can be freed".
 - The lead has a `follow_up_job` tool: send a message to an agent or to itself once an agent or a GitHub run finishes, on success, failure or either. An agent counts as finished at its first reply with a done or failed digest after the follow-up was set, also one that came while Got6 was closed; a run is checked about once a minute with `gh`. It fires once; while the lead is paused it is held and goes after the resume; one still waiting after 7 days is dropped and the lead is told. At most 10 waiting. It shows in the Scheduler list with Cancel.
 
