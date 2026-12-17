@@ -21,7 +21,7 @@ export function avatarMenuItems(agent: Agent | undefined, engineUp: boolean, swi
   return [...base, ...agentSwitchItems(agent, engineUp, switches)]
 }
 
-// The menu on an agent's sidebar row: the agent menu with rename, then the switches. The lead gets its own four.
+// The menu on an agent's sidebar row: the agent menu with rename, then the switches. The lead gets its own three.
 export function rowMenuItems(agent: Agent, engineUp: boolean, switches: AgentSwitches, actions: Record<AgentItemId, () => void>): MenuItem[] {
   if (agent.deskLead === true) return agent.gone ? [] : leadMenuItems(agent, engineUp, switches)
   return [...agentMenuItems(agent, engineUp).map((item): MenuItem => ({ ...item, onSelect: actions[item.id] })), ...agentSwitchItems(agent, engineUp, switches)]
@@ -42,12 +42,11 @@ export function agentSwitchItems(agent: Agent, engineUp: boolean, switches: Agen
 }
 
 // The lead's own menu: no Mention (you are talking to it), no End (a handover restarts it), no delegate (it hands work
-// to agents) and no "See its screen" (each reply has its own).
+// to agents), no "See its screen" (each reply has its own) and no avatar change.
 export function leadMenuItems(agent: Agent, engineUp: boolean, switches: AgentSwitches): MenuItem[] {
   return [
     ...switchMenuItems(agent, engineUp, switches.models, switches.efforts).map((item): MenuItem => ({ ...item, onSelect: () => switches.onSwitchModel(agent) })),
     ...(switches.onHandover ? handoverItems(agent, engineUp).map((item): MenuItem => ({ ...item, onSelect: () => switches.onHandover?.(agent) })) : []),
-    ...changeAvatarItems(agent, engineUp).map((item): MenuItem => ({ ...item, onSelect: () => switches.onChangeAvatar(agent) })),
     ...(switches.onShowNotebook ? notebookItems(agent).map((item): MenuItem => ({ ...item, onSelect: () => switches.onShowNotebook?.(agent) })) : []),
   ]
 }
