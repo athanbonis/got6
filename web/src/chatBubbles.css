@@ -602,3 +602,50 @@
     display: none;
   }
 }
+
+/* The lead's Ask / Auto switch, left of "Where we stand?" in the format row. */
+.lead-aside {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.lead-mode {
+  display: inline-flex;
+  align-items: center;
+}
+
+.lead-mode .inline-error {
+  margin-left: 6px;
+}
+
+.lead-mode-btn {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.lead-mode-btn + .lead-mode-btn {
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.lead-mode-btn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.lead-mode-btn[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.lead-mode-btn:disabled {
+  cursor: default;
+}

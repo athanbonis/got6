@@ -61,3 +61,8 @@ test("the first message carries the takeover line and the notebook", () => {
 test("the lead's start rule comes last in the first message", () => {
   expect(handoverFirstMessage("Goal: x", "Decisions made", "Start quietly.").endsWith("Decisions made\n\nStart quietly.")).toBe(true)
 })
+
+test("the lead's status at restart goes after the notebook and decisions, before the restart rule", () => {
+  expect(handoverFirstMessage("Goal: x", "Decisions made", "Rule", "Status")).toBe(`${TAKEOVER_LINE}\n\nYour notebook:\n\nGoal: x\n\nDecisions made\n\nStatus\n\nRule`)
+  expect(handoverFirstMessage("Goal: x", null, "Rule", null)).toBe(handoverFirstMessage("Goal: x", null, "Rule"))
+})

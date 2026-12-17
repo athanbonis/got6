@@ -33,8 +33,8 @@ import { createLeadAgents, type RouteCall, type ManageApi } from "./leadAgents.j
 import { waitFacts } from "./leadFreeSlot.js"
 import { deliverHeldJob, removeHeldJob, type JobDelivery, type RemoveHeld } from "./leadJobs.js"
 import { createSendLimiter, SENDS_PER_LEAD, type SendLimiter } from "./leadTasks.js"
-import { statusMemories } from "./statusDigest.js"
-import { findAgent, leadIntroText, leadMcpTools, PAUSED_TEXT, type AgentInfo, type SpaceInfo } from "./leadTools.js"
+import { statusMemories, type StatusMemory } from "./statusDigest.js"
+import { findAgent, leadIntroText, leadMcpTools, leadStatusText, PAUSED_TEXT, type AgentInfo, type LeadToolDeps, type SpaceInfo } from "./leadTools.js"
 import { LEAD_FOLLOW_UP_TOOL, LEAD_SCHEDULE_TOOL } from "../engine/toolNames.js"
 import { followUpLine, LEAD_PAUSED_REASON, type FollowAgent, type FollowUp, type FollowUpInput } from "../../shared/followUp.js"
 import { describeSchedule, type Job } from "../../shared/schedule.js"
@@ -137,7 +137,7 @@ export interface LeadDeskRuntimeDeps {
   // The bug-report drafts: the lead's draft_bug_report tool and its file_bug card; without it the tool refuses.
   bugReports?: Pick<BugReports, "draft" | "draftOf">
   // The lead's schedule_job tool: makes the job (by the lead); without it the tool is not offered.
-  schedule?: { create: (raw: unknown) => { ok: true; job: Job } | { ok: false; error: string } }
+  schedule?: { create: (raw: unknown) => { ok: true; job: Job } | { ok: false; error: string }; jobs?: () => readonly Job[] }
   // The lead's follow_up_job tool: saves the follow-up; without it the tool is not offered.
   followUp?: { create: (input: FollowUpInput) => { ok: true; followUp: FollowUp } | { ok: false; error: string } }
   // The lead's make_theme tool: saves a draft theme; without it the tool is not offered.
@@ -182,6 +182,9 @@ export interface LeadDeskRuntime {
   replyTraffic(): ReplyTrafficCounts
   // Only the lead's run gets its tools.
   toolsFor(paneId: string): McpTool[]
+  // The status text for a restarted lead's first message, marked with the time; it is also the baseline of the next
+  // session's first status call. from: the session that ended. null when off, paused or the agents can't be seen.
+  restartStatus(paneId: string, from: string | null): Promise<string | null>
   // Every other agent's run gets ask_owner.
   agentToolsFor(paneId: string): McpTool[]
   view(): LeadDeskView
@@ -471,6 +474,69 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   const noteLimiter = createNoteLimiter(sends?.now)
   const commandSlot = createCommandSlot()
   const searchSlot = createCommandSlot()
+  // The lead tools' inputs for this pane; the status snapshot at a restart uses the same ones.
+  const leadDepsFor = (paneId: string, statusMemory: StatusMemory): LeadToolDeps => {
+    const leadName = (): string => deps.current()?.agents.find((agent) => agent.paneId === paneId)?.name ?? LEAD_DEFAULT_NAME
+    const active = activeFor(paneId)
+    const sender = senderFor(paneId)
+    return {
+      replyTraffic,
+      statusMemory,
+      active,
+      snapshot: deps.current,
+      messages: deps.messages,
+      notes: deps.notes,
+      secrets: deps.secrets,
+      acknowledged: deps.acknowledged,
+      waiting: () => {
+        const counts = new Map<string, number>()
+        for (const ask of deps.pending()) counts.set(ask.paneId, (counts.get(ask.paneId) ?? 0) + 1)
+        return counts
+      },
+      deskWorkspaceId: () => desk.data().workspaceId,
+      decisions: () => desk.data().decisions,
+      addDecision: (decision) => desk.addDecision(decision),
+      added: async (decision) => {
+        const workspaceId = decision.about.workspaceId
+        if (workspaceId === null) return
+        await deps.addNote({ workspaceId, paneId, name: leadName() }, `${leadName()} put "${decision.title}" on Decisions.`)
+      },
+      withdraw: withdrawCard,
+      withdrawn: async (decision) => {
+        const workspaceId = decision.about.workspaceId
+        if (workspaceId === null) return
+        await deps.addNote({ workspaceId, paneId, name: leadName() }, `${leadName()} withdrew "${decision.title}"${decision.closed?.reason ? `: ${decision.closed.reason}` : "."}`)
+      },
+      mine: sends?.isMine,
+      leadMessages: sends?.leadMessagesIn,
+      sendTask: sender?.sendTask,
+      askReview: sender?.askReview,
+      cancelQueued: sender?.cancelQueued,
+      queued: sender ? () => queue.list() : undefined,
+      started: leadAgents ? () => desk.data().started : undefined,
+      startAgent: leadAgents?.start,
+      endAgent: leadAgents?.end,
+      freeable: leadAgents?.freeable,
+      annotate: (id, note) => desk.annotate(id, note),
+      done: record,
+      touched: (workspaceId) => turnSpaces.touch(paneId, workspaceId),
+      spaces: spacesFor(paneId),
+      settings: settingsFor(paneId),
+      spaceInfo: deps.status?.spaceInfo,
+      prepareStatus: deps.status?.prepare,
+      agentInfo: deps.status?.agentInfo,
+      connectors: deps.status?.connectors,
+      accounts: deps.status?.accounts,
+      bugReports: deps.bugReports,
+      scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
+      followUpJob: deps.followUp ? followUpFor(paneId, deps.followUp.create) : undefined,
+      jobs: deps.schedule?.jobs,
+      makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
+      noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
+      react: deps.addLeadReaction ? (emoji, back) => reactFor(paneId, emoji, back) : undefined,
+      writeNote: spaceNotes ? (input, snapshot) => leadWriteNote({ ...spaceNotes, deskWorkspaceId: () => desk.data().workspaceId, done: record }, input, snapshot) : undefined,
+    }
+  }
   const toolsFor = (paneId: string): McpTool[] => {
     if (!isLead(paneId)) return []
     const sessionId = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.sessionId ?? null
@@ -536,62 +602,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
             }),
           ]
         : []
-    return [...fileTools, ...commandTool, ...searchTool, ...leadMcpTools({
-      replyTraffic,
-      statusMemory: memoryFor(paneId, sessionId),
-      active,
-      snapshot: deps.current,
-      messages: deps.messages,
-      notes: deps.notes,
-      secrets: deps.secrets,
-      acknowledged: deps.acknowledged,
-      waiting: () => {
-        const counts = new Map<string, number>()
-        for (const ask of deps.pending()) counts.set(ask.paneId, (counts.get(ask.paneId) ?? 0) + 1)
-        return counts
-      },
-      deskWorkspaceId: () => desk.data().workspaceId,
-      decisions: () => desk.data().decisions,
-      addDecision: (decision) => desk.addDecision(decision),
-      added: async (decision) => {
-        const workspaceId = decision.about.workspaceId
-        if (workspaceId === null) return
-        await deps.addNote({ workspaceId, paneId, name: leadName() }, `${leadName()} put "${decision.title}" on Decisions.`)
-      },
-      withdraw: withdrawCard,
-      withdrawn: async (decision) => {
-        const workspaceId = decision.about.workspaceId
-        if (workspaceId === null) return
-        await deps.addNote({ workspaceId, paneId, name: leadName() }, `${leadName()} withdrew "${decision.title}"${decision.closed?.reason ? `: ${decision.closed.reason}` : "."}`)
-      },
-      mine: sends?.isMine,
-      leadMessages: sends?.leadMessagesIn,
-      sendTask: sender?.sendTask,
-      askReview: sender?.askReview,
-      cancelQueued: sender?.cancelQueued,
-      queued: sender ? () => queue.list() : undefined,
-      started: leadAgents ? () => desk.data().started : undefined,
-      startAgent: leadAgents?.start,
-      endAgent: leadAgents?.end,
-      freeable: leadAgents?.freeable,
-      annotate: (id, note) => desk.annotate(id, note),
-      done: record,
-      touched: (workspaceId) => turnSpaces.touch(paneId, workspaceId),
-      spaces: spacesFor(paneId),
-      settings: settingsFor(paneId),
-      spaceInfo: deps.status?.spaceInfo,
-      prepareStatus: deps.status?.prepare,
-      agentInfo: deps.status?.agentInfo,
-      connectors: deps.status?.connectors,
-      accounts: deps.status?.accounts,
-      bugReports: deps.bugReports,
-      scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
-      followUpJob: deps.followUp ? followUpFor(paneId, deps.followUp.create) : undefined,
-      makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
-      noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
-      react: deps.addLeadReaction ? (emoji, back) => reactFor(paneId, emoji, back) : undefined,
-      writeNote: spaceNotes ? (input, snapshot) => leadWriteNote({ ...spaceNotes, deskWorkspaceId: () => desk.data().workspaceId, done: record }, input, snapshot) : undefined,
-    })]
+    return [...fileTools, ...commandTool, ...searchTool, ...leadMcpTools(leadDepsFor(paneId, memoryFor(paneId, sessionId)))]
   }
 
   // Agents' own cards: the lead hears of each new one, and the agent's space gets a line.
@@ -685,6 +696,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     },
     isLead,
     toolsFor,
+    restartStatus: async (paneId, from) => {
+      const snapshot = deps.current()
+      if (!isLead(paneId) || activeFor(paneId)() !== "ok" || snapshot === null) return null
+      const memory = memoryFor.prime(paneId, from)
+      const now = sends?.now?.() ?? Date.now()
+      return leadStatusText(leadDepsFor(paneId, memory), memory, snapshot, { restartAt: new Date(now).toISOString(), now }).catch(() => null)
+    },
     agentToolsFor,
     view,
     check: async (snapshot) => {
