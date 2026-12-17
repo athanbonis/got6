@@ -22,6 +22,8 @@ export interface GuidanceInput {
   pack: boolean
   // Got6's MCP tools this run has.
   tools: readonly string[]
+  // Where the kit templates are on disk; without it the kit rule is left out.
+  kitDir?: string
 }
 
 export interface Guidance {
@@ -40,9 +42,11 @@ const statuses = (): string => {
 export const LINK_RULE =
   "Write every PR, issue, commit, run or anything else that has a URL as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number. "
 
-// For an HTML report, comparison or plan: the shared kit, the limits, and the check. One line, no quotes.
-export const KIT_RULE =
-  "For an HTML report, comparison or plan, start from a Got6 template (/kit/templates/report.html, compare.html or plan.html), link /kit/kit.css and write no CSS of your own. Colour only through the kit's classes, never hex colours or style attributes. Put the decision or ask first in a .callout.needs; keep the lede under 25 words, with at most 6 sections, 4 stats, 7 table rows and 5 steps per group. Open the page at 390 and at 1280 px wide before you share it. Got6 checks HTML artifacts before the owner sees them and holds back a link that has errors. "
+// For an HTML report, comparison or plan: the templates on disk, the shared stylesheet, the limits, the check.
+// One line, no quotes. dir is the templates folder; Got6's server fills it in, this file knows no paths.
+export function kitRule(dir: string): string {
+  return `For an HTML report, comparison or plan, copy a template from ${dir} (report.html, compare.html or plan.html), keep its link to /kit/kit.css and write no CSS. Colour only by the kit's classes, never hex or style attributes. Put the ask first, the lede under 25 words, at most 6 sections. Check it at 390 and 1280 px wide. Got6 checks HTML artifacts and holds back a link that has errors. `
+}
 
 const MODEL_POLICY =
   "Sub-agents cost tokens. Start at most 3 at once, and prefer one focused sub-agent that is told to report only a short result. " +
@@ -58,7 +62,7 @@ export function agentGuidance(input: GuidanceInput): Guidance {
     `When you work for the lead, message it only at a milestone: ${statuses()}. Keep progress and raw reports in your own chat, and write no report files. ` +
     `End each milestone message with a block of five lines: ${DIGEST_HEADER} then status (${statuses()}), PR (link or none), tests (result), changed (files) and open question (text or none), each as key: value. ` +
     LINK_RULE +
-    KIT_RULE
+    (input.kitDir === undefined ? "" : kitRule(input.kitDir))
   const quietTurns =
     `If a reply only says your work is still running (a CI run, a long test), put ${RUNNING_MARKER} alone on its last line; never with a question, a failure, a request or a digest. ` +
     `After a Got6 handover, if nothing is open and nothing is new, reply with just ${QUIET_MARKER}. `

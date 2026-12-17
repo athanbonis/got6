@@ -27,6 +27,11 @@ export function isKitTemplate(name: string): name is KitTemplate {
   return (KIT_TEMPLATES as readonly string[]).includes(name)
 }
 
+// The templates folder on disk: what agents are told to copy from.
+export function kitTemplatesDir(): string {
+  return `${ASSETS}templates`
+}
+
 export async function readKitCss(): Promise<string> {
   return readFile(`${ASSETS}kit.css`, "utf8")
 }

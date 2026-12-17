@@ -1,3 +1,4 @@
+import { kitTemplatesDir } from "../kit/kitAssets.js"
 import { randomBytes, randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
 import { stricterMode, type PermissionMode } from "../../shared/permissionMode.js"
@@ -479,7 +480,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     if (readFolder !== null && headless.readFolderArgs) deps.ensureFolder?.(readFolder)
     const readArgs = readFolder !== null && headless.readFolderArgs ? headless.readFolderArgs(readFolder) : []
     // Fixed for this run: a switch change applies on the next start or resume. Got6's tools only when the run reaches them.
-    const guidance = agentGuidance({ lead: isLead, pack: deps.workflowPackOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? false, tools: mcpToken !== null ? [STEPS_TOOL, ATTACH_TOOL] : [] })
+    const guidance = agentGuidance({ lead: isLead, pack: deps.workflowPackOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? false, tools: mcpToken !== null ? [STEPS_TOOL, ATTACH_TOOL] : [], kitDir: kitTemplatesDir() })
     let proc: OwnedProcess
     let providerSecrets: readonly string[] = []
     let runAccount: string | null = null
