@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import Fastify from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -10,10 +9,11 @@ import { createCloneSources, recordedSource, createGhLogin, createNewRepoTrust, 
 import { registerRepoTrustRoutes } from "../../src/server/repos/repoTrustRoutes.js"
 import { openSpaceHomes, trustedSpaceFolders, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { MAX_TRUSTED_ORGS, openTrustedOrgs, TRUSTED_ORGS_FILE } from "../../src/server/repos/trustedOrgs.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-repo-trust-policy-"))
+  dir = await tempDir("got6-repo-trust-policy-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

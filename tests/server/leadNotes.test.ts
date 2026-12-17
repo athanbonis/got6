@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { NewDoneEntry } from "../../src/shared/leadDone.js"
@@ -10,12 +9,13 @@ import { leadIntroText, leadMcpTools } from "../../src/server/lead/leadTools.js"
 import { LEAD_TOOL_NAMES, LEAD_WRITE_NOTE_TOOL } from "../../src/server/engine/toolNames.js"
 import { claudeLeadArgs, claudeReadOnlyArgs } from "../../src/server/engine/claude/claudeHeadless.js"
 import { checkPreviewPath } from "../../src/server/previews/htmlPreview.js"
+import { tempDir } from "./tempDir.js"
 
 let root: string
 let home: string
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "got6-lead-notes-"))
+  root = await tempDir("got6-lead-notes-")
   home = path.join(root, "spaces", "plans")
   await mkdir(home, { recursive: true })
   await writeFile(path.join(home, "SPACE.md"), "# Plans\n")

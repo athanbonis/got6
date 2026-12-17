@@ -1,12 +1,12 @@
 import { existsSync } from "node:fs"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http"
-import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "../../src/server/cli/cli.js"
 import { isRecord } from "../../src/shared/guards.js"
 import type { SetupItem, SetupScripts } from "../../src/server/engine/claude/installHook.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 let settingsPath: string
@@ -14,7 +14,7 @@ let dataDir: string
 let scripts: SetupScripts
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-cli-"))
+  dir = await tempDir("got6-cli-")
   settingsPath = path.join(dir, "settings.json")
   dataDir = path.join(dir, "data")
   const hookDir = path.join(dir, "app", "src", "hook")

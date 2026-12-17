@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -11,6 +10,7 @@ import { spawnOwnedProcess, type OwnedProcess } from "../../src/server/engine/ow
 import { createPermissionHost } from "../../src/server/permissions/permissionHost.js"
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
+import { tempDir } from "./tempDir.js"
 
 // The whole process engine against a fake `grok agent stdio` (a node script, never the real CLI).
 const FAKE_GROK = fileURLToPath(new URL("../fixtures/fake-grok.mjs", import.meta.url))
@@ -25,7 +25,7 @@ let exits: Promise<void>[]
 const runEnv: Record<string, string> = {}
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-grok-"))
+  dir = await tempDir("got6-fake-grok-")
   const events = createMemoryEngineEvents()
   pushed = []
   events.subscribe((event) => {

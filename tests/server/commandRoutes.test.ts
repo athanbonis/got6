@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -12,6 +11,7 @@ import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 
@@ -21,7 +21,7 @@ let app: FastifyInstance
 let engineCommands: EngineCommandList
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "standup-command-route-"))
+  dir = await tempDir("standup-command-route-")
   const config = path.join(dir, "config")
   const project = path.join(dir, "project")
   // Never the real config folder.

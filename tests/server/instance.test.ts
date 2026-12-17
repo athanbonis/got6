@@ -1,17 +1,17 @@
 import { existsSync } from "node:fs"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import { createServer, type Server } from "node:net"
-import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { alreadyRunningMessage, releaseServerFile, runningPort } from "../../src/server/core/instance.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 let serverFile: string
 let server: Server | null
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-instance-"))
+  dir = await tempDir("got6-instance-")
   serverFile = path.join(dir, "server.json")
   server = null
 })

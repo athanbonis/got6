@@ -1,12 +1,12 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { diskDistBackup } from "../../src/server/updates/distBackup.js"
+import { tempDir } from "./tempDir.js"
 
 test("a failed build gets the old dist back; a good one drops the copy", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "got6-dist-"))
+  const root = await tempDir("got6-dist-")
   try {
     await mkdir(path.join(root, "dist", "web"), { recursive: true })
     await writeFile(path.join(root, "dist", "web", "index.html"), "old")
@@ -26,7 +26,7 @@ test("a failed build gets the old dist back; a good one drops the copy", async (
 })
 
 test("no build yet: nothing to keep", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "got6-dist-"))
+  const root = await tempDir("got6-dist-")
   try {
     await expect(diskDistBackup(root).save()).resolves.toBeUndefined()
   } finally {

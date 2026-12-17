@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { expect, test } from "vitest"
 import type { AgentStatus } from "../../src/shared/types.js"
@@ -11,6 +10,7 @@ import { RATE_REJECTED_NOTE } from "../../src/server/engine/headless.js"
 import type { SendOutcome } from "../../src/server/engine/sendPath.js"
 import { CARRY_ON_TEXT, createLimitWaits, dueAt, HELD_FIRST_MS, LIMIT_CANCELLED_NOTE, limitNote, LOOK_MS, MAX_LOOK_MS, RESET_GRACE_MS, RESUME_GAP_MS, type LimitWait, type LimitWaitsDeps } from "../../src/server/engine/limitWait.js"
 import { openLimitWaits } from "../../src/server/engine/limitWaitStore.js"
+import { tempDir } from "./tempDir.js"
 
 const MINUTE = 60_000
 const START = new Date(2026, 11, 16, 12, 0).getTime()
@@ -97,7 +97,7 @@ test("after a restart the wait goes on, also when the reset passed while Got6 wa
   await after.at(after.w.now)
   expect(after.w.sent).toHaveLength(1)
   // It stopped in the middle of typing: nothing is typed again.
-  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-limit-"))
+  const dir = await tempDir("got6-limit-")
   try {
     const store = await openLimitWaits(dir)
     await store.save(before.w.saved)

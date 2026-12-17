@@ -1,15 +1,15 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { claudeAllowRule, claudeAllowRuleArgs, isClaudeAllowRule } from "../../src/server/engine/claude/allowRule.js"
 import { claudeMergeArgs, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
 import { MAX_ALLOW_RULES, openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { createPermissionRequests, parseDecision } from "../../src/server/permissions/permissions.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-allow-rules-"))
+  dir = await tempDir("got6-allow-rules-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

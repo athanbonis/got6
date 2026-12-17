@@ -1,15 +1,15 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { GitRunner } from "../../src/server/core/git.js"
 import { ensureRepo, repoPresent, repoTarget } from "../../src/server/repos/managedRepo.js"
+import { tempDir } from "./tempDir.js"
 
 const SPEC = { org: "acme", repo: "shop" }
 let root: string
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "got6-present-"))
+  root = await tempDir("got6-present-")
 })
 afterEach(async () => {
   await rm(root, { recursive: true, force: true })

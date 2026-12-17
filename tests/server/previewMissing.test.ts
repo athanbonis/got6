@@ -1,6 +1,5 @@
 import { createServer, request as httpRequest } from "node:http"
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
@@ -12,6 +11,7 @@ import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24, 1)])
@@ -36,7 +36,7 @@ async function freePort(): Promise<number> {
 }
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-missing-")))
+  dir = await realpath(await tempDir("got6-missing-"))
   root = path.join(dir, "root")
   out = path.join(dir, "out")
   await mkdir(path.join(root, "docs"), { recursive: true })

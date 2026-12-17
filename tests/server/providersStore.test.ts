@@ -1,9 +1,8 @@
-import { mkdtemp, readdir, readFile } from "node:fs/promises"
-import os from "node:os"
+import { readdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { openProvidersStore, type ProvidersStore } from "../../src/server/settings/providersStore.js"
-import { removeTempDir } from "./tempDir.js"
+import { removeTempDir, tempDir } from "./tempDir.js"
 
 const KEY = "sk-test-0123456789abcdef"
 const SPACE = { id: "w1", label: "Garden" }
@@ -21,7 +20,7 @@ const open = () => {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-providers-"))
+  dir = await tempDir("got6-providers-")
   env = { OR_KEY: KEY }
 })
 afterEach(async () => {

@@ -1,17 +1,17 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { AgentStatus } from "../../src/shared/types.js"
 import { createPoller } from "../../src/server/engine/poller.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot, withStatus } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 let store: Store
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-poller-"))
+  dir = await tempDir("got6-poller-")
   store = await openStore(dir)
 })
 afterEach(async () => {
