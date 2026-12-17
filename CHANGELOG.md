@@ -1,25 +1,9 @@
 # Changelog
 
-## Unreleased
-
-### Changed
-
-- Fewer wake-ups of the lead. An agent's reply that only says its work is still running (marked `(running)` on its last line) doesn't wake it; the next wake carries it as one line, and it wakes the lead after about 10 minutes if the agent sits idle with nothing running. After a handover, an agent with nothing open and nothing new replies `(quiet)`, which never wakes it. A question, a failure, an Allow / Deny or a digest still wakes it. Claude and Codex agents.
-- A space's permission mode change (Ask, Edits, Auto) and the lead's mode now reach running Claude and Codex agents from their next turn, with no restart. If an agent can't take it while running, Got6 restarts it on the same chat when idle, before your next message. Other kinds switch at their next start.
-- A Codex lead now keeps your own MCP servers from your Codex config when "Lead uses my connectors" is on (the same switch as for Claude). In Ask, every call of those servers asks you on a card, also a sub-agent's. In Auto, a call a server marks read-only (and not destructive) runs, and the rest ask. Off keeps today's behaviour. claude.ai connectors stay Claude-only.
-
-### Fixed
-
-- Sending a bug report from a GitHub account managed by a company (Enterprise Managed User) now says the account can't post here and to copy the report and send it to the owner.
-- A lead message queued while an agent handed over could be typed into the agent's first turn after the restart, so the agent's reply to the restart looked like the answer to the lead's job. It now waits for that turn to end.
-- The lead's chat on a phone: the start page shows its message box without scrolling, lines with buttons (such as a scheduled message) show their whole text with the buttons below (on a desktop, a long one stays one line with its buttons beside it), and times follow your device's format everywhere.
-- With an added Claude account as the default, the usage menu showed that account's numbers for the usual login too, and new agents did not move to the usual login when the default was full. The usual login is now always read from its own folder, and its numbers saved by an older version are dropped once.
-- With an added Claude account as the default, starting an agent on a saved session in a space that uses the usual login said the session was not found. Got6 now looks in the usual login's own folder; on an added account it still looks in that account's.
-- A Codex agent whose sub-agents run no longer looks finished. Codex 0.178.0 reports sub-agents as `subAgentActivity`, which Got6 did not read; it now shows each one and counts it as running until it completes, is interrupted or its own thread ends, or the process ends. One sub-agent counts once, and it keeps counting after the agent's turn if Codex says it still runs. (Tried signed in on Linux with a small model: one agent.)
-- A Codex session opened from its reply shows its messages again. Codex 0.178.0 writes them in a new way, so only tool names were shown.
-- A 👍 on the last reply you can see now works while Got6 hands the agent over to a fresh session, and after it. During a handover it waits and goes once to the new session, with the reply it answers. Got6's own handover messages no longer count as newer. A newer message from you or the agent, or a session replaced any other way, still refuses it.
+## v0.10.0
 
 ### New
+
 - In Auto, when Claude Code's own check blocks a call, you get an Allow / Deny card with the exact call and the reason. Allow lets that one call run; Deny or no answer in time keeps it blocked, as before. The chat line says Claude Code blocked it and whether you said no or nobody answered. It never allows on its own. Claude only (Codex already asks on a card).
 - "Don't ask again" on an Allow / Deny card, for Claude agents: a simple test, build or type check command (such as `npm test`) shows the exact rule, e.g. `Bash(npm test:*)`. It is saved for that space and listed in its Settings with Remove; agents use it from their next message. Risky or unknown commands (push, delete, merge, release, publish, force, reset, secrets, shell syntax) are Allow once only. Not for Codex: its "always" lasts one session, and a lasting rule would mean writing your own Codex settings.
 - The lead can write HTML pages under `previews/` with `write_note`.
@@ -43,6 +27,9 @@
 
 ### Changed
 
+- Fewer wake-ups of the lead. An agent's reply that only says its work is still running (marked `(running)` on its last line) doesn't wake it; the next wake carries it as one line, and it wakes the lead after about 10 minutes if the agent sits idle with nothing running. After a handover, an agent with nothing open and nothing new replies `(quiet)`, which never wakes it. A question, a failure, an Allow / Deny or a digest still wakes it. Claude and Codex agents.
+- A space's permission mode change (Ask, Edits, Auto) and the lead's mode now reach running Claude and Codex agents from their next turn, with no restart. If an agent can't take it while running, Got6 restarts it on the same chat when idle, before your next message. Other kinds switch at their next start.
+- A Codex lead now keeps your own MCP servers from your Codex config when "Lead uses my connectors" is on (the same switch as for Claude). In Ask, every call of those servers asks you on a card, also a sub-agent's. In Auto, a call a server marks read-only (and not destructive) runs, and the rest ask. Off keeps today's behaviour. claude.ai connectors stay Claude-only.
 - Settings is shorter. Agents & providers, Lead and a space's settings show the few settings most people need; the rest sit under a closed "Advanced", which says when something in it is changed or set by company policy. Search and links open it for you. Each agent shows only settings it really has; what an agent can't do is now in `docs/engines.md`. "Trimmed lead" and "Lead uses my connectors" moved from General to Lead. No setting was removed and no saved value changes.
 - When a tool call is denied, the chat says who blocked it and, when that is certain, that nothing ran: "Claude Code blocked the lead from pushing to main on origin. Nothing ran." instead of "Denied: a tool call (Bash)." Claude Code's own block, Got6's rules, a hook, your Deny and no answer in time read differently. Only a plain push or PR merge is named; anything else names the tool, and the command itself is never shown.
 - The API provider with your own address is called "Your own API" everywhere; Settings called it "Custom endpoint".
@@ -52,6 +39,14 @@
 
 ### Fixed
 
+- Sending a bug report from a GitHub account managed by a company (Enterprise Managed User) now says the account can't post here and to copy the report and send it to the owner.
+- A lead message queued while an agent handed over could be typed into the agent's first turn after the restart, so the agent's reply to the restart looked like the answer to the lead's job. It now waits for that turn to end.
+- The lead's chat on a phone: the start page shows its message box without scrolling, lines with buttons (such as a scheduled message) show their whole text with the buttons below (on a desktop, a long one stays one line with its buttons beside it), and times follow your device's format everywhere.
+- With an added Claude account as the default, the usage menu showed that account's numbers for the usual login too, and new agents did not move to the usual login when the default was full. The usual login is now always read from its own folder, and its numbers saved by an older version are dropped once.
+- With an added Claude account as the default, starting an agent on a saved session in a space that uses the usual login said the session was not found. Got6 now looks in the usual login's own folder; on an added account it still looks in that account's.
+- A Codex agent whose sub-agents run no longer looks finished. Codex 0.178.0 reports sub-agents as `subAgentActivity`, which Got6 did not read; it now shows each one and counts it as running until it completes, is interrupted or its own thread ends, or the process ends. One sub-agent counts once, and it keeps counting after the agent's turn if Codex says it still runs. (Tried signed in on Linux with a small model: one agent.)
+- A Codex session opened from its reply shows its messages again. Codex 0.178.0 writes them in a new way, so only tool names were shown.
+- A 👍 on the last reply you can see now works while Got6 hands the agent over to a fresh session, and after it. During a handover it waits and goes once to the new session, with the reply it answers. Got6's own handover messages no longer count as newer. A newer message from you or the agent, or a session replaced any other way, still refuses it.
 - The double check mark (Read) now appears when the agent has really taken your message in, also in the middle of its work (Claude) or when your message's turn starts (Codex, Kimi and Grok); Antigravity can't tell, so nothing changes there.
 - Leaving Setup with "Not now" no longer sometimes loses which agents you picked.
 - A Codex agent in Auto or Edits no longer makes Codex save the repo as trusted in your own Codex config. A repo's own `.codex` settings and hooks load only if you trusted it in Codex yourself. Repos saved by earlier agents stay in your config: look for `[projects…]` in `~/.codex/config.toml` and remove the ones you did not choose.
