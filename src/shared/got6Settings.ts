@@ -146,7 +146,7 @@ export function checkSettingValue(id: SettingId, value: unknown): SettingValue |
     if (typeof value !== "number" || !Number.isInteger(value)) return null
     return range === undefined || (value >= range.min && value <= range.max) ? value : null
   }
-  // Unknown reads as Default, and the old "chatty" as Relaxed.
+  // Unknown reads as Default, and the old "relaxed" and "chatty" as Natural.
   if (id === "leadMode") return typeof value === "string" ? modeId(value) : null
   if (id === "bugReportRepo") {
     const spec = parseRepoSpec(value)
