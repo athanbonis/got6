@@ -220,11 +220,11 @@
   text-align: center;
 }
 
-/* A phone: the drawing takes its height from its width (artSize), its empty edges trimmed. */
+/* A phone: the drawing takes its height from its width (artSize); a little of its empty top trimmed. */
 @media (max-width: 639px) {
   .ss-art {
     height: auto;
-    margin-block: -48px -36px;
+    margin-block: -24px 0;
   }
 }
 
@@ -239,13 +239,6 @@
 .graph-btn .graph-shell {
   margin: -4px -6px;
   pointer-events: none;
-}
-
-/* Pressed: a soft disc, so the shell's lines stay visible (the filled look would hide them). */
-.btn.graph-btn.on {
-  background: var(--hover);
-  box-shadow: none;
-  color: var(--text);
 }
 
 @media (prefers-reduced-motion: reduce) {

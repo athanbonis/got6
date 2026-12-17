@@ -19,6 +19,7 @@ import { useLingering } from "./useLingering.js"
 import { BackToChat } from "./BackToChat.js"
 import { ShellBackdrop, ShellLanding } from "./shell/ShellStage.js"
 import { ShellSpaces } from "./shell/ShellSpaces.js"
+import { SPACES_CLOSED, type SpacesPick } from "./shell/shellSpaceRows.js"
 import { chooseLayers, overallState, shellSummary, spaceActivities } from "./shell/shellLayers.js"
 import { backdropMode } from "./shell/shellIdle.js"
 import { useShellIdle } from "./shell/useShellIdle.js"
@@ -320,6 +321,13 @@ export function LeadHome(props: LeadHomeProps) {
   const [seenAtOpen] = useState(() => readLeadSeen(storage()))
   const landing = useLanding(useAwayMs())
   useBackCloses(props.graphOpen === true, props.onCloseGraph)
+  // The spaces view opens whole; Back and Esc close its layers first, then the view.
+  const [spacesPick, setSpacesPick] = useState<SpacesPick>(SPACES_CLOSED)
+  useEffect(() => {
+    if (props.graphOpen !== true) setSpacesPick(SPACES_CLOSED)
+  }, [props.graphOpen])
+  const onCloseGraph = props.onCloseGraph
+  const backFromSpaces = onCloseGraph && (spacesPick.open ? () => setSpacesPick(SPACES_CLOSED) : onCloseGraph)
   const front = useLingering(props.graphOpen === true, 400)
   const closeLanding = landing.close
   // Text typed on the calm view goes into the chat's box, in front of what is there.
@@ -415,8 +423,8 @@ export function LeadHome(props: LeadHomeProps) {
         )}
         {front && (
           <div className={`lead-graph-front${props.graphOpen ? "" : " out"}`}>
-            {props.graphOpen && props.onCloseGraph && <BackToChat onBack={props.onCloseGraph} />}
-            <ShellSpaces spaces={props.spaces} agents={props.agents} messages={props.messages} asks={props.asks} decisions={decisions} deskId={props.deskId} state={shellState} layers={shellLayers} summary={shellSays} onOpenSpace={props.onOpenSpace} />
+            {props.graphOpen && backFromSpaces && <BackToChat onBack={backFromSpaces} />}
+            <ShellSpaces spaces={props.spaces} agents={props.agents} messages={props.messages} asks={props.asks} decisions={decisions} deskId={props.deskId} state={shellState} layers={shellLayers} summary={shellSays} onOpenSpace={props.onOpenSpace} pick={spacesPick} onPick={setSpacesPick} />
           </div>
         )}
         {landing.shown && loaded ? (

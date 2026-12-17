@@ -121,9 +121,11 @@ export function explodeLook(ex: number): ExplodeLook {
 }
 
 // Which layer a press at y (CSS px, from the canvas top) lands on when the shell is fully open: the nearest row, null outside the stack.
-export function layerAtY(y: number, w: number, h: number, count: number, shape: { vw: number; vh: number } = BIG_SHAPE): number | null {
+// With x too, a press left or right of the rings and their labels is outside (design units from the middle: rings to -260, labels to +200).
+export function layerAtY(y: number, w: number, h: number, count: number, shape: { vw: number; vh: number } = BIG_SHAPE, x?: number): number | null {
   if (count === 0) return null
   const sc = Math.min(w / shape.vw, h / shape.vh)
+  if (x !== undefined && (x - w / 2 < -260 * sc || x - w / 2 > 200 * sc)) return null
   const step = sc * explodeLook(1).gap
   const mid = (count - 1) / 2
   const index = Math.round(mid + (y - h / 2) / step)

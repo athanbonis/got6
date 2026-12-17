@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Agent, PendingPermission, Space } from "../../src/shared/types.js"
 import { layerAtY } from "../../web/src/shell/shellGeometry.js"
-import { artSize, agentLine, agentState, spaceRows, spacesSummary, stateText, topicLine, visibleRows } from "../../web/src/shell/shellSpaceRows.js"
+import { SPACES_CLOSED, artSize, agentLine, pressSpaces, agentState, spaceRows, spacesSummary, stateText, topicLine, visibleRows } from "../../web/src/shell/shellSpaceRows.js"
 
 const agent = (paneId: string, workspaceId: string, extra: Partial<Agent> = {}): Agent => ({ paneId, tabId: "t", workspaceId, name: paneId, agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x", managed: true, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null, ...extra })
 const space = (id: string, extra: Partial<Space> = {}): Space => ({ id, label: `Space ${id}`, homeFolder: null, homeLabel: null, topic: "", links: [], ...extra })
@@ -86,10 +86,23 @@ test("a press lands on the nearest open layer, none outside the stack", () => {
   expect(layerAtY(10, 400, 280, 5)).toBeNull()
   expect(layerAtY(270, 400, 280, 5)).toBeNull()
   expect(layerAtY(100, 400, 280, 0)).toBeNull()
+  expect(layerAtY(140, 400, 280, 5, undefined, 200)).toBe(2)
+  expect(layerAtY(140, 400, 280, 5, undefined, 20)).toBeNull()
+  expect(layerAtY(140, 400, 280, 5, undefined, 390)).toBeNull()
 })
 
 test("artSize: a phone box sizes the drawing from its width, a wide box fits it inside", () => {
   expect(artSize({ w: 0, h: 0 })).toEqual({ w: 0, h: 0 })
   expect(artSize({ w: 350, h: 120 })).toEqual({ w: 455, h: 319 })
   expect(artSize({ w: 640, h: 360 })).toEqual({ w: 514, h: 360 })
+})
+
+test("pressSpaces: whole opens, a layer picks and unpicks, off the layers closes", () => {
+  const open = pressSpaces(SPACES_CLOSED, "w1")
+  expect(open).toEqual({ open: true, picked: null })
+  const picked = pressSpaces(open, "w1")
+  expect(picked).toEqual({ open: true, picked: "w1" })
+  expect(pressSpaces(picked, "w2")).toEqual({ open: true, picked: "w2" })
+  expect(pressSpaces(picked, "w1")).toEqual({ open: true, picked: null })
+  expect(pressSpaces(picked, null)).toEqual(SPACES_CLOSED)
 })

@@ -7,7 +7,7 @@ import { ShellCanvas } from "./ShellCanvas.js"
 import { useBox } from "./ShellStage.js"
 import type { ShellState } from "./shellGeometry.js"
 import type { ShellLayer } from "./shellLayers.js"
-import { agentLine, artSize, spaceRows, spacesSummary, visibleRows } from "./shellSpaceRows.js"
+import { agentLine, artSize, pressSpaces, type SpacesPick, spaceRows, spacesSummary, visibleRows } from "./shellSpaceRows.js"
 import "./shellSpaces.css"
 
 // The Shell's spaces view, opened by the top bar's button: the shell opened into one layer per space, then each space with its agents.
@@ -52,6 +52,9 @@ export interface ShellSpacesProps {
   layers: readonly ShellLayer[]
   summary: string
   onOpenSpace: (spaceId: string) => void
+  // Whole or open into layers; the pane owns it so Back and Esc close the layers first.
+  pick: SpacesPick
+  onPick: (next: SpacesPick) => void
 }
 
 export function ShellSpaces(props: ShellSpacesProps) {
@@ -60,7 +63,8 @@ export function ShellSpaces(props: ShellSpacesProps) {
   const latest = useLatestEvent(agents, messages, view.needsOwner)
   const host: RefObject<HTMLDivElement | null> = useRef(null)
   const box = useBox(host)
-  const [picked, setPicked] = useState<string | null>(null)
+  const { pick, onPick } = props
+  const picked = pick.open ? pick.picked : null
   const layer = props.layers.find((item) => item.id === picked)
   const rows = visibleRows(view, layer ? layer.id : null)
   const size = artSize(box)
@@ -73,12 +77,25 @@ export function ShellSpaces(props: ShellSpacesProps) {
       </header>
       <div className="ss-body">
         <div ref={host} className="ss-art">
-          {box.w > 0 && <ShellCanvas size="big" width={size.w} height={size.h} state={props.state} layers={props.layers} exploded selected={picked} onPick={setPicked} label={`Shell: ${props.summary}. Press a layer to see its agents, or use the up and down arrows.`} />}
+          {box.w > 0 && (
+            <ShellCanvas
+              size="big"
+              width={size.w}
+              height={size.h}
+              state={props.state}
+              layers={props.layers}
+              exploded={pick.open}
+              selected={picked}
+              onToggle={pick.open ? undefined : () => onPick(pressSpaces(pick, null))}
+              onPick={pick.open ? (id) => onPick(pressSpaces(pick, id)) : undefined}
+              label={pick.open ? `Shell, open: ${props.summary}. Press a layer to see its agents, or use the up and down arrows. Press outside the layers to close.` : `Shell: ${props.summary}. Press to open its layers.`}
+            />
+          )}
         </div>
         <div className="ss-list">
           {rows.length === 0 && (
             <p className="ss-empty" role="status">
-              {layer ? `${layer.label}: ${layer.id === "more" ? layer.sub : "no agents here"}` : view.rows.length === 0 ? "No agents yet. Spaces show up here as the lead starts them." : "Nothing needs you. Press a layer for its agents."}
+              {layer ? `${layer.label}: ${layer.id === "more" ? layer.sub : "no agents here"}` : view.rows.length === 0 ? "No agents yet. Spaces show up here as the lead starts them." : pick.open ? "Nothing needs you. Press a layer for its agents." : "Nothing needs you. Press the shell to open its layers."}
             </p>
           )}
           <ul className="ss-rows">

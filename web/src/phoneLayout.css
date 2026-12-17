@@ -284,14 +284,6 @@
     background: none;
   }
 
-  /* Pressed, the filled look would hide the icon: its colour is the page's. */
-  .app .btn.graph-btn.on {
-    border-radius: 50%;
-    background: var(--hover);
-    box-shadow: none;
-    color: var(--text);
-  }
-
   .app .topbar .profile-bar {
     min-width: var(--tap);
     min-height: var(--tap);
