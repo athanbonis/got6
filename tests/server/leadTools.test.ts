@@ -5,7 +5,7 @@ import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
 import { newStatusMemory, DIGEST_MEMORY_MS, MAX_DIGEST_TEXT } from "../../src/server/lead/statusDigest.js"
 import { REPLY_INSTRUCTION } from "../../src/shared/types.js"
-import { findAgent, jobsLine, LEAD_FRAMING, leadIntroText, leadMcpTools, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
+import { findAgent, jobsLine, LEAD_FRAMING, leadIntroText, leadMcpTools, leadStatusText, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
 import { LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
 import { QUIET_MARKER } from "../../src/shared/quietReply.js"
 
@@ -439,6 +439,16 @@ test("status at restart is marked with its time, shows everything once and is th
   const next = statusText({ ...base, now: 2_000 })
   expect(next).toContain("## payments (as before)")
   expect(next).toContain("- unchanged: athena [p1]")
+})
+
+test("status at restart marks agents that can be freed, like status does", async () => {
+  const started = [{ paneId: "p1", workspaceId: "w1", name: "athena", at: "2026-12-17T08:00:00.000Z" }]
+  const restart = await leadStatusText(deps({ started: () => started, freeable: async () => new Set(["p1"]) }), newStatusMemory(), SNAP, { restartAt: "2026-12-17T09:05:12.000Z", now: 1_000 })
+  expect(restart).toContain("Status at restart, 2026-12-17 09:05 UTC.")
+  expect(restart).toContain("- athena [p1] (claude, working) · started by you · can be freed")
+  const failed = await leadStatusText(deps({ started: () => started, freeable: async () => Promise.reject(new Error("git")) }), newStatusMemory(), SNAP, { restartAt: "2026-12-17T09:05:12.000Z", now: 1_000 })
+  expect(failed).toContain("- athena [p1] (claude, working) · started by you")
+  expect(failed).not.toContain("can be freed")
 })
 
 test("scheduled jobs: a line with each live job, finished ones left out, and as before when unchanged", () => {
