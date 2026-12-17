@@ -123,6 +123,8 @@ import { registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
 import { registerSpaceLimitsRoutes } from "../spaces/spaceLimitsRoutes.js"
 import { registerSpendLimitRoutes } from "../usage/spendLimitRoutes.js"
+import { registerLimitsHistoryRoutes } from "../usage/limitsHistoryRoutes.js"
+import type { LimitsHistory } from "../usage/limitsHistory.js"
 import { SETTING_DEFAULTS, speechRuntimeOn } from "../../shared/got6Settings.js"
 import { registerExtraReposRoutes } from "../repos/extraReposRoutes.js"
 import { attachExtraRepo, createExtraAttacher, type AttachDeps } from "../repos/attachExtraRepo.js"
@@ -247,6 +249,8 @@ export interface AppDeps {
   changelog?: ChangelogReader
   subagents?: SubagentTracker
   usage?: UsageTracker
+  // The account limits kept over time (limits-history.jsonl); absent: the history route is not there.
+  limitsHistory?: Pick<LimitsHistory, "read">
   formerNames?: FormerNames
   agentSettings?: AgentSettings
   standups?: StandupLimiter
@@ -1246,6 +1250,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }),
     ...(deps.guidanceSent ? { sent: deps.guidanceSent } : {}),
   })
+  if (deps.limitsHistory) registerLimitsHistoryRoutes(app, { history: deps.limitsHistory })
   registerSpendLimitRoutes(app, { poller, withFreshSnapshot, spaceHomes, globalTokens: () => Number(deps.got6Settings?.value("spendingSpaceTokens") ?? SETTING_DEFAULTS.spendingSpaceTokens) })
   if (deps.shellRuns) {
     const shellRuns = deps.shellRuns
