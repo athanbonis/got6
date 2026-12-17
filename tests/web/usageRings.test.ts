@@ -79,11 +79,11 @@ test("one account: no name, wide labels, exact figures on hover", () => {
   expect(week.label).toBeNull()
 })
 
-test("three accounts: compact, each with a short name", () => {
+test("two or more accounts: compact, each with a short name", () => {
   const { compact, groups } = topBarRings([account("work", 10), account("Ana Maria Pop", 10), account(null, 10)], now)
   expect(compact).toBe(true)
   expect(groups.map((group) => group.name)).toEqual(["work", "AMP", null])
-  expect(topBarRings([account("work", 10), account("home", 10)], now).compact).toBe(false)
+  expect(topBarRings([account("work", 10), account("home", 10)], now).compact).toBe(true)
 })
 
 test("a window past its reset shows an empty bare ring", () => {
@@ -96,4 +96,12 @@ test("the top bar shows a ring's label only when its limit is close", () => {
   expect(calm).toMatchObject({ level: "quiet", label: null, title: `5-hour 30% used · resets ${clock(19)}, in 2 h 10 min` })
   const [close] = topBarRings([account(null, 75)], now).groups[0].rings
   expect(close).toMatchObject({ level: "amber", label: { word: "resets", time: clock(19) } })
+})
+
+test("side by side, the week shows no time; one account keeps it", () => {
+  const warm = (owner: string, week: number, weekLeft: number): AccountUsage => ({ ...account(owner, 10), sevenDay: { percent: week, resetsAt: now + weekLeft } })
+  const weekOf = (accounts: AccountUsage[]) => topBarRings(accounts, now).groups[0].rings[1]
+  expect(weekOf([warm("a", 80, 48 * HOUR), warm("b", 10, 12 * HOUR)]).label).toBeNull()
+  expect(weekOf([warm("a", 95, 48 * HOUR), warm("b", 10, 12 * HOUR)])).toMatchObject({ label: null, level: "red" })
+  expect(weekOf([warm("a", 80, 48 * HOUR)]).label?.word).toBe("week")
 })

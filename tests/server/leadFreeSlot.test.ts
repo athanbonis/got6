@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
-import { createLeadAgents, LEAD_AGENT_CAP, type EndInput, type LeadAgentsDeps } from "../../src/server/lead/leadAgents.js"
+import { createLeadAgents, LEAD_AGENT_CAP_DEFAULT, type EndInput, type LeadAgentsDeps } from "../../src/server/lead/leadAgents.js"
 import type { LeadStarted } from "../../src/server/lead/leadDesk.js"
 import { FREE_MIN_IDLE_MS, freeOrder, keepReason, waitFacts, type FreeFacts } from "../../src/server/lead/leadFreeSlot.js"
 import { createSendLimiter } from "../../src/server/lead/leadTasks.js"
@@ -105,7 +105,7 @@ const START = { space: "payments", task: "", name: "next", kind: null }
 
 test("at the cap the most idle safe agent is ended, then the new one starts", async () => {
   const { agents, ends, done, started } = setup()
-  expect(started()).toHaveLength(LEAD_AGENT_CAP)
+  expect(started()).toHaveLength(LEAD_AGENT_CAP_DEFAULT)
   const result = await agents.start(START, SNAP)
   expect(result).toEqual({ ok: true, text: expect.stringMatching(/^Ended a1 in payments to free a slot \(idle since 05:00, nothing unpushed\)\. Started next \[new1\]/) })
   expect(ends).toEqual([{ paneId: "p1", expectName: "a1", choice: { remove: true, anyway: false } }])
@@ -128,7 +128,7 @@ test("none safe: refused as before, one line per agent on why it was kept", asyn
   const result = await agents.start(START, SNAP)
   expect(result.ok).toBe(false)
   if (result.ok) return
-  expect(result.error).toContain(`You already have ${LEAD_AGENT_CAP} agents you started`)
+  expect(result.error).toContain(`You already have ${LEAD_AGENT_CAP_DEFAULT} agents you started`)
   expect(result.error).toContain("None could be freed:")
   for (const line of ["- a1: needs the owner (blocked)", "- a2: its worktree has 1 commit not pushed", "- a3: marked mine", "- a4: has an open Decision card", "- a5: has a queued message", "- a6: idle only since 11:59"]) expect(result.error).toContain(line)
   expect(ends).toEqual([])
@@ -147,7 +147,7 @@ test("below the cap status checks no worktrees", async () => {
   const checked: string[] = []
   const { agents, started } = setup({ checked })
   const fewer = { ...SNAP, agents: SNAP.agents.filter((agent) => agent.paneId !== "p6") }
-  expect(started()).toHaveLength(LEAD_AGENT_CAP)
+  expect(started()).toHaveLength(LEAD_AGENT_CAP_DEFAULT)
   expect((await agents.freeable(fewer)).size).toBe(0)
   expect(checked).toEqual([])
   expect((await agents.freeable(SNAP)).size).toBeGreaterThan(0)

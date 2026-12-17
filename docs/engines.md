@@ -280,7 +280,7 @@ A space's new permission mode (or the lead's, from Setup) reaches its running ag
 
 In Auto, Claude Code's own check can block a call. Each run gets a `PermissionDenied` hook (`src/hook/denied-hook.mjs`, inline `--settings` with the compaction hook) that posts the exact call to `/api/hook/denied` with the hook token. Got6 then shows the owner an Allow / Deny card with the call and the reason ("Claude Code's Auto check blocked this: ..."). It never auto-allows: Got6's own Auto rules are skipped for such a card.
 
-- Allow: on a fresh snapshot under the guard, Got6 switches the run to Ask with a `set_permission_mode` request, gives that one call (same tool, same input) a one-time grant at the prompt tool, and the hook answers `retry: true`. Claude retries; the grant allows it once; the run goes back to Auto when the grant is used or the turn ends. A second block in the same turn is not asked again.
+- Allow: on a fresh snapshot under the guard, Got6 switches the run to Ask with a `set_permission_mode` request, gives that one call (same tool, same input) a one-time grant at the prompt tool, and the hook answers `retry: true`. Claude retries; the grant allows it once; the run goes back to Auto when the grant is used or the turn ends. If another call reaches the prompt tool first, the grant is dropped and the run goes back to Auto at once; that call is denied with "make this call again", so it reruns under Auto's own check instead of getting a card. Claude Code says "Exited Auto Mode" to the model for that one call, then shows Auto again. A second block in the same turn is not asked again.
 - Deny, no answer in 10 minutes, or the run gone: no retry, the call stays blocked, as before. The chat line says Claude Code's Auto check blocked it and whether the owner said no or nobody answered.
 - Not tried with the real CLI: the retry after `set_permission_mode` sent while the hook waits, whether the retried call reaches the prompt tool with the same input, and whether `permission_denials` still lists it. The fake (`tests/fixtures/fake-claude.mjs`) follows the [hooks docs](https://code.claude.com/docs/en/hooks).
 - Codex: no such hook; its Auto asks already come as cards.
@@ -310,7 +310,7 @@ The documented way for `claude -p` to ask another program for permission is an M
 Each reply has a "What it did" action that opens its steps.
 
 - From the stream, per turn: tool calls (name and whole input), their results, sub-agent starts and ends, Allow / Deny asks with the answer, errors, and the turn's cost, tokens and time. Input and output are cut at 64 KB each.
-- Stored in `<data folder>/activity/<agent>.jsonl`, append-only, mode 0600. Got6's own secrets and any `Bearer` token are replaced with `[hidden]` before writing, and again when read.
+- Stored in `<data folder>/activity/<agent>.jsonl`, append-only, mode 0600. A `space` line names the agent's space at the start of a turn (written again only when it changed), so the Usage page can group a closed agent's tokens under its space; old logs without one fall under "Closed agents". Got6's own secrets and any `Bearer` token are replaced with `[hidden]` before writing, and again when read.
 - `GET /api/messages/<id>/activity?from=N`, behind the session gate, 100 steps (or about 1 MB) a page.
 - Kept 30 days, or until the agent's branch is merged, whichever is later.
 - Code: `src/shared/activity.ts`, `src/server/messages/activityLog.ts`, `src/server/messages/activityRetention.ts`, `src/server/messages/activityRoutes.ts`, `web/src/activityTimeline.ts`, `web/src/WhatItDid.tsx`.

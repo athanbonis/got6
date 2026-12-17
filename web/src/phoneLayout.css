@@ -1171,12 +1171,14 @@
     display: none;
   }
 
-  .settings-page .channel-head {
+  .settings-page .channel-head,
+  .usage-page .channel-head {
     gap: 8px;
     padding-left: 8px;
   }
 
-  .settings-page .channel-head h1 {
+  .settings-page .channel-head h1,
+  .usage-page .channel-head h1 {
     font-size: 17px;
   }
 

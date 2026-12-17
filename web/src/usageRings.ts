@@ -8,7 +8,7 @@ const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 // From this many accounts the top bar uses the compact label.
-const COMPACT_FROM = 3
+const COMPACT_FROM = 2
 // A name longer than this shows as initials.
 const SHORT_NAME_MAX = 8
 
@@ -142,6 +142,11 @@ function groupNames(owners: readonly (string | null)[]): (string | null)[] {
   })
 }
 
+// Side by side there is no room for the week's time; its ring still shows its colour and the hover has the figures.
+function trimWeek(entry: Ring, compact: boolean): Ring {
+  return compact && entry.key === "sevenDay" ? { ...entry, label: null } : entry
+}
+
 export function topBarRings(accounts: readonly AccountUsage[], now: number): TopBarRings {
   const groups = accountBars(accounts, now)
   const names = groupNames(groups.map((group) => group.owner))
@@ -152,7 +157,7 @@ export function topBarRings(accounts: readonly AccountUsage[], now: number): Top
       const account = byKey.get(group.key)
       const rings = group.usage === null || account === undefined ? [] : WINDOWS.flatMap(({ key, name }) => {
         const limit = account[key]
-        return limit === null ? [] : [ring(key, name, limit, group.owner, now)]
+        return limit === null ? [] : [trimWeek(ring(key, name, limit, group.owner, now), groups.length >= COMPACT_FROM)]
       })
       return { group, name: groups.length > 1 ? (names[index] ?? null) : null, rings }
     }),

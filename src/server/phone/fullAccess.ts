@@ -65,6 +65,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/lead/talk/end": ["POST"],
   "/api/lead/talk/start": ["POST"],
   "/api/lead/talk/take": ["POST"],
+  "/api/low-resources": ["GET"],
   "/api/leftovers": ["GET"],
   "/api/leftovers/keep": ["POST"],
   "/api/leftovers/orphans/leave": ["POST"],

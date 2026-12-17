@@ -8,7 +8,8 @@ import { isRecord } from "../../shared/guards.js"
 import { HIDDEN, redactKeyShapes } from "../core/keyShapes.js"
 
 // The "What it did" log of agents Got6 runs itself: one append-only JSON-lines file per agent in <data folder>/activity.
-// Lines: a step of a turn, where the agent worked (repo and branch, for retention), a turn's end, and which reply message a turn became.
+// Lines: a step of a turn, where the agent worked (repo and branch, for retention), the space it belongs to (for the Usage page),
+// a turn's end, and which reply message a turn became. Older logs have no space line; readers skip lines they do not know.
 
 export const ACTIVITY_FOLDER = "activity"
 // Per page: at most this many entries, and no more text than this once one entry is in.
@@ -31,9 +32,10 @@ export interface ActivitySummary {
 
 // What the process engine tells the log.
 export interface ActivityRecorder {
-  record(paneId: string, cwd: string, step: ActivityStep): void
+  // spaceId: the agent's space (its pane's workspace); left out when not known.
+  record(paneId: string, cwd: string, step: ActivityStep, spaceId?: string): void
   // Ends the turn and returns its id, which the reply message keeps.
-  endTurn(paneId: string, cwd: string): string
+  endTurn(paneId: string, cwd: string, spaceId?: string): string
   // The owner ended the agent.
   ended(paneId: string): void
 }
@@ -64,6 +66,7 @@ export interface ActivityLogDeps {
 type LogLine =
   | { t: "step"; turn: string; at: string; step: ActivityStep }
   | { t: "place"; at: string; org: string; repo: string; branch: string }
+  | { t: "space"; at: string; space: string }
   | { t: "turn"; turn: string; at: string }
   | { t: "reply"; turn: string; at: string; messageId: string }
 
@@ -94,6 +97,7 @@ function parseLogLine(raw: string): LogLine | null {
   const { t, turn, at } = value
   if (t === "step" && typeof turn === "string" && isActivityStep(value.step)) return { t, turn, at, step: value.step }
   if (t === "turn" && typeof turn === "string") return { t, turn, at }
+  if (t === "space" && typeof value.space === "string" && value.space !== "") return { t, at, space: value.space }
   if (t === "reply" && typeof turn === "string" && typeof value.messageId === "string") return { t, turn, at, messageId: value.messageId }
   if (t === "place" && typeof value.org === "string" && typeof value.repo === "string" && typeof value.branch === "string") return { t, at, org: value.org, repo: value.repo, branch: value.branch }
   return null
@@ -103,6 +107,17 @@ function parseLogLine(raw: string): LogLine | null {
 export function stepOfLine(raw: string): { turn: string; at: string; step: ActivityStep } | null {
   const line = raw.trim() === "" ? null : parseLogLine(raw)
   return line?.t === "step" ? { turn: line.turn, at: line.at, step: line.step } : null
+}
+
+// The space an agent's log last names; null for an older log or one that never did.
+export function spaceOfLines(lines: readonly string[]): string | null {
+  let space: string | null = null
+  for (const raw of lines) {
+    if (!raw.includes('"space"')) continue
+    const line = parseLogLine(raw)
+    if (line?.t === "space") space = line.space
+  }
+  return space
 }
 
 function entryChars(entry: ActivityEntry): number {
@@ -164,6 +179,7 @@ export function openActivityLog(deps: ActivityLogDeps): ActivityLog {
   const newId = deps.newId ?? (() => randomBytes(8).toString("hex"))
   const turns = new Map<string, string>()
   const places = new Map<string, ActivityPlace>()
+  const spaces = new Map<string, string>()
   let queue: Promise<unknown> = Promise.resolve()
 
   const fileOf = (paneId: string): string => path.join(folder, `${paneId}.jsonl`)
@@ -188,26 +204,33 @@ export function openActivityLog(deps: ActivityLogDeps): ActivityLog {
     })
   }
 
-  // The current turn's id; a new turn also notes where the agent works now.
-  const turnOf = (paneId: string, cwd: string): string => {
+  const noteSpace = (paneId: string, spaceId: string | undefined): void => {
+    if (spaceId === undefined || spaceId === "" || spaces.get(paneId) === spaceId) return
+    spaces.set(paneId, spaceId)
+    enqueue(() => append(paneId, { t: "space", at: at(), space: spaceId }))
+  }
+
+  // The current turn's id; a new turn also notes where the agent works now and which space it is in.
+  const turnOf = (paneId: string, cwd: string, spaceId: string | undefined): string => {
     const known = turns.get(paneId)
     if (known !== undefined) return known
     const turn = newId()
     turns.set(paneId, turn)
     notePlace(paneId, cwd)
+    noteSpace(paneId, spaceId)
     return turn
   }
 
   return {
-    record(paneId, cwd, step) {
+    record(paneId, cwd, step, spaceId) {
       if (!isActivityId(paneId)) return
-      const turn = turnOf(paneId, cwd)
+      const turn = turnOf(paneId, cwd, spaceId)
       const line: LogLine = { t: "step", turn, at: at(), step }
       enqueue(() => append(paneId, line))
     },
-    endTurn(paneId, cwd) {
+    endTurn(paneId, cwd, spaceId) {
       if (!isActivityId(paneId)) return newId()
-      const turn = turnOf(paneId, cwd)
+      const turn = turnOf(paneId, cwd, spaceId)
       turns.delete(paneId)
       const line: LogLine = { t: "turn", turn, at: at() }
       enqueue(() => append(paneId, line))
@@ -266,6 +289,7 @@ export function openActivityLog(deps: ActivityLogDeps): ActivityLog {
       const done = queue.then(() => rm(fileOf(paneId), { force: true }))
       queue = done.catch(() => undefined)
       places.delete(paneId)
+      spaces.delete(paneId)
       return done
     },
     async idle() {

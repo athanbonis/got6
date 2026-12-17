@@ -9,7 +9,7 @@ function isAccount(value: unknown): boolean {
   return isRecord(value) && typeof value.label === "string" && typeof value.folder === "string" && typeof value.isDefault === "boolean" && typeof value.differs === "boolean" && (value.expected === null || typeof value.expected === "string")
 }
 
-function isAgent(value: unknown): value is ReadoutAgent {
+export function isReadoutAgent(value: unknown): value is ReadoutAgent {
   return isRecord(value) && (value.account === undefined || isAccount(value.account)) && typeof value.paneId === "string" && typeof value.label === "string" && typeof value.tokens === "number" && typeof value.percent === "number" && typeof value.lead === "boolean" && (value.cachePercent === undefined || value.cachePercent === null || typeof value.cachePercent === "number")
 }
 
@@ -17,17 +17,17 @@ function isPeriod(value: unknown): value is ReadoutPeriod {
   if (!isRecord(value) || typeof value.total !== "number" || typeof value.cacheReads !== "number") return false
   const lead = value.lead
   const leadOk = lead === null || (isRecord(lead) && typeof lead.tokens === "number" && typeof lead.percent === "number")
-  return leadOk && Array.isArray(value.agents) && value.agents.every(isAgent)
+  return leadOk && Array.isArray(value.agents) && value.agents.every(isReadoutAgent)
 }
 
 export function readTokenReadout(value: unknown): TokenReadout | null {
   return isRecord(value) && isPeriod(value.today) && isPeriod(value.week) ? { today: value.today, week: value.week } : null
 }
 
-// "Usual login · ~/.claude", with "(default)" on the account new starts use; null when accounts are off.
+// The account name, with "(default)" on the account new starts use; null when accounts are off.
 export function accountText(agent: ReadoutAgent): string | null {
   const account = agent.account
-  return account === undefined ? null : `${account.label}${account.isDefault ? " (default)" : ""} · ${account.folder}`
+  return account === undefined ? null : `${account.label}${account.isDefault ? " (default)" : ""}`
 }
 
 // The warning when the agent's real account is not the one its space is set to; null otherwise.

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { SHELL_TABS, type ShellTab } from "./shellTabs.js"
+import { SHELL_TABS, tabName, type ShellTab } from "./shellTabs.js"
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -51,11 +51,12 @@ export function ShellNav({ tab, listOpen, onTab, place, leadBadge }: ShellNavPro
             className={`shell-tab${current ? " current" : ""}`}
             aria-current={current ? "page" : undefined}
             aria-expanded={current && entry.section !== null && listOpen !== null ? listOpen : undefined}
-            aria-label={badge !== null ? `${entry.label}, ${badge.label}` : undefined}
+            aria-label={tabName(entry.label, badge, place)}
+            title={place === "bottom" ? entry.label : undefined}
             onClick={() => onTab(entry.tab)}
           >
             {ICONS[entry.tab]}
-            <span className="tab-label">{entry.label}</span>
+            {place === "top" && <span className="tab-label">{entry.label}</span>}
             {badge !== null && (
               <span className={`tab-dot${badge.needs ? " needs" : ""}`} aria-hidden="true" />
             )}

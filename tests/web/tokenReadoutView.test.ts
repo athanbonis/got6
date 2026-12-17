@@ -32,10 +32,10 @@ test("the cache label shows the hit rate, or nothing when the engine reports non
 const base = { paneId: "a", label: "jacky", tokens: 1, percent: 1, lead: false, cachePercent: null }
 const acct = { label: "orderify", folder: "~/.claude-orderify", isDefault: false, differs: false, expected: null }
 
-test("the account line names the account, its folder and the default; nothing without an account", () => {
+test("the account line names the account and the default, not its folder; nothing without an account", () => {
   expect(accountText(base)).toBeNull()
-  expect(accountText({ ...base, account: acct })).toBe("orderify · ~/.claude-orderify")
-  expect(accountText({ ...base, account: { ...acct, label: "Usual login", folder: "~/.claude", isDefault: true } })).toBe("Usual login (default) · ~/.claude")
+  expect(accountText({ ...base, account: acct })).toBe("orderify")
+  expect(accountText({ ...base, account: { ...acct, label: "Usual login", folder: "~/.claude", isDefault: true } })).toBe("Usual login (default)")
 })
 
 test("a mismatch with the space's setting warns and names the expected account", () => {
