@@ -73,6 +73,7 @@ interface Channel {
 }
 
 export const ALLOWED_ONCE = "The user allowed this once in Got6 after the agent's Auto check blocked it."
+export const BACK_IN_AUTO = "Not run yet: Got6 switched you back to Auto mode first. Make this call again."
 const MAX_GRANTS = 5
 
 export function createPermissionHost(deps: PermissionHostDeps): PermissionHost & PermissionEndpoint & PermissionTokens {
@@ -144,6 +145,7 @@ export function createPermissionHost(deps: PermissionHostDeps): PermissionHost &
         const ask = permissions.parse(args)
         if (ask === null) return permissions.answer(false, UNREADABLE_REQUEST, "got6")
         if (takeGrant(channel, ask)) return permissions.answer(true, ALLOWED_ONCE)
+        if (endGrants(channel)) return permissions.answer(false, BACK_IN_AUTO, "got6")
         const outcome = await askOwner(channel, ask)
         return permissions.answer(outcome.allow, outcome.reason, outcome.by)
       }
@@ -164,6 +166,22 @@ export function createPermissionHost(deps: PermissionHostDeps): PermissionHost &
       grant?.used()
     } catch {
       // Its run puts the mode back at the turn's end anyway.
+    }
+    return true
+  }
+
+  // Another call came while the allowed one was still waiting: the run goes back to its mode now, not at the turn's
+  // end, so that call and the rest of the turn get Auto's own check instead of a card each.
+  function endGrants(channel: Channel): boolean {
+    if (!channel.open || channel.grants.length === 0) return false
+    const ended = channel.grants
+    channel.grants = []
+    for (const grant of ended) {
+      try {
+        grant.used()
+      } catch {
+        // Its run puts the mode back at the turn's end anyway.
+      }
     }
     return true
   }
