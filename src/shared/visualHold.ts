@@ -6,7 +6,7 @@ import { type CheckOutcome, type Issue } from "./visualRules.js"
 
 export const MAX_SHOWN_ISSUES = 5
 
-export type VisualStatus = "none" | "passed" | "held" | "not_checked"
+export type VisualStatus = "none" | "passed" | "held" | "not_checked" | "checking"
 
 // What the web gets for one page.
 export interface VisualView {
@@ -76,7 +76,7 @@ export function isVisualEntry(value: unknown): value is VisualEntry {
 }
 
 export function isVisualView(value: unknown): value is VisualView {
-  return isRecord(value) && (value.status === "none" || value.status === "passed" || value.status === "held" || value.status === "not_checked") && typeof value.errors === "number" && typeof value.warnings === "number" && Array.isArray(value.issues) && typeof value.readMinutes === "number" && typeof value.fixing === "boolean"
+  return isRecord(value) && (value.status === "none" || value.status === "passed" || value.status === "held" || value.status === "not_checked" || value.status === "checking") && typeof value.errors === "number" && typeof value.warnings === "number" && Array.isArray(value.issues) && typeof value.readMinutes === "number" && typeof value.fixing === "boolean"
 }
 
 export const minutesText = (minutes: number): string => `${minutes < 0.1 ? "<0.1" : minutes} min read`

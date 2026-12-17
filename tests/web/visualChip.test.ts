@@ -25,3 +25,8 @@ test("the page is looked at again only while the agent is fixing", () => {
   expect(keepPolling(visualViewFrom(view({ status: "passed", fixing: false })))).toBe(false)
   expect(keepPolling(null)).toBe(false)
 })
+
+test("a page being checked again shows as held and is polled", () => {
+  expect(visualChipOf(visualViewFrom(view({ status: "checking", fixing: false })))).toMatchObject({ kind: "held", line: "Checking again…" })
+  expect(keepPolling(visualViewFrom(view({ status: "checking", fixing: false })))).toBe(true)
+})

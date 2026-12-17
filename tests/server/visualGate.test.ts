@@ -67,6 +67,25 @@ test("a later version that passes frees the link, and warnings alone never hold"
   expect((await w.gate.view(w.file)).status).toBe("passed")
 })
 
+test("a held page whose file changed is checked again by a look, with no new fix request, and the link works once it passes", async () => {
+  const r = await rig([fail(2), pass])
+  await r.gate.replyStored(r.reply(r.file))
+  expect((await r.gate.view(r.file)).status).toBe("held")
+  await r.bump()
+  expect((await r.gate.view(r.file)).status).toBe("checking")
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(await r.gate.view(r.file)).toMatchObject({ status: "passed" })
+  expect(r.checks).toHaveLength(2)
+  expect(r.sent).toHaveLength(1)
+})
+
+test("a look at an unchanged held page runs no check", async () => {
+  const r = await rig([fail(1)])
+  await r.gate.replyStored(r.reply(r.file))
+  await r.gate.view(r.file)
+  expect(r.checks).toHaveLength(1)
+})
+
 test("a fix request that did not go out is taken back, so the next version can ask", async () => {
   const r = await rig([fail(1), fail(1)], false)
   await r.gate.replyStored(r.reply(r.file))

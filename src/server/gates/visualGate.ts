@@ -47,6 +47,8 @@ export function createVisualGate(deps: VisualGateDeps): VisualGate {
   const running = new Map<string, Promise<void>>()
   // Pages the browser could not check (none found, timeout): shown as "not checked" until a check works.
   const unchecked = new Set<string>()
+  // Versions a chip look already tried and could not check, so a poll does not retry them.
+  const tried = new Map<string, number>()
 
   const real = async (value: string): Promise<{ file: string; mtime: number } | null> => {
     const file = await realpath(value).catch(() => null)
@@ -56,7 +58,8 @@ export function createVisualGate(deps: VisualGateDeps): VisualGate {
     return { file, mtime: Math.round(info.mtimeMs) }
   }
 
-  const checkPage = async (reply: Reply, file: string, mtime: number): Promise<void> => {
+  // reply null: a look from the chip after the file changed; no fix request goes out from there.
+  const checkPage = async (reply: Reply | null, file: string, mtime: number): Promise<void> => {
     const outcome = await deps.checker.check(file)
     const entry = decide(outcome, { mtime, now: now() })
     if (entry === null) {
@@ -64,7 +67,7 @@ export function createVisualGate(deps: VisualGateDeps): VisualGate {
       return
     }
     unchecked.delete(file)
-    if (entry.held && (await deps.store.claimFix(reply.paneId, file))) {
+    if (reply !== null && entry.held && (await deps.store.claimFix(reply.paneId, file))) {
       const sent = await deps.sendFix(reply.paneId, reply.sessionId ?? null, fixPrompt(file, entry)).catch(() => false)
       if (sent) entry.fixing = true
       else await deps.store.releaseFix(reply.paneId, file)
@@ -98,6 +101,15 @@ export function createVisualGate(deps: VisualGateDeps): VisualGate {
       const found = await real(value)
       if (found === null) return NO_VIEW
       const entry = deps.store.get(found.file)
+      if (entry !== null && entry.mtime !== found.mtime) {
+        const key = `${found.file}@${found.mtime}`
+        if (running.has(key)) return { ...viewOf(entry), status: "checking" }
+        if (tried.get(found.file) !== found.mtime) {
+          tried.set(found.file, found.mtime)
+          running.set(key, checkPage(null, found.file, found.mtime).catch(() => undefined).finally(() => running.delete(key)))
+          return { ...viewOf(entry), status: "checking" }
+        }
+      }
       if (entry !== null) return viewOf(entry)
       return unchecked.has(found.file) ? { ...NO_VIEW, status: "not_checked" } : NO_VIEW
     },
