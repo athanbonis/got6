@@ -170,10 +170,12 @@ test.each([["html", "/api/html-preview"], ["png", "/api/local-image"]])("%s: a d
   for (const name of [".dot", ".gone"]) expect(await ask(path.join(root, `${name}.${ext}`)), name).toEqual(REFUSED)
 })
 
-test("a Full access device still gets no HTML preview, and a Lead-only one no preview or picture", async () => {
+test("a Full access device gets a preview inside the folders and one answer outside; a Lead-only one no preview or picture", async () => {
   const files = (ext: string) => [path.join(root, "docs", `real.${ext}`), path.join(out, `real.${ext}`), path.join(out, `gone.${ext}`)]
   const fullHtml = await device("full", "/api/html-preview")
-  for (const file of files("html")) expect(await fullHtml(file)).toEqual({ status: 409, body: '{"error":"on_pc"}' })
+  const [inside, ...outside] = await Promise.all(files("html").map(fullHtml))
+  expect(inside.status).toBe(200)
+  for (const answer of outside) expect(answer).toEqual(REFUSED)
   for (const [ext, url] of [["html", "/api/html-preview"], ["md", "/api/md-preview"], ["png", "/api/local-image"]] as const) {
     const lead = await device("lead", url)
     const answers = await Promise.all(files(ext).map(lead))

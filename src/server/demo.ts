@@ -28,6 +28,12 @@ import { diskSpaceDecisions } from "./spaces/spaceDecisions.js"
 import { openStore } from "./messages/store.js"
 import { openAccountsStore, type AccountsStore } from "./usage/accountsStore.js"
 import type { ActivityLog } from "./messages/activityLog.js"
+import { readKitTemplate } from "./kit/kitAssets.js"
+import { openVisualStore, type VisualStore } from "./gates/visualStore.js"
+import type { PageChecker } from "./gates/visualBrowser.js"
+import type { LeadPlansStore } from "./lead/leadPlans.js"
+import type { SpacePlan } from "../shared/leadPlan.js"
+import { realpath, stat, mkdir } from "node:fs/promises"
 import { createSubagentTracker, type SubagentTracker } from "./engine/subagents.js"
 import { createUsageTracker, type UsageTracker } from "./usage/usage.js"
 
@@ -382,6 +388,40 @@ async function demoAccounts(dir: string, now: number): Promise<{ accounts: Accou
   return { accounts, activity }
 }
 
+// A plan for payments (w1): done, current, a gate for the owner, one waiting, one skipped.
+function demoPlans(now: number): LeadPlansStore {
+  const at = new Date(now - 90 * MINUTE_MS).toISOString()
+  const plan: SpacePlan = {
+    updatedAt: new Date(now - 5 * MINUTE_MS).toISOString(),
+    items: [
+      { text: "Split the refund handler", state: "done", at, agent: "w1:p1", why: "One service owns refunds, so the next steps stay small.", est: "~40 min", branch: "refund-split", result: { label: "PR #128 merged", url: "https://github.com/example-org/payments/pull/128" } },
+      { text: "Add the refunds index", state: "open", at, agent: "w1:p5", why: "Refund lookups by date are slow on the big table.", est: "~15 min", branch: "refunds-index" },
+      { text: "Run the migration in production", state: "open", at, gate: true, after: ["Split the refund handler"], why: "It touches live data, so it waits for your OK.", est: "~5 min" },
+      { text: "Remove the old refund endpoint", state: "open", at, after: ["Run the migration in production"], why: "Only billing still calls it.", est: "~20 min" },
+      { text: "Write the changelog entry", state: "skipped", at, ownerEdited: true, why: "Docs come after the release.", est: "~10 min" },
+    ],
+  }
+  return { initial: { w1: plan }, save: async () => undefined }
+}
+
+// Two kit pages the agent "linked" in web-app (w3): one held by the visual check, one that passed. No browser is run; the results are seeded.
+async function demoPages(dir: string, now: number): Promise<{ folder: string; held: string; passed: string; visual: { store: VisualStore; checker: PageChecker } }> {
+  const folder = path.join(dir, "design-pages")
+  await mkdir(folder, { recursive: true })
+  const held = path.join(folder, "usage-report.html")
+  const passed = path.join(folder, "usage-compare.html")
+  await writeFile(held, await readKitTemplate("report"), "utf8")
+  await writeFile(passed, await readKitTemplate("compare"), "utf8")
+  const store = await openVisualStore(null)
+  const entry = async (file: string, held: boolean, issues: string[]) => {
+    const real = await realpath(file)
+    await store.put(real, { mtime: Math.round((await stat(real)).mtimeMs), held, errors: issues.length, warnings: held ? 1 : 0, issues, readMinutes: held ? 1.4 : 0.6, fixing: held, checkedAt: now })
+  }
+  await entry(held, true, ["contrast: .pill.warn text is 2.9:1 (needs 4.5:1) @.pill.warn", "overflow: table is wider than the screen at 390px @table", "spacing: touch target is 28px high (needs 44px) @.row button"])
+  await entry(passed, false, [])
+  return { folder, held, passed, visual: { store, checker: { check: async () => ({ state: "not_checked", reason: "demo" }) } } }
+}
+
 async function run(): Promise<void> {
   const engineDown = process.argv.includes("--engine-down")
   const firstRun = process.argv.includes("--lead-first-run")
@@ -394,8 +434,13 @@ async function run(): Promise<void> {
   const transcriptPath = path.join(dir, "demo-session.jsonl")
   await writeFile(transcriptPath, seedTranscript(), "utf8")
   const snapshot = engineDown ? null : demoSnapshot()
+  const pages = await demoPages(dir, Date.now())
+  // ui-polish works inside the pages folder, so its page links are allowed previews.
+  const polish = snapshot?.agents.find((agent) => agent.paneId === "w3:p1")
+  if (polish) polish.cwd = pages.folder
   const desk = withLeadDesk ? await demoLeadDesk(snapshot, Date.now(), firstRun) : null
-  const messages = [...seedMessages(Date.now(), transcriptPath), ...(desk?.messages ?? [])]
+  const polishSays = (minutesAgo: number, text: string): Message => ({ id: randomUUID(), workspaceId: "w3", paneId: "w3:p1", agentName: "ui-polish", agentType: "claude", at: new Date(Date.now() - minutesAgo * MINUTE_MS).toISOString(), kind: "reply", transcriptPath: "", text })
+  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report:\n\n${pages.held}`), polishSays(4, `Compare view, passes the check:\n\n${pages.passed}`), ...(desk?.messages ?? [])]
   await writeFile(path.join(dir, "messages.jsonl"), messages.map((message) => `${JSON.stringify(message)}\n`).join(""), "utf8")
   await writeFile(path.join(dir, "managed.json"), JSON.stringify([...new Set(messages.map((message) => message.paneId))]), "utf8")
 
@@ -425,7 +470,7 @@ async function run(): Promise<void> {
         folder: folderChecker(defaultRules(dir, resolveManagedRoot())),
       }
     : undefined
-  const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)

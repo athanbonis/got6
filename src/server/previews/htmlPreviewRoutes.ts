@@ -7,7 +7,8 @@ import { checkPreviewPath, readTitle, type PreviewError } from "./htmlPreview.js
 import { hideOutside, htmlAllowed } from "./missingPath.js"
 import type { PathKind } from "../shell/openPath.js"
 import type { PreviewServer, PreviewTokens } from "./previewServer.js"
-import { checkedConfig, devicePreviewUrl, NO_DEVICE_PREVIEWS, type DevicePreviewConfig } from "./devicePreviews.js"
+import { previewPath } from "./previewFile.js"
+import { devicePreviewUrl, NO_DEVICE_PREVIEWS, type DevicePreviewConfig } from "./devicePreviews.js"
 
 const BODY_LIMIT = 4096
 const STATUS: Record<PreviewError, number> = { not_found: 404, not_allowed: 403, too_large: 413 }
@@ -15,6 +16,8 @@ const STATUS: Record<PreviewError, number> = { not_found: 404, not_allowed: 403,
 export interface HtmlPreviewDeps {
   // Folders whose .superpowers/design folders (at any depth, e.g. nested worktrees) may be previewed: the managed root, space folders, live agents' folders.
   roots: () => string[]
+  // Pages under any other root may load files from the first folder below it; under this one, only from their own folder.
+  managedRoot?: string
   tokens: PreviewTokens
   server: PreviewServer
   kind?: PathKind
@@ -56,18 +59,15 @@ export function registerHtmlPreviewRoute(app: FastifyInstance, deps: HtmlPreview
     const value = typeof body === "object" && body !== null && "path" in body ? body.path : undefined
     const device = deps.fromDevice?.(request.raw) === true
     const config = deps.devicePreviews?.() ?? NO_DEVICE_PREVIEWS
-    // Decided before any file is looked at: without a public preview origin, a device gets no previews.
-    if (device && checkedConfig(config).publicOrigin === null) return reply.code(409).send({ error: "on_pc" })
     const roots = deps.roots()
-    const checked = await hideOutside(await checkPreviewPath(value, roots, deps.kind), value, roots, htmlAllowed)
+    const checked = await hideOutside(await checkPreviewPath(value, roots, deps.kind, { managedRoot: deps.managedRoot }), value, roots, htmlAllowed)
     if (!checked.ok) {
       return reply.code(STATUS[checked.error]).send(checked.error === "too_large" ? { error: checked.error, bytes: checked.bytes } : { error: checked.error })
     }
     const token = deps.tokens.issue(checked.folder)
-    const loopbackUrl = await deps.server.urlFor(token, path.relative(checked.folder, checked.file))
-    const forDevice = device ? devicePreviewUrl(loopbackUrl, config) : null
-    if (forDevice !== null && !forDevice.ok) return reply.code(409).send({ error: forDevice.error })
-    const url = forDevice === null ? loopbackUrl : forDevice.url
+    const relative = path.relative(checked.folder, checked.file)
+    // A device never starts the loopback listener: its link is a path (or on the public origin).
+    const url = device ? devicePreviewUrl(`http://preview.invalid${previewPath(token, relative)}`, config) : await deps.server.urlFor(token, relative)
     return { token, url, title: await readTitle(checked.file), bytes: checked.bytes }
   })
 }

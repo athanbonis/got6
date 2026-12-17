@@ -23,6 +23,7 @@ import { applyCardAction, type CardActionSetters } from "../spaces/cardActionApp
 import { cardActionLabel, type CardAction } from "../../shared/cardActions.js"
 import { createAnswerDelivery, fateDelivery, type AnswerDelivery } from "./leadAnswers.js"
 import type { LeadPlans } from "./leadPlans.js"
+import { isPlanAction, planActionLine } from "./planActions.js"
 import { createLeadQueue, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
 import { createLeadSender, type LeadSender } from "./leadSend.js"
 import { createLeadWake, type WakeState } from "./leadWake.js"
@@ -803,6 +804,8 @@ export interface LeadDeskRouteDeps {
   fromDevice?: (request: FastifyRequest) => boolean
   // The device a request came from, by name ("This PC" on this computer); kept on the answer.
   deviceName?: (request: FastifyRequest) => string
+  // The lead's plans: the owner approves, skips and reorders steps on the Progress tab.
+  plans?: Pick<LeadPlans, "mark" | "reorder">
 }
 
 const SMALL_BODY = 1024
@@ -1120,6 +1123,27 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
       if (decision.delivery?.state === "sending" && agent && answers) decision = { ...decision, delivery: await answers.send(decision, agent) }
       // Once the agent is told, the dismissal stands even when the lead can't be.
       return tellLead(reply, fresh, decision, dismissText(decision), { kind: "dismiss" }, async () => undefined, decision.delivery === undefined)
+    }),
+  )
+
+  // The owner acts on a step of a space's plan: approve a gate, skip, unskip, move up or down. The step is found by its text.
+  // The plan changes first, once; then the lead is told in one line, through the desk's notice path (the shared guard,
+  // a fresh look at the lead, never twice). A repeat finds the step already changed and is refused, so it tells nothing.
+  const planErrorStatus: Record<string, number> = { no_plan: 404, no_step: 404 }
+  app.post("/api/lead-desk/plan/:space/:action", { bodyLimit: SMALL_BODY }, async (request, reply) =>
+    withFreshSnapshot(reply, async (fresh): Promise<FastifyReply> => {
+      const plans = deps.plans
+      const action: unknown = stringParam(request, "action")
+      const body: unknown = request.body
+      const text = isRecord(body) && typeof body.text === "string" ? body.text : ""
+      const space = fresh.spaces.find((one) => one.id === stringParam(request, "space") && one.id !== desk.data().workspaceId)
+      if (!plans || !isPlanAction(action) || text === "" || text.length > 200) return reply.code(400).send({ error: "invalid_body" })
+      if (!space) return reply.code(404).send({ error: "no_space" })
+      const done = action === "up" || action === "down" ? plans.reorder(space.id, text, action) : plans.mark(space.id, text, action)
+      if (!done.ok) return reply.code(planErrorStatus[done.error] ?? 409).send({ error: done.error })
+      const step = done.plan.items.find((item) => item.text === text)
+      if (step) runtime.notice(planActionLine(action, step, space.label))
+      return reply.code(200).send({ plan: done.plan })
     }),
   )
 

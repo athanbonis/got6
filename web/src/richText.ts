@@ -1,5 +1,6 @@
 import { linkify, previewPieces, safeHref, type Piece } from "./linkify.js"
 import { codeSpanPath, localLinkTarget } from "./localPaths.js"
+import type { MentionTarget } from "./agentMentions.js"
 import { fitRow, splitTableRow, tableAlignments, type TableAlign } from "./richTable.js"
 
 export type Inline =
@@ -11,6 +12,8 @@ export type Inline =
   // host is the destination's real host, always shown after the label.
   | { kind: "link"; url: string; host: string; children: Inline[] }
   | { kind: "bold" | "italic" | "strike"; children: Inline[] }
+  // An agent's name, added when drawing (agentMentions.ts); target null: ended, not a link.
+  | { kind: "mention"; name: string; target: MentionTarget | null }
 
 // depth: how far a list item is nested, 0 at the top (left out there). level: a heading's 1 to 6 (#, ##, …).
 export type Block =
@@ -28,7 +31,7 @@ export interface RichTextOptions {
   preview?: boolean
 }
 
-type Atom = Exclude<Inline, { kind: "text" | "bold" | "italic" | "strike" }>
+type Atom = Exclude<Inline, { kind: "text" | "bold" | "italic" | "strike" | "mention" }>
 // A text object is a run kept literal as a whole, e.g. a link whose label looks like a URL.
 type Unit = string | Atom | { kind: "text"; text: string }
 type Match = { kind: "bold" | "italic" | "strike"; bit: number; length: number; close: number }
@@ -574,6 +577,8 @@ function plainInline(content: Inline[]): string {
           return node.text
         case "url":
           return node.url
+        case "mention":
+          return `@${node.name}`
         case "path":
           return node.children ? plainInline(node.children) : node.path
         case "link":

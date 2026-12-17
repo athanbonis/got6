@@ -73,17 +73,19 @@ export function isDotName(name: string): boolean {
 // The folder whose files the page may load, below the root, or null.
 // Inside a .superpowers/design folder it is that folder, as before; elsewhere it is the file's own folder,
 // and no part of the path below the root may be a dot name.
-export function pageFolderIn(realRoot: string, realFile: string, platform: NodeJS.Platform = process.platform): string | null {
+// wide: a page deeper than root/<folder>/<file> gets root/<first folder>, so "../kit/kit.css" and "../shots/a.png" load.
+export function pageFolderIn(realRoot: string, realFile: string, platform: NodeJS.Platform = process.platform, wide = false): string | null {
   if (!isBelow(realRoot, realFile, platform)) return null
   const design = designFolderIn(realRoot, realFile, platform)
   if (design !== null) return design
   const api = pathApi(platform)
-  if (api.relative(realRoot, realFile).split(api.sep).some(isDotName)) return null
-  return api.dirname(realFile)
+  const parts = api.relative(realRoot, realFile).split(api.sep)
+  if (parts.some(isDotName)) return null
+  return wide && parts.length >= 3 ? api.join(realRoot, parts[0]) : api.dirname(realFile)
 }
 
 // True when no folder from the root down to the page folder is a link.
-async function noLinksBetween(realRoot: string, folder: string): Promise<boolean> {
+export async function noLinksBetween(realRoot: string, folder: string): Promise<boolean> {
   if (samePath(realRoot, folder)) return true
   const parts = path.relative(realRoot, folder).split(path.sep)
   for (let depth = 1; depth <= parts.length; depth++) {
@@ -94,9 +96,17 @@ async function noLinksBetween(realRoot: string, folder: string): Promise<boolean
   return true
 }
 
-// The page folder for the real file under the first root that allows it, with no link on the way.
-export async function pageFolderFor(realFile: string, roots: readonly string[]): Promise<string | null> {
+// The page folder for the real file under the deepest root that allows it, with no link on the way.
+// With wide set, under the managed root itself the folder stays the file's own (it holds whole orgs); under any other root it is wide.
+// Without it the folder is always the file's own.
+export interface WidePages {
+  managedRoot?: string
+}
+
+export async function pageFolderFor(realFile: string, roots: readonly string[], wide?: WidePages): Promise<string | null> {
   const seen = new Set<string>()
+  const managed = wide?.managedRoot === undefined ? null : await realpath(wide.managedRoot).catch(() => null)
+  let best: { depth: number; folder: string } | null = null
   for (const root of roots) {
     if (root === "" || NOT_LOCAL.test(root) || !path.isAbsolute(root)) continue
     const key = process.platform === "win32" ? root.toLowerCase() : root
@@ -104,16 +114,17 @@ export async function pageFolderFor(realFile: string, roots: readonly string[]):
     seen.add(key)
     const realRoot = await realpath(root).catch(() => null)
     if (realRoot === null) continue
-    const folder = pageFolderIn(realRoot, realFile)
-    if (folder !== null && (await noLinksBetween(realRoot, folder))) return folder
+    const folder = pageFolderIn(realRoot, realFile, process.platform, wide !== undefined && (managed === null || !samePath(realRoot, managed)))
+    if (folder === null || !(await noLinksBetween(realRoot, folder))) continue
+    if (best === null || realRoot.length > best.depth) best = { depth: realRoot.length, folder }
   }
-  return null
+  return best === null ? null : best.folder
 }
 
 export type RootedFile = { ok: true; file: string; folder: string; bytes: number } | { ok: false; error: "not_found" | "not_allowed" }
 
 // An existing file with the wanted extension (asked and real name) inside an allowed root, links followed; no size check.
-export async function checkRootedFile(value: unknown, extension: RegExp, roots: readonly string[], kind?: PathKind): Promise<RootedFile> {
+export async function checkRootedFile(value: unknown, extension: RegExp, roots: readonly string[], kind?: PathKind, wide?: WidePages): Promise<RootedFile> {
   if (typeof value !== "string" || !isPlainLocal(value.trim()) || !extension.test(value.trim())) return { ok: false, error: "not_allowed" }
   const checked = await checkOpenPath(value, kind)
   if (!checked.ok) return { ok: false, error: checked.error === "not_found" ? "not_found" : "not_allowed" }
@@ -124,14 +135,14 @@ export async function checkRootedFile(value: unknown, extension: RegExp, roots: 
   const info = await stat(real).catch(() => null)
   if (info === null) return { ok: false, error: "not_found" }
   if (!info.isFile()) return { ok: false, error: "not_allowed" }
-  const folder = await pageFolderFor(real, roots)
+  const folder = await pageFolderFor(real, roots, wide)
   if (folder === null) return { ok: false, error: "not_allowed" }
   return { ok: true, file: real, folder, bytes: info.size }
 }
 
 // Only an existing .html/.htm file inside an allowed root, links followed; see pageFolderIn for its folder.
-export async function checkPreviewPath(value: unknown, roots: readonly string[], kind?: PathKind): Promise<PreviewCheck> {
-  const checked = await checkRootedFile(value, HTML_EXT, roots, kind)
+export async function checkPreviewPath(value: unknown, roots: readonly string[], kind?: PathKind, wide?: WidePages): Promise<PreviewCheck> {
+  const checked = await checkRootedFile(value, HTML_EXT, roots, kind, wide)
   if (!checked.ok) return checked
   if (checked.bytes > MAX_PREVIEW_BYTES) return { ok: false, error: "too_large", bytes: checked.bytes }
   return checked

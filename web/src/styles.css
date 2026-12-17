@@ -1939,6 +1939,17 @@ button.quote-ref:hover {
 
 .composer-input {
   position: relative;
+  /* iOS gives a text box its own inner padding and spacing; none here, so the layer behind lines up. */
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-indent: 0;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-rendering: auto;
   color: transparent;
   caret-color: var(--text);
 }
@@ -1957,6 +1968,12 @@ button.quote-ref:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.45;
+  margin: 0;
+  /* Same as the box: a div would otherwise inherit what a text box resets. */
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-rendering: auto;
   color: var(--text);
 }
 
@@ -3634,4 +3651,68 @@ button.step-head:focus-visible {
   font-size: 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* An agent's name in a message: bold, a link when the agent is live. */
+.rt-mention {
+  white-space: nowrap;
+}
+.rt-mention-link {
+  color: var(--link);
+  text-decoration: none;
+}
+.rt-mention-link:hover {
+  text-decoration: underline;
+}
+
+/* A path in a reply: icon and file name on one line; the full path is the tooltip. */
+.path-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.path-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.path-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Long-press on a path chip: the full path and a Copy path button. */
+.path-popover {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+}
+
+.path-popover code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.path-link {
+  -webkit-touch-callout: none;
 }

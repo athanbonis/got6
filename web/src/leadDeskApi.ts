@@ -78,3 +78,8 @@ export function fetchDone(): Promise<LeadDeskResult<{ entries: DoneEntry[] }>> {
 export function saveLeadMessages(workspaceId: string, on: boolean): Promise<LeadDeskResult> {
   return call(`/api/spaces/${encodeURIComponent(workspaceId)}/lead-messages`, "PUT", { on }, nothing)
 }
+
+// The owner acts on a step of a space's plan (found by its text); the lead is told by the server.
+export function planAction(spaceId: string, action: "approve" | "skip" | "unskip" | "up" | "down", text: string): Promise<LeadDeskResult> {
+  return call(`/api/lead-desk/plan/${encodeURIComponent(spaceId)}/${action}`, "POST", { text }, nothing)
+}

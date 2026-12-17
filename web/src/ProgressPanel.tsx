@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import { checklistOf, grewNote, jobGroups, runningFor, stepLabel, stepPercent, type ProgressJob } from "./progress.js"
-import { chainOf, doneRows, followUpRows, jobMeta, linkParts, queuedRows, spaceRepo, waitingRows, type WaitingRow } from "./progressView.js"
+import { doneRows, followUpRows, jobMeta, linkParts, queuedRows, spaceRepo, waitingRows, type WaitingRow } from "./progressView.js"
+import { PlanSteps } from "./PlanSteps.js"
 import { useVisible } from "./useVisible.js"
 import "./progress.css"
 
@@ -139,20 +140,24 @@ interface ProgressPanelProps {
   asks: readonly PendingPermission[]
   // Opens the card or ask in Messages.
   onOpenWaiting: (row: WaitingRow) => void
+  // Loads the state again after the owner changed the plan.
+  onPlanChanged: () => void
+  engineUp: boolean
+  // "Ask why": words for the box to the lead.
+  onAskLead?: (text: string) => void
 }
 
 // A space's Progress tab: what runs now, what is next (the lead's plan, queued messages, follow-ups), what waits on
 // the owner, and what finished today. A group with nothing in it is not drawn.
-export function ProgressPanel({ space, agents, messages, kinds, decisions, asks, onOpenWaiting }: ProgressPanelProps) {
+export function ProgressPanel({ space, agents, messages, kinds, decisions, asks, onOpenWaiting, onPlanChanged, engineUp, onAskLead }: ProgressPanelProps) {
   const now = useMinute()
   const groups = useMemo(() => jobGroups(agents, messages, kinds, now), [agents, messages, kinds, now])
   const repo = spaceRepo(space)
-  const chain = chainOf(space.plan)
   const queued = queuedRows(agents)
   const followUps = followUpRows(space.followUps)
   const waiting = waitingRows({ spaceId: space.id, agents, asks, decisions })
   const done = doneRows(groups)
-  const nextCount = (chain.length > 0 ? 1 : 0) + queued.length + followUps.length
+  const nextCount = (space.plan?.items.length ?? 0) + queued.length + followUps.length
   const nothing = groups.running.length === 0 && nextCount === 0 && waiting.length === 0 && done.length === 0
   return (
     <div className="pg">
@@ -182,31 +187,7 @@ export function ProgressPanel({ space, agents, messages, kinds, decisions, asks,
               <span className="pg-meta">{row.held ? "held" : "waiting"}</span>
             </li>
           ))}
-          {chain.length > 0 && (
-            <li className="pg-chain" aria-label="Lead plan">
-              <span className="pg-lbl">Lead plan</span>
-              {chain.map((step, index) => (
-                <Fragment key={index}>
-                  {index > 0 && (
-                    <span className="pg-arrow" aria-hidden="true">
-                      →
-                    </span>
-                  )}
-                  <span className={`pg-step-chain ${step.state}${step.current ? " cur" : ""}`} aria-current={step.current ? "step" : undefined}>
-                    {step.state === "done" && <span className="visually-hidden">Done: </span>}
-                    {step.state === "failed" && <span className="visually-hidden">Failed: </span>}
-                    {step.href === null ? (
-                      step.text
-                    ) : (
-                      <a href={step.href} target="_blank" rel="noreferrer">
-                        {step.text}
-                      </a>
-                    )}
-                  </span>
-                </Fragment>
-              ))}
-            </li>
-          )}
+          {space.plan && space.plan.items.length > 0 && <PlanSteps spaceId={space.id} plan={space.plan} disabled={!engineUp} onChanged={onPlanChanged} onAskLead={onAskLead} />}
         </ul>
       </Group>
       <Group title="Waiting on you" count={waiting.length}>

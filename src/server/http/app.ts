@@ -1,6 +1,7 @@
 import os from "node:os"
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify"
 import { SUPPORTED_AGENT_TYPES, type AccountUsage, type NoteHandover, type NoteJob, type Reaction } from "../../shared/types.js"
+import { movedNote, recentChatText } from "../../shared/accountSwitch.js"
 import { readingTokens } from "../../shared/handoverLine.js"
 import { registerAgentRoutes } from "../engine/agentRoutes.js"
 import { registerCommandRoute } from "../engine/commandRoutes.js"
@@ -40,6 +41,7 @@ import { registerOpenPathRoute, type Launcher } from "../shell/openPath.js"
 import type { EditorFinder } from "../shell/vsCode.js"
 import { COOKIE_NAME, FULL_DENIED_ROUTES, registerSessionGate, TOKEN_ROUTES, type SignIn } from "./sessionGate.js"
 import { registerStateRoutes } from "./stateRoutes.js"
+import { registerKitRoutes } from "../kit/kitRoutes.js"
 import { createChangeCheck, createStateEvents, DESK_OWNER } from "./stateEvents.js"
 import { createPresence } from "../core/presence.js"
 import { presenceClient, registerPresenceRoutes } from "./presenceRoutes.js"
@@ -166,7 +168,7 @@ import { createLimitWaits, type LimitWaitStore } from "../engine/limitWait.js"
 import { registerLimitWaitRoutes } from "./limitWaitRoutes.js"
 import type { PrSnapshotStore } from "../prs/prSnapshotStore.js"
 import { leadQuietStart } from "../lead/leadRestart.js"
-import { agentOutcome, parseRunView, runViewArgs } from "../lead/followUpWatch.js"
+import { agentOutcome, agentReportLine, parseRunView, runViewArgs } from "../lead/followUpWatch.js"
 import { createScheduler, type Scheduler } from "../lead/scheduler.js"
 import type { FollowAgent, FollowUpInput } from "../../shared/followUp.js"
 import { registerScheduleRoutes } from "../lead/scheduleRoutes.js"
@@ -199,6 +201,11 @@ import { registerGateRoutes } from "../gates/gateRoutes.js"
 import { reportGateTool } from "../gates/gateTools.js"
 import type { GateStore } from "../gates/gateStore.js"
 import { createQualityGate, raiseCardWhenDone } from "../gates/qualityGate.js"
+import type { PageChecker } from "../gates/visualBrowser.js"
+import { createVisualGate, sendToSame, type VisualGate } from "../gates/visualGate.js"
+import { registerVisualRoutes } from "../gates/visualRoutes.js"
+import type { VisualStore } from "../gates/visualStore.js"
+import { htmlAllowed } from "../previews/missingPath.js"
 import { healthOfBranch } from "../../shared/prCard.js"
 import { memoryNotebooks, type Notebooks } from "../handover/notebooks.js"
 import { cardEntry, handoverDecisionsText, parseEntries, recentDecisionsText } from "../spaces/decisionLog.js"
@@ -211,6 +218,8 @@ import { accountsLine, spaceAccountText, type LeadAccountKind } from "../lead/le
 import { LEAD_HEADER } from "../core/leadHeader.js"
 import { memorySpaceDecisions, type SpaceDecisions } from "../spaces/spaceDecisions.js"
 import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../previews/htmlPreviewRoutes.js"
+import { registerArtifactPreviewRoute } from "../previews/artifactPreviewRoutes.js"
+import { registerDevicePreviewRoute } from "../previews/devicePreviewRoute.js"
 import { registerLocalImageRoute } from "../previews/localImageRoutes.js"
 import { registerMdPreviewRoute } from "../previews/mdPreviewRoutes.js"
 import { createPreviewServer, createPreviewTokens } from "../previews/previewServer.js"
@@ -299,6 +308,8 @@ export interface AppDeps {
   changes?: ChangesReader
   // Quality gate results and settings; without it, those routes and the report_gate tool do not exist.
   gateStore?: GateStore
+  // The visual check of linked HTML pages; without both, no page is checked and no link is held.
+  visualCheck?: { store: VisualStore; checker: PageChecker }
   // Runs a space's setup command in a new worktree; a real shell when not given.
   runSetup?: RunSetup
   // Git for worktree setup; real git when not given.
@@ -481,7 +492,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return { ...config, frameAncestor: config.frameAncestor ?? deviceListener?.expected()?.origin ?? null }
   }
   const deviceListener = phoneStore ? createDeviceListener(() => app.routing, { allowAddress: deps.phone?.allowAddress }) : null
-  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES, frameSources: () => deviceFrameSources(devicePreviews()) }) : undefined
+  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES, frameSources: () => ["'self'", ...deviceFrameSources(devicePreviews())] }) : undefined
 
   const startContext = createStartContext(now)
   const notebooks = deps.notebooks ?? memoryNotebooks()
@@ -754,6 +765,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     isLead: isDeskLead,
     leadStart: (agent, askedAt) => leadQuietStart(store.all(), store.leadReactions(), agent.paneId, askedAt),
     leadStatus: leadRuntime ? (agent) => leadRuntime.restartStatus(agent.paneId, agent.sessionId) : undefined,
+    moveTo: (agent, id) => deps.accounts?.moveTo({ paneId: agent.paneId, name: agent.name }, agent.agentType, id),
+    clearMove: (agent) => deps.accounts?.clearMove({ paneId: agent.paneId, name: agent.name }),
+    recentChat: (agent) => recentChatText(store.all(), agent.paneId),
     autoPercent: (agent, snapshot) => {
       const reading = usage.usage(agent.paneId, agent.sessionId)
       const threshold = reading === null ? null : handoverThresholdFor(agent, reading.contextSize)
@@ -831,7 +845,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), onMerged: (merged) => leadPlans.tick(merged, () => null), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
   poller.onTick?.(async (snapshot) => spaceStatus.check(snapshot.spaces))
   // A step tied to an agent ticks when that agent finishes a job.
-  poller.onTick?.(async () => leadPlans.tick(new Set(), (paneId, since) => agentOutcome(store.all(), paneId, since)))
+  poller.onTick?.(async () => leadPlans.tick(new Set(), (paneId, since) => agentOutcome(store.all(), paneId, since), (paneId, since) => agentReportLine(store.all(), paneId, since)))
   if (leadRuntime) poller.onTick?.((snapshot) => leadRuntime.check(snapshot))
   // An agent stopped by its plan's usage limit goes on by itself once it resets; what waits for it goes first.
   const limitOwner = (agent: { paneId: string; name: string; agentType: string }): string | null => (deps.accounts ? accountOwner(deps.accounts, agent) : undefined) ?? adapterFor(agent.agentType)?.label ?? null
@@ -852,6 +866,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return found === undefined ? undefined : { id: null, windows: [found.fiveHour, found.sevenDay] }
     },
     send: (agent, text) => sendSystem(agent, text, { restore: true }),
+    // At its limit and another account of the kind has room (Settings: use another account when this one is full): a handover there.
+    move: deps.accounts === undefined ? undefined : {
+      plan: (agent) => deps.accounts?.switchPlan({ paneId: agent.paneId, name: agent.name }, agent.agentType) != null,
+      go: async (agent, fresh) => {
+        const plan = deps.accounts?.switchPlan({ paneId: agent.paneId, name: agent.name }, agent.agentType)
+        if (plan == null) return false
+        return (await handovers.move(fresh, agent.paneId, agent.name, { id: plan.id, note: movedNote(plan.label, plan.from, plan.until) })).ok
+      },
+    },
     note: (source, text, limitId) => addNote(source, text, false, false, undefined, undefined, limitId === undefined ? undefined : { id: limitId }),
     now,
   })
@@ -898,6 +921,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   }
   // 👍 reactions the engine took but the store could not save; shown for this process.
   const unsavedReactions: Reaction[] = []
+  let visualGate: VisualGate | null = null
   if (deps.replies) {
     // One nudge a session to an agent that has made about 8 tool calls without a step list.
     const stepNudger = createStepNudger()
@@ -927,10 +951,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       prAdded: (space) => spaceStatus.soon(space),
     })
     if (pickups) followPickups(deps.replies.events, pickups)
-    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
+    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => {
+      void autoLinks.replyStored(message)
+      void visualGate?.replyStored(message).catch(() => undefined)
+    } })
   }
 
   registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)), device: deviceGate })
+  registerKitRoutes(app)
   // One "state changed" signal: saved message writes, successful API calls (onResponse) and a changed engine view.
   const stateEvents = deps.stateEvents ?? createStateEvents()
   stateEvents.register(
@@ -1215,8 +1243,24 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const previewServer = createPreviewServer({ tokens: previewTokens, hosts: deps.previewHosts, devicePreviews, frameAncestors: () => previewFrameAncestors(got6Origins(app.server.address()), devicePreviews(), devicePageOrigin()) })
   app.addHook("onClose", async () => previewServer.close())
   const previewRoots = (): string[] => previewRootsOf(poller.current(), { managedRoot: deps.managed?.root, homeOf: (space) => spaceHomes.get(space), extraFoldersOf: (agent) => (worktrees.find(agent)?.extras ?? []).map((extra) => extra.folder) })
-  registerHtmlPreviewRoute(app, { server: previewServer, tokens: previewTokens, roots: previewRoots, devicePreviews, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
+  registerHtmlPreviewRoute(app, { managedRoot: deps.managed?.root, server: previewServer, tokens: previewTokens, roots: previewRoots, devicePreviews, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
+  if (deviceGate) registerDevicePreviewRoute(app, { tokens: previewTokens, fromDevice: (req) => deviceGate.isDevice(req), frameAncestors: () => [devicePageOrigin()].filter((origin): origin is string => origin !== null) })
+  registerArtifactPreviewRoute(app, { roots: previewRoots, managedRoot: deps.managed?.root, tokens: previewTokens, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
   registerLocalImageRoute(app, { roots: previewRoots })
+  if (deps.visualCheck) {
+    visualGate = createVisualGate({
+      ...deps.visualCheck,
+      roots: previewRoots,
+      allowed: htmlAllowed,
+      isLead: (workspaceId) => workspaceId === deps.leadDesk?.data().workspaceId,
+      sendFix: async (paneId, sessionId, text) => {
+        // Fresh snapshot under the shared guard; only the same agent session that linked the page.
+        const ran = await runFreshUnderGuard(guard, poller)((fresh) => sendToSame(fresh, paneId, sessionId, (me) => sendSystem(me, text)))
+        return ran.ok && ran.value
+      },
+    })
+    registerVisualRoutes(app, { gate: visualGate })
+  }
   registerMdPreviewRoute(app, { roots: previewRoots })
   manage = registerManageRoutes(app, { engine, poller, previewRoots, spaceHomes, groups, formerNames, withFreshSnapshot, refreshSnapshot, settings, worktrees, worktreeCleaner, addNote, folderAgents, repoRecords, isIdle, ...(deps.accounts ? { accounts: deps.accounts } : {}) })
   registerGroupRoutes(app, { groups, poller, withFreshSnapshot })
@@ -1330,6 +1374,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       actions: { homes: spaceHomes, settings, clones: cloneApprovals, deletes: deleteApprovals, extras: extraAttacher, ...(deps.bugReports ? { bugs: deps.bugReports } : {}) },
       fromDevice: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined,
       deviceName: (request) => whoAsks(request).device,
+      plans: leadPlans,
       answered: async (decision) => {
         const card = cardEntry(decision)
         if (card !== null) await recordDecision({ workspaceId: card.workspaceId, ...card.entry })
