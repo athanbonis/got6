@@ -85,6 +85,8 @@ export interface StatusInput {
   queued?: readonly QueuedTask[]
   // Agents the lead started; without it, not shown.
   started?: readonly LeadStarted[]
+  // Of those, the ones a start at the cap would end now (leadFreeSlot.ts); marked "can be freed".
+  freeable?: ReadonlySet<string>
   // Each space's topic and PRs with their checks, from what Got6 already knows; not shown without it.
   spaceInfo?: (space: EngineSnapshot["spaces"][number]) => SpaceInfo
   // Each agent's PR and context %; not shown without it.
@@ -184,7 +186,7 @@ export function statusText(input: StatusInput): string {
       const reply = replies.get(agent.paneId)
       const last = reply ? ` · last reply ${reply.at.slice(11, 16)}: ${firstLine(reply.text)}` : ""
       const mine = input.mine?.(agent) === true ? " · mine (read only)" : ""
-      const yours = startedIds.has(agent.paneId) ? " · started by you" : ""
+      const yours = startedIds.has(agent.paneId) ? ` · started by you${input.freeable?.has(agent.paneId) === true ? " · can be freed" : ""}` : ""
       const line = `- ${agent.name} [${agent.paneId}] (${agent.agentType}, ${agent.status})${yours}${mine}${agentInfoText(info)}${need === null ? "" : ` · needs the owner: ${need}`}${last}`
       if (digest?.unchanged(`agent:${agent.paneId}`, line) === true && need === null) quiet.push(`${agent.name} [${agent.paneId}]`)
       else lines.push(line)
@@ -334,6 +336,8 @@ export interface LeadToolDeps {
   // start_agent and end_agent; without them those tools refuse.
   started?: () => readonly LeadStarted[]
   startAgent?: (input: StartAgentInput, snapshot: EngineSnapshot) => Promise<LeadAgentResult>
+  // Agents start_agent would end at the cap now, for status; none marked when left out.
+  freeable?: (snapshot: EngineSnapshot) => Promise<ReadonlySet<string>>
   // Decides on a fresh snapshot under the shared guard itself.
   endAgent?: (target: { agent: string; space: string | null }) => Promise<LeadAgentResult>
   // The lead's note on an agent's card; without it annotate refuses.
@@ -527,8 +531,9 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
       inputSchema: { type: "object", properties: { full: { type: "boolean", description: "Show everything, not only what changed since your last call." } } },
       call: guarded(async (args, snapshot) => {
         await deps.prepareStatus?.(snapshot).catch(() => undefined)
+        const freeable = await deps.freeable?.(snapshot).catch(() => undefined)
         return {
-        text: statusText({ memory: statusMemory, full: isRecord(args) && args.full === true, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts }),
+        text: statusText({ memory: statusMemory, full: isRecord(args) && args.full === true, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), ...(freeable === undefined ? {} : { freeable }), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts }),
         isError: false,
         }
       }),
@@ -781,7 +786,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_START_AGENT_TOOL,
-      description: `Starts a new agent in one of the owner's spaces, as the owner's $new does: its own worktree when the space is a repo. With task, that goes as its first message, like send_task. At most ${LEAD_AGENT_CAP} agents you started at once; each start counts against the send limits.`,
+      description: `Starts a new agent in one of the owner's spaces, as the owner's $new does: its own worktree when the space is a repo. With task, that goes as its first message, like send_task. At most ${LEAD_AGENT_CAP} agents you started at once; at that cap Got6 ends your most idle one that is safe to end (idle 30 min, nothing unpushed, nothing waiting; status marks it "can be freed") and says which, else refuses with why each was kept. Each start counts against the send limits.`,
       inputSchema: {
         type: "object",
         properties: {
