@@ -8,6 +8,7 @@ import type { RunFresh } from "../engine/freshGuard.js"
 import type { LeadStarted } from "./leadDesk.js"
 import type { CleanupChoice } from "../worktrees/worktreeDecision.js"
 import { MAX_TASK_TEXT, mineText, type SendLimiter, type SendTaskInput } from "./leadTasks.js"
+import { clock, freeOrder, keptLines, type FreeFacts } from "./leadFreeSlot.js"
 
 // Lead desk, rollout step 4: the lead's start_agent and end_agent. A start calls the page's own start route ($new); an end runs
 // $end's own steps under the shared guard, after its checks on the same fresh snapshot. Agent-neutral.
@@ -28,6 +29,8 @@ export interface ManageApi {
   endAgent: (fresh: EngineSnapshot, input: EndInput) => Promise<EndOutcome>
   // The same rename as the owner's, for a caller under the shared guard that already checked the name.
   renameAgent: (agent: SnapshotAgent, name: string) => Promise<{ ok: true } | { ok: false; error: string }>
+  // Read-only: what ending it would keep in a worktree Got6 made for it ("has 2 commits not pushed"), or null when nothing.
+  workLeft: (agent: SnapshotAgent) => Promise<string | null>
 }
 
 // Live agents the lead started, at most, at once.
@@ -98,6 +101,10 @@ export function pickKind(asked: string | null, spaceKinds: readonly string[], st
   if (asked !== null) return startable.includes(asked) ? { ok: true, kind: asked } : { ok: false, error: `Kind "${asked}" can't start here. Kinds: ${startable.join(", ") || "none"}.` }
   const kind = [...spaceKinds].reverse().find((candidate) => startable.includes(candidate)) ?? startable[0]
   return kind === undefined ? { ok: false, error: "No agent kind can start here." } : { ok: true, kind }
+}
+
+function sharesTab(snapshot: EngineSnapshot, agent: SnapshotAgent): boolean {
+  return agent.tabId !== "" && snapshot.agents.some((other) => other.tabId === agent.tabId && other.paneId !== agent.paneId)
 }
 
 export function capRefusal(live: readonly LeadStarted[]): string {
@@ -173,6 +180,11 @@ export interface LeadAgentsDeps {
   now: () => number
   // The Done feed; awaited in the same step as the start or end.
   done?: (entry: NewDoneEntry) => Promise<void>
+  // For freeing a slot at the cap; without both, start_agent refuses at the cap.
+  // What keeps an agent for the owner or the lead, and when its last message was (ms).
+  waitFacts?: (agent: SnapshotAgent) => { needsOwner: string | null; card: boolean; queued: boolean; lastAt: number | null }
+  // What ending it would leave behind in its worktrees ("has 2 commits not pushed"), or null when nothing.
+  workLeft?: (agent: SnapshotAgent) => Promise<string | null>
 }
 
 export interface LeadAgents {
@@ -180,6 +192,8 @@ export interface LeadAgents {
   end(target: { agent: string; space: string | null }): Promise<LeadAgentResult>
   // Drops records whose agent is gone.
   prune(snapshot: EngineSnapshot): Promise<void>
+  // Pane ids of agents the lead started that a start at the cap would end now; empty below the cap or without waitFacts and workLeft.
+  freeable(snapshot: EngineSnapshot): Promise<ReadonlySet<string>>
 }
 
 // One for all the lead's runs, so a second start can't slip past the cap while the first is under way.
@@ -197,10 +211,17 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     if (!space) return { ok: false, error: `No space "${input.space}". Call status for the names.` }
     const cloning = deps.cloning?.(space.id) ?? []
     if (cloning.length > 0) return { ok: false, error: `${space.label} is still cloning ${cloning.join(", ")}. Try again when the clone is done (status shows it).` }
-    const live = liveStarted(deps.started(), snapshot)
+    let live = liveStarted(deps.started(), snapshot)
     // Just started but not in this snapshot yet: still counts, so the cap can't be passed between polls.
     const fresh = deps.started().filter((entry) => !live.some((seen) => seen.paneId === entry.paneId && seen.workspaceId === entry.workspaceId) && deps.now() - Date.parse(entry.at) < RECENT_START_MS).length
-    if (live.length + fresh + starting >= LEAD_AGENT_CAP) return { ok: false, error: capRefusal(live) }
+    let freedLine = ""
+    if (live.length + fresh + starting >= LEAD_AGENT_CAP) {
+      const freed = await freeSlot()
+      if (!freed.ok) return { ok: false, error: `${capRefusal(live)}${freed.kept === "" ? "" : ` None could be freed:\n${freed.kept}`}` }
+      freedLine = `${freed.line} `
+      live = liveStarted(deps.started(), snapshot)
+      if (live.length + fresh + starting >= LEAD_AGENT_CAP) return { ok: false, error: `${freed.line} ${capRefusal(live)}` }
+    }
     const limit = deps.limiter.check("")
     if (!limit.ok) return limit
     const inSpace = snapshot.agents.filter((agent) => agent.workspaceId === space.id)
@@ -231,11 +252,38 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     deps.limiter.record(paneId)
     await deskNote(snapshot, `Started ${name} in ${space.label}.`)
     await deps.note({ workspaceId: space.id, paneId, name }, `${leadName(snapshot)} (lead) started ${name}.`).catch(() => undefined)
-    const head = `Started ${name} [${paneId}] in ${space.label} (${runLabel(kind.kind, run)}). ${live.length + 1} of ${LEAD_AGENT_CAP} agents you started.`
+    const head = `${freedLine}Started ${name} [${paneId}] in ${space.label} (${runLabel(kind.kind, run)}). ${live.length + 1} of ${LEAD_AGENT_CAP} agents you started.`
     if (input.task === "") return { ok: true, text: `${head} Give it a task with send_task.` }
     if (!deps.sendTask) return { ok: true, text: `${head} The task was not sent; sending is not available here.` }
     const sent = await deps.sendTask({ agent: paneId, space: null, text: input.task })
     return { ok: true, text: sent.ok ? `${head} ${sent.text}` : `${head} The task was not sent: ${sent.error}` }
+  }
+
+  // Why the lead may not end it (the tab, "mine", busy), or null. On the same fresh snapshot as the end.
+  const endRefusal = (fresh: EngineSnapshot, agent: SnapshotAgent): string | null => {
+    if (agent.paneId === deps.leadPaneId()) return "That is you."
+    // Ending closes the whole tab, so another pane in it (split in by the owner) must not go with it.
+    if (sharesTab(fresh, agent)) return `${agent.name} shares its tab with another agent, so ending it would close that one too. Put it on Decisions.`
+    // Any idle agent the owner didn't mark "mine", whoever started it.
+    if (deps.isMine(agent)) return mineText(agent.name)
+    if (!deps.isIdle(agent)) return `${agent.name} is working or waiting for the owner. Not ended; try after its reply.`
+    return null
+  }
+
+  // $end's own steps and the records after; worktrees: a clean one is removed, one with work is kept with a note in its space.
+  const endNow = async (fresh: EngineSnapshot, agent: SnapshotAgent, space: string, why: string | null): Promise<LeadAgentResult> => {
+    const ended = await deps.endAgent(fresh, { paneId: agent.paneId, expectName: agent.name, choice: { remove: true, anyway: false } })
+    if (!ended.ok && ended.status === 404) {
+      await deps.forgetStarted([agent.paneId]).catch(() => undefined)
+      return { ok: false, error: `${agent.name} is already gone.` }
+    }
+    if (!ended.ok) return { ok: false, error: `${agent.name} was not ended (${ended.error}). Tell the owner.` }
+    await deps.forgetStarted([agent.paneId]).catch(() => undefined)
+    deps.limiter.record(agent.paneId)
+    const summary = why === null ? `Ended ${agent.name} in ${space}. A worktree with work is kept.` : `Ended ${agent.name} in ${space} to free a slot: ${why}.`
+    await deps.done?.({ tool: "end_agent", targets: [agentTarget(agent)], summary, result: "ended" })
+    await deskNote(fresh, why === null ? `Ended ${agent.name} in ${space}.` : `Ended ${agent.name} in ${space} to free a slot (${why}).`)
+    return { ok: true, text: `Ended ${agent.name} in ${space}. A clean worktree is removed; one with work is kept, with a note in its space.` }
   }
 
   // Every check and the end itself on one fresh snapshot under the shared guard, so a "mine" mark or a new turn is never missed.
@@ -245,26 +293,59 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     const found = deps.find(fresh, target)
     if (!found.ok) return found
     const { agent, space } = found
-    if (agent.paneId === deps.leadPaneId()) return { ok: false, error: "That is you." }
-    // Ending closes the whole tab, so another pane in it (split in by the owner) must not go with it.
-    if (agent.tabId !== "" && fresh.agents.some((other) => other.tabId === agent.tabId && other.paneId !== agent.paneId)) return { ok: false, error: `${agent.name} shares its tab with another agent, so ending it would close that one too. Put it on Decisions.` }
-    // Any idle agent the owner didn't mark "mine", whoever started it.
-    if (deps.isMine(agent)) return { ok: false, error: mineText(agent.name) }
-    if (!deps.isIdle(agent)) return { ok: false, error: `${agent.name} is working or waiting for the owner. Not ended; try after its reply.` }
+    const refused = endRefusal(fresh, agent)
+    if (refused !== null) return { ok: false, error: refused }
     const limit = deps.limiter.check(agent.paneId)
     if (!limit.ok) return limit
-    // Worktrees: a clean one is removed; one with changes or unpushed commits is kept, with a note in its space.
-    const ended = await deps.endAgent(fresh, { paneId: agent.paneId, expectName: agent.name, choice: { remove: true, anyway: false } })
-    if (!ended.ok && ended.status === 404) {
-      await deps.forgetStarted([agent.paneId]).catch(() => undefined)
-      return { ok: false, error: `${agent.name} is already gone.` }
+    return endNow(fresh, agent, space, null)
+  }
+
+  type Facts = FreeFacts & { agent: SnapshotAgent }
+  // The live agents the lead started, with what keeps each; null without waitFacts and workLeft.
+  const factsOn = (snapshot: EngineSnapshot): Facts[] | null => {
+    const waitFacts = deps.waitFacts
+    if (!waitFacts || !deps.workLeft) return null
+    const facts: Facts[] = []
+    for (const entry of liveStarted(deps.started(), snapshot)) {
+      const agent = snapshot.agents.find((candidate) => candidate.paneId === entry.paneId)
+      if (!agent || agent.paneId === deps.leadPaneId()) continue
+      const wait = waitFacts(agent)
+      const startedAt = Date.parse(entry.at)
+      const known = [wait.lastAt, Number.isFinite(startedAt) ? startedAt : null].filter((at): at is number => at !== null)
+      facts.push({ agent, name: agent.name, mine: deps.isMine(agent), sharesTab: sharesTab(snapshot, agent), idle: deps.isIdle(agent), needsOwner: wait.needsOwner, card: wait.card, queued: wait.queued, idleSince: known.length === 0 ? null : Math.max(...known) })
     }
-    if (!ended.ok) return { ok: false, error: `${agent.name} was not ended (${ended.error}). Tell the owner.` }
-    await deps.forgetStarted([agent.paneId]).catch(() => undefined)
-    deps.limiter.record(agent.paneId)
-    await deps.done?.({ tool: "end_agent", targets: [agentTarget(agent)], summary: `Ended ${agent.name} in ${space}. A worktree with work is kept.`, result: "ended" })
-    await deskNote(fresh, `Ended ${agent.name} in ${space}.`)
-    return { ok: true, text: `Ended ${agent.name} in ${space}. A clean worktree is removed; one with work is kept, with a note in its space.` }
+    return facts
+  }
+
+  // The most idle agent the lead started that is safe to end, ended under the shared guard; else why each was kept.
+  type Freed = { ok: true; line: string } | { ok: false; kept: string }
+  const freeOn = async (fresh: EngineSnapshot): Promise<Freed> => {
+    if (deps.active() !== null) return { ok: false, kept: "" }
+    const all = factsOn(fresh)
+    if (all === null) return { ok: false, kept: "" }
+    const { candidates, kept } = freeOrder(all, deps.now())
+    for (const facts of candidates) {
+      const left = await deps.workLeft!(facts.agent).catch(() => "could not be checked")
+      if (left !== null) {
+        kept.push({ facts, reason: `its worktree ${left}` })
+        continue
+      }
+      if (!deps.limiter.check(facts.agent.paneId).ok) {
+        kept.push({ facts, reason: "sent to too often just now" })
+        continue
+      }
+      const space = fresh.spaces.find((candidate) => candidate.id === facts.agent.workspaceId)?.label ?? ""
+      const why = `idle since ${clock(facts.idleSince ?? 0)}, nothing unpushed`
+      const ended = await endNow(fresh, facts.agent, space, why)
+      if (ended.ok) return { ok: true, line: `Ended ${facts.agent.name} in ${space} to free a slot (${why}).` }
+      kept.push({ facts, reason: ended.error })
+    }
+    return { ok: false, kept: keptLines(kept) }
+  }
+
+  const freeSlot = async (): Promise<Freed> => {
+    const ran = await deps.run(freeOn)
+    return ran.ok ? ran.value : { ok: false, kept: "" }
   }
 
   const end = async (target: { agent: string; space: string | null }): Promise<LeadAgentResult> => {
@@ -279,6 +360,18 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
       const all = deps.started()
       const live = liveStarted(all, snapshot)
       if (live.length !== all.length) await deps.forgetStarted(all.filter((entry) => !live.includes(entry)).map((entry) => entry.paneId)).catch(() => undefined)
+    },
+    // Read-only, for status: the same checks without the guard, so it may differ from what a start finds a moment later.
+    // Below the cap nothing would be freed, so no git runs.
+    freeable: async (snapshot) => {
+      const free = new Set<string>()
+      if (liveStarted(deps.started(), snapshot).length < LEAD_AGENT_CAP) return free
+      const all = factsOn(snapshot)
+      if (all === null) return free
+      for (const facts of freeOrder(all, deps.now()).candidates) {
+        if ((await deps.workLeft!(facts.agent).catch(() => "could not be checked")) === null) free.add(facts.agent.paneId)
+      }
+      return free
     },
   }
 }
