@@ -15,7 +15,7 @@ import { fromLead, MINE_BODY } from "../core/leadHeader.js"
 import type { SpaceGroups } from "./spaceGroups.js"
 import type { SpaceHomes } from "./spaceHomes.js"
 import type { LiveAgent, WorktreeCleaner } from "../worktrees/worktreeCleanup.js"
-import type { CleanupChoice } from "../worktrees/worktreeDecision.js"
+import { workKept, type CleanupChoice } from "../worktrees/worktreeDecision.js"
 import type { EndInput, EndOutcome, ManageApi } from "../lead/leadAgents.js"
 import type { WorktreeRecord, WorktreeRecords } from "../worktrees/worktreeRecords.js"
 import type { WorktreeInfo } from "../../shared/types.js"
@@ -114,6 +114,19 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
     }
     await worktrees.forget(ended.map((agent) => agent.paneId)).catch(() => undefined)
     await deps.folderAgents?.forget(ended.map((agent) => agent.paneId)).catch(() => undefined)
+  }
+
+  // Every worktree Got6 made for it, judged as if it had ended: the first one that would be kept, and why.
+  const workLeft = async (agent: SnapshotAgent): Promise<string | null> => {
+    const live = liveAgents().filter((other) => other.paneId !== agent.paneId)
+    const record = worktrees.find(agent)
+    const folder = deps.folderAgents?.find(agent) ?? null
+    const records = [...(record && !(await nothingMade(record, live)) ? [record, ...extraRecords(record)] : []), ...(folder === null ? [] : cleanupRecords(folder))]
+    for (const made of records) {
+      const kept = workKept(await worktreeCleaner.inspect(made, live).catch(() => null))
+      if (kept !== null) return kept
+    }
+    return null
   }
 
   app.get("/api/agents/:paneId/worktree", async (request, reply) => {
@@ -292,5 +305,5 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
     }),
   )
 
-  return { endAgent, renameAgent }
+  return { endAgent, renameAgent, workLeft }
 }

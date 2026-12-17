@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- When the lead already has 6 agents it started, `start_agent` ends its most idle one that is safe to end (idle 30 minutes, nothing waiting on you or the lead, worktree clean and pushed) and says which. If none is safe it refuses as before, with why each was kept. `status` marks such agents "can be freed".
+
 ## v0.10.0
 
 ### New
