@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
@@ -8,6 +8,12 @@ import path from "node:path"
 // folder is removed either way. Other runs at the same time have their own folder, so they never count.
 
 const KEYS = ["TMPDIR", "TMP", "TEMP"] as const
+
+// Claude counts as installed only when a program is found, so a test must not depend on this machine having one.
+// One harmless stand-in per run (it only exits; no real claude is ever started); tests/setupClaudeStub.ts puts it
+// on each file's PATH. It is made and removed here, not per file: a file whose tests are all skipped runs no afterAll.
+export const CLAUDE_STUB_ENV = "GOT6_TEST_CLAUDE_STUB"
+const STUB_NAME = "claude-stub"
 
 let runDir = ""
 const saved = new Map<string, string | undefined>()
@@ -22,15 +28,22 @@ export function setup(): void {
     saved.set(key, process.env[key])
     process.env[key] = runDir
   }
+  const stub = path.join(runDir, STUB_NAME)
+  mkdirSync(stub)
+  const name = process.platform === "win32" ? "claude.exe" : "claude"
+  writeFileSync(path.join(stub, name), process.platform === "win32" ? "" : "#!/bin/sh\nexit 1\n")
+  if (process.platform !== "win32") chmodSync(path.join(stub, name), 0o755)
+  saved.set(CLAUDE_STUB_ENV, process.env[CLAUDE_STUB_ENV])
+  process.env[CLAUDE_STUB_ENV] = stub
 }
 
 export function teardown(): void {
-  for (const key of KEYS) {
+  for (const key of [...KEYS, CLAUDE_STUB_ENV]) {
     const value = saved.get(key)
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
   }
-  const left = leftovers(runDir)
+  const left = leftovers(runDir).filter((name) => name !== STUB_NAME)
   rmSync(runDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   if (left.length === 0) return
   throw new Error(`Tests left ${left.length} temp entr${left.length === 1 ? "y" : "ies"} behind (each test must remove what it makes):\n${leftoverReport(left, testSources())}`)
