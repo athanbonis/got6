@@ -23,6 +23,8 @@ import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { RATE_WARNING_NOTE } from "../../src/server/engine/headless.js"
 import type { Engine } from "../../src/server/engine/engine.js"
 import { sessionHeaders } from "./session.js"
+import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { MODE_NOT_TAKEN_NOTE } from "../../src/server/engine/processEngine.js"
 
 // The whole process engine against a fake `claude` (a node script, never the real binary), with Got6 listening on a free 127.0.0.1 port.
 const FAKE_CLAUDE = fileURLToPath(new URL("../fixtures/fake-claude.mjs", import.meta.url))
@@ -42,12 +44,17 @@ let draftsOn: boolean
 let spawned: string[][]
 // Talk mode: the run counts turns instead of reading message ids (as for an agent kind without them).
 let counted: boolean
+// The space's permission mode, and variables added to each fake's environment.
+let spaceMode: PermissionMode | undefined
+let fakeEnv: Record<string, string>
 
 beforeEach(async () => {
   leads = new Set()
   draftsOn = false
   spawned = []
   counted = false
+  spaceMode = undefined
+  fakeEnv = {}
   dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-claude-"))
   const store = await openStore(dir)
   const events = createMemoryEngineEvents()
@@ -62,12 +69,13 @@ beforeEach(async () => {
   const host = createPermissionHost({ requests, dir, url: () => url })
   exits = []
   const spawn = (command: string, args: readonly string[], cwd: string, env?: Readonly<Record<string, string>>): OwnedProcess => {
-    const proc = spawnOwnedProcess(command, args, cwd, env)
+    const proc = spawnOwnedProcess(command, args, cwd, { ...env, ...fakeEnv })
     spawned.push([...args])
     exits.push(new Promise((resolve) => proc.onExit(() => resolve())))
     return proc
   }
-  engine = createProcessEngine({ sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false, reportsPickup: undefined } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, settleMs: 1500 })
+  engine = createProcessEngine({ sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false, reportsPickup: undefined } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, // Unset: no mode, as with no permissionModeOf.
+    permissionModeOf: () => spaceMode as PermissionMode, settleMs: 1500 })
   const poller = createPoller(engine, store)
   app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile: await openProfile(dir), sessionKey: KEY, hookToken: "hook-token-e2e", webRoot: null, subagents, permissions: { endpoint: host, requests } })
   await app.listen({ host: "127.0.0.1", port: 0 })
@@ -305,4 +313,31 @@ test("a lead's text before a tool call is pushed as an update, never a reply, an
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["the beds"]), { timeout: 10_000 })
   expect(pushed.filter((event) => event.kind === "update")).toEqual([{ kind: "update", paneId, text: "Checking the beds." }, { kind: "update", paneId, text: null }])
   expect(pushed.findIndex((event) => event.kind === "update" && event.text === null)).toBeLessThan(pushed.findIndex((event) => event.kind === "reply"))
+}, 30_000)
+
+test("a space's new mode reaches a running agent from its next turn, in the same process", async () => {
+  spaceMode = "ask"
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default"]), { timeout: 10_000 })
+  spaceMode = "auto"
+  engine.applyModes?.(null)
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default", "mode: auto"]), { timeout: 10_000 })
+  expect(spawned).toHaveLength(1)
+}, 30_000)
+
+test("a mode the agent won't take live: it restarts on the same chat when idle, and the message is sent once", async () => {
+  spaceMode = "ask"
+  fakeEnv = { FAKE_CLAUDE_KEEP_MODE: "1" }
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default"]), { timeout: 10_000 })
+  spaceMode = "auto"
+  engine.applyModes?.(null)
+  await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: MODE_NOT_TAKEN_NOTE })), { timeout: 10_000 })
+  expect(await engine.prompt(paneId, "mode")).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default", "mode: auto"]), { timeout: 10_000 })
+  expect(spawned).toHaveLength(2)
+  expect(spawned[1]).toEqual(expect.arrayContaining(["--resume", "--permission-mode", "auto"]))
 }, 30_000)

@@ -41,6 +41,9 @@ export interface Engine {
   // Got6's own text into the turn the agent is running now, as a steer. It is never stored, never starts a run or a turn,
   // and never waits: true only when it was sent. Absent when the engine cannot.
   steer?(paneId: string, text: string): Promise<boolean>
+  // A space's permission mode changed (null: the lead's). Each running agent there takes it from its next turn where its
+  // kind can; else it restarts on its session once idle, before its next message. Absent when the engine cannot.
+  applyModes?(workspaceId: string | null): void
   // Ends the agent's process, if one runs, keeping its session: its next message resumes it with the start settings read again.
   stopRun(paneId: string): Promise<void>
   // Hibernate: ends the agent's process like stopRun and marks it sleeping; its next prompt resumes the same session first, then types

@@ -12,6 +12,7 @@ const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "alpha" }], agent
 let dir: string
 let homes: SpaceHomes
 let app: FastifyInstance
+let applied: (string | null)[]
 
 async function build(): Promise<void> {
   app = Fastify()
@@ -19,6 +20,7 @@ async function build(): Promise<void> {
     poller: { current: () => SNAPSHOT },
     withFreshSnapshot: (_reply, change) => change(SNAPSHOT),
     spaceHomes: homes,
+    engine: { applyModes: (id) => void applied.push(id) },
   })
   await app.ready()
 }
@@ -26,6 +28,7 @@ async function build(): Promise<void> {
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "got6-mode-routes-"))
   homes = await openSpaceHomes(dir)
+  applied = []
 })
 afterEach(async () => {
   await app.close()
@@ -41,8 +44,11 @@ test("auto until set; a known mode is saved, anything else refused", async () =>
   expect((await put({ mode: "ask" })).statusCode).toBe(204)
   expect((await get()).json()).toEqual({ mode: "ask" })
   expect(homes.permissionMode({ id: "w1", label: "alpha" })).toBe("ask")
+  // Running agents in the space are told once the mode is saved; a refused change tells no one.
+  expect(applied).toEqual(["w1"])
   expect((await put({ mode: "bypassPermissions" })).json()).toEqual({ error: "bad_mode" })
   expect((await put({ mode: "auto" }, "w9")).statusCode).toBe(404)
   expect((await get("w9")).statusCode).toBe(404)
+  expect(applied).toEqual(["w1"])
 })
 

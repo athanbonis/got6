@@ -5,10 +5,12 @@
 ### Changed
 
 - Fewer wake-ups of the lead. An agent's reply that only says its work is still running (marked `(running)` on its last line) doesn't wake it; the next wake carries it as one line, and it wakes the lead after about 10 minutes if the agent sits idle with nothing running. After a handover, an agent with nothing open and nothing new replies `(quiet)`, which never wakes it. A question, a failure, an Allow / Deny or a digest still wakes it. Claude and Codex agents.
+- A space's permission mode change (Ask, Edits, Auto) and the lead's mode now reach running Claude and Codex agents from their next turn, with no restart. If an agent can't take it while running, Got6 restarts it on the same chat when idle, before your next message. Other kinds switch at their next start.
 - A Codex lead now keeps your own MCP servers from your Codex config when "Lead uses my connectors" is on (the same switch as for Claude). In Ask, every call of those servers asks you on a card, also a sub-agent's. In Auto, a call a server marks read-only (and not destructive) runs, and the rest ask. Off keeps today's behaviour. claude.ai connectors stay Claude-only.
 
 ### Fixed
 
+- Sending a bug report from a GitHub account managed by a company (Enterprise Managed User) now says the account can't post here and to copy the report and send it to the owner.
 - A lead message queued while an agent handed over could be typed into the agent's first turn after the restart, so the agent's reply to the restart looked like the answer to the lead's job. It now waits for that turn to end.
 - The lead's chat on a phone: the start page shows its message box without scrolling, lines with buttons (such as a scheduled message) show their whole text with the buttons below (on a desktop, a long one stays one line with its buttons beside it), and times follow your device's format everywhere.
 - With an added Claude account as the default, the usage menu showed that account's numbers for the usual login too, and new agents did not move to the usual login when the default was full. The usual login is now always read from its own folder, and its numbers saved by an older version are dropped once.

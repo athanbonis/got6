@@ -268,6 +268,14 @@ An agent's model can be switched whenever it is not running a turn (no turn, no 
 
 The effort level switches the same way, in the same dialog, with `--effort`. The stream does not report effort, so the tag shows the level Got6 set ("Opus · high"); none is shown for the default.
 
+## Mode switch
+
+A space's new permission mode (or the lead's, from Setup) reaches its running agents without a restart where the kind can:
+
+- Claude: a `set_permission_mode` control request on stdin, sent once. Claude reads its input in order, so the next message runs in the new mode; a tool call already running keeps its answer. An error, or an answer naming another mode, counts as not taken.
+- Codex: the next turn's `sandboxPolicy` (the approval policy is the same in every mode). A turn already running keeps its sandbox. After a turn that could write, an Ask turn sends `{type:"readOnly"}`. A write mode needs the thread's folder confirmed at start; the lead's turns stay held as before.
+- Not taken, or a kind that can't: the chat gets a note, and before the agent's next message Got6 ends its idle process and resumes the same session with the new mode, then sends the message once. Not while a turn, sub-agent or background work runs. A kind that can't resume (Antigravity) keeps the mode until it next starts.
+
 ## Worktree hooks
 
 An agent that starts in the main checkout gets two hooks for its run only, passed with `--settings`: a PreToolUse guard that denies writes until it has entered its worktree (`src/hook/guard-hook.mjs`) and a PostToolUse hook on `EnterWorktree` that sets the worktree up (`src/hook/worktree-hook.mjs`). Each run gets `GOT6_PANE_ID` and `GOT6_HOOK_HOME` in its environment, so the hooks find Got6. Nothing is written to the user's Claude Code settings.

@@ -47,7 +47,7 @@ export function PermissionModeSection({ spaceId, disabled }: PermissionModeSecti
           <input type="radio" name={`${id}-mode`} value={option.mode} checked={view.mode === option.mode} onChange={() => void choose(option.mode)} /> {option.label}
         </label>
       ))}
-      <p className="muted small">Applies when an agent next starts or resumes.</p>
+      <p className="muted small">Claude and Codex agents switch from their next turn; others when they next start.</p>
       {error !== null && (
         <p className="inline-error" id={`${id}-error`} role="alert">
           {error}

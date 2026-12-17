@@ -139,6 +139,12 @@ interface Run {
   accountFolder: string | null
   // Ends a wait for a turn that will not come (see SETTLE_MS in headless.ts).
   settleTimer: ReturnType<typeof setTimeout> | null
+  // The permission mode it runs in (started with, or changed to live); null when none was given.
+  mode: PermissionMode | null
+  // A newer mode it could not take live: it restarts on its session once idle, before the next message.
+  modeStale: boolean
+  // The mode before the last live change asked for, put back if the agent refuses it.
+  modeWas: PermissionMode | null
 }
 
 // Said on a deny when Got6 has no way to ask the owner for this run.
@@ -146,6 +152,7 @@ interface Run {
 export const CONNECTOR_CHECK_MS = 15_000
 export const MAX_CONNECTOR_CHECKS = 3
 
+export const MODE_NOT_TAKEN_NOTE = "The agent didn't take the space's new mode while running. Got6 restarts it on the same chat before your next message."
 export const NO_ASK_REASON = "Got6 could not ask the user about this, so it was denied."
 export const READ_ONLY_REFUSED = "This agent kind can't run a read-only job."
 
@@ -198,6 +205,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const slots = new Map<string, Slot>()
   const runs = new Map<string, Run>()
   let runsStarted = 0
+  // Live mode changes asked for, across runs, so each answer is matched to its request.
+  let modeChanges = 0
   // The guidance each agent's last run start was told, for the prompt view.
   const guidanceSent = new Map<string, string>()
   // Agents whose process was stopped for idling: the session they will resume, and the memory the process held.
@@ -304,7 +313,14 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   // Steps first: a turn's last steps (its usage) come on the line that ends it.
   const take = (run: Run, { events: parsed, steps }: HeadlessLine): void => {
     for (const activityStep of steps) deps.activity?.record(run.paneId, run.fallback.cwd, activityStep)
-    for (const event of parsed) step(run, event)
+    for (const event of parsed) {
+      if (event.kind === "modeAnswer" && !event.took) {
+        run.mode = run.modeWas
+        run.modeStale = true
+        apply(run, { kind: "note", text: MODE_NOT_TAKEN_NOTE })
+      }
+      step(run, event)
+    }
     // After the line's text: a text written before a tool call is an update, not the reply.
     if (steps.some((one) => one.kind === "tool" && one.helper === null)) step(run, { kind: "toolStart" })
   }
@@ -352,6 +368,35 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
 
   // Throws when the process cannot be started. saved: the settings a first start gets from its start arguments are read
   // again, as on a resume (a fresh session starts without --resume but with them).
+  // The mode a run of this agent should have now: a job's own, else the space's. The lead has one setting: Settings'
+  // lead mode replaces its job's mode; a stricter space still wins.
+  const modeFor = (session: EngineSession): PermissionMode | undefined => {
+    const spaceMode = deps.permissionModeOf?.({ id: session.workspaceId, label: session.spaceLabel })
+    if (deps.leadOf?.(session.paneId) === true && deps.leadModeOf) return stricterMode(deps.leadModeOf(), spaceMode)
+    return deps.jobLimitsOf?.(session.paneId)?.mode ?? spaceMode
+  }
+
+  // A mode changed since the run started reaches it live where its kind can (Claude's control request, Codex's next
+  // turn), else it is marked to restart on its session once idle. Never mid-call: a running call keeps its answer.
+  const syncMode = (run: Run): void => {
+    if (run.settled || run.ending || run.mode === null) return
+    const want = modeFor(run.fallback)
+    if (want === undefined) return
+    if (want === run.mode) {
+      run.modeStale = false
+      return
+    }
+    // Refused once: it restarts instead of being asked again.
+    if (run.modeStale) return
+    const line = run.headless.modeLine
+    const took = run.session.setMode ? run.session.setMode(want) : line !== undefined && run.proc.write(line(want, ++modeChanges))
+    if (took) {
+      run.modeWas = run.mode
+      run.mode = want
+      run.modeStale = false
+    } else run.modeStale = true
+  }
+
   const startRun = (session: EngineSession, headless: HeadlessAgent, resumeId: string | null, extra: readonly string[], saved = resumeId !== null, cwd = session.cwd): Run => {
     // Checked before anything opens: limits the adapter refuses stop the run.
     const limitArgs = !saved || !deps.integrationArgsOf ? [] : deps.integrationArgsOf({ id: session.workspaceId, label: session.spaceLabel }, session.agentType)
@@ -365,10 +410,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const channel = openChannel(session.paneId, headless)
     const permissionArgs = channel !== null && headless.permissions ? headless.permissions.args(channel.configFile) : []
     if (isLead) headless.prepareLeadFolder?.(cwd)
-    const spaceMode = deps.permissionModeOf?.({ id: session.workspaceId, label: session.spaceLabel })
-    const ownMode = job?.mode ?? spaceMode
-    // The lead has one setting: Settings' lead mode replaces its job's mode; a stricter space still wins.
-    const mode = isLead && deps.leadModeOf ? stricterMode(deps.leadModeOf(), spaceMode) : ownMode
+    const mode = modeFor(session)
     const modeArgs = mode !== undefined && headless.modeArgs ? headless.modeArgs(mode) : []
     const readOnlyArgs = job?.readOnly === true && headless.readOnlyArgs ? headless.readOnlyArgs() : []
     const trustArgs = repoTrustArgs(deps.trustedOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? true, headless.untrustedArgs)
@@ -445,7 +487,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null, accountFolder: runAccount }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))
@@ -541,6 +583,13 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
 
   const prompt = async (paneId: string, text: string, options?: PromptOptions): Promise<PromptResult> => {
     let run = runs.get(paneId)
+    if (run) syncMode(run)
+    // A mode it could not take live: restarted on its session first, only when idle with nothing in the background,
+    // so no turn is cut off. Otherwise this message goes in the old mode and a later one restarts it.
+    if (run?.modeStale === true && run.headless.resumes && events.status(paneId) === "idle" && run.state.helpers.size === 0 && sessionOf(paneId)?.sessionId) {
+      await endRun(paneId)
+      run = runs.get(paneId)
+    }
     if (!run) {
       const session = sessionOf(paneId)
       if (!session) return { ok: false, error: "not_found", detail: "No such agent." }
@@ -589,6 +638,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         },
       ),
     prompt,
+    applyModes(workspaceId) {
+      for (const run of runs.values()) if (workspaceId === null || run.fallback.workspaceId === workspaceId) syncMode(run)
+    },
     stopRun: endRun,
     hibernate,
     // The old session stays on disk; Got6 only stops resuming it.

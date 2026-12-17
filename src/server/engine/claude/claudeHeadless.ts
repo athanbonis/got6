@@ -585,9 +585,42 @@ export function claudeConnectorsOffNote(env: Readonly<Record<string, string | un
   return value === "false" || value === "0" ? "Got6 was started with ENABLE_CLAUDEAI_MCP_SERVERS turned off, so its Claude Code agents get no claude.ai connectors. Start Got6 without it." : null
 }
 
+// A live permission mode change: the set_permission_mode control request (Agent SDK setPermissionMode(), "only available
+// in streaming input mode", https://code.claude.com/docs/en/agent-sdk/permissions: "takes effect immediately for all
+// subsequent tool requests"). Claude Code reads its input in order, so a message written after it runs in the new mode.
+// claude -p answers with the mode now in effect, which can differ from the one asked for (its own schema text, 2.1.35x);
+// the field is read as response.mode when it is there. An error, or another mode named, means it did not take it.
+const MODE_ID = "got6-mode-"
+
+const askedModes = new Map<string, string>()
+const MAX_ASKED_MODES = 100
+
+// count: unique across runs (the engine's own count), so an answer is matched to the mode it asked for.
+export function claudeModeLine(mode: PermissionMode, count: number): string {
+  const id = `${MODE_ID}${count}`
+  askedModes.set(id, CLAUDE_PERMISSION_MODES[mode])
+  for (const oldest of askedModes.keys()) {
+    if (askedModes.size <= MAX_ASKED_MODES) break
+    askedModes.delete(oldest)
+  }
+  return `${JSON.stringify({ type: "control_request", request_id: id, request: { subtype: "set_permission_mode", mode: CLAUDE_PERMISSION_MODES[mode] } })}\n`
+}
+
+function modeAnswer(line: Record<string, unknown>): HeadlessEvent | null {
+  const response = line.response
+  if (line.type !== "control_response" || !isRecord(response) || typeof response.request_id !== "string" || !response.request_id.startsWith(MODE_ID)) return null
+  const asked = askedModes.get(response.request_id)
+  askedModes.delete(response.request_id)
+  if (response.subtype !== "success") return { kind: "modeAnswer", took: false }
+  const named = isRecord(response.response) ? response.response.mode : undefined
+  return { kind: "modeAnswer", took: named === undefined || (asked !== undefined && named === asked) }
+}
+
 function lineEvents(line: Record<string, unknown>): HeadlessEvent[] {
   const fresh = mcpStatusServers(line)
   if (fresh !== null) return connectorEvents(fresh)
+  const mode = modeAnswer(line)
+  if (mode !== null) return [mode]
   if (line.type === "system" && line.subtype === "init" && typeof line.session_id === "string" && SESSION_ID.test(line.session_id)) {
     const model = stringOrNull(line.model)
     const session: HeadlessEvent = { kind: "session", sessionId: line.session_id, model }
@@ -847,6 +880,7 @@ export const CLAUDE_HEADLESS = {
   mergeArgs: claudeMergeArgs,
   userLine: claudeUserLine,
   connectorCheckLine: claudeConnectorCheckLine,
+  modeLine: claudeModeLine,
   parseLine: parseClaudeLine,
   readLine: readClaudeLine,
   permissions: { config: claudePermissionConfig, args: claudePermissionArgs, parse: parseClaudePermission, answer: claudePermissionAnswer },

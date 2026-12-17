@@ -690,3 +690,34 @@ test("Got6's file tools show as a read and as searches; another server's tool of
   expect(category("got6", "status")).toEqual([["got6.status", "other"]])
   expect(category("mine", "search_files")).toEqual([["mine.search_files", "other"]])
 })
+
+test("a new mode takes effect from the next turn: its sandbox, then read-only again for Ask; never for the lead or without a confirmed folder", () => {
+  const readOnly = { type: "readOnly", networkAccess: false }
+  const env = session(null, "ask")
+  env.codex.send("one")
+  env.read({ id: 1, result: {} })
+  env.read({ id: 2, result: { thread: { id: "thr_1" }, approvalPolicy: "on-request", cwd: "/work/garden", sandbox: readOnly } })
+  const turnSandboxes = () => env.written.filter((message) => message.method === "turn/start").map((message) => (message.params as { sandboxPolicy?: unknown }).sandboxPolicy ?? null)
+  const finish = (id: number, turn: string) => {
+    env.read({ id, result: { turn: { id: turn, status: "inProgress", items: [] } } })
+    env.read({ method: "turn/completed", params: { threadId: "thr_1", turn: { id: turn, status: "completed", items: [], error: null } } })
+  }
+  // Mid-turn: the running turn keeps its sandbox; the next one gets the new mode's.
+  expect(env.codex.setMode?.("auto")).toBe(true)
+  finish(3, "turn_1")
+  env.codex.send("two")
+  finish(4, "turn_2")
+  expect(env.codex.setMode?.("ask")).toBe(true)
+  env.codex.send("three")
+  expect(turnSandboxes()).toEqual([null, TURN_SANDBOX, { type: "readOnly" }])
+
+  // The thread's folder was not confirmed (an Ask start does not check it): no write mode live.
+  const unsure = session(null, "ask")
+  unsure.codex.send("one")
+  unsure.read({ id: 1, result: {} })
+  unsure.read({ id: 2, result: { thread: { id: "thr_1" }, approvalPolicy: "on-request", sandbox: readOnly } })
+  expect(unsure.codex.setMode?.("auto")).toBe(false)
+  expect(unsure.codex.setMode?.("ask")).toBe(true)
+  // No start mode: nothing to change from.
+  expect(session(null, null).codex.setMode?.("auto")).toBe(false)
+})

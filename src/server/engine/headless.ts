@@ -51,6 +51,8 @@ export type HeadlessEvent =
   | { kind: "answering"; ids: string[] }
   // The agent took these messages in (ids Got6 gave them; reportsPickup agents only).
   | { kind: "taken"; ids: string[] }
+  // The agent's answer to a live permission mode change (modeLine): took is false when it refused or named another mode.
+  | { kind: "modeAnswer"; took: boolean }
   | {
       kind: "turnEnd"
       replyId: string | null
@@ -187,6 +189,8 @@ export interface HeadlessSession {
   // Got6's own text into the turn now running, never stored and never its own turn. True only when it was sent; false
   // when nothing was (no turn it can go into, or a message of the owner still waits), and then nothing is kept.
   steerNow?(text: string): boolean
+  // Changes the permission mode from the next turn on; false when this session can't (then it keeps its mode).
+  setMode?(mode: PermissionMode): boolean
 }
 
 export interface HeadlessSessionStart {
@@ -280,6 +284,9 @@ export interface HeadlessAgent {
   // A stdin line asking the agent for a fresh connector report (count: 1, 2, ...), answered on stdout as a connectors
   // event. Sent while a report still has sources connecting. Absent: only the start-up report counts.
   connectorCheckLine?(count: number): string
+  // A stdin line that changes the running session's permission mode (count: 1, 2, ...), answered on stdout as a
+  // modeAnswer event. Absent: a line session takes a new mode only when it starts or resumes.
+  modeLine?(mode: PermissionMode, count: number): string
   // tokenArgs and tokenEnv trim the lead when TokenSettings.leadTrimmed is on (and drop its connectors when
   // leadConnectors is off); absent means the kind's lead always loads everything.
   trimsLead?: true
@@ -619,6 +626,9 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
     }
     case "taken":
       return { state: { ...state, pickupSeen: true }, out: [{ kind: "taken", ids: input.ids }] }
+    case "modeAnswer":
+      // The engine reads it itself; nothing about the turn changes.
+      return { state, out: [] }
     case "settled":
       // Quiet after a turn: nothing more comes for what still waited.
       return state.open ? { state, out: [] } : { state: { ...state, waiting: 0, unanswered: [], settledSends: state.sends, settledTurns: state.turns }, out: [] }

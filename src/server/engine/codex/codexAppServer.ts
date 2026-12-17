@@ -387,7 +387,7 @@ export function codexInputText(text: string): string {
 export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo): HeadlessSession {
   // The lead is held: read-only and asking, whatever the space's mode; Got6 declines every ask it makes.
   const lead = start.lead === true
-  const wanted = lead ? CODEX_MODES.ask : start.mode === null ? null : CODEX_MODES[start.mode]
+  let wanted = lead ? CODEX_MODES.ask : start.mode === null ? null : CODEX_MODES[start.mode]
   // The owner's MCP servers stay on for the lead when "Lead uses my connectors" is on (default); see codexLeadMcp.ts.
   const connectors = lead && start.leadConnectors !== false
   let instructions = lead ? codexLeadGuidance(connectors) : start.instructions
@@ -399,6 +399,11 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   const ledger = createCallLedger()
   // Set again once the owner's config is read, before the thread starts.
   let sandboxPolicy = turnSandbox(wanted, null)
+  let turnConfig: unknown = null
+  // The thread said it runs in the agent's folder (checked when a mode that may write started it, see codexSettingsProblem).
+  let cwdConfirmed = false
+  // A turn's sandboxPolicy stays for the turns after it, so once a turn could write, an Ask turn says read-only itself.
+  let wroteTurn = false
   const run: CodexRun = {
     nextId: 1,
     nextSideId: SIDE_ID_START,
@@ -457,6 +462,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.lastText = null
     const told = fallbackNote === null ? "" : `${fallbackNote}\n\n`
     fallbackNote = null
+    if (sandboxPolicy !== null && sandboxPolicy.type !== "readOnly") wroteTurn = true
     return request("turn/start", { threadId: run.threadId, input: codexInput(`${told}${codexInputText(text)}`, waiting.images), approvalsReviewer: APPROVALS_REVIEWER, ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
   }
 
@@ -662,6 +668,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       run.compactLimit = compactLimitOf(config)
       threadConfig = { ...codexEnvPolicy(config), ...held }
       sandboxPolicy = turnSandbox(wanted, config)
+      turnConfig = config
       const said = found.why === null ? EMPTY : { events: [{ kind: "notice", text: found.why } satisfies HeadlessEvent], steps: [{ kind: "error", text: found.why } satisfies ActivityStep] }
       if (start.resumeId === null) {
         const made = newThread(ownInstructions)
@@ -689,6 +696,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
         io.stop(problem !== null ? `Codex did not take the space's permission mode (${problem}), so Got6 stopped it before sending anything. Check its config, then send again.` : `Codex did not take Got6's approval setting (${reviewer}), so Got6 stopped it before sending anything. Check its config, then send again.`)
         return EMPTY
       }
+      cwdConfirmed = typeof result.cwd === "string" && samePlace(result.cwd, start.cwd)
       // The owner's servers stay only when Codex says approvals go to the owner; else the thread is made again without them.
       if (servers.owner.length > 0 && !reviewerConfirmed(result)) {
         // A thread that is already loaded keeps its servers, and the process ends with the refusal, so no second resume.
@@ -1034,6 +1042,21 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       return startTurn(waiting)
     },
     steerNow: steerOwn,
+    // A space's new mode from the next turn on: only the turn's sandbox differs between modes (the approval policy is
+    // the same). A mode that may write needs the thread's folder confirmed. A turn already running
+    // keeps its sandbox. { type: "readOnly" } is SandboxPolicy::ReadOnly in v2/permissions.rs (not tried on the real CLI).
+    setMode(mode) {
+      // The lead's turns stay held whatever the mode; its run-command tool reads the mode itself.
+      if (lead) return true
+      if (run.broken || wanted === null) return false
+      const next = CODEX_MODES[mode]
+      if (next.approval !== wanted.approval) return false
+      const write = turnSandbox(next, turnConfig)
+      if (write !== null && !cwdConfirmed) return false
+      wanted = next
+      sandboxPolicy = write ?? (wroteTurn ? { type: "readOnly" } : null)
+      return true
+    },
     readLine(raw) {
       let message: unknown
       try {

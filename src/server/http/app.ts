@@ -1133,8 +1133,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerSpaceRepoRoutes(app, { fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, managedRoot: deps.managed?.root, clone, fetcher: cloneFetcher, untrust: (space) => spaceHomes.setTrusted(space, false), includeFile: worktreeIncludeFile() })
   registerSharedCloneRoutes(app, { poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, slowGit: deps.git ?? runGitClone, fetch: deps.fetchClone ?? (async () => false), copyIncluded: async (from, to) => void (worktreeIncludeFile() === null ? undefined : await copyIntoWorktree(from, to, await includedFiles(from, worktreeIncludeFile() ?? "", git))), managedRoot: deps.managed?.root, now })
   registerWorktreeSetupRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, includeFile: worktreeIncludeFile() })
-  registerPermissionModeRoutes(app, { poller, withFreshSnapshot, spaceHomes })
-  if (deps.got6Settings) registerSettingsRoutes(app, deps.got6Settings)
+  registerPermissionModeRoutes(app, { poller, withFreshSnapshot, spaceHomes, engine: deps.engine })
+  // The lead's mode reaches its running process from its next turn, as a space's does.
+  if (deps.got6Settings) registerSettingsRoutes(app, deps.got6Settings, (id) => (id === "leadPermissionMode" ? deps.engine.applyModes?.(null) : undefined))
   const accountTools = deps.accountTools
   const tools: AccountTools | undefined = accountTools && {
     processes: accountTools.processes,

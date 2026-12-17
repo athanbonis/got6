@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify"
 import { checkPermissionModeBody, type PermissionModeView } from "../../shared/permissionMode.js"
-import type { EngineSnapshot } from "../engine/engine.js"
+import type { Engine, EngineSnapshot } from "../engine/engine.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { stringParam } from "../core/requestParams.js"
 import type { SpaceHomes } from "../spaces/spaceHomes.js"
@@ -9,11 +9,12 @@ export interface PermissionModeRouteDeps {
   poller: { current(): EngineSnapshot | null }
   withFreshSnapshot: WithFreshSnapshot
   spaceHomes: SpaceHomes
+  engine?: Pick<Engine, "applyModes">
 }
 
 const BODY_LIMIT = 1024
 
-// A space's permission mode, edited only from its Settings tab. Read when an agent next starts or resumes.
+// A space's permission mode, edited only from its Settings tab. Running agents take it from their next turn (see applyModes).
 export function registerPermissionModeRoutes(app: FastifyInstance, deps: PermissionModeRouteDeps): void {
   const { poller, withFreshSnapshot, spaceHomes } = deps
 
@@ -35,6 +36,7 @@ export function registerPermissionModeRoutes(app: FastifyInstance, deps: Permiss
       } catch {
         return reply.code(500).send({ error: "save_failed" })
       }
+      deps.engine?.applyModes?.(space.id)
       return reply.code(204).send()
     }),
   )

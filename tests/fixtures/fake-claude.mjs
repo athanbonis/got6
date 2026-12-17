@@ -8,6 +8,8 @@
 //                    replies with that message's "say" words. Each message's uuid is echoed as Claude Code does
 //   "say <words>"    replies with the words of its first line; with --include-partial-messages it streams them first,
 //                    a few characters every 100 ms, as stream_event lines (a helper's text in between, which must not count)
+//   mode             replies "mode: <permission mode now>" (from --permission-mode, then set_permission_mode requests;
+//                    FAKE_CLAUDE_KEEP_MODE=1 refuses those)
 //   anything else    replies "echo: <text>" with usage, cost and a rate-limit warning
 import { readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
@@ -22,6 +24,7 @@ const promptTool = flag("--permission-prompt-tool")
 const configFile = flag("--mcp-config")
 const partial = args.includes("--include-partial-messages")
 const model = "claude-fake-1"
+let mode = flag("--permission-mode") ?? "default"
 let turn = 0
 
 const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
@@ -89,6 +92,11 @@ async function handle(text, uuid) {
   turn += 1
   answer(uuid)
   if (text === "crash") process.exit(3)
+  if (text === "mode") {
+    assistant(`mode: ${mode}`)
+    result(`mode: ${mode}`)
+    return
+  }
   if (text.startsWith("work ")) {
     // Works a while (a tool call); a message that came meanwhile is picked up into this turn, as Claude Code does
     // between tool calls, and the turn answers it from then on. No turn of its own follows for it.
@@ -166,6 +174,16 @@ lines.on("line", (line) => {
   try {
     message = JSON.parse(line)
   } catch {
+    return
+  }
+  if (message?.type === "control_request" && message.request?.subtype === "set_permission_mode") {
+    // Answered at once, between turns or not, as claude -p does; the next message runs in the new mode.
+    const request_id = message.request_id
+    if (process.env.FAKE_CLAUDE_KEEP_MODE === "1") emit({ type: "control_response", response: { subtype: "error", request_id, error: "Cannot set permission mode" } })
+    else {
+      mode = message.request.mode
+      emit({ type: "control_response", response: { subtype: "success", request_id, response: { mode } } })
+    }
     return
   }
   const uuid = typeof message?.uuid === "string" ? message.uuid : null
