@@ -18,9 +18,12 @@ export interface ShellShape {
   ink: number
 }
 
-// Tiny: few, firmer strokes. In its 44px box the drawing is about 30px across thinking and 36px working; the rest is room for the swell when something asks.
-export const TINY_SHAPE: ShellShape = { lines: 1, points: 56, hair: 0.95, guilloche: 0, vw: 472, vh: 472, ink: 1.35 }
 export const BIG_SHAPE: ShellShape = { lines: 18, points: 240, hair: 0.6, guilloche: 1, vw: 800, vh: 560, ink: 1 }
+
+// Labels belong to the opened graph; a big shell without them (Talk) passes labels={false}.
+export function showsLabels(size: "tiny" | "big", labels: boolean | undefined): boolean {
+  return labels ?? size === "big"
+}
 
 // One weight per state, summing to 1; they glide to the new state instead of jumping.
 export type Weights = readonly [number, number, number, number, number]

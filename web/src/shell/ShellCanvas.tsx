@@ -1,9 +1,10 @@
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react"
 import { addShell, type LoopShell } from "./shellLoop.js"
-import { approach, backingScale, BIG_SHAPE, blendWeights, FINISHED_S, layerAtY, TINY_SHAPE, weightsOf, type ShellState, type Weights } from "./shellGeometry.js"
+import { approach, backingScale, BIG_SHAPE, blendWeights, FINISHED_S, layerAtY, showsLabels, weightsOf, type ShellState, type Weights } from "./shellGeometry.js"
 import { fpsOf } from "./shellScheduler.js"
 import { drawShell, readShellColors, type ShellColors } from "./shellDraw.js"
-import { TINY_LAYERS, type ShellLayer } from "./shellLayers.js"
+import { shapeAt } from "./shellSizing.js"
+import { defaultLayers, type ShellLayer } from "./shellLayers.js"
 import { useReducedMotion } from "../useReducedMotion.js"
 
 // One shell on a canvas. The page's single loop (shellLoop.ts) draws it; it is skipped offscreen and with the tab hidden.
@@ -18,6 +19,8 @@ export interface ShellCanvasProps {
   exploded?: boolean
   // The shell may move; false holds it still (while the owner types).
   moving?: boolean
+  // Draw the layer names when opened; defaults to on for the big shell.
+  labels?: boolean
   className?: string
   label?: string
   // Makes the canvas a button that explodes it.
@@ -102,7 +105,7 @@ export function ShellCanvas(props: ShellCanvasProps) {
           el.width = Math.round(p.width * scale)
           el.height = Math.round(p.height * scale)
         }
-        drawShell({ ctx, scale, w: p.width, h: p.height, shape: p.size === "tiny" ? TINY_SHAPE : BIG_SHAPE, layers: p.layers ?? TINY_LAYERS, weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: p.size === "big", colors, finished: state === "finished", selected: pickedIndex(p) })
+        drawShell({ ctx, scale, w: p.width, h: p.height, shape: shapeAt(Math.max(p.width, p.height), window.devicePixelRatio), layers: p.layers ?? defaultLayers(p.state), weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: showsLabels(p.size, p.labels), colors, finished: state === "finished", selected: pickedIndex(p) })
       },
     }
     sync.current = () => {

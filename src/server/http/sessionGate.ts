@@ -48,7 +48,7 @@ export function fullDenied(method: string, route: string): boolean {
 // One browser tab per this many ms, so a caller can't flood the owner with tabs.
 export const OPEN_REQUEST_GAP_MS = 3000
 // Also what the installed app shows after a restart, when its old cookie no longer matches.
-const SIGNED_OUT_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Got6</title><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4"><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 16px}h1{font-size:1.25rem}</style></head><body><h1>Not signed in</h1><p>${SIGNED_OUT_TEXT}</p><p><a href="/">Reload</a></p></body></html>`
+const SIGNED_OUT_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Got6</title><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5"><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 16px}h1{font-size:1.25rem}</style></head><body><h1>Not signed in</h1><p>${SIGNED_OUT_TEXT}</p><p><a href="/">Reload</a></p></body></html>`
 const PLACEHOLDER_PAGE = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Got6</title></head><body><p>Got6 is running.</p></body></html>"
 
 function headerValue(request: FastifyRequest, name: string): string | undefined {

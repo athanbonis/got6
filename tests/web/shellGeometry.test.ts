@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { approach, backingScale, bigSize, blendWeights, ease, explodeLook, finishedFlash, lineLook, shellPoint, weightsOf, BIG_SHAPE } from "../../web/src/shell/shellGeometry.js"
+import { approach, backingScale, bigSize, blendWeights, ease, explodeLook, finishedFlash, lineLook, shellPoint, weightsOf, BIG_SHAPE, showsLabels } from "../../web/src/shell/shellGeometry.js"
 import { tinyShellState } from "../../web/src/shell/shellState.js"
 
 const base = { r: 1, q: 0.2, layer: 3, t: 4, weights: weightsOf("idle"), busy: 0, hot: 0, age: 0, reduce: false, guilloche: 0 }
@@ -74,4 +74,10 @@ test("the tiny shell thinks when only the lead works, asks when something waits"
   expect(tinyShellState([lead], false)).toBe("thinking")
   expect(tinyShellState([lead, other], false)).toBe("working")
   expect(tinyShellState([other], true)).toBe("needs")
+})
+
+test("labels default on for the big shell only, and can be turned off", () => {
+  expect(showsLabels("big", undefined)).toBe(true)
+  expect(showsLabels("tiny", undefined)).toBe(false)
+  expect(showsLabels("big", false)).toBe(false)
 })

@@ -1,12 +1,9 @@
-// The two bottom-bar glyphs, drawn here: fine hairlines in the shell's style, no icon set.
-// Lead is a thin shell swirl of three well-spaced lines (more merge into a blob at 1x); Spaces is three stacked layers fading toward the back.
-// Colour is currentColor (the tab sets it); non-scaling strokes stay one crisp line at any size.
+import { useMemo } from "react"
+import { shellPaths } from "./shell/shellPaths.js"
 
-const SHELL: ReadonlyArray<readonly [string, number]> = [
-  ["M19.2 12.6L19.5 13.5L19.6 14.5L19.6 15.5L19.5 16.5L19.2 17.4L18.8 18.4L18.3 19.3L17.7 20.1L16.9 20.8L16.1 21.4L15.1 21.9L14.2 22.2L13.2 22.4L12.2 22.5L11.2 22.5L10.3 22.3L9.4 22.1L8.6 21.7L7.9 21.3L7.2 20.9L6.7 20.4L6.2 20L5.7 19.5L5.4 19L5.1 18.5L4.8 18.1L4.6 17.7L4.4 17.3L4.2 16.9L4 16.6L3.9 16.3L3.8 15.9L3.7 15.6L3.6 15.3L3.5 15L3.5 14.7L3.5 14.4L3.6 14.2L3.7 13.9L3.8 13.6L4 13.4L4.2 13.1L4.5 12.9L4.7 12.7L5 12.6L5.3 12.4L5.6 12.3L5.8 12.2L6.1 12.1L6.3 12.1L6.5 12L6.6 11.9L6.7 11.9L6.7 11.8L6.7 11.7L6.7 11.5L6.6 11.4L6.5 11.1L6.4 10.9L6.3 10.6L6.2 10.2L6.1 9.8L6 9.4L6.1 8.9L6.1 8.4L6.3 8L6.5 7.5L6.8 7.1L7.1 6.7L7.6 6.3L8.1 6L8.6 5.8L9.2 5.6L9.8 5.5L10.5 5.5L11.1 5.5L11.8 5.6L12.5 5.8L13.2 6.1L13.8 6.4L14.5 6.7L15.1 7.2L15.8 7.6L16.4 8.2L17 8.7L17.5 9.4L18 10.1L18.5 10.9L18.9 11.7Z", 0.7],
-  ["M21.2 12.6L21.3 13.7L21.2 14.7L21 15.8L20.7 16.9L20.2 17.9L19.5 18.8L18.8 19.6L17.9 20.3L17 20.8L16 21.3L14.9 21.6L13.9 21.7L12.9 21.8L11.9 21.7L11 21.5L10.1 21.2L9.3 20.9L8.6 20.5L8 20.1L7.4 19.7L6.9 19.3L6.5 18.9L6.1 18.5L5.8 18.1L5.5 17.8L5.2 17.5L5 17.1L4.8 16.8L4.5 16.6L4.4 16.3L4.2 16L4 15.7L3.9 15.5L3.8 15.2L3.8 14.9L3.7 14.6L3.7 14.4L3.8 14.1L3.9 13.8L4 13.6L4.1 13.4L4.3 13.1L4.4 12.9L4.6 12.7L4.8 12.6L4.9 12.4L5 12.3L5.1 12.1L5.1 12L5.1 11.8L5.1 11.6L5 11.4L4.9 11.2L4.8 10.9L4.6 10.6L4.4 10.3L4.3 9.9L4.1 9.5L4 9L3.9 8.4L3.9 7.9L3.9 7.3L4 6.7L4.2 6.1L4.5 5.6L4.8 5L5.3 4.6L5.8 4.1L6.4 3.7L7.1 3.4L7.8 3.2L8.6 3L9.4 3L10.3 3L11.1 3.1L12 3.2L12.8 3.5L13.7 3.8L14.5 4.1L15.4 4.6L16.2 5.1L17 5.7L17.7 6.3L18.4 7L19.1 7.8L19.7 8.6L20.2 9.5L20.7 10.5L21 11.5Z", 0.9],
-  ["M21.9 12.6L21.8 13.7L21.6 14.8L21.3 15.9L20.8 16.9L20.1 17.8L19.4 18.7L18.5 19.4L17.6 20L16.6 20.4L15.5 20.7L14.5 20.9L13.5 21L12.5 21L11.6 20.8L10.7 20.6L9.9 20.3L9.2 20L8.6 19.7L8 19.3L7.5 19L7.1 18.7L6.7 18.3L6.3 18L6 17.8L5.7 17.5L5.4 17.2L5.1 17L4.8 16.8L4.6 16.5L4.4 16.3L4.1 16.1L4 15.8L3.8 15.5L3.7 15.3L3.6 15L3.5 14.7L3.5 14.5L3.5 14.2L3.6 13.9L3.6 13.7L3.7 13.4L3.8 13.2L3.9 13L3.9 12.8L4 12.6L4 12.4L4 12.2L3.9 12L3.8 11.7L3.7 11.5L3.5 11.2L3.3 10.9L3.1 10.5L2.9 10.1L2.7 9.7L2.5 9.2L2.3 8.7L2.2 8.1L2.1 7.5L2.1 6.8L2.2 6.2L2.3 5.5L2.6 4.9L2.9 4.3L3.4 3.7L3.9 3.2L4.6 2.7L5.3 2.3L6 2L6.9 1.7L7.7 1.6L8.6 1.5L9.6 1.5L10.5 1.6L11.5 1.7L12.4 2L13.4 2.3L14.3 2.7L15.3 3.1L16.2 3.6L17 4.2L17.9 4.9L18.7 5.6L19.4 6.4L20.1 7.3L20.7 8.3L21.2 9.3L21.5 10.3L21.8 11.4Z", 0.8],
-]
+// The two bottom-bar glyphs, drawn here: fine hairlines in the shell's style, no icon set.
+// Lead is the shell itself, drawn from the same shape module as the graph (shell/shellPaths.ts); Spaces is three stacked layers fading toward the back.
+// Colour is currentColor (the tab sets it); non-scaling strokes stay one crisp line at any size.
 
 const LAYERS: ReadonlyArray<readonly [string, number]> = [
   ["M21.9 5.6L21.9 5.9L21.7 6.2L21.5 6.5L21.1 6.8L20.6 7.1L20 7.4L19.4 7.6L18.7 7.9L17.8 8.1L17 8.2L16 8.3L15.1 8.4L14.1 8.4L13 8.4L12 8.3L11 8.3L9.9 8.2L8.9 8L8 7.9L7 7.8L6.2 7.6L5.3 7.4L4.6 7.2L4 7L3.4 6.8L2.9 6.6L2.5 6.4L2.3 6.1L2.1 5.9L2.1 5.6L2.1 5.3L2.3 5L2.5 4.7L2.9 4.4L3.4 4.1L4 3.8L4.6 3.6L5.3 3.3L6.2 3.1L7 3L8 2.9L8.9 2.8L9.9 2.8L11 2.8L12 2.8L13 2.9L14.1 3L15.1 3.2L16 3.3L17 3.4L17.8 3.6L18.7 3.8L19.4 4L20 4.2L20.6 4.4L21.1 4.6L21.5 4.8L21.7 5.1L21.9 5.3Z", 1],
@@ -28,10 +25,17 @@ function Hairlines({ paths, width }: { paths: ReadonlyArray<readonly [string, nu
   )
 }
 
+const LEAD_PX = 24
+
 export function LeadIcon({ className }: { className?: string }) {
+  const paths = useMemo(() => shellPaths(LEAD_PX, window.devicePixelRatio), [])
   return (
-    <svg className={className} width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <Hairlines paths={SHELL} width={0.8} />
+    <svg className={className} width={LEAD_PX} height={LEAD_PX} viewBox={`0 0 ${LEAD_PX} ${LEAD_PX}`} aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round">
+        {paths.map((p, i) => (
+          <path key={i} d={p.d} strokeWidth={p.width} strokeOpacity={p.opacity} vectorEffect="non-scaling-stroke" />
+        ))}
+      </g>
     </svg>
   )
 }

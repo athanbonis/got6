@@ -17,9 +17,9 @@ describe("tab bar icons", () => {
     expect(icons).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i)
   })
 
-  test("the shell swirl stays a few well-spaced lines, not a blob at 1x", () => {
-    const shell = icons.slice(icons.indexOf("const SHELL"), icons.indexOf("const LAYERS"))
-    expect(shell.match(/\["M/g)).toHaveLength(3)
+  test("the Lead glyph is the shell, drawn from the shared shape module, not its own paths", () => {
+    expect(icons).toContain('from "./shell/shellPaths.js"')
+    expect(icons).toContain("shellPaths(")
   })
 
   test("no stock icon set is imported", () => {
