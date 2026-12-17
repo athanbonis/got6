@@ -24,6 +24,7 @@ import { checkStartAgentInput, LEAD_AGENT_CAP, liveStarted, type LeadAgentResult
 import { GROUP_OPS, type LeadSpaces } from "./leadSpaces.js"
 import type { ChangeResult } from "./leadStructural.js"
 import type { LeadSettings } from "./leadSettings.js"
+import { describeSchedule, type Job } from "../../shared/schedule.js"
 import { MAX_DIGEST_TEXT, newStatusMemory, startDigest, type StatusMemory } from "./statusDigest.js"
 import { toneParagraph } from "../../shared/leadModes.js"
 import { MAX_NOTE_LENGTH, styleNotesParagraph } from "../../shared/styleNotes.js"
@@ -99,6 +100,10 @@ export interface StatusInput {
   memory?: StatusMemory
   // Show everything again (and remember it).
   full?: boolean
+  // The lead's scheduled jobs; not shown without it. Finished ones are left out.
+  jobs?: readonly Pick<Job, "name" | "schedule" | "paused" | "nextRun">[]
+  // The snapshot in a restarted lead's first message (ISO): marked with the time, and it is the next call's baseline.
+  restartAt?: string
   now?: number
 }
 
@@ -147,6 +152,13 @@ function cardLine(card: Decision): string {
   const where = [card.about.space, card.about.agent, card.about.pr].filter((part) => part !== null)
   const asked = card.raisedBy ? ` (asked by ${card.raisedBy.name}${card.options.length === 0 ? ", typed answer" : ""})` : ""
   return `- ${card.id} (${card.priority})${asked}: ${[card.title, ...where].join(" · ")}`
+}
+
+// "Scheduled jobs: 1 (Standup: every weekday, 09:00)"; a finished one-time job is left out.
+export function jobsLine(jobs: NonNullable<StatusInput["jobs"]>): string {
+  const live = jobs.filter((job) => job.nextRun !== null)
+  if (live.length === 0) return "Scheduled jobs: none"
+  return `Scheduled jobs: ${live.length} (${live.map((job) => `${job.name}: ${describeSchedule(job.schedule).toLowerCase()}${job.paused ? ", paused" : ""}`).join("; ")})`
 }
 
 // Spaces, agents, status, last reply's first line, who needs the owner (the page's "Needs you" rule, plus any question left open in an earlier reply) and the lead's open cards. No logs, no files.
@@ -214,13 +226,21 @@ export function statusText(input: StatusInput): string {
     else heldRows.push(line)
   })
   const queue = queued.length === 0 ? ["Queued messages: none"] : [`Queued messages: ${queued.length}`, ...heldRows, ...(heldPlaces.length > 0 ? [`- unchanged: ${heldPlaces.join("; ")}`] : [])]
+  const jobsAll = input.jobs === undefined ? null : jobsLine(input.jobs)
+  const jobs = jobsAll === null ? [] : [digest?.unchanged("jobs", jobsAll) === true ? "Scheduled jobs: as before" : jobsAll]
   const started = live === null ? [] : [`Agents you started: ${live.length} of ${LEAD_AGENT_CAP}${live.length === 0 ? "" : ` (${live.map((entry) => entry.name).join(", ")})`}`]
   digest?.finish()
   const connectors = input.connectors?.()
   const accounts = input.accounts?.() ?? ""
-  const head = [`Needs the owner: ${needs.length === 0 ? "nobody" : needs.join("; ")}`, ...cards, ...queue, ...started, ...(connectors === undefined ? [] : [connectors]), ...(accounts === "" ? [] : [accounts]), ""]
-  const note = digest === null ? [] : ["(Changes since your last call; \"unchanged\" and \"as before\" are as you saw them. full: true shows all.)"]
-  return capText([...head, ...note, ...lines].join("\n"), digest === null || input.full === true ? MAX_STATUS_TEXT : MAX_DIGEST_TEXT)
+  const head = [`Needs the owner: ${needs.length === 0 ? "nobody" : needs.join("; ")}`, ...cards, ...queue, ...jobs, ...started, ...(connectors === undefined ? [] : [connectors]), ...(accounts === "" ? [] : [accounts]), ""]
+  const note =
+    input.restartAt !== undefined
+      ? [`Status at restart, ${input.restartAt.slice(0, 16).replace("T", " ")} UTC. No need to call ${LEAD_STATUS_TOOL} now; your next call shows only what changed since this.`, ""]
+      : digest === null
+        ? []
+        : ["(Changes since your last call; \"unchanged\" and \"as before\" are as you saw them. full: true shows all.)"]
+  const text = [...head, ...lines].join("\n")
+  return input.restartAt !== undefined ? [...note, capText(text, MAX_DIGEST_TEXT)].join("\n") : capText([...head, ...note, ...lines].join("\n"), digest === null || input.full === true ? MAX_STATUS_TEXT : MAX_DIGEST_TEXT)
 }
 
 export type AgentLookup = { ok: true; agent: SnapshotAgent; space: string } | { ok: false; error: string }
@@ -356,6 +376,7 @@ export interface LeadToolDeps {
   agentInfo?: StatusInput["agentInfo"]
   connectors?: StatusInput["connectors"]
   accounts?: StatusInput["accounts"]
+  jobs?: () => StatusInput["jobs"]
   // draft_bug_report and file_bug cards; without it that tool refuses.
   bugReports?: Pick<BugReports, "draft" | "draftOf">
   // schedule_job: makes the job (by the lead) and tells the owner; without it the tool is not offered.
@@ -386,6 +407,13 @@ const ANNOTATE_REFUSALS: Record<Exclude<AnnotateDecision, { ok: true }>["error"]
 
 type ToolOut = { text: string; isError: boolean }
 const refuse = (text: string): ToolOut => ({ text, isError: true })
+
+// The status tool's text, also used for the snapshot in a restarted lead's first message.
+export async function leadStatusText(deps: LeadToolDeps, memory: StatusMemory, snapshot: EngineSnapshot, options: { full?: boolean; restartAt?: string; now?: number }): Promise<string> {
+  await deps.prepareStatus?.(snapshot).catch(() => undefined)
+  const freeable = await deps.freeable?.(snapshot).catch(() => undefined)
+  return statusText({ memory, ...options, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), ...(freeable === undefined ? {} : { freeable }), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts, jobs: deps.jobs?.() })
+}
 
 export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
   const statusMemory = deps.statusMemory ?? newStatusMemory()
@@ -527,16 +555,9 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
   return [
     {
       name: LEAD_STATUS_TOOL,
-      description: "Read-only. The owner's spaces (topic, PRs and checks) and agents with their pane ids: status, PR, context %, the first line of each agent's last reply, who needs the owner, your open Decision cards with their ids, your queued messages and the agents you started. After the first call it shows only what changed; full: true shows everything.",
+      description: "Read-only. The owner's spaces (topic, PRs and checks) and agents with their pane ids: status, PR, context %, the first line of each agent's last reply, who needs the owner, your open Decision cards with their ids, your queued messages, scheduled jobs and the agents you started. After the first call it shows only what changed; full: true shows everything.",
       inputSchema: { type: "object", properties: { full: { type: "boolean", description: "Show everything, not only what changed since your last call." } } },
-      call: guarded(async (args, snapshot) => {
-        await deps.prepareStatus?.(snapshot).catch(() => undefined)
-        const freeable = await deps.freeable?.(snapshot).catch(() => undefined)
-        return {
-        text: statusText({ memory: statusMemory, full: isRecord(args) && args.full === true, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), ...(freeable === undefined ? {} : { freeable }), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts }),
-        isError: false,
-        }
-      }),
+      call: guarded(async (args, snapshot) => ({ text: await leadStatusText(deps, statusMemory, snapshot, { full: isRecord(args) && args.full === true }), isError: false })),
     },
     {
       name: LEAD_READ_REPLY_TOOL,
