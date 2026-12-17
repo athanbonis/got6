@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { layoutMode } from "./layout.js"
 import { ACTIVITY_TABS, tabName } from "./activityTabs.js"
 import { fetchSchedule } from "./schedulerApi.js"
 import { useVisible } from "./useVisible.js"
@@ -9,7 +8,7 @@ import { RunningList } from "./RunningList.js"
 import { BackButton } from "./PhoneSpace.js"
 import { SchedulerPanel } from "./SchedulerPanel.js"
 import "./activityTabs.css"
-import { readActivityMode, writeActivityMode, type ActivityMode } from "./liveGraphPref.js"
+import { readActivityMode, writeActivityMode, type ActivityMode } from "./activityMode.js"
 
 const MISSED_REFRESH_MS = 15_000
 
@@ -33,10 +32,10 @@ function useMissedRuns(): number {
   return missed
 }
 
-// Tabs: Live (the graph, the default; on a phone List is, the graph is too small to read there), List (what agents said, and beside it what the lead did), Usage (a link to the Usage page) and Jobs (scheduled jobs and what agents left running).
-export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace, onOpenUsage, onBack }: { list: ReactNode; live?: ReactNode; leadName: string; onOpenAgent: (paneId: string) => void; onOpenSpace: (workspaceId: string) => void; onOpenUsage: () => void; onBack?: () => void }) {
-  const [mode, setMode] = useState<ActivityMode>(() => readActivityMode(undefined, layoutMode(window.innerWidth) === "compact" ? "list" : "live"))
-  const show = live === undefined && mode === "live" ? "list" : mode
+// Tabs: List (the default; what agents said, and beside it what the lead did), Usage (a link to the Usage page) and Jobs (scheduled jobs and what agents left running).
+export function ActivityView({ list, leadName, onOpenAgent, onOpenSpace, onOpenUsage, onBack }: { list: ReactNode; leadName: string; onOpenAgent: (paneId: string) => void; onOpenSpace: (workspaceId: string) => void; onOpenUsage: () => void; onBack?: () => void }) {
+  const [mode, setMode] = useState<ActivityMode>(() => readActivityMode())
+  const show = mode
   const choose = (next: ActivityMode): void => {
     writeActivityMode(next)
     setMode(next)
@@ -50,7 +49,7 @@ export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace, o
         {onBack && <BackButton label="Back to all spaces" onClick={onBack} />}
         <h1>Activity</h1>
         <div className="segmented activity-mode" role="radiogroup" aria-label="View">
-          {ACTIVITY_TABS.filter(([option]) => option !== "live" || live !== undefined).map(([option, label]) => (
+          {ACTIVITY_TABS.map(([option, label]) => (
             <button key={option} type="button" role="radio" aria-checked={show === option} aria-label={tabName(option, label, missed)} onClick={() => choose(option)}>
               {label}
               {option === "jobs" && missed > 0 && <i className="activity-tab-dot" aria-hidden="true" />}
@@ -74,7 +73,6 @@ export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace, o
           <RunningList />
         </div>
       )}
-      {show === "live" && <div className="activity-live">{live}</div>}
       {show === "list" && (
       <div className="activity-page-body">
         {list}

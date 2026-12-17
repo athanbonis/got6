@@ -4,10 +4,10 @@ import type { Agent, Message, PendingPermission, Space } from "../../../src/shar
 import { diffSnapshots, pillText, snapshotOf, startEvent, type LiveEvent, type LiveSnapshot } from "../liveEvents.js"
 import { useVisible } from "../useVisible.js"
 import { ShellCanvas } from "./ShellCanvas.js"
-import { fit, useBox } from "./ShellStage.js"
+import { useBox } from "./ShellStage.js"
 import type { ShellState } from "./shellGeometry.js"
 import type { ShellLayer } from "./shellLayers.js"
-import { agentLine, spaceRows, spacesSummary, visibleRows } from "./shellSpaces.js"
+import { agentLine, artSize, spaceRows, spacesSummary, visibleRows } from "./shellSpaceRows.js"
 import "./shellSpaces.css"
 
 // The Shell's spaces view, opened by the top bar's button: the shell opened into one layer per space, then each space with its agents.
@@ -63,7 +63,7 @@ export function ShellSpaces(props: ShellSpacesProps) {
   const [picked, setPicked] = useState<string | null>(null)
   const layer = props.layers.find((item) => item.id === picked)
   const rows = visibleRows(view, layer ? layer.id : null)
-  const size = fit(box, 640, 1)
+  const size = artSize(box)
   return (
     <div className="ss">
       <header className="ss-head">

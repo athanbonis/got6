@@ -2,6 +2,7 @@ import type { Decision } from "../../../src/shared/leadDesk.js"
 import type { Agent, AgentHelper, PendingPermission, Space } from "../../../src/shared/types.js"
 import { isWorking } from "../agentActivity.js"
 import { ringOf } from "../progress.js"
+import { bigSize } from "./shellGeometry.js"
 
 // What the Shell's spaces view says besides its layers: per space, its agents and who needs the owner. Pure.
 
@@ -153,4 +154,15 @@ export function visibleRows(view: SpaceRows, selectedId: string | null): SpaceRo
       const waiting = row.agents.filter((agent) => agent.state === "waiting")
       return waiting.length > 0 ? { ...row, agents: waiting } : row
     })
+}
+
+// The drawing's canvas. A narrow box (a phone) sizes it from the width alone, so the layers and their labels,
+// about 54% of the canvas, fill about 70% of the box; the canvas's empty edges may spill past it. Wider boxes fit it inside.
+export function artSize(box: { w: number; h: number }): { w: number; h: number } {
+  if (box.w <= 0) return { w: 0, h: 0 }
+  if (box.w < 600) {
+    const w = Math.round(Math.min(640, box.w * 1.3))
+    return { w, h: Math.round(w * 0.7) }
+  }
+  return bigSize(Math.min(box.w - 24, box.h / 0.7), 640)
 }

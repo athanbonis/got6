@@ -15,7 +15,6 @@ import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
 import { ProgressRing } from "./ProgressRing.js"
 import { ProgressStrip } from "./ProgressStrip.js"
-import { useLiveBackground } from "./liveGraphPref.js"
 import { useLingering } from "./useLingering.js"
 import { BackToChat } from "./BackToChat.js"
 import { ShellBackdrop, ShellLanding } from "./shell/ShellStage.js"
@@ -320,9 +319,8 @@ export function LeadHome(props: LeadHomeProps) {
   // Read before useLanding marks Lead seen again.
   const [seenAtOpen] = useState(() => readLeadSeen(storage()))
   const landing = useLanding(useAwayMs())
-  const liveBackground = useLiveBackground()
   useBackCloses(props.graphOpen === true, props.onCloseGraph)
-  const front = useLingering(props.graphOpen === true, liveBackground ? 400 : 0)
+  const front = useLingering(props.graphOpen === true, 400)
   const closeLanding = landing.close
   // Text typed on the calm view goes into the chat's box, in front of what is there.
   // Handed over once the box is mounted: a box takes only a prefill that changes after it mounts.
@@ -409,7 +407,7 @@ export function LeadHome(props: LeadHomeProps) {
   return (
     <main className={`channel lead-home${projects.length > 0 && props.railSlot === undefined ? " with-rail" : ""}`} aria-label="Lead">
       {shellMode === "idle" && <ShellBackdrop state={shellState} layers={shellLayers} summary={shellSays} exploded={idle.exploded} moving={idle.moving} onToggle={idle.toggle} />}
-      <div className={`lead-main${props.graphOpen ? " graph-open" : ""}${liveBackground ? " graph-fade" : ""}${idle.centred ? " shell-centred" : ""}`}>
+      <div className={`lead-main${props.graphOpen ? " graph-open" : ""} graph-fade${idle.centred ? " shell-centred" : ""}`}>
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
             The engine is down. Decisions and history show as last seen.

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { checkSettingValue, type SettingId, type SettingsView, type SettingValue } from "../../src/shared/got6Settings.js"
 import { useAutocomplete } from "./autocompletePref.js"
-import { livePrefs, setLivePrefs } from "./liveGraphPref.js"
 import { useLeadSound, writeLeadSound } from "./leadChime.js"
 import { fetchSettings, saveSetting } from "./settingsApi.js"
 import { saveFailureText, withBrowserPrefs } from "./settingsRows.js"
@@ -51,17 +50,12 @@ export function useSettings(): SettingsState {
       if (saving !== null || checkSettingValue(id, value) === null) return
       // Applied in this browser at once; the server keeps a copy for the page.
       if (id === "autocomplete" && typeof value === "boolean") setAutocomplete(value)
-      // The Live background follows the saved setting; shown at once, put back if the save fails.
-      const before = livePrefs()
-      if (id === "liveBackground" && typeof value === "boolean") setLivePrefs({ background: value })
-      if (id === "liveOnBattery" && typeof value === "boolean") setLivePrefs({ onBattery: value })
       if (id === "leadSound" && typeof value === "boolean") writeLeadSound(value)
       setSaving(id)
       setFailed(null)
       const result = await saveSetting(id, value)
       setSaving(null)
       if (!result.ok) {
-        if (id === "liveBackground" || id === "liveOnBattery") setLivePrefs(before)
         return setFailed({ id, value, text: saveFailureText(result.failure) })
       }
       setView(result.view)

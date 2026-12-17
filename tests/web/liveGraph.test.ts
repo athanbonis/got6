@@ -1,8 +1,7 @@
 import { expect, test } from "vitest"
 import type { Agent, Message } from "../../src/shared/types.js"
 import { agoText, diffSnapshots, pillText, snapshotOf, startEvent } from "../../web/src/liveEvents.js"
-import { pausedNote } from "../../web/src/liveCalm.js"
-import { readActivityMode, writeActivityMode } from "../../web/src/liveGraphPref.js"
+import { readActivityMode, writeActivityMode } from "../../web/src/activityMode.js"
 
 function agent(extra: Partial<Agent> = {}): Agent {
   return { paneId: "p1", tabId: "t1", workspaceId: "w1", name: "alpha", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x", managed: true, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null, ...extra }
@@ -50,34 +49,24 @@ test("the pill says what and how long ago", () => {
   expect(startEvent([agent()], [])).toBeNull()
 })
 
-test("the Settings note says why the background is paused", () => {
-  const base = { on: true, reduceMotion: false, onBattery: false, showOnBattery: false, windows: true }
-  expect(pausedNote(base)).toBeNull()
-  expect(pausedNote({ ...base, on: false, onBattery: true })).toBeNull()
-  expect(pausedNote({ ...base, onBattery: true })).toBe("Paused on battery")
-  expect(pausedNote({ ...base, onBattery: true, showOnBattery: true })).toBeNull()
-  expect(pausedNote({ ...base, reduceMotion: true })).toBe("Paused: animations off in Windows")
-  expect(pausedNote({ ...base, reduceMotion: true, windows: false })).toBe("Paused: animations off in your system settings")
-  expect(pausedNote({ ...base, reduceMotion: true, onBattery: true })).toBe("Paused: animations off in Windows")
-})
-
-test("the Activity tab defaults to Live, and survives blocked storage", () => {
+test("the Activity tab defaults to List, and survives blocked storage", () => {
   const data = new Map<string, string>()
   const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) }
-  expect(readActivityMode(store)).toBe("live")
-  // A phone starts on List; a tab picked there stays.
-  expect(readActivityMode(store, "list")).toBe("list")
+  expect(readActivityMode(store)).toBe("list")
   writeActivityMode("list", store)
   expect(readActivityMode(store)).toBe("list")
   writeActivityMode("jobs", store)
   expect(readActivityMode(store)).toBe("jobs")
   data.set("got6:activityMode", "nonsense")
-  expect(readActivityMode(store)).toBe("live")
+  expect(readActivityMode(store)).toBe("list")
+  // An old stored Live tab falls back to List.
+  data.set("got6:activityMode", "live")
+  expect(readActivityMode(store)).toBe("list")
   const boom = (): never => {
     throw new Error("blocked")
   }
   const blocked = { getItem: boom, setItem: boom }
-  expect(readActivityMode(blocked)).toBe("live")
-  expect(() => writeActivityMode("live", blocked)).not.toThrow()
+  expect(readActivityMode(blocked)).toBe("list")
+  expect(() => writeActivityMode("jobs", blocked)).not.toThrow()
 })
 

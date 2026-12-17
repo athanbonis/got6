@@ -1,8 +1,8 @@
 import { expect, test } from "vitest"
 import { ACTIVITY_TABS, tabName } from "../../web/src/activityTabs.js"
 
-test("Activity has four tabs, Live first", () => {
-  expect(ACTIVITY_TABS.map(([mode]) => mode)).toEqual(["live", "list", "usage", "jobs"])
+test("Activity has three tabs, List first", () => {
+  expect(ACTIVITY_TABS.map(([mode]) => mode)).toEqual(["list", "usage", "jobs"])
 })
 
 test("tabName: only the Jobs tab counts missed runs", () => {

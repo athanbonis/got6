@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Agent, PendingPermission, Space } from "../../src/shared/types.js"
 import { layerAtY } from "../../web/src/shell/shellGeometry.js"
-import { agentLine, agentState, spaceRows, spacesSummary, stateText, topicLine, visibleRows } from "../../web/src/shell/shellSpaces.js"
+import { artSize, agentLine, agentState, spaceRows, spacesSummary, stateText, topicLine, visibleRows } from "../../web/src/shell/shellSpaceRows.js"
 
 const agent = (paneId: string, workspaceId: string, extra: Partial<Agent> = {}): Agent => ({ paneId, tabId: "t", workspaceId, name: paneId, agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x", managed: true, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null, ...extra })
 const space = (id: string, extra: Partial<Space> = {}): Space => ({ id, label: `Space ${id}`, homeFolder: null, homeLabel: null, topic: "", links: [], ...extra })
@@ -86,4 +86,10 @@ test("a press lands on the nearest open layer, none outside the stack", () => {
   expect(layerAtY(10, 400, 280, 5)).toBeNull()
   expect(layerAtY(270, 400, 280, 5)).toBeNull()
   expect(layerAtY(100, 400, 280, 0)).toBeNull()
+})
+
+test("artSize: a phone box sizes the drawing from its width, a wide box fits it inside", () => {
+  expect(artSize({ w: 0, h: 0 })).toEqual({ w: 0, h: 0 })
+  expect(artSize({ w: 350, h: 120 })).toEqual({ w: 455, h: 319 })
+  expect(artSize({ w: 640, h: 360 })).toEqual({ w: 514, h: 360 })
 })
