@@ -60,17 +60,23 @@ async function shoot(theme) {
   await settings("Lead")
   await page.getByRole("button", { name: /Wingman/ }).click()
   await page.waitForTimeout(600)
-  if (want("character")) await snap("character")
-  if (want("settings")) {
-    await page.getByRole("button", { name: "Voice", exact: true }).click()
-    await snap("settings")
+  // settings: the top of the Lead page, Wingman picked so a tone tile is lit.
+  if (want("settings")) await snap("settings")
+  // character: the Character mode section (tiles and the sample) scrolled to the top.
+  if (want("character")) {
+    await page.getByText("Character mode", { exact: true }).first().evaluate((el) => el.scrollIntoView({ block: "start" }))
+    await snap("character")
   }
   if (want("themes") || want("own")) {
     await page.getByRole("button", { name: "Appearance", exact: true }).click()
     await page.waitForTimeout(800)
+    // The page stays scrolled from the character shot: back to the top for the gallery.
+    await page.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll("*").forEach((el) => { if (el.scrollTop > 0) el.scrollTop = 0 }) })
     if (want("themes")) await snap("themes")
     if (want("own")) {
-      await page.locator("select").first().selectOption({ label: "Nord" }).catch(() => undefined)
+      await page.getByText("Make your own").waitFor()
+      await page.locator("select").first().selectOption({ label: "Nord" })
+      await page.waitForTimeout(500)
       await page.getByPlaceholder("Name").or(page.locator("input[type=text]").last()).first().fill("Harbour").catch(() => undefined)
       await page.getByText("Make your own").scrollIntoViewIfNeeded()
       await page.evaluate(() => document.querySelectorAll("*").forEach((el) => { if (el.scrollHeight > el.clientHeight + 50 && getComputedStyle(el).overflowY !== "visible") el.scrollTop += 560 }))
