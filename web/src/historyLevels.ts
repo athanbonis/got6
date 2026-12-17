@@ -1,12 +1,27 @@
-import { hashFor, type Route } from "./route.js"
+import { hashFor, parseHash, type Route } from "./route.js"
+
+// Progress opens over the screen it came from, so Back returns there.
+function onTop(route: Route): boolean {
+  return route.view === "space" && route.page === "progress"
+}
 
 // Phones: where Back leads. A page sits on its space, a space and Activity sit on the list of spaces.
+// Progress opened from a link sits on Lead.
 export function levelsOf(route: Route): string[] {
+  if (onTop(route)) return [hashFor({ view: "lead" }), hashFor(route)]
   const list = hashFor({ view: "spaces" })
   if (route.view === "activity") return [list, hashFor(route)]
   if (route.view !== "space") return [hashFor(route)]
   const space = hashFor({ view: "space", id: route.id })
   return route.page === undefined ? [list, space] : [list, space, hashFor(route)]
+}
+
+// Where a move lands from these levels: Progress goes on top of them (over another Progress, in its place).
+export function levelsFrom(route: Route, from: readonly string[] | null): string[] {
+  const last = from?.at(-1)
+  if (!onTop(route) || from === null || last === undefined) return levelsOf(route)
+  const below = onTop(parseHash(last)) ? from.slice(0, -1) : from
+  return below.length === 0 ? levelsOf(route) : [...below, hashFor(route)]
 }
 
 // One step up; null at the top, where Back is the browser's own.
