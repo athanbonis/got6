@@ -330,7 +330,7 @@ describe("preview server", () => {
     const origin = new URL(base)
     expect((await get(`${base}mock.html`, { host: `localhost:${origin.port}` })).status).toBe(403)
     expect((await get(`${base}mock.html`, { method: "POST" })).status).toBe(405)
-    expect((await get(`${base}notes.txt`)).status).toBe(404)
+    expect((await get(`${base}tool.exe`)).status).toBe(404)
     expect((await get(`${base}sub`)).status).toBe(404)
     expect((await get(`${base}sub/`)).status).toBe(404)
     expect((await get(`${base}`)).status).toBe(404)
@@ -499,10 +499,11 @@ describe("POST /api/html-preview from another device", () => {
 
   const preview = (file: string) => app.inject({ method: "POST", url: "/api/html-preview", payload: { path: path.join(design, file) } })
 
-  test("without a public preview origin: previews open on the PC only", async () => {
+  test("without a public preview origin: a device gets a path on its own listener, the PC a loopback link", async () => {
     const res = await preview("mock.html")
-    expect(res.statusCode).toBe(409)
-    expect(res.json()).toEqual({ error: "on_pc" })
+    expect(res.statusCode).toBe(200)
+    const body = res.json() as { token: string; url: string }
+    expect(body.url).toBe(`/p/${body.token}/mock.html`)
     device = false
     expect((await preview("mock.html")).json().url).toMatch(/^http:\/\/127\.0\.0\.[12]:\d+\/p\//)
   })

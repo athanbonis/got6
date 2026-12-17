@@ -292,3 +292,114 @@
 .preview-chip.held .preview-chip-text small {
   color: var(--warn-text, var(--muted));
 }
+
+/* A video or a folder opened from a path on a phone. */
+.artifact-note {
+  padding: 24px 20px;
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  color: var(--text);
+}
+
+.artifact-video {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  background: #000;
+  color: #fff;
+}
+
+.artifact-video video {
+  width: 100%;
+  max-height: 70vh;
+  background: #000;
+}
+
+.artifact-video-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.artifact-folder {
+  background: var(--panel);
+  color: var(--text);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.artifact-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  overflow: auto;
+}
+
+.artifact-list li.muted {
+  padding: 10px 16px;
+}
+
+.artifact-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  min-height: 44px;
+}
+
+.artifact-row b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.artifact-row small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* On a phone the page fills the screen and the head fits: no label text, no Esc hint. */
+@media (max-width: 559px) {
+  .overlay:has(> .dialog.preview) {
+    padding: calc(env(safe-area-inset-top) + 12px) 0 0;
+    align-items: flex-end;
+  }
+
+  .dialog.preview {
+    grid-template-columns: minmax(0, 1fr);
+    height: 100%;
+    max-height: 100%;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .preview-head {
+    padding-left: 14px;
+    gap: 8px;
+  }
+
+  .preview-sandbox {
+    font-size: 0;
+    gap: 0;
+    padding: 0 6px;
+  }
+
+  .preview-btn {
+    font-size: 0;
+    gap: 0;
+    padding: 0 8px;
+  }
+
+  .preview-hint {
+    display: none;
+  }
+}

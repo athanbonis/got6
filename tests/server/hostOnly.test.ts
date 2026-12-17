@@ -149,11 +149,11 @@ test("the desk's state says it runs on the PC", async () => {
   expect((await app.inject({ method: "GET", url: "/api/state", headers: sessionHeaders(KEY) })).json().onHost).toBe(true)
 })
 
-test("the device page may frame the public preview origin only when one is set", async () => {
+test("the device page may frame its own origin, and the public preview origin when one is set", async () => {
   const page = async () => String((await send(phonePort, "GET", "/", { ...phoneHeaders(), "sec-fetch-mode": "navigate" })).headers["content-security-policy"])
-  expect(await page()).toContain("frame-src http://127.0.0.1:* http://127.0.0.2:*;")
+  expect(await page()).toContain("frame-src http://127.0.0.1:* http://127.0.0.2:* 'self';")
   previews = { publicOrigin: "https://pc.example.ts.net:8443", frameAncestor: null }
-  expect(await page()).toContain("frame-src http://127.0.0.1:* http://127.0.0.2:* https://pc.example.ts.net:8443;")
+  expect(await page()).toContain("frame-src http://127.0.0.1:* http://127.0.0.2:* 'self' https://pc.example.ts.net:8443;")
 })
 
 // A Full access device, paired the real way: its state says it is not the PC, and PC-only routes stay refused.

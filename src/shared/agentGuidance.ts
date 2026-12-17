@@ -48,6 +48,9 @@ export function kitRule(dir: string): string {
   return `For an HTML report, comparison or plan, copy a template from ${dir} (report.html, compare.html or plan.html), keep its link to /kit/kit.css and write no CSS. Colour only by the kit's classes, never hex or style attributes. Put the ask first, the lede under 25 words, at most 6 sections. Check it at 390 and 1280 px wide. Got6 checks HTML artifacts and holds back a link that has errors. `
 }
 
+// A file or folder is written as its full path on its own, so the owner's phone can open it.
+export const PATH_RULE = "Write a file as its full absolute path on its own, with no wildcard (not final/*.png), and a folder as its path ending in /. "
+
 const MODEL_POLICY =
   "Sub-agents cost tokens. Start at most 3 at once, and prefer one focused sub-agent that is told to report only a short result. " +
   "On each Agent call pass model haiku for simple helper work (reading, searching, checking, fetching) and model sonnet otherwise. " +
@@ -62,6 +65,7 @@ export function agentGuidance(input: GuidanceInput): Guidance {
     `When you work for the lead, message it only at a milestone: ${statuses()}. Keep progress and raw reports in your own chat, and write no report files. ` +
     `End each milestone message with a block of five lines: ${DIGEST_HEADER} then status (${statuses()}), PR (link or none), tests (result), changed (files) and open question (text or none), each as key: value. ` +
     LINK_RULE +
+    PATH_RULE +
     (input.kitDir === undefined ? "" : kitRule(input.kitDir))
   const quietTurns =
     `If a reply only says your work is still running (a CI run, a long test), put ${RUNNING_MARKER} alone on its last line; never with a question, a failure, a request or a digest. ` +

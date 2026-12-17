@@ -218,6 +218,8 @@ import { LEAD_HEADER } from "../core/leadHeader.js"
 import { memorySpaceDecisions, type SpaceDecisions } from "../spaces/spaceDecisions.js"
 import { trackLeadUpdates } from "../lead/leadUpdates.js"
 import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../previews/htmlPreviewRoutes.js"
+import { registerArtifactPreviewRoute } from "../previews/artifactPreviewRoutes.js"
+import { registerDevicePreviewRoute } from "../previews/devicePreviewRoute.js"
 import { registerLocalImageRoute } from "../previews/localImageRoutes.js"
 import { registerMdPreviewRoute } from "../previews/mdPreviewRoutes.js"
 import { createPreviewServer, createPreviewTokens } from "../previews/previewServer.js"
@@ -490,7 +492,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return { ...config, frameAncestor: config.frameAncestor ?? deviceListener?.expected()?.origin ?? null }
   }
   const deviceListener = phoneStore ? createDeviceListener(() => app.routing, { allowAddress: deps.phone?.allowAddress }) : null
-  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES, frameSources: () => deviceFrameSources(devicePreviews()) }) : undefined
+  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES, frameSources: () => ["'self'", ...deviceFrameSources(devicePreviews())] }) : undefined
 
   const startContext = createStartContext(now)
   const notebooks = deps.notebooks ?? memoryNotebooks()
@@ -1230,7 +1232,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const previewServer = createPreviewServer({ tokens: previewTokens, hosts: deps.previewHosts, devicePreviews, frameAncestors: () => previewFrameAncestors(got6Origins(app.server.address()), devicePreviews(), devicePageOrigin()) })
   app.addHook("onClose", async () => previewServer.close())
   const previewRoots = (): string[] => previewRootsOf(poller.current(), { managedRoot: deps.managed?.root, homeOf: (space) => spaceHomes.get(space), extraFoldersOf: (agent) => (worktrees.find(agent)?.extras ?? []).map((extra) => extra.folder) })
-  registerHtmlPreviewRoute(app, { server: previewServer, tokens: previewTokens, roots: previewRoots, devicePreviews, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
+  registerHtmlPreviewRoute(app, { managedRoot: deps.managed?.root, server: previewServer, tokens: previewTokens, roots: previewRoots, devicePreviews, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
+  if (deviceGate) registerDevicePreviewRoute(app, { tokens: previewTokens, fromDevice: (req) => deviceGate.isDevice(req), frameAncestors: () => [devicePageOrigin()].filter((origin): origin is string => origin !== null) })
+  registerArtifactPreviewRoute(app, { roots: previewRoots, managedRoot: deps.managed?.root, tokens: previewTokens, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
   registerLocalImageRoute(app, { roots: previewRoots })
   if (deps.visualCheck) {
     visualGate = createVisualGate({

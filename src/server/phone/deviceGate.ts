@@ -17,6 +17,8 @@ export const PHONE_ME_ROUTE = "/api/phone/me"
 export const PHONE_LEAD_ROUTE = "/api/phone/lead"
 // Answers { ok: true } and nothing else, so the desktop can check the HTTPS name reaches this listener.
 export const PHONE_PING_ROUTE = "/api/phone/ping"
+// A preview file on the phone listener (previews/devicePreviewRoute.ts).
+export const PREVIEW_FILE_ROUTE = "/p/:token/*"
 // The page a pairing link opens ("/pair#CODE"): the same phone page as "/".
 export const PAIR_PAGE_ROUTE = "/pair"
 
@@ -27,6 +29,9 @@ interface DeviceRule {
   open: boolean
   // The page or a static file, which may be opened directly.
   page?: boolean
+  // A preview file: the link's token is the key and a sandboxed page's requests arrive as cross-site, so no same-origin check.
+  // The exact Host and the Funnel refusal still apply.
+  capability?: boolean
 }
 
 // Everything a phone may reach. Any other route is 403 there, including routes added later.
@@ -38,6 +43,7 @@ export const DEVICE_ROUTES: readonly DeviceRule[] = [
   // The artifact kit: nothing private, so a phone page or preview loads it before and after pairing.
   { method: "GET", route: KIT_CSS_PATH, open: true, page: true },
   { method: "GET", route: KIT_TEMPLATE_ROUTE, open: true, page: true },
+  { method: "GET", route: PREVIEW_FILE_ROUTE, open: true, capability: true },
   { method: "POST", route: PAIR_ROUTE, open: true },
   { method: "GET", route: PHONE_PING_ROUTE, open: true },
   { method: "GET", route: PHONE_ME_ROUTE, open: false },
@@ -217,7 +223,7 @@ export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
       const page = rule?.page === true
       if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(false, deps.frameSources?.() ?? []), "cache-control": "no-store" })
       const origin = { method: request.method, host, origin: headerValue(request, "origin"), fetchSite: headerValue(request, "sec-fetch-site"), fetchMode: headerValue(request, "sec-fetch-mode"), expectedOrigin: expected.origin }
-      if (!isSameOrigin(origin, page)) return forbid(reply)
+      if (rule?.capability !== true && !isSameOrigin(origin, page)) return forbid(reply)
       // EventSource cannot send the app header; for this one read-only GET, Sec-Fetch-Site: same-origin stands in for it,
       // as on the desktop. It needs Full access (checked below): a Lead-only device keeps polling.
       const liveStream = route === EVENTS_ROUTE && request.method === "GET" && origin.fetchSite === "same-origin" && access === "full"
