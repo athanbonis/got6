@@ -3,6 +3,7 @@ import { openLocalPath, vsCodeFound } from "./api.js"
 import { useContextMenu } from "./ContextMenu.js"
 import { HOST_ONLY_TIP, useOnHost } from "./onHost.js"
 import { artifactKindOf, type ArtifactKind } from "./artifactKinds.js"
+import { usePathPopover } from "./PathPopover.js"
 import { ArtifactModal } from "./ArtifactModal.js"
 import { pathIconShape, pathLabel } from "./pathLabel.js"
 import { openPathErrorText, pathMenuItems, posixPathsOpen, type OpenApp, type OpenPathError } from "./localPaths.js"
@@ -27,12 +28,27 @@ const HINT = "Show in file manager (right-click for more)"
 // On a phone: the path opens in the viewer for what it names.
 function ViewLink({ path, kind, children }: { path: string; kind: ArtifactKind; children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  const press = usePathPopover(path)
   return (
     <>
-      <button type="button" className="text-link path-link" title={path} aria-label={path} onClick={() => setOpen(true)}>
+      <button type="button" className="text-link path-link" title={path} aria-label={path} onClick={() => setOpen(true)} onContextMenu={press.onContextMenu}>
         {children}
       </button>
+      {press.popover}
       {open && <ArtifactModal path={path} kind={kind} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+// On a phone, a path it can't open: long-press still shows the full path.
+function PlainPath({ path, children }: { path: string; children: ReactNode }) {
+  const press = usePathPopover(path)
+  return (
+    <>
+      <span title={`${path}\n${HOST_ONLY_TIP}`} aria-label={path} onContextMenu={press.onContextMenu}>
+        {children}
+      </span>
+      {press.popover}
     </>
   )
 }
@@ -65,7 +81,7 @@ export function PathLink({ path, posix, children }: { path: string; posix: boole
   const text = labelled ? children : <PathChip path={path} />
   if (!usable) return <span title={path}>{text}</span>
   // Opening in the file manager is for the PC. A phone opens what it can view itself: a page, a note, a picture, a video, a folder.
-  if (!onHost) return kind === null ? <span title={`${path}\n${HOST_ONLY_TIP}`}>{text}</span> : <ViewLink path={path} kind={kind}>{text}</ViewLink>
+  if (!onHost) return kind === null ? <PlainPath path={path}>{text}</PlainPath> : <ViewLink path={path} kind={kind}>{text}</ViewLink>
   return (
     <>
       <button
