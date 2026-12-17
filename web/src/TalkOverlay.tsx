@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import { overlayView } from "./talkOverlayView.js"
+import { TalkShell } from "./TalkShell.js"
 import type { Talk } from "./useTalk.js"
 
 // Talk mode, full screen over the chat while it runs: the state, the owner's words, the lead's answer as it is
@@ -19,11 +20,7 @@ export function TalkOverlay({ talk }: { talk: Talk }) {
         Talking with the lead
       </div>
       <div className="talk-middle">
-        <div className={`talk-orb ${view.orb}`} aria-hidden="true">
-          <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" />
-          </svg>
-        </div>
+        <TalkShell orb={view.orb} level={talk.level} />
         <div className="talk-label" role="status" aria-live="polite">
           {view.label}
         </div>
