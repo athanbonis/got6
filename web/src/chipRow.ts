@@ -36,6 +36,8 @@ function inlineShown(content: Inline[], shown: Shown): void {
       case "strike":
         inlineShown(node.children, shown)
         break
+      case "mention":
+        break
       default:
         node satisfies never
     }

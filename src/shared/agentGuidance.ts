@@ -40,6 +40,9 @@ const statuses = (): string => {
 export const LINK_RULE =
   "Write every PR, issue, commit, run or anything else that has a URL as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number. "
 
+// Told to the lead only; the page turns a written agent name into a link.
+export const MENTION_RULE = "Write agent names as @name. "
+
 const MODEL_POLICY =
   "Sub-agents cost tokens. Start at most 3 at once, and prefer one focused sub-agent that is told to report only a short result. " +
   "On each Agent call pass model haiku for simple helper work (reading, searching, checking, fetching) and model sonnet otherwise. " +

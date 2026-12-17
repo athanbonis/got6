@@ -23,6 +23,8 @@ function inlineUrls(content: Inline[], out: string[]): void {
       case "strike":
         inlineUrls(node.children, out)
         break
+      case "mention":
+        break
       default:
         node satisfies never
     }
