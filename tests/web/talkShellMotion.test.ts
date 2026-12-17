@@ -27,11 +27,12 @@ test("the look stays near rest when quiet and swells with the level, clamped", (
   expect(shellLook(Number.NaN)).toEqual(shellLook(0))
 })
 
-test("Talk reuses the top bar's ShellCanvas, still,, moves only transform and opacity, and holds still with reduced motion", () => {
+test("Talk reuses the graph's big ShellCanvas (live, no labels, not pressable), moves only transform and opacity, and holds still with reduced motion", () => {
   const read = (file: string) => readFileSync(new URL(`../../web/src/${file}`, import.meta.url), "utf8")
   const shell = read("TalkShell.tsx")
   expect(shell).toContain('import { ShellCanvas } from "./shell/ShellCanvas.js"')
-  expect(shell).toMatch(/<ShellCanvas size="tiny"[^>]*state="idle" moving=\{false\}/)
+  expect(shell).toMatch(/<ShellCanvas size="big"[^>]*labels=\{false\}/)
+  expect(shell).not.toMatch(/onToggle|onPick|moving=\{false\}/)
   const css = read("voice.css")
   const block = css.slice(css.indexOf(".talk-shell {"), css.indexOf(".talk-label {"))
   expect(block).not.toMatch(/box-shadow|filter|background|width:|margin/)
