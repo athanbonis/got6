@@ -24,10 +24,10 @@ export function readTokenReadout(value: unknown): TokenReadout | null {
   return isRecord(value) && isPeriod(value.today) && isPeriod(value.week) ? { today: value.today, week: value.week } : null
 }
 
-// "Usual login · ~/.claude", with "(default)" on the account new starts use; null when accounts are off.
+// The account name, with "(default)" on the account new starts use; null when accounts are off.
 export function accountText(agent: ReadoutAgent): string | null {
   const account = agent.account
-  return account === undefined ? null : `${account.label}${account.isDefault ? " (default)" : ""} · ${account.folder}`
+  return account === undefined ? null : `${account.label}${account.isDefault ? " (default)" : ""}`
 }
 
 // The warning when the agent's real account is not the one its space is set to; null otherwise.
