@@ -199,11 +199,11 @@ export function createLeadSender(deps: LeadSendDeps): LeadSender {
       sendTo(
         input,
         async (fresh, reviewer) => {
-          if ("pr" in input.about) return { ok: true, text: reviewText({ pr: input.about.pr }, input.note) }
+          if ("pr" in input.about) return { ok: true, text: reviewText({ pr: input.about.pr }, input) }
           const work = findAgent(fresh, deps.deskWorkspaceId(), input.about.agent, undefined)
           if (!work.ok) return work
           if (work.agent.paneId === reviewer.paneId) return { ok: false, error: "The reviewer can't review its own work. Pick another agent." }
-          return { ok: true, text: reviewText({ agent: work.agent.name, space: work.space, folder: await deps.workFolder(work.agent) }, input.note) }
+          return { ok: true, text: reviewText({ agent: work.agent.name, space: work.space, folder: await deps.workFolder(work.agent) }, input) }
         },
         false,
         "ask_review",
