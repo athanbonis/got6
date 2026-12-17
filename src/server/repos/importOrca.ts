@@ -24,6 +24,8 @@ export interface OrcaResult {
   items: SourceItem[]
   // One short line for the owner when Orca is installed but could not answer; null otherwise.
   note: string | null
+  // missing: not installed; no-answer and no-command: installed, not answering.
+  answer: OrcaAnswer
 }
 
 function result(text: string | null, key: string): Record<string, unknown>[] | null {
@@ -60,7 +62,7 @@ export function parseOrca(repos: string | null, worktrees: string | null): Sourc
 }
 
 // ready: it answered. no-answer: its launcher is proven but gave no list. no-command: it looks installed, with no launcher to run.
-type OrcaAnswer = "ready" | "no-answer" | "no-command" | "missing"
+export type OrcaAnswer = "ready" | "no-answer" | "no-command" | "missing"
 
 function noteFor(answer: "no-answer" | "no-command"): string {
   return answer === "no-command" ? ORCA_NO_COMMAND : ORCA_NOT_READY
@@ -75,7 +77,7 @@ async function askRepos(read: ToolReader, identity: OrcaIdentityDeps): Promise<{
 
 export async function orcaItems(read: ToolReader, identity: OrcaIdentityDeps): Promise<OrcaResult> {
   const { answer, command, repos } = await askRepos(read, identity)
-  if (command === null || answer !== "ready") return { items: [], note: answer === "ready" || answer === "missing" ? null : noteFor(answer) }
+  if (command === null || answer !== "ready") return { items: [], note: answer === "ready" || answer === "missing" ? null : noteFor(answer), answer }
   const worktrees = await read(command, ["worktree", "list", "--json", "--limit", WORKTREE_LIMIT], ORCA_ENV)
-  return { items: parseOrca(repos, worktrees), note: null }
+  return { items: parseOrca(repos, worktrees), note: null, answer }
 }

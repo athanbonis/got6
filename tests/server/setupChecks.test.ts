@@ -1,6 +1,6 @@
 import path from "node:path"
 import { expect, test } from "vitest"
-import { describeChecks, findOnPath, runCheck, runChecks, withTimeout, type CheckFacts } from "../../src/server/settings/setupChecks.js"
+import { describeChecks, findOnPath, runCheck, runChecks, withTimeout, type CheckDeps, type CheckFacts } from "../../src/server/settings/setupChecks.js"
 
 const winDirs = ["C:\\tools", "C:\\bin"]
 
@@ -49,11 +49,11 @@ test("runChecks only looks for files and asks gh for its auth status", async () 
     find: async (name) => (name === "gh" || name === "git" || name === "claude" ? `/bin/${name}` : null),
     gh: async (args) => {
       ghCalls.push(args)
-      return { code: 1, stdout: "", stderr: "not logged in", missing: false }
+      return { code: 0, stdout: JSON.stringify({ hosts: {} }), stderr: "", missing: false }
     },
   })
   expect(facts).toEqual({ claudeFound: true, ghFound: true, ghSignedIn: false, gitFound: true })
-  expect(ghCalls).toEqual([["auth", "status"]])
+  expect(ghCalls).toEqual([["auth", "status", "--json", "hosts"]])
 })
 
 test("gh missing is never asked", async () => {
@@ -75,7 +75,7 @@ test("a stuck gh does not hold up the checks", async () => {
   const facts = await runChecks({ find: async (name) => `/bin/${name}`, gh: never, ghTimeoutMs: 5 })
   expect(facts).toEqual({ claudeFound: true, ghFound: true, ghSignedIn: null, gitFound: true })
   const gh = describeChecks(facts, "win32").find((check) => check.id === "gh")
-  expect(gh).toMatchObject({ ok: false, text: "gh did not answer in time.", command: "gh auth status" })
+  expect(gh).toMatchObject({ ok: false, text: "gh could not check its sign-in.", command: "gh auth status" })
 })
 
 test("runCheck runs only what its own check needs", async () => {
@@ -90,7 +90,8 @@ test("runCheck runs only what its own check needs", async () => {
   expect(await runCheck("git", deps, "linux")).toMatchObject({ id: "git", ok: true })
   expect(await runCheck("claude", deps, "linux")).toMatchObject({ id: "claude", state: "missing", optional: true, ok: true })
   expect(found).toEqual(["git", "claude"])
-  expect(await runCheck("gh", deps, "linux")).toMatchObject({ id: "gh", ok: false, text: "gh not found." })
+  // gh is optional: not installed is not a problem.
+  expect(await runCheck("gh", deps, "linux")).toMatchObject({ id: "gh", state: "missing", optional: true, ok: true, text: "gh not installed. Optional: adds PR and CI status." })
 })
 
 test("claude found is checked for a sign-in when that can be told", async () => {
@@ -126,9 +127,10 @@ test("claude passes only when Got6 can start it; a lone .cmd it cannot run says 
   expect((await runChecks(deps("refused"))).claudeFound).toBe(false)
 })
 
+const signedInJson = JSON.stringify({ hosts: { "github.com": [{ state: "success", active: true, host: "github.com", login: "octo-cat" }] } })
 const ghAnswers = (user: string, calls: string[][] = []) => async (args: string[]) => {
   calls.push(args)
-  return { code: 0, stdout: args[0] === "config" ? user : "", stderr: "", missing: false }
+  return { code: 0, stdout: args[0] === "config" ? user : signedInJson, stderr: "", missing: false }
 }
 const everything = async (name: string) => `/bin/${name}`
 
@@ -136,7 +138,7 @@ test("the GitHub account comes from gh's config, only when wanted and signed in"
   const calls: string[][] = []
   const deps = { find: everything, gh: ghAnswers("octo-cat\n", calls) }
   expect((await runCheck("gh", deps, "linux", { account: true })).account).toEqual({ name: "octo-cat", plan: null })
-  expect(calls).toEqual([["auth", "status"], ["config", "get", "-h", "github.com", "user"]])
+  expect(calls).toEqual([["auth", "status", "--json", "hosts"], ["config", "get", "-h", "github.com", "user"]])
   expect((await runCheck("gh", deps, "linux")).account).toBeNull()
   expect((await runCheck("gh", { ...deps, gh: ghAnswers("not a name!") }, "linux", { account: true })).account).toBeNull()
   // A token in the environment may belong to someone else than the config names.
@@ -171,4 +173,31 @@ test("each state is its own: missing needed, missing optional, signed out, no an
   expect(await runCheck("codex", { ...none, find: everything, codexSignedIn: async () => false }, "linux")).toMatchObject({ state: "sign-in", optional: true, ok: false })
   expect(await runCheck("gh", { find: everything, gh: never, ghTimeoutMs: 5 }, "linux")).toMatchObject({ state: "no-answer", ok: false })
   expect(await runCheck("claude", { ...none, runnable: () => "refused" as const }, "win32")).toMatchObject({ state: "failed", ok: false })
+})
+
+// gh auth status calls a 403 rate limit "token invalid" and exits 1; its JSON form keeps the real error.
+const ghSays = (result: { code: number; stdout: string; stderr: string; missing?: boolean }) => async () => ({ missing: false, ...result })
+const account = (state: string, error?: string) => JSON.stringify({ hosts: { "github.com": [{ state, error, active: true, host: "github.com", login: "octo-cat" }] } })
+
+test("a rate limit, a network error or a gh that fails is not a missing gh or a sign-out", async () => {
+  const check = (gh: CheckDeps["gh"]) => runCheck("gh", { find: everything, gh }, "linux")
+  expect(await check(ghSays({ code: 0, stdout: account("error", "HTTP 403: API rate limit exceeded for user ID 1. (https://api.github.com/)"), stderr: "" }))).toMatchObject({ state: "no-answer" })
+  expect(await check(ghSays({ code: 0, stdout: account("error", "dial tcp: lookup api.github.com: no such host"), stderr: "" }))).toMatchObject({ state: "no-answer" })
+  expect(await check(ghSays({ code: 0, stdout: account("timeout"), stderr: "" }))).toMatchObject({ state: "no-answer" })
+  expect(await check(ghSays({ code: 1, stdout: "", stderr: "signal: killed" }))).toMatchObject({ state: "no-answer" })
+  expect(await check(async () => Promise.reject(new Error("spawn EAGAIN")))).toMatchObject({ state: "no-answer" })
+  // What really is a sign-out or a missing gh still says so.
+  expect(await check(ghSays({ code: 0, stdout: account("error", "HTTP 401: Bad credentials (https://api.github.com/)"), stderr: "" }))).toMatchObject({ state: "sign-in" })
+  expect(await check(ghSays({ code: 0, stdout: account("success"), stderr: "" }))).toMatchObject({ state: "ready" })
+  expect(await check(ghSays({ code: 1, stdout: "", stderr: "", missing: true }))).toMatchObject({ state: "missing" })
+})
+
+test("a gh too old for --json is asked the plain way", async () => {
+  const calls: string[][] = []
+  const gh = async (args: string[]) => {
+    calls.push(args)
+    return args.includes("--json") ? { code: 1, stdout: "", stderr: "unknown flag: --json", missing: false } : { code: 0, stdout: "", stderr: "", missing: false }
+  }
+  expect(await runCheck("gh", { find: everything, gh }, "linux")).toMatchObject({ state: "ready" })
+  expect(calls).toEqual([["auth", "status", "--json", "hosts"], ["auth", "status"]])
 })

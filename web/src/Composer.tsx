@@ -4,7 +4,7 @@ import type { Agent } from "../../src/shared/types.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { agentRenameErrorText } from "./agentRename.js"
-import { chatWindowRoom, composerHeight } from "./chatLayout.js"
+import { caretScrollTop, chatWindowRoom, composerHeight } from "./chatLayout.js"
 import { layoutMode } from "./layout.js"
 import { useLayoutMode } from "./useLayoutMode.js"
 import { shownHeight } from "./phoneScreen.js"
@@ -126,12 +126,26 @@ function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: Ref
         windowHeight: panel === null ? shownHeight() : panel.clientHeight,
         compact: layoutMode(window.innerWidth) === "compact",
         room: feed === null ? undefined : chatWindowRoom({ boxHeight: element.clientHeight, feedHeight: feed.clientHeight }),
+        lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight) || 0,
       })
       const next = `${height}px`
       if (element.style.height !== next) element.style.height = next
       element.style.overflowY = scrolls ? "auto" : "hidden"
+      follow(scrolls)
+    }
+    // Keeps the caret line in view once the box is full; iOS does not, and does it again after its own scroll.
+    const follow = (scrolls: boolean): void => {
+      const to = caretScrollTop({ atEnd: element.selectionEnd === element.value.length, scrolls, scrollTop: element.scrollTop, scrollHeight: element.scrollHeight, clientHeight: element.clientHeight })
+      if (to !== null) element.scrollTop = to
+    }
+    const again = (): void => {
+      requestAnimationFrame(() => follow(element.scrollHeight > element.clientHeight + 1))
     }
     fit()
+    again()
+    element.addEventListener("input", again)
+    element.addEventListener("focus", again)
+    window.visualViewport?.addEventListener("resize", again)
     window.addEventListener("resize", fit)
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit)
     // The hidden copy follows the box's width; the feed shrinks when something else takes room in the window.
@@ -139,6 +153,9 @@ function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: Ref
     if (room?.current) observer?.observe(room.current)
     return () => {
       window.removeEventListener("resize", fit)
+      element.removeEventListener("input", again)
+      element.removeEventListener("focus", again)
+      window.visualViewport?.removeEventListener("resize", again)
       observer?.disconnect()
     }
   }, [input, mirror, text, room, rows])

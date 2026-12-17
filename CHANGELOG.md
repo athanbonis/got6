@@ -10,6 +10,7 @@
 - The lead in Auto gets the same Allow / Deny card as agents when Claude Code's own check blocks a call (now covered by a test).
 - When the lead already has the most agents it may start (the cap in Settings, default 6), `start_agent` ends its most idle one that is safe to end (idle 30 minutes, nothing waiting on you or the lead, worktree clean and pushed) and says which. If none is safe it refuses as before, with why each was kept. `status` marks such agents "can be freed".
 - The lead has a `follow_up_job` tool: send a message to an agent or to itself once an agent or a GitHub run finishes, on success, failure or either. An agent counts as finished at its first reply with a done or failed digest after the follow-up was set, also one that came while Got6 was closed; a run is checked about once a minute with `gh`. It fires once; while the lead is paused it is held and goes after the resume; one still waiting after 7 days is dropped and the lead is told. At most 10 waiting. It shows in the Scheduler list with Cancel.
+- Setup's "Your projects" shows one short line per source (herdr, Orca, tmux, Git folders, Agent history): Searching…, Found N, Nothing found, or "herdr is installed but not running. Start it, then Retry". A source that is not installed is left out, except herdr, which says Not installed. Rows appear as each source finishes.
 
 - A Usage page: click the rings in the top bar (on a phone, Usage in the profile menu). It shows your accounts' limits, tokens for Today or 7 days (with the lead's share, an estimated cost and cache reads), tokens and a small chart per space with its agents under it, and memory, CPU and processes per space. Agents of a closed space show under "Closed agents".
 - A setting "Agents the lead may start" (Settings, Lead): 1 to 12, default 6. A line under it says when this computer is low on memory or busy; it only warns.
@@ -17,6 +18,8 @@
 
 ### Changed
 
+- The GitHub CLI is optional in Setup: not installed, it shows as "Optional: adds PR and CI status" and Setup is ready without it. Only git is needed.
+- After Skip setup, the note says a tool is missing only when it is not installed. A rate limit, a network error or a slow `gh` no longer reads as a missing or signed-out GitHub CLI: Setup and Settings > Connections say it couldn't be checked, and the note leaves it out.
 - The lead's `ask_review` is blind by default: the reviewer gets the code, its diff and the goal, and checks it on its own, without the author's report. `goal` is optional; left out, the reviewer takes it from the PR title and description or the branch's commits and says in one line what it took. The lead can pass the author's report with `author_report`; the reviewer reads it only after its own check and says where it differs.
 
 ### Removed
@@ -25,6 +28,8 @@
 
 ### Fixed
 
+- Phone message box: once full, it ends on a whole line and scrolls to keep the line you are typing in view, also with the keyboard open.
+- Finding projects in Setup is faster: all sources start at once with a short time limit, herdr's two reads run together, and git is asked about several folders at a time. On one machine it took about 0.9 to 1.9 s before and 0.4 to 0.6 s now, with the first rows after about 0.2 s.
 - The test suite no longer leaves temp folders behind (thousands of them filled /tmp and blocked agents' shells). Each run makes them in a folder of its own, removes them after each test file, and fails if one is left, naming the files. A macOS sign-in script that can't open Terminal is removed too.
 
 ## v0.10.0
