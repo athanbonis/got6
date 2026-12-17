@@ -171,7 +171,7 @@ function describeCodex(found: boolean, signedIn: boolean | null, platform: NodeJ
 }
 
 function describeGh(facts: Pick<CheckFacts, "ghFound" | "ghSignedIn">, platform: NodeJS.Platform, linux: LinuxFamily | null): SetupCheck {
-  if (!facts.ghFound) return setupCheck("gh", "missing", "gh not found.", { fix: "Install the GitHub CLI (cli.github.com).", ...installHelp("gh", platform, linux) })
+  if (!facts.ghFound) return setupCheck("gh", "missing", "gh not installed. Optional: adds PR and CI status.", { fix: "Install the GitHub CLI (cli.github.com).", ...installHelp("gh", platform, linux) })
   if (facts.ghSignedIn === null) return setupCheck("gh", "no-answer", "gh could not check its sign-in.", { fix: "Check its sign-in in a terminal.", command: "gh auth status" })
   if (!facts.ghSignedIn) return setupCheck("gh", "sign-in", "gh is not signed in.", { fix: "Sign in to GitHub.", command: "gh auth login" })
   return setupCheck("gh", "ready", "gh is signed in.")

@@ -43,16 +43,16 @@ test("a quiet check after Skip setup gives one short note: no working agent, or 
   const bad = (id: "claude" | "gh" | "git" | "agy" | "codex") => setupCheck(id, id === "agy" || id === "codex" ? "sign-in" : "missing", "")
   // One agent that works is enough: no agent is named for being missing.
   expect(problemNote([bad("claude"), ok("gh"), ok("git"), bad("agy"), bad("codex")], true)).toBeNull()
-  expect(problemNote([bad("gh"), ok("git")], true)).toBe("GitHub CLI is missing, so some features are off. Setup has the details.")
-  expect(problemNote([bad("gh"), bad("git")], true)).toBe("GitHub CLI and git are missing, so some features are off. Setup has the details.")
+  expect(problemNote([ok("gh"), bad("git")], true)).toBe("git is missing, so some features are off. Setup has the details.")
   expect(problemNote([ok("gh"), ok("git")], false)).toBe("None of your agents works yet, so some features are off. Setup has the details.")
   expect(problemNote([bad("git")], false)).toBe("None of your agents works yet and git is missing, so some features are off. Setup has the details.")
   // Not known is not a problem.
   expect(problemNote([], null)).toBeNull()
-  // Only a tool really not found is "missing": a check that could not answer says nothing, a sign-out says so.
-  expect(problemNote([setupCheck("gh", "no-answer", ""), ok("git")], true)).toBeNull()
-  expect(problemNote([setupCheck("gh", "sign-in", ""), ok("git")], true)).toBe("GitHub CLI needs a sign-in, so some features are off. Setup has the details.")
-  expect(problemNote([setupCheck("gh", "sign-in", ""), bad("git")], true)).toBe("git is missing and GitHub CLI needs a sign-in, so some features are off. Setup has the details.")
+  // The GitHub CLI is optional: never named here, in any state.
+  for (const state of ["missing", "sign-in", "no-answer", "failed"] as const) expect(problemNote([setupCheck("gh", state, ""), ok("git")], true)).toBeNull()
+  // Only a tool really not found is "missing"; one that can't run says so, and one that did not answer says nothing.
+  expect(problemNote([setupCheck("git", "failed", "")], true)).toBe("git can't run, so some features are off. Setup has the details.")
+  expect(problemNote([setupCheck("git", "no-answer", "")], true)).toBeNull()
 })
 
 test("leaving a desk not set up yet skips every step shown, so Setup stays closed", () => {

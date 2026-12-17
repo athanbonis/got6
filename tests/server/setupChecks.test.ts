@@ -90,7 +90,8 @@ test("runCheck runs only what its own check needs", async () => {
   expect(await runCheck("git", deps, "linux")).toMatchObject({ id: "git", ok: true })
   expect(await runCheck("claude", deps, "linux")).toMatchObject({ id: "claude", state: "missing", optional: true, ok: true })
   expect(found).toEqual(["git", "claude"])
-  expect(await runCheck("gh", deps, "linux")).toMatchObject({ id: "gh", ok: false, text: "gh not found." })
+  // gh is optional: not installed is not a problem.
+  expect(await runCheck("gh", deps, "linux")).toMatchObject({ id: "gh", state: "missing", optional: true, ok: true, text: "gh not installed. Optional: adds PR and CI status." })
 })
 
 test("claude found is checked for a sign-in when that can be told", async () => {
