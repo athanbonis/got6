@@ -80,13 +80,14 @@ export function ShellCanvas(props: ShellCanvasProps) {
         }
         if (item.animated) clock += dt
         if (r && state === "finished" && stateAge < FINISHED_S + 1) item.dirty = true
-        const key = `${p.width}x${p.height}`
+        // The pixel ratio is in the key: a zoom or a move to another screen resizes the backing store.
+        const key = `${p.width}x${p.height}@${backingScale(window.devicePixelRatio)}`
         if (key !== sized) item.dirty = true
       },
       draw() {
         const { props: p, reduce: r } = live.current
         const scale = backingScale(window.devicePixelRatio)
-        const key = `${p.width}x${p.height}`
+        const key = `${p.width}x${p.height}@${scale}`
         if (key !== sized) {
           sized = key
           el.width = Math.round(p.width * scale)

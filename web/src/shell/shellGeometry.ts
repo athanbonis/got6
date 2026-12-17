@@ -16,7 +16,8 @@ export interface ShellShape {
   vh: number
 }
 
-export const TINY_SHAPE: ShellShape = { lines: 3, points: 56, hair: 0.5, guilloche: 0, vw: 520, vh: 520 }
+// Tiny: few strokes and room to the edge, so at 20px it reads as lines, not a filled disc.
+export const TINY_SHAPE: ShellShape = { lines: 1, points: 56, hair: 0.6, guilloche: 0, vw: 640, vh: 640 }
 export const BIG_SHAPE: ShellShape = { lines: 18, points: 240, hair: 0.6, guilloche: 1, vw: 800, vh: 560 }
 
 // One weight per state, summing to 1; they glide to the new state instead of jumping.

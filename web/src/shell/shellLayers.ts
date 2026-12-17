@@ -60,7 +60,7 @@ export function chooseLayers(spaces: readonly SpaceActivity[]): ShellLayer[] {
 }
 
 // The layers a lone tiny shell draws: it knows only its state, so every other layer is busy and one asks.
-export const TINY_LAYERS: readonly ShellLayer[] = Array.from({ length: 9 }, (_, i) => ({ id: `t${i}`, label: null, sub: "", busy: i % 2 === 0 ? 1 : 0.5, hot: i === 2, faint: i === 8 }))
+export const TINY_LAYERS: readonly ShellLayer[] = Array.from({ length: 4 }, (_, i) => ({ id: `t${i}`, label: null, sub: "", busy: i % 2 === 0 ? 1 : 0.5, hot: i === 1, faint: false }))
 
 export type Overall = "idle" | "working" | "needs"
 

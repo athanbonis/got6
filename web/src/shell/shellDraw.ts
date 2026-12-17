@@ -83,7 +83,7 @@ export function drawShell(d: DrawInput): void {
     const oy = cy + sc * ((i - mid) * look.gap + bob)
     ctx.strokeStyle = hotNow > 0.02 ? colors.needs : colors.text
     for (let j = 0; j < shape.lines; j++) {
-      const q = j / (shape.lines - 1) - 0.5
+      const q = shape.lines > 1 ? j / (shape.lines - 1) - 0.5 : 0
       const st = lineLook({ hair: shape.hair, weights, busy, hot: hotNow, q, layer: i, faint: layer.faint, reduce: d.reduce, flash })
       ctx.lineWidth = st.width
       ctx.globalAlpha = st.alpha
