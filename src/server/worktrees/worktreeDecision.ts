@@ -1,3 +1,5 @@
+import type { WorktreeInfo } from "../../shared/types.js"
+
 // What git says about an agent's worktree; null counts mean git could not tell.
 export interface WorktreeCheck {
   // Not counting clones inside it that are safe to lose.
@@ -48,4 +50,12 @@ export function planCleanup(check: WorktreeCheck, choice: CleanupChoice): Cleanu
   if (verdict.clean) return { action: "remove", force: safeClones }
   if (verdict.overridable && choice.anyway) return { action: "remove", force: (check.changes ?? 0) > 0 || safeClones }
   return { action: "keep", reason: verdict.reason }
+}
+
+// What ending would keep in this worktree, from the cleaner's look (null: it could not look); null when nothing.
+export function workKept(info: WorktreeInfo | null): string | null {
+  if (info === null) return "could not be checked"
+  if (info.path !== null) return info.removable ? null : (info.reason ?? "could not be checked")
+  // Gone already leaves nothing; an error says so in reason.
+  return info.reason
 }

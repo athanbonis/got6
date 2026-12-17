@@ -114,6 +114,10 @@ The lead never changes an agent the owner marked mine, and never sends a task to
 - `server/app.test.ts`: "the lead's calls never change an agent marked mine; the owner's still do"
 - `server/leadSend.test.ts`: "send_task never goes to the desk, the lead itself, a mine agent or a busy one"
 
+Freeing a slot at the cap ends only an agent the lead started that is idle 30 minutes, waits on nobody and has nothing to lose in its worktrees; else it refuses.
+
+- `server/leadFreeSlot.test.ts`: "needs-owner, unpushed and mine agents are kept; the next most idle goes"; "none safe: refused as before, one line per agent on why it was kept"
+
 ## 11. The Claude Code settings file is only cleaned, never added to
 
 Only `got6 setup`, `got6 uninstall` and the Setup page's confirmed "Yes, remove" change it, and they only remove entries older versions added, with a backup. Start and status only read it. Per-run hooks go in on the command line (`--settings`), never into the file. Reading is limited to the code named in `CLAUDE.md`. The one other file Got6 merges into is the Lead desk folder's own `.claude/settings.json` (the notes permission, `engine/claude/claudeLeadFolder.ts`): the desk's project settings, not the user's.
