@@ -17,6 +17,8 @@ interface TopBarProps {
   onPick: (item: SearchItem) => void
   onOpenChange: (open: boolean) => void
   accounts: readonly AccountUsage[]
+  // The rings open the Usage page.
+  onOpenUsage: () => void
   // Left edge, above the list it opens: the spaces list toggle, when shown. The window title already names the app.
   start: ReactNode
   // The view tabs; null when they sit in the bottom bar.
@@ -35,7 +37,7 @@ function useDebounced(value: string, ms: number): [string, () => void] {
   return [settled, () => setSettled(value)]
 }
 
-export function TopBar({ spaces, agents, focusRequest, onPick, onOpenChange, accounts, start, nav, end }: TopBarProps) {
+export function TopBar({ spaces, agents, focusRequest, onPick, onOpenChange, accounts, onOpenUsage, start, nav, end }: TopBarProps) {
   const id = useId()
   const listId = `${id}-results`
   const wrap = useRef<HTMLDivElement>(null)
@@ -193,6 +195,7 @@ export function TopBar({ spaces, agents, focusRequest, onPick, onOpenChange, acc
       <div className="topbar-end">
         <div className="topbar-usage">
           <TopBarUsage accounts={accounts} />
+          <button type="button" className="reset topbar-usage-open" aria-label="Open Usage" title="Usage" onClick={onOpenUsage} />
         </div>
         {end}
       </div>

@@ -20,7 +20,7 @@ import { checkReplyRange, MAX_LAST_REPLIES, MAX_ONE_REPLY, REPLY_PREVIEW, replie
 import { checkFollowUpArgs } from "./followUpArgs.js"
 import { memoryForPrompt } from "./leadMemory.js"
 import { cardTargets, type NewDoneEntry } from "../../shared/leadDone.js"
-import { checkStartAgentInput, LEAD_AGENT_CAP, liveStarted, type LeadAgentResult, type StartAgentInput } from "./leadAgents.js"
+import { checkStartAgentInput, LEAD_AGENT_CAP_DEFAULT, liveStarted, type LeadAgentResult, type StartAgentInput } from "./leadAgents.js"
 import { GROUP_OPS, type LeadSpaces } from "./leadSpaces.js"
 import type { ChangeResult } from "./leadStructural.js"
 import type { LeadSettings } from "./leadSettings.js"
@@ -86,6 +86,8 @@ export interface StatusInput {
   queued?: readonly QueuedTask[]
   // Agents the lead started; without it, not shown.
   started?: readonly LeadStarted[]
+  // The most agents you may have started at once.
+  agentCap?: number
   // Of those, the ones a start at the cap would end now (leadFreeSlot.ts); marked "can be freed".
   freeable?: ReadonlySet<string>
   // Each space's topic and PRs with their checks, from what Got6 already knows; not shown without it.
@@ -228,7 +230,7 @@ export function statusText(input: StatusInput): string {
   const queue = queued.length === 0 ? ["Queued messages: none"] : [`Queued messages: ${queued.length}`, ...heldRows, ...(heldPlaces.length > 0 ? [`- unchanged: ${heldPlaces.join("; ")}`] : [])]
   const jobsAll = input.jobs === undefined ? null : jobsLine(input.jobs)
   const jobs = jobsAll === null ? [] : [digest?.unchanged("jobs", jobsAll) === true ? "Scheduled jobs: as before" : jobsAll]
-  const started = live === null ? [] : [`Agents you started: ${live.length} of ${LEAD_AGENT_CAP}${live.length === 0 ? "" : ` (${live.map((entry) => entry.name).join(", ")})`}`]
+  const started = live === null ? [] : [`Agents you started: ${live.length} of ${input.agentCap ?? LEAD_AGENT_CAP_DEFAULT}${live.length === 0 ? "" : ` (${live.map((entry) => entry.name).join(", ")})`}`]
   digest?.finish()
   const connectors = input.connectors?.()
   const accounts = input.accounts?.() ?? ""
@@ -355,6 +357,8 @@ export interface LeadToolDeps {
   queued?: () => readonly QueuedTask[]
   // start_agent and end_agent; without them those tools refuse.
   started?: () => readonly LeadStarted[]
+  // Read at each call: the "Agents the lead may start" setting.
+  agentCap?: () => number
   startAgent?: (input: StartAgentInput, snapshot: EngineSnapshot) => Promise<LeadAgentResult>
   // Agents start_agent would end at the cap now, for status; none marked when left out.
   freeable?: (snapshot: EngineSnapshot) => Promise<ReadonlySet<string>>
@@ -412,7 +416,7 @@ const refuse = (text: string): ToolOut => ({ text, isError: true })
 export async function leadStatusText(deps: LeadToolDeps, memory: StatusMemory, snapshot: EngineSnapshot, options: { full?: boolean; restartAt?: string; now?: number }): Promise<string> {
   await deps.prepareStatus?.(snapshot).catch(() => undefined)
   const freeable = await deps.freeable?.(snapshot).catch(() => undefined)
-  return statusText({ memory, ...options, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), ...(freeable === undefined ? {} : { freeable }), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts, jobs: deps.jobs?.() })
+  return statusText({ memory, ...options, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), agentCap: deps.agentCap?.(), ...(freeable === undefined ? {} : { freeable }), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts, jobs: deps.jobs?.() })
 }
 
 export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
@@ -807,7 +811,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_START_AGENT_TOOL,
-      description: `Starts a new agent in one of the owner's spaces, as the owner's $new does: its own worktree when the space is a repo. With task, that goes as its first message, like send_task. At most ${LEAD_AGENT_CAP} agents you started at once; at that cap Got6 ends your most idle one that is safe to end (idle 30 min, nothing unpushed, nothing waiting; status marks it "can be freed") and says which, else refuses with why each was kept. Each start counts against the send limits.`,
+      description: `Starts a new agent in one of the owner's spaces, as the owner's $new does: its own worktree when the space is a repo. With task, that goes as its first message, like send_task. At most ${deps.agentCap?.() ?? LEAD_AGENT_CAP_DEFAULT} agents you started at once (the owner sets it in Settings); at that cap Got6 ends your most idle one that is safe to end (idle 30 min, nothing unpushed, nothing waiting; status marks it "can be freed") and says which, else refuses with why each was kept. Each start counts against the send limits.`,
       inputSchema: {
         type: "object",
         properties: {
@@ -1082,7 +1086,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
       `"The deck is in, built as you asked; tests pass, and it's on the branch, not on main yet. One gap: with no lead running, Lead still shows the old plain box. Push it?"`,
     ].join("\n"),
     `Keep tokens low: ${LEAD_STATUS_TOOL} and ${LEAD_READ_REPLY_TOOL} first; ${LEAD_READ_CONVERSATION_TOOL} only when a reply isn't enough.`,
-    `Just do, and it is logged: ${LEAD_SEND_TASK_TOOL}, ${LEAD_ASK_REVIEW_TOOL}, ${LEAD_CANCEL_QUEUED_TOOL}, ${LEAD_START_AGENT_TOOL} (at most ${LEAD_AGENT_CAP} of yours at once), ${LEAD_END_AGENT_TOOL}, ${LEAD_CREATE_SPACE_TOOL}, ${LEAD_RENAME_TOOL}, ${LEAD_SET_SPACE_ABOUT_TOOL}, ${LEAD_GROUP_TOOL}, ${LEAD_AGENT_SETTING_TOOL}, ${LEAD_ACKNOWLEDGE_TOOL}, ${LEAD_ATTACH_REPO_TOOL} (GitHub org/repo), ${LEAD_DETACH_REPO_TOOL} and ${LEAD_SPACE_LINK_TOOL} (one link) and ${LEAD_SCHEDULE_TOOL} (a timed message to yourself; at most 5 active) and ${LEAD_FOLLOW_UP_TOOL} (a message once an agent or GitHub run finishes; at most 10 waiting) and ${LEAD_MAKE_THEME_TOOL} (a colour theme as a draft; the owner applies it). Space and agent changes are limited per hour. Read: ${LEAD_STATUS_TOOL}, ${LEAD_READ_REPLY_TOOL}, ${LEAD_READ_CONVERSATION_TOOL}.`,
+    `Just do, and it is logged: ${LEAD_SEND_TASK_TOOL}, ${LEAD_ASK_REVIEW_TOOL}, ${LEAD_CANCEL_QUEUED_TOOL}, ${LEAD_START_AGENT_TOOL} (at most the cap in Settings of yours at once; status shows it), ${LEAD_END_AGENT_TOOL}, ${LEAD_CREATE_SPACE_TOOL}, ${LEAD_RENAME_TOOL}, ${LEAD_SET_SPACE_ABOUT_TOOL}, ${LEAD_GROUP_TOOL}, ${LEAD_AGENT_SETTING_TOOL}, ${LEAD_ACKNOWLEDGE_TOOL}, ${LEAD_ATTACH_REPO_TOOL} (GitHub org/repo), ${LEAD_DETACH_REPO_TOOL} and ${LEAD_SPACE_LINK_TOOL} (one link) and ${LEAD_SCHEDULE_TOOL} (a timed message to yourself; at most 5 active) and ${LEAD_FOLLOW_UP_TOOL} (a message once an agent or GitHub run finishes; at most 10 waiting) and ${LEAD_MAKE_THEME_TOOL} (a colour theme as a draft; the owner applies it). Space and agent changes are limited per hour. Read: ${LEAD_STATUS_TOOL}, ${LEAD_READ_REPLY_TOOL}, ${LEAD_READ_CONVERSATION_TOOL}.`,
     `Decision card first (${LEAD_DECIDE_TOOL}): closing or deleting a space, permission modes, setup commands, limits, a local repo folder, cloning a GitHub repo that isn't on disk yet (an option with action { kind: "clone", repo, space? }, space being the name the new space will get; then create_space or attach_repo; a repo already on disk needs no card), and deleting a space (an option with action { kind: "delete_space", space }; then ${LEAD_DELETE_SPACE_TOOL}), filing a bug report (${LEAD_DRAFT_BUG_TOOL}, then an option with action { kind: "file_bug", draft }), and anything outward (merge, approve, PR comments, Slack). You can't answer Allow / Deny, merge, push, or change Pause, the "mine" and lead-messages switches, or a space's repo trust.`,
     `Agents the owner marked "mine" are read only to you: put what you'd do with them on Decisions. Spaces that opt out don't let you message their Auto-mode agents. When a tool refuses, don't retry it; put it on Decisions if it matters.`,
     `If a task or answer needs a connection that is missing (a tool, repo or account an agent can't reach), say so in your answer.`,

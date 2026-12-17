@@ -430,11 +430,28 @@ textarea {
 
 /* Right zone, before the profile. */
 .topbar-usage {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+}
+
+.topbar-usage-open {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.topbar-usage-open:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
 }
 
 .usage-ring {

@@ -4,7 +4,7 @@ import { phoneHistory } from "./phoneHistory.js"
 import { isSpacePage, type SpacePage } from "./spacePages.js"
 
 export type ActivityItem = { spaceId: string; messageId: string }
-export type Route = { view: "activity"; item?: ActivityItem } | { view: "space"; id: string; page?: SpacePage } | { view: "spaces" } | { view: "lead" } | { view: "settings" } | { view: "none" }
+export type Route = { view: "activity"; item?: ActivityItem } | { view: "space"; id: string; page?: SpacePage } | { view: "spaces" } | { view: "lead" } | { view: "settings" } | { view: "usage" } | { view: "none" }
 
 const SPACE_PREFIX = "#/space/"
 // The list of spaces, a page of its own on phones.
@@ -15,6 +15,7 @@ const ACTIVITY_PREFIX = `${ACTIVITY}/`
 const OLD_BRIEF = "#/brief"
 const LEAD = "#/lead"
 const SETTINGS = "#/settings"
+const USAGE = "#/usage"
 const TODAY = "#/today"
 const OLD_BOARD = "#/board"
 
@@ -51,6 +52,7 @@ export function parseHash(hash: string): Route {
   if (hash === ACTIVITY) return { view: "activity" }
   if (hash === SPACES) return { view: "spaces" }
   if (hash === SETTINGS) return { view: "settings" }
+  if (hash === USAGE) return { view: "usage" }
   if (hash === LEAD || isOldHomeHash(hash)) return { view: "lead" }
   if (hash.startsWith(ACTIVITY_PREFIX)) return parseActivity(hash.slice(ACTIVITY_PREFIX.length))
   if (hash.startsWith(SPACE_PREFIX)) {
@@ -67,6 +69,7 @@ export function hashFor(route: Route): string {
   if (route.view === "spaces") return SPACES
   if (route.view === "lead") return LEAD
   if (route.view === "settings") return SETTINGS
+  if (route.view === "usage") return USAGE
   return ""
 }
 

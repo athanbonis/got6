@@ -5,8 +5,6 @@ import { fetchSchedule } from "./schedulerApi.js"
 import { useVisible } from "./useVisible.js"
 import { doneBursts } from "./leadChat.js"
 import { EventRow, useDone } from "./LeadEvents.js"
-import { ResourcesReadout } from "./ResourcesReadout.js"
-import { TokenReadout } from "./TokenReadout.js"
 import { RunningList } from "./RunningList.js"
 import { BackButton } from "./PhoneSpace.js"
 import { SchedulerPanel } from "./SchedulerPanel.js"
@@ -35,8 +33,8 @@ function useMissedRuns(): number {
   return missed
 }
 
-// Tabs: Live (the graph, the default; on a phone List is, the graph is too small to read there), List (what agents said, and beside it what the lead did), Usage (tokens and resources) and Jobs (scheduled jobs and what agents left running).
-export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace, onBack }: { list: ReactNode; live?: ReactNode; leadName: string; onOpenAgent: (paneId: string) => void; onOpenSpace: (workspaceId: string) => void; onBack?: () => void }) {
+// Tabs: Live (the graph, the default; on a phone List is, the graph is too small to read there), List (what agents said, and beside it what the lead did), Usage (a link to the Usage page) and Jobs (scheduled jobs and what agents left running).
+export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace, onOpenUsage, onBack }: { list: ReactNode; live?: ReactNode; leadName: string; onOpenAgent: (paneId: string) => void; onOpenSpace: (workspaceId: string) => void; onOpenUsage: () => void; onBack?: () => void }) {
   const [mode, setMode] = useState<ActivityMode>(() => readActivityMode(undefined, layoutMode(window.innerWidth) === "compact" ? "list" : "live"))
   const show = live === undefined && mode === "live" ? "list" : mode
   const choose = (next: ActivityMode): void => {
@@ -62,8 +60,12 @@ export function ActivityView({ list, live, leadName, onOpenAgent, onOpenSpace, o
       </header>
       {show === "usage" && (
         <div className="activity-tab activity-usage">
-          <TokenReadout />
-          <ResourcesReadout />
+          <p className="muted">
+            Tokens, limits and resources now have a page of their own.{" "}
+            <button type="button" className="link-button" onClick={onOpenUsage}>
+              Open Usage
+            </button>
+          </p>
         </div>
       )}
       {show === "jobs" && (
