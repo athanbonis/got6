@@ -1,3 +1,4 @@
+import type { FollowUp } from "./followUp.js"
 import { nextAfter, parseCron, shortestGap } from "./cron.js"
 
 // Scheduler: timed jobs that wake the lead with one message. Types, limits and checks shared by server and page. Pure.
@@ -49,6 +50,7 @@ export interface MissedRun {
 export interface ScheduleView {
   jobs: Job[]
   missed: MissedRun[]
+  followUps: FollowUp[]
 }
 
 export interface JobInput {

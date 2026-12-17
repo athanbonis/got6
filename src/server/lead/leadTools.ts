@@ -1,5 +1,6 @@
 import { MAX_LINKS } from "../../shared/spaceAbout.js"
 import { cardActionLabel, type CardAction, type CardActionInput } from "../../shared/cardActions.js"
+import type { FollowUpInput } from "../../shared/followUp.js"
 import { isRecord } from "../../shared/guards.js"
 import { checkAnnotateInput, checkDecisionInput, checkWithdrawInput, deliveryLine, isOpenDecision, MAX_ASSUMED, MAX_CHIP_LABEL, MAX_CONTEXT_LINE, MAX_DECIDE_ASSUMED_LINE, MAX_DECIDE_WHY, MAX_OPTION_LABEL, MAX_QUESTION, MAX_REPLY, MAX_CHIP_TEXT, MAX_LINK_LABEL, MAX_OPTIONS, MAX_REASON, MIN_OPTIONS, type Decision, type DecisionAbout, type AddDecision, type NewDecision } from "../../shared/leadDesk.js"
 import { CHIP_TONES, MAX_CHIPS } from "../../shared/panelFields.js"
@@ -14,8 +15,9 @@ import type { AnnotateDecision, CloseDecision, LeadStarted } from "./leadDesk.js
 import { MAX_QUEUED_PER_AGENT, queuedLines, type QueuedTask } from "./leadQueue.js"
 import { checkAgentTarget, checkAskReviewInput, checkSendTaskInput, MAX_REVIEW_NOTE, MAX_REVIEW_REPORT, MAX_TASK_TEXT, SENDS_PER_AGENT, SENDS_PER_LEAD, type AskReviewInput, type SendTaskInput } from "./leadTasks.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
-import { LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_GROUP_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_REACT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_RUN_COMMAND_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WEB_SEARCH_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL } from "../engine/toolNames.js"
+import { LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_FOLLOW_UP_TOOL, LEAD_GROUP_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_REACT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_RUN_COMMAND_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WEB_SEARCH_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL } from "../engine/toolNames.js"
 import { checkReplyRange, MAX_LAST_REPLIES, MAX_ONE_REPLY, REPLY_PREVIEW, repliesText, type ReplyTraffic } from "./leadReplies.js"
+import { checkFollowUpArgs } from "./followUpArgs.js"
 import { memoryForPrompt } from "./leadMemory.js"
 import { cardTargets, type NewDoneEntry } from "../../shared/leadDone.js"
 import { checkStartAgentInput, LEAD_AGENT_CAP, liveStarted, type LeadAgentResult, type StartAgentInput } from "./leadAgents.js"
@@ -358,6 +360,8 @@ export interface LeadToolDeps {
   bugReports?: Pick<BugReports, "draft" | "draftOf">
   // schedule_job: makes the job (by the lead) and tells the owner; without it the tool is not offered.
   scheduleJob?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
+  // follow_up_job: checked input, agents resolved; saves it and tells the owner. Without it the tool is not offered.
+  followUpJob?: (input: FollowUpInput) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // make_theme: saves a draft theme for the owner to preview and apply; without it the tool is not offered.
   makeTheme?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // note_style: adds one line to the owner's style notes; without it the tool is not offered.
@@ -824,6 +828,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     ...spaceTools,
     ...bugTools,
     ...scheduleTools(deps, guarded),
+    ...followUpTools(deps, guarded),
     ...themeTools(deps, guarded),
     ...styleTools(deps, guarded),
     ...noteTools(deps, guarded),
@@ -954,6 +959,39 @@ function scheduleTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapsh
   ]
 }
 
+// follow_up_job: a message once an agent or a GitHub run finishes. Free, at most 10 waiting; the owner sees it and can cancel it.
+function followUpTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: EngineSnapshot) => Promise<ToolOut>) => (args: unknown) => Promise<ToolOut>): McpTool[] {
+  if (!deps.followUpJob) return []
+  return [
+    {
+      name: LEAD_FOLLOW_UP_TOOL,
+      description: `Sends a message once an agent or a GitHub run finishes. An agent counts as finished at its first reply after now whose digest says done (success) or failed (failure); blocked or decision digests don't count. A run is checked about once a minute; any conclusion but success is failure. when limits it to success or failure (any by default); another outcome drops it, nothing sent. Sent once, to an agent like ${LEAD_SEND_TASK_TOOL} or to yourself. At most 10 waiting; one still waiting after 7 days is dropped and you are told. The owner sees it in the Scheduler list and can cancel it.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          after: {
+            type: "object",
+            description: "What to wait for: an agent ({ agent, space }) or a GitHub run ({ repo: owner/name, run: id }).",
+            properties: { agent: { type: "string" }, space: { type: "string" }, repo: { type: "string" }, run: { type: "string" } },
+          },
+          when: { type: "string", enum: ["any", "success", "failure"], description: "Which outcome sends it. Default any." },
+          to: { type: "string", description: 'Who gets the message: an agent (pane id or name) or "lead" for yourself.' },
+          to_space: { type: "string", description: "The target agent's space, when names repeat." },
+          message: { type: "string", maxLength: 2000, description: "The message." },
+        },
+        required: ["after", "to", "message"],
+      },
+      call: guarded(async (args, snapshot) => {
+        const checked = checkFollowUpArgs(args, (agent, space) => findAgent(snapshot, deps.deskWorkspaceId(), agent, space))
+        if (!checked.ok) return refuse(checked.error)
+        const done = await deps.followUpJob?.(checked.input)
+        if (!done) return refuse("Follow-ups are not available here.")
+        return done.ok ? { text: done.text, isError: false } : refuse(done.error)
+      }),
+    },
+  ]
+}
+
 // draft_bug_report, only where Got6 can file bug reports.
 function bugReportTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: EngineSnapshot) => Promise<ToolOut>) => (args: unknown) => Promise<ToolOut>): McpTool[] {
   if (!deps.bugReports) return []
@@ -1023,7 +1061,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
       `"The deck is in, built as you asked; tests pass, and it's on the branch, not on main yet. One gap: with no lead running, Lead still shows the old plain box. Push it?"`,
     ].join("\n"),
     `Keep tokens low: ${LEAD_STATUS_TOOL} and ${LEAD_READ_REPLY_TOOL} first; ${LEAD_READ_CONVERSATION_TOOL} only when a reply isn't enough.`,
-    `Just do, and it is logged: ${LEAD_SEND_TASK_TOOL}, ${LEAD_ASK_REVIEW_TOOL}, ${LEAD_CANCEL_QUEUED_TOOL}, ${LEAD_START_AGENT_TOOL} (at most ${LEAD_AGENT_CAP} of yours at once), ${LEAD_END_AGENT_TOOL}, ${LEAD_CREATE_SPACE_TOOL}, ${LEAD_RENAME_TOOL}, ${LEAD_SET_SPACE_ABOUT_TOOL}, ${LEAD_GROUP_TOOL}, ${LEAD_AGENT_SETTING_TOOL}, ${LEAD_ACKNOWLEDGE_TOOL}, ${LEAD_ATTACH_REPO_TOOL} (GitHub org/repo), ${LEAD_DETACH_REPO_TOOL} and ${LEAD_SPACE_LINK_TOOL} (one link) and ${LEAD_SCHEDULE_TOOL} (a timed message to yourself; at most 5 active) and ${LEAD_MAKE_THEME_TOOL} (a colour theme as a draft; the owner applies it). Space and agent changes are limited per hour. Read: ${LEAD_STATUS_TOOL}, ${LEAD_READ_REPLY_TOOL}, ${LEAD_READ_CONVERSATION_TOOL}.`,
+    `Just do, and it is logged: ${LEAD_SEND_TASK_TOOL}, ${LEAD_ASK_REVIEW_TOOL}, ${LEAD_CANCEL_QUEUED_TOOL}, ${LEAD_START_AGENT_TOOL} (at most ${LEAD_AGENT_CAP} of yours at once), ${LEAD_END_AGENT_TOOL}, ${LEAD_CREATE_SPACE_TOOL}, ${LEAD_RENAME_TOOL}, ${LEAD_SET_SPACE_ABOUT_TOOL}, ${LEAD_GROUP_TOOL}, ${LEAD_AGENT_SETTING_TOOL}, ${LEAD_ACKNOWLEDGE_TOOL}, ${LEAD_ATTACH_REPO_TOOL} (GitHub org/repo), ${LEAD_DETACH_REPO_TOOL} and ${LEAD_SPACE_LINK_TOOL} (one link) and ${LEAD_SCHEDULE_TOOL} (a timed message to yourself; at most 5 active) and ${LEAD_FOLLOW_UP_TOOL} (a message once an agent or GitHub run finishes; at most 10 waiting) and ${LEAD_MAKE_THEME_TOOL} (a colour theme as a draft; the owner applies it). Space and agent changes are limited per hour. Read: ${LEAD_STATUS_TOOL}, ${LEAD_READ_REPLY_TOOL}, ${LEAD_READ_CONVERSATION_TOOL}.`,
     `Decision card first (${LEAD_DECIDE_TOOL}): closing or deleting a space, permission modes, setup commands, limits, a local repo folder, cloning a GitHub repo that isn't on disk yet (an option with action { kind: "clone", repo, space? }, space being the name the new space will get; then create_space or attach_repo; a repo already on disk needs no card), and deleting a space (an option with action { kind: "delete_space", space }; then ${LEAD_DELETE_SPACE_TOOL}), filing a bug report (${LEAD_DRAFT_BUG_TOOL}, then an option with action { kind: "file_bug", draft }), and anything outward (merge, approve, PR comments, Slack). You can't answer Allow / Deny, merge, push, or change Pause, the "mine" and lead-messages switches, or a space's repo trust.`,
     `Agents the owner marked "mine" are read only to you: put what you'd do with them on Decisions. Spaces that opt out don't let you message their Auto-mode agents. When a tool refuses, don't retry it; put it on Decisions if it matters.`,
     `If a task or answer needs a connection that is missing (a tool, repo or account an agent can't reach), say so in your answer.`,
