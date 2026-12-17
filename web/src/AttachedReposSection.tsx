@@ -4,7 +4,7 @@ import { attachRepo, detachRepo, fetchRepoClone, fetchRepoSettings, fetchSpaceRe
 import { DuplicatesBanner } from "./DuplicatesBanner.js"
 import { SharedClonesList } from "./SharedClonesList.js"
 import { PathLink } from "./PathLink.js"
-import { fetchedText, setupSharedNote, sharedWithText } from "./sharedClones.js"
+import { fetchedText, setupSharedNote, sharedWithText, signInNote } from "./sharedClones.js"
 import { repoActionText } from "./spaceRepos.js"
 import { WorktreeSetupSection, type SetupSource } from "./WorktreeSetupSection.js"
 
@@ -47,6 +47,7 @@ export function AttachedReposSection({ spaceId, disabled, onChanged }: AttachedR
     setRepos(next?.repos ?? null)
     setPrefix(next?.prefix ?? "")
     setPrefixSaved(next?.prefix ?? null)
+    return next
   }, [spaceId])
 
   useEffect(() => {
@@ -111,8 +112,9 @@ export function AttachedReposSection({ spaceId, disabled, onChanged }: AttachedR
     setFetching(repo.id)
     const ok = await fetchRepoClone(repo.id)
     setFetching(null)
-    if (!ok) setError("Could not fetch. Check your connection and sign-in, then try again.")
-    await load()
+    const next = await load()
+    // A sign-in failure already shows the space's one line.
+    if (!ok && signInNote(next?.repos ?? []) === null) setError("Could not fetch. Check your connection and sign-in, then try again.")
   }
 
   const savePrefix = async (): Promise<void> => {
@@ -140,6 +142,7 @@ export function AttachedReposSection({ spaceId, disabled, onChanged }: AttachedR
         Repos
       </h2>
       <p className="muted small">Agents here read these repos and ask Got6 for their own worktree before editing one.</p>
+      {signInNote(repos) !== null && <p className="small">{signInNote(repos)}</p>}
       {repos.length === 0 ? (
         <p className="muted small">No repos attached yet.</p>
       ) : (

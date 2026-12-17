@@ -28,7 +28,19 @@ export function safeGitArgs(): string[] {
   return SAFE_GIT_CONFIG.flatMap(([key, value]) => ["-c", `${key}=${value}`])
 }
 
-export const SAFE_GIT_ENV = { GIT_TERMINAL_PROMPT: "0" } as const
+// Git that Got6 runs on its own never asks for a sign-in: no terminal prompt, and no Git Credential Manager window
+// (on Windows it opens "Sign in with your browser"). A fetch that needs one just fails.
+export const SAFE_GIT_ENV: Readonly<Record<string, string>> = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" }
+
+// parent with SAFE_GIT_ENV on top. Windows names are not case-sensitive, so a twin in another case is dropped first.
+export function backgroundGitEnv(parent: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [name, value] of Object.entries(parent)) {
+    if (value === undefined || Object.hasOwn(SAFE_GIT_ENV, name.toUpperCase())) continue
+    out[name] = value
+  }
+  return { ...out, ...SAFE_GIT_ENV }
+}
 
 // The subcommand and the words after it, skipping global options such as -c key=value.
 function subcommand(args: readonly string[]): string[] {
@@ -69,7 +81,7 @@ export type RawGitRunner = (args: string[]) => Promise<GitResult>
 function rawRunner(timeout: number): RawGitRunner {
   return (args) =>
     new Promise((resolve) => {
-      execFile("git", args, { windowsHide: true, timeout, maxBuffer: MAX_OUTPUT_BYTES, env: { ...process.env, ...SAFE_GIT_ENV } }, (error, stdout, stderr) => {
+      execFile("git", args, { windowsHide: true, timeout, maxBuffer: MAX_OUTPUT_BYTES, env: backgroundGitEnv() }, (error, stdout, stderr) => {
         const code = error ? (typeof error.code === "number" ? error.code : 1) : 0
         resolve({ code, stdout, stderr: stderr || (error ? error.message : "") })
       })
@@ -154,7 +166,7 @@ export const runGitBounded: BoundedGitRunner = async (cwd, args, maxBytes) => {
 
 const spawnBounded = (args: string[], maxBytes: number): Promise<BoundedGitResult> =>
   new Promise((resolve) => {
-    const child = spawn("git", args, { windowsHide: true, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...SAFE_GIT_ENV } })
+    const child = spawn("git", args, { windowsHide: true, stdio: ["ignore", "pipe", "ignore"], env: backgroundGitEnv() })
     const chunks: Buffer[] = []
     let size = 0
     let truncated = false

@@ -18,6 +18,11 @@ export function fetchedText(at: number | undefined, now: number): string {
   return `fetched ${Math.floor(hours / 24)} d ago`
 }
 
+// One line for the whole space while any of its clones last failed to fetch for sign-in; null otherwise.
+export function signInNote(repos: ReadonlyArray<{ needsSignIn?: true }>): string | null {
+  return repos.some((repo) => repo.needsSignIn === true) ? "Couldn't fetch: sign in to GitHub" : null
+}
+
 // The setup command and files belong to the repo, so every space using it gets a change.
 export function setupSharedNote(others: number): string | null {
   if (others <= 0) return null
