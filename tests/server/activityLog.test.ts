@@ -2,7 +2,7 @@ import { readFile, rm, stat } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { ActivityStep } from "../../src/shared/activity.js"
-import { openActivityLog, pageOfLines, redactSecrets, summaryOfLines, type ActivityLog, type ActivityPlace } from "../../src/server/messages/activityLog.js"
+import { openActivityLog, pageOfLines, redactSecrets, spaceOfLines, summaryOfLines, type ActivityLog, type ActivityPlace } from "../../src/server/messages/activityLog.js"
 import { tempDir } from "./tempDir.js"
 
 const PLACE: ActivityPlace = { org: "acme", repo: "garden", branch: "feat/beds" }
@@ -97,4 +97,20 @@ test("summaries list each agent's log; remove deletes one", async () => {
 
 test("no folder yet: no summaries", async () => {
   expect(await log.summaries()).toEqual([])
+})
+
+test("a new turn writes the agent's space once; the last space line wins; old logs have none", async () => {
+  log.record("pp-1", "C:/w", tool("ls"), "pw-1")
+  log.endTurn("pp-1", "C:/w", "pw-1")
+  log.record("pp-1", "C:/w", tool("pwd"), "pw-1")
+  log.record("pp-2", "C:/w", tool("ls"))
+  await log.idle()
+  const lines = await log.lines("pp-1")
+  expect(lines.filter((line) => line.includes('"t":"space"'))).toHaveLength(1)
+  expect(spaceOfLines(lines)).toBe("pw-1")
+  expect(spaceOfLines(await log.lines("pp-2"))).toBeNull()
+  expect(spaceOfLines([...lines, JSON.stringify({ t: "space", at: "2026-11-02T00:00:00.000Z", space: "pw-2" })])).toBe("pw-2")
+  // The log still reads as before: the turn's steps are unchanged.
+  expect((await log.read("pp-1", "turn1", 0))?.entries.map((entry) => entry.step.kind)).toEqual(["tool"])
+  expect(spaceOfLines([JSON.stringify({ t: "space", at: "x", space: 5 }), "not json"])).toBeNull()
 })

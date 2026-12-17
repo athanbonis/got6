@@ -126,4 +126,18 @@ test("the token readout: fresh tokens per agent today, cache reads apart; empty 
   // Dollars are an estimate and need a known model: the fake engine reports none, so no dollars and no PR figure, not a made-up one.
   expect(res.json().cost).toMatchObject({ label: "estimate", leadTurn: null, today: { usd: null, partial: true }, perMergedPr: null })
   expect((await get("/api/token-readout", {})).statusCode).not.toBe(200)
+  // The same tokens again, per space: this agent is in the fake engine's w1, so it is one group of 15.
+  const spaces = res.json().spaces
+  expect(spaces.today).toHaveLength(1)
+  expect(spaces.today[0]).toMatchObject({ tokens: 15, agents: [{ paneId: "pp-1" }] })
+  expect(spaces.today[0].buckets).toHaveLength(24)
+  expect(spaces.week[0].buckets).toHaveLength(7)
+})
+
+test("the low-resources line is text or null, and needs the session", async () => {
+  const res = await get("/api/low-resources")
+  expect(res.statusCode).toBe(200)
+  const { line } = res.json()
+  expect(line === null || typeof line === "string").toBe(true)
+  expect((await get("/api/low-resources", {})).statusCode).not.toBe(200)
 })

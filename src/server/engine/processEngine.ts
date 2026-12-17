@@ -301,7 +301,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   }
 
   const step = (run: Run, input: RunInput): void => {
-    const turnId = input.kind === "turnEnd" ? deps.activity?.endTurn(run.paneId, run.fallback.cwd) : undefined
+    const turnId = input.kind === "turnEnd" ? deps.activity?.endTurn(run.paneId, run.fallback.cwd, run.fallback.workspaceId) : undefined
     const next = stepRun(run.state, input)
     run.state = next.state
     for (const out of next.out) apply(run, out, turnId)
@@ -319,7 +319,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
 
   // Steps first: a turn's last steps (its usage) come on the line that ends it.
   const take = (run: Run, { events: parsed, steps }: HeadlessLine): void => {
-    for (const activityStep of steps) deps.activity?.record(run.paneId, run.fallback.cwd, activityStep)
+    for (const activityStep of steps) deps.activity?.record(run.paneId, run.fallback.cwd, activityStep, run.fallback.workspaceId)
     for (const event of parsed) {
       if (event.kind === "modeAnswer" && !event.took) {
         run.mode = run.modeWas
@@ -531,7 +531,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     else if (!headless.takesGuidance || resumeId === null) guidanceSent.delete(session.paneId)
     // Any new run, for any reason, wakes it; the same session's sleep goes in its log.
     const asleep = sleeping.get(session.paneId)
-    if (asleep !== undefined && asleep.sessionId === session.sessionId) deps.activity?.record(session.paneId, run.fallback.cwd, sleepStep(asleep.at, now(), asleep.savedBytes))
+    if (asleep !== undefined && asleep.sessionId === session.sessionId) deps.activity?.record(session.paneId, run.fallback.cwd, sleepStep(asleep.at, now(), asleep.savedBytes), run.fallback.workspaceId)
     sleeping.delete(session.paneId)
     const split = createLineSplitter(deps.maxLineLength ?? MAX_LINE_LENGTH)
     // Once the run has ended, what it still writes is not read: the pane may have a new run by then.

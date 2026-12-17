@@ -6,10 +6,11 @@ test("Activity, an opened Activity item and a space each have their own hash", (
   expect(hashFor({ view: "space", id: "w 1" })).toBe("#/space/w%201")
   expect(hashFor({ view: "activity", item: { spaceId: "w/1", messageId: "m 1" } })).toBe("#/activity/w%2F1/m%201")
   expect(hashFor({ view: "none" })).toBe("")
+  expect(hashFor({ view: "usage" })).toBe("#/usage")
 })
 
 test("hashes read back into the same routes", () => {
-  const routes: Route[] = [{ view: "activity" }, { view: "space", id: "w 1" }, { view: "activity", item: { spaceId: "w/1", messageId: "m 1" } }]
+  const routes: Route[] = [{ view: "activity" }, { view: "space", id: "w 1" }, { view: "activity", item: { spaceId: "w/1", messageId: "m 1" } }, { view: "usage" }]
   for (const route of routes) {
     expect(parseHash(hashFor(route))).toEqual(route)
   }

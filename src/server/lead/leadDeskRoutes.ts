@@ -126,7 +126,7 @@ export interface LeadDeskRuntimeDeps {
   // For start_agent and end_agent: the page's own start and end routes, and the kinds that can start here.
   // $end's own steps; read when called, as the manage routes are registered after this.
   // workLeft: what ending an agent would keep in its worktrees, for freeing a slot at the cap; without it no slot is freed.
-  agents?: { route: RouteCall; startable: () => readonly string[]; endAgent: () => ManageApi["endAgent"]; workLeft?: () => ManageApi["workLeft"] }
+  agents?: { cap?: () => number; route: RouteCall; startable: () => readonly string[]; endAgent: () => ManageApi["endAgent"]; workLeft?: () => ManageApi["workLeft"] }
   // For the space and group tools: the sidebar groups and a space's About. Without it (or agents) those tools refuse.
   // clones: the owner's one-time card permissions to clone a GitHub repo; without it the lead clones nothing.
   spaces?: { groups: (snapshot: EngineSnapshot) => readonly SpaceGroup[]; about: (space: EngineSpace) => SpaceAbout; attached: (workspaceId: string) => readonly AttachedRepo[]; clones?: Pick<CloneApprovals, "allowed" | "take">; deletes?: Pick<CloneApprovals, "allowed" | "take" | "allow">; repoSpace?: LeadSpacesDeps["repoSpace"]; background?: Omit<NonNullable<LeadSpacesDeps["background"]>, "notice">; accounts?: LeadSpacesDeps["accounts"] }
@@ -335,6 +335,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         leadPaneId: () => desk.data().paneId,
         deskWorkspaceId: () => desk.data().workspaceId,
         started: () => desk.data().started,
+        ...(agentRoutes.cap === undefined ? {} : { cap: agentRoutes.cap }),
         addStarted: (entry) => desk.addStarted(entry),
         forgetStarted: (paneIds) => desk.forgetStarted(paneIds),
         isMine: (agent) => sends?.isMine(agent) ?? false,
@@ -514,6 +515,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       cancelQueued: sender?.cancelQueued,
       queued: sender ? () => queue.list() : undefined,
       started: leadAgents ? () => desk.data().started : undefined,
+      agentCap: deps.agents?.cap,
       startAgent: leadAgents?.start,
       endAgent: leadAgents?.end,
       freeable: leadAgents?.freeable,

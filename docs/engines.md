@@ -310,7 +310,7 @@ The documented way for `claude -p` to ask another program for permission is an M
 Each reply has a "What it did" action that opens its steps.
 
 - From the stream, per turn: tool calls (name and whole input), their results, sub-agent starts and ends, Allow / Deny asks with the answer, errors, and the turn's cost, tokens and time. Input and output are cut at 64 KB each.
-- Stored in `<data folder>/activity/<agent>.jsonl`, append-only, mode 0600. Got6's own secrets and any `Bearer` token are replaced with `[hidden]` before writing, and again when read.
+- Stored in `<data folder>/activity/<agent>.jsonl`, append-only, mode 0600. A `space` line names the agent's space at the start of a turn (written again only when it changed), so the Usage page can group a closed agent's tokens under its space; old logs without one fall under "Closed agents". Got6's own secrets and any `Bearer` token are replaced with `[hidden]` before writing, and again when read.
 - `GET /api/messages/<id>/activity?from=N`, behind the session gate, 100 steps (or about 1 MB) a page.
 - Kept 30 days, or until the agent's branch is merged, whichever is later.
 - Code: `src/shared/activity.ts`, `src/server/messages/activityLog.ts`, `src/server/messages/activityRetention.ts`, `src/server/messages/activityRoutes.ts`, `web/src/activityTimeline.ts`, `web/src/WhatItDid.tsx`.

@@ -75,7 +75,7 @@ test("every setting is in exactly one section, and none lands in General by defa
 test("Agents and Lead show the few needed first", () => {
   const rows = (id: string) => buildSections(buildGroups(null)).find((section) => section.def.id === id)!
   expect(rows("agents").rows.map(key)).toEqual(["agentModel", "permissionMode", "autoHandover", "hibernate"])
-  expect(rows("lead").rows.map(key)).toEqual(["leadPermissionMode", "leadMode"])
+  expect(rows("lead").rows.map(key)).toEqual(["leadPermissionMode", "leadMode", "leadMaxAgents"])
   expect(rows("lead").advanced.map(key)).toEqual(["leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadTrimmed", "leadConnectors"])
   expect(rows("general").rows.map(key)).toEqual(["updateChannel", "autoUpdate", "autocomplete", "awayMinutes"])
 })

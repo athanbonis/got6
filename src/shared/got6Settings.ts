@@ -22,6 +22,7 @@ export type SettingId =
   | "commandQueue"
   | "commandQueueSlots"
   | "leadPermissionMode"
+  | "leadMaxAgents"
   | "leadTrimmed"
   | "leadConnectors"
   | "leadNotesWithoutAsking"
@@ -80,6 +81,8 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   commandQueue: false,
   commandQueueSlots: 0,
   leadPermissionMode: "ask",
+  // Live agents the lead may have started at once.
+  leadMaxAgents: 6,
   // The lead's runs leave out the owner's skills, commands and project settings: a smaller context on every turn.
   // Read at the run's next start. On by default.
   leadTrimmed: true,
@@ -130,6 +133,7 @@ export const SETTING_CHOICES: Readonly<Partial<Record<SettingId, readonly string
 
 export const SETTING_RANGES: Readonly<Partial<Record<SettingId, { min: number; max: number }>>> = {
   helperCap: { min: 1, max: 10 },
+  leadMaxAgents: { min: 1, max: 12 },
   handoverTokens: { min: 50_000, max: 1_000_000 },
   handoverPercent: { min: 20, max: 85 },
   hibernateMinutes: { min: 1, max: 240 },

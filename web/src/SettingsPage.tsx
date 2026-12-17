@@ -19,6 +19,7 @@ import { SpeakSettings } from "./SpeakSettings.js"
 import { TalkSettings } from "./TalkSettings.js"
 import { TalkSetup } from "./TalkSetup.js"
 import { StyleNotesPanel } from "./StyleNotesPanel.js"
+import { LowResourcesNote } from "./LowResourcesNote.js"
 import { LeadEngineChoice } from "./LeadEngineChoice.js"
 import { fetchLeadEngine } from "./leadEngineApi.js"
 import { connectorsRowNote, type LeadEngineView } from "./leadEngineRow.js"
@@ -148,7 +149,10 @@ function SettingRowView({ row, state, pausedNote }: { row: SettingRow; state: Se
       <div className="ctl">
         <Control row={row} disabled={disabled} save={state.save} />
       </div>
-      <div className="desc">{pausedNote ?? row.note}</div>
+      <div className="desc">
+        {pausedNote ?? row.note}
+        {row.id === "leadMaxAgents" && <LowResourcesNote />}
+      </div>
       <div className="meta">
         {row.source !== "got6" && (
           <span className={`src ${row.source}`}>
