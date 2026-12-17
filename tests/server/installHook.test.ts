@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs"
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { decodePrevious, oldEntries, undoSetup, worktreeHookSettings, type SetupScripts } from "../../src/server/engine/claude/installHook.js"
+import { tempDir } from "./tempDir.js"
 
 const SESSION_START = { hooks: [{ type: "command", command: "powershell -File agent-state.ps1" }] }
 const OTHER_STOP = { hooks: [{ type: "command", command: "notify-done.cmd", timeout: 10 }] }
@@ -27,7 +27,7 @@ function scriptsUnder(root: string): SetupScripts {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-install-"))
+  dir = await tempDir("got6-install-")
   settingsPath = path.join(dir, "settings.json")
   scripts = scriptsUnder(path.join(dir, "app"))
 })

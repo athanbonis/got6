@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -21,6 +20,7 @@ import { SIGNED_OUT_TEXT } from "../../src/shared/signedOut.js"
 import { pageHeaders, sessionHeaders, TEST_HOST } from "./session.js"
 import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { fakeEngine, sampleSnapshot, type FakeEngine } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const TOKEN = "hook-token-456"
@@ -47,7 +47,7 @@ async function setup(snap: EngineSnapshot | null = sampleSnapshot()): Promise<vo
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-app-"))
+  dir = await tempDir("got6-app-")
   store = await openStore(dir)
   spaceHomes = await openSpaceHomes(dir)
   profile = await openProfile(dir, { readGitConfig: async () => "[user]\n  name = Ada Lovelace\n", userName: () => "ada" })

@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { approvalAnswer, approvalAsk, CODEX_HEADLESS, CODEX_SIGN_IN_NOTE, codexEnvPolicy, codexErrorKind, CODEX_MODES, codexArgs, reviewerProblem, CODEX_LOST_CONTEXT_NOTE, codexInputText, codexIntegrationArgs, codexMcpArgs, codexMergeArgs, codexModeArgs, turnSandbox, createCodexSession, UNKNOWN_REQUEST_NOTE } from "../../src/server/engine/codex/codexAppServer.js"
@@ -8,6 +7,7 @@ import { codexGot6Command, codexIsRawCommand, readCodexCommands } from "../../sr
 import { codexLimitReached, codexLimits, readCodexSignedIn } from "../../src/server/engine/codex/codexPlanUsage.js"
 import type { HeadlessAgent, HeadlessIo, HeadlessLine } from "../../src/server/engine/headless.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { tempDir } from "./tempDir.js"
 
 // Lines below follow the shapes in codex-rs/app-server-protocol/src/protocol/v2 and the app-server docs.
 
@@ -456,7 +456,7 @@ test("a typed /skill goes to Codex as $skill; plain text is unchanged", () => {
 })
 
 test("skills are listed from .agents/skills up to the repo's top and the user's own, read only", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "got6-codex-skills-"))
+  const root = await tempDir("got6-codex-skills-")
   try {
     const repo = path.join(root, "repo")
     const home = path.join(root, "home")

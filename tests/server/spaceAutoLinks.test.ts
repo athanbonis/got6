@@ -1,10 +1,10 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { addedNote, createSpaceAutoLinks, type SpaceAutoLinksDeps } from "../../src/server/spaces/spaceAutoLinks.js"
 import type { Message } from "../../src/shared/types.js"
+import { tempDir } from "./tempDir.js"
 
 const SPACE = { id: "w1", label: "garden" }
 const DESK = { id: "desk", label: "Lead desk" }
@@ -17,7 +17,7 @@ let prAdded: string[]
 let shown: string[]
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-space-autolinks-"))
+  dir = await tempDir("got6-space-autolinks-")
   homes = await openSpaceHomes(dir)
   notes = []
   prAdded = []

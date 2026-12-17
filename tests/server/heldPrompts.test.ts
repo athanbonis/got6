@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { expect, test } from "vitest"
 import type { EngineSnapshot, PromptResult } from "../../src/server/engine/engine.js"
 import type { RunFresh } from "../../src/server/engine/freshGuard.js"
 import { createHeldPrompts, deliverOneHeld, openHeldPrompts, parseHeldPrompts, type HeldPrompts, type RefusedStarts } from "../../src/server/updates/heldPrompts.js"
 import { sampleSnapshot } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 const AT = "2026-12-02T10:00:00.000Z"
 
@@ -131,7 +131,7 @@ test("a failed save changes nothing", async () => {
 })
 
 test("held prompts survive a restart on disk; a broken file holds nothing", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-held-"))
+  const dir = await tempDir("got6-held-")
   try {
     const first = await openHeldPrompts(dir)
     await first.add({ paneId: "w1:p1", name: "alpha", text: "after restart", at: AT })

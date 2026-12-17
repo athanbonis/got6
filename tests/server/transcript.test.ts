@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "vitest"
 import { claudeSessionExists } from "../../src/server/engine/claude/resumeSession.js"
 import { claudeProjectKey, copyClaudeSessions, readLastAssistantText, readTranscript } from "../../src/server/engine/claude/transcript.js"
+import { tempDir } from "./tempDir.js"
 
 const fixture = fileURLToPath(new URL("../fixtures/session.jsonl", import.meta.url))
 
@@ -22,7 +22,7 @@ test("missing file", async () => {
 })
 
 test("after a folder moved, its saved sessions are copied to the new name; nothing is moved or overwritten", async () => {
-  const home = await mkdtemp(path.join(os.tmpdir(), "got6-sessions-"))
+  const home = await tempDir("got6-sessions-")
   try {
     const projects = path.join(home, ".claude", "projects")
     const from = path.join(home, "Projects", "acme", "shop")
@@ -46,7 +46,7 @@ test("after a folder moved, its saved sessions are copied to the new name; nothi
 })
 
 test("sessions are copied inside the given config folder, not ~/.claude", async () => {
-  const home = await mkdtemp(path.join(os.tmpdir(), "got6-sessions-"))
+  const home = await tempDir("got6-sessions-")
   try {
     const configDir = path.join(home, "other-config")
     const from = path.join(home, "a")
@@ -62,7 +62,7 @@ test("sessions are copied inside the given config folder, not ~/.claude", async 
 })
 
 test("a session is found by its id under any project folder of the config folder; links, bad ids and other names are not", async () => {
-  const home = await mkdtemp(path.join(os.tmpdir(), "got6-exists-"))
+  const home = await tempDir("got6-exists-")
   try {
     await mkdir(path.join(home, "projects", "-work-a"), { recursive: true })
     await writeFile(path.join(home, "projects", "-work-a", "abc-1.jsonl"), "{}\n")

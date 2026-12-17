@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
+import { rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -10,6 +10,7 @@ import { createAccountProcesses } from "../../src/server/usage/accountLogin.js"
 import { CODEX_AUTH_STATUS, CODEX_LOGIN, codexAccountEnv, codexAccountFolderLabel, codexAccountNote, parseCodexAuthStatus } from "../../src/server/engine/codex/codexAccounts.js"
 import { findSignInUrl } from "../../src/server/usage/signInUrl.js"
 import { accountOwner, accountDefaultFolder, accountFolderLabel, accountKinds, accountLoginRun, accountNote, accountStatusRun } from "../../src/server/engine/adapters.js"
+import { tempDir } from "./tempDir.js"
 
 test("an account env only points CODEX_HOME at the folder", () => {
   expect(codexAccountEnv("/x/y")).toEqual({ CODEX_HOME: "/x/y" })
@@ -77,7 +78,7 @@ test("the note says what a new account starts without, and warns about a key", (
 const FAKE = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))
 
 test("sign-in and status end to end: signed out, the link (not the localhost one), then signed in; a second login waits", async () => {
-  const folder = await mkdtemp(path.join(os.tmpdir(), "got6-codex-login-"))
+  const folder = await tempDir("got6-codex-login-")
   const processes = createAccountProcesses({ spawn: spawnOwnedProcess, cwd: os.tmpdir() })
   try {
     const env = { CODEX_HOME: folder, FAKE_CODEX_LOGIN_MS: "400" }
@@ -100,7 +101,7 @@ test("sign-in and status end to end: signed out, the link (not the localhost one
 }, 20_000)
 
 test("a failed login is a failure, and the status stays signed out", async () => {
-  const folder = await mkdtemp(path.join(os.tmpdir(), "got6-codex-login-"))
+  const folder = await tempDir("got6-codex-login-")
   const processes = createAccountProcesses({ spawn: spawnOwnedProcess, cwd: os.tmpdir() })
   try {
     const env = { ...process.env, CODEX_HOME: folder, FAKE_CODEX_LOGIN_MS: "20", FAKE_CODEX_LOGIN_FAIL: "1" } as Record<string, string>
@@ -116,7 +117,7 @@ test("a failed login is a failure, and the status stays signed out", async () =>
 
 // #155: an agent stopped by its limit waits for the limit of the account it runs on, not the usual login's.
 test("a Codex agent on an account reports and waits under that account's own owner label", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-codex-owner-"))
+  const dir = await tempDir("got6-codex-owner-")
   try {
     const store = openAccountsStore({ dir, enabled: () => true, newId: () => "acc0001", followsSession: () => true })
     const work = (await store.add("codex", "Work"))!

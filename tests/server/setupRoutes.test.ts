@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -15,6 +14,7 @@ import { CHECK_IDS, FLOW_VERSION, setupCheck, type HooksState, type SetupCheck }
 import { SIGNED_OUT_STATUS } from "../../src/shared/signedOut.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -65,7 +65,7 @@ async function build(): Promise<void> {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-setup-routes-"))
+  dir = await tempDir("got6-setup-routes-")
   hooksState = "found"
   hooksApplied = 0
   checksRun = 0

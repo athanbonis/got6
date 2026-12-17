@@ -1,11 +1,11 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { hookFound, readRepoChecks, repoSkillFound, skillSlots, stepSlots } from "../../src/server/gates/gateDetect.js"
 import { parseSkillMeta } from "../../src/server/engine/skillFinder.js"
 import { workflowFound } from "../../src/server/gates/gateSources.js"
 import { planGate, DEFAULT_SLOT_SETTINGS } from "../../src/shared/qualityGate.js"
+import { tempDir } from "./tempDir.js"
 
 test("a skill's slots come from its name and description", () => {
   expect(skillSlots("sec-scan", "Scan the diff for vulnerabilities")).toEqual(["security"])
@@ -54,7 +54,7 @@ test("a slot the repo fills is never run by Got6, honoring the setting", () => {
 })
 
 test("readRepoChecks reads skills and hooks from a checkout", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "detect-"))
+  const dir = await tempDir("detect-")
   try {
     await mkdir(path.join(dir, ".claude", "skills", "sec-scan"), { recursive: true })
     await writeFile(path.join(dir, ".claude", "skills", "sec-scan", "SKILL.md"), "---\nname: sec-scan\ndescription: security scan\n---\n")

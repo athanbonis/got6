@@ -1,8 +1,9 @@
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { realpath, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { runEnv, spawnOwnedProcess } from "../../src/server/engine/ownedProcess.js"
+import { tempDir } from "./tempDir.js"
 
 const SESSION = "s".repeat(64)
 const HOOK = "h".repeat(64)
@@ -26,7 +27,7 @@ test("a provider key in the owner's environment is dropped from every run; only 
 const ECHO = `process.stdout.write(process.cwd() + "\\n"); process.stdin.setEncoding("utf8"); process.stdin.on("data", (d) => process.stdout.write(d.toUpperCase())); process.stdin.on("end", () => process.exit(7))`
 
 test("the child runs in the given folder with no shell; input goes in once and output comes back; closing input ends it", async () => {
-  const dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-owned-")))
+  const dir = await realpath(await tempDir("got6-owned-"))
   try {
     const script = path.join(dir, "echo.cjs")
     await writeFile(script, ECHO)

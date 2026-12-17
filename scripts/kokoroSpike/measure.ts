@@ -36,6 +36,11 @@ const child = spawn(
   ],
   { stdio: "ignore" },
 )
+// Also when the browser never starts: the profile folder goes when this script ends.
+process.on("exit", () => {
+  child.kill()
+  rmSync(profile, { recursive: true, force: true })
+})
 
 async function pageSocket(): Promise<string> {
   for (let tries = 0; tries < 50; tries++) {

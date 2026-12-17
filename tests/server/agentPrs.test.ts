@@ -1,14 +1,14 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createAgentPrs, readOriginUrl } from "../../src/server/prs/agentPrs.js"
 import type { GhResult } from "../../src/server/core/gh.js"
+import { tempDir } from "./tempDir.js"
 
 let root: string
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "got6-agent-prs-"))
+  root = await tempDir("got6-agent-prs-")
 })
 afterEach(async () => {
   await rm(root, { recursive: true, force: true })

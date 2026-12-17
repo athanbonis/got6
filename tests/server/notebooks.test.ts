@@ -1,13 +1,13 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { diskNotebooks, notebookFileName } from "../../src/server/handover/notebooks.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-notebooks-"))
+  dir = await tempDir("got6-notebooks-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

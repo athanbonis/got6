@@ -1,5 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises"
-import os from "node:os"
+import { readdir, rm } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -14,6 +13,7 @@ import { createPermissionRequests, type PermissionRequests } from "../../src/ser
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { tempDir } from "./tempDir.js"
 
 // The whole process engine against a fake `kimi acp` (a node script, never the real CLI).
 const FAKE_KIMI = fileURLToPath(new URL("../fixtures/fake-kimi.mjs", import.meta.url))
@@ -31,7 +31,7 @@ let mode: PermissionMode
 const runEnv: Record<string, string> = {}
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-kimi-"))
+  dir = await tempDir("got6-fake-kimi-")
   const events = createMemoryEngineEvents()
   pushed = []
   events.subscribe((event) => {
