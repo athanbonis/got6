@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Token-cost bench for Got6. Never part of `pnpm test`; it starts real `claude`, on the orderify account only.
+  python3 bench/bench.py run --tasks e019bd7 --runs 1 [--budget 35] [--jobs 2]
+  python3 bench/bench.py report          # rebuild the HTML page from the JSON files
+See bench/README.md."""
+import argparse, collections, concurrent.futures as cf, glob, html, json, os, shutil, statistics, subprocess, sys, threading, time
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ORDERIFY = os.path.expanduser("~/.claude-orderify")
+WORK = os.path.expanduser("~/Got6/bench-work")
+OUT = os.path.expanduser("~/Got6/spaces/lead-desk/token-research/bench")
+TASKS = {"e019bd7": "small", "e091142": "small", "884bb87": "small", "979bd62": "medium", "a26fa5d": "medium", "95fa6e4": "large"}
+REVIEW_MODEL = "claude-sonnet-5-5"
+AGENT_TIMEOUT = 40 * 60
+# $ per MTok of uncached input, and weights by kind: the same numbers as token-research/measure.py.
+PRICE = {"opus": 4.0, "sonnet": 2.0, "haiku": 0.10, "fable": 8.0}
+W = {"in": 1.0, "w5m": 1.25, "w1h": 2.0, "read": 0.05, "out": 5.0}
+spent = 0.0
+lock = threading.Lock()
+
+
+def sh(cmd, cwd=None, env=None, timeout=None, check=False, inp=None):
+    p = subprocess.run(cmd, cwd=cwd, env=env, text=True, capture_output=True, timeout=timeout, input=inp)
+    if check and p.returncode:
+        raise RuntimeError(f"{cmd[:3]} failed: {p.stderr[-500:]}")
+    return p
+
+
+def claude_env():
+    if os.environ.get("CLAUDE_CONFIG_DIR") != ORDERIFY:
+        sys.exit(f"Refusing to run: CLAUDE_CONFIG_DIR must be {ORDERIFY} (the orderify account).")
+    env = dict(os.environ)
+    env.pop("ANTHROPIC_API_KEY", None)
+    env.pop("ANTHROPIC_AUTH_TOKEN", None)
+    return env
+
+
+# ---- what "baseline" means: today's Got6 agent run (see README) ----
+def baseline_args(guidance, cwd):
+    return ["claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto",
+            "--autocompact", "200000", "--append-system-prompt", guidance,
+            "--settings", json.dumps({"idleCompaction": False})]
+
+
+def baseline_env(env):
+    e = dict(env)
+    e.update({"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3",
+              "CLAUDE_CODE_PROMPT_CACHE_TTL": "1h", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL": "5m",
+              "ENABLE_PROMPT_CACHING_1H": "1", "CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE": ""})
+    return e
+
+
+def guidance_text():
+    # Got6's own base guidance for an agent (src/shared/agentGuidance.ts), printed by a tiny tsx-free copy would drift;
+    # so it is read from the repo at run time by asking node to import the TS through vitest's esbuild? Too heavy:
+    # bench/guidance.txt is a frozen copy, refreshed by `bench.py guidance` (see README).
+    return open(os.path.join(REPO, "bench", "guidance.txt")).read().strip()
+
+
+def task_text(sha):
+    cache = os.path.join(REPO, "bench", "tasks.json")
+    data = json.load(open(cache)) if os.path.exists(cache) else {}
+    if sha not in data:
+        p = sh(["gh", "pr", "list", "--search", sha, "--state", "merged", "--json", "title,body", "--limit", "1"], cwd=REPO)
+        prs = json.loads(p.stdout or "[]") if p.returncode == 0 else []
+        data[sha] = (prs[0]["title"] + "\n\n" + (prs[0]["body"] or "")) if prs else sh(["git", "show", "-s", "--format=%s%n%n%b", sha], cwd=REPO).stdout
+        json.dump(data, open(cache, "w"), indent=1)
+    return data[sha].strip()
+
+
+# ---- cost: measure.py's per-call weights, over one run's session files ----
+def measure(folders):
+    c = collections.Counter()
+    tool_chars = 0
+    for folder in folders:
+        for path in glob.glob(folder + "/**/*.jsonl", recursive=True):
+            seen, names = set(), {}
+            for line in open(path, errors="replace"):
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                m = d.get("message") or {}
+                if d.get("type") == "assistant":
+                    rid = d.get("requestId") or m.get("id")
+                    u = m.get("usage")
+                    if not u or rid in seen:
+                        continue
+                    seen.add(rid)
+                    cc = u.get("cache_creation") or {}
+                    w1h, w5m = cc.get("ephemeral_1h_input_tokens", 0) or 0, cc.get("ephemeral_5m_input_tokens", 0) or 0
+                    tot = u.get("cache_creation_input_tokens", 0) or 0
+                    if w1h + w5m < tot:
+                        w5m += tot - w1h - w5m
+                    k = {"in": u.get("input_tokens", 0) or 0, "w5m": w5m, "w1h": w1h, "read": u.get("cache_read_input_tokens", 0) or 0, "out": u.get("output_tokens", 0) or 0}
+                    for n, v in k.items():
+                        c[n] += v
+                    c["calls"] += 1
+                    model = m.get("model", "")
+                    base = next((v for kk, v in PRICE.items() if kk in model), None)
+                    if base is None:
+                        c["unpriced_calls"] += 1
+                        base = 0.0
+                    c["usd"] += base / 1e6 * sum(W[n] * v for n, v in k.items())
+                elif d.get("type") == "user" and isinstance(m.get("content"), list):
+                    for b in m["content"]:
+                        if isinstance(b, dict) and b.get("type") == "tool_result":
+                            x = b.get("content")
+                            tool_chars += len(x) if isinstance(x, str) else sum(len(json.dumps(y)) for y in (x or []))
+    out = dict(c)
+    out["write"] = c["w5m"] + c["w1h"]
+    out["tool_result_tokens"] = tool_chars // 4
+    out["usd"] = round(c["usd"], 4)
+    return out
+
+
+def project_dirs(cwd):
+    # Claude names a project folder after the cwd with / and . turned into -.
+    real = os.path.realpath(cwd)
+    name = real.replace("/", "-").replace(".", "-")
+    return glob.glob(os.path.join(ORDERIFY, "projects", name + "*"))
+
+
+# ---- one run ----
+def review(task, diff, env, rid):
+    cwd = os.path.join(WORK, "reviews", rid)
+    os.makedirs(cwd, exist_ok=True)
+    prompt = open(os.path.join(REPO, "bench", "review-prompt.md")).read() + "\n\nTASK:\n" + task + "\n\nDIFF:\n" + diff[:150_000]
+    p = sh(["claude", "-p", "--model", REVIEW_MODEL, "--tools", "", "--disable-slash-commands", "--setting-sources", "user", "--output-format", "json"], cwd=cwd, env=env, inp=prompt, timeout=600)
+    cost = measure(project_dirs(cwd))
+    score = None
+    try:
+        text = json.loads(p.stdout)["result"]
+        score = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    except Exception as e:
+        score = {"error": f"unparsed: {e}", "raw": (p.stdout or p.stderr)[-300:]}
+    shutil.rmtree(cwd, ignore_errors=True)
+    return score, cost
+
+
+def run_one(sha, n, budget, env):
+    global spent
+    with lock:
+        if spent >= budget:
+            return {"task": sha, "run": n, "skipped": "budget"}
+    rid = f"{sha}-baseline-{n}-{int(time.time())}"
+    wt = os.path.join(WORK, rid)
+    res = {"task": sha, "run": n, "arm": "baseline", "size": TASKS[sha], "id": rid}
+    t0 = time.time()
+    try:
+        task = task_text(sha)
+        os.makedirs(WORK, exist_ok=True)
+        sh(["git", "worktree", "add", "--detach", wt, sha + "^"], cwd=REPO, check=True)
+        os.symlink(os.path.join(REPO, "node_modules"), os.path.join(wt, "node_modules"))
+        excl = sh(["git", "rev-parse", "--git-path", "info/exclude"], cwd=wt).stdout.strip()
+        excl = excl if os.path.isabs(excl) else os.path.join(wt, excl)
+        os.makedirs(os.path.dirname(excl), exist_ok=True)
+        open(excl, "a").write("\nnode_modules\n")
+        prompt = task + "\n\n" + open(os.path.join(REPO, "bench", "reply-instruction.txt")).read().strip()
+        p = sh(baseline_args(guidance_text(), wt) + [prompt], cwd=wt, env=baseline_env(env), timeout=AGENT_TIMEOUT)
+        res["agent_exit"] = p.returncode
+        res["agent_tail"] = (p.stdout[-400:] if p.returncode else "")
+        res["agent_seconds"] = round(time.time() - t0)
+        res["cost"] = measure(project_dirs(wt))
+        sh(["git", "add", "-A", "-N", "."], cwd=wt)
+        diff = sh(["git", "diff", sha + "^"], cwd=wt).stdout
+        res["diff_lines"] = diff.count("\n")
+        # hidden tests: the commit's own test files, then the two typechecks
+        files = [f for f in sh(["git", "diff", "--name-only", sha + "^", sha, "--", "tests/"], cwd=REPO).stdout.split() if f.endswith(".test.ts")]
+        sh(["git", "checkout", sha, "--", *files], cwd=wt, check=True)
+        t = sh(["npx", "vitest", "run", *files], cwd=wt, timeout=900)
+        t1 = sh(["npx", "tsc", "--noEmit"], cwd=wt, timeout=900)
+        t2 = sh(["npx", "tsc", "--noEmit", "-p", "web/tsconfig.json"], cwd=wt, timeout=900)
+        res["checks"] = {"tests": t.returncode == 0, "tsc": t1.returncode == 0, "tsc_web": t2.returncode == 0}
+        res["checks_tail"] = (t.stdout + t.stderr)[-300:] if t.returncode else ""
+        res["pass"] = all(res["checks"].values())
+        res["review"], res["review_cost"] = review(task, diff, env, rid)
+    except Exception as e:  # keep the run's record whatever failed
+        res["error"] = str(e)[:500]
+    finally:
+        sh(["git", "worktree", "remove", "--force", wt], cwd=REPO)
+        shutil.rmtree(wt, ignore_errors=True)
+    res["wall_seconds"] = round(time.time() - t0)
+    with lock:
+        spent += res.get("cost", {}).get("usd", 0) + res.get("review_cost", {}).get("usd", 0)
+    os.makedirs(os.path.join(OUT, "runs"), exist_ok=True)
+    json.dump(res, open(os.path.join(OUT, "runs", rid + ".json"), "w"), indent=1)
+    return res
+
+
+# ---- the page ----
+def tok(n):
+    return f"{n/1e6:.2f}M" if n >= 1e6 else f"{n/1e3:.0f}k" if n >= 1e3 else str(int(n))
+
+
+def score(r):
+    v = r.get("review") or {}
+    ks = [v[k] for k in ("correctness", "scope", "claude_md") if isinstance(v.get(k), (int, float))]
+    return round(sum(ks) / len(ks), 1) if len(ks) == 3 else None
+
+
+def page(runs):
+    e = html.escape
+    done = [r for r in runs if "cost" in r]
+    passed = [r for r in done if r.get("pass")]
+    med = statistics.median([r["cost"]["usd"] for r in passed]) if passed else None
+    total = sum(r["cost"]["usd"] + r.get("review_cost", {}).get("usd", 0) for r in done)
+    head = f'<header class="head"><span class="eyebrow">Token bench · baseline · {time.strftime("%d %b %Y")}</span><h1>Median ${med:.2f} per passed task</h1>' if med is not None else '<header class="head"><span class="eyebrow">Token bench · baseline</span><h1>No passed task yet</h1>'
+    head += f'<p class="lede">{len(passed)} of {len(done)} runs passed. Spent ${total:.2f} including reviews.</p></header>'
+    rows = ""
+    for r in sorted(done, key=lambda r: (r["task"], r["run"])):
+        c, s = r["cost"], score(r)
+        pill = '<span class="pill ok">Pass</span>' if r.get("pass") else '<span class="pill needs">Fail</span>'
+        rows += f'<section class="section"><h2>{e(r["task"])} · run {r["run"]} · {e(r["size"])}</h2><div class="row">{pill}<span class="pill idle">Review {s if s is not None else "n/a"}</span><span class="pill idle">${c["usd"]:.2f}</span></div>'
+        rows += '<div class="table-wrap"><table><thead><tr><th>Tokens</th><th class="num">Count</th></tr></thead><tbody>'
+        for label, k in (("Input", "in"), ("Cache write", "write"), ("Cache read", "read"), ("Output", "out"), ("Tool results", "tool_result_tokens")):
+            rows += f'<tr><td>{label}</td><td class="num">{tok(c.get(k, 0))}</td></tr>'
+        rows += f'<tr><td>Calls</td><td class="num">{c.get("calls", 0)}</td></tr><tr><td>Review cost</td><td class="num">${r.get("review_cost", {}).get("usd", 0):.2f}</td></tr><tr><td>Time</td><td class="num">{r.get("wall_seconds", 0)//60} min</td></tr></tbody></table></div></section>'
+    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Token bench</title><link rel="stylesheet" href="/kit/kit.css"></head><body><main class="page">{head}{rows}</main></body></html>'
+
+
+def report():
+    runs = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT, "runs", "*.json")))]
+    open(os.path.join(OUT, "index.html"), "w").write(page(runs))
+    print("wrote", os.path.join(OUT, "index.html"))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["run", "report"])
+    ap.add_argument("--tasks", default=",".join(TASKS))
+    ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--budget", type=float, default=35.0)
+    ap.add_argument("--jobs", type=int, default=2)
+    a = ap.parse_args()
+    if a.cmd == "report":
+        return report()
+    env = claude_env()
+    jobs = [(t, n) for t in a.tasks.split(",") for n in range(1, a.runs + 1)]
+    with cf.ThreadPoolExecutor(min(a.jobs, 2)) as ex:
+        for r in ex.map(lambda j: run_one(j[0], j[1], a.budget, env), jobs):
+            print(json.dumps({k: v for k, v in r.items() if k not in ("agent_tail",)}, default=str)[:900], flush=True)
+    print(f"spent ${spent:.2f}")
+    report()
+
+
+main()

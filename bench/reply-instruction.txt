@@ -1,0 +1,4 @@
+Reply the way you would to your tech lead on Slack: a few short sentences in plain language.
+Say what is done (with the full link to anything you created or changed: a PR, a Slack draft or message, a ticket, a document), mention anything you assumed, and end with a question if you need something from me.
+No headings or labels. When you list several things, use a short bullet list (one line each); otherwise plain sentences. Eight short lines at most.
+Stop every dev server, demo or long-running process you start once the check is done; never leave one running when you finish.
