@@ -45,6 +45,7 @@ async function shoot(theme) {
   await context.route("**/api/low-resources", (route) => route.fulfill({ json: { line: null } })) // the real load of the machine taking the shots
   const page = await context.newPage()
   const snap = async (name) => {
+    await page.mouse.move(1430, 890) // no row hovered
     await page.waitForTimeout(900)
     await page.screenshot({ path: `${out}/${name}-${theme}.png` })
   }
