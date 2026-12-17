@@ -73,6 +73,8 @@ interface Channel {
 }
 
 export const ALLOWED_ONCE = "The user allowed this once in Got6 after the agent's Auto check blocked it."
+// Another call came while a grant waited: the run is back in Auto, so the call is made again under Auto's own check.
+export const BACK_IN_AUTO = "Got6 put this agent back in Auto mode. Make this call again."
 const MAX_GRANTS = 5
 
 export function createPermissionHost(deps: PermissionHostDeps): PermissionHost & PermissionEndpoint & PermissionTokens {
@@ -144,6 +146,7 @@ export function createPermissionHost(deps: PermissionHostDeps): PermissionHost &
         const ask = permissions.parse(args)
         if (ask === null) return permissions.answer(false, UNREADABLE_REQUEST, "got6")
         if (takeGrant(channel, ask)) return permissions.answer(true, ALLOWED_ONCE)
+        if (endGrants(channel, ask)) return permissions.answer(false, BACK_IN_AUTO, "got6")
         const outcome = await askOwner(channel, ask)
         return permissions.answer(outcome.allow, outcome.reason, outcome.by)
       }
@@ -164,6 +167,27 @@ export function createPermissionHost(deps: PermissionHostDeps): PermissionHost &
       grant?.used()
     } catch {
       // Its run puts the mode back at the turn's end anyway.
+    }
+    return true
+  }
+
+  // A call other than the allowed one while a grant waits ends the one-call window: the grants go and each run is
+  // told, so it goes back to Auto at once. No card: the call is denied and made again under Auto.
+  function endGrants(channel: Channel, ask: PermissionAsk): boolean {
+    if (!channel.open || channel.grants.length === 0) return false
+    const grants = channel.grants
+    channel.grants = []
+    try {
+      deps.answered?.(channel.paneId, ask, { allow: false, reason: BACK_IN_AUTO, by: "got6" })
+    } catch {
+      // The log must never keep an answer from its agent.
+    }
+    for (const grant of grants) {
+      try {
+        grant.used()
+      } catch {
+        // Its run puts the mode back at the turn's end anyway.
+      }
     }
     return true
   }
