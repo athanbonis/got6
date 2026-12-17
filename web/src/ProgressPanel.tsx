@@ -140,11 +140,16 @@ interface ProgressPanelProps {
   asks: readonly PendingPermission[]
   // Opens the card or ask in Messages.
   onOpenWaiting: (row: WaitingRow) => void
+  // Loads the state again after the owner changed the plan.
+  onPlanChanged: () => void
+  engineUp: boolean
+  // "Ask why": words for the box to the lead.
+  onAskLead?: (text: string) => void
 }
 
 // A space's Progress tab: what runs now, what is next (the lead's plan, queued messages, follow-ups), what waits on
 // the owner, and what finished today. A group with nothing in it is not drawn.
-export function ProgressPanel({ space, agents, messages, kinds, decisions, asks, onOpenWaiting }: ProgressPanelProps) {
+export function ProgressPanel({ space, agents, messages, kinds, decisions, asks, onOpenWaiting, onPlanChanged, engineUp, onAskLead }: ProgressPanelProps) {
   const now = useMinute()
   const groups = useMemo(() => jobGroups(agents, messages, kinds, now), [agents, messages, kinds, now])
   const repo = spaceRepo(space)
@@ -182,7 +187,7 @@ export function ProgressPanel({ space, agents, messages, kinds, decisions, asks,
               <span className="pg-meta">{row.held ? "held" : "waiting"}</span>
             </li>
           ))}
-          {space.plan && space.plan.items.length > 0 && <PlanSteps plan={space.plan} />}
+          {space.plan && space.plan.items.length > 0 && <PlanSteps spaceId={space.id} plan={space.plan} disabled={!engineUp} onChanged={onPlanChanged} onAskLead={onAskLead} />}
         </ul>
       </Group>
       <Group title="Waiting on you" count={waiting.length}>

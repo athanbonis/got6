@@ -1332,6 +1332,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       actions: { homes: spaceHomes, settings, clones: cloneApprovals, deletes: deleteApprovals, extras: extraAttacher, ...(deps.bugReports ? { bugs: deps.bugReports } : {}) },
       fromDevice: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined,
       deviceName: (request) => whoAsks(request).device,
+      plans: leadPlans,
       answered: async (decision) => {
         const card = cardEntry(decision)
         if (card !== null) await recordDecision({ workspaceId: card.workspaceId, ...card.entry })

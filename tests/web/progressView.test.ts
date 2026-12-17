@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Agent, PendingPermission } from "../../src/shared/types.js"
 import type { ProgressJob } from "../../web/src/progress.js"
-import { clock, doneRows, followUpRows, jobMeta, linkParts, planSummary, queuedRows, spaceRepo, stepRows, waitingRows, withoutWho } from "../../web/src/progressView.js"
+import { clock, doneRows, followUpRows, jobMeta, linkParts, planErrorText, planSummary, queuedRows, spaceRepo, stepRows, waitingRows, whyText, withoutWho } from "../../web/src/progressView.js"
 
 type Item = { text: string; state: "open" | "done" | "failed" | "skipped"; at: string; [more: string]: unknown }
 const plan = (states: Item["state"][], pr = false) => ({
@@ -94,4 +94,12 @@ test("doneRows: finished jobs newest first with a clock time; jobMeta says helpe
 test("a card's title drops the asker the row already names", () => {
   expect(withoutWho("search-index asks: keep it?", "search-index")).toBe("keep it?")
   expect(withoutWho("Keep it?", "search-index")).toBe("Keep it?")
+})
+
+test("plan action errors and the Ask why words are short and plain", () => {
+  expect(planErrorText("no_step")).toBe("The lead changed the plan. It shows again now.")
+  expect(planErrorText("not_open")).toBe("That step already changed.")
+  expect(planErrorText("network")).toBe("No answer from Got6.")
+  expect(planErrorText("weird")).toBe("Could not do that.")
+  expect(whyText("CI")).toBe("Why CI?")
 })

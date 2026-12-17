@@ -59,6 +59,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/lead-desk/engine": ["GET"],
   "/api/lead-desk/held/:id": ["DELETE"],
   "/api/lead-desk/paused": ["PUT"],
+  "/api/lead-desk/plan/:space/:action": ["POST"],
   "/api/lead-desk/reply-traffic": ["GET"],
   "/api/lead-desk/start": ["POST"],
   "/api/lead/talk": ["GET"],

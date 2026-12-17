@@ -1253,6 +1253,39 @@ test("set_plan: the lead sets a space's plan; it shows in the state with the age
   expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan).toBeUndefined()
 })
 
+test("plan actions: the owner approves, skips, unskips and moves steps; the lead is told one line each, once, in one nudge", async () => {
+  const paneId = await startLead()
+  const token = leadToken(paneId)
+  await callTool(token, "set_plan", { space: "alpha", items: [{ text: "CI", why: "Proof." }, { text: "merge", gate: true, after: ["CI"] }, { text: "restart" }] })
+  const act = (action: string, text: string) => call("POST", `/api/lead-desk/plan/w1/${action}`, { text })
+  const skipped = await act("skip", "CI")
+  expect(skipped.statusCode).toBe(200)
+  expect(skipped.json().plan.items[0]).toMatchObject({ state: "skipped", ownerEdited: true })
+  // A repeat is refused and tells nothing.
+  expect((await act("skip", "CI")).statusCode).toBe(409)
+  expect((await act("unskip", "CI")).statusCode).toBe(200)
+  expect((await act("down", "CI")).statusCode).toBe(200)
+  expect((await act("approve", "restart")).statusCode).toBe(409)
+  expect((await act("approve", "merge")).json().plan.items.find((i: { text: string }) => i.text === "merge")).toMatchObject({ state: "done" })
+  const lead = engine.snap?.agents.find((agent) => agent.paneId === paneId)
+  if (lead) lead.status = "idle"
+  await poller.tick()
+  await poller.tick()
+  const told = engine.prompts.filter(([pane, text]) => pane === paneId && text.includes("Owner "))
+  expect(told).toHaveLength(1)
+  const lines = (told[0]?.[1] ?? "").split("\n").filter((line) => line.startsWith("Owner "))
+  expect(lines).toEqual(['Owner skipped "CI" in alpha\'s plan.', 'Owner put "CI" in alpha\'s plan back.', 'Owner moved "CI" in alpha\'s plan down.', 'Owner approved "merge" in alpha\'s plan.'])
+  // The state shows the owner's order, and the lead's next plan keeps it.
+  expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan.items.map((i: { text: string }) => i.text)).toEqual(["merge", "CI", "restart"])
+  await callTool(token, "set_plan", { space: "alpha", items: [{ text: "CI" }, { text: "merge", gate: true }, { text: "restart" }] })
+  expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan.items.map((i: { text: string; state: string }) => [i.text, i.state])).toEqual([["merge", "done"], ["CI", "open"], ["restart", "open"]])
+  // Bad requests.
+  expect((await act("jump", "CI")).statusCode).toBe(400)
+  expect((await call("POST", "/api/lead-desk/plan/w1/skip", {})).statusCode).toBe(400)
+  expect((await act("skip", "nope")).statusCode).toBe(404)
+  expect((await call("POST", "/api/lead-desk/plan/zzz/skip", { text: "CI" })).statusCode).toBe(404)
+})
+
 test("scheduler: the lead sets a follow-up with a tool; it shows in the list and cancels like a job", async () => {
   const paneId = await startLead()
   const token = leadToken(paneId)

@@ -514,3 +514,52 @@
 .nav-item:has(.space-plan) {
   min-height: 48px;
 }
+
+.pg-ps-gate {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--needs-line);
+  border-radius: var(--radius-sm);
+  background: var(--needs-soft);
+  font-size: 13px;
+}
+
+.pg-ps-gate p {
+  margin: 0 0 6px;
+}
+
+.pg-ps-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.pg-btn {
+  min-height: var(--tap, 36px);
+  min-width: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pg-btn.primary {
+  border-color: var(--needs);
+  background: var(--needs);
+  color: var(--needs-ink);
+  font-weight: 600;
+}
+
+.pg-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pg-plan-error {
+  color: var(--error);
+}

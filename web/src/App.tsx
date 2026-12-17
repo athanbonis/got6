@@ -492,6 +492,19 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     if (!stay) navigateTo({ view: "space", id: started.workspaceId })
   }
   const leadMessages = lead && desk ? withoutSystemPrompts(shownInSpace(history, desk.id).filter((message) => message.paneId === lead.paneId)) : NO_MESSAGES
+  // Words for the lead's box: appended to its draft (or the empty page's text), and shown if the box is open.
+  const keepForLead = (text: string): void => {
+    if (lead === undefined || desk === undefined || isFirstRun(spaces, desk.id, leadMessages.length, false, engineUp)) return setJobText((current) => appendTranscript(current, text))
+    const key = drawerDraftKey(lead.paneId)
+    saveDraft(key, appendTranscript(drafts.draftOf(key), text))
+    setTalkInsert((last) => ({ text, n: (last?.n ?? 0) + 1 }))
+  }
+  // A plan step's "Ask why": the words go in the lead's box and Lead opens; the owner sends it.
+  const askLead = (text: string): void => {
+    keepForLead(text)
+    navigateTo({ view: "lead" })
+    setLeadFocus((n) => n + 1)
+  }
   // Talk mode (beta): one session for the Lead page, so it goes on when the first message turns the empty page into
   // the chat. Words not sent go into the box on show: the empty page's, or the chat's (stored too, for a box mounted later).
   const talk = useTalk({
@@ -501,12 +514,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     held: state?.presence?.talk ?? null,
     onStart: lead === undefined ? () => void onStartLead(true) : undefined,
     onAnswer: () => void refresh(),
-    onKeep: (text) => {
-      if (lead === undefined || desk === undefined || isFirstRun(spaces, desk.id, leadMessages.length, false, engineUp)) return setJobText((current) => appendTranscript(current, text))
-      const key = drawerDraftKey(lead.paneId)
-      saveDraft(key, appendTranscript(drafts.draftOf(key), text))
-      setTalkInsert((last) => ({ text, n: (last?.n ?? 0) + 1 }))
-    },
+    onKeep: keepForLead,
   })
   const toggleLeadPause = async (): Promise<void> => {
     if (!leadDeskView) return
@@ -1115,6 +1123,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               renameAsk={renameAsk?.spaceId === openSpace.id ? renameAsk.n : 0}
               onRenameAsked={renameAsked}
               onAboutSaved={refresh}
+              onAskLead={askLead}
               onRenameAgent={onRenameAgent}
               onStandup={onStandup}
               onSwitchSettings={onSwitchSettings}

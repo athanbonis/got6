@@ -194,3 +194,14 @@ export function jobMeta(job: ProgressJob): string {
   if (job.helperWorking) parts.push("helpers working")
   return parts.join(" · ")
 }
+
+// What a refused plan action says; the plan is shown again from the server anyway.
+export function planErrorText(code: string): string {
+  if (code === "no_step" || code === "no_plan") return "The lead changed the plan. It shows again now."
+  if (code === "not_open" || code === "not_skipped" || code === "not_gate") return "That step already changed."
+  if (code === "network") return "No answer from Got6."
+  return "Could not do that."
+}
+
+// What "Ask why" puts in the box to the lead.
+export const whyText = (step: string): string => `Why ${step}?`

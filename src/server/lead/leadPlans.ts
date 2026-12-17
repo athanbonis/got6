@@ -16,6 +16,10 @@ export type PlanInput = Omit<PlanItem, "at" | "state" | "result" | "ownerEdited"
 export interface LeadPlans {
   // Replaces the space's plan; an empty list clears it. A step the plan already had (same text) keeps its time and, unless done is given, its state.
   set(space: string, items: readonly PlanInput[]): void
+  // The owner's action on a step (found by its text): skip an open step, unskip a skipped one, approve an open gate step (done). The step stays as the owner set it when the lead sets the plan again.
+  mark(space: string, text: string, action: PlanMark): PlanChange
+  // The owner moves a step one place up or down; the lead's later plans keep that order.
+  reorder(space: string, text: string, direction: "up" | "down"): PlanChange
   // Today's plan; null when none.
   get(space: string): SpacePlan | null
   // Merged PRs ("owner/repo#n", lower case) and agent finishes tick steps.
@@ -24,6 +28,10 @@ export interface LeadPlans {
   all(): Record<string, SpacePlan>
   saved(): Promise<void>
 }
+
+export type PlanMark = "skip" | "unskip" | "approve"
+
+export type PlanChange = { ok: true; plan: SpacePlan } | { ok: false; error: "no_plan" | "no_step" | "not_open" | "not_skipped" | "not_gate" | "at_end" }
 
 export interface LeadPlansStore {
   initial: Readonly<Record<string, SpacePlan>>
@@ -92,6 +100,39 @@ export function createLeadPlans(store: LeadPlansStore | undefined, now: () => nu
       if (next.length === 0) plans.delete(space)
       else plans.set(space, { items: ordered, updatedAt: at, ...(ownerOrdered ? { ownerOrdered: true } : {}) })
       save()
+    },
+    mark: (space, text, action) => {
+      prune()
+      const plan = plans.get(space)
+      if (!plan) return { ok: false, error: "no_plan" }
+      const index = plan.items.findIndex((item) => item.text === text)
+      const item = plan.items[index]
+      if (!item) return { ok: false, error: "no_step" }
+      if (action === "unskip" && item.state !== "skipped") return { ok: false, error: "not_skipped" }
+      if (action !== "unskip" && item.state !== "open") return { ok: false, error: "not_open" }
+      if (action === "approve" && item.gate !== true) return { ok: false, error: "not_gate" }
+      // Unskip hands the step back to the lead; skip and approve stay the owner's.
+      const { ownerEdited: _was, ...rest } = item
+      const changed: PlanItem = action === "unskip" ? { ...rest, state: "open" } : action === "skip" ? { ...rest, state: "skipped", ownerEdited: true } : { ...rest, state: "done", result: { label: "You approved" }, ownerEdited: true }
+      const next = { ...plan, items: plan.items.map((one, at) => (at === index ? changed : one)) }
+      plans.set(space, next)
+      save()
+      return { ok: true, plan: next }
+    },
+    reorder: (space, text, direction) => {
+      prune()
+      const plan = plans.get(space)
+      if (!plan) return { ok: false, error: "no_plan" }
+      const index = plan.items.findIndex((item) => item.text === text)
+      if (index < 0) return { ok: false, error: "no_step" }
+      const other = direction === "up" ? index - 1 : index + 1
+      if (other < 0 || other >= plan.items.length) return { ok: false, error: "at_end" }
+      const items = [...plan.items]
+      ;[items[index], items[other]] = [items[other] as PlanItem, items[index] as PlanItem]
+      const next = { ...plan, items, ownerOrdered: true }
+      plans.set(space, next)
+      save()
+      return { ok: true, plan: next }
     },
     get: (space) => {
       prune()
