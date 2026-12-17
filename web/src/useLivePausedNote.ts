@@ -1,12 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react"
-import type { GraphVariant } from "./LiveGraph.js"
+import { useEffect, useState } from "react"
 import { pausedNote } from "./liveCalm.js"
 import { useLiveBackground, useLiveOnBattery } from "./liveGraphPref.js"
 import { useReducedMotion } from "./useReducedMotion.js"
 
-// The Live graph's type, and the note Settings shows while its background switch is paused. The Lead page itself draws the Shell (web/src/shell/).
-
-export type RenderGraph = (variant: GraphVariant, moving: boolean) => ReactNode
+// The note Settings shows while the Live background switch is paused.
 
 interface Battery extends EventTarget {
   charging: boolean

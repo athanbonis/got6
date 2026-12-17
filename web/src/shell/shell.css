@@ -81,22 +81,16 @@
   animation: shell-fade 950ms ease both;
 }
 
-/* The lead chat's working line: the shell alone, a steady 36px row whether it shows or not. The 40px box holds a drawing about 32px across, with room for its swell; the box sits 4px left so the strokes line up with the bubbles. */
-.status-row:has(> .shell-line) {
-  height: 36px;
-  align-items: center;
+/* The lead chat's tiny Shell: the feed's last line while the lead works, after the last message and above any card, with room around it. The 44px box holds a drawing 30-36px across, about 6px in; it starts past the face gutter (24px) and its gap (6px), so the strokes line up with the bubbles. */
+.feed > .shell-tail {
+  display: flex;
+  padding: 12px 0;
+  list-style: none;
 }
 
-.working-line.shell-line {
-  min-height: 32px;
-  align-self: center;
-  overflow: visible;
-}
-
-.working-line .shell-canvas.tiny {
+.shell-tail .shell-canvas.tiny {
   flex: none;
-  margin-block: -4px;
-  margin-inline-start: -4px;
+  margin-inline-start: calc(24px + 6px - 6px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -109,4 +103,21 @@
     transform: none;
     animation: shell-fade 400ms ease both;
   }
+}
+
+/* The Lead chat and page are their own stacking contexts (dialogs render on document.body for that reason). */
+.lead-chat {
+  position: relative;
+  isolation: isolate;
+}
+
+.channel.lead-home {
+  isolation: isolate;
+}
+
+/* The Activity page's view switch. */
+.activity-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }

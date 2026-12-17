@@ -855,7 +855,8 @@
     visibility: hidden;
   }
 
-  .bubble-chat .status-row:not(:has(.working-line:not(:empty))):not(:has(.shell-line)) {
+  /* No visible working line (the lead's is for screen readers; its Shell is in the feed): the row shrinks to a gap. */
+  .bubble-chat .status-row:not(:has(.working-line:not(:empty):not(.shell-line))) {
     height: 6px;
     padding-block: 0;
   }
@@ -1227,10 +1228,6 @@
     padding-bottom: 16px;
   }
 
-  .lead-peek {
-    padding: 12px 0 8px;
-  }
-
   .lead-land-body {
     gap: 12px;
     margin-top: clamp(12px, 5dvh, 48px);
@@ -1252,13 +1249,13 @@
     flex: none;
   }
 
-  :root[data-keyboard] .lead-peek,
-  :root[data-keyboard] .lead-land-body > .lead-av {
-    display: none;
+  .lead-land-body > .shell-land {
+    height: clamp(180px, 34dvh, 320px);
   }
 
-  :root[data-keyboard] .lead-earlier {
-    margin-top: 8px;
+  /* Keyboard up: the Shell steps aside so the box and the question stay in view. */
+  :root[data-keyboard] .lead-land-body > .shell-land {
+    display: none;
   }
 
   :root[data-keyboard] .lead-land-body {
@@ -1267,13 +1264,8 @@
 
   /* On its side: the same, with no keyboard up. */
   @media (max-height: 480px) {
-    .lead-peek,
-    .lead-land-body > .lead-av {
+    .lead-land-body > .shell-land {
       display: none;
-    }
-
-    .lead-earlier {
-      margin-top: 8px;
     }
 
     .lead-land-body {
@@ -1281,7 +1273,7 @@
     }
   }
 
-  /* No keyboard to press PgUp on; the Earlier button is right there. */
+  /* No keyboard to press PgUp on; the line back is right there. */
   .lead-land-keys {
     display: none;
   }

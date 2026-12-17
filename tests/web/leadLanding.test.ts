@@ -1,14 +1,11 @@
 import { createElement, type FunctionComponent } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { expect, test, vi } from "vitest"
+import { expect, test } from "vitest"
 import type { Message } from "../../src/shared/types.js"
 import { formatClock } from "../../web/src/format.js"
 
 // A .tsx file: the root tsconfig (which checks tests) has no JSX, so it is imported by path.
 const LANDING = "../../web/src/LeadLanding.js"
-
-let phone = false
-vi.mock("../../web/src/useGraphList.js", () => ({ useGraphList: () => phone }))
 
 const AT = "2026-12-17T10:42:00.000Z"
 const reply = { kind: "reply", id: "m1", paneId: "p", workspaceId: "w", agentName: "Got6", agentType: "claude", at: AT, text: "**PR #128** is ready, see `ui-polish` and [the page](https://example.com/x)." } as unknown as Message
@@ -19,17 +16,17 @@ async function page(): Promise<string> {
   return renderToStaticMarkup(createElement(LeadLanding, props))
 }
 
-test("the faded earlier message is plain words, and its time is in the device's format", async () => {
-  phone = false
+test("no faded messages up top: one line back to the chat with the last time, in the device's format", async () => {
   const html = await page()
-  expect(html).toContain("PR #128 is ready, see ui-polish and the page")
-  expect(html).not.toMatch(/\*\*|`/)
-  expect(html).toContain(`last at ${formatClock(AT)}`)
+  expect(html).not.toContain("PR #128")
+  expect(html).not.toContain("lead-peek")
+  expect(html).toContain("lead-back")
+  expect(html).toContain(formatClock(AT))
+  expect(html).not.toContain("Earlier")
 })
 
-test("the graph is for wider screens only", async () => {
-  phone = false
-  expect(await page()).toContain("the-graph")
-  phone = true
-  expect(await page()).not.toContain("the-graph")
+test("the Shell is above the question, on phone and desktop alike", async () => {
+  const html = await page()
+  expect(html.indexOf("the-graph")).toBeGreaterThan(-1)
+  expect(html.indexOf("the-graph")).toBeLessThan(html.indexOf("What should we get done?"))
 })

@@ -13,7 +13,7 @@ import {
   leadNotResponding,
   chatCards,
   dockLines,
-  earlierParts,
+  backParts,
   eventIcon,
   isFirstRun,
   landingAskKey,
@@ -260,8 +260,9 @@ describe("landing", () => {
     expect(() => writeLeadSeen(throwing, now)).not.toThrow()
   })
   test("the Earlier bar says what is open and when the chat last moved", () => {
-    expect(earlierParts(3, "11:48")).toEqual(["Earlier", "3 open", "last at 11:48"])
-    expect(earlierParts(0, null)).toEqual(["Earlier", "nothing open"])
+    expect(backParts(3, "11:48")).toEqual(["Chat", "3 open", "11:48"])
+    expect(backParts(0, "11:48")).toEqual(["Chat", "11:48"])
+    expect(backParts(0, null)).toEqual(["Chat"])
   })
 })
 

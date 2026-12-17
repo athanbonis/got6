@@ -6,7 +6,7 @@ import "./shell.css"
 
 // The big shell on Lead: in an empty chat, centred when the owner is idle, and on the calm landing. Never behind a chat in use.
 
-function useBox(ref: RefObject<HTMLElement | null>): { w: number; h: number } {
+export function useBox(ref: RefObject<HTMLElement | null>): { w: number; h: number } {
   const [box, setBox] = useState({ w: 0, h: 0 })
   useEffect(() => {
     const el = ref.current
@@ -21,7 +21,7 @@ function useBox(ref: RefObject<HTMLElement | null>): { w: number; h: number } {
 }
 
 // The largest 10:7 shell that fits the box.
-function fit(box: { w: number; h: number }, max: number, share: number): { w: number; h: number } {
+export function fit(box: { w: number; h: number }, max: number, share: number): { w: number; h: number } {
   return bigSize(Math.min(box.w - 24, (box.h * share) / 0.7), max)
 }
 

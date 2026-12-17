@@ -18,8 +18,8 @@ import { ProgressStrip } from "./ProgressStrip.js"
 import { useLiveBackground } from "./liveGraphPref.js"
 import { useLingering } from "./useLingering.js"
 import { BackToChat } from "./BackToChat.js"
-import type { RenderGraph } from "./LiveGraphLayers.js"
 import { ShellBackdrop, ShellLanding } from "./shell/ShellStage.js"
+import { ShellSpaces } from "./shell/ShellSpaces.js"
 import { chooseLayers, overallState, shellSummary, spaceActivities } from "./shell/shellLayers.js"
 import { backdropMode } from "./shell/shellIdle.js"
 import { useShellIdle } from "./shell/useShellIdle.js"
@@ -106,9 +106,7 @@ interface LeadHomeProps {
   renderAsk: (prefill: { text: string; n: number } | null) => ReactNode
   // Talk mode's button (nothing unless it is on), on the empty page too, so a first conversation can start by talking.
   talkButton?: ReactNode
-  // The Live graph for a place on Lead; left out where there is no state to draw.
-  renderGraph?: RenderGraph
-  // The top bar's graph button: the full graph in place of the chat.
+  // The top bar's spaces button: the Shell's spaces view in place of the chat.
   graphOpen?: boolean
   onCloseGraph?: () => void
   // Phones: the place in the top bar for the Projects button; null until it is mounted. Absent elsewhere: they get their own rail.
@@ -417,10 +415,10 @@ export function LeadHome(props: LeadHomeProps) {
             The engine is down. Decisions and history show as last seen.
           </p>
         )}
-        {front && props.renderGraph && (
+        {front && (
           <div className={`lead-graph-front${props.graphOpen ? "" : " out"}`}>
             {props.graphOpen && props.onCloseGraph && <BackToChat onBack={props.onCloseGraph} />}
-            {props.renderGraph("full", props.graphOpen === true)}
+            <ShellSpaces spaces={props.spaces} agents={props.agents} messages={props.messages} asks={props.asks} decisions={decisions} deskId={props.deskId} state={shellState} layers={shellLayers} summary={shellSays} onOpenSpace={props.onOpenSpace} />
           </div>
         )}
         {landing.shown && loaded ? (

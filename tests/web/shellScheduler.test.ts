@@ -71,9 +71,11 @@ test("the big shell is mounted only on an empty chat or when idle", () => {
   expect(backdropMode({ empty: true, centred: true, covered: true })).toBe(null)
 })
 
-test("the lead's working line is the tiny shell alone; its text stays for screen readers", () => {
+test("the lead's tiny shell is the feed's last line while it works, and its working text stays for screen readers", () => {
   const channel = readFileSync(new URL("../../web/src/Channel.tsx", import.meta.url), "utf8")
   const line = channel.slice(channel.indexOf("function WorkingLine"), channel.indexOf("type ChannelLine"))
-  expect(line).toMatch(/<ShellCanvas size="tiny"[^>]*\/>\s*<span className="visually-hidden">\{text\}<\/span>/)
+  expect(line).toMatch(/quiet \? \(\s*<span className="visually-hidden">\{text\}<\/span>/)
   expect(line).toContain('aria-live="polite"')
+  // Inside the feed, right before it closes: after the last message, above the cards and the box; none when no one works.
+  expect(channel).toMatch(/\{inLeadChat && workText !== null && <ShellTail [^}]*\} \/>\}\s*<\/ol>/)
 })

@@ -478,18 +478,6 @@
   color: var(--working-text);
 }
 
-/* Live graph: a ring round the dot of a working agent that has a step list. */
-.lg-ring {
-  display: inline-block;
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: conic-gradient(var(--working) calc(var(--p) * 1%), var(--hover) 0);
-  -webkit-mask: radial-gradient(circle, transparent 4px, #000 4.5px);
-  mask: radial-gradient(circle, transparent 4px, #000 4.5px);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .pg-bar > i {
     transition: none;
