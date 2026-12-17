@@ -20,6 +20,9 @@ import { isNearTop, needsMoreToScroll } from "./chatLayout.js"
 import { arrivedAfter, followsAfterScroll, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
 import { chatRows, dayLabel, localDay, type ChatRow } from "./chatRows.js"
 import { Composer } from "./Composer.js"
+import { ShellCanvas } from "./shell/ShellCanvas.js"
+import type { ShellState } from "./shell/shellGeometry.js"
+import { tinyShellState } from "./shell/shellState.js"
 import { receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
 import { formatTime, formatWorked, withDeviceClock } from "./format.js"
@@ -161,16 +164,21 @@ export interface ExtraLine {
   node: ReactNode
 }
 
-function WorkingLine({ text }: { text: string | null }) {
+// In the lead chat the tiny Shell stands where the dots are; space chats keep the dots.
+function WorkingLine({ text, shell }: { text: string | null; shell?: ShellState }) {
   return (
     <div className="muted small working-line" aria-live="polite">
       {text !== null && (
         <>
-          <span className="typing" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </span>
+          {shell !== undefined ? (
+            <ShellCanvas size="tiny" width={20} height={20} state={shell} />
+          ) : (
+            <span className="typing" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+          )}
           {text}
         </>
       )}
@@ -721,10 +729,10 @@ export function Channel(props: ChannelProps) {
         {props.aboveComposer}
         {/* Under the deck, right above the box. */}
         {props.statusAside === undefined && props.formatAside === undefined ? (
-          <WorkingLine text={workingLineText(members, messages)} />
+          <WorkingLine text={workingLineText(members, messages)} shell={inLeadChat ? tinyShellState(members, (props.permissions ?? []).length > 0) : undefined} />
         ) : (
           <div className="status-row">
-            <WorkingLine text={workingLineText(members, messages)} />
+            <WorkingLine text={workingLineText(members, messages)} shell={inLeadChat ? tinyShellState(members, (props.permissions ?? []).length > 0) : undefined} />
             {props.statusAside}
           </div>
         )}

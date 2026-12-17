@@ -1,0 +1,95 @@
+/* The Shell drawing: faint behind the chat, centred when idle, tiny in the working line. No backing disc: it sits on the page. */
+.shell-canvas {
+  display: block;
+  max-width: none;
+}
+
+.shell-canvas.press {
+  cursor: pointer;
+}
+
+.shell-canvas:focus-visible {
+  outline: 1px dashed var(--muted);
+  outline-offset: 4px;
+}
+
+/* Behind the whole Lead page; the chat's glass cards let it show through. */
+.shell-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.shell-bg-art {
+  display: grid;
+  opacity: 0.22;
+  transform: translate(9%, 4%) scale(1.1);
+  transition:
+    opacity 950ms ease,
+    transform 950ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+:root[data-theme="dark"] .shell-bg-art {
+  opacity: 0.3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .shell-bg-art {
+    opacity: 0.3;
+  }
+}
+
+/* Idle: it brightens and comes to the middle, over the chat, which steps back. */
+.shell-bg.centred {
+  z-index: 2;
+}
+
+.shell-bg.centred .shell-bg-art {
+  opacity: 1;
+  transform: translate(0, -3%) scale(1);
+}
+
+.shell-bg.centred .shell-canvas {
+  pointer-events: auto;
+}
+
+.lead-main.shell-centred .lead-chat {
+  opacity: 0.22;
+  transition: opacity 950ms ease;
+}
+
+.lead-main:not(.shell-centred) .lead-chat {
+  transition: opacity 400ms ease;
+}
+
+.shell-land {
+  display: flex;
+  justify-content: center;
+  width: min(100%, 520px);
+  height: clamp(160px, 27vh, 260px);
+  margin: 0 auto 6px;
+}
+
+.working-line .shell-canvas.tiny {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-bg-art,
+  .lead-main.shell-centred .lead-chat,
+  .lead-main:not(.shell-centred) .lead-chat {
+    transition: opacity 400ms ease;
+  }
+
+  .shell-bg-art {
+    transform: scale(1.1);
+  }
+
+  .shell-bg.centred .shell-bg-art {
+    transform: none;
+  }
+}

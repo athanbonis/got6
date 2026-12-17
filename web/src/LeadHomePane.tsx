@@ -18,7 +18,11 @@ import { ProgressStrip } from "./ProgressStrip.js"
 import { useLiveBackground } from "./liveGraphPref.js"
 import { useLingering } from "./useLingering.js"
 import { BackToChat } from "./BackToChat.js"
-import { ChatBackground, LandingGraph, type RenderGraph } from "./LiveGraphLayers.js"
+import type { RenderGraph } from "./LiveGraphLayers.js"
+import { ShellBackdrop, ShellLanding } from "./shell/ShellStage.js"
+import { chooseLayers, overallState, shellSummary, spaceActivities } from "./shell/shellLayers.js"
+import { useShellIdle } from "./shell/useShellIdle.js"
+import { useShellState } from "./shell/useShellState.js"
 import { LeadLanding, type SendOutcome } from "./LeadLanding.js"
 import { LeadChatContext } from "./leadMention.js"
 import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
@@ -380,6 +384,12 @@ export function LeadHome(props: LeadHomeProps) {
   const spaceChips = useMemo(() => ({ sets: chipSets, open: props.onOpenSpace }), [chipSets, props.onOpenSpace])
   const projects = projectLines({ spaces: props.spaces, deskId: props.deskId, cards: props.cards, asks: props.asks, decisions })
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
+  // The Shell: one layer per space; faint behind the chat, in the middle after idle time (the calm landing has its own).
+  const activities = useMemo(() => spaceActivities(projects, props.agents), [projects, props.agents])
+  const shellLayers = useMemo(() => chooseLayers(activities), [activities])
+  const shellState = useShellState(overallState(activities))
+  const shellSays = shellSummary(activities)
+  const idle = useShellIdle(!first && !(landing.shown && loaded) && props.graphOpen !== true)
   const reveal = (key: string | null, text: string): void => {
     closeLanding()
     if (key !== null) setStartId(deckIdOfKey(key))
@@ -396,8 +406,8 @@ export function LeadHome(props: LeadHomeProps) {
   const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
   return (
     <main className={`channel lead-home${projects.length > 0 && props.railSlot === undefined ? " with-rail" : ""}`} aria-label="Lead">
-      {props.renderGraph && !(landing.shown && loaded) && <ChatBackground render={props.renderGraph} />}
-      <div className={`lead-main${props.graphOpen ? " graph-open" : ""}${liveBackground ? " graph-fade" : ""}`}>
+      {!(landing.shown && loaded) && <ShellBackdrop state={shellState} layers={shellLayers} summary={shellSays} centred={idle.centred} exploded={idle.exploded} moving={idle.moving} onToggle={idle.toggle} />}
+      <div className={`lead-main${props.graphOpen ? " graph-open" : ""}${liveBackground ? " graph-fade" : ""}${idle.centred ? " shell-centred" : ""}`}>
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
             The engine is down. Decisions and history show as last seen.
@@ -410,7 +420,7 @@ export function LeadHome(props: LeadHomeProps) {
           </div>
         )}
         {landing.shown && loaded ? (
-          <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={props.renderGraph && <LandingGraph render={props.renderGraph} />} onStand={stand.press} />
+          <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={<ShellLanding state={shellState} layers={shellLayers} summary={shellSays} />} onStand={stand.press} />
         ) : (
           <>
         <div className="lead-chat">

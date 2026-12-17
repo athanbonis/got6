@@ -4,6 +4,7 @@
 
 ### New
 
+- The Shell: a drawing of fine layers, one per space, replaces the Live graph on Lead. It is tiny in the chat's working line (where the dots were), faint behind the chat's glass, and on the calm landing. After 3 minutes without input it brightens and comes to the middle; any input sends it back. Click it to open it into one labelled layer per space. Reduced motion shows it still.
 - After a handover or a New session the lead's first message carries a status snapshot (agents, PRs, who needs you, open cards, queued messages, scheduled jobs), marked "status at restart" with the time, so it needs no `status` call before it can answer you. Its next `status` call shows only what changed since. `status` now lists scheduled jobs too.
 - An Ask / Auto switch in the lead's own chat, beside "Where we stand?". It is the same setting as Settings, Lead, and the running lead takes it from its next turn, without a restart (Claude and Codex).
 - On a phone, the same switch is a small Ask / Auto label in the lead's top bar; a tap opens the two choices.
