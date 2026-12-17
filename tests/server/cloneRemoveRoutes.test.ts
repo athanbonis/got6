@@ -93,7 +93,7 @@ beforeEach(async () => {
     managed: { root, git: runGit },
     repoRecords: repos,
     folderAgents: createMemoryFolderAgents(),
-    fetchClone: async () => true,
+    fetchClone: async () => "ok" as const,
   })
 })
 

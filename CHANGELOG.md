@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- Got6's own background git (clone fetches every 5 minutes, update checks, updates, the lead's commands) no longer opens Git Credential Manager's "Sign in with your browser" window on Windows: it runs with `GCM_INTERACTIVE=never` as well as `GIT_TERMINAL_PROMPT=0`. A fetch refused for sign-in shows one line in the space's Repos panel, "Couldn't fetch: sign in to GitHub", until a fetch works.
 - The test suite no longer leaves temp folders behind (thousands of them filled /tmp and blocked agents' shells). Each run makes them in a folder of its own, removes them after each test file, and fails if one is left, naming the files. A macOS sign-in script that can't open Terminal is removed too.
 
 ## v0.10.0
