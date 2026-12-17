@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The lead's `ask_review` is blind by default: the reviewer gets the code, its diff and the goal, and checks it on its own, without the author's report. `goal` is optional; left out, the reviewer takes it from the PR title and description or the branch's commits and says in one line what it took. The lead can pass the author's report with `author_report`; the reviewer reads it only after its own check and says where it differs.
+
 ### New
 
 - Setup's "Your projects" shows one short line per source (herdr, Orca, tmux, Git folders, Agent history): Searching…, Found N, Nothing found, or "herdr is installed but not running. Start it, then Retry". A source that is not installed is left out, except herdr, which says Not installed. Rows appear as each source finishes.
