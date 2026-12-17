@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto"
 import { isRecord } from "../../shared/guards.js"
 import { adapterFor, usageOwner } from "../engine/adapters.js"
 import { MAX_SAVED_ACCOUNTS, type SavedLimits } from "./limitsFile.js"
+import { samplesToWrite, type LimitsSample } from "./limitsHistory.js"
 import type { PlanUpdate } from "../engine/planUsage.js"
 import type { EngineEvents } from "../engine/engineEvents.js"
 import type { AccountUsage, AgentUsage, LimitWindow, LimitWindowName, UsageAlert, UsageLimits } from "../../shared/types.js"
@@ -133,9 +134,17 @@ export interface UsageTrackerOptions {
   // The limits saved by an earlier run, shown until an agent reports.
   saved?: readonly SavedLimits[]
   onLimits?: (accounts: SavedLimits[]) => void
+  // The last history line per account from an earlier run, so the throttle carries over a restart.
+  sampled?: readonly LimitsSample[]
+  // Lines for limits-history.jsonl (see samplesToWrite).
+  onSamples?: (lines: LimitsSample[]) => void
 }
 
 const ownerKey = (owner: string | null): string => owner ?? ""
+
+function limitsSample(account: string, limits: UsageLimits): LimitsSample {
+  return { at: limits.at, account, fiveHour: limits.fiveHour?.percent ?? null, fiveHourResetsAt: limits.fiveHour?.resetsAt ?? null, sevenDay: limits.sevenDay?.percent ?? null }
+}
 
 export function createUsageTracker(options: UsageTrackerOptions = {}): UsageTracker {
   const ownerOf = options.ownerOf ?? usageOwner
@@ -155,6 +164,8 @@ export function createUsageTracker(options: UsageTrackerOptions = {}): UsageTrac
       if (window !== null) limitFired.set(`${ownerKey(owner)}:${name}`, crossing([], window.percent, ALERT_THRESHOLDS).fired)
     }
   }
+  // By account label: the last history line written.
+  const lastSampled = new Map<string, LimitsSample>((options.sampled ?? []).map((sample) => [sample.account, sample]))
   let alerts: UsageAlert[] = []
   // A per-run prefix: an open page's "already notified" ids must not match a restarted server's.
   const runId = randomBytes(4).toString("hex")
@@ -181,6 +192,14 @@ export function createUsageTracker(options: UsageTrackerOptions = {}): UsageTrac
     options.onLimits(list.slice(-MAX_SAVED_ACCOUNTS))
   }
 
+  const sample = (key: string, before: UsageLimits | null, limits: UsageLimits): void => {
+    if (!options.onSamples) return
+    const lines = samplesToWrite(lastSampled.get(key) ?? null, before === null ? null : limitsSample(key, before), limitsSample(key, limits))
+    if (lines.length === 0) return
+    lastSampled.set(key, lines[lines.length - 1])
+    options.onSamples(lines)
+  }
+
   // Merges reported windows into the account; returns whether anything changed.
   // A plan reading is the provider's own answer and always wins; a status line report only adds news.
   const applyWindows = (owner: string | null, agentType: string, windows: Windows, now: number, fromPlan = false): boolean => {
@@ -200,6 +219,7 @@ export function createUsageTracker(options: UsageTrackerOptions = {}): UsageTrac
     if (limits === null || limits === (before?.limits ?? null)) return false
     accounts.set(key, { agentType, limits, problem: before?.problem ?? null })
     lastOwner = key
+    sample(key, before?.limits ?? null, limits)
     return true
   }
 

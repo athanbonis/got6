@@ -94,11 +94,12 @@ export function UsageMeter({ bar }: { bar: UsageBar }) {
 }
 
 // Full bars per account in the profile menu.
-export function UsageDetails({ accounts, now }: { accounts: readonly AccountUsage[]; now: number }) {
-  return accountBars(accounts, now).map((group, index) => <AccountDetails key={group.key} group={group} labelId={`usage-label-${index}`} />)
+// extra: more under an account's bars (the Usage page's chart).
+export function UsageDetails({ accounts, now, extra }: { accounts: readonly AccountUsage[]; now: number; extra?: (owner: string | null) => ReactNode }) {
+  return accountBars(accounts, now).map((group, index) => <AccountDetails key={group.key} group={group} labelId={`usage-label-${index}`} extra={extra} />)
 }
 
-function AccountDetails({ group, labelId }: { group: AccountBars; labelId: string }) {
+function AccountDetails({ group, labelId, extra }: { group: AccountBars; labelId: string; extra?: (owner: string | null) => ReactNode }) {
   const { usage, problem } = group
   return (
     <div className="usage-details" role="group" aria-labelledby={labelId}>
@@ -107,6 +108,7 @@ function AccountDetails({ group, labelId }: { group: AccountBars; labelId: strin
       </span>
       {problem !== null && <p className="muted small">{problem}.</p>}
       {usage !== null && <UsageWindows usage={usage} />}
+      {extra?.(group.owner)}
     </div>
   )
 }

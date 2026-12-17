@@ -205,3 +205,58 @@
 .usage-agents li {
   padding: 10px 0;
 }
+
+.limits-chart {
+  margin: 14px 0 6px;
+}
+
+.limits-plot {
+  position: relative;
+  height: 96px;
+  margin: 10px 0 0 36px;
+}
+
+.limits-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* The 0% line is the baseline the bars stand on. */
+.limits-grid:last-of-type {
+  border-top-color: var(--line-strong);
+}
+
+.limits-bar {
+  position: absolute;
+  bottom: 0;
+  width: 4px;
+  transform: translateX(-50%);
+  border-radius: 2px 2px 0 0;
+  background: var(--working);
+  opacity: 0.7;
+}
+
+.limits-y {
+  position: absolute;
+  font-size: 12px;
+  color: var(--muted);
+  right: 100%;
+  margin-right: 8px;
+  transform: translateY(-50%);
+  font-variant-numeric: tabular-nums;
+}
+
+.limits-days {
+  position: relative;
+  height: 18px;
+  margin: 4px 0 0 36px;
+}
+
+.limits-days span {
+  position: absolute;
+  font-size: 12px;
+  color: var(--muted);
+  transform: translateX(-50%);
+}

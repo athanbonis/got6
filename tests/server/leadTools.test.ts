@@ -464,3 +464,11 @@ test("scheduled jobs: a line with each live job, finished ones left out, and as 
   expect(statusText({ ...base, now: 2 })).toContain("Scheduled jobs: as before")
   expect(statusText({ snapshot: SNAP, messages: MESSAGES, acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })).not.toContain("Scheduled jobs")
 })
+
+test("the lead writes anything with a URL as a markdown link, as a Claude lead and as a held (Codex) lead", () => {
+  for (const run of [{}, { held: true }, { onProvider: true }]) {
+    const text = leadIntroText("Got6", "", undefined, "", run)
+    expect(text).toContain("as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number.")
+    expect(text).toMatch(/PR, issue, commit, run/)
+  }
+})
