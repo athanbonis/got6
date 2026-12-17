@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- Setup's "Your projects" shows one short line per source (herdr, Orca, tmux, Git folders, Agent history): Searching…, Found N, Nothing found, or "herdr is installed but not running. Start it, then Retry". A source that is not installed is left out, except herdr, which says Not installed. Rows appear as each source finishes.
+
+### Fixed
+
+- Finding projects in Setup is faster: all sources start at once with a short time limit, herdr's two reads run together, and git is asked about several folders at a time. On one machine it took about 0.9 to 1.9 s before and 0.4 to 0.6 s now, with the first rows after about 0.2 s.
+
 ## v0.10.0
 
 ### New

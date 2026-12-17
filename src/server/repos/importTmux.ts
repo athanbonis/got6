@@ -30,6 +30,18 @@ export function parseTmux(output: string | null): SourceItem[] {
   return items
 }
 
+export interface TmuxResult {
+  items: SourceItem[]
+  state: "found" | "not_running" | "not_installed"
+}
+
+// tmux prints nothing useful when no server runs; a version read tells that from "not installed".
+export async function tmuxResult(read: ToolReader): Promise<TmuxResult> {
+  const text = await read("tmux", ["list-panes", "-a", "-F", TMUX_FORMAT])
+  if (text !== null) return { items: parseTmux(text), state: "found" }
+  return { items: [], state: (await read("tmux", ["-V"])) === null ? "not_installed" : "not_running" }
+}
+
 export async function tmuxItems(read: ToolReader): Promise<SourceItem[]> {
-  return parseTmux(await read("tmux", ["list-panes", "-a", "-F", TMUX_FORMAT]))
+  return (await tmuxResult(read)).items
 }
