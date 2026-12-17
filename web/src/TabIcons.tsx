@@ -28,9 +28,9 @@ function Hairlines({ paths, width }: { paths: ReadonlyArray<readonly [string, nu
   )
 }
 
-export function LeadIcon({ className }: { className?: string }) {
+export function LeadIcon({ className, size = 24 }: { className?: string; size?: number }) {
   return (
-    <svg className={className} width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <Hairlines paths={SHELL} width={0.8} />
     </svg>
   )

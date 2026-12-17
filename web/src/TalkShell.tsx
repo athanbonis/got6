@@ -1,0 +1,38 @@
+import { useEffect, useRef } from "react"
+import { LeadIcon } from "./TabIcons.js"
+import { levelTarget, shellLook, smoothLevel } from "./talkShellMotion.js"
+import type { OrbLook } from "./talkOverlayView.js"
+
+// Talk mode's visual: the top bar's shell mark, centred, breathing slowly (CSS, about 4 s). While the mic hears the
+// owner, its level swells the shell a little on top. Only transform and opacity move; with reduced motion it holds still.
+export function TalkShell({ orb, level }: { orb: OrbLook; level: { current: number } }) {
+  const inner = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const node = inner.current
+    if (node === null || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    let smooth = 0
+    let last = performance.now()
+    let frame = 0
+    const tick = (now: number): void => {
+      smooth = smoothLevel(smooth, orb === "busy" ? 0 : levelTarget(level.current), now - last)
+      last = now
+      const look = shellLook(smooth)
+      node.style.transform = `scale(${look.scale.toFixed(3)})`
+      node.style.opacity = look.opacity.toFixed(3)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(frame)
+      node.style.transform = ""
+      node.style.opacity = ""
+    }
+  }, [orb, level])
+  return (
+    <div className={`talk-shell ${orb}`} aria-hidden="true">
+      <div className="talk-shell-level" ref={inner}>
+        <LeadIcon size={176} />
+      </div>
+    </div>
+  )
+}

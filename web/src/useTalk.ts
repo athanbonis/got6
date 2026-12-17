@@ -44,6 +44,8 @@ export interface Talk {
   reply: string | null
   // While listening: the words heard so far, before the pause sends them.
   partial: string | null
+  // The mic's latest level (rms) while the owner speaks; read it each frame, it never re-renders. 0 when quiet.
+  level: { current: number }
   toggle: () => void
   // Talk is on on another device: its name, until Talk starts here.
   elsewhere: string | null
@@ -91,6 +93,7 @@ export function useTalk(options: TalkOptions): Talk {
   const sent = useRef(new Map<number, string | null>())
 
   const dispatch = useRef<(event: TalkEvent) => void>(() => undefined)
+  const level = useRef(0)
 
   const fail = (text: string): void => {
     setProblem(text)
@@ -108,6 +111,7 @@ export function useTalk(options: TalkOptions): Talk {
       keepSamples: true,
       onLevel: (rms, at) => {
         if (ended || mic.current !== pending) return
+        level.current = rms
         const step = pauseStep(pause, rms, at)
         pause = step.state
         if (step.paused) {
@@ -248,6 +252,7 @@ export function useTalk(options: TalkOptions): Talk {
       echoCancellation: true,
       onLevel: (rms, at) => {
         if (done) return
+        level.current = rms
         const step = bargeStep(barge, rms, at)
         barge = step.state
         if (!step.interrupt) return
@@ -323,5 +328,5 @@ export function useTalk(options: TalkOptions): Talk {
     })
   }, [start])
 
-  return { shown: talkShown(server), phase: state.phase, problem, heard: active ? heard : null, reply: active ? reply : null, partial: state.phase === "listening" ? partial : null, toggle, elsewhere, takeHere }
+  return { shown: talkShown(server), phase: state.phase, problem, heard: active ? heard : null, reply: active ? reply : null, partial: state.phase === "listening" ? partial : null, level, toggle, elsewhere, takeHere }
 }

@@ -162,26 +162,26 @@
   width: min(720px, 100%);
   text-align: center;
 }
-.talk-orb {
-  width: 160px;
-  height: 160px;
-  border-radius: 50%;
+/* The shell mark, centred; no slab, glow or shadow. Breathing is on the outer box, the voice level on the inner one;
+   both move only transform and opacity. */
+.talk-shell {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--text);
-  color: var(--bg);
-  transition: background 0.3s;
+  color: var(--text);
+  animation: talk-breathe 4s ease-in-out infinite;
 }
-.talk-orb.listening { animation: talk-pulse 1.6s ease-in-out infinite; }
-.talk-orb.busy { background: var(--muted); animation: talk-pulse 0.9s ease-in-out infinite; }
-.talk-orb.speaking { background: var(--needs-text); animation: talk-pulse 0.7s ease-in-out infinite; }
-@keyframes talk-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.07); }
+.talk-shell.busy { animation-duration: 2.4s; }
+.talk-shell.speaking { animation-duration: 3s; }
+.talk-shell-level {
+  display: flex;
+  will-change: transform, opacity;
+}
+@keyframes talk-breathe {
+  0%, 100% { transform: scale(0.94); opacity: 0.55; }
+  50% { transform: scale(1.04); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .talk-orb { animation: none !important; }
+  .talk-shell { animation: none; }
+  .talk-shell-level { will-change: auto; }
 }
 .talk-label {
   font-size: 15px;
