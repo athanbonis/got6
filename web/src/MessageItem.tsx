@@ -42,6 +42,7 @@ import { StatusDot } from "./StatusDot.js"
 import { InterimNote } from "./TeamList.js"
 import { ContextPeek, useContextLimit } from "./UsageMeters.js"
 import { ArtifactChip } from "./ArtifactChip.js"
+import { MessageGallery } from "./PreviewGallery.js"
 import { useOnHost } from "./onHost.js"
 import { pageLinePaths } from "./pageChips.js"
 import { artifactPathsFor, blocksFor, htmlLinksFor, linkButtonsFor, localImagesFor, mdPathsFor } from "./textCache.js"
@@ -370,6 +371,14 @@ function textOf(message: Message): string {
 }
 
 export function MessageItem(props: MessageItemProps) {
+  return (
+    <MessageGallery text={textOf(props.message)} fromOwner={props.message.kind === "prompt"}>
+      <MessageRow {...props} />
+    </MessageGallery>
+  )
+}
+
+function MessageRow(props: MessageItemProps) {
   const { message, agent, myName, messages, acknowledged, first, selected, highlighted, quote, onQuote } = props
   const { engineUp, latest, reactions, onReact, onReply, onDetails } = props
   const ref = useSelectedItem<HTMLLIElement>(selected)

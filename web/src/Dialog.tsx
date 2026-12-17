@@ -4,7 +4,7 @@ import { isTabbable, TABBABLE_SELECTOR, trapTabIndex, type TabRelation } from ".
 
 interface DialogProps {
   label: string
-  size: "narrow" | "wide" | "large" | "preview"
+  size: "narrow" | "wide" | "large" | "preview" | "gallery"
   onClose: () => void
   children: ReactNode
 }

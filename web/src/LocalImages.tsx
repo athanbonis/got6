@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react"
 import { ImageThumb, ImageViewer, type OpenImage } from "./MessageImages.js"
 import { loadLocalImage } from "./localImageUrls.js"
+import { useGalleryOpener } from "./PreviewGallery.js"
 import { localImageLabel } from "./localImagePaths.js"
 
 function LocalImage({ path, onOpen }: { path: string; onOpen: (source: string, label: string) => void }) {
   const [source, setSource] = useState<string | null>(null)
+  const gallery = useGalleryOpener()
   useEffect(() => {
     let live = true
     setSource(null)
@@ -16,7 +18,7 @@ function LocalImage({ path, onOpen }: { path: string; onOpen: (source: string, l
     }
   }, [path])
   // Nothing while loading or when refused: the path stays in the text as it is.
-  return source === null ? null : <ImageThumb source={source} label={localImageLabel(path)} onOpen={onOpen} />
+  return source === null ? null : <ImageThumb source={source} label={localImageLabel(path)} onOpen={(shown, label) => (gallery(path) ? undefined : onOpen(shown, label))} />
 }
 
 // Thumbnails of the local pictures a reply names; each shows only once the server has allowed it.

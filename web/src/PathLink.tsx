@@ -4,6 +4,7 @@ import { useContextMenu } from "./ContextMenu.js"
 import { HOST_ONLY_TIP, useOnHost } from "./onHost.js"
 import { artifactKindOf, type ArtifactKind } from "./artifactKinds.js"
 import { usePathPopover } from "./PathPopover.js"
+import { useGalleryOpener } from "./PreviewGallery.js"
 import { ArtifactModal } from "./ArtifactModal.js"
 import { pathIconShape, pathLabel } from "./pathLabel.js"
 import { openPathErrorText, pathMenuItems, posixPathsOpen, type OpenApp, type OpenPathError } from "./localPaths.js"
@@ -29,9 +30,10 @@ const HINT = "Show in file manager (right-click for more)"
 function ViewLink({ path, kind, children }: { path: string; kind: ArtifactKind; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const press = usePathPopover(path)
+  const gallery = useGalleryOpener()
   return (
     <>
-      <button type="button" className="text-link path-link" title={path} aria-label={path} onClick={() => setOpen(true)} onContextMenu={press.onContextMenu}>
+      <button type="button" className="text-link path-link" title={path} aria-label={path} onClick={() => ((kind === "image" || kind === "video") && gallery(path) ? undefined : setOpen(true))} onContextMenu={press.onContextMenu}>
         {children}
       </button>
       {press.popover}
