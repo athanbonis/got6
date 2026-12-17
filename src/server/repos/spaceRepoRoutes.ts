@@ -49,7 +49,7 @@ export interface SpaceRepoRouteDeps {
 const BODY_LIMIT = 16 * 1024
 const REPO_ID = /^r-[a-f0-9]{12}$/
 
-export function repoView(repo: RepoRecord, others = 0): SpaceReposView["repos"][number] {
+export function repoView(repo: RepoRecord, others = 0, needsSignIn = false): SpaceReposView["repos"][number] {
   return {
     id: repo.id,
     name: repoLabel(repo),
@@ -58,6 +58,7 @@ export function repoView(repo: RepoRecord, others = 0): SpaceReposView["repos"][
     setup: repo.setup ?? "",
     sharedWith: others,
     ...(repo.fetchedAt === undefined ? {} : { fetchedAt: repo.fetchedAt }),
+    ...(needsSignIn ? { needsSignIn: true } : {}),
   }
 }
 
@@ -102,7 +103,7 @@ export function registerSpaceRepoRoutes(app: FastifyInstance, deps: SpaceRepoRou
   app.get("/api/spaces/:workspaceId/repos", async (request, reply) => {
     const space = poller.current()?.spaces.find((candidate) => candidate.id === stringParam(request, "workspaceId"))
     if (!space) return reply.code(404).send({ error: "not_found" })
-    const view: SpaceReposView = { repos: repos.attached(space.id).map((repo) => repoView(repo, othersOf(repo.id, space.id))), prefix: repos.prefixOf(space.id) }
+    const view: SpaceReposView = { repos: repos.attached(space.id).map((repo) => repoView(repo, othersOf(repo.id, space.id), fetcher?.needsSignIn(repo.id) ?? false)), prefix: repos.prefixOf(space.id) }
     return reply.send(view)
   })
 
@@ -173,7 +174,7 @@ export function registerSpaceRepoRoutes(app: FastifyInstance, deps: SpaceRepoRou
         const record = await repos.ensure(resolved.path, resolved.github)
         const attached = await repos.attach(space.id, record.id)
         if (attached === "too_many") return reply.code(400).send({ error: "too_many" })
-        return reply.code(attached === "attached" ? 201 : 200).send(repoView(record, othersOf(record.id, space.id)))
+        return reply.code(attached === "attached" ? 201 : 200).send(repoView(record, othersOf(record.id, space.id), fetcher?.needsSignIn(record.id) ?? false))
       } catch {
         return reply.code(500).send({ error: "failed" })
       }
