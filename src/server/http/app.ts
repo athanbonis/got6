@@ -138,7 +138,7 @@ import type { CommandRunner } from "../lead/commandRunner.js"
 import type { SearchRunner } from "../lead/searchRunner.js"
 import type { PermissionAskOptions } from "../permissions/permissions.js"
 import type { PermissionAsk } from "../engine/headless.js"
-import { createCloneFetcher } from "../repos/cloneFetch.js"
+import { createCloneFetcher, type FetchOutcome } from "../repos/cloneFetch.js"
 import { repoStatusText, unrecordedRepoText } from "../lead/leadRepoText.js"
 import { createRepoFacts } from "../lead/leadRepoFacts.js"
 import { createMemoryRepoRecords, repoLabel, type RepoRecords } from "../repos/repoRecords.js"
@@ -311,7 +311,7 @@ export interface AppDeps {
   repoRecords?: RepoRecords
   folderAgents?: FolderAgents
   // `git fetch origin` in a shared clone, network-pinned; true when it worked. Without it, clones are never fetched.
-  fetchClone?: (folder: string) => Promise<boolean>
+  fetchClone?: (folder: string) => Promise<FetchOutcome>
   // "!command" runs from the message box; without it, those routes do not exist.
   shellRuns?: ShellRuns
   // Processes agents left running; without it, those routes do not exist.
@@ -1160,7 +1160,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })
   registerDesignPageRoute(app, { poller, foldersOf: (space) => [...(spaceHomes.get(space) === null ? [] : [spaceHomes.get(space) ?? ""]), ...repoRecords.attached(space.id).map((repo) => repo.path)] })
   registerSpaceRepoRoutes(app, { fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, managedRoot: deps.managed?.root, clone, fetcher: cloneFetcher, untrust: (space) => spaceHomes.setTrusted(space, false), includeFile: worktreeIncludeFile() })
-  registerSharedCloneRoutes(app, { poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, slowGit: deps.git ?? runGitClone, fetch: deps.fetchClone ?? (async () => false), copyIncluded: async (from, to) => void (worktreeIncludeFile() === null ? undefined : await copyIntoWorktree(from, to, await includedFiles(from, worktreeIncludeFile() ?? "", git))), managedRoot: deps.managed?.root, now })
+  registerSharedCloneRoutes(app, { poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, slowGit: deps.git ?? runGitClone, fetch: async (folder) => (deps.fetchClone === undefined ? false : (await deps.fetchClone(folder)) === "ok"), copyIncluded: async (from, to) => void (worktreeIncludeFile() === null ? undefined : await copyIntoWorktree(from, to, await includedFiles(from, worktreeIncludeFile() ?? "", git))), managedRoot: deps.managed?.root, now })
   registerWorktreeSetupRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, includeFile: worktreeIncludeFile() })
   registerPermissionModeRoutes(app, { poller, withFreshSnapshot, spaceHomes, engine: deps.engine })
   // The lead's mode reaches its running process from its next turn, as a space's does.

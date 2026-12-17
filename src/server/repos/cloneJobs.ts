@@ -34,7 +34,7 @@ export type CloneFailureKind = "auth" | "long_paths" | "network" | "disk_full" |
 const FAILURES: ReadonlyArray<readonly [CloneFailureKind, RegExp]> = [
   ["long_paths", /filename too long|path too long/i],
   ["disk_full", /no space left|disk full|not enough space/i],
-  ["auth", /authentication failed|could not read (username|password)|terminal prompts disabled|permission denied \(publickey\)|repository not found|requested url returned error: 40[13]/i],
+  ["auth", /authentication failed|could not read (username|password)|terminal prompts disabled|interactivity has been disabled|permission denied \(publickey\)|repository not found|requested url returned error: 40[13]/i],
   ["network", /timed out|timeout|could not resolve host|unable to access|connection (reset|refused)|early eof|remote end hung up|rpc failed|etimedout|killed/i],
 ]
 
