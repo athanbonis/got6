@@ -1,8 +1,10 @@
 // Writes bench/guidance.txt and bench/reply-instruction.txt from Got6's own source: npx tsx bench/make-guidance.ts
+// Same call as src/server/engine/processEngine.ts for a worker agent in a space: Got6's tools present, kit folder set,
+// workflow pack off (it is opt-in per space). Workers get no other role text (only the lead has one).
 import { writeFileSync } from "node:fs"
-import { agentGuidance } from "../src/shared/agentGuidance.js"
+import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../src/shared/agentGuidance.js"
 import { REPLY_INSTRUCTION } from "../src/shared/types.js"
+import { kitTemplatesDir } from "../src/server/kit/kitAssets.js"
 
-// No Got6 MCP server and no kit folder in the bench, so no report_steps / attach_repo / kit lines; the workflow pack is off.
-writeFileSync(new URL("./guidance.txt", import.meta.url), `${agentGuidance({ lead: false, pack: false, tools: [] }).text}\n`)
+writeFileSync(new URL("./guidance.txt", import.meta.url), `${agentGuidance({ lead: false, pack: false, tools: [STEPS_TOOL, ATTACH_TOOL], kitDir: kitTemplatesDir() }).text}\n`)
 writeFileSync(new URL("./reply-instruction.txt", import.meta.url), `${REPLY_INSTRUCTION}\n`)

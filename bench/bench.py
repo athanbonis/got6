@@ -3,7 +3,7 @@
   python3 bench/bench.py run --tasks e019bd7 --runs 1 [--budget 35] [--jobs 2]
   python3 bench/bench.py report          # rebuild the HTML page from the JSON files
 See bench/README.md."""
-import argparse, collections, concurrent.futures as cf, glob, html, json, os, shutil, statistics, subprocess, sys, threading, time
+import argparse, collections, concurrent.futures as cf, glob, html, json, os, posixpath, re, shutil, statistics, subprocess, sys, threading, time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORDERIFY = os.path.expanduser("~/.claude-orderify")
@@ -11,6 +11,7 @@ WORK = os.path.expanduser("~/Got6/bench-work")
 OUT = os.path.expanduser("~/Got6/spaces/lead-desk/token-research/bench")
 TASKS = {"e019bd7": "small", "e091142": "small", "884bb87": "small", "979bd62": "medium", "a26fa5d": "medium", "95fa6e4": "large"}
 REVIEW_MODEL = "claude-sonnet-5-5"
+AGENT_MODEL = "claude-opus-5-5"  # pinned; Got6 passes no effort flag unless the owner picks one, so none here
 AGENT_TIMEOUT = 40 * 60
 # $ per MTok of uncached input, and weights by kind: the same numbers as token-research/measure.py.
 PRICE = {"opus": 4.0, "sonnet": 2.0, "haiku": 0.10, "fable": 8.0}
@@ -37,7 +38,7 @@ def claude_env():
 
 # ---- what "baseline" means: today's Got6 agent run (see README) ----
 def baseline_args(guidance, cwd):
-    return ["claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto",
+    return ["claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--model", AGENT_MODEL,
             "--autocompact", "200000", "--append-system-prompt", guidance,
             "--settings", json.dumps({"idleCompaction": False})]
 
@@ -51,10 +52,27 @@ def baseline_env(env):
 
 
 def guidance_text():
-    # Got6's own base guidance for an agent (src/shared/agentGuidance.ts), printed by a tiny tsx-free copy would drift;
-    # so it is read from the repo at run time by asking node to import the TS through vitest's esbuild? Too heavy:
-    # bench/guidance.txt is a frozen copy, refreshed by `bench.py guidance` (see README).
+    # bench/guidance.txt is generated from Got6's real code by `npx tsx bench/make-guidance.ts` (see README).
     return open(os.path.join(REPO, "bench", "guidance.txt")).read().strip()
+
+
+def test_hints(sha, files):
+    """Hidden test paths, and the names those tests import from the code (import lines only, never the test bodies)."""
+    out = []
+    for f in files:
+        src = sh(["git", "show", f"{sha}:{f}"], cwd=REPO).stdout
+        for m in re.finditer(r'import\s+(?:type\s+)?(?:([\w$]+)\s*,?\s*)?(?:\{([^}]*)\})?\s*(?:\*\s+as\s+(\w+)\s*)?from\s+"(\.[^"]+)"', src):
+            default, named, star, mod = m.groups()
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(f), mod))
+            if not path.startswith("src/") and not path.startswith("web/"):
+                continue
+            names = [n.strip() for n in (named or "").split(",") if n.strip()]
+            if default: names.insert(0, f"default as {default}")
+            if star: names.insert(0, f"* as {star}")
+            out.append(f"- {path.removesuffix('.js')}.ts: {', '.join(names)}")
+    paths = "\n".join(f"- {f}" for f in files)
+    return ("Hidden tests that must pass after your change (do not look for them; they are added later):\n" + paths +
+            "\nThey import these names from the source, so they must exist with these names:\n" + "\n".join(out))
 
 
 def task_text(sha):
@@ -149,6 +167,8 @@ def run_one(sha, n, budget, env):
     t0 = time.time()
     try:
         task = task_text(sha)
+        files = [f for f in sh(["git", "diff", "--name-only", sha + "^", sha, "--", "tests/"], cwd=REPO).stdout.split() if f.endswith(".test.ts")]
+        hints = test_hints(sha, files)
         os.makedirs(WORK, exist_ok=True)
         sh(["git", "worktree", "add", "--detach", wt, sha + "^"], cwd=REPO, check=True)
         os.symlink(os.path.join(REPO, "node_modules"), os.path.join(wt, "node_modules"))
@@ -156,7 +176,7 @@ def run_one(sha, n, budget, env):
         excl = excl if os.path.isabs(excl) else os.path.join(wt, excl)
         os.makedirs(os.path.dirname(excl), exist_ok=True)
         open(excl, "a").write("\nnode_modules\n")
-        prompt = task + "\n\n" + open(os.path.join(REPO, "bench", "reply-instruction.txt")).read().strip()
+        prompt = task + "\n\n" + hints + "\n\n" + open(os.path.join(REPO, "bench", "reply-instruction.txt")).read().strip()
         p = sh(baseline_args(guidance_text(), wt) + [prompt], cwd=wt, env=baseline_env(env), timeout=AGENT_TIMEOUT)
         res["agent_exit"] = p.returncode
         res["agent_tail"] = (p.stdout[-400:] if p.returncode else "")
@@ -166,11 +186,16 @@ def run_one(sha, n, budget, env):
         diff = sh(["git", "diff", sha + "^"], cwd=wt).stdout
         res["diff_lines"] = diff.count("\n")
         # hidden tests: the commit's own test files, then the two typechecks
-        files = [f for f in sh(["git", "diff", "--name-only", sha + "^", sha, "--", "tests/"], cwd=REPO).stdout.split() if f.endswith(".test.ts")]
         sh(["git", "checkout", sha, "--", *files], cwd=wt, check=True)
         t = sh(["npx", "vitest", "run", *files], cwd=wt, timeout=900)
         t1 = sh(["npx", "tsc", "--noEmit"], cwd=wt, timeout=900)
         t2 = sh(["npx", "tsc", "--noEmit", "-p", "web/tsconfig.json"], cwd=wt, timeout=900)
+        logs = os.path.join(OUT, "runs")
+        os.makedirs(logs, exist_ok=True)
+        for name, pr in (("tests", t), ("tsc", t1), ("tsc-web", t2)):
+            open(os.path.join(logs, f"{rid}.{name}.log"), "w").write(f"exit {pr.returncode}\n{pr.stdout}\n{pr.stderr}")
+        res["logs"] = {n: os.path.join(logs, f"{rid}.{n}.log") for n in ("tests", "tsc", "tsc-web")}
+        res["task_text_hints"] = hints
         res["checks"] = {"tests": t.returncode == 0, "tsc": t1.returncode == 0, "tsc_web": t2.returncode == 0}
         res["checks_tail"] = (t.stdout + t.stderr)[-300:] if t.returncode else ""
         res["pass"] = all(res["checks"].values())
@@ -216,7 +241,7 @@ def page(runs):
         for label, k in (("Input", "in"), ("Cache write", "write"), ("Cache read", "read"), ("Output", "out"), ("Tool results", "tool_result_tokens")):
             rows += f'<tr><td>{label}</td><td class="num">{tok(c.get(k, 0))}</td></tr>'
         rows += f'<tr><td>Calls</td><td class="num">{c.get("calls", 0)}</td></tr><tr><td>Review cost</td><td class="num">${r.get("review_cost", {}).get("usd", 0):.2f}</td></tr><tr><td>Time</td><td class="num">{r.get("wall_seconds", 0)//60} min</td></tr></tbody></table></div></section>'
-    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Token bench</title><link rel="stylesheet" href="/kit/kit.css"></head><body><main class="page">{head}{rows}</main></body></html>'
+    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Token bench</title><link rel="stylesheet" href="/kit/kit.css"></head><body><main class="page">{head}<p class="lede">Bench note: agents run with Got6\'s real guidance and Opus 5.5 at default effort, but Got6\'s tools server is not running, so report_steps and attach_repo (named in the guidance) are absent here.</p>{rows}</main></body></html>'
 
 
 def report():
