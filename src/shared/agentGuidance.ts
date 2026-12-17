@@ -42,10 +42,10 @@ const statuses = (): string => {
 export const LINK_RULE =
   "Write every PR, issue, commit, run or anything else that has a URL as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number. "
 
-// For an HTML report, comparison or plan: the templates on disk, the shared stylesheet, the limits, the check.
+// Free HTML artifacts: the templates on disk, the shared stylesheet, the kit limits, board mode, the check.
 // One line, no quotes. dir is the templates folder; Got6's server fills it in, this file knows no paths.
 export function kitRule(dir: string): string {
-  return `For an HTML report, comparison or plan, copy a template from ${dir} (report.html, compare.html or plan.html), keep its link to /kit/kit.css and write no CSS. Colour only by the kit's classes, never hex or style attributes. Put the ask first, the lede under 25 words, at most 6 sections. Check it at 390 and 1280 px wide. Got6 checks HTML artifacts and holds back a link that has errors. `
+  return `Use HTML only for mockups, diagrams or pages whose layout is the point. Start from a kit template in ${dir}, keep its /kit/kit.css link and delete unused blocks; no other CSS or scripts. Colour only by kit classes, no hex or style attributes. Ask first in .callout.needs; lede under 25 words, at most 6 sections, 4 stats, 7 table rows; wide tables in .table-wrap. A mockup board gets meta got6-board=mockup and data-frame-width on each frame. Check at 390 and 1280 px. Got6 checks HTML artifacts and holds back a link that has errors. `
 }
 
 // A file or folder is written as its full path on its own, so the owner's phone can open it.

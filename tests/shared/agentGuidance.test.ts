@@ -86,9 +86,10 @@ test("agents are told the kit rules with the templates folder, with or without t
   expect(agentGuidance({ lead: false, pack: false, tools: [] }).text).not.toContain("kit.css")
   for (const pack of [false, true]) {
     const { text } = agentGuidance({ lead: false, pack, tools: [], kitDir: "/opt/got6/kit/templates" })
-    expect(text).toContain("copy a template from /opt/got6/kit/templates (report.html")
+    expect(text).toContain("Start from a kit template in /opt/got6/kit/templates, ")
     expect(text).toContain("/kit/kit.css")
-    expect(kitRule("/x").split(" ").length).toBeLessThan(75)
+    expect(kitRule("/x").split(" ").length).toBeLessThan(95)
+    expect(text).toContain("got6-board=mockup")
     expect(text).toContain("holds back a link that has errors")
     expect(text).not.toMatch(/["\n]/)
   }
