@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { mkdir, rm, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
+import { switchTarget } from "../../shared/accountSwitch.js"
 import { checkAccountLabel, fallbackNote, fullWindow, isAccountId, MAX_ACCOUNTS_PER_KIND, pickAccount, resolveAccountId, USUAL_LOGIN, type Account, type AccountReading } from "../../shared/accounts.js"
 import { isRecord } from "../../shared/guards.js"
 import { writeAtomically } from "../core/folders.js"
@@ -65,6 +66,13 @@ export interface AccountsStore {
   folderPreview(run: { kind: string; agent: AgentKey; space: SpaceKey }): string | null
   // Names of the agents that use or chose this account.
   users(kind: string, id: string): string[]
+  // Where an agent stopped at its limit can go: another account of the kind with room, when the setting and the kind's fallback are on
+  // and the agent's own account reads as full. null: it waits. Decided on the readings of now; the lead counts too.
+  switchPlan(agent: AgentKey, kind: string): { id: string | null; label: string; from: string; until: number } | null
+  // The agent's next new session starts on this account (null: the usual login), once; folderFor takes it. Held in memory only.
+  moveTo(agent: AgentKey, kind: string, id: string | null): void
+  // Forgets a move that was not taken.
+  clearMove(agent: AgentKey): void
 }
 
 export interface AgentKey {
@@ -168,6 +176,8 @@ const realIsFolder = async (folder: string): Promise<boolean> => {
 export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled(): Promise<void> } {
   let data: Data | null = null
   let queue: Promise<unknown> = Promise.resolve()
+  // Account moves waiting for the agent's next new session (switchPlan), by pane, name and kind.
+  const moves = new Map<string, string | null>()
   const file = path.join(deps.dir, FILE)
   const load = (): Data => {
     if (data !== null) return data
@@ -305,6 +315,25 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       const k = kindOf(load(), kind)
       return id === null ? null : (k.accounts.find((a) => a.id === id) ?? k.kept.find((a) => a.id === id) ?? null)
     },
+    switchPlan(agent, kind) {
+      if (!deps.enabled() || !deps.readings) return null
+      const d = load()
+      const k = kindOf(d, kind)
+      if (!k.fallback || k.accounts.length === 0) return null
+      const pinned = d.agents.find((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind && a.started === true)
+      const current = pinned?.id ?? null
+      const list = [{ id: null, label: "Usual login" }, ...k.accounts]
+      const target = switchTarget(current, list.map((a) => a.id), deps.readings(kind, list), (deps.now ?? Date.now)())
+      if (target === null) return null
+      const label = (id: string | null): string => list.find((a) => a.id === id)?.label ?? "Usual login"
+      return { id: target.to, label: label(target.to), from: label(current), until: target.until }
+    },
+    moveTo(agent, kind, id) {
+      moves.set(`${agent.paneId}\n${agent.name}\n${kind}`, id)
+    },
+    clearMove(agent) {
+      for (const key of [...moves.keys()]) if (key.startsWith(`${agent.paneId}\n${agent.name}\n`)) moves.delete(key)
+    },
     users: (kind, id) => (deps.enabled() ? load().agents.filter((a) => a.kind === kind && a.id === id).map((a) => a.name) : []),
     folderPreview(run) {
       if (!deps.enabled()) return null
@@ -341,19 +370,24 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       const space = d.spaces.find((s) => s.id === run.space.id && s.label === run.space.label && s.kind === run.kind)?.accountId ?? null
       const fixed = pinned?.started === true && !run.fresh
       const chosen = fixed ? (pinned.id !== null && known(run.kind, pinned.id) ? pinned.id : null) : resolveAccountId({ agent: pinned?.started === true ? null : (pinned?.id ?? null), space, global: k.defaultId, lead: run.lead }, live)
-      let id = chosen
+      // A move decided at the usage limit (moveTo) wins once, for a new session only; a removed account is not used.
+      const moveKey = `${run.agent.paneId}\n${run.agent.name}\n${run.kind}`
+      const moved = run.fresh && moves.has(moveKey) ? moves.get(moveKey) : undefined
+      if (run.fresh) moves.delete(moveKey)
+      const base = moved !== undefined && (moved === null || live(moved)) ? moved : chosen
+      let id = base
       let note: string | undefined
       // Fallback: only a new session (never a start on an existing one), never the lead, never across kinds; a fresh snapshot of the readings is taken now.
       if (!fixed && run.fresh && !run.lead && k.fallback && k.accounts.length > 0 && deps.readings) {
         const list = [{ id: null, label: "Default" }, ...k.accounts]
         const readings = deps.readings(run.kind, list)
         const now = (deps.now ?? Date.now)()
-        const pick = pickAccount(chosen, list.map((a) => a.id), readings, now)
+        const pick = pickAccount(base, list.map((a) => a.id), readings, now)
         if (pick.moved) {
           id = pick.id
-          const window = fullWindow(readings.find((r) => r.id === chosen), now)
+          const window = fullWindow(readings.find((r) => r.id === base), now)
           const label = (x: string | null): string => list.find((a) => a.id === x)?.label ?? "Default"
-          if (window) note = fallbackNote(label(id), label(chosen), window)
+          if (window) note = fallbackNote(label(id), label(base), window)
         }
       }
       if (!fixed) {
