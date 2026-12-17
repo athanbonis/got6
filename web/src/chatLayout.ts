@@ -31,19 +31,32 @@ export function composerHeight({
   windowHeight,
   compact = false,
   room = Number.POSITIVE_INFINITY,
+  lineHeight = 0,
 }: {
   contentHeight: number
   minHeight: number
   windowHeight: number
   compact?: boolean
   room?: number
+  // When the box scrolls, it ends on a whole line, so no line is cut off at its top or bottom.
+  lineHeight?: number
 }): {
   height: number
   scrolls: boolean
 } {
   const share = Math.floor(windowHeight * (compact ? COMPACT_COMPOSER_MAX_SHARE : COMPOSER_MAX_SHARE))
-  const max = Math.max(minHeight, Math.min(share, Math.floor(room)))
+  const cap = Math.min(share, Math.floor(room))
+  const whole = lineHeight > 0 && contentHeight > cap ? Math.floor(cap / lineHeight) * lineHeight : cap
+  const max = Math.max(minHeight, whole)
   return { height: Math.min(Math.max(contentHeight, minHeight), max), scrolls: contentHeight > max }
+}
+
+// Where a full box scrolls to so the caret line shows. Only for a caret at the end of the text (typing): iOS leaves
+// the box where it was when its height and overflow change in the same input. Null: leave it to the browser.
+export function caretScrollTop({ atEnd, scrolls, scrollTop, scrollHeight, clientHeight }: { atEnd: boolean; scrolls: boolean; scrollTop: number; scrollHeight: number; clientHeight: number }): number | null {
+  if (!atEnd || !scrolls) return null
+  const bottom = Math.max(0, scrollHeight - clientHeight)
+  return Math.abs(bottom - scrollTop) < 1 ? null : bottom
 }
 
 // A chat window has a fixed height: the box can only take what the conversation gives up, and a few lines of it stay.
