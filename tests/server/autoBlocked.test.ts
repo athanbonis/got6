@@ -7,7 +7,7 @@ import { deniedNote } from "../../src/server/engine/deniedNote.js"
 import type { Engine } from "../../src/server/engine/engine.js"
 import type { RunFresh } from "../../src/server/engine/freshGuard.js"
 import type { HeadlessPermissions, PermissionAsk } from "../../src/server/engine/headless.js"
-import { ALLOWED_ONCE, createPermissionHost, type PrivateFiles } from "../../src/server/permissions/permissionHost.js"
+import { ALLOWED_ONCE, CALL_AGAIN, createPermissionHost, type PrivateFiles } from "../../src/server/permissions/permissionHost.js"
 import { createPermissionRequests } from "../../src/server/permissions/permissions.js"
 
 const PERMISSIONS: HeadlessPermissions = CLAUDE_HEADLESS.permissions ?? (() => { throw new Error("no permissions") })()
@@ -46,21 +46,38 @@ test("a grant lets exactly that call through once, without a card; a blocked cal
   expect(ALLOWED_ONCE).toMatch(/once/)
 })
 
-test("another call does not take the grant, and dropped grants are gone", async () => {
+test("the window ends on another call: no card, denied to call again, the run told and the grant gone", async () => {
+  const requests = createPermissionRequests()
+  const host = createPermissionHost({ requests, dir: "/data", url: () => "http://127.0.0.1:1/x", files: FILES, newToken: () => "tok" })
+  const channel = host.open("p1", PERMISSIONS, () => undefined)
+  if (!channel?.grantOnce) throw new Error("no channel")
+  let ended = 0
+  channel.grantOnce({ toolName: "Bash", description: "rm -rf build" }, () => ended++)
+  const call = host.find("tok")
+  if (!call) throw new Error("no call")
+  expect(JSON.parse(await call({ tool_name: "Bash", input: { command: "rm -rf dist" } }))).toEqual({ behavior: "deny", message: CALL_AGAIN })
+  expect(ended).toBe(1)
+  expect(requests.pending()).toEqual([])
+  // The window is over: even the allowed call goes the usual way now.
+  void call({ tool_name: "Bash", input: { command: "rm -rf build" } })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(requests.pending()).toHaveLength(1)
+  expect(ended).toBe(1)
+  requests.cancelAll()
+})
+
+test("dropped grants are gone", async () => {
   const requests = createPermissionRequests()
   const host = createPermissionHost({ requests, dir: "/data", url: () => "http://127.0.0.1:1/x", files: FILES, newToken: () => "tok" })
   const channel = host.open("p1", PERMISSIONS, () => undefined)
   if (!channel?.grantOnce || !channel.dropGrants) throw new Error("no channel")
   channel.grantOnce({ toolName: "Bash", description: "rm -rf build" }, () => undefined)
+  channel.dropGrants()
   const call = host.find("tok")
   if (!call) throw new Error("no call")
-  void call({ tool_name: "Bash", input: { command: "rm -rf dist" } })
-  await new Promise((resolve) => setImmediate(resolve))
-  expect(requests.pending()).toHaveLength(1)
-  channel.dropGrants()
   void call({ tool_name: "Bash", input: { command: "rm -rf build" } })
   await new Promise((resolve) => setImmediate(resolve))
-  expect(requests.pending()).toHaveLength(2)
+  expect(requests.pending()).toHaveLength(1)
   requests.cancelAll()
 })
 

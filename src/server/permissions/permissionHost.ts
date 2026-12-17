@@ -73,6 +73,7 @@ interface Channel {
 }
 
 export const ALLOWED_ONCE = "The user allowed this once in Got6 after the agent's Auto check blocked it."
+export const CALL_AGAIN = "Got6 put this run back in Auto mode before this call. Make this call again."
 const MAX_GRANTS = 5
 
 export function createPermissionHost(deps: PermissionHostDeps): PermissionHost & PermissionEndpoint & PermissionTokens {
@@ -144,6 +145,7 @@ export function createPermissionHost(deps: PermissionHostDeps): PermissionHost &
         const ask = permissions.parse(args)
         if (ask === null) return permissions.answer(false, UNREADABLE_REQUEST, "got6")
         if (takeGrant(channel, ask)) return permissions.answer(true, ALLOWED_ONCE)
+        if (endGrants(channel)) return permissions.answer(false, CALL_AGAIN, "got6")
         const outcome = await askOwner(channel, ask)
         return permissions.answer(outcome.allow, outcome.reason, outcome.by)
       }
@@ -164,6 +166,22 @@ export function createPermissionHost(deps: PermissionHostDeps): PermissionHost &
       grant?.used()
     } catch {
       // Its run puts the mode back at the turn's end anyway.
+    }
+    return true
+  }
+
+  // Another call came while a grant waits: the one-call window ends now and the run goes back to its mode.
+  // The call is denied without a card, so the agent makes it again under its own Auto check.
+  function endGrants(channel: Channel): boolean {
+    if (!channel.open || channel.grants.length === 0) return false
+    const ended = channel.grants
+    channel.grants = []
+    for (const grant of ended) {
+      try {
+        grant.used()
+      } catch {
+        // Its run puts the mode back at the turn's end anyway.
+      }
     }
     return true
   }

@@ -152,7 +152,8 @@ export interface PermissionChannel {
   token?: string
   // Asks the owner directly, for an agent that asks in its own protocol; denies once the channel is closed.
   ask?(ask: PermissionAsk): Promise<PermissionOutcome>
-  // Lets the next prompt-tool request for exactly this call through without a card, once; used is told when it is.
+  // Lets the next prompt-tool request for exactly this call through without a card, once; used is told when it is,
+  // or when another call comes first (that call is denied with "make this call again", and the grant is gone).
   grantOnce?(ask: PermissionAsk, used: () => void): void
   // Drops grants not used yet.
   dropGrants?(): void
