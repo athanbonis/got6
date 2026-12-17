@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { findImageLinks } from "../../web/src/localPaths.js"
-import { localImageAnswer, localImageLabel, localImagePaths, MAX_LOCAL_IMAGES } from "../../web/src/localImagePaths.js"
+import { hiddenImageCount, localImageAnswer, localImageLabel, localImagePaths, MAX_LOCAL_IMAGES } from "../../web/src/localImagePaths.js"
 import { localImagesFor } from "../../web/src/textCache.js"
 
 const paths = (text: string) => findImageLinks(text).map((link) => link.path)
@@ -31,12 +31,15 @@ describe("localImagePaths", () => {
     const many = Array.from({ length: 9 }, (_, index) => link(`/home/x/${index}.png`))
     expect(localImagePaths(many, false)).toHaveLength(MAX_LOCAL_IMAGES)
     expect(MAX_LOCAL_IMAGES).toBe(4)
+    expect(hiddenImageCount(many, false)).toBe(5)
+    expect(hiddenImageCount(many.slice(0, 4), false)).toBe(0)
+    expect(hiddenImageCount(many, true)).toBe(0)
   })
 
   test("nothing for the owner's own messages", () => {
     expect(localImagePaths([link("/home/x/a.png")], true)).toEqual([])
-    expect(localImagesFor("m-owner", "look /home/x/a.png", true)).toEqual([])
-    expect(localImagesFor("m-reply", "look /home/x/a.png", false)).toEqual(["/home/x/a.png"])
+    expect(localImagesFor("m-owner", "look /home/x/a.png", true)).toEqual({ paths: [], hidden: 0 })
+    expect(localImagesFor("m-reply", "look /home/x/a.png", false)).toEqual({ paths: ["/home/x/a.png"], hidden: 0 })
   })
 
   test("the file name is the label", () => {

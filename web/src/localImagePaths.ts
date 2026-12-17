@@ -3,10 +3,20 @@ import { fileNameOf } from "./htmlPreview.js"
 
 export const MAX_LOCAL_IMAGES = 4
 
-// One thumbnail per path, in text order, at most four. Only the agents' and lead's own text: the owner's is left alone.
-export function localImagePaths(links: readonly { path: string }[], fromOwner: boolean): string[] {
+// Every picture path, once each, in text order. Only the agents' and lead's own text: the owner's is left alone.
+export function allLocalImagePaths(links: readonly { path: string }[], fromOwner: boolean): string[] {
   if (fromOwner) return []
-  return [...new Set(links.map((link) => link.path))].slice(0, MAX_LOCAL_IMAGES)
+  return [...new Set(links.map((link) => link.path))]
+}
+
+// One thumbnail per path, in text order, at most four.
+export function localImagePaths(links: readonly { path: string }[], fromOwner: boolean): string[] {
+  return allLocalImagePaths(links, fromOwner).slice(0, MAX_LOCAL_IMAGES)
+}
+
+// How many pictures the thumbnails leave out, for the "+N" on the last one.
+export function hiddenImageCount(links: readonly { path: string }[], fromOwner: boolean): number {
+  return Math.max(0, allLocalImagePaths(links, fromOwner).length - MAX_LOCAL_IMAGES)
 }
 
 // "show": the image; "none": refused for good, so shown as nothing and kept for the page; "retry": may change (the file may

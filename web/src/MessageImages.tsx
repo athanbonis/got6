@@ -23,10 +23,11 @@ function Thumbnail({ id, index, onOpen }: { id: string; index: number; onOpen: (
 }
 
 // A picture as a button that opens it large.
-export function ImageThumb({ source, label, onOpen }: { source: string; label: string; onOpen: (source: string, label: string) => void }) {
+export function ImageThumb({ source, label, more = 0, onOpen }: { source: string; label: string; more?: number; onOpen: (source: string, label: string) => void }) {
   return (
     <button type="button" className="msg-image" title="View full size" onClick={() => onOpen(source, label)}>
       <img src={source} alt={label} />
+      {more > 0 && <span className="msg-image-more" aria-label={`${more} more`}>+{more}</span>}
     </button>
   )
 }

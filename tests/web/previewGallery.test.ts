@@ -28,9 +28,9 @@ test("nothing for the owner's own message or for a text with no pictures", () =>
   expect(galleryItems("just words, /home/a/p/notes.md", false, false)).toEqual([])
 })
 
-test("at most four pictures, as many as the thumbnails", () => {
+test("every picture, even past the four thumbnails", () => {
   const text = [1, 2, 3, 4, 5, 6].map((n) => `/home/a/p/s${n}.png`).join(" ")
-  expect(galleryItems(text, false, false)).toHaveLength(4)
+  expect(galleryItems(text, false, false).map((item) => item.path)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `/home/a/p/s${n}.png`))
 })
 
 test("finding an item's place", () => {

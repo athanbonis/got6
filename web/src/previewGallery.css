@@ -1,13 +1,14 @@
-/* The gallery for a message's pictures and videos: dark glass, and only a counter, a close button and (PC) side arrows over the media. */
+/* The gallery for a message's pictures and videos: a plain dark backdrop, and only a counter, a close button and (PC) side arrows over the media. */
 .overlay:has(> .dialog.gallery) {
   align-items: stretch;
   padding: 0;
-  background: rgb(0 0 0 / 0.82);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  background: #050506;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
-.dialog.gallery {
+.overlay > .dialog.gallery {
+  height: 100%;
   width: 100%;
   max-width: none;
   max-height: none;
@@ -39,7 +40,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(env(safe-area-inset-top) + 56px) 0 calc(env(safe-area-inset-bottom) + 24px);
+  padding: calc(env(safe-area-inset-top) + 56px) 0 calc(env(safe-area-inset-bottom) + 56px);
 }
 
 .gallery-media img,

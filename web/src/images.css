@@ -113,3 +113,21 @@
 .msg-images:empty {
   display: none;
 }
+
+/* "+N" on the last thumbnail: more pictures than thumbnails; all of them are in the gallery. */
+.msg-image {
+  position: relative;
+}
+
+.msg-image-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 600;
+  pointer-events: none;
+}

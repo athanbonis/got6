@@ -530,7 +530,7 @@ function MessageRow(props: MessageItemProps) {
           </div>
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
           <PreviewChips id={message.id} text={textOf(message)} />
-          <LocalImages paths={localImagesFor(message.id, textOf(message), mine)} />
+          <LocalImages {...localImagesFor(message.id, textOf(message), mine)} />
         </div>
       </li>
     )

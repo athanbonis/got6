@@ -1,16 +1,16 @@
 // Pure helpers for the gallery a message's pictures and videos open into.
 import { findImageLinks, findVideoLinks } from "./localPaths.js"
-import { localImagePaths } from "./localImagePaths.js"
+import { allLocalImagePaths } from "./localImagePaths.js"
 import { mdChipPaths } from "./mdPreview.js"
 
 export type GalleryItem = { path: string; kind: "image" | "video" }
 
-// The pictures (as many as the thumbnails) and, on a phone, the videos a message names, in text order.
+// Every picture (not only the thumbnails) and, on a phone, the videos a message names, in text order.
 // None for the owner's own message, as with the thumbnails.
 export function galleryItems(text: string, fromOwner: boolean, onHost: boolean): GalleryItem[] {
   if (fromOwner) return []
   const images = findImageLinks(text)
-  const shown = new Set(localImagePaths(images, false))
+  const shown = new Set(allLocalImagePaths(images, false))
   const videos = onHost ? new Set<string>() : new Set(mdChipPaths(findVideoLinks(text)))
   const found: { at: number; item: GalleryItem }[] = []
   for (const link of images) if (shown.has(link.path)) found.push({ at: link.start, item: { path: link.path, kind: "image" } })
