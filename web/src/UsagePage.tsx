@@ -9,7 +9,7 @@ import { useResources } from "./resourceFeed.js"
 import { memText } from "./resourceView.js"
 import { accountText, accountWarning, cacheLabel, costOfPeriod, leadHeadline, leadPill, leadTurnLine, mergedPrLine, readCostReadout, readTokenReadout, tokens, type TokenReadout } from "./tokenReadoutView.js"
 import { UsageDetails } from "./UsageMeters.js"
-import { agentBarPercent, chartHeights, chartLabel, NOT_KNOWN_NOTE, readSpaceUsage, resourceRows, rowText } from "./usageView.js"
+import { agentBarPercent, chartHeights, chartTicks, chartLabel, NOT_KNOWN_NOTE, readSpaceUsage, resourceRows, rowText } from "./usageView.js"
 import "./usagePage.css"
 
 interface Loaded {
@@ -39,11 +39,23 @@ function useUsage(): Loaded | null {
 
 function Chart({ group, range }: { group: SpaceUsage; range: UsageRange }) {
   const heights = chartHeights(group.buckets)
+  const ticks = chartTicks(range, group.buckets.length)
   return (
-    <div className="usage-chart" role="img" aria-label={`${chartLabel(range)}: ${tokens(group.tokens)} tokens`}>
-      {heights.map((height, index) => (
-        <i key={index} style={{ height: `${height}%` }} />
-      ))}
+    <div className="usage-chart-wrap" role="img" aria-label={`${chartLabel(range)}: ${tokens(group.tokens)} tokens`}>
+      <div className="usage-chart">
+        {heights.map((height, index) => (
+          <i key={index} style={{ height: `${height}%` }} />
+        ))}
+      </div>
+      {ticks.length > 0 && (
+        <div className="usage-chart-axis muted" aria-hidden="true">
+          {ticks.map((tick) => (
+            <span key={tick.label} style={{ left: `${tick.left}%` }}>
+              {tick.label}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -77,11 +89,12 @@ function SpaceBlock({ group, range }: { group: SpaceUsage; range: UsageRange }) 
               {cacheLabel(agent) ?? ""}
             </span>
             {accountText(agent) !== null && (
-              <span className="readout-account muted small" title={accountText(agent) ?? undefined}>
-                {accountText(agent)}
+              <span className="readout-account muted small">
+                <span className="readout-account-text" title={accountText(agent) ?? undefined}>
+                  {accountText(agent)}
+                </span>
                 {accountWarning(agent) !== null && (
                   <span className="readout-account-warn" role="note" title={accountWarning(agent) ?? undefined}>
-                    {" "}
                     ⚠ not its space's account
                   </span>
                 )}

@@ -56,12 +56,30 @@
   white-space: nowrap;
 }
 
+.usage-chart-wrap {
+  margin: 6px 0 10px;
+}
+
+/* Bars stand on a baseline. */
 .usage-chart {
   display: flex;
   align-items: flex-end;
   gap: 2px;
   height: 44px;
-  margin: 6px 0 10px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.usage-chart-axis {
+  position: relative;
+  height: 14px;
+  margin-top: 2px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-chart-axis span {
+  position: absolute;
+  top: 0;
 }
 
 .usage-chart i {
@@ -161,11 +179,23 @@
 /* Which login the agent runs on, under its row. */
 .usage-agents .readout-account {
   grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
   margin: 0;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* A long folder path is cut with an ellipsis; the full text is on hover. */
+.readout-account-text {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.readout-account-warn {
+  flex: none;
 }
 
 .readout-account-warn {

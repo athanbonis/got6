@@ -37,6 +37,20 @@ export function chartLabel(range: UsageRange): string {
   return range === "today" ? "Per hour, today" : "Per day, 7 days"
 }
 
+export interface ChartTick {
+  // Where the label sits, as a percent of the chart's width.
+  left: number
+  label: string
+}
+
+const TICK_HOURS = [0, 6, 12, 18]
+
+// A few hour labels under the hourly chart ("00", "06", "12", "18"); none under the daily one.
+export function chartTicks(range: UsageRange, bucketCount: number): ChartTick[] {
+  if (range !== "today" || bucketCount < 24) return []
+  return TICK_HOURS.map((hour) => ({ left: (hour / bucketCount) * 100, label: String(hour).padStart(2, "0") }))
+}
+
 // Agent bars are measured against the biggest agent of the same space.
 export function agentBarPercent(group: Pick<SpaceUsage, "agents">, tokens: number): number {
   const max = Math.max(0, ...group.agents.map((agent) => agent.tokens))

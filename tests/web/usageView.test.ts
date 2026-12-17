@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { agentBarPercent, chartHeights, chartLabel, readLowResources, readSpaceUsage, resourceRows, rowText } from "../../web/src/usageView.js"
+import { agentBarPercent, chartHeights, chartLabel, chartTicks, readLowResources, readSpaceUsage, resourceRows, rowText } from "../../web/src/usageView.js"
 
 const agent = { paneId: "a", label: "jacky", tokens: 150, percent: 75, lead: false, cachePercent: null }
 const group = { spaceId: "s1", label: "Got6", tokens: 150, usd: 1.5, partial: false, buckets: [0, 150], agents: [agent] }
@@ -61,4 +61,15 @@ test("the low-memory line is read only when it is text", () => {
   expect(readLowResources({ line: null })).toBeNull()
   expect(readLowResources({ line: "" })).toBeNull()
   expect(readLowResources(null)).toBeNull()
+})
+
+test("the hourly chart gets four hour labels; the daily one none", () => {
+  expect(chartTicks("today", 24)).toEqual([
+    { left: 0, label: "00" },
+    { left: 25, label: "06" },
+    { left: 50, label: "12" },
+    { left: 75, label: "18" },
+  ])
+  expect(chartTicks("week", 7)).toEqual([])
+  expect(chartTicks("today", 3)).toEqual([])
 })
