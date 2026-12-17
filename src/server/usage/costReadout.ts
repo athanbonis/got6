@@ -79,26 +79,28 @@ function startOfDay(now: number, back: number): number {
 
 const fresh = (record: DetailRecord): number => record.input + record.output
 
+// Estimated dollars over the records that have a price; the rest make it partial.
+export function periodCost(records: readonly DetailRecord[], modelOf: (paneId: string) => string | null, cacheTtl: CacheWrite): CostPeriod {
+  let usd = 0
+  let any = false
+  let partial = false
+  for (const record of records) {
+    const price = priceOf(modelOf(record.paneId))
+    if (price === null) partial = true
+    else {
+      usd += estimateUsd(price, record, cacheTtl)
+      any = true
+    }
+  }
+  return { usd: any ? usd : null, partial }
+}
+
 export function costReadout(input: CostInput): CostReadout {
   const priced = (record: DetailRecord): number | null => {
     const price = priceOf(input.modelOf(record.paneId))
     return price === null ? null : estimateUsd(price, record, input.cacheTtl)
   }
-  const period = (from: number): CostPeriod => {
-    let usd = 0
-    let any = false
-    let partial = false
-    for (const record of input.records) {
-      if (record.at < from || record.at > input.now) continue
-      const one = priced(record)
-      if (one === null) partial = true
-      else {
-        usd += one
-        any = true
-      }
-    }
-    return { usd: any ? usd : null, partial }
-  }
+  const period = (from: number): CostPeriod => periodCost(input.records.filter((record) => record.at >= from && record.at <= input.now), input.modelOf, input.cacheTtl)
   const mine = input.leadPaneId === null ? [] : input.records.filter((record) => record.paneId === input.leadPaneId && record.at <= input.now)
   const last = mine.reduce<DetailRecord | null>((best, record) => (best === null || record.at >= best.at ? record : best), null)
   const weekFrom = startOfDay(input.now, 6)

@@ -151,6 +151,7 @@ import { registerShellRoutes } from "../shell/shellRoutes.js"
 import { registerLeftoverRoutes } from "../processes/leftoverRoutes.js"
 import type { Leftovers } from "../processes/leftovers.js"
 import type { Resources } from "../usage/resources.js"
+import { lowResourcesLine, realMachineLoad, type MachineLoad } from "../usage/lowResources.js"
 import type { ShellRuns } from "../shell/shellRuns.js"
 import type { LeadDesk } from "../lead/leadDesk.js"
 import type { NewDecision } from "../../shared/leadDesk.js"
@@ -176,7 +177,7 @@ import type { StyleNotes } from "../settings/styleNotes.js"
 import { inGot6Turn, takesLeadMessage } from "../../shared/agentIdle.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
 import { registerDecisionLogRoutes } from "../spaces/decisionLogRoutes.js"
-import type { ManageApi, RouteCall } from "../lead/leadAgents.js"
+import { leadAgentCap, type ManageApi, type RouteCall } from "../lead/leadAgents.js"
 import { accountDefaultFolder, accountNote, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools } from "../engine/adapters.js"
 import { acknowledgedIds } from "../../shared/needsYou.js"
 import { createHandovers } from "../handover/handover.js"
@@ -316,6 +317,8 @@ export interface AppDeps {
   // Processes agents left running; without it, those routes do not exist.
   leftovers?: Leftovers
   resources?: Resources
+  // This computer's free memory and load; the real one when left out.
+  machineLoad?: () => MachineLoad
   // Lead desk; without it, those routes do not exist.
   leadDesk?: LeadDesk
   // The lead's own notes by its saved id, for its first message; none when not given.
@@ -658,7 +661,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             accounts: () => accountsLine(leadAccountKinds()),
             connectors: () => connectorsLine({ lead: { off: deps.connections?.leadOff() ?? null, found: (() => { const lead = deps.leadDesk?.data().paneId ?? null; return lead === null ? null : (deps.connections?.of(lead) ?? null) })() }, kinds: connectionAdapters().map((adapter) => ({ facts: adapter.facts })) }),
           },
-          agents: { route: ownRoute, startable: () => SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false), endAgent: () => manage?.endAgent ?? notReady, workLeft: () => manage?.workLeft ?? (async () => "could not be checked") },
+          agents: { cap: () => leadAgentCap(deps.got6Settings?.value("leadMaxAgents")), route: ownRoute, startable: () => SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false), endAgent: () => manage?.endAgent ?? notReady, workLeft: () => manage?.workLeft ?? (async () => "could not be checked") },
           hasTools: (agent) => hasGot6Tools(agent.agentType),
           done: deps.leadDone,
           ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
@@ -978,7 +981,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
     return found
   }
-  if (deps.activity) registerActivityRoutes(app, { store, log: deps.activity, readout: { leadPaneId: () => deps.leadDesk?.data().paneId ?? null, ...(deps.accounts ? { accounts: () => agentAccounts() } : {}), names: () => new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name])), now, cost: { modelOf: (paneId) => { const agent = (poller.current()?.agents ?? []).find((one) => one.paneId === paneId); return agent === undefined ? null : (usage.reportedModel(agent.paneId, agent.sessionId) ?? settings.model(agent)) }, cacheTtl: () => (deps.got6Settings?.value("cacheTtl") === "5m" ? "5m" : "1h"), ...(deps.prStatusGh ? { merged: cachedMergeCheck(ghMergeCheck(deps.prStatusGh), now) } : {}) } } })
+  if (deps.activity) registerActivityRoutes(app, { store, log: deps.activity, readout: { spaces: { spaceOf: (paneId) => (poller.current()?.agents ?? []).find((agent) => agent.paneId === paneId)?.workspaceId ?? null, labelOf: (id) => (poller.current()?.spaces ?? []).find((space) => space.id === id)?.label ?? null }, leadPaneId: () => deps.leadDesk?.data().paneId ?? null, ...(deps.accounts ? { accounts: () => agentAccounts() } : {}), names: () => new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name])), now, cost: { modelOf: (paneId) => { const agent = (poller.current()?.agents ?? []).find((one) => one.paneId === paneId); return agent === undefined ? null : (usage.reportedModel(agent.paneId, agent.sessionId) ?? settings.model(agent)) }, cacheTtl: () => (deps.got6Settings?.value("cacheTtl") === "5m" ? "5m" : "1h"), ...(deps.prStatusGh ? { merged: cachedMergeCheck(ghMergeCheck(deps.prStatusGh), now) } : {}) } } })
   registerProfileRoutes(app, { profile })
   if (deps.bugReports) registerBugReportRoutes(app, deps.bugReports)
   registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })
@@ -1255,6 +1258,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   }
   if (deps.leftovers) registerLeftoverRoutes(app, { leftovers: deps.leftovers, withFreshSnapshot })
   // Sampled only when the page asks; the page asks only while it is visible.
+  // Read when the Lead settings page asks; nothing runs on a timer.
+  app.get("/api/low-resources", async () => ({ line: lowResourcesLine((deps.machineLoad ?? realMachineLoad)()) }))
   if (deps.resources) {
     const { resources } = deps
     // hibernated: the memory the sleeping agents' stopped processes held, as measured just before each stopped.

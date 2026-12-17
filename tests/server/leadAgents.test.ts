@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
-import { checkStartAgentInput, createLeadAgents, LEAD_AGENT_CAP, liveStarted, pickKind, pickRun, type LeadAgentsDeps, type RouteCall, type EndInput } from "../../src/server/lead/leadAgents.js"
+import { checkStartAgentInput, createLeadAgents, LEAD_AGENT_CAP_DEFAULT, leadAgentCap, liveStarted, pickKind, pickRun, type LeadAgentsDeps, type RouteCall, type EndInput } from "../../src/server/lead/leadAgents.js"
 import type { LeadStarted } from "../../src/server/lead/leadDesk.js"
 import { createSendLimiter, SENDS_PER_LEAD } from "../../src/server/lead/leadTasks.js"
 
@@ -139,11 +139,32 @@ test("starts under way count against the cap, so two at once can't pass it", asy
     return { status: 201, body: { paneId: `new${++n}` } }
   }
   const { agents } = setup(route)
-  const runs = Array.from({ length: LEAD_AGENT_CAP }, (_, index) => agents.start({ space: "payments", task: "", name: `a${index}`, kind: null }, SNAP))
+  const runs = Array.from({ length: LEAD_AGENT_CAP_DEFAULT }, (_, index) => agents.start({ space: "payments", task: "", name: `a${index}`, kind: null }, SNAP))
   const over = await agents.start({ space: "payments", task: "", name: "over", kind: null }, SNAP)
   expect(over.ok).toBe(false)
   release()
   expect((await Promise.all(runs)).every((run) => run.ok)).toBe(true)
+})
+
+test("the cap is read at each start, so a Settings change takes effect at once", async () => {
+  let cap = 1
+  const snap: EngineSnapshot = { ...SNAP, agents: [...SNAP.agents, { ...SNAP.agents[0], paneId: "p2", name: "boreas" }] }
+  const panes = ["p1", "p2"]
+  const { agents } = setup(async () => ({ status: 201, body: { paneId: panes.shift() } }), { cap: () => cap })
+  expect((await agents.start({ space: "payments", task: "", name: "a", kind: null }, snap)).ok).toBe(true)
+  const refused = await agents.start({ space: "payments", task: "", name: "b", kind: null }, snap)
+  expect(refused).toMatchObject({ ok: false })
+  expect(JSON.stringify(refused)).toContain("1 agents")
+  cap = 2
+  expect((await agents.start({ space: "payments", task: "", name: "c", kind: null }, snap)).ok).toBe(true)
+})
+
+test("a bad or missing cap setting falls back to the default", () => {
+  expect(leadAgentCap(3)).toBe(3)
+  expect(leadAgentCap(0)).toBe(LEAD_AGENT_CAP_DEFAULT)
+  expect(leadAgentCap(13)).toBe(LEAD_AGENT_CAP_DEFAULT)
+  expect(leadAgentCap("x")).toBe(LEAD_AGENT_CAP_DEFAULT)
+  expect(leadAgentCap(undefined)).toBe(LEAD_AGENT_CAP_DEFAULT)
 })
 
 test("a refused start says why, and the rate limit counts starts", async () => {
@@ -206,7 +227,7 @@ test("a start not yet in the snapshot still counts toward the cap", async () => 
   let n = 0
   const route: RouteCall = async () => ({ status: 201, body: { paneId: `new${++n}` } })
   const { agents } = setup(route)
-  for (let index = 0; index < LEAD_AGENT_CAP; index++) expect((await agents.start({ space: "payments", task: "", name: `a${index}`, kind: null }, SNAP)).ok).toBe(true)
+  for (let index = 0; index < LEAD_AGENT_CAP_DEFAULT; index++) expect((await agents.start({ space: "payments", task: "", name: `a${index}`, kind: null }, SNAP)).ok).toBe(true)
   expect((await agents.start({ space: "payments", task: "", name: "over", kind: null }, SNAP)).ok).toBe(false)
 })
 

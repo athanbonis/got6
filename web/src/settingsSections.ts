@@ -15,7 +15,7 @@ export interface SectionDef {
 export const SECTION_DEFS: readonly SectionDef[] = [
   { id: "profile", title: "Profile", lede: "Your name and avatar.", icon: "accounts", rows: [] },
   { id: "general", title: "General", lede: "Updates and chat basics.", icon: "general", rows: ["updateChannel", "autoUpdate", "autocomplete", "awayMinutes"] },
-  { id: "lead", title: "Lead", lede: "How your lead talks to you and what it may do.", icon: "lead", rows: ["leadPermissionMode", "leadMode"], advanced: ["leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadTrimmed", "leadConnectors"] },
+  { id: "lead", title: "Lead", lede: "How your lead talks to you and what it may do.", icon: "lead", rows: ["leadPermissionMode", "leadMode", "leadMaxAgents"], advanced: ["leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadTrimmed", "leadConnectors"] },
   { id: "agents", title: "Agents & providers", lede: "What agents may do on their own, and the providers that can run them.", icon: "agents", rows: ["agentModel", "permissionMode", "autoHandover", "hibernate"], advanced: ["handoverTokens", "handoverPercent", "hibernateMinutes", "resumeAfterLimit", "commandQueue", "commandQueueSlots", "repoTrustDefault"] },
   { id: "accounts", title: "Accounts", lede: "Which sign-ins agents can use.", icon: "accounts", rows: ["multiAccounts"] },
   { id: "notify", title: "Notifications & sound", lede: "When Got6 tells you something.", icon: "notify", rows: ["leadSound"] },

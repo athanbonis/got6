@@ -12,36 +12,8 @@
   padding: 0;
 }
 
-.activity-usage {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-  gap: 0 48px;
-  align-content: start;
-}
-
 .activity-tab .side-heading {
   margin: 0;
-}
-
-.readout-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 24px;
-  margin-bottom: 12px;
-}
-
-.readout-big {
-  margin: 0 0 2px;
-  font-size: 22px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.readout-big .muted {
-  font-size: 13px;
-  font-weight: 400;
 }
 
 .activity-tab .muted.small {
@@ -68,33 +40,8 @@
   border-bottom: 0;
 }
 
-.activity-usage .resources .running-list li,
 .activity-jobs .running-list li {
   grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.token-readout .running-list li {
-  row-gap: 0;
-  grid-template-columns: minmax(0, 1fr) 64px 72px 36px 72px;
-}
-
-.readout-num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.readout-share {
-  height: 3px;
-  border-radius: 2px;
-  background: var(--line);
-  overflow: hidden;
-}
-
-.readout-share i {
-  display: block;
-  height: 100%;
-  background: var(--working);
-  opacity: 0.7;
 }
 
 /* Jobs: name, when, actions at the right. */
@@ -211,18 +158,4 @@
   border-radius: 50%;
   background: var(--needs);
   vertical-align: 1px;
-}
-
-/* Which login the agent runs on, under its row. */
-.token-readout .readout-account {
-  grid-column: 1 / -1;
-  margin: 0 0 8px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.readout-account-warn {
-  color: var(--attention, #b45309);
 }

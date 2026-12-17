@@ -176,7 +176,7 @@ Files touched per step = moved + server importers + test/web/script files, plus 
 | 8 | `processes/` | 5 | 19 | |
 | 9 | `updates/` | 7 | 22 | |
 | 10 | `shell/` | 7 | 31 | |
-| 11 | `usage/` | 10 | 36 | `web/src/TokenReadout.tsx` and `tokenReadoutView.ts` import `tokenReadout` / `costReadout` types: web typecheck. |
+| 11 | `usage/` | 10 | 36 | `web/src/UsagePage.tsx`, `usageView.ts` and `tokenReadoutView.ts` import `tokenReadout` / `costReadout` types: web typecheck. |
 | 12 | `permissions/` | 4 | 42 | |
 | 13 | `gates/` | 9 | 23 | |
 | 14 | `agentTools/` | 7 | 23 | |
