@@ -40,6 +40,7 @@ import { registerOpenPathRoute, type Launcher } from "../shell/openPath.js"
 import type { EditorFinder } from "../shell/vsCode.js"
 import { COOKIE_NAME, FULL_DENIED_ROUTES, registerSessionGate, TOKEN_ROUTES, type SignIn } from "./sessionGate.js"
 import { registerStateRoutes } from "./stateRoutes.js"
+import { registerKitRoutes } from "../kit/kitRoutes.js"
 import { createChangeCheck, createStateEvents, DESK_OWNER } from "./stateEvents.js"
 import { createPresence } from "../core/presence.js"
 import { presenceClient, registerPresenceRoutes } from "./presenceRoutes.js"
@@ -926,6 +927,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   }
 
   registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)), device: deviceGate })
+  registerKitRoutes(app)
   // One "state changed" signal: saved message writes, successful API calls (onResponse) and a changed engine view.
   const stateEvents = deps.stateEvents ?? createStateEvents()
   stateEvents.register(

@@ -11,6 +11,7 @@ const serverDir = path.join(root, "src/server")
 const hookDir = path.join(root, "src/hook")
 
 const LAYERS: Record<string, number> = {
+  kit: -1, // the artifact kit files and paths; core/ (publicFiles) and phone/ need its paths
   core: 0,
   processes: 1,
   messages: 1,

@@ -3,6 +3,7 @@ import type { IncomingMessage } from "node:http"
 import type { DeviceListener } from "./deviceListener.js"
 import type { DeviceView, PhoneStore } from "./deviceStore.js"
 import { pageCsp } from "../core/pageCsp.js"
+import { KIT_CSS_PATH, KIT_TEMPLATE_ROUTE } from "../kit/kitAssets.js"
 import { PUBLIC_FILES } from "../core/publicFiles.js"
 import { isSameOrigin } from "../core/sameOrigin.js"
 import { EVENTS_ROUTE } from "../../shared/liveEvents.js"
@@ -34,6 +35,9 @@ export const DEVICE_ROUTES: readonly DeviceRule[] = [
   { method: "GET", route: PAIR_PAGE_ROUTE, open: true, page: true },
   { method: "GET", route: "/*", open: true, page: true },
   ...[...PUBLIC_FILES].map((file): DeviceRule => ({ method: "GET", route: `/${file}`, open: true, page: true })),
+  // The artifact kit: nothing private, so a phone page or preview loads it before and after pairing.
+  { method: "GET", route: KIT_CSS_PATH, open: true, page: true },
+  { method: "GET", route: KIT_TEMPLATE_ROUTE, open: true, page: true },
   { method: "POST", route: PAIR_ROUTE, open: true },
   { method: "GET", route: PHONE_PING_ROUTE, open: true },
   { method: "GET", route: PHONE_ME_ROUTE, open: false },
