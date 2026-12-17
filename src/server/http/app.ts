@@ -159,6 +159,7 @@ import type { LeadDone } from "../lead/leadDone.js"
 import { agentTarget } from "../../shared/leadDone.js"
 import type { WakeStore } from "../lead/leadWakeStore.js"
 import type { LeadQueueStore } from "../lead/leadQueue.js"
+import { createLeadPlans, type LeadPlansStore } from "../lead/leadPlans.js"
 import { createLimitWaits, type LimitWaitStore } from "../engine/limitWait.js"
 import { registerLimitWaitRoutes } from "./limitWaitRoutes.js"
 import type { PrSnapshotStore } from "../prs/prSnapshotStore.js"
@@ -329,6 +330,8 @@ export interface AppDeps {
   leadWakeState?: WakeStore
   // The lead's held messages across a restart; kept in memory only when not given.
   leadQueue?: LeadQueueStore
+  // The lead's plans per space (lead-plans.json); without it they last until Got6 stops.
+  leadPlans?: LeadPlansStore
   // Agents waiting for their usage limit to reset, across a restart; kept in memory only when not given.
   limitWaits?: LimitWaitStore
   // Agents' step lists across a restart and new sessions; kept in memory only when not given.
@@ -568,6 +571,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // Follow-ups: an agent's message goes through the lead's send path (set once the runtime exists).
   let followSend: ((to: FollowAgent, text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
   const ghForRuns = deps.prStatusGh
+  const leadPlans = createLeadPlans(deps.leadPlans, now)
   const scheduler: Scheduler | null =
     deps.schedule && deps.leadDesk
       ? createScheduler({
@@ -666,6 +670,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           done: deps.leadDone,
           ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
           ...(deps.leadQueue ? { queueStore: deps.leadQueue } : {}),
+          plans: leadPlans,
           atLimit: (paneId: string) => limitWaits.has(paneId),
           ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead"), jobs: () => scheduler.view().jobs }, followUp: { create: (input: FollowUpInput) => scheduler.createFollowUp(input) } } : {}),
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
@@ -821,8 +826,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   })
   poller.onTick?.((snapshot) => hibernator.check(snapshot))
   const isLeadDesk = (workspaceId: string): boolean => deps.leadDesk?.data().workspaceId === workspaceId
-  const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
+  const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), onMerged: (merged) => leadPlans.tick(merged, () => null), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
   poller.onTick?.(async (snapshot) => spaceStatus.check(snapshot.spaces))
+  // A step tied to an agent ticks when that agent finishes a job.
+  poller.onTick?.(async () => leadPlans.tick(new Set(), (paneId, since) => agentOutcome(store.all(), paneId, since)))
   if (leadRuntime) poller.onTick?.((snapshot) => leadRuntime.check(snapshot))
   // An agent stopped by its plan's usage limit goes on by itself once it resets; what waits for it goes first.
   const limitOwner = (agent: { paneId: string; name: string; agentType: string }): string | null => (deps.accounts ? accountOwner(deps.accounts, agent) : undefined) ?? adapterFor(agent.agentType)?.label ?? null
@@ -962,7 +969,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
       return { command: wait.label, at: new Date(wait.since).toISOString(), waitingFor: wait.holders.map((holder) => names.get(holder) ?? holder), busy: wait.busy, slots: wait.slots }
-    }, onHost: (req) => deviceGate?.isDevice(req) !== true, update: updates ? updates.view : undefined, ...(leadUpdates ? { liveUpdateOf: leadUpdates.of } : {}), stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor } : undefined, presence: (request) => {
+    }, onHost: (req) => deviceGate?.isDevice(req) !== true, update: updates ? updates.view : undefined, ...(leadUpdates ? { liveUpdateOf: leadUpdates.of } : {}), stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor, queuedAll: leadRuntime.queuedAll } : undefined, plans: leadPlans.all, followUps: () => scheduler?.view().followUps ?? [], presence: (request) => {
       const view = presence.view(clientOf(request))
       return talkOn() ? view : { ...view, talk: null }
     } })

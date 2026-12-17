@@ -42,6 +42,8 @@ export const LEAD_TOOL_TIERS: Readonly<Record<string, LeadTier>> = {
   schedule_job: "just_do",
   // A message to an agent or the lead once an agent or GitHub run finishes; at most 10 waiting; the owner sees it in the Scheduler list and can cancel it.
   follow_up_job: "just_do",
+  // The lead's own plan for a space, shown on its Progress tab; changes nothing else.
+  set_plan: "just_do",
   // Saves a draft theme only; the owner previews and applies it in Settings.
   make_theme: "just_do",
   note_style: "just_do",
