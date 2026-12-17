@@ -17,6 +17,11 @@ describe("tab bar icons", () => {
     expect(icons).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i)
   })
 
+  test("the shell swirl stays a few well-spaced lines, not a blob at 1x", () => {
+    const shell = icons.slice(icons.indexOf("const SHELL"), icons.indexOf("const LAYERS"))
+    expect(shell.match(/\["M/g)).toHaveLength(3)
+  })
+
   test("no stock icon set is imported", () => {
     for (const source of [icons, nav]) expect(source).not.toMatch(/from "(lucide|react-icons|@heroicons|@radix-ui\/react-icons|feather)/)
     expect(nav).toContain('from "./TabIcons.js"')
