@@ -3,6 +3,8 @@ import { pageName, pageUrl, sizeText } from "./htmlPreview.js"
 import type { HtmlLink } from "./localPaths.js"
 import { HtmlPreviewModal } from "./HtmlPreviewModal.js"
 import { useHtmlPreview } from "./useHtmlPreview.js"
+import { useVisualCheck } from "./useVisualCheck.js"
+import { visualChipOf } from "./visualChip.js"
 import "./htmlPreview.css"
 
 const PAGE_ICON = (
@@ -29,10 +31,23 @@ function ChipIcon({ state }: { state: "page" | "checking" | "gone" | "large" }) 
 // label: a name the owner gave the page (a pinned link); it wins over the file name and page title.
 export function HtmlPreviewChip({ link, label }: { link: Pick<HtmlLink, "path" | "query" | "hash">; label?: string }) {
   const state = useHtmlPreview(link.path)
+  const visual = visualChipOf(useVisualCheck(link.path))
   const [open, setOpen] = useState(false)
   const name = label?.trim() || pageName(link.path)
 
   if (state.kind === "hidden") return null
+  // A page the visual check holds back is not a link until a version passes.
+  if (visual.kind === "held") {
+    return (
+      <div className="preview-chip off held" title={visual.detail}>
+        <ChipIcon state="gone" />
+        <span className="preview-chip-text">
+          <b>{name}</b>
+          <small>{visual.line}</small>
+        </span>
+      </div>
+    )
+  }
   if (state.kind !== "ready") {
     const line = state.kind === "checking" ? "Checking…" : state.kind === "not_found" ? "Not found" : state.kind === "on_pc" ? "Previews open on the PC" : `Too large to preview${state.bytes === null ? "" : ` · ${sizeText(state.bytes)}`}`
     return (
@@ -58,6 +73,7 @@ export function HtmlPreviewChip({ link, label }: { link: Pick<HtmlLink, "path" |
           <small>
             {link.query !== "" && <span className="preview-chip-query">{link.query} · </span>}
             {sizeText(state.bytes)}
+            {visual.kind === "badge" && <span className="preview-chip-badge"> · {visual.line}</span>}
           </small>
         </span>
       </button>

@@ -21,6 +21,7 @@ const LAYERS: Record<string, number> = {
   permissions: 4,
   prs: 4,
   previews: 4,
+  kit: 4,
   extensions: 4,
   updates: 4,
   install: 5,

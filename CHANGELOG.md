@@ -4,6 +4,7 @@
 
 ### New
 
+- A page an agent links is checked first in a browser (contrast, sideways scroll, overlaps, tap size, reading load). With errors the agent gets one request to fix it and the link shows as "Held: 3 issues · fixing" until a version passes; a page that passes shows "Checked · 0.6 min read". Warnings never hold a link, and with no Chromium or Chrome on PATH the page is "not checked". Mockup boards (`<meta name="got6-board" content="mockup">`) are checked per frame width.
 - After a handover or a New session the lead's first message carries a status snapshot (agents, PRs, who needs you, open cards, queued messages, scheduled jobs), marked "status at restart" with the time, so it needs no `status` call before it can answer you. Its next `status` call shows only what changed since. `status` now lists scheduled jobs too.
 - An Ask / Auto switch in the lead's own chat, beside "Where we stand?". It is the same setting as Settings, Lead, and the running lead takes it from its next turn, without a restart (Claude and Codex).
 - On a phone, the same switch is a small Ask / Auto label in the lead's top bar; a tap opens the two choices.
