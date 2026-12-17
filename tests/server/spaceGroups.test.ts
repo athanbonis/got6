@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { MAX_GROUPS } from "../../src/shared/spaceGroups.js"
 import { assignSpace, createGroup, orderSpaces, placeGroup, placeSpace, deleteGroup, EMPTY_GROUPS, groupsView, moveGroup, openSpaceGroups, parseGroups, pruneMembers, relabelSpace, editGroup, type GroupsData } from "../../src/server/spaces/spaceGroups.js"
+import { tempDir } from "./tempDir.js"
 
 const ALPHA = { id: "w1", label: "alpha" }
 const BETA = { id: "w2", label: "beta" }
@@ -12,7 +12,7 @@ const BOTH = [ALPHA, BETA]
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "standup-groups-"))
+  dir = await tempDir("standup-groups-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

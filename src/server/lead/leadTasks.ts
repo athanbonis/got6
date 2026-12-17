@@ -22,6 +22,8 @@ export interface SendTaskInput {
   agent: string
   space: string | null
   text: string
+  // A follow-up names the agent it was set for: sent only when it is still that agent.
+  workspaceId?: string
 }
 
 // What a review is about: a PR, or another agent's work.

@@ -1,14 +1,14 @@
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, symlink } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { repoStanding, type StandingFacts, type StandingSpace } from "../../src/server/lead/repoStanding.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 let repo: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-standing-"))
+  dir = await tempDir("got6-standing-")
   repo = path.join(dir, "repo")
   await mkdir(repo)
 })

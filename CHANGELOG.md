@@ -7,10 +7,15 @@
 - An Ask / Auto switch in the lead's own chat, beside "Where we stand?". It is the same setting as Settings, Lead, and the running lead takes it from its next turn, without a restart (Claude and Codex).
 - On a phone, the same switch is a small Ask / Auto label in the lead's top bar; a tap opens the two choices.
 - The lead in Auto gets the same Allow / Deny card as agents when Claude Code's own check blocks a call (now covered by a test).
+- The lead has a `follow_up_job` tool: send a message to an agent or to itself once an agent or a GitHub run finishes, on success, failure or either. An agent counts as finished at its first reply with a done or failed digest after the follow-up was set, also one that came while Got6 was closed; a run is checked about once a minute with `gh`. It fires once; while the lead is paused it is held and goes after the resume; one still waiting after 7 days is dropped and the lead is told. At most 10 waiting. It shows in the Scheduler list with Cancel.
 
 ### Changed
 
 - The lead's `ask_review` is blind by default: the reviewer gets the code, its diff and the goal, and checks it on its own, without the author's report. `goal` is optional; left out, the reviewer takes it from the PR title and description or the branch's commits and says in one line what it took. The lead can pass the author's report with `author_report`; the reviewer reads it only after its own check and says where it differs.
+
+### Fixed
+
+- The test suite no longer leaves temp folders behind (thousands of them filled /tmp and blocked agents' shells). Each run makes them in a folder of its own, removes them after each test file, and fails if one is left, naming the files. A macOS sign-in script that can't open Terminal is removed too.
 
 ## v0.10.0
 

@@ -1,15 +1,15 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import Fastify from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { registerDesignPageRoute } from "../../src/server/previews/designPageRoutes.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "standup-design-route-"))
+  dir = await tempDir("standup-design-route-")
   await mkdir(path.join(dir, ".superpowers", "design"), { recursive: true })
   await writeFile(path.join(dir, ".superpowers", "design", "a.html"), "<p>a</p>")
 })

@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -15,6 +14,7 @@ import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine } from "./fakes.js"
 import { pageHeaders, sessionHeaders, TEST_HOST } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -26,7 +26,7 @@ let requests: PermissionRequests
 let host: PermissionHost
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-permission-routes-"))
+  dir = await tempDir("got6-permission-routes-")
   const store = await openStore(dir)
   const engine = fakeEngine()
   const poller = createPoller(engine, store)

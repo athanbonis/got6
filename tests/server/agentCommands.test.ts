@@ -1,13 +1,13 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { cleanText, createTimedCache, findFiles, firstLine, mergeCommands, parseFrontmatter, readHead } from "../../src/server/engine/agentCommands.js"
 import { isAgentCommand } from "../../src/shared/agentCommand.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "standup-commands-"))
+  dir = await tempDir("standup-commands-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

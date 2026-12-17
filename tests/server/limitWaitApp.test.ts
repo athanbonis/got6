@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs"
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { FastifyInstance } from "fastify"
@@ -24,6 +23,7 @@ import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -76,7 +76,7 @@ let store: Store
 let app: FastifyInstance | null = null
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-limit-app-"))
+  dir = await tempDir("got6-limit-app-")
   store = await openStore(dir)
 })
 afterEach(async () => {

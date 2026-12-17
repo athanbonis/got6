@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -19,6 +18,7 @@ import { CODEX_LEAD_RESUME_NOTE, leadFallbackNote, CODEX_LEAD_REVIEWER_NOTE, COD
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
 import { PERMISSION_MODES, type PermissionMode } from "../../src/shared/permissionMode.js"
+import { tempDir } from "./tempDir.js"
 
 // The held lead (Codex as Got6's lead) against the fake. The whole process engine against a fake `codex app-server` (a node script, never the real CLI).
 const FAKE_CODEX = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))
@@ -42,7 +42,7 @@ let leadMode: PermissionMode = "ask"
 const runEnv: Record<string, string> = {}
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-codex-"))
+  dir = await tempDir("got6-fake-codex-")
   const events = createMemoryEngineEvents()
   pushed = []
   events.subscribe((event) => {

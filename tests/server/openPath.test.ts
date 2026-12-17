@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
@@ -12,6 +11,7 @@ import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const IS_WINDOWS = process.platform === "win32"
@@ -23,7 +23,7 @@ let app: FastifyInstance
 let launches: Launch[]
 
 beforeEach(async () => {
-  dir = path.resolve(await mkdtemp(path.join(os.tmpdir(), "got6-open-")))
+  dir = path.resolve(await tempDir("got6-open-"))
   const store = await openStore(dir)
   const engine = fakeEngine(sampleSnapshot())
   const poller = createPoller(engine, store)

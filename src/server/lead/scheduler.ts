@@ -1,3 +1,5 @@
+import { MAX_FOLLOW_UPS, type FollowUp, type FollowUpInput } from "../../shared/followUp.js"
+import { checkFollowUps, type FollowUpDeps, type FollowUpHost } from "./followUps.js"
 import { firstRun, checkJobInput, GRACE_MS, KEEP_FINISHED_MS, MAX_HISTORY, MAX_JOBS, MAX_LEAD_JOBS, MISSED_LIMIT_MS, nextRunAfter, type Job, type JobBy, type MissedRun, type RunRecord, type RunResult, type ScheduleView } from "../../shared/schedule.js"
 
 // Scheduler: when a job is due it hands the lead one message through `fire` (the owner's job path: held first, then sent
@@ -8,9 +10,10 @@ export interface ScheduleData {
   version: 1
   jobs: Job[]
   missed: MissedRun[]
+  followUps: FollowUp[]
 }
 
-export const EMPTY_SCHEDULE: ScheduleData = { version: 1, jobs: [], missed: [] }
+export const EMPTY_SCHEDULE: ScheduleData = { version: 1, jobs: [], missed: [], followUps: [] }
 
 export type FireResult = { ok: true } | { ok: false; reason: string }
 
@@ -22,21 +25,24 @@ export interface SchedulerDeps {
   // Hands the lead the text; says whether it was kept for sending.
   fire: (text: string) => Promise<FireResult>
   newId?: () => string
+  followUps?: FollowUpDeps
 }
 
 export type CreateResult = { ok: true; job: Job } | { ok: false; error: string }
 export type JobChange = { ok: true } | { ok: false; error: "not_found" }
+export type CreateFollowUp = { ok: true; followUp: FollowUp } | { ok: false; error: string }
 export type RunNow = { ok: true; result: FireResult } | { ok: false; error: "not_found" }
 
 export interface Scheduler {
   view(): ScheduleView
   create(raw: unknown, by: JobBy): CreateResult
+  createFollowUp(input: FollowUpInput): CreateFollowUp
   setPaused(id: string, paused: boolean): JobChange
   remove(id: string): JobChange
   runNow(id: string): Promise<RunNow>
   // Runs or skips a missed run; "all" answers every one. The notice goes once answered.
   answerMissed(id: string | "all", answer: "run" | "skip"): Promise<JobChange>
-  // Once a minute: sends what is due, sets aside what was missed, drops finished one-time jobs.
+  // Once a minute: sends what is due, checks the follow-ups, sets aside what was missed, drops finished one-time jobs.
   tick(): Promise<void>
   activeByLead(): number
 }
@@ -48,12 +54,12 @@ export function jobText(job: Pick<Job, "name" | "message">): string {
 const live = (job: Job): boolean => job.finishedAt === undefined
 
 export function createScheduler(deps: SchedulerDeps): Scheduler {
-  const data: ScheduleData = { version: 1, jobs: [...(deps.initial?.jobs ?? [])], missed: [...(deps.initial?.missed ?? [])] }
+  const data: ScheduleData = { version: 1, jobs: [...(deps.initial?.jobs ?? [])], missed: [...(deps.initial?.missed ?? [])], followUps: [...(deps.initial?.followUps ?? [])] }
   let counter = 0
   const newId = deps.newId ?? ((): string => `j_${deps.now().toString(36)}${(counter++).toString(36)}`)
   let ticking = false
   const iso = (ms: number): string => new Date(ms).toISOString()
-  const save = (): void => deps.save({ version: 1, jobs: data.jobs.map((job) => ({ ...job })), missed: data.missed.map((one) => ({ ...one })) })
+  const save = (): void => deps.save({ version: 1, jobs: data.jobs.map((job) => ({ ...job })), missed: data.missed.map((one) => ({ ...one })), followUps: data.followUps.map((one) => ({ ...one })) })
   const find = (id: string): Job | undefined => data.jobs.find((job) => job.id === id)
 
   const record = (job: Job, result: RunResult, note?: string): void => {
@@ -89,6 +95,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     if (!result.ok) failed(id, result.reason)
     return result
   }
+
+  const followHost = (): FollowUpHost | null => (deps.followUps ? { list: () => data.followUps, save, now: deps.now, fire: deps.fire, deps: deps.followUps } : null)
 
   const dropMissed = (id: string): void => {
     data.missed = data.missed.filter((one) => one.jobId !== id)
@@ -136,13 +144,15 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       }
       if (changed) save()
       for (const id of due) await send(id, true)
+      const host = followHost()
+      if (host) await checkFollowUps(host)
     } finally {
       ticking = false
     }
   }
 
   return {
-    view: () => ({ jobs: data.jobs.map((job) => ({ ...job })), missed: data.missed.map((one) => ({ ...one })) }),
+    view: () => ({ jobs: data.jobs.map((job) => ({ ...job })), missed: data.missed.map((one) => ({ ...one })), followUps: data.followUps.map((one) => ({ ...one })) }),
     activeByLead: () => data.jobs.filter((job) => job.by === "lead" && live(job) && !job.paused).length,
     create: (raw, by) => {
       const now = deps.now()
@@ -157,6 +167,16 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       save()
       return { ok: true, job: { ...job } }
     },
+    createFollowUp: (input) => {
+      const follow = deps.followUps
+      if (!follow) return { ok: false, error: "Follow-ups are not available here." }
+      if (input.after.kind === "run" && !follow.runView) return { ok: false, error: "GitHub runs can't be checked here (gh is not set up)." }
+      if (data.followUps.filter((one) => one.finishedAt === undefined).length >= MAX_FOLLOW_UPS) return { ok: false, error: `At most ${MAX_FOLLOW_UPS} follow-ups waiting. Ask the owner to cancel one.` }
+      const followUp: FollowUp = { id: newId(), ...input, createdAt: iso(deps.now()) }
+      data.followUps.push(followUp)
+      save()
+      return { ok: true, followUp: { ...followUp } }
+    },
     setPaused: (id, paused) => {
       const job = find(id)
       if (!job || !live(job)) return { ok: false, error: "not_found" }
@@ -167,6 +187,13 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       return { ok: true }
     },
     remove: (id) => {
+      // A follow-up is cancelled or deleted the same way.
+      const at = data.followUps.findIndex((one) => one.id === id)
+      if (at >= 0) {
+        data.followUps.splice(at, 1)
+        save()
+        return { ok: true }
+      }
       if (!find(id)) return { ok: false, error: "not_found" }
       data.jobs = data.jobs.filter((job) => job.id !== id)
       dropMissed(id)

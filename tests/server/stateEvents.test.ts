@@ -1,6 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises"
+import { rm } from "node:fs/promises"
 import http from "node:http"
-import os from "node:os"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -11,6 +10,7 @@ import { openStore, type Store } from "../../src/server/messages/store.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { fakeEngine, sampleSnapshot, withStatus, type FakeEngine } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 
@@ -23,7 +23,7 @@ let events: ReturnType<typeof createStateEvents>
 let port: number
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-events-"))
+  dir = await tempDir("got6-events-")
   store = await openStore(dir)
   engine = fakeEngine(sampleSnapshot())
   poller = createPoller(engine, store)

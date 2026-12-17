@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, describe, expect, test } from "vitest"
 import { MAX_CUSTOM_THEMES, MAX_DRAFTS, type CustomTheme } from "../../src/shared/customThemes.js"
 import { themeById, type ThemeTokens } from "../../src/shared/themes.js"
 import { createMemoryCustomThemes, openCustomThemes } from "../../src/server/settings/customThemes.js"
+import { tempDir as newTempDir } from "./tempDir.js"
 
 function tokens(): ThemeTokens {
   const found = themeById("forest")
@@ -17,7 +17,7 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-themes-"))
+  const dir = await newTempDir("got6-themes-")
   dirs.push(dir)
   return dir
 }

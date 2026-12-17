@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -15,6 +14,7 @@ import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { fakeEngine } from "./fakes.js"
 import { sessionHeaders, TEST_HOST } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-0123456789abcdef"
 const COOKIE = sessionHeaders(KEY)
@@ -28,7 +28,7 @@ let log: ActivityLog
 let turns: number
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-activity-routes-"))
+  dir = await tempDir("got6-activity-routes-")
   store = await openStore(dir)
   const engine = fakeEngine()
   const poller = createPoller(engine, store)

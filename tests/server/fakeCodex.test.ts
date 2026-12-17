@@ -1,5 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
-import os from "node:os"
+import { readdir, readFile, rm } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -18,6 +17,7 @@ import { UNKNOWN_REQUEST_NOTE } from "../../src/server/engine/codex/codexAppServ
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { tempDir } from "./tempDir.js"
 
 // The whole process engine against a fake `codex app-server` (a node script, never the real CLI).
 const FAKE_CODEX = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))
@@ -37,7 +37,7 @@ let steps: string[]
 const runEnv: Record<string, string> = {}
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-codex-"))
+  dir = await tempDir("got6-fake-codex-")
   const events = createMemoryEngineEvents()
   pushed = []
   events.subscribe((event) => {

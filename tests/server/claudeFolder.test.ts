@@ -1,10 +1,11 @@
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { claudeFolderNow } from "../../src/server/cli/claudeFolderNow.js"
 import { resolveClaudeFolder } from "../../src/server/engine/claude/claudeFolder.js"
 import { claudeSettingsPath } from "../../src/server/engine/claude/installHook.js"
+import { makeTempDirSync } from "./tempDir.js"
 
 test("the default account's folder wins, then CLAUDE_CONFIG_DIR, then ~/.claude", () => {
   expect(resolveClaudeFolder({ defaultAccountFolder: "/a/work", env: { CLAUDE_CONFIG_DIR: "/env" }, home: "/h" })).toBe("/a/work")
@@ -14,7 +15,7 @@ test("the default account's folder wins, then CLAUDE_CONFIG_DIR, then ~/.claude"
 })
 
 function dataDir(settings: object | null, accounts: object | null): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "got6-folder-"))
+  const dir = makeTempDirSync("got6-folder-")
   if (settings !== null) writeFileSync(path.join(dir, "settings.json"), JSON.stringify(settings))
   if (accounts !== null) writeFileSync(path.join(dir, "accounts.json"), JSON.stringify(accounts))
   return dir
