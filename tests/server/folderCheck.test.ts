@@ -1,16 +1,16 @@
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, realpath, rm, symlink } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { isDirectory } from "../../src/server/core/folders.js"
 import type { GitRunner } from "../../src/server/core/git.js"
 import { checkTypedFolder, type FolderCheckDeps } from "../../src/server/repos/folderCheck.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 let home: string
 let work: string
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-fcheck-")))
+  dir = await realpath(await tempDir("got6-fcheck-"))
   home = path.join(dir, "home")
   work = path.join(home, "Work")
   await mkdir(work, { recursive: true })

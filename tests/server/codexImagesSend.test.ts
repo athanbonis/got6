@@ -1,5 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { claudeWithImages } from "../../src/server/engine/adapters.js"
@@ -10,12 +9,13 @@ import { openStore, type Store } from "../../src/server/messages/store.js"
 import { createStartContext } from "../../src/server/spaces/spaceContext.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 // Pictures to a Codex agent go apart from the text; the other kinds keep their path in the text.
 let dir: string
 let store: Store
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-codex-img-"))
+  dir = await tempDir("got6-codex-img-")
   store = await openStore(dir)
 })
 afterEach(() => rm(dir, { recursive: true, force: true }))

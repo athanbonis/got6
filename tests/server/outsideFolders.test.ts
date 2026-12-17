@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile, realpath, rename, rm, symlink } from "node:fs/promises"
+import { mkdir, readFile, writeFile, realpath, rename, rm, symlink } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
@@ -23,6 +23,7 @@ import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
 import { USUAL_LOGIN } from "../../src/shared/accounts.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -52,7 +53,7 @@ describe("refused folders", () => {
 describe("the approved list", () => {
   let dir: string
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "got6-approved-"))
+    dir = await tempDir("got6-approved-")
   })
   afterEach(() => rm(dir, { recursive: true, force: true }))
 
@@ -92,7 +93,7 @@ describe("a space on a folder outside the managed root", () => {
   }
 
   beforeEach(async () => {
-    dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-outside-")))
+    dir = await realpath(await tempDir("got6-outside-"))
     root = path.join(dir, "Got6")
     work = path.join(dir, "work")
     await mkdir(root, { recursive: true })

@@ -1,13 +1,13 @@
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { claudeRecentFolders, cwdFromHead } from "../../src/server/engine/claude/recentFolders.js"
 import { codexRecentFolders, cwdFromMeta } from "../../src/server/engine/codex/recentFolders.js"
+import { tempDir } from "./tempDir.js"
 
 let home: string
 beforeEach(async () => {
-  home = await mkdtemp(path.join(os.tmpdir(), "got6-recent-"))
+  home = await tempDir("got6-recent-")
 })
 afterEach(async () => {
   await rm(home, { recursive: true, force: true })

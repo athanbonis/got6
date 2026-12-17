@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { CLAUDE_BUILT_INS, claudeConfigDir, claudeGot6Command, commandFromFile, createClaudeCommands, installedPluginPaths, readClaudeCommands, usableEngineNames } from "../../src/server/engine/claude/claudeCommands.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 let config: string
@@ -14,7 +14,7 @@ async function put(file: string, text: string): Promise<void> {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "standup-claude-commands-"))
+  dir = await tempDir("standup-claude-commands-")
   config = path.join(dir, "config")
   project = path.join(dir, "project")
   await mkdir(project, { recursive: true })

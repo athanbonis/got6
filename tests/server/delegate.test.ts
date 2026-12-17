@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -13,6 +12,7 @@ import { DELEGATE_INSTRUCTION, REPLY_INSTRUCTION } from "../../src/shared/types.
 import { createSubagentTracker, type SubagentTracker } from "../../src/server/engine/subagents.js"
 import { sessionHeaders } from "./session.js"
 import { fakeEngine, type FakeEngine, fakeEvents, type FakeEvents, pushReply } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const TOKEN = "hook-token-456"
@@ -29,7 +29,7 @@ let events: FakeEvents
 let subagents: SubagentTracker
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-delegate-"))
+  dir = await tempDir("got6-delegate-")
   store = await openStore(dir)
   engine = fakeEngine()
   events = fakeEvents()

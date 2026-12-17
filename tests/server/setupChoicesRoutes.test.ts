@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -17,6 +16,7 @@ import { fakeEngine } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
 import { SIGNED_OUT_STATUS } from "../../src/shared/signedOut.js"
 import type { SetupKind } from "../../src/server/engine/adapters.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -32,7 +32,7 @@ let asked: string[]
 let writeMs: number
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-choices-routes-"))
+  dir = await tempDir("got6-choices-routes-")
   writeMs = 0
   firstRun = createMemoryFirstRun(() => (writeMs === 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, writeMs))))
   asked = []

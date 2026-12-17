@@ -1,18 +1,18 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createChangesReader } from "../../src/server/worktrees/changesReader.js"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import type { BoundedGitRunner } from "../../src/server/core/git.js"
+import { tempDir } from "./tempDir.js"
 
 // Absolute on every platform: "C:/..." is not absolute on Mac or Linux.
 const ALPHA = path.resolve("/work/alpha")
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-changes-"))
+  dir = await tempDir("got6-changes-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

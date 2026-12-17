@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { writeFile } from "node:fs/promises"
+import { rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
@@ -27,6 +27,8 @@ export interface TerminalDeps {
   spawn: WindowSpawner
   // For macOS's one-time script; mode 700.
   writeScript: (file: string, text: string) => Promise<void>
+  // Removes that script when the window could not be opened (an opened one removes itself).
+  removeScript?: (file: string) => Promise<void>
   tempDir: string
   newName?: () => string
 }
@@ -66,7 +68,12 @@ export async function openTerminalWindow(run: { command: string; env: Readonly<R
       const file = path.posix.join(deps.tempDir, `got6-sign-in-${(deps.newName ?? (() => randomBytes(8).toString("hex")))()}.command`)
       const lines = ["#!/bin/sh", 'rm -f "$0"', `cd ${single(cwd)}`, ...Object.entries(run.env).map(([name, value]) => `export ${name}=${single(value)}`), `exec ${run.command}`]
       await deps.writeScript(file, `${lines.join("\n")}\n`)
-      await deps.spawn("/usr/bin/open", ["-a", "Terminal", file], { env, cwd, detached: true })
+      try {
+        await deps.spawn("/usr/bin/open", ["-a", "Terminal", file], { env, cwd, detached: true })
+      } catch (error) {
+        await deps.removeScript?.(file).catch(() => undefined)
+        throw error
+      }
       return { ok: true }
     }
     if (deps.platform === "linux" || deps.platform === "freebsd" || deps.platform === "openbsd") {
@@ -98,5 +105,5 @@ export const realWindowSpawner: WindowSpawner = (file, args, options) =>
   })
 
 export function realTerminalDeps(env: Record<string, string>): TerminalDeps {
-  return { platform: process.platform, env, homedir: os.homedir(), spawn: realWindowSpawner, writeScript: (file, text) => writeFile(file, text, { mode: 0o700 }), tempDir: os.tmpdir() }
+  return { platform: process.platform, env, homedir: os.homedir(), spawn: realWindowSpawner, writeScript: (file, text) => writeFile(file, text, { mode: 0o700 }), removeScript: (file) => rm(file, { force: true }), tempDir: os.tmpdir() }
 }

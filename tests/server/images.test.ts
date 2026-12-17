@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
@@ -15,6 +14,7 @@ import { imageKindOf, isImageId, MAX_IMAGE_BYTES, parseImageIds } from "../../sr
 import { isMessage } from "../../src/shared/guards.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
@@ -71,7 +71,7 @@ describe("image store", () => {
   let dir: string
   let images: ImageStore
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "standup-images-"))
+    dir = await tempDir("standup-images-")
     images = createImageStore(path.join(dir, "images"))
   })
   afterEach(async () => {
@@ -177,7 +177,7 @@ describe("image routes", () => {
   let app: FastifyInstance
 
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "standup-image-app-"))
+    dir = await tempDir("standup-image-app-")
     store = await openStore(dir)
     engine = fakeEngine()
     const poller = createPoller(engine, store)

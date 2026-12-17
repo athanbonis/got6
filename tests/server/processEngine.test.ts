@@ -2,8 +2,7 @@ import { createEngineCommandList, type EngineCommandList } from "../../src/serve
 import { createConnectionsStore, type ConnectionsStore } from "../../src/server/settings/connectionsStore.js"
 import { LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
 import { readFileSync } from "node:fs"
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { expect, test, vi } from "vitest"
 import { CODEX_HEADLESS } from "../../src/server/engine/codex/codexAppServer.js"
@@ -17,6 +16,7 @@ import type { EngineSpace } from "../../src/server/engine/engine.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
 import { openProvidersStore } from "../../src/server/settings/providersStore.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
+import { tempDir } from "./tempDir.js"
 
 // Records what the engine asks of the permission host; tests drive the waiting count by hand.
 function fakePermissionHost() {
@@ -513,7 +513,7 @@ test("renames and closing a space change only Got6's own records", async () => {
 })
 
 test("sessions and spaces survive a restart; bad entries are skipped", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-engine-sessions-"))
+  const dir = await tempDir("got6-engine-sessions-")
   try {
     const sessions = await openEngineSessions(dir)
     await sessions.add(SESSION)
@@ -1165,7 +1165,7 @@ test("a key an agent's output echoes never reaches a reply, a note or an event",
 })
 
 test("a lead on a provider: wake keeps it, a fresh handover follows the owner's choice only for its own kind", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-lead-provider-run-"))
+  const dir = await tempDir("got6-lead-provider-run-")
   let choice: { kind: string; provider: "openrouter" | null; model: string | null } = { kind: "claude", provider: "openrouter", model: "anthropic/claude-sonnet-4.5" }
   const store = openProvidersStore({ dir, env: () => ({ OR_KEY: PROVIDER_KEY }), leadChoice: () => choice })
   await store.setConfig("openrouter", { enabled: true, keyEnv: "OR_KEY" })

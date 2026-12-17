@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { isInsideFolders, notesWriteAllowed, type NotesFs } from "../../src/server/permissions/notesAccess.js"
+import { tempDir } from "./tempDir.js"
 
 // A fake file system: the listed paths exist (names are case-insensitive); links map a path to its target, "" for a dangling link.
 function fake(existing: string[], links: Record<string, string> = {}): NotesFs {
@@ -72,7 +72,7 @@ test("a call writes only when it names files and all of them are inside", async 
 
 let temp: string
 beforeEach(async () => {
-  temp = await mkdtemp(path.join(os.tmpdir(), "got6-notes-"))
+  temp = await tempDir("got6-notes-")
 })
 afterEach(async () => {
   await rm(temp, { recursive: true, force: true })

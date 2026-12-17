@@ -9,6 +9,8 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     setupFiles: ["tests/setupClaudeStub.ts"],
+    // Each run makes its temp folders in a folder of its own and fails if a test leaves one behind.
+    globalSetup: ["tests/tempGuard.ts"],
     maxWorkers: workers,
     // Process tests wait on real stops; a little more than the 5 s default keeps them from racing the stop grace.
     testTimeout: 15_000,
