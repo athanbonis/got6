@@ -192,7 +192,7 @@ export interface LeadAgents {
   end(target: { agent: string; space: string | null }): Promise<LeadAgentResult>
   // Drops records whose agent is gone.
   prune(snapshot: EngineSnapshot): Promise<void>
-  // Pane ids of agents the lead started that a start at the cap would end now; empty without waitFacts and workLeft.
+  // Pane ids of agents the lead started that a start at the cap would end now; empty below the cap or without waitFacts and workLeft.
   freeable(snapshot: EngineSnapshot): Promise<ReadonlySet<string>>
 }
 
@@ -362,9 +362,11 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
       if (live.length !== all.length) await deps.forgetStarted(all.filter((entry) => !live.includes(entry)).map((entry) => entry.paneId)).catch(() => undefined)
     },
     // Read-only, for status: the same checks without the guard, so it may differ from what a start finds a moment later.
+    // Below the cap nothing would be freed, so no git runs.
     freeable: async (snapshot) => {
-      const all = factsOn(snapshot)
       const free = new Set<string>()
+      if (liveStarted(deps.started(), snapshot).length < LEAD_AGENT_CAP) return free
+      const all = factsOn(snapshot)
       if (all === null) return free
       for (const facts of freeOrder(all, deps.now()).candidates) {
         if ((await deps.workLeft!(facts.agent).catch(() => "could not be checked")) === null) free.add(facts.agent.paneId)

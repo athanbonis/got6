@@ -12,7 +12,7 @@ import { checkConversationRange, conversationText, DEFAULT_CONVERSATION_ENTRIES,
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { AnnotateDecision, CloseDecision, LeadStarted } from "./leadDesk.js"
 import { MAX_QUEUED_PER_AGENT, queuedLines, type QueuedTask } from "./leadQueue.js"
-import { checkAgentTarget, checkAskReviewInput, checkSendTaskInput, MAX_REVIEW_NOTE, MAX_TASK_TEXT, SENDS_PER_AGENT, SENDS_PER_LEAD, type AskReviewInput, type SendTaskInput } from "./leadTasks.js"
+import { checkAgentTarget, checkAskReviewInput, checkSendTaskInput, MAX_REVIEW_NOTE, MAX_REVIEW_REPORT, MAX_TASK_TEXT, SENDS_PER_AGENT, SENDS_PER_LEAD, type AskReviewInput, type SendTaskInput } from "./leadTasks.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import { LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_GROUP_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_REACT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_RUN_COMMAND_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WEB_SEARCH_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL } from "../engine/toolNames.js"
 import { checkReplyRange, MAX_LAST_REPLIES, MAX_ONE_REPLY, REPLY_PREVIEW, repliesText, type ReplyTraffic } from "./leadReplies.js"
@@ -734,14 +734,16 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_ASK_REVIEW_TOOL,
-      description: `Asks one idle agent to review a PR or another agent's work, read-only, with a short note (up to ${MAX_REVIEW_NOTE} characters). Sent like send_task, with the same limits.`,
+      description: `Asks one idle agent to review a PR or another agent's work, read-only. Blind by default: the reviewer gets the work, its diff and the goal, and checks it on its own. Keep the author's conclusions, report and digest out of goal and note; pass them in author_report only when you choose to, and the reviewer reads them after its own check. Sent like send_task, with the same limits.`,
       inputSchema: {
         type: "object",
         properties: {
           agent: { type: "string", description: "The reviewer's pane id from status (or its name)." },
           space: { type: "string", description: "The reviewer's space name, when names repeat." },
           about: { type: "string", description: "What to review: a PR as #12 or its GitHub URL, or the pane id or name of the agent whose work it is." },
-          note: { type: "string", description: "What to look at, optional." },
+          goal: { type: "string", description: `What the work should do, optional (up to ${MAX_REVIEW_NOTE} characters). Left out, the reviewer takes it from the PR or the branch's commits.` },
+          note: { type: "string", description: `What to look at, optional (up to ${MAX_REVIEW_NOTE} characters). Not the author's conclusions.` },
+          author_report: { type: "string", description: `The author's report or digest, optional (up to ${MAX_REVIEW_REPORT} characters). Leave it out for a blind review.` },
         },
         required: ["agent", "about"],
       },

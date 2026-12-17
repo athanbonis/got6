@@ -63,7 +63,7 @@ const SNAP: EngineSnapshot = {
 
 type Wait = ReturnType<NonNullable<LeadAgentsDeps["waitFacts"]>>
 
-function setup(options: { wait?: (paneId: string) => Partial<Wait>; left?: (paneId: string) => string | null; mine?: string[] } = {}) {
+function setup(options: { wait?: (paneId: string) => Partial<Wait>; left?: (paneId: string) => string | null; mine?: string[]; checked?: string[] } = {}) {
   // Started 10 hours ago; last messages one hour apart, p1 the oldest.
   let started: LeadStarted[] = NAMES.map((name, index) => ({ paneId: `p${index + 1}`, workspaceId: "w1", name, at: new Date(NOW - 10 * HOUR).toISOString() }))
   const ends: EndInput[] = []
@@ -93,7 +93,10 @@ function setup(options: { wait?: (paneId: string) => Partial<Wait>; left?: (pane
       const index = Number(agent.paneId.slice(1))
       return { needsOwner: null, card: false, queued: false, lastAt: NOW - (8 - index) * HOUR, ...options.wait?.(agent.paneId) }
     },
-    workLeft: async (agent) => options.left?.(agent.paneId) ?? null,
+    workLeft: async (agent) => {
+      options.checked?.push(agent.paneId)
+      return options.left?.(agent.paneId) ?? null
+    },
   })
   return { agents, ends, done, started: () => started }
 }
@@ -138,4 +141,15 @@ test("status marks the agents a start would free", async () => {
   const text = statusText({ snapshot: SNAP, messages: [], acknowledged: new Set(), waiting: new Map(), deskWorkspaceId: "desk", cards: [], started: started(), freeable: free })
   expect(text).toContain("- a1 [p1] (claude, idle) · started by you · can be freed")
   expect(text).toContain("- a2 [p2] (claude, idle) · started by you\n")
+})
+
+test("below the cap status checks no worktrees", async () => {
+  const checked: string[] = []
+  const { agents, started } = setup({ checked })
+  const fewer = { ...SNAP, agents: SNAP.agents.filter((agent) => agent.paneId !== "p6") }
+  expect(started()).toHaveLength(LEAD_AGENT_CAP)
+  expect((await agents.freeable(fewer)).size).toBe(0)
+  expect(checked).toEqual([])
+  expect((await agents.freeable(SNAP)).size).toBeGreaterThan(0)
+  expect(checked.length).toBeGreaterThan(0)
 })

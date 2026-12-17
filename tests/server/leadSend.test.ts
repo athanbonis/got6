@@ -101,12 +101,12 @@ test("the limit counts sends that may have arrived, and a refusal is final for t
 
 test("ask_review sends the review request for a PR or another agent's work, never the reviewer's own", async () => {
   const { sender, sends } = setup()
-  expect((await sender.askReview({ agent: "rev", space: null, about: { pr: "#12" }, note: "Auth only." })).ok).toBe(true)
-  expect(sends[0]?.text).toMatch(/^Boss \(lead\): Please review PR #12\.\n\nAuth only\.\n\nDon't change files/)
-  expect((await sender.askReview({ agent: "rev", space: null, about: { agent: "alpha" }, note: "" })).ok).toBe(true)
+  expect((await sender.askReview({ agent: "rev", space: null, about: { pr: "#12" }, note: "Auth only.", goal: "", authorReport: "" })).ok).toBe(true)
+  expect(sends[0]?.text).toMatch(/^Boss \(lead\): Please review PR #12\.\n\nNo goal was given[^\n]*\n\nAuth only\.\n\nCheck it on your own:[^\n]*\n\nDon't change files/)
+  expect((await sender.askReview({ agent: "rev", space: null, about: { agent: "alpha" }, note: "", goal: "", authorReport: "" })).ok).toBe(true)
   expect(sends[1]?.text).toContain("Please review the work of alpha in api, in C:/api/.claude/worktrees/alpha.")
-  expect(await sender.askReview({ agent: "rev", space: null, about: { agent: "rev" }, note: "" })).toMatchObject({ ok: false })
-  expect(await sender.askReview({ agent: "rev", space: null, about: { agent: "Boss" }, note: "" })).toMatchObject({ ok: false })
+  expect(await sender.askReview({ agent: "rev", space: null, about: { agent: "rev" }, note: "", goal: "", authorReport: "" })).toMatchObject({ ok: false })
+  expect(await sender.askReview({ agent: "rev", space: null, about: { agent: "Boss" }, note: "", goal: "", authorReport: "" })).toMatchObject({ ok: false })
   expect(sends).toHaveLength(2)
 })
 
@@ -115,7 +115,7 @@ test("an agent in Auto mode gets nothing unless its space lets the lead message 
   let allowed = false
   const { sender, sends } = setup({ permissionModeOf: (agent) => modes[agent.paneId] ?? "ask", leadMessagesIn: (space) => space.id === "w1" && allowed })
   expect(await sender.sendTask({ agent: "alpha", space: null, text: "x" })).toEqual({ ok: false, error: AUTO_MODE_TEXT })
-  expect(await sender.askReview({ agent: "alpha", space: null, about: { pr: "#1" }, note: "" })).toEqual({ ok: false, error: AUTO_MODE_TEXT })
+  expect(await sender.askReview({ agent: "alpha", space: null, about: { pr: "#1" }, note: "", goal: "", authorReport: "" })).toEqual({ ok: false, error: AUTO_MODE_TEXT })
   expect((await sender.sendTask({ agent: "rev", space: null, text: "x" })).ok).toBe(true)
   allowed = true
   expect((await sender.sendTask({ agent: "alpha", space: null, text: "x" })).ok).toBe(true)
@@ -129,6 +129,6 @@ test("each send that may have arrived marks the agent as tasked, so its reply wa
   const { sender, setAnswer } = setup({ tasked: (paneId, at) => void tasked.push(`${paneId}@${at}`) })
   await sender.sendTask({ agent: "alpha", space: null, text: "x" })
   setAnswer({ ok: false, status: 409, error: "agent_blocked" })
-  await sender.askReview({ agent: "rev", space: null, about: { pr: "#1" }, note: "" })
+  await sender.askReview({ agent: "rev", space: null, about: { pr: "#1" }, note: "", goal: "", authorReport: "" })
   expect(tasked).toEqual(["w1:p1@t"])
 })
