@@ -8,7 +8,23 @@ import type { AutoLinkView } from "./autoLinks.js"
 import type { SpaceLink } from "./spaceAbout.js"
 import type { TopicVersion } from "./topicHistory.js"
 import type { SpaceGroup } from "./spaceGroups.js"
+import type { SpacePlan } from "./leadPlan.js"
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "unknown"
+
+// One of the lead's messages held for an agent: the first line, capped.
+export interface QueuedPreview {
+  text: string
+  at: string
+}
+
+// A follow-up still waiting: its line ("After Ana finishes (success) → message Bob") and the message, capped.
+export interface PendingFollowUp {
+  id: string
+  line: string
+  message: string
+  // Finished while the lead is paused; goes once it is resumed.
+  held?: boolean
+}
 
 export interface Space {
   id: string
@@ -33,6 +49,10 @@ export interface Space {
   managed?: boolean
   // A plain folder in Got6's spaces folder, no repo (Spaces as folders): agents start in it, no worktree. Left out otherwise.
   folderSpace?: boolean
+  // The lead's plan for this space today (set_plan); left out when none.
+  plan?: SpacePlan
+  // Follow-ups waiting that involve this space ("after X: send Y"); left out when none.
+  followUps?: PendingFollowUp[]
   // A plain-folder space's attached repos (Spaces as folders); left out when none.
   attachedRepos?: { id: string; name: string; path: string; github?: string }[]
   // org/repo being cloned for this space now (the lead's attach_repo); left out when none.
@@ -107,6 +127,8 @@ export interface Agent {
   handover?: AgentHandover
   // The lead's message waiting until this agent is idle; left out when none.
   leadQueued?: { text: string; at: string }
+  // All the lead's messages waiting for this agent, oldest first, short previews; left out when none.
+  leadQueue?: QueuedPreview[]
   // Stopped at its usage limit and goes on by itself at this time (null: not known yet); left out otherwise.
   limitWait?: { id: string; at: string | null }
   // Its process was stopped after a while idle; its next message resumes the same session. savedBytes: its memory just

@@ -1,3 +1,4 @@
+import type { Decision } from "../../src/shared/leadDesk.js"
 import { NoteDot } from "./NoteDot.js"
 import type { SwitchPreset } from "./agentControls.js"
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
@@ -129,6 +130,9 @@ interface ChannelProps {
   inDrawer?: boolean
   // Tool calls of this channel's agents waiting for Allow or Deny.
   permissions?: readonly PendingPermission[]
+  // The lead's cards, for the Progress tab's "Waiting on you"; "Answer" on one opens them on the Lead page.
+  decisions?: readonly Decision[]
+  onOpenCards?: () => void
   // More rows in the feed, each placed before the first message after at.
   extraLines?: readonly ExtraLine[]
   // The message box's own prompt, hint and prefill.
@@ -667,7 +671,17 @@ export function Channel(props: ChannelProps) {
         {tab === "links" && <SpaceLinksPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}
       </div>
       <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "progress")} aria-labelledby={tabDomId(tabIdBase, "progress")} hidden={tab !== "progress"}>
-        {tab === "progress" && <ProgressPanel agents={members} messages={messages} kinds={props.kinds} />}
+        {tab === "progress" && (
+          <ProgressPanel
+            space={space}
+            agents={members}
+            messages={messages}
+            kinds={props.kinds}
+            decisions={props.decisions ?? []}
+            asks={props.permissions ?? []}
+            onOpenWaiting={(row) => (row.kind === "card" && !deckHere ? props.onOpenCards?.() : spaceTab.choose("messages"))}
+          />
+        )}
       </div>
       {/* Kept mounted while hidden, so the feed keeps its scroll and the message box its text. */}
       <div className="messages-panel" role="tabpanel" id={panelDomId(tabIdBase, "messages")} aria-labelledby={tabDomId(tabIdBase, "messages")} hidden={tab !== "messages"}>

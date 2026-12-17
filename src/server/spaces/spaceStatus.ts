@@ -1,3 +1,4 @@
+import { prKey } from "../../shared/leadPlan.js"
 import { foldOld, markPrStates, type PrState } from "../../shared/autoLinks.js"
 import { linkInfo } from "../../shared/linkKinds.js"
 import type { SpaceLink } from "../../shared/spaceAbout.js"
@@ -33,6 +34,8 @@ export interface SpaceStatusOptions {
   // The saved looks; loaded once, saved after a check that changed any.
   snapshots?: { initial: ReadonlyMap<string, PrSnapshot>; save: (all: ReadonlyMap<string, PrSnapshot>) => void }
   everyMs?: number
+  // The PRs found merged in a check, as "owner/repo#number" in lower case (also ones merged while Got6 was down).
+  onMerged?: (merged: ReadonlySet<string>) => void
 }
 
 const TTL_MS = 2 * 60_000
@@ -129,6 +132,13 @@ export function createSpaceStatus(options: SpaceStatusOptions): SpaceStatus {
       known.map((item) => ({ label: item.pr.label, events: tells.has(item.pr.key) ? diffPr(before.get(item.pr.key), item.snapshot, me) : [] })),
     )
     if (note !== "") options.notify?.(note)
+    const merged = new Set(
+      known.flatMap((item) => {
+        const ref = item.snapshot.state === "merged" ? prRefOf(item.pr.url) : null
+        return ref === null ? [] : [prKey(`${ref.owner}/${ref.repo}`, ref.number)]
+      }),
+    )
+    if (merged.size > 0) options.onMerged?.(merged)
     const states = new Map<string, PrState>(known.map((item) => [item.pr.key, item.view.state]))
     await spaceHomes.editAutoLinks(space, (cur) => {
       const auto = foldOld(markPrStates(cur.auto, states, now()), now())
