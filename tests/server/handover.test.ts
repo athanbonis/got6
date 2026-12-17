@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -16,6 +15,7 @@ import { createUsageTracker, type UsageTracker } from "../../src/server/usage/us
 import type { Agent } from "../../src/shared/types.js"
 import { sessionHeaders } from "./session.js"
 import { fakeEngine, type FakeEngine, fakeEvents, type FakeEvents, pushReply, sampleSnapshot, withStatus } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -44,7 +44,7 @@ async function setup(options: { snap?: EngineSnapshot; waitMs?: number; decision
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-handover-"))
+  dir = await tempDir("got6-handover-")
   store = await openStore(dir)
   await setup()
 })

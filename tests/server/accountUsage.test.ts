@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -9,10 +8,11 @@ import { addedPlanAccounts, createAccountUsage, readingsFrom, sourceInFolder } f
 import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
 import type { PlanUsageDeps, PlanUsageSource } from "../../src/server/engine/planUsage.js"
 import type { AccountUsage } from "../../src/shared/types.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-account-usage-"))
+  dir = await tempDir("got6-account-usage-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -64,7 +64,7 @@ const credentials = (accessToken: string, expiresAt: number): string => JSON.str
 const USAGE_BODY = JSON.stringify({ five_hour: { utilization: 40, resets_at: "2026-12-13T15:00:00Z" }, seven_day: { utilization: 12, resets_at: "2026-12-18T00:00:00Z" } })
 
 test("an existing login folder: usage reads only its login file, and nothing in the folder is written, also with an expired or refused token", async () => {
-  const own = await mkdtemp(path.join(os.tmpdir(), "got6-own-usage-"))
+  const own = await tempDir("got6-own-usage-")
   try {
     const now = Date.parse("2026-12-13T12:00:00Z")
     const login = path.join(own, ".credentials.json")
@@ -125,7 +125,7 @@ test("an existing login folder: usage reads only its login file, and nothing in 
 })
 
 test("an existing-folder account takes part in fallback like Got6's own", async () => {
-  const own = await mkdtemp(path.join(os.tmpdir(), "got6-own-fallback-"))
+  const own = await tempDir("got6-own-fallback-")
   try {
     let usage: AccountUsage[] = []
     const store = openAccountsStore({ dir, enabled: () => true, newId: () => "acc0001", now: () => 1_000, readings: (_kind, list) => readingsFrom(usage, "Claude Code", list) })

@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises"
-import os from "node:os"
+import { readFile, readdir, realpath, rm } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import Fastify, { type FastifyInstance } from "fastify"
@@ -18,6 +17,7 @@ import { PERMISSION_MCP_ROUTE } from "../../src/server/permissions/permissionMcp
 import { registerPermissionRoutes } from "../../src/server/permissions/permissionRoutes.js"
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { tempDir } from "./tempDir.js"
 
 // web_search end to end: the whole process engine, a fake `codex app-server` (a node script, never the real CLI) that really
 // calls the tool over HTTP, Got6's MCP route, the card, and the search run: a second fake Codex.
@@ -38,7 +38,7 @@ let searchEnv: Record<string, string> = {}
 let runner: SearchRunner
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-web-search-")))
+  dir = await realpath(await tempDir("got6-web-search-"))
   const events = createMemoryEngineEvents()
   pushed = []
   events.subscribe((event) => void pushed.push(event))

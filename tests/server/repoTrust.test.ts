@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import Fastify from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -22,10 +21,11 @@ import { repoTrustArgs } from "../../src/server/engine/processEngine.js"
 import { registerRepoTrustRoutes } from "../../src/server/repos/repoTrustRoutes.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { cardActionLabel, checkCardActionInput, needsConfirm, parseCardAction } from "../../src/shared/cardActions.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-repo-trust-"))
+  dir = await tempDir("got6-repo-trust-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

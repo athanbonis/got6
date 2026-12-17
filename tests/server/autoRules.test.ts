@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
+import { chmod, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -12,6 +12,7 @@ import { createCommandRunner } from "../../src/server/lead/commandRunner.js"
 import { botSafeText, deployLike, secretLooking } from "../../src/server/lead/autoText.js"
 import { gitIntent } from "../../src/server/lead/autoGit.js"
 import { ghIntent } from "../../src/server/lead/autoGh.js"
+import { tempDir } from "./tempDir.js"
 
 // Some tests start a hundred git commands; on Windows that takes longer than the default 15 seconds.
 vi.setConfig({ testTimeout: 60_000 })
@@ -37,7 +38,7 @@ async function planted(): Promise<string> {
 }
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-auto-")))
+  dir = await realpath(await tempDir("got6-auto-"))
   globalConfig = await emptyGitConfig(dir)
   repo = path.join(dir, "work", "repo")
   notes = path.join(dir, "work", "notes")

@@ -162,7 +162,9 @@ import { createLimitWaits, type LimitWaitStore } from "../engine/limitWait.js"
 import { registerLimitWaitRoutes } from "./limitWaitRoutes.js"
 import type { PrSnapshotStore } from "../prs/prSnapshotStore.js"
 import { leadQuietStart } from "../lead/leadRestart.js"
+import { agentOutcome, parseRunView, runViewArgs } from "../lead/followUpWatch.js"
 import { createScheduler, type Scheduler } from "../lead/scheduler.js"
+import type { FollowAgent, FollowUpInput } from "../../shared/followUp.js"
 import { registerScheduleRoutes } from "../lead/scheduleRoutes.js"
 import type { ScheduleStore } from "../lead/scheduleStore.js"
 import type { CustomThemes } from "../settings/customThemes.js"
@@ -560,8 +562,24 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const leadUpdates = deps.replies ? trackLeadUpdates(deps.replies.events, () => deps.leadDesk?.data().paneId ?? null) : null
   // Scheduler: a due job hands its message to the lead through the owner's job path (set once the Lead desk routes exist).
   let scheduled: ((text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
+  // Follow-ups: an agent's message goes through the lead's send path (set once the runtime exists).
+  let followSend: ((to: FollowAgent, text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
+  const ghForRuns = deps.prStatusGh
   const scheduler: Scheduler | null =
-    deps.schedule && deps.leadDesk ? createScheduler({ initial: deps.schedule.initial, save: deps.schedule.save, now, fire: async (text) => (scheduled ? scheduled(text) : { ok: false, reason: "not_ready" }) }) : null
+    deps.schedule && deps.leadDesk
+      ? createScheduler({
+          initial: deps.schedule.initial,
+          save: deps.schedule.save,
+          now,
+          fire: async (text) => (scheduled ? scheduled(text) : { ok: false, reason: "not_ready" }),
+          followUps: {
+            agentOutcome: (paneId, since) => agentOutcome(store.all(), paneId, since),
+            ...(ghForRuns ? { runView: async (repo: string, runId: string) => { const answer = await ghForRuns(runViewArgs(repo, runId)); return answer.code === 0 ? parseRunView(answer.stdout) : null } } : {}),
+            sendToAgent: async (to, text) => (followSend ? followSend(to, text) : { ok: false, reason: "not_ready" }),
+            leadPaused: () => deps.leadDesk?.data().paused === true,
+          },
+        })
+      : null
   const leadRuntime =
     deps.leadDesk
       ? createLeadDeskRuntime({
@@ -646,7 +664,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
           ...(deps.leadQueue ? { queueStore: deps.leadQueue } : {}),
           atLimit: (paneId: string) => limitWaits.has(paneId),
-          ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead"), jobs: () => scheduler.view().jobs } } : {}),
+          ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead"), jobs: () => scheduler.view().jobs }, followUp: { create: (input: FollowUpInput) => scheduler.createFollowUp(input) } } : {}),
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
           ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
           // write_note: only a plain space folder, checked now; `homes` is built further down and used at call time.
@@ -1303,6 +1321,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       },
     })
     scheduled = registered.scheduled
+    if (leadRuntime) followSend = (to, text) => leadRuntime.followUpSend(to, text)
   }
   if (deps.phone && phoneStore && deviceListener && deviceGate) {
     // The lead's chat and open cards, nothing else: what a phone reads.

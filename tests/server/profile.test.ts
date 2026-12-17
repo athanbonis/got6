@@ -1,15 +1,15 @@
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { defaultDisplayName, gitUserName, localGitConfigPath, MAX_LINK_HOPS, openProfile, readGitConfigFile, type LinkFs } from "../../src/server/settings/profile.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 const noGit = async (): Promise<string | null> => null
 const gitSays = (text: string) => async (): Promise<string | null> => text
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-profile-"))
+  dir = await tempDir("got6-profile-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -201,7 +201,7 @@ test("localGitConfigPath gives up on a cycle and on a chain longer than the cap"
 })
 
 async function canSymlink(): Promise<boolean> {
-  const probe = await mkdtemp(path.join(os.tmpdir(), "got6-link-"))
+  const probe = await tempDir("got6-link-")
   try {
     await writeFile(path.join(probe, "target"), "")
     await symlink(path.join(probe, "target"), path.join(probe, "link"), "file")

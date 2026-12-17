@@ -1,5 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -20,6 +19,7 @@ import { accountStatusRun, adapterFor } from "../../src/server/engine/adapters.j
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import type { ActivityStep } from "../../src/shared/activity.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { tempDir } from "./tempDir.js"
 
 // Codex accounts against the fake: each run's CODEX_HOME, resumes that stay on their account, and the held lead on an account. The whole process engine against a fake `codex app-server` (a node script, never the real CLI).
 const FAKE_CODEX = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))
@@ -43,7 +43,7 @@ let runs = 0
 const runEnv: Record<string, string> = {}
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-codex-acct-"))
+  dir = await tempDir("got6-fake-codex-acct-")
   accounts = openAccountsStore({ dir, enabled: () => true, followsSession: (kind) => kind === "codex" })
   runs = 0
   const events = createMemoryEngineEvents()

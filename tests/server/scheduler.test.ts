@@ -219,7 +219,7 @@ test("delete removes the job and its notice", async () => {
   await scheduler.tick()
   const id = scheduler.view().jobs[0]?.id ?? ""
   expect(scheduler.remove(id).ok).toBe(true)
-  expect(scheduler.view()).toEqual({ jobs: [], missed: [] })
+  expect(scheduler.view()).toEqual({ jobs: [], missed: [], followUps: [] })
   expect(scheduler.remove(id).ok).toBe(false)
 })
 

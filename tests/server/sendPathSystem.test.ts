@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createSendPath } from "../../src/server/engine/sendPath.js"
@@ -7,11 +6,12 @@ import { createStartContext } from "../../src/server/spaces/spaceContext.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 let store: Store
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-sys-"))
+  dir = await tempDir("got6-sys-")
   store = await openStore(dir)
 })
 afterEach(() => rm(dir, { recursive: true, force: true }))

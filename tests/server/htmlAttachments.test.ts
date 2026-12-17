@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
@@ -15,6 +14,7 @@ import { imageKindOf, isHtmlId, MAX_HTML_BYTES } from "../../src/shared/imageId.
 import { isHtmlFile, precheck } from "../../web/src/attachments.js"
 import { fakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const PAGE = Buffer.from("<!doctype html><title>Design</title><script>alert(1)</script>")
@@ -49,7 +49,7 @@ describe("html attachments", () => {
   let app: FastifyInstance
 
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "standup-html-"))
+    dir = await tempDir("standup-html-")
     cwd = path.join(dir, "work")
     await mkdir(cwd)
     images = createImageStore(path.join(dir, "images"))

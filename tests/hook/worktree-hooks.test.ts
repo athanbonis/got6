@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
+import { tempDir } from "../server/tempDir.js"
 
 const GUARD = path.resolve("src/hook/guard-hook.mjs")
 const ENTER = path.resolve("src/hook/worktree-hook.mjs")
@@ -20,7 +20,7 @@ let home: string
 let server: Server | null
 
 beforeEach(async () => {
-  home = await mkdtemp(path.join(os.tmpdir(), "got6-wthook-"))
+  home = await tempDir("got6-wthook-")
   server = null
 })
 afterEach(async () => {

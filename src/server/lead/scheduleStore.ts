@@ -1,7 +1,9 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
+import { MAX_FOLLOW_UPS } from "../../shared/followUp.js"
 import { MAX_HISTORY, MAX_JOBS, type Job, type MissedRun, type RunRecord, type Schedule } from "../../shared/schedule.js"
 import { readOptional, writeAtomically } from "../core/folders.js"
+import { parseFollowUp } from "./followUpParse.js"
 import type { ScheduleData } from "./scheduler.js"
 
 // Scheduler: the jobs file, schedule.json in this desk's data folder (one file per desk). Written by Got6 only.
@@ -77,7 +79,9 @@ export function parseScheduleFile(raw: string | null): ScheduleData | null {
     if (one.version !== 1) return null
     const jobs = (Array.isArray(one.jobs) ? one.jobs : []).flatMap((job) => parseJob(job) ?? []).slice(0, 2 * MAX_JOBS)
     const missed = (Array.isArray(one.missed) ? one.missed : []).flatMap((entry) => parseMissed(entry) ?? []).filter((entry) => jobs.some((job) => job.id === entry.jobId))
-    return { version: 1, jobs, missed }
+    // Older files have no followUps.
+    const followUps = (Array.isArray(one.followUps) ? one.followUps : []).flatMap((entry) => parseFollowUp(entry) ?? []).slice(0, 2 * MAX_FOLLOW_UPS)
+    return { version: 1, jobs, missed, followUps }
   } catch {
     return null
   }
