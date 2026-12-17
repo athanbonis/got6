@@ -284,3 +284,11 @@
 .md-body .rt-h1 { font-size: 1.6em; }
 .md-body .rt-h2 { font-size: 1.35em; }
 .md-body .rt-h3 { font-size: 1.15em; }
+
+.preview-chip.held {
+  border-color: var(--warn-text, var(--border));
+}
+
+.preview-chip.held .preview-chip-text small {
+  color: var(--warn-text, var(--muted));
+}

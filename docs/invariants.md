@@ -351,3 +351,10 @@ A follow-up (the lead's `follow_up_job`) is marked done and saved in `schedule.j
 - `server/planSteps.test.ts`: "mark: skip, unskip and approve change one step; wrong moves are refused with a reason"; "the lead's next set_plan keeps what the owner set (skipped, approved) and the owner's order, for steps with the same text"; "set_plan takes why, est, after, branch and gate, and says what is wrong"; "a merged PR sets its link as the result; an agent's finish sets its report line; a gate and a skipped step never tick"
 - `server/leadDeskRoutes.test.ts`: "plan actions: the owner approves, skips, unskips and moves steps; the lead is told one line each, once, in one nudge"
 - `server/leadPlans.test.ts`: "set replaces the whole plan, an empty list clears it, and a known step keeps its state and time"; "a plan from an earlier day is gone"; "auto-tick: a merged PR is done; an agent's finish is done or failed; only open steps move"
+
+## 31. A held page link comes from a real check, and its fix request goes out once
+
+A page link is held only by a finished visual check that found errors; "not checked" (no browser, timeout, any failure) never holds one, and warnings never do. The agent that linked the page gets one fix request per page, saved in `visual-check.json` before it is typed, sent on a fresh snapshot under the shared guard and only to the same session (`sendToSame`); a request that did not go out is taken back. The check opens the page with the network off, one browser at a time, and always ends the browser and removes its profile folder.
+
+- `server/visualGate.test.ts`: "a page with errors is held, and the agent is asked once to fix it"; "the same version is not checked again; a later version that still fails is held and the agent is not asked twice"; "a fix request that did not go out is taken back, so the next version can ask"; "no browser: the page is shown as not checked and never held"; "sendToSame sends only to the same session of the same pane"
+- `server/visualBrowser.test.ts`: "one check runs at a time"; "the browser and its profile folder are gone after a check, also on a timeout"

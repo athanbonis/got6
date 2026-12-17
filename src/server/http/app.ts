@@ -200,6 +200,11 @@ import { registerGateRoutes } from "../gates/gateRoutes.js"
 import { reportGateTool } from "../gates/gateTools.js"
 import type { GateStore } from "../gates/gateStore.js"
 import { createQualityGate, raiseCardWhenDone } from "../gates/qualityGate.js"
+import type { PageChecker } from "../gates/visualBrowser.js"
+import { createVisualGate, sendToSame, type VisualGate } from "../gates/visualGate.js"
+import { registerVisualRoutes } from "../gates/visualRoutes.js"
+import type { VisualStore } from "../gates/visualStore.js"
+import { htmlAllowed } from "../previews/missingPath.js"
 import { healthOfBranch } from "../../shared/prCard.js"
 import { memoryNotebooks, type Notebooks } from "../handover/notebooks.js"
 import { cardEntry, handoverDecisionsText, parseEntries, recentDecisionsText } from "../spaces/decisionLog.js"
@@ -301,6 +306,8 @@ export interface AppDeps {
   changes?: ChangesReader
   // Quality gate results and settings; without it, those routes and the report_gate tool do not exist.
   gateStore?: GateStore
+  // The visual check of linked HTML pages; without both, no page is checked and no link is held.
+  visualCheck?: { store: VisualStore; checker: PageChecker }
   // Runs a space's setup command in a new worktree; a real shell when not given.
   runSetup?: RunSetup
   // Git for worktree setup; real git when not given.
@@ -901,6 +908,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   }
   // 👍 reactions the engine took but the store could not save; shown for this process.
   const unsavedReactions: Reaction[] = []
+  let visualGate: VisualGate | null = null
   if (deps.replies) {
     // One nudge a session to an agent that has made about 8 tool calls without a step list.
     const stepNudger = createStepNudger()
@@ -930,7 +938,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       prAdded: (space) => spaceStatus.soon(space),
     })
     if (pickups) followPickups(deps.replies.events, pickups)
-    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => void autoLinks.replyStored(message) })
+    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => {
+      void autoLinks.replyStored(message)
+      void visualGate?.replyStored(message).catch(() => undefined)
+    } })
   }
 
   registerSessionGate(app, { sessionKey, hookToken, webRoot, openLinks, cookieName: deps.cookieName, signIn: deps.signIn, now, voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)), device: deviceGate })
@@ -1221,6 +1232,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const previewRoots = (): string[] => previewRootsOf(poller.current(), { managedRoot: deps.managed?.root, homeOf: (space) => spaceHomes.get(space), extraFoldersOf: (agent) => (worktrees.find(agent)?.extras ?? []).map((extra) => extra.folder) })
   registerHtmlPreviewRoute(app, { server: previewServer, tokens: previewTokens, roots: previewRoots, devicePreviews, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
   registerLocalImageRoute(app, { roots: previewRoots })
+  if (deps.visualCheck) {
+    visualGate = createVisualGate({
+      ...deps.visualCheck,
+      roots: previewRoots,
+      allowed: htmlAllowed,
+      isLead: (workspaceId) => workspaceId === deps.leadDesk?.data().workspaceId,
+      sendFix: async (paneId, sessionId, text) => {
+        // Fresh snapshot under the shared guard; only the same agent session that linked the page.
+        const ran = await runFreshUnderGuard(guard, poller)((fresh) => sendToSame(fresh, paneId, sessionId, (me) => sendSystem(me, text)))
+        return ran.ok && ran.value
+      },
+    })
+    registerVisualRoutes(app, { gate: visualGate })
+  }
   registerMdPreviewRoute(app, { roots: previewRoots })
   manage = registerManageRoutes(app, { engine, poller, previewRoots, spaceHomes, groups, formerNames, withFreshSnapshot, refreshSnapshot, settings, worktrees, worktreeCleaner, addNote, folderAgents, repoRecords, isIdle, ...(deps.accounts ? { accounts: deps.accounts } : {}) })
   registerGroupRoutes(app, { groups, poller, withFreshSnapshot })
