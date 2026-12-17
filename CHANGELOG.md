@@ -5,6 +5,7 @@
 ### New
 
 - An Ask / Auto switch in the lead's own chat, beside "Where we stand?". It is the same setting as Settings, Lead, and the running lead takes it from its next turn, without a restart (Claude and Codex).
+- On a phone, the same switch is a small Ask / Auto label in the lead's top bar; a tap opens the two choices.
 - The lead in Auto gets the same Allow / Deny card as agents when Claude Code's own check blocks a call (now covered by a test).
 
 ### Changed

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { SettingsView } from "../../src/shared/got6Settings.js"
-import { LEAD_MODE_BUTTONS, leadModeNow } from "../../web/src/leadModeChoice.js"
+import { LEAD_MODE_BUTTONS, leadModeLabel, leadModeNow } from "../../web/src/leadModeChoice.js"
 
 const view = (value: unknown, locked = false, lockedWhy: string | null = null) => ({ settings: [{ id: "leadPermissionMode", value, locked, lockedWhy }] }) as unknown as SettingsView
 
@@ -18,4 +18,9 @@ test("a locked setting says why", () => {
 
 test("two short buttons: Ask and Auto", () => {
   expect(LEAD_MODE_BUTTONS.map((button) => button.label)).toEqual(["Ask", "Auto"])
+})
+
+test("the phone's label is the mode's word", () => {
+  expect(leadModeLabel("ask")).toBe("Ask")
+  expect(leadModeLabel("auto")).toBe("Auto")
 })

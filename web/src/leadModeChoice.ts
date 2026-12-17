@@ -15,3 +15,8 @@ export const LEAD_MODE_BUTTONS: readonly { mode: LeadModeChoice; label: string; 
   { mode: "ask", label: "Ask", title: "The lead asks before each action." },
   { mode: "auto", label: "Auto", title: "The lead acts alone. If Claude Code blocks something, you get a card." },
 ]
+
+// The phone's top-bar label: the word for the mode it is in.
+export function leadModeLabel(mode: LeadModeChoice): string {
+  return LEAD_MODE_BUTTONS.find((button) => button.mode === mode)?.label ?? "Ask"
+}
