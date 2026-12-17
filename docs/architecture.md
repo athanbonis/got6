@@ -17,7 +17,7 @@ A file may import its own folder, `src/shared/`, and any folder in a lower layer
 | 1 | `processes/`, `messages/` | leftover processes; the store, history, images, activity log |
 | 2 | `shell/` | `!command`, opening paths and programs |
 | 3 | `engine/`, `engine/<product>/` | the agent-neutral engine; one folder per product (`claude/`, `codex/`, `antigravity/`, `kimi/`, `grok/`) |
-| 4 | `settings/`, `usage/`, `permissions/`, `prs/`, `previews/`, `kit/`, `extensions/`, `updates/`, `phone/` | settings and setup, usage and cost, permission asks, PR status, previews, extensions, updates, phone |
+| 4 | `settings/`, `usage/`, `permissions/`, `prs/`, `previews/`, `extensions/`, `updates/`, `phone/` | settings and setup, usage and cost, permission asks, PR status, previews, extensions, updates, phone |
 | 5 | `handover/`, `install/` | handover and notebooks; installing agent CLIs from Setup |
 | 6 | `spaces/` | spaces, groups, decisions, workflow pack |
 | 7 | `worktrees/` | worktrees and folder agents |
