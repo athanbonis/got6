@@ -1,14 +1,14 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createAgentFolders, describeAgentFolder, mainRepoOf } from "../../src/server/engine/agentFolders.js"
 import type { AgentFolder } from "../../src/shared/types.js"
+import { tempDir } from "./tempDir.js"
 
 let root: string
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "standup-agent-folders-"))
+  root = await tempDir("standup-agent-folders-")
 })
 afterEach(async () => {
   await rm(root, { recursive: true, force: true })

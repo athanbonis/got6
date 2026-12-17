@@ -148,7 +148,7 @@ test("only the lead's run lists status, read_reply and decide; decide adds a car
   const other = leadToken("w1:p1")
   const token = leadToken(paneId)
   expect(await toolNames(other)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "report_steps"])
-  expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "write_note", "react", "record_decision"])
+  expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "follow_up_job", "write_note", "react", "record_decision"])
   await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Tests pass.\nDetails.", transcriptPath: "" })
   const status = await callTool(token, "status", {})
   expect(status.content[0].text).toContain("- alpha [w1:p1] (claude, idle) · connectors: not reported yet · last reply")
@@ -1226,6 +1226,22 @@ test("scheduler: the lead schedules a job with a tool, at most 5 active, and the
   expect((await callTool(token, "schedule_job", { name: "x", message: "m", cron: "* * * * *" })).isError).toBe(true)
   await call("PUT", "/api/lead-desk/paused", { paused: true })
   expect((await callTool(token, "schedule_job", input(6))).isError).toBe(true)
+})
+
+test("scheduler: the lead sets a follow-up with a tool; it shows in the list and cancels like a job", async () => {
+  const paneId = await startLead()
+  const token = leadToken(paneId)
+  expect(await toolNames(token)).toContain("follow_up_job")
+  const made = await callTool(token, "follow_up_job", { after: { agent: "alpha" }, when: "success", to: "lead", message: "Check alpha's PR." })
+  expect(made.isError).toBeUndefined()
+  const listed = (await call("GET", "/api/schedule")).json().followUps
+  expect(listed).toMatchObject([{ after: { kind: "agent", paneId: "w1:p1", name: "alpha" }, when: "success", to: { kind: "lead" }, message: "Check alpha's PR." }])
+  expect(store.notes().some((note) => note.text.includes("set a follow-up: After alpha finishes (success) → message lead"))).toBe(true)
+  expect((await callTool(token, "follow_up_job", { after: { agent: "nobody" }, to: "lead", message: "m" })).isError).toBe(true)
+  expect((await callTool(token, "follow_up_job", { after: { agent: "alpha" }, to: "lead", message: "" })).isError).toBe(true)
+  expect((await call("DELETE", `/api/schedule/jobs/${listed[0].id}`)).statusCode).toBe(204)
+  expect((await call("GET", "/api/schedule")).json().followUps).toEqual([])
+  expect(engine.prompts).toHaveLength(0)
 })
 
 test("scheduler: other agents do not get schedule_job", async () => {

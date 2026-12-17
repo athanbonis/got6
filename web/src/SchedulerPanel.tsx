@@ -1,5 +1,6 @@
 import { withDeviceClock } from "./format.js"
 import { useCallback, useEffect, useState } from "react"
+import { followUpLine, followUpState, type FollowUp } from "../../src/shared/followUp.js"
 import { describeSchedule, MAX_MESSAGE, MAX_NAME, type Job, type MissedRun } from "../../src/shared/schedule.js"
 import { addJob, answerMissed, deleteJob, fetchSchedule, pauseJob, runJob, type SchedulerResult } from "./schedulerApi.js"
 import { emptyForm, EVERY_CHOICES, formInput, whenText, type JobForm, type Repeat } from "./schedulerForm.js"
@@ -17,7 +18,7 @@ const REPEATS: ReadonlyArray<readonly [Repeat, string]> = [
 
 // Scheduled jobs: missed runs, the list and an add form. Jobs only wake the lead with a message.
 export function SchedulerPanel() {
-  const [view, setView] = useState<{ jobs: Job[]; missed: MissedRun[] } | null>(null)
+  const [view, setView] = useState<{ jobs: Job[]; missed: MissedRun[]; followUps: FollowUp[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [form, setForm] = useState<JobForm | null>(null)
@@ -81,6 +82,13 @@ export function SchedulerPanel() {
         <ul className="scheduler-list small">
           {view.jobs.map((job) => (
             <JobRow key={job.id} job={job} busy={busy} onAct={act} />
+          ))}
+        </ul>
+      )}
+      {view.followUps.length > 0 && (
+        <ul className="scheduler-list small" aria-label="Follow-ups">
+          {view.followUps.map((followUp) => (
+            <FollowUpRow key={followUp.id} followUp={followUp} busy={busy} onAct={act} />
           ))}
         </ul>
       )}
@@ -166,6 +174,24 @@ export function SchedulerPanel() {
         </form>
       )}
     </section>
+  )
+}
+
+function FollowUpRow({ followUp, busy, onAct }: { followUp: FollowUp; busy: boolean; onAct: (work: () => Promise<SchedulerResult>) => Promise<boolean> }) {
+  const waiting = followUp.finishedAt === undefined
+  return (
+    <li className={waiting ? undefined : "quiet"}>
+      <span className="scheduler-name">
+        <strong>{followUpLine(followUp)}</strong>
+        <span className="scheduler-badge muted">By lead</span>
+      </span>
+      <span className="muted">{followUpState(followUp)}</span>
+      <span className="scheduler-row-acts">
+        <button type="button" className="act danger" disabled={busy} onClick={() => void onAct(() => deleteJob(followUp.id))}>
+          {waiting ? "Cancel" : "Delete"}
+        </button>
+      </span>
+    </li>
   )
 }
 

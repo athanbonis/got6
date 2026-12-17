@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises"
-import os from "node:os"
+import { readFile, readdir, rm } from "node:fs/promises"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -7,6 +6,7 @@ import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { registerProviderRoutes, startProvider } from "../../src/server/settings/providerRoutes.js"
 import { openProvidersStore } from "../../src/server/settings/providersStore.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "sk-test-0123456789abcdef"
 const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "Garden" }], agents: [{ paneId: "m1", tabId: "t1", workspaceId: "w1", name: "fixer", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x" }, { paneId: "m2", tabId: "t2", workspaceId: "w1", name: "other", agentType: "codex", status: "idle", sessionId: null, cwd: "C:/x" }] }
@@ -15,7 +15,7 @@ let dir: string
 let app: FastifyInstance
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-provider-routes-"))
+  dir = await tempDir("got6-provider-routes-")
   app = Fastify()
   registerProviderRoutes(app, { store: openProvidersStore({ dir, env: () => ({ OR_KEY: KEY }) }), supports: (kind) => kind === "claude", kinds: ["claude"], withFreshSnapshot: (_reply, change) => change(SNAPSHOT) })
   await app.ready()

@@ -1,6 +1,5 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import http from "node:http"
-import os from "node:os"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
@@ -25,6 +24,7 @@ import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const IS_WINDOWS = process.platform === "win32"
 const KEY = "session-key-123"
@@ -34,7 +34,7 @@ let root: string
 let design: string
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-preview-")))
+  dir = await realpath(await tempDir("got6-preview-"))
   root = path.join(dir, "root")
   design = path.join(root, ".superpowers", "design")
   await mkdir(path.join(design, "sub"), { recursive: true })

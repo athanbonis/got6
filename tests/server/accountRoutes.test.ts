@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
@@ -10,6 +9,7 @@ import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { deviceRule } from "../../src/server/phone/deviceGate.js"
 import type { TerminalResult } from "../../src/server/shell/terminalWindow.js"
 import type { AccountProcesses, LoginRun, LoginState } from "../../src/server/usage/accountLogin.js"
+import { tempDir } from "./tempDir.js"
 
 const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "Garden" }], agents: [{ paneId: "m1", tabId: "t1", workspaceId: "w1", name: "fixer", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x" }] }
 
@@ -18,7 +18,7 @@ let app: FastifyInstance
 let on: boolean
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-account-routes-"))
+  dir = await tempDir("got6-account-routes-")
   on = true
   app = Fastify()
   registerAccountRoutes(app, { store: openAccountsStore({ dir, enabled: () => on }), kinds: () => ["claude"], withFreshSnapshot: (_reply, change) => change(SNAPSHOT) })
@@ -104,7 +104,7 @@ describe("sign in and existing folders", () => {
     opened = []
     result = { ok: true }
     now = 1_000_000
-    own = await mkdtemp(path.join(os.tmpdir(), "got6-own-route-"))
+    own = await tempDir("got6-own-route-")
     signApp = Fastify()
     registerAccountRoutes(signApp, {
       store: openAccountsStore({ dir, enabled: () => on }),
@@ -181,7 +181,7 @@ describe("browser sign-in, who is signed in, found folders", () => {
     cancelled = []
     statusReads = []
     foundCalls = 0
-    own = await mkdtemp(path.join(os.tmpdir(), "got6-found-route-"))
+    own = await tempDir("got6-found-route-")
     const processes: AccountProcesses = {
       startLogin: async (key, run, onDone) => {
         if (states.get(key)?.state === "waiting") return { ok: false, error: "busy" }

@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { walkFolder, type WalkEntry } from "../../src/server/lead/fileWalk.js"
@@ -8,13 +7,14 @@ import { leadListFilesTool, leadSearchFilesTool, type FindFilesDeps } from "../.
 import { LEAD_READ_MAX_BYTES } from "../../src/server/lead/leadReadFile.js"
 import { readPlainFile } from "../../src/server/lead/leadPaths.js"
 import { PAUSED_TEXT } from "../../src/server/lead/leadTools.js"
+import { tempDir } from "./tempDir.js"
 
 let base: string
 let root: string
 let outside: string
 
 beforeEach(async () => {
-  base = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-find-")))
+  base = await realpath(await tempDir("got6-find-"))
   root = path.join(base, "space")
   outside = path.join(base, "outside")
   await mkdir(path.join(root, "src", "deep"), { recursive: true })

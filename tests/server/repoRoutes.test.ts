@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -12,6 +11,7 @@ import { openStore } from "../../src/server/messages/store.js"
 import { SIGNED_OUT_STATUS } from "../../src/shared/signedOut.js"
 import { fakeEngine } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -34,7 +34,7 @@ const fakeGit: GitRunner = async (_cwd, args) => {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-repo-routes-"))
+  dir = await tempDir("got6-repo-routes-")
   root = path.join(dir, "Got6")
   clones = []
   cloneResult = { code: 0, stdout: "", stderr: "" }

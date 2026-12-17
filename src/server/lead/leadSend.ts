@@ -137,7 +137,7 @@ export function createLeadSender(deps: LeadSendDeps): LeadSender {
     return { ok: true, text: `${agent.name} can't take it now, so it is held as #${place} and goes in order once ${agent.name} takes messages. ${LEAD_CANCEL_QUEUED_TOOL} cancels it.` }
   }
 
-  const sendTo = async (target: { agent: string; space: string | null }, compose: (fresh: EngineSnapshot, agent: SnapshotAgent) => Promise<Composed>, queueWhenBusy: boolean, tool: string): Promise<LeadSendResult> => {
+  const sendTo = async (target: { agent: string; space: string | null; workspaceId?: string }, compose: (fresh: EngineSnapshot, agent: SnapshotAgent) => Promise<Composed>, queueWhenBusy: boolean, tool: string): Promise<LeadSendResult> => {
     const ran = await deps.run(async (fresh): Promise<LeadSendResult> => {
       const active = deps.active()
       if (active === "paused") return { ok: false, error: PAUSED_TEXT }
@@ -145,6 +145,7 @@ export function createLeadSender(deps: LeadSendDeps): LeadSender {
       const found = findAgent(fresh, deps.deskWorkspaceId(), target.agent, target.space ?? undefined)
       if (!found.ok) return found
       const { agent, space } = found
+      if (target.workspaceId !== undefined && agent.workspaceId !== target.workspaceId) return { ok: false, error: `${agent.name} is not the agent it was set for. Not sent.` }
       const refused = refusal(agent, fresh)
       if (refused !== null) return { ok: false, error: refused }
       // Behind an answer waiting for it, or messages held before: it waits its turn.

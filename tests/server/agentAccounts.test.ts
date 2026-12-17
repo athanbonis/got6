@@ -1,10 +1,8 @@
-import { mkdtemp } from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { agentAccount, shortFolder, USUAL_LOGIN } from "../../src/server/usage/agentAccounts.js"
 import { openAccountsStore } from "../../src/server/usage/accountsStore.js"
-import { removeTempDir } from "./tempDir.js"
+import { removeTempDir, tempDir } from "./tempDir.js"
 
 let dir: string
 let on = true
@@ -22,7 +20,7 @@ const AGENT = { paneId: "p1", name: "fixer" }
 const view = (store: ReturnType<typeof open>, lead = false) => agentAccount({ kind: "claude", agent: AGENT, space: SPACE, lead }, store, USUAL, HOME)
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-agent-accounts-"))
+  dir = await tempDir("got6-agent-accounts-")
   on = true
   n = 0
 })

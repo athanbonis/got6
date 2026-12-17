@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { writeFile } from "node:fs/promises"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -10,6 +9,7 @@ import { openPrSnapshots, parseSnapshotFile, PR_SNAPSHOT_VERSION, PR_SNAPSHOTS_F
 import { createSpaceStatus, prLinksOf } from "../../src/server/spaces/spaceStatus.js"
 import { DONE_FOLD_MS } from "../../src/shared/autoLinks.js"
 import { MAX_TOPIC } from "../../src/shared/spaceAbout.js"
+import { tempDir } from "./tempDir.js"
 
 const SPACE = { id: "w1", label: "garden" }
 const PR1 = "https://github.com/acme/widgets/pull/1"
@@ -34,7 +34,7 @@ let notes: string[]
 let user: GhResult
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-space-status-"))
+  dir = await tempDir("got6-space-status-")
   clock = Date.parse("2026-12-01T10:00:00.000Z")
   homes = await openSpaceHomes(dir, () => clock)
   calls = []

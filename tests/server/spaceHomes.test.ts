@@ -1,15 +1,15 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createHomeResolver, homeFolderOf, MAX_SPACE_HOMES, MODES_AUTO_NOTE, modesToAuto, openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { hasWorkflowFolder } from "../../src/server/spaces/workflowPack.js"
+import { tempDir } from "./tempDir.js"
 
 let root: string
 let dataDir: string
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "got6-homes-"))
+  root = await tempDir("got6-homes-")
   dataDir = path.join(root, "data")
 })
 afterEach(async () => {

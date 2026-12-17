@@ -1,12 +1,13 @@
+import type { FollowUp } from "../../src/shared/followUp.js"
 import type { Job, JobInput, MissedRun, ScheduleView } from "../../src/shared/schedule.js"
 import { apiFetch } from "./apiFetch.js"
 
 function isView(value: unknown): value is ScheduleView {
   if (typeof value !== "object" || value === null) return false
-  return "jobs" in value && "missed" in value && Array.isArray(value.jobs) && Array.isArray(value.missed)
+  return "jobs" in value && "missed" in value && "followUps" in value && Array.isArray(value.jobs) && Array.isArray(value.missed) && Array.isArray(value.followUps)
 }
 
-export async function fetchSchedule(): Promise<{ jobs: Job[]; missed: MissedRun[] } | null> {
+export async function fetchSchedule(): Promise<{ jobs: Job[]; missed: MissedRun[]; followUps: FollowUp[] } | null> {
   try {
     const response = await apiFetch("/api/schedule", { cache: "no-store" })
     if (!response.ok) return null

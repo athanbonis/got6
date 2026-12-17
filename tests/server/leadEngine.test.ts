@@ -1,5 +1,4 @@
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -8,7 +7,7 @@ import { checkLeadEngineBody, parseLeadEngine, resolveLeadEngine, type LeadFacts
 import { registerLeadEngineRoutes } from "../../src/server/settings/leadEngineRoutes.js"
 import { openLeadEngineStore } from "../../src/server/settings/leadEngineStore.js"
 import { openProvidersStore } from "../../src/server/settings/providersStore.js"
-import { removeTempDir } from "./tempDir.js"
+import { removeTempDir, tempDir } from "./tempDir.js"
 
 const KEY = "sk-test-0123456789abcdef"
 
@@ -81,7 +80,7 @@ let app: FastifyInstance
 let opened: { settled(): Promise<void> }[] = []
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-lead-engine-"))
+  dir = await tempDir("got6-lead-engine-")
   const facts = machine()
   const providers = openProvidersStore({ dir, env: () => ({ OR_KEY: KEY }) })
   const store = openLeadEngineStore(dir, () => facts)
@@ -143,7 +142,7 @@ test("a damaged saved file refuses the start; a failed save changes nothing", as
   await writeFile(path.join(dir, "lead-engine.json"), "{nope")
   const store = openLeadEngineStore(dir, () => machine())
   expect(store.unusable()).toBe(true)
-  const blocked = await mkdtemp(path.join(os.tmpdir(), "got6-lead-engine-"))
+  const blocked = await tempDir("got6-lead-engine-")
   const failing = openLeadEngineStore(path.join(blocked, "file", "sub"), () => machine())
   await writeFile(path.join(blocked, "file"), "x")
   await expect(failing.set({ kind: "claude", provider: null, model: null })).rejects.toThrow()

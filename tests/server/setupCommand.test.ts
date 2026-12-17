@@ -1,14 +1,14 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { createSetupRunner, keepTail, lastLines, seconds, setupDoneNote } from "../../src/server/worktrees/setupCommand.js"
+import { tempDir } from "./tempDir.js"
 
 vi.setConfig({ testTimeout: 30_000 })
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-setup-"))
+  dir = await tempDir("got6-setup-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

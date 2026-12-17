@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.js"
@@ -9,10 +8,11 @@ import { createPickups, followPickups, MAX_PICKUPS, storePickups } from "../../s
 import { openStore } from "../../src/server/messages/store.js"
 import { createStartContext } from "../../src/server/spaces/spaceContext.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-pickups-"))
+  dir = await tempDir("got6-pickups-")
 })
 afterEach(() => rm(dir, { recursive: true, force: true }))
 

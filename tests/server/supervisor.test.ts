@@ -1,10 +1,10 @@
 import { EventEmitter } from "node:events"
 import { expect, test } from "vitest"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { forkServer, isChildMessage, isParentMessage, receiveHello, RESTART_EXIT_CODE, restartArgs, supervise, type ParentMessage, type SupervisedChild, type SupervisorDeps } from "../../src/server/cli/supervisor.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "k".repeat(64)
 
@@ -118,7 +118,7 @@ test("stops after too many restarts in a minute", async () => {
 })
 
 test("a real child process: restarted once on the restart code, then its exit code ends the supervisor", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "got6-supervisor-"))
+  const dir = await tempDir("got6-supervisor-")
   const file = path.join(dir, "runs.txt")
   const entry = fileURLToPath(new URL("../fixtures/supervisedChild.mjs", import.meta.url))
   const spawnChild = forkServer(entry)
