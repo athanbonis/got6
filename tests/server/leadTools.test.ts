@@ -187,7 +187,7 @@ test("send_task and ask_review check their input before sending, and refuse with
   expect(await call("send_task", { agent: "p1" })).toMatchObject({ isError: true })
   expect(await call("send_task", { agent: "p1", text: "Run the tests." })).toEqual({ text: "Sent.", isError: false })
   expect(await call("ask_review", { agent: "p2", about: "#12" })).toEqual({ text: "Busy.", isError: true })
-  expect(sent).toEqual([{ agent: "p1", space: null, text: "Run the tests." }, { agent: "p2", space: null, about: { pr: "#12" }, note: "" }])
+  expect(sent).toEqual([{ agent: "p1", space: null, text: "Run the tests." }, { agent: "p2", space: null, about: { pr: "#12" }, note: "", goal: "", authorReport: "" }])
   state.active = "paused"
   expect(await call("send_task", { agent: "p1", text: "Again." })).toEqual({ text: PAUSED_TEXT, isError: true })
   expect(sent).toHaveLength(2)

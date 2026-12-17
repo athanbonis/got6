@@ -6,6 +6,7 @@ import { checkPr, MAX_NAME_ARG } from "../../shared/leadDesk.js"
 
 export const MAX_TASK_TEXT = 4_000
 export const MAX_REVIEW_NOTE = 1_000
+export const MAX_REVIEW_REPORT = 4_000
 // Sends per target agent in any 10 minutes. Per lead overall it is a runaway guard: reaching it pauses the lead.
 export const SENDS_PER_AGENT = 20
 export const SENDS_PER_LEAD = 60
@@ -31,6 +32,10 @@ export interface AskReviewInput {
   space: string | null
   about: ReviewAbout
   note: string
+  // What the work should do; "" lets the reviewer take it from the PR or the commits.
+  goal: string
+  // The author's report, only when the lead chooses to pass it; "" keeps the review blind.
+  authorReport: string
 }
 
 type Check<T> = { ok: true; input: T } | { ok: false; error: string }
@@ -80,20 +85,45 @@ export function checkAskReviewInput(args: unknown): Check<AskReviewInput> {
   const pr = checkPr(args.about)
   const other = pr ? null : name(args.about)
   if (!pr && other === null) return { ok: false, error: "about: a PR as #12 or its GitHub URL, or the agent whose work to review." }
-  const note = args.note === undefined || args.note === null ? "" : body(args.note)
+  const note = optionalBody(args.note)
   if (note === null || note.length > MAX_REVIEW_NOTE) return { ok: false, error: `note: at most ${MAX_REVIEW_NOTE} characters.` }
-  return { ok: true, input: { agent, space, about: pr ? { pr } : { agent: other ?? "" }, note } }
+  const goal = optionalBody(args.goal)
+  if (goal === null || goal.length > MAX_REVIEW_NOTE) return { ok: false, error: `goal: at most ${MAX_REVIEW_NOTE} characters.` }
+  const authorReport = optionalBody(args.author_report)
+  if (authorReport === null || authorReport.length > MAX_REVIEW_REPORT) return { ok: false, error: `author_report: at most ${MAX_REVIEW_REPORT} characters.` }
+  return { ok: true, input: { agent, space, about: pr ? { pr } : { agent: other ?? "" }, note, goal, authorReport } }
+}
+
+function optionalBody(value: unknown): string | null {
+  return value === undefined || value === null ? "" : body(value)
 }
 
 // The work to review, as found: a PR, or the agent, its space and its folder.
 export type ReviewTarget = { pr: string } | { agent: string; space: string; folder: string }
 
-export function reviewText(target: ReviewTarget, note: string): string {
-  const what = "pr" in target ? `PR ${target.pr}` : `the work of ${target.agent} in ${target.space}, in ${target.folder}`
+export interface ReviewAsk {
+  note: string
+  goal: string
+  authorReport: string
+}
+
+// Blind by default: the reviewer gets the work, its diff and the goal, never the author's conclusions unless the lead
+// passes them, and then only after its own check.
+export function reviewText(target: ReviewTarget, ask: ReviewAsk): string {
+  const isPr = "pr" in target
+  const what = isPr ? `PR ${target.pr}` : `the work of ${target.agent} in ${target.space}, in ${target.folder}`
+  const diff = isPr ? "the PR's diff" : "its diff against its base branch"
+  const goalFrom = isPr ? "the PR title and description" : "the branch's commits"
+  const blind = ask.authorReport === ""
   return [
     `Please review ${what}.`,
-    note === "" ? null : note,
+    ask.goal === "" ? `No goal was given: take it from ${goalFrom}, and say in one line what you took it to be.` : `Goal: ${ask.goal}`,
+    ask.note === "" ? null : ask.note,
+    blind
+      ? `Check it on your own: read the code and ${diff} against the goal. You don't get the author's report; don't go by the author's own claims about the result${isPr ? " in the PR description" : ""}.`
+      : `Check it on your own first: read the code and ${diff} against the goal. Only then read the author's report below, and say where your view differs from it.`,
     "Don't change files or push. Reply with a verdict (ready or needs changes), up to 5 findings with file and line, and what you could not check.",
+    blind ? null : `Author's report:\n${ask.authorReport}`,
   ]
     .filter((part) => part !== null)
     .join("\n\n")
