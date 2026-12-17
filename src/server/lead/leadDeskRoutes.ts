@@ -34,7 +34,8 @@ import { deliverHeldJob, removeHeldJob, type JobDelivery, type RemoveHeld } from
 import { createSendLimiter, SENDS_PER_LEAD, type SendLimiter } from "./leadTasks.js"
 import { statusMemories } from "./statusDigest.js"
 import { findAgent, leadIntroText, leadMcpTools, PAUSED_TEXT, type AgentInfo, type SpaceInfo } from "./leadTools.js"
-import { LEAD_SCHEDULE_TOOL } from "../engine/toolNames.js"
+import { LEAD_FOLLOW_UP_TOOL, LEAD_SCHEDULE_TOOL } from "../engine/toolNames.js"
+import { followUpLine, type FollowAgent, type FollowUp, type FollowUpInput } from "../../shared/followUp.js"
 import { describeSchedule, type Job } from "../../shared/schedule.js"
 import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
@@ -135,6 +136,8 @@ export interface LeadDeskRuntimeDeps {
   bugReports?: Pick<BugReports, "draft" | "draftOf">
   // The lead's schedule_job tool: makes the job (by the lead); without it the tool is not offered.
   schedule?: { create: (raw: unknown) => { ok: true; job: Job } | { ok: false; error: string } }
+  // The lead's follow_up_job tool: saves the follow-up; without it the tool is not offered.
+  followUp?: { create: (input: FollowUpInput) => { ok: true; followUp: FollowUp } | { ok: false; error: string } }
   // The lead's make_theme tool: saves a draft theme; without it the tool is not offered.
   themes?: CustomThemes
   // The lead's note_style tool and the style notes in its role text; without it neither is used.
@@ -184,6 +187,8 @@ export interface LeadDeskRuntime {
   check(snapshot: EngineSnapshot): Promise<void>
   // A line for the lead's next nudge; dropped while paused.
   notice(text: string): void
+  // A follow-up's message to an agent, through send_task's path (held when the agent can't take it now).
+  followUpSend(to: FollowAgent, text: string): Promise<{ ok: true } | { ok: false; reason: string }>
   // The lead's message waiting for this agent, shown in its chat until sent.
   queuedFor(paneId: string): QueuedTask | null
   // Something waits for this agent that goes by itself once it is free: a lead message, an answer, a job.
@@ -413,6 +418,18 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   }
 
   const memoryFor = statusMemories()
+  // The lead's follow-up, then a note in the desk's chat and a Done line.
+  const followUpFor = (paneId: string, create: NonNullable<LeadDeskRuntimeDeps["followUp"]>["create"]) => async (input: FollowUpInput): Promise<{ ok: true; text: string } | { ok: false; error: string }> => {
+    const made = create(input)
+    if (!made.ok) return made
+    const line = followUpLine(made.followUp)
+    const workspaceId = desk.data().workspaceId
+    const name = deps.current()?.agents.find((agent) => agent.paneId === paneId)?.name ?? LEAD_DEFAULT_NAME
+    if (workspaceId !== null) await leadNote({ workspaceId, paneId, name }, `${name} set a follow-up: ${line}.`).catch(() => undefined)
+    await record({ tool: LEAD_FOLLOW_UP_TOOL, targets: [], summary: `Follow-up: ${line}`, result: "added" })
+    return { ok: true, text: `Follow-up saved: ${line}. Got6 sends it once, when that finishes; the owner can cancel it in the Scheduler list.` }
+  }
+
   // The lead's job, then a note in the desk's chat so the owner sees it and a Done line.
   const scheduleFor = (paneId: string, create: NonNullable<LeadDeskRuntimeDeps["schedule"]>["create"]) => async (raw: unknown): Promise<{ ok: true; text: string } | { ok: false; error: string }> => {
     const made = create(raw)
@@ -560,6 +577,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       accounts: deps.status?.accounts,
       bugReports: deps.bugReports,
       scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
+      followUpJob: deps.followUp ? followUpFor(paneId, deps.followUp.create) : undefined,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
       react: deps.addLeadReaction ? (emoji, back) => reactFor(paneId, emoji, back) : undefined,
@@ -682,6 +700,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       await leadAgents?.prune(snapshot)
     },
     notice: (text) => wake?.notice(text),
+    followUpSend: async (to, text) => {
+      const paneId = desk.data().paneId
+      const sender = paneId === null ? null : senderFor(paneId)
+      if (!sender) return { ok: false, reason: "the lead is not running" }
+      const sent = await sender.sendTask({ agent: to.paneId, space: null, text, workspaceId: to.workspaceId })
+      return sent.ok ? { ok: true } : { ok: false, reason: sent.error }
+    },
     queuedFor: (paneId) => queue.get(paneId),
     heldFor: (paneId) => queue.get(paneId) !== null || answers?.waiting(paneId) === true || (isLead(paneId) && desk.data().held.length > 0),
     answers,

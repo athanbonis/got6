@@ -1,0 +1,93 @@
+import { MAX_MESSAGE } from "./schedule.js"
+
+// Follow-ups: "when this agent or GitHub run finishes, send this message". Types, limits, checks and the list line.
+// Shared by server and page. Pure.
+
+export const MAX_FOLLOW_UPS = 10
+// A follow-up still waiting after this is dropped and the lead is told.
+export const FOLLOW_UP_MAX_WAIT_MS = 7 * 24 * 3_600_000
+export const FOLLOW_UP_KEEP_MS = 7 * 24 * 3_600_000
+
+export type FollowWhen = "any" | "success" | "failure"
+export type FollowOutcome = "success" | "failure"
+export interface FollowAgent {
+  paneId: string
+  workspaceId: string
+  name: string
+  space: string
+}
+export type FollowAfter = ({ kind: "agent" } & FollowAgent) | { kind: "run"; repo: string; runId: string }
+export type FollowTo = { kind: "lead" } | ({ kind: "agent" } & FollowAgent)
+// sent: the message went; dropped: it finished with another outcome than asked for; expired: waited 7 days;
+// failed: the message could not be handed over.
+export type FollowResult = "sent" | "dropped" | "expired" | "failed"
+
+export interface FollowUp {
+  id: string
+  after: FollowAfter
+  when: FollowWhen
+  to: FollowTo
+  message: string
+  createdAt: string
+  // A run's attempt number as last seen; a new one restarts the wait.
+  attempt?: number
+  // Set once it fired, was dropped or expired; removed 7 days later.
+  finishedAt?: string
+  result?: FollowResult
+  note?: string
+}
+
+export interface FollowUpInput {
+  after: FollowAfter
+  when: FollowWhen
+  to: FollowTo
+  message: string
+}
+
+const REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/
+const RUN_ID = /^\d{1,20}$/
+
+export const isFollowWhen = (value: unknown): value is FollowWhen => value === "any" || value === "success" || value === "failure"
+
+export const outcomeMatches = (when: FollowWhen, outcome: FollowOutcome): boolean => when === "any" || when === outcome
+
+// The message, checked.
+export function checkFollowMessage(value: unknown): string | null {
+  const text = typeof value === "string" ? value.trim() : ""
+  return text === "" || text.length > MAX_MESSAGE ? null : text
+}
+
+// A GitHub run given as repo and run id (a number or its text).
+export function checkRun(repo: unknown, run: unknown): { repo: string; runId: string } | null {
+  const id = typeof run === "number" && Number.isSafeInteger(run) && run > 0 ? String(run) : typeof run === "string" ? run.trim() : ""
+  const name = typeof repo === "string" ? repo.trim() : ""
+  return REPO.test(name) && RUN_ID.test(id) ? { repo: name, runId: id } : null
+}
+
+const sameAgent = (a: FollowAgent, b: FollowAgent): boolean => a.paneId === b.paneId && a.workspaceId === b.workspaceId
+
+export const sameFollowAgent = sameAgent
+
+// The page's one line: "After Ana finishes (success) → message Bob".
+export function followUpLine(f: Pick<FollowUp, "after" | "when" | "to">): string {
+  const to = f.to.kind === "lead" ? "lead" : f.to.name
+  if (f.after.kind === "agent") return `After ${f.after.name} finishes${f.when === "any" ? "" : ` (${f.when})`} → message ${to}`
+  const verb = f.when === "any" ? "finishes" : f.when === "success" ? "succeeds" : "fails"
+  return `After run ${f.after.runId} in ${f.after.repo} ${verb} → message ${to}`
+}
+
+const RESULTS: Record<FollowResult, string> = { sent: "sent", dropped: "dropped, other outcome", expired: "dropped, waited 7 days", failed: "not sent" }
+
+export function followUpState(f: Pick<FollowUp, "finishedAt" | "result">): string {
+  return f.finishedAt === undefined || f.result === undefined ? "waiting" : RESULTS[f.result]
+}
+
+// What the lead is told when its follow-up fires (to the lead), or could not be kept.
+export function followUpLeadText(f: Pick<FollowUp, "after" | "to" | "message">, outcome: FollowOutcome): string {
+  const what = f.after.kind === "agent" ? `${f.after.name} finished` : `run ${f.after.runId} in ${f.after.repo} finished`
+  return `[Follow-up: ${what}, ${outcome}] ${f.message}`
+}
+
+export function followUpNoticeText(f: Pick<FollowUp, "after" | "to">, why: string): string {
+  return `[Follow-up dropped: ${followUpLine({ ...f, when: "any" })}] ${why} Nothing was sent.`
+}

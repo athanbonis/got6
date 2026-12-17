@@ -1,0 +1,94 @@
+import { FOLLOW_UP_KEEP_MS, FOLLOW_UP_MAX_WAIT_MS, followUpLeadText, followUpNoticeText, outcomeMatches, type FollowAgent, type FollowOutcome, type FollowResult, type FollowUp } from "../../shared/followUp.js"
+import { runOutcome, type RunView } from "./followUpWatch.js"
+import type { FireResult } from "./scheduler.js"
+
+// Follow-ups: the once-a-minute check. A follow-up fires once: it is marked done and saved before anything is sent.
+// Agent-neutral.
+
+// What a follow-up needs: how an agent or a run finished, and a way to message an agent. The lead gets its message through `fire`.
+export interface FollowUpDeps {
+  // The outcome of the agent's first done or failed reply after `since`; null while there is none.
+  agentOutcome: (paneId: string, since: string) => FollowOutcome | null
+  // One look at a GitHub run; null when gh can't answer (the follow-up keeps waiting). Without it a run can't be watched.
+  runView?: (repo: string, runId: string) => Promise<RunView | null>
+  // Through send_task's path: shared guard, fresh snapshot, same-agent check, held when it can't take it now.
+  sendToAgent: (to: FollowAgent, text: string) => Promise<FireResult>
+}
+
+export interface FollowUpHost {
+  // The live list; entries are changed in place.
+  list: () => FollowUp[]
+  save: () => void
+  now: () => number
+  fire: (text: string) => Promise<FireResult>
+  deps: FollowUpDeps
+}
+
+const iso = (ms: number): string => new Date(ms).toISOString()
+
+function settle(host: FollowUpHost, f: FollowUp, result: FollowResult, note?: string): void {
+  f.finishedAt = iso(host.now())
+  f.result = result
+  if (note !== undefined) f.note = note
+}
+
+async function fireOne(host: FollowUpHost, f: FollowUp, outcome: FollowOutcome): Promise<void> {
+  if (!outcomeMatches(f.when, outcome)) {
+    settle(host, f, "dropped")
+    host.save()
+    return
+  }
+  // Saved as done first, so a restart or the next tick never sends it again.
+  settle(host, f, "sent")
+  host.save()
+  const sent =
+    f.to.kind === "lead"
+      ? await host.fire(followUpLeadText(f, outcome)).catch((): FireResult => ({ ok: false, reason: "failed" }))
+      : await host.deps.sendToAgent(f.to, f.message).catch((): FireResult => ({ ok: false, reason: "failed" }))
+  if (sent.ok) return
+  settle(host, f, "failed", sent.reason)
+  host.save()
+  if (f.to.kind === "agent") await host.fire(followUpNoticeText(f, `Could not send to ${f.to.name}: ${sent.reason}.`)).catch(() => undefined)
+}
+
+// What a run's state means now: an outcome to act on, or null to keep waiting.
+async function runState(host: FollowUpHost, f: FollowUp, run: { repo: string; runId: string }): Promise<FollowOutcome | null> {
+  const view = await host.deps.runView?.(run.repo, run.runId).catch(() => null)
+  // gh failed: keep waiting.
+  if (!view || !host.list().includes(f)) return null
+  if (f.attempt !== view.attempt) {
+    const first = f.attempt === undefined
+    f.attempt = view.attempt
+    host.save()
+    // A rerun restarts the wait; the old attempt's result is never used.
+    if (!first) return null
+  }
+  return runOutcome(view)
+}
+
+// Looks at each waiting follow-up once. Never throws.
+export async function checkFollowUps(host: FollowUpHost): Promise<void> {
+  const now = host.now()
+  const list = host.list()
+  const before = list.length
+  const kept = list.filter((f) => f.finishedAt === undefined || now - Date.parse(f.finishedAt) < FOLLOW_UP_KEEP_MS)
+  if (kept.length !== before) {
+    list.splice(0, list.length, ...kept)
+    host.save()
+  }
+  for (const f of [...list]) {
+    if (f.finishedAt !== undefined || !host.list().includes(f)) continue
+    try {
+      if (now - Date.parse(f.createdAt) > FOLLOW_UP_MAX_WAIT_MS) {
+        settle(host, f, "expired")
+        host.save()
+        await host.fire(followUpNoticeText(f, "It waited more than 7 days.")).catch(() => undefined)
+        continue
+      }
+      const outcome = f.after.kind === "agent" ? host.deps.agentOutcome(f.after.paneId, f.createdAt) : await runState(host, f, f.after)
+      if (outcome !== null && host.list().includes(f)) await fireOne(host, f, outcome)
+    } catch {
+      // The next check tries again.
+    }
+  }
+}
