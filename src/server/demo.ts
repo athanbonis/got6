@@ -160,7 +160,9 @@ function seedMessages(now: number, transcriptPath: string): Message[] {
 // One tool call waiting for Allow or Deny; faked here.
 function demoPermissions(none = false, leadPane: string | null = null): PermissionRouteDeps {
   const requests = createPermissionRequests({ timeoutMs: 24 * 60 * MINUTE_MS })
-  if (!none) void requests.ask("w1:p2", { toolName: "Bash", description: "pnpm vitest run src/currency --retry 3" })
+  // A simple test command offers "Don't ask again"; a call Claude Code's Auto check blocked says so.
+  if (!none) void requests.ask("w1:p2", { toolName: "Bash", description: "npm test -- src/currency", rule: "Bash(npm test:*)" })
+  if (!none) void requests.ask("w1:p5", { toolName: "Bash", description: "rm -rf migrations/tmp", blocked: { by: "Claude Code", reason: "Deletes files outside the task's scope." } })
   // --lead-desk: a long call on the lead's own pane, to see long asks in the desk and the deck.
   if (!none && leadPane !== null) {
     for (const run of [1, 2, 3]) void requests.ask(leadPane, { toolName: "Bash", description: `git log --oneline --since=2026-11-0${run} -- ${"src/payments/refunds/handlers/".repeat(6)}index.ts && pnpm vitest run ${"tests/payments/refunds/".repeat(5)}refund.test.ts --reporter=verbose` })
@@ -398,6 +400,7 @@ async function run(): Promise<void> {
   const store = await openStore(dir)
   if (desk?.reacted !== undefined) await store.addLeadReaction(desk.reacted, "👍")
   const spaceHomes = await openSpaceHomes(dir)
+  await spaceHomes.addAllowRule({ id: "w1", label: "payments" }, "Bash(pnpm run lint:*)")
   const profile = await openProfile(dir, { readGitConfig: async () => null, userName: () => "Sam Rivera" })
   const engine = fakeEngine(snapshot)
   const poller = createPoller(engine, store)
