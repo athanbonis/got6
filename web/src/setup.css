@@ -421,6 +421,29 @@ details[open] > summary .setup-chev,
   padding-bottom: 6px;
 }
 
+.setup-sources {
+  display: grid;
+  gap: 3px;
+  padding-bottom: 8px;
+}
+
+.setup-source-line {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: baseline;
+  column-gap: 8px;
+  min-height: 22px;
+}
+
+.setup-source-line > b {
+  font-size: 13px;
+}
+
+.setup-source-line .setup-spinner {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
 .setup-project + .setup-project {
   border-top: 1px solid var(--border);
 }

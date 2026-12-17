@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { foundKey, type FoundProject } from "../../src/shared/foundProjects.js"
 import { importLine, importText, makesOutside, resumeOn, type ImportRow } from "./projectImport.js"
 import { ADD_FOLDER_HELP, approvalText, emptyTitle, FOLDER_CHECK_TEXT, moreLabel, nameProblem, rowFacts } from "./projectsView.js"
+import { statusRows } from "./sourceStatus.js"
 import { checkFolder, type FolderCheckError } from "./setupApi.js"
 import { SetupIcon, Spinner } from "./SetupParts.js"
 import { ToolMark } from "./ToolMark.js"
@@ -224,6 +225,20 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
           </p>
         )}
       </div>
+      {phase !== "making" && phase !== "device" && (
+        <ul className="setup-sources" aria-label="Where Got6 looks">
+          {statusRows(projects.sources, phase === "looking").map((row) => (
+            <li key={row.id} className="setup-source-line" data-source={row.id}>
+              <b>{row.name}</b>
+              <span className={row.retry ? "small" : "muted small"} role={row.searching ? undefined : "status"}>
+                {row.searching && <Spinner />}
+                {row.text}
+                {row.retry && lookButton("Retry")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {phase !== "making" &&
         phase !== "looking" &&
         projects.notes.length > 0 && (
