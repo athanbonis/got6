@@ -1,3 +1,4 @@
+import { formatClock } from "./format.js"
 import type { AccountUsage, LimitWindow, LimitWindowName } from "../../src/shared/types.js"
 import { type ContextLevel, timeLeftWords } from "./usage.js"
 import { type AccountBars, accountBars, fillFraction } from "./usageBars.js"
@@ -24,12 +25,10 @@ export function ringLevel(window: LimitWindowName, percent: number, msLeft: numb
   return "quiet"
 }
 
-const pad = (n: number) => String(n).padStart(2, "0")
-
-// "19:00" today, "Wed 09:00" on another day; local time, 24-hour.
+// "19:00" today, "Wed 09:00" on another day; local time, in the device's format.
 export function resetClock(resetsAt: number, now: number): string {
   const date = new Date(resetsAt)
-  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`
+  const time = formatClock(date.toISOString())
   return date.toDateString() === new Date(now).toDateString() ? time : `${DAYS[date.getDay()]} ${time}`
 }
 

@@ -8,6 +8,9 @@ import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
 import { useKeptBox } from "./useKeptBox.js"
+import { formatClock } from "./format.js"
+import { plainPreviewFor } from "./textCache.js"
+import { useGraphList } from "./useGraphList.js"
 
 // The calm view after time away: the chat's last lines faded, the state, the box and a few suggestions; a "Where we stand" button that asks the lead.
 
@@ -33,11 +36,8 @@ interface LandingProps {
 
 function textOf(message: Message, leadName: string): string {
   if (message.kind === "blocked") return ""
-  return message.kind === "prompt" ? withoutLeadMention(message.text, leadName) : message.text
-}
-
-function clock(at: string): string {
-  return new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+  // One faded line: the words, without the Markdown marks.
+  return plainPreviewFor(message.id, message.kind === "prompt" ? withoutLeadMention(message.text, leadName) : message.text)
 }
 
 export function LeadLanding({ cards, messages, state, context, onReveal: reveal, onSend, graph, onStand }: LandingProps) {
@@ -56,6 +56,8 @@ export function LeadLanding({ cards, messages, state, context, onReveal: reveal,
   const input = useRef<HTMLInputElement>(null)
   const voice = useInputVoice(input, setText)
   const id = useId()
+  // No graph on a phone: the box is on the first screen.
+  const phone = useGraphList()
   const textRef = useRef(text)
   textRef.current = text
   // Open items are counted on the Earlier line; the list itself is in the chat.
@@ -121,7 +123,7 @@ export function LeadLanding({ cards, messages, state, context, onReveal: reveal,
       <div className="lead-earlier">
         <button type="button" className="lead-earlier-btn" onClick={() => leave(null, text)}>
           <span aria-hidden="true">↑</span>
-          {earlierParts(open, last === undefined ? null : clock(last.at)).map((part, index) => (
+          {earlierParts(open, last === undefined ? null : formatClock(last.at)).map((part, index) => (
             <span key={part} className={index === 1 && open > 0 ? "needs" : undefined}>
               {index > 0 && <span className="lead-earlier-sep">·</span>}
               {part}
@@ -135,7 +137,7 @@ export function LeadLanding({ cards, messages, state, context, onReveal: reveal,
         </span>
         <h1>What should we get done?</h1>
         <p className="lead-land-state">{state}</p>
-        {graph}
+        {!phone && graph}
         {onStand !== undefined && (
           <button type="button" className="btn lead-stand-btn" disabled={!context.engineUp} onClick={() => void ask(onStand)}>
             Where we stand?
@@ -172,7 +174,7 @@ export function LeadLanding({ cards, messages, state, context, onReveal: reveal,
             </button>
           ))}
         </div>
-        <p className="lead-hello-fine">
+        <p className="lead-hello-fine lead-land-keys">
           Scroll up, click Earlier or press <kbd>PgUp</kbd> for the whole chat.
         </p>
       </div>

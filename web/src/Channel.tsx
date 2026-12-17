@@ -1,3 +1,4 @@
+import { NoteDot } from "./NoteDot.js"
 import type { SwitchPreset } from "./agentControls.js"
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { leadChatLines } from "./leadChat.js"
@@ -20,7 +21,7 @@ import { chatRows, dayLabel, localDay, type ChatRow } from "./chatRows.js"
 import { Composer } from "./Composer.js"
 import { liveUpdateText, receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
-import { formatTime, formatWorked } from "./format.js"
+import { formatTime, formatWorked, withDeviceClock } from "./format.js"
 import { standupGroups, type StandupEntry, type StandupResult } from "./standup.js"
 import { MessageItem, messageDomId } from "./MessageItem.js"
 import { namesAgents } from "./bubbles.js"
@@ -189,12 +190,12 @@ function NoteLine({ note, onShowNotebook }: { note: Note; onShowNotebook?: Agent
   const inLeadChat = useContext(LeadChatContext) !== null
   if (note.handover !== undefined) {
     const open = onShowNotebook && (
-      <>
-        {" · "}
+      <span className="note-acts">
+        <NoteDot />
         <button type="button" className="link-button" aria-haspopup="dialog" onClick={() => onShowNotebook({ paneId: note.paneId, name: note.agentName })}>
           Open notebook
         </button>
-      </>
+      </span>
     )
     const line = (
       <span>
@@ -210,19 +211,22 @@ function NoteLine({ note, onShowNotebook }: { note: Note; onShowNotebook?: Agent
         <span>
           New shift · {note.agentName} · <time dateTime={note.at}>{formatTime(note.at)}</time>
           {onShowNotebook && (
-            <>
-              {" · "}
+            <span className="note-acts">
+              <NoteDot />
               <button type="button" className="link-button" aria-haspopup="dialog" onClick={() => onShowNotebook({ paneId: note.paneId, name: note.agentName })}>
                 Notebook
               </button>
-            </>
+            </span>
           )}
         </span>
       </li>
     )
+  const text = note.job || note.limit ? withDeviceClock(note.text) : note.text
   return (
     <li className="muted small usage-alert">
-      <span className="note-text">{note.text}</span>
+      <span className="note-text" title={text}>
+        {text}
+      </span>
       <span className="note-sep" aria-hidden="true">
         {" · "}
       </span>

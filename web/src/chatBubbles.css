@@ -336,6 +336,17 @@
   white-space: nowrap;
 }
 
+/* A note's buttons: part of the line here, a row of their own on a phone (phoneLayout.css). */
+.note-acts {
+  display: contents;
+}
+
+/* A " · " and its button stay together and keep their size; the text is what gets cut. */
+.bubble-chat .usage-alert .note-acts > span {
+  flex: none;
+  white-space: nowrap;
+}
+
 /* Shell runs: the same glass, a little clearer. */
 .bubble-chat .shell-run {
   max-width: min(100%, 640px);

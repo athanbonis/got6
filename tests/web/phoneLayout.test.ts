@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "vitest"
+import { LIST_QUERY } from "../../web/src/liveGraphListView.js"
 import { PHONE_QUERY } from "../../web/src/phoneScreen.js"
 
 // Line endings are normalised: a Windows checkout has CRLF.
@@ -81,4 +82,30 @@ test("the phone's top bar wins over the compact layout's: one height with the pa
 test("Settings: the way back is in the header's own row, so it shares the title's centre line", () => {
   expect(read("SettingsPage.tsx")).toMatch(/<header className="channel-head">\s*<BackToChat /)
   expect(read("settings.css")).toMatch(/\.settings-page \.back-to-chat \{ position: static/)
+})
+
+// A phone either way up, by the same query as the Live graph's list.
+const handset = blocks(css).find(({ head }) => head === `@media ${LIST_QUERY}`)?.body ?? ""
+
+test("the start page's box stays on the first screen: no graph on a phone, and it sticks to the bottom when the rest is too tall", () => {
+  expect(read("LeadLanding.tsx")).toContain("{!phone && graph}")
+  expect(handset).toMatch(/\.lead-land \.lead-big \{\s*position: sticky/)
+  expect(handset).toMatch(/:root\[data-keyboard\] \.lead-peek/)
+  expect(handset).toMatch(/\.lead-land-keys \{\s*display: none/)
+})
+
+test("a note wraps on a phone and its buttons get their own row, with no loose dots", () => {
+  expect(handset).toMatch(/\.usage-alert \{\s*display: block;\s*flex: none/)
+  expect(handset).toMatch(/\.usage-alert \.note-text \{[^}]*white-space: normal/)
+  expect(handset).toMatch(/\.note-acts \{\s*display: flex/)
+  expect(handset).toMatch(/\.note-dot \{\s*display: none/)
+  // On a desktop the buttons stay part of the line.
+  expect(read("chatBubbles.css")).toMatch(/\.note-acts \{\s*display: contents/)
+  for (const file of ["Channel.tsx", "ScheduleNoteActions.tsx", "LimitNoteActions.tsx"]) expect(read(file)).toMatch(/className="note-acts">[\s\S]*?<NoteDot \/>/)
+})
+
+test("on a desktop a long note stays one line: a dot and its button never split, and the cut text shows on hover", () => {
+  expect(read("chatBubbles.css")).toMatch(/\.usage-alert \.note-acts > span \{\s*flex: none;\s*white-space: nowrap/)
+  expect(handset).toMatch(/\.usage-alert \.note-acts > span \{\s*white-space: normal/)
+  expect(read("Channel.tsx")).toContain('<span className="note-text" title={text}>')
 })

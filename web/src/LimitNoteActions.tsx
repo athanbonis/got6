@@ -1,3 +1,4 @@
+import { NoteDot } from "./NoteDot.js"
 import { useContext, useState } from "react"
 import { cancelLimitWait, LimitWaitsContext } from "./limitWait.js"
 
@@ -13,17 +14,17 @@ export function LimitNoteActions({ id }: { id: string }) {
     setBusy(false)
   }
   return (
-    <>
-      {" · "}
+    <span className="note-acts">
+      <NoteDot />
       <button type="button" className="link-button" disabled={busy} onClick={() => void cancel()}>
         Cancel
       </button>
       {error !== "" && (
         <span role="alert">
-          {" · "}
+          <NoteDot />
           {error}
         </span>
       )}
-    </>
+    </span>
   )
 }

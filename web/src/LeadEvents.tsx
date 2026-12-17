@@ -1,3 +1,4 @@
+import { formatClock } from "./format.js"
 import { useEffect, useState } from "react"
 import type { DoneEntry } from "../../src/shared/leadDone.js"
 import { eventIcon, linkInLine } from "./leadChat.js"
@@ -24,10 +25,6 @@ export function useDone(): DoneEntry[] {
     }
   }, [])
   return entries
-}
-
-export function clock(at: string): string {
-  return new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
 }
 
 // One muted line for something the lead did: icon, what, a link, the time.
@@ -63,7 +60,7 @@ export function EventRow({ entry, onOpenAgent, onOpenSpace, time = true }: { ent
       </span>
       {time && (
         <time className="lead-ev-time" dateTime={entry.at}>
-          {clock(entry.at)}
+          {formatClock(entry.at)}
         </time>
       )}
     </div>
