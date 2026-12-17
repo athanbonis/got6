@@ -1,0 +1,165 @@
+import { spawn } from "node:child_process"
+import { existsSync, readFileSync } from "node:fs"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+import { isRecord } from "../../shared/guards.js"
+import type { PageFacts } from "../../shared/visualRules.js"
+import { outcomeOf, type CheckOutcome } from "../../shared/visualRules.js"
+import { KIT_CSS_PATH, readKitCss } from "../kit/kitAssets.js"
+import { COLLECT_SCRIPT } from "./visualCollector.js"
+
+// Thin driver: finds Chromium on PATH, opens the page over DevTools (Node's WebSocket, no packages), reports facts.
+// Network is off: only the shared kit CSS is answered. The browser is always killed and its profile folder removed.
+
+const NAMES = process.platform === "win32" ? ["chrome.exe", "msedge.exe"] : ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]
+export const CHECK_TIMEOUT_MS = 30_000
+const SETTLE_MS = 700
+const VIEWS = [
+  { name: "desktop", width: 1280, height: 800 },
+  { name: "phone", width: 390, height: 844 },
+] as const
+
+export function findChromium(pathEnv: string | undefined = process.env.PATH, exists: (file: string) => boolean = existsSync, names: readonly string[] = NAMES): string | null {
+  for (const dir of (pathEnv ?? "").split(path.delimiter)) {
+    if (dir === "") continue
+    for (const name of names) {
+      const file = path.join(dir, name)
+      if (exists(file)) return file
+    }
+  }
+  return null
+}
+
+type Pending = { res: (value: unknown) => void; rej: (error: Error) => void }
+type Handler = (method: string, params: unknown, sessionId: string | undefined) => void
+
+function connect(url: string, onEvent: Handler) {
+  const ws = new WebSocket(url)
+  let id = 0
+  const pending = new Map<number, Pending>()
+  ws.onmessage = (event) => {
+    const message: unknown = JSON.parse(String(event.data))
+    if (!isRecord(message)) return
+    if (typeof message.id === "number") {
+      const entry = pending.get(message.id)
+      if (entry === undefined) return
+      pending.delete(message.id)
+      if (isRecord(message.error)) entry.rej(new Error(String(message.error.message)))
+      else entry.res(message.result)
+    } else if (typeof message.method === "string") onEvent(message.method, message.params, typeof message.sessionId === "string" ? message.sessionId : undefined)
+  }
+  const open = new Promise<void>((res, rej) => {
+    ws.onopen = () => res()
+    ws.onerror = () => rej(new Error("no connection"))
+  })
+  const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<unknown> =>
+    new Promise((res, rej) => {
+      const n = ++id
+      pending.set(n, { res, rej })
+      ws.send(JSON.stringify({ id: n, method, params, ...(sessionId === undefined ? {} : { sessionId }) }))
+    })
+  return { open, send, close: () => ws.close() }
+}
+
+async function endpoint(profile: string): Promise<string> {
+  const file = path.join(profile, "DevToolsActivePort")
+  for (let i = 0; i < 100; i++) {
+    if (existsSync(file)) {
+      const [port, route] = readFileSync(file, "utf8").trim().split("\n")
+      return `ws://127.0.0.1:${port}${route}`
+    }
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  throw new Error("browser did not start")
+}
+
+const isFacts = (value: unknown): value is PageFacts => isRecord(value) && typeof value.vw === "number" && isRecord(value.scope) && Array.isArray(value.frames)
+
+export interface BrowserRun {
+  bin: string
+  file: string
+  timeoutMs?: number
+  // Where the throwaway profile goes; absent: the system temp folder.
+  tempRoot?: string
+}
+
+// The facts from each view; a board page has the desktop view only.
+export async function collectFacts(run: BrowserRun): Promise<{ name: string; page: PageFacts }[]> {
+  // Unreadable: the whole check is "not checked", as a page styled by the kit would look wrong without it.
+  const kit = await readKitCss()
+  const profile = await mkdtemp(path.join(run.tempRoot ?? tmpdir(), "got6-vcheck-"))
+  const child = spawn(run.bin, ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-extensions", "--no-first-run", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", env: { ...process.env, TMPDIR: profile, TEMP: profile, TMP: profile } })
+  let timer: NodeJS.Timeout | undefined
+  const failed = new Promise<never>((_, rej) => {
+    child.once("error", rej)
+    timer = setTimeout(() => rej(new Error("timed out")), run.timeoutMs ?? CHECK_TIMEOUT_MS)
+  })
+  const work = async (): Promise<{ name: string; page: PageFacts }[]> => {
+    let session: string | undefined
+    const client = connect(await endpoint(profile), (method, params, sessionId) => {
+      if (method !== "Fetch.requestPaused" || !isRecord(params) || typeof params.requestId !== "string" || typeof params.request !== "object" || params.request === null) return
+      const url = "url" in params.request && typeof params.request.url === "string" ? params.request.url : ""
+      const requestId = params.requestId
+      if (url.startsWith("file://") && new URL(url).pathname === KIT_CSS_PATH) void client.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "text/css" }], body: Buffer.from(kit).toString("base64") }, sessionId ?? session).catch(() => undefined)
+      else void client.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId ?? session).catch(() => undefined)
+    })
+    await client.open
+    const target = await client.send("Target.createTarget", { url: "about:blank" })
+    const targetId = isRecord(target) ? target.targetId : undefined
+    const attached = await client.send("Target.attachToTarget", { targetId, flatten: true })
+    session = isRecord(attached) && typeof attached.sessionId === "string" ? attached.sessionId : undefined
+    const S = (method: string, params?: Record<string, unknown>): Promise<unknown> => client.send(method, params, session)
+    await S("Page.enable")
+    // The kit is answered from here; every other http(s) address and the kit's own file address are the only ones asked about.
+    await S("Fetch.enable", { patterns: [{ urlPattern: "http://*" }, { urlPattern: "https://*" }, { urlPattern: `file://${KIT_CSS_PATH}*` }] })
+    const out: { name: string; page: PageFacts }[] = []
+    for (const view of VIEWS) {
+      await S("Emulation.setDeviceMetricsOverride", { width: view.width, height: view.height, deviceScaleFactor: 1, mobile: false })
+      await S("Page.navigate", { url: pathToFileURL(run.file).href })
+      await new Promise((r) => setTimeout(r, SETTLE_MS))
+      const evaluated = await S("Runtime.evaluate", { expression: COLLECT_SCRIPT, returnByValue: true })
+      const value = isRecord(evaluated) && isRecord(evaluated.result) ? evaluated.result.value : undefined
+      if (!isFacts(value)) throw new Error("page could not be read")
+      out.push({ name: view.name, page: value })
+      if (value.board) break
+    }
+    client.close()
+    return out
+  }
+  try {
+    return await Promise.race([work(), failed])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+    child.kill("SIGKILL")
+    await new Promise((r) => setTimeout(r, 100))
+    await rm(profile, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+export interface PageChecker {
+  check(file: string): Promise<CheckOutcome>
+}
+
+// One check at a time: the next waits for the one before. No browser on PATH, a timeout or any failure: "not checked".
+export function createPageChecker(deps: { find?: () => string | null; facts?: typeof collectFacts; tempRoot?: string; timeoutMs?: number } = {}): PageChecker {
+  let line: Promise<unknown> = Promise.resolve()
+  const run = async (file: string): Promise<CheckOutcome> => {
+    const bin = (deps.find ?? findChromium)()
+    if (bin === null) return { state: "not_checked", reason: "no browser found" }
+    try {
+      const views = await (deps.facts ?? collectFacts)({ bin, file, ...(deps.tempRoot === undefined ? {} : { tempRoot: deps.tempRoot }), ...(deps.timeoutMs === undefined ? {} : { timeoutMs: deps.timeoutMs }) })
+      return outcomeOf(views)
+    } catch (error) {
+      return { state: "not_checked", reason: error instanceof Error ? error.message : "failed" }
+    }
+  }
+  return {
+    check(file) {
+      const next = line.then(() => run(file))
+      line = next.catch(() => undefined)
+      return next
+    },
+  }
+}

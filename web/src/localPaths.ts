@@ -246,3 +246,31 @@ export function findMdLinks(text: string): MdLink[] {
 export function findImageLinks(text: string): MdLink[] {
   return findFileLinks(text, IMAGE_FILE, IMAGE_PATTERNS)
 }
+
+const VIDEO_FILE = /\.(?:mp4|m4v|webm)$/i
+const VIDEO_PATTERNS = fileLinkPatterns(String.raw`\.(?:mp4|m4v|webm)${AFTER_EXT}`)
+
+// Local .mp4, .m4v and .webm paths in plain text or Markdown link targets, in text order.
+export function findVideoLinks(text: string): MdLink[] {
+  return findFileLinks(text, VIDEO_FILE, VIDEO_PATTERNS)
+}
+
+// A folder named with a closing slash, or by a glob under it ("final/*.png" names "final/").
+const FOLDER_PATTERNS: readonly RegExp[] = [
+  new RegExp(String.raw`(?<![\p{L}\p{N}_\\/.:~-])([A-Za-z]:[\\/][^\s<>"|?*\x60#]*[\\/])`, "gu"),
+  new RegExp(String.raw`(?<![\p{L}\p{N}_\\/.:~-])(\/(?:${POSIX_ROOTS})(?:\/[\w.@+-]+)*\/)`, "gu"),
+]
+
+// Local folders in plain text, in text order; the path keeps its closing slash.
+export function findFolderLinks(text: string): MdLink[] {
+  const found: MdLink[] = []
+  for (const pattern of FOLDER_PATTERNS) {
+    for (const match of text.matchAll(pattern)) {
+      // Not the front of a file path: "/a/b/c.png" has its own finder.
+      const next = text.charAt(match.index + match[0].length)
+      if (next !== "" && !/[\s*?)\]}"'\x60,;:!]/.test(next) && !WILDCARD.test(next)) continue
+      if (inBounds(match[1])) found.push({ start: match.index, end: match.index + match[1].length, path: match[1] })
+    }
+  }
+  return found.sort((a, b) => a.start - b.start).filter((link, index, all) => index === 0 || link.start >= all[index - 1].end)
+}

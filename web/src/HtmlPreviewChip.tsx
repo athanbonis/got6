@@ -1,8 +1,10 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { pageName, pageUrl, sizeText } from "./htmlPreview.js"
 import type { HtmlLink } from "./localPaths.js"
 import { HtmlPreviewModal } from "./HtmlPreviewModal.js"
 import { useHtmlPreview } from "./useHtmlPreview.js"
+import { useVisualCheck } from "./useVisualCheck.js"
+import { visualChipOf } from "./visualChip.js"
 import "./htmlPreview.css"
 
 const PAGE_ICON = (
@@ -27,12 +29,28 @@ function ChipIcon({ state }: { state: "page" | "checking" | "gone" | "large" }) 
 
 // One local page link under a message: checks it, then opens the sandboxed preview. Nothing when it may not be previewed.
 // label: a name the owner gave the page (a pinned link); it wins over the file name and page title.
-export function HtmlPreviewChip({ link, label }: { link: Pick<HtmlLink, "path" | "query" | "hash">; label?: string }) {
+// fallback: shown instead of nothing when the page may not be previewed (a page line in the text).
+export function HtmlPreviewChip({ link, label, fallback = null }: { link: Pick<HtmlLink, "path" | "query" | "hash">; label?: string; fallback?: ReactNode }) {
   const state = useHtmlPreview(link.path)
+  const visual = visualChipOf(useVisualCheck(link.path))
   const [open, setOpen] = useState(false)
   const name = label?.trim() || pageName(link.path)
+  // A label wins over the page's title, which wins over the tidy name. Held and checked chips show the same.
+  const title = label?.trim() ? name : ((state.kind === "ready" ? state.title : null) ?? name)
 
-  if (state.kind === "hidden") return null
+  if (state.kind === "hidden") return <>{fallback}</>
+  // A page the visual check holds back is not a link until a version passes.
+  if (visual.kind === "held") {
+    return (
+      <div className="preview-chip off held" title={visual.detail}>
+        <ChipIcon state="gone" />
+        <span className="preview-chip-text">
+          <b>{title}</b>
+          <small>{visual.line}</small>
+        </span>
+      </div>
+    )
+  }
   if (state.kind !== "ready") {
     const line = state.kind === "checking" ? "Checking…" : state.kind === "not_found" ? "Not found" : state.kind === "on_pc" ? "Previews open on the PC" : `Too large to preview${state.bytes === null ? "" : ` · ${sizeText(state.bytes)}`}`
     return (
@@ -46,8 +64,6 @@ export function HtmlPreviewChip({ link, label }: { link: Pick<HtmlLink, "path" |
     )
   }
 
-  // A label wins over the page's title, which wins over the tidy name.
-  const title = label?.trim() ? name : (state.title ?? name)
   const url = pageUrl(state.url, link.query, link.hash)
   return (
     <>
@@ -57,7 +73,8 @@ export function HtmlPreviewChip({ link, label }: { link: Pick<HtmlLink, "path" |
           <b>{title}</b>
           <small>
             {link.query !== "" && <span className="preview-chip-query">{link.query} · </span>}
-            {sizeText(state.bytes)}
+            {/* The check state when there is one ("Checked · 0.6 min read"), else the size. */}
+            {visual.kind === "badge" ? <span className="preview-chip-badge">{visual.line}</span> : sizeText(state.bytes)}
           </small>
         </span>
       </button>

@@ -22,10 +22,10 @@ test("an origin is an http(s) origin and nothing else", () => {
   expect(checkedConfig({ publicOrigin: "https://x/y", frameAncestor: "nope" })).toEqual(UNSET)
 })
 
-test("unset: previews are framed by the app only, and a device gets none", () => {
+test("unset: previews are framed by the app only, and a device gets a path on its own listener", () => {
   expect(previewFrameAncestors(OWN, UNSET, "http://192.168.1.5:4518")).toEqual(OWN)
   expect(deviceFrameSources(UNSET)).toEqual([])
-  expect(devicePreviewUrl("http://127.0.0.2:5000/p/abc/a.html", UNSET)).toEqual({ ok: false, error: "on_pc" })
+  expect(devicePreviewUrl("http://127.0.0.2:5000/p/abc/a.html", UNSET)).toBe("/p/abc/a.html")
   expect(previewHostAllowed("pc.example.ts.net:8443", "127.0.0.2:5000", UNSET)).toBe(false)
 })
 
@@ -33,7 +33,7 @@ test("set: device links use the public origin, and the device page may frame the
   expect(previewFrameAncestors(OWN, SET, "http://192.168.1.5:4518")).toEqual([...OWN, "http://192.168.1.5:4518", "https://pc.example.ts.net"])
   expect(previewFrameAncestors(OWN, { ...SET, frameAncestor: null }, null)).toEqual(OWN)
   expect(deviceFrameSources(SET)).toEqual(["https://pc.example.ts.net:8443"])
-  expect(devicePreviewUrl("http://127.0.0.2:5000/p/abc/sub/a%20b.html", SET)).toEqual({ ok: true, url: "https://pc.example.ts.net:8443/p/abc/sub/a%20b.html" })
+  expect(devicePreviewUrl("http://127.0.0.2:5000/p/abc/sub/a%20b.html", SET)).toBe("https://pc.example.ts.net:8443/p/abc/sub/a%20b.html")
 })
 
 test("the preview listener answers its own Host and the public origin's, nothing else", () => {
@@ -49,5 +49,5 @@ test("a public preview origin is https and never the device page's own origin", 
   expect(checkedConfig({ publicOrigin: "http://pc.example.ts.net:8443", frameAncestor: null }).publicOrigin).toBeNull()
   expect(checkedConfig({ publicOrigin: "https://pc.example.ts.net", frameAncestor: "https://pc.example.ts.net" })).toEqual({ publicOrigin: null, frameAncestor: "https://pc.example.ts.net" })
   expect(checkedConfig({ publicOrigin: "https://pc.example.ts.net:8443", frameAncestor: "http://192.168.1.5:4518" })).toEqual({ publicOrigin: "https://pc.example.ts.net:8443", frameAncestor: "http://192.168.1.5:4518" })
-  expect(devicePreviewUrl("http://127.0.0.2:5000/p/abc/a.html", { publicOrigin: "http://pc.example.ts.net", frameAncestor: null })).toEqual({ ok: false, error: "on_pc" })
+  expect(devicePreviewUrl("http://127.0.0.2:5000/p/abc/a.html", { publicOrigin: "http://pc.example.ts.net", frameAncestor: null })).toBe("/p/abc/a.html")
 })

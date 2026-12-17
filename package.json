@@ -25,6 +25,7 @@
     "dist/",
     "!dist/built-from.txt",
     "src/hook/",
+    "src/server/kit/assets/",
     "extensions/",
     "!extensions/*/test/",
     "third-party/",

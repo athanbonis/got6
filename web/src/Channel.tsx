@@ -112,6 +112,8 @@ interface ChannelProps {
   onRenameAsked: () => void
   // After the topic or links were saved; resolves once fresh state is in.
   onAboutSaved: () => Promise<void>
+  // "Ask why" on a plan step: puts the words in the box to the lead and opens it.
+  onAskLead?: (text: string) => void
   onRenameAgent: (agent: Agent, typed: string) => Promise<AgentRenameResult>
   onStandup: (spaceId: string, question: string | null) => Promise<StandupResult>
   onSwitchSettings?: (agent: Agent, preset: SwitchPreset) => void
@@ -687,6 +689,9 @@ export function Channel(props: ChannelProps) {
             kinds={props.kinds}
             decisions={props.decisions ?? []}
             asks={props.permissions ?? []}
+            engineUp={engineUp}
+            onPlanChanged={() => void props.onAboutSaved()}
+            onAskLead={props.onAskLead}
             onOpenWaiting={(row) => (row.kind === "card" && !deckHere ? props.onOpenCards?.() : spaceTab.choose("messages"))}
           />
         )}

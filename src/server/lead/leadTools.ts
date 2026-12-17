@@ -1,4 +1,5 @@
-import { LINK_RULE, MENTION_RULE } from "../../shared/agentGuidance.js"
+import { kitTemplatesDir } from "../kit/kitAssets.js"
+import { kitRule, LINK_RULE, MENTION_RULE, PATH_RULE } from "../../shared/agentGuidance.js"
 import { MAX_LINKS } from "../../shared/spaceAbout.js"
 import { cardActionLabel, type CardAction, type CardActionInput } from "../../shared/cardActions.js"
 import type { FollowUpInput } from "../../shared/followUp.js"
@@ -19,7 +20,7 @@ import type { McpTool } from "../permissions/permissionMcp.js"
 import { LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_FOLLOW_UP_TOOL, LEAD_GROUP_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_REACT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_RUN_COMMAND_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_PLAN_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WEB_SEARCH_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL } from "../engine/toolNames.js"
 import { checkReplyRange, MAX_LAST_REPLIES, MAX_ONE_REPLY, REPLY_PREVIEW, repliesText, type ReplyTraffic } from "./leadReplies.js"
 import { checkFollowUpArgs } from "./followUpArgs.js"
-import { MAX_PLAN_ITEMS, MAX_PLAN_TEXT } from "../../shared/leadPlan.js"
+import { MAX_PLAN_EST, MAX_PLAN_ITEMS, MAX_PLAN_TEXT, MAX_PLAN_WHY } from "../../shared/leadPlan.js"
 import { checkPlanItems } from "./planArgs.js"
 import type { PlanInput } from "./leadPlans.js"
 import { memoryForPrompt } from "./leadMemory.js"
@@ -1030,7 +1031,7 @@ function planTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: 
   return [
     {
       name: LEAD_SET_PLAN_TOOL,
-      description: `Sets your plan for a space: the ordered steps, shown as a chain on its Progress tab. Each call replaces the whole plan; an empty items list clears it. A plan lasts until the end of the day. Steps tick by themselves: one with pr is done when that PR merges; one with agent is done when that agent's job finishes with a done digest, failed with a failed digest. Set done: true on a step already finished. At most ${MAX_PLAN_ITEMS} steps, each a few words (${MAX_PLAN_TEXT} characters), like "#179 bars", "CI", "merge", "restart", "release".`,
+      description: `Sets your plan for a space: the ordered steps, shown as a chain on its Progress tab. Each call replaces the whole plan; an empty items list clears it. A plan lasts until the end of the day. Steps tick by themselves: one with pr is done when that PR merges; one with agent is done when that agent's job finishes with a done digest, failed with a failed digest. Set done: true on a step already finished. Optional per step: why (one line, up to ${MAX_PLAN_WHY} characters, shown when the owner opens the step), est (minutes), after (exact texts of earlier steps it waits on), branch, gate: true (needs the owner's OK; never ticks by itself). The owner can skip, approve and reorder steps; your next set_plan keeps that for steps with the same text. At most ${MAX_PLAN_ITEMS} steps, each a few words (${MAX_PLAN_TEXT} characters), like "#179 bars", "CI", "merge", "restart", "release".`,
       inputSchema: {
         type: "object",
         properties: {
@@ -1046,6 +1047,11 @@ function planTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: 
                 pr: { type: "string", description: "owner/repo#number, to tick when it merges." },
                 agent: { type: "string", description: "The agent doing it (name or pane id, in this space), to tick when it finishes." },
                 done: { type: "boolean", description: "Already done (true), or open again (false). Left out: a step you had keeps its state." },
+                why: { type: "string", maxLength: MAX_PLAN_WHY, description: "Why this step, one line." },
+                est: { type: "string", maxLength: MAX_PLAN_EST, description: `How long it should take, like "~6 min", "1 h" or "2 days" (at most ${MAX_PLAN_EST} characters).` },
+                after: { type: "array", items: { type: "string" }, description: "Exact texts of earlier steps in this list it waits on." },
+                branch: { type: "string", description: "The branch it works on." },
+                gate: { type: "boolean", description: "Needs the owner's OK; never ticks by itself." },
               },
               required: ["text"],
             },
@@ -1130,7 +1136,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
   return [
     `You are ${name}, the owner's lead, in the Lead desk. Your role: lead. You run the work as the owner would; the owner only makes decisions.`,
     LEAD_FRAMING,
-    `How a reply reads: the outcome first, and a problem or blocker in the first line. Say only what is new or differs from what the owner asked; don't repeat their points back. At most one question, except the ones that start a job. Sound like a colleague, not a friend: no "happy to help", no praise, no sign-offs. Plain prose; no bullets or bold unless you list real options. Got6 already shows routine status (sent, started, ended, answers delivered) as lines in this chat, so write only what needs judgement. ${LINK_RULE.trim()} ${MENTION_RULE.trim()} When the owner answers a card, don't reply unless something needs them; when they answer a decision in chat, react instead of replying.`,
+    `How a reply reads: the outcome first, and a problem or blocker in the first line. Say only what is new or differs from what the owner asked; don't repeat their points back. At most one question, except the ones that start a job. Sound like a colleague, not a friend: no "happy to help", no praise, no sign-offs. Plain prose; no bullets or bold unless you list real options. Got6 already shows routine status (sent, started, ended, answers delivered) as lines in this chat, so write only what needs judgement. ${LINK_RULE.trim()} ${MENTION_RULE.trim()} ${PATH_RULE.trim()} ${kitRule(kitTemplatesDir()).trim()} When the owner answers a card, don't reply unless something needs them; when they answer a decision in chat, react instead of replying.`,
     [
       "Replies that read right:",
       `"Panels drawer is being built the way you described. One change from today: rows now wrap their chips so buttons don't cover them. Screenshots once I've checked them."`,

@@ -19,6 +19,18 @@ export function agentOutcome(messages: readonly Message[], paneId: string, since
   return null
 }
 
+// The `changed` line of the same digest agentOutcome counted: what the agent says it did, one line; null when none.
+export function agentReportLine(messages: readonly Message[], paneId: string, since: string): string | null {
+  const after = Date.parse(since)
+  const replies = messages.filter((message): message is Extract<Message, { kind: "reply" }> => message.kind === "reply" && message.paneId === paneId && Date.parse(message.at) > after)
+  replies.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  for (const reply of replies) {
+    const digest = parseDigest(reply.text)
+    if (digest?.status === "done" || digest?.status === "failed") return digest.changed === "" ? null : digest.changed
+  }
+  return null
+}
+
 export interface RunView {
   status: string
   conclusion: string

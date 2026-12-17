@@ -8,6 +8,8 @@ import { PathLink } from "./PathLink.js"
 import { plainPaths } from "./plainPaths.js"
 import { CodeBlock, InlineCodeBox } from "./CodeBlock.js"
 import { isMultilineCode } from "./copyCode.js"
+import { HtmlPreviewChip } from "./HtmlPreviewChip.js"
+import { pageLine } from "./pageChips.js"
 
 // A live agent opens its chat (an ordinary click; a new-tab click keeps the address); an ended one is bold only.
 function Mention({ name, target }: { name: string; target: MentionTarget | null }) {
@@ -118,13 +120,20 @@ function TableView({ block }: { block: TableBlock }) {
   )
 }
 
-function BlockView({ block, lead }: { block: Block; lead: ReactNode }) {
+// A page alone on its line: the page chip in its place (name and check state); the plain path if it may not be previewed.
+function LineContent({ content, pages }: { content: Inline[]; pages: boolean }) {
+  const page = pages ? pageLine(content) : null
+  if (page === null) return <Nodes content={content} />
+  return <HtmlPreviewChip link={{ path: page.path, query: "", hash: "" }} label={page.label} fallback={<Nodes content={content} />} />
+}
+
+function BlockView({ block, lead, pages }: { block: Block; lead: ReactNode; pages: boolean }) {
   switch (block.kind) {
     case "paragraph":
       return (
         <div className="rt-line">
           {lead}
-          <Nodes content={block.content} />
+          <LineContent content={block.content} pages={pages} />
         </div>
       )
     case "heading":
@@ -144,7 +153,7 @@ function BlockView({ block, lead }: { block: Block; lead: ReactNode }) {
             {block.kind === "numbered" ? `${block.number}.` : block.depth ? "◦" : "•"}
           </span>
           <span>
-            <Nodes content={block.content} />
+            <LineContent content={block.content} pages={pages} />
           </span>
         </div>
       )
@@ -172,7 +181,8 @@ function BlockView({ block, lead }: { block: Block; lead: ReactNode }) {
 
 // lead goes in front of the first line, e.g. the @mention on my messages; before a list or code it gets its own line.
 // With a message id the parse is reused across polls. paths={false} shows local paths as plain text (the phone).
-export function FormattedText({ id, text, preview = false, lead = null, paths = true }: { id?: string; text: string; preview?: boolean; lead?: ReactNode; paths?: boolean }) {
+// pages: a page alone on its line shows as its chip (a reply); the row under the bubble then skips it.
+export function FormattedText({ id, text, preview = false, lead = null, paths = true, pages = false }: { id?: string; text: string; preview?: boolean; lead?: ReactNode; paths?: boolean; pages?: boolean }) {
   const parsed = id === undefined ? parseRichText(text, { preview }) : blocksFor(id, text, preview)
   const mentions = useContext(MentionsContext)
   const pathed = paths ? parsed : plainPaths(parsed)
@@ -183,7 +193,7 @@ export function FormattedText({ id, text, preview = false, lead = null, paths = 
     <>
       {!leadInline && lead !== null && <div className="rt-line">{lead}</div>}
       {blocks.map((block, index) => (
-        <BlockView key={index} block={block} lead={leadInline && index === 0 ? lead : null} />
+        <BlockView key={index} block={block} lead={leadInline && index === 0 ? lead : null} pages={pages && paths} />
       ))}
     </>
   )
