@@ -3569,19 +3569,25 @@ button.step-head:focus-visible {
   gap: 6px;
 }
 
-.graph-btn.on {
-  background: var(--text);
-  color: var(--bg);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
-}
-
-/* The graph button: same height and pill as the Panels button, icon only. */
+/* The Spaces button: the shell icon alone, no fill or border, like the search icon. Hover and pressed only fade it a little. */
 .btn.graph-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 28px;
-  padding: 3px 10px;
+  padding: 3px 6px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  transition: opacity 0.15s;
+}
+
+.btn.graph-btn:hover,
+.btn.graph-btn.on {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  opacity: 0.7;
 }
 
 .bug-preview {

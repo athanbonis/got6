@@ -166,3 +166,18 @@ export function artSize(box: { w: number; h: number }): { w: number; h: number }
   }
   return bigSize(Math.min(box.w - 24, box.h / 0.7), 640)
 }
+
+// The spaces view's drawing: whole, or open into its layers with maybe one picked.
+export interface SpacesPick {
+  open: boolean
+  picked: string | null
+}
+
+export const SPACES_CLOSED: SpacesPick = { open: false, picked: null }
+
+// A press on the drawing. Whole, it opens into layers. Open, a layer picks it (pressed again, unpicks) and a press off the layers closes it.
+export function pressSpaces(now: SpacesPick, layer: string | null): SpacesPick {
+  if (!now.open) return { open: true, picked: null }
+  if (layer === null) return SPACES_CLOSED
+  return { open: true, picked: layer === now.picked ? null : layer }
+}

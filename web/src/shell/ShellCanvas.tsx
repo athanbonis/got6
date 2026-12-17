@@ -22,7 +22,7 @@ export interface ShellCanvasProps {
   label?: string
   // Makes the canvas a button that explodes it.
   onToggle?: () => void
-  // The spaces view: a press on a layer picks it (its id), a press elsewhere clears; arrow keys step through the named layers.
+  // The spaces view, layers open: a press reports the named layer under it (its id), or null off the layers; arrow keys step through the named layers.
   selected?: string | null
   onPick?: (id: string | null) => void
 }
@@ -135,16 +135,16 @@ export function ShellCanvas(props: ShellCanvasProps) {
   const named = (props.layers ?? []).filter((layer) => layer.label !== null)
   const pickAt = (event: MouseEvent<HTMLCanvasElement>): void => {
     const box = event.currentTarget.getBoundingClientRect()
-    const index = layerAtY(event.clientY - box.top, props.width, props.height, (props.layers ?? []).length)
+    const index = layerAtY(event.clientY - box.top, props.width, props.height, (props.layers ?? []).length, BIG_SHAPE, event.clientX - box.left)
     const layer = index === null ? undefined : (props.layers ?? [])[index]
-    props.onPick?.(layer && layer.label !== null && layer.id !== props.selected ? layer.id : null)
+    props.onPick?.(layer && layer.label !== null ? layer.id : null)
   }
   const step = (event: KeyboardEvent): void => {
-    if (!props.onPick || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return
+    if (!props.onPick || named.length === 0 || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return
     event.preventDefault()
     const at = named.findIndex((layer) => layer.id === props.selected)
-    const next = event.key === "ArrowDown" ? at + 1 : at < 0 ? named.length - 1 : at - 1
-    props.onPick(named[next]?.id ?? null)
+    const next = event.key === "ArrowDown" ? (at + 1) % named.length : at <= 0 ? named.length - 1 : at - 1
+    props.onPick(named[next].id)
   }
   const press = (event: KeyboardEvent): void => {
     if (props.onToggle && (event.key === "Enter" || event.key === " ")) {
