@@ -1260,3 +1260,26 @@ test("react puts the lead's emoji on the owner's latest message to it, shown in 
   await store.add({ kind: "prompt", ...messageSource(lead), text: "Say it back", queued: false, talk: true })
   expect((await callTool(token, "react", { emoji: "👀" })).isError).toBe(true)
 })
+
+test("a handed-over lead gets the status at restart in its first message, and its next status call shows only changes since", async () => {
+  const paneId = await startLead()
+  await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Tests pass.\nDetails.", transcriptPath: "" })
+  const asked = await app.inject({ method: "POST", url: `/api/agents/${encodeURIComponent(paneId)}/handover`, headers: { ...COOKIE, "content-type": "application/json" }, payload: JSON.stringify({ expectName: "Got6" }) })
+  expect(asked.statusCode).toBe(202)
+  await pushReply(events, paneId, "## Goal\nKeep the owner's work moving.\n## Current state\nAll quiet.", "s-lead")
+  await poller.tick()
+  const first = engine.prompts.map(([, text]) => text).find((text) => text.includes("Your notebook:")) ?? ""
+  expect(first).toMatch(/Status at restart, \d{4}-\d\d-\d\d \d\d:\d\d UTC\. No need to call status now/)
+  expect(first).toContain("- alpha [w1:p1] (claude, idle)")
+  expect(first).toContain("last reply")
+  expect(first).toContain("Scheduled jobs: none")
+  expect(first.indexOf("Status at restart")).toBeGreaterThan(first.indexOf("Your notebook:"))
+  // The fresh session's id shows up; its first status call is measured against the snapshot.
+  const lead = engine.snap?.agents.find((agent) => agent.paneId === paneId)
+  if (lead) lead.sessionId = "s-lead-2"
+  await poller.tick()
+  const status = (await callTool(leadToken(paneId), "status", {})).content[0].text
+  expect(status).toContain("(as before)")
+  expect(status).toContain("unchanged: alpha [w1:p1]")
+  expect(status).toContain("Scheduled jobs: as before")
+})

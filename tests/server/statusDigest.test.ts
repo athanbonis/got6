@@ -19,3 +19,15 @@ test("no session id means no memory kept", () => {
   const memoryFor = statusMemories()
   expect(memoryFor("p1", null)).not.toBe(memoryFor("p1", null))
 })
+
+test("a primed memory goes to the session after the old one, also while its id is not known yet", () => {
+  const memoryFor = statusMemories()
+  const old = memoryFor("p1", "s1")
+  const primed = memoryFor.prime("p1", "s1")
+  expect(memoryFor("p1", "s1")).toBe(old)
+  expect(memoryFor("p1", null)).toBe(primed)
+  expect(memoryFor("p1", "s2")).toBe(primed)
+  expect(memoryFor("p1", "s2")).toBe(primed)
+  expect(memoryFor("p1", "s3")).not.toBe(primed)
+  expect(memoryFor("p2", "s2")).not.toBe(primed)
+})

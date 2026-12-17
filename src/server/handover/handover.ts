@@ -67,6 +67,8 @@ export interface HandoverDeps {
   // How the lead should start its fresh session, at the end of its first message; none when left out. askedAt: when
   // the handover began.
   leadStart?: (agent: SnapshotAgent, askedAt: string) => string
+  // The lead's status at restart, for its first message (agent: as before the fresh start); null leaves it out.
+  leadStatus?: (agent: SnapshotAgent) => Promise<string | null>
 }
 
 type Phase = AgentHandover["phase"] | "cancelling" | "sending"
@@ -207,7 +209,8 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     const notebook = handover.notebook?.text ?? (await deps.notebooks.read(handover.paneId).catch(() => null)) ?? ""
     const issue = issueOf(handover.notebook, notebook)
     // Sent once, never retried; the notebook stays in Details either way.
-    const first = await ownSend(agent, handoverFirstMessage(notebook, deps.decisionsSince?.(agent, handover.sessionId) ?? null, handover.lead ? (deps.leadStart?.(agent, handover.askedAt) ?? null) : null), { system: true })
+    const status = handover.lead ? ((await deps.leadStatus?.(agent).catch(() => null)) ?? null) : null
+    const first = await ownSend(agent, handoverFirstMessage(notebook, deps.decisionsSince?.(agent, handover.sessionId) ?? null, handover.lead ? (deps.leadStart?.(agent, handover.askedAt) ?? null) : null, status), { system: true })
     if (first.ok) handover.foldIds.push(first.message.id)
     await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds], ...(handover.sessionId === null ? {} : { sessionId: handover.sessionId }), ...(issue === undefined ? {} : { issue }) }).catch(() => undefined)
     if (!first.ok) await note(handover, firstMessageFailedNoteText(handover.name, handover.lead))

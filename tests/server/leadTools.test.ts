@@ -5,7 +5,7 @@ import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
 import { newStatusMemory, DIGEST_MEMORY_MS, MAX_DIGEST_TEXT } from "../../src/server/lead/statusDigest.js"
 import { REPLY_INSTRUCTION } from "../../src/shared/types.js"
-import { findAgent, LEAD_FRAMING, leadIntroText, leadMcpTools, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
+import { findAgent, jobsLine, LEAD_FRAMING, leadIntroText, leadMcpTools, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
 import { LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
 import { QUIET_MARKER } from "../../src/shared/quietReply.js"
 
@@ -427,4 +427,30 @@ test("a held lead's role text names read_file and no shell, commands or web sear
   expect(plain).toContain("run got6 status --json")
   expect(plain).not.toMatch(/read_file|list_files|search_files/)
   expect(leadIntroText("Got6", "", undefined, "", {})).toBe(plain)
+})
+
+test("status at restart is marked with its time, shows everything once and is the next call's baseline", () => {
+  const memory = newStatusMemory()
+  const base = { snapshot: SNAP, messages: MESSAGES, acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [], memory, now: 1_000 }
+  const restart = statusText({ ...base, restartAt: "2026-12-17T09:05:12.000Z" })
+  expect(restart.startsWith("Status at restart, 2026-12-17 09:05 UTC. No need to call status now; your next call shows only what changed since this.\n\nNeeds the owner:")).toBe(true)
+  expect(restart).not.toContain("Changes since your last call")
+  expect(restart).toContain("- athena [p1] (claude, working)")
+  const next = statusText({ ...base, now: 2_000 })
+  expect(next).toContain("## payments (as before)")
+  expect(next).toContain("- unchanged: athena [p1]")
+})
+
+test("scheduled jobs: a line with each live job, finished ones left out, and as before when unchanged", () => {
+  const daily = { name: "Standup", schedule: { type: "recurring" as const, cron: "0 9 * * 1-5" }, paused: false, nextRun: "2026-12-18T09:00:00.000Z" }
+  const paused = { name: "Sweep", schedule: { type: "recurring" as const, cron: "0 * * * *" }, paused: true, nextRun: "2026-12-17T10:00:00.000Z" }
+  const done = { name: "Once", schedule: { type: "once" as const, at: "2026-12-16T09:00" }, paused: false, nextRun: null }
+  expect(jobsLine([])).toBe("Scheduled jobs: none")
+  expect(jobsLine([done])).toBe("Scheduled jobs: none")
+  expect(jobsLine([daily, paused, done])).toBe("Scheduled jobs: 2 (Standup: every weekday, 09:00; Sweep: every hour, paused)")
+  const memory = newStatusMemory()
+  const base = { snapshot: SNAP, messages: MESSAGES, acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [], memory, jobs: [daily] }
+  expect(statusText({ ...base, now: 1 })).toContain("Scheduled jobs: 1 (Standup: every weekday, 09:00)")
+  expect(statusText({ ...base, now: 2 })).toContain("Scheduled jobs: as before")
+  expect(statusText({ snapshot: SNAP, messages: MESSAGES, acknowledged: NONE, waiting: new Map(), deskWorkspaceId: "desk", cards: [] })).not.toContain("Scheduled jobs")
 })

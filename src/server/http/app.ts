@@ -645,7 +645,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
           ...(deps.leadQueue ? { queueStore: deps.leadQueue } : {}),
           atLimit: (paneId: string) => limitWaits.has(paneId),
-          ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead") } } : {}),
+          ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead"), jobs: () => scheduler.view().jobs } } : {}),
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
           ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
           // write_note: only a plain space folder, checked now; `homes` is built further down and used at call time.
@@ -721,6 +721,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     },
     isLead: isDeskLead,
     leadStart: (agent, askedAt) => leadQuietStart(store.all(), store.leadReactions(), agent.paneId, askedAt),
+    leadStatus: leadRuntime ? (agent) => leadRuntime.restartStatus(agent.paneId, agent.sessionId) : undefined,
     autoPercent: (agent, snapshot) => {
       const reading = usage.usage(agent.paneId, agent.sessionId)
       const threshold = reading === null ? null : handoverThresholdFor(agent, reading.contextSize)
