@@ -49,7 +49,7 @@ function checkExtras(item: Record<string, unknown>, n: number, earlier: readonly
   }
   if (given("est")) {
     const est = checkPlanEst(item.est)
-    if (est === null) return `items[${n}].est: whole minutes, 1 to ${MAX_PLAN_EST}.`
+    if (est === null) return `items[${n}].est: short text of at most ${MAX_PLAN_EST} characters, like "~6 min" or "2 days".`
     out.est = est
   }
   if (given("branch")) {

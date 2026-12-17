@@ -21,7 +21,7 @@ test("stepRows marks the first open step and links a PR step", () => {
 })
 
 test("stepRows: waiting-on comes from after, a skipped step does not hold anyone, a gate needs the OK", () => {
-  const rows = stepRows(rich([{ state: "done" }, { text: "CI", after: ["s0"], est: 6 }, { text: "merge", gate: true, after: ["CI"] }, { text: "restart", after: ["merge"] }]))
+  const rows = stepRows(rich([{ state: "done" }, { text: "CI", after: ["s0"], est: "~6 min" }, { text: "merge", gate: true, after: ["CI"] }, { text: "restart", after: ["merge"] }]))
   expect(rows.map((r) => [r.current, r.waitingOn, r.needsOk])).toEqual([[false, null, false], [true, null, false], [false, "CI", false], [false, "merge", false]])
   expect(rows[1]?.est).toBe("~6 min")
   const freed = stepRows(rich([{ state: "skipped" }, { text: "merge", gate: true, after: ["s0"], why: "It changes main." }]))

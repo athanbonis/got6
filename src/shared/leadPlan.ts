@@ -31,7 +31,7 @@ export interface PlanItem {
   // Why this step, one line (the owner's "Ask why" starts from it).
   why?: string
   // How long it should take, in minutes.
-  est?: number
+  est?: string
   // Texts of earlier steps this one waits on; "blocked" is worked out when shown, never stored.
   after?: string[]
   // The branch this step works on.
@@ -67,8 +67,12 @@ export function planLine(value: unknown, max: number): string {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
-// The estimate in minutes: a whole number from 1 to MAX_PLAN_EST; null when it is not one.
-export const checkPlanEst = (value: unknown): number | null => (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_PLAN_EST ? value : null)
+// The estimate: short free text such as "~6 min" or "2 days", one line, at most MAX_PLAN_EST characters; null when it is not one.
+export function checkPlanEst(value: unknown): string | null {
+  if (typeof value !== "string") return null
+  const line = value.replace(/\s+/g, " ").trim()
+  return line.length > 0 && line.length <= MAX_PLAN_EST ? line : null
+}
 
 // "https://..." only; null otherwise.
 const planUrl = (value: unknown): string | null => (typeof value === "string" && /^https:\/\/[^\s]{1,300}$/.test(value) ? value : null)

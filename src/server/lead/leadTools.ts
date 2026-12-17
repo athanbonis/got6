@@ -1047,7 +1047,7 @@ function planTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: 
                 agent: { type: "string", description: "The agent doing it (name or pane id, in this space), to tick when it finishes." },
                 done: { type: "boolean", description: "Already done (true), or open again (false). Left out: a step you had keeps its state." },
                 why: { type: "string", maxLength: MAX_PLAN_WHY, description: "Why this step, one line." },
-                est: { type: "integer", minimum: 1, maximum: MAX_PLAN_EST, description: "Minutes it should take." },
+                est: { type: "string", maxLength: MAX_PLAN_EST, description: `How long it should take, like "~6 min", "1 h" or "2 days" (at most ${MAX_PLAN_EST} characters).` },
                 after: { type: "array", items: { type: "string" }, description: "Exact texts of earlier steps in this list it waits on." },
                 branch: { type: "string", description: "The branch it works on." },
                 gate: { type: "boolean", description: "Needs the owner's OK; never ticks by itself." },

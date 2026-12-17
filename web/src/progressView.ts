@@ -80,7 +80,7 @@ export function stepRows(plan: SpacePlan | undefined): StepRow[] {
       current: index === now,
       href: item.pr ? prUrl(item.pr.repo, item.pr.number) : null,
       why: item.why ?? null,
-      est: item.est === undefined || item.state !== "open" ? null : `~${item.est} min`,
+      est: item.est === undefined || item.state !== "open" ? null : item.est,
       result: item.result ? { label: item.result.label, url: item.result.url ?? null } : null,
       branch: item.branch ?? null,
       waitingOn,

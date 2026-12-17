@@ -18,25 +18,25 @@ test("an old plan still parses; the new fields are read and bad ones dropped", (
   const rich = parsePlan({
     updatedAt: AT,
     ownerOrdered: true,
-    items: [{ text: "CI", state: "skipped", at: AT, why: "  proof\nof green ", est: 6, after: ["a", "", 3], branch: "b", gate: true, result: { label: "Merged", url: "https://x.y/1" }, ownerEdited: true }, { text: "z", state: "open", at: AT, est: 99, gate: "yes", result: { label: "" } }],
+    items: [{ text: "CI", state: "skipped", at: AT, why: "  proof\nof green ", est: " ~6   min ", after: ["a", "", 3], branch: "b", gate: true, result: { label: "Merged", url: "https://x.y/1" }, ownerEdited: true }, { text: "z", state: "open", at: AT, est: "far too long for it", gate: "yes", result: { label: "" } }],
   })
   expect(rich?.ownerOrdered).toBe(true)
-  expect(rich?.items[0]).toEqual({ text: "CI", state: "skipped", at: AT, why: "proof of green", est: 6, after: ["a"], branch: "b", gate: true, result: { label: "Merged", url: "https://x.y/1" }, ownerEdited: true })
+  expect(rich?.items[0]).toEqual({ text: "CI", state: "skipped", at: AT, why: "proof of green", est: "~6 min", after: ["a"], branch: "b", gate: true, result: { label: "Merged", url: "https://x.y/1" }, ownerEdited: true })
   expect(rich?.items[1]).toEqual({ text: "z", state: "open", at: AT })
   expect(planExtras({ result: { label: "x", url: "javascript:alert(1)" } }).result).toEqual({ label: "x" })
 })
 
 test("set_plan takes why, est, after, branch and gate, and says what is wrong", () => {
-  const ok = checkPlanItems([{ text: "CI", why: "Green is the proof.", est: 6, branch: "usage-7day" }, { text: "merge", gate: true, after: ["CI"] }], nobody)
-  expect(ok).toEqual({ ok: true, items: [{ text: "CI", why: "Green is the proof.", est: 6, branch: "usage-7day" }, { text: "merge", gate: true, after: ["CI"] }] })
+  const ok = checkPlanItems([{ text: "CI", why: "Green is the proof.", est: "~6 min", branch: "usage-7day" }, { text: "merge", gate: true, after: ["CI"] }], nobody)
+  expect(ok).toEqual({ ok: true, items: [{ text: "CI", why: "Green is the proof.", est: "~6 min", branch: "usage-7day" }, { text: "merge", gate: true, after: ["CI"] }] })
   const bad = (item: object, part: string) => {
     const out = checkPlanItems([{ text: "first" }, { text: "x", ...item }], nobody)
     expect(out.ok).toBe(false)
     expect(out.ok ? "" : out.error).toContain(part)
   }
   bad({ why: "w".repeat(141) }, "items[1].why: at most 140")
-  bad({ est: 13 }, "items[1].est: whole minutes, 1 to 12")
-  bad({ est: 1.5 }, "items[1].est")
+  bad({ est: "about thirteen" }, "items[1].est: short text of at most 12 characters")
+  bad({ est: 6 }, "items[1].est")
   bad({ gate: "yes" }, "items[1].gate: true or false")
   bad({ after: "first" }, "items[1].after: a list")
   bad({ after: ["later"] }, 'is not an earlier step')
