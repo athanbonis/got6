@@ -653,13 +653,8 @@
   box-sizing: border-box;
   z-index: 60;
   pointer-events: none;
-  padding: 10px 16px;
-  border: 1px solid var(--glass-line);
-  border-radius: 20px;
   overflow: hidden;
   overflow-wrap: anywhere;
-  background: color-mix(in srgb, var(--panel) 88%, var(--text) 8%);
-  will-change: transform, opacity;
 }
 
 /* The box's prompt stays quiet while its text flies out, so the two do not overlap. */
