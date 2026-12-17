@@ -1915,6 +1915,17 @@ button.quote-ref:hover {
 
 .composer-input {
   position: relative;
+  /* iOS gives a text box its own inner padding and spacing; none here, so the layer behind lines up. */
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-indent: 0;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-rendering: auto;
   color: transparent;
   caret-color: var(--text);
 }
@@ -1933,6 +1944,12 @@ button.quote-ref:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.45;
+  margin: 0;
+  /* Same as the box: a div would otherwise inherit what a text box resets. */
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-rendering: auto;
   color: var(--text);
 }
 
