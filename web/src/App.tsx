@@ -33,7 +33,6 @@ import { createSpace, startAgent } from "./api.js"
 import { runExtensionAction } from "./extensionActions.js"
 import { PanelsButton, PanelsDrawer, panelsShown, usePanels, type RunExtensionAction } from "./ExtensionPanels.js"
 import { prepareExtensionAction } from "./extensionsApi.js"
-import { LiveGraph, type GraphVariant } from "./LiveGraph.js"
 import { LeadHome, type AskResult, type ConversationTarget, type LeadChatSlot } from "./LeadHomePane.js"
 import { TalkButton } from "./TalkButton.js"
 import { TalkOverlay } from "./TalkOverlay.js"
@@ -626,23 +625,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     const to = leadTabOpen(paneId, lead?.paneId ?? null, agents)
     if (to?.kind === "space") navigateTo({ view: "space", id: to.id })
   }
-  // The Live graph on the app's own state (already polled every 2 s); one place each: Activity, the landing, the chat's background.
-  const renderGraph = (variant: GraphVariant, moving = true) => (
-    <LiveGraph
-      spaces={spaces}
-      agents={agents}
-      messages={messages}
-      asks={state?.permissions ?? NO_PERMISSIONS}
-      decisions={leadDeskView?.decisions ?? NO_DECISIONS}
-      deskId={desk?.id ?? null}
-      leadName={lead?.name ?? "Got6"}
-      variant={variant}
-      moving={moving}
-      onOpenAgent={openFromLead}
-      onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })}
-      onOpenList={() => pressSection("home")}
-    />
-  )
   // "Open conversation": the card's space, at its message when it is loaded.
   const openConversation = (target: ConversationTarget): void => {
     if (target.workspaceId === null) return
@@ -1051,7 +1033,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onSendLead={onSendLead}
               renderChat={(slot) => (lead && desk ? renderChat(lead, desk, leadFocus, slot) : null)}
               renderAsk={renderAsk}
-              renderGraph={renderGraph}
               graphOpen={leadGraph}
               onCloseGraph={() => setLeadGraph(false)}
               railSlot={mode === "compact" ? railSlot : undefined}
@@ -1078,7 +1059,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           ) : route.view === "usage" ? (
             <UsagePage accounts={state?.accounts ?? NO_ACCOUNTS} spaces={spaces} agents={agents} onBack={() => navigateTo({ view: "lead" })} />
           ) : phone && listPage ? null : activityPage ? (
-            <ActivityView list={activityList("From agents", selected?.id ?? null)} live={renderGraph("full")} leadName={lead?.name ?? "Got6"} onOpenAgent={openFromLead} onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })} onOpenUsage={() => navigateTo({ view: "usage" })} onBack={phone ? () => navigateTo({ view: "spaces" }) : undefined} />
+            <ActivityView list={activityList("From agents", selected?.id ?? null)} leadName={lead?.name ?? "Got6"} onOpenAgent={openFromLead} onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })} onOpenUsage={() => navigateTo({ view: "usage" })} onBack={phone ? () => navigateTo({ view: "spaces" }) : undefined} />
           ) : openSpace ? deskWrap(
             <Channel
               phone={phoneSpace}

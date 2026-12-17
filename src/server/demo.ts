@@ -271,6 +271,7 @@ const LEAD_PANE = "w9:p1"
 // --lead-first-run: only the desk and its lead, nothing said yet.
 // --no-lead (with --lead-desk): the desk is saved but its lead is not in the snapshot, as right after a restart.
 // --lead-empty (with --lead-desk): spaces and agents as usual, but the lead chat is empty.
+// --no-asks: no waiting Allow / Deny asks, so the calm landing stays up.
 async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstRun: boolean): Promise<{ leadDesk: LeadDesk; messages: Message[]; leadDone: LeadDone; reacted?: string }> {
   if (firstRun && snapshot) {
     snapshot.spaces = []
@@ -470,7 +471,7 @@ async function run(): Promise<void> {
         folder: folderChecker(defaultRules(dir, resolveManagedRoot())),
       }
     : undefined
-  const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)

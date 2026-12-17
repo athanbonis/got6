@@ -14,11 +14,13 @@ export interface ShellShape {
   // The design box the radii are written in.
   vw: number
   vh: number
+  // Multiplies each line's alpha (tiny lines need more ink to read).
+  ink: number
 }
 
-// Tiny: few strokes and room to the edge, so at 20px it reads as lines, not a filled disc.
-export const TINY_SHAPE: ShellShape = { lines: 1, points: 56, hair: 0.6, guilloche: 0, vw: 640, vh: 640 }
-export const BIG_SHAPE: ShellShape = { lines: 18, points: 240, hair: 0.6, guilloche: 1, vw: 800, vh: 560 }
+// Tiny: few, firmer strokes. In its 44px box the drawing is about 30px across thinking and 36px working; the rest is room for the swell when something asks.
+export const TINY_SHAPE: ShellShape = { lines: 1, points: 56, hair: 0.95, guilloche: 0, vw: 472, vh: 472, ink: 1.35 }
+export const BIG_SHAPE: ShellShape = { lines: 18, points: 240, hair: 0.6, guilloche: 1, vw: 800, vh: 560, ink: 1 }
 
 // One weight per state, summing to 1; they glide to the new state instead of jumping.
 export type Weights = readonly [number, number, number, number, number]
@@ -116,6 +118,16 @@ export interface ExplodeLook {
 
 export function explodeLook(ex: number): ExplodeLook {
   return { scale: 1 + (0.55 - 1) * ex, flatten: 1 + (0.3 - 1) * ex, shift: -125 * ex, gap: 56 * ex }
+}
+
+// Which layer a press at y (CSS px, from the canvas top) lands on when the shell is fully open: the nearest row, null outside the stack.
+export function layerAtY(y: number, w: number, h: number, count: number, shape: { vw: number; vh: number } = BIG_SHAPE): number | null {
+  if (count === 0) return null
+  const sc = Math.min(w / shape.vw, h / shape.vh)
+  const step = sc * explodeLook(1).gap
+  const mid = (count - 1) / 2
+  const index = Math.round(mid + (y - h / 2) / step)
+  return index >= 0 && index < count ? index : null
 }
 
 // The box a big shell takes in a column of this width.

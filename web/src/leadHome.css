@@ -902,7 +902,7 @@
   margin-top: 64px;
 }
 
-/* The calm view after time away: the chat's last lines faded, then the state, open items and the box. */
+/* The calm view after time away: a line back to the chat, the Shell, the question, the box. */
 .lead-land {
   flex: 1;
   min-height: 0;
@@ -917,86 +917,33 @@
   }
 }
 
-.lead-peek {
+/* One quiet line back to the chat: "↑ Chat · 2 open · 09:15", no box. */
+.lead-back {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-width: var(--lead-col);
-  margin: 0 auto;
-  padding: 24px 0 8px 38px;
-  list-style: none;
-  opacity: 0.45;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 85%);
-  mask-image: linear-gradient(to bottom, transparent, #000 85%);
-  pointer-events: none;
-}
-
-.lead-peek li {
-  display: flex;
-}
-
-.lead-peek li.mine {
-  justify-content: flex-end;
-}
-
-.lead-peek span {
-  max-width: 520px;
-  padding: 6px 12px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lead-peek li.mine span {
-  border-color: transparent;
-  background: var(--side-active);
-}
-
-.lead-earlier {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: var(--lead-col);
-  margin: 0 auto;
-}
-
-.lead-earlier::before,
-.lead-earlier::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-
-.lead-earlier-btn {
-  display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
+  margin: 14px auto 0;
+  padding: 6px 12px;
+  border: 0;
   border-radius: 999px;
-  background: var(--bg);
+  background: none;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
-.lead-earlier-btn:hover {
-  border-color: var(--line-strong);
+.lead-back:hover {
   color: var(--text);
 }
 
-.lead-earlier-btn .needs {
+.lead-back .needs {
   color: var(--needs-text);
 }
 
-.lead-earlier-sep {
+.lead-back-sep {
   margin-right: 8px;
-  color: var(--line-strong);
+  opacity: 0.6;
 }
 
 .lead-land-body {
@@ -1005,8 +952,15 @@
   align-items: center;
   gap: 16px;
   width: min(620px, 100%);
-  margin: 72px auto 0;
+  margin: 24px auto 0;
   text-align: center;
+}
+
+/* The Shell leads the page, centred, with nothing behind the words. */
+.lead-land-body > .shell-land {
+  width: 100%;
+  height: clamp(200px, 38dvh, 360px);
+  margin: 0 auto 4px;
 }
 
 .lead-land-body h1 {

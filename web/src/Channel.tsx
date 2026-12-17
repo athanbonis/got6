@@ -168,18 +168,24 @@ export interface ExtraLine {
   node: ReactNode
 }
 
-// In the lead chat the tiny Shell alone is the working signal (its text is for screen readers); space chats keep the dots and text.
-const TINY_SHELL_PX = 28
+// In the lead chat the tiny Shell is the working signal: it sits after the last message, above any card, and only while the lead works.
+const TINY_SHELL_PX = 44
 
-function WorkingLine({ text, shell }: { text: string | null; shell?: ShellState }) {
+function ShellTail({ state }: { state: ShellState }) {
   return (
-    <div className={`muted small working-line${shell !== undefined ? " shell-line" : ""}`} aria-live="polite">
+    <li className="shell-tail" aria-hidden="true">
+      <ShellCanvas size="tiny" width={TINY_SHELL_PX} height={TINY_SHELL_PX} state={state} />
+    </li>
+  )
+}
+
+// The line above the box. In the lead chat ("quiet") its text is for screen readers only; space chats keep the dots and text.
+function WorkingLine({ text, quiet = false }: { text: string | null; quiet?: boolean }) {
+  return (
+    <div className={`muted small working-line${quiet ? " shell-line" : ""}`} aria-live="polite">
       {text !== null &&
-        (shell !== undefined ? (
-          <>
-            <ShellCanvas size="tiny" width={TINY_SHELL_PX} height={TINY_SHELL_PX} state={shell} />
-            <span className="visually-hidden">{text}</span>
-          </>
+        (quiet ? (
+          <span className="visually-hidden">{text}</span>
         ) : (
           <>
             <span className="typing" aria-hidden="true">
@@ -552,6 +558,8 @@ export function Channel(props: ChannelProps) {
     standups.members.get(leadId)?.map((member) => ({ name: shownAgentName(member, byPane.get(member.paneId)), receipt: receipt(member, messages, byPane.get(member.paneId)) })) ?? null
   const inLeadChat = useContext(LeadChatContext) !== null
   const deckHere = inLeadChat || props.asksInDeck === true
+  // What the working line says; null when no one works. In the lead chat it also decides whether the tiny Shell shows.
+  const workText = workingLineText(members, messages)
   // A 👍 on a lead message was sent as a prompt; the chat shows the 👍 on that message instead.
   // The reactions map is new each render, so the set is kept by its ids.
   const goAheads = goAheadPromptIds(messages, (id) => reactions.get(id)?.includes("👍") === true)
@@ -731,6 +739,7 @@ export function Channel(props: ChannelProps) {
             if (item.line.kind === "shell") return <ShellRunBlock key={item.line.run.id} run={item.line.run} agents={members} onChanged={() => void shell.refresh()} />
             return item.line.kind === "alert" ? <UsageAlertLine key={item.line.alert.id} alert={item.line.alert} /> : <NoteLine key={item.line.note.id} note={item.line.note} onShowNotebook={props.agentSwitches.onShowNotebook} />
           })}
+          {inLeadChat && workText !== null && <ShellTail state={tinyShellState(members, (props.permissions ?? []).length > 0)} />}
         </ol>
         </LimitWaitsContext.Provider>
         <NewBelowPill count={below.count} onClick={toNew} />
@@ -741,10 +750,10 @@ export function Channel(props: ChannelProps) {
         {props.aboveComposer}
         {/* Under the deck, right above the box. */}
         {props.statusAside === undefined && props.formatAside === undefined ? (
-          <WorkingLine text={workingLineText(members, messages)} shell={inLeadChat ? tinyShellState(members, (props.permissions ?? []).length > 0) : undefined} />
+          <WorkingLine text={workText} quiet={inLeadChat} />
         ) : (
           <div className="status-row">
-            <WorkingLine text={workingLineText(members, messages)} shell={inLeadChat ? tinyShellState(members, (props.permissions ?? []).length > 0) : undefined} />
+            <WorkingLine text={workText} quiet={inLeadChat} />
             {props.statusAside}
           </div>
         )}

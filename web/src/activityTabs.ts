@@ -1,8 +1,7 @@
-import type { ActivityMode } from "./liveGraphPref.js"
+import type { ActivityMode } from "./activityMode.js"
 
-// The Activity page's tabs, in order. Live is left out where there is no graph.
+// The Activity page's tabs, in order.
 export const ACTIVITY_TABS: ReadonlyArray<readonly [ActivityMode, string]> = [
-  ["live", "Live"],
   ["list", "List"],
   ["usage", "Usage"],
   ["jobs", "Jobs"],

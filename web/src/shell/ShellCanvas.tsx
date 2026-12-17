@@ -1,6 +1,6 @@
-import { useEffect, useRef, type KeyboardEvent } from "react"
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react"
 import { addShell, type LoopShell } from "./shellLoop.js"
-import { approach, backingScale, BIG_SHAPE, blendWeights, FINISHED_S, TINY_SHAPE, weightsOf, type ShellState, type Weights } from "./shellGeometry.js"
+import { approach, backingScale, BIG_SHAPE, blendWeights, FINISHED_S, layerAtY, TINY_SHAPE, weightsOf, type ShellState, type Weights } from "./shellGeometry.js"
 import { fpsOf } from "./shellScheduler.js"
 import { drawShell, readShellColors, type ShellColors } from "./shellDraw.js"
 import { TINY_LAYERS, type ShellLayer } from "./shellLayers.js"
@@ -22,6 +22,15 @@ export interface ShellCanvasProps {
   label?: string
   // Makes the canvas a button that explodes it.
   onToggle?: () => void
+  // The spaces view: a press on a layer picks it (its id), a press elsewhere clears; arrow keys step through the named layers.
+  selected?: string | null
+  onPick?: (id: string | null) => void
+}
+
+// The index of the picked layer; null when none (or it is gone).
+function pickedIndex(p: ShellCanvasProps): number | null {
+  const at = p.selected === undefined || p.selected === null ? -1 : (p.layers ?? []).findIndex((layer) => layer.id === p.selected)
+  return at < 0 ? null : at
 }
 
 interface Live {
@@ -93,7 +102,7 @@ export function ShellCanvas(props: ShellCanvasProps) {
           el.width = Math.round(p.width * scale)
           el.height = Math.round(p.height * scale)
         }
-        drawShell({ ctx, scale, w: p.width, h: p.height, shape: p.size === "tiny" ? TINY_SHAPE : BIG_SHAPE, layers: p.layers ?? TINY_LAYERS, weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: p.size === "big", colors, finished: state === "finished" })
+        drawShell({ ctx, scale, w: p.width, h: p.height, shape: p.size === "tiny" ? TINY_SHAPE : BIG_SHAPE, layers: p.layers ?? TINY_LAYERS, weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: p.size === "big", colors, finished: state === "finished", selected: pickedIndex(p) })
       },
     }
     sync.current = () => {
@@ -123,25 +132,40 @@ export function ShellCanvas(props: ShellCanvasProps) {
       dark.removeEventListener("change", retheme)
     }
   }, [])
+  const named = (props.layers ?? []).filter((layer) => layer.label !== null)
+  const pickAt = (event: MouseEvent<HTMLCanvasElement>): void => {
+    const box = event.currentTarget.getBoundingClientRect()
+    const index = layerAtY(event.clientY - box.top, props.width, props.height, (props.layers ?? []).length)
+    const layer = index === null ? undefined : (props.layers ?? [])[index]
+    props.onPick?.(layer && layer.label !== null && layer.id !== props.selected ? layer.id : null)
+  }
+  const step = (event: KeyboardEvent): void => {
+    if (!props.onPick || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return
+    event.preventDefault()
+    const at = named.findIndex((layer) => layer.id === props.selected)
+    const next = event.key === "ArrowDown" ? at + 1 : at < 0 ? named.length - 1 : at - 1
+    props.onPick(named[next]?.id ?? null)
+  }
   const press = (event: KeyboardEvent): void => {
     if (props.onToggle && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault()
       props.onToggle()
     }
   }
-  const interactive = props.onToggle !== undefined
+  const picking = props.onPick !== undefined
+  const interactive = props.onToggle !== undefined || picking
   return (
     <canvas
       ref={canvas}
       className={`shell-canvas ${props.size}${interactive ? " press" : ""}${props.className ? ` ${props.className}` : ""}`}
       style={{ width: props.width, height: props.height }}
       aria-hidden={interactive ? undefined : true}
-      role={interactive ? "button" : undefined}
+      role={picking ? "group" : interactive ? "button" : undefined}
       tabIndex={interactive ? 0 : undefined}
-      aria-pressed={interactive ? props.exploded === true : undefined}
+      aria-pressed={interactive && !picking ? props.exploded === true : undefined}
       aria-label={interactive ? props.label : undefined}
-      onClick={props.onToggle}
-      onKeyDown={interactive ? press : undefined}
+      onClick={picking ? pickAt : props.onToggle}
+      onKeyDown={picking ? step : interactive ? press : undefined}
     />
   )
 }

@@ -44,6 +44,8 @@ export interface DrawInput {
   labels: boolean
   colors: ShellColors
   finished: boolean
+  // The layer picked in the spaces view: the others step back.
+  selected?: number | null
 }
 
 const GAP = 56
@@ -74,19 +76,20 @@ export function drawShell(d: DrawInput): void {
     ctx.stroke()
     ctx.restore()
   }
-  const rows: { y: number; layer: ShellLayer }[] = []
+  const rows: { y: number; layer: ShellLayer; dim: boolean }[] = []
   for (let i = layers.length - 1; i >= 0; i--) {
     const layer = layers[i]
     const hotNow = layer.hot && weights[3] > 0 ? weights[3] : 0
     const busy = (weights[2] + weights[3]) * layer.busy
     const bob = d.reduce ? 0 : ex * 2.5 * Math.sin(d.t * 0.7 + i * 1.3)
     const oy = cy + sc * ((i - mid) * look.gap + bob)
+    const picked = d.selected === undefined || d.selected === null ? 1 : d.selected === i ? 1.5 : 0.28
     ctx.strokeStyle = hotNow > 0.02 ? colors.needs : colors.text
     for (let j = 0; j < shape.lines; j++) {
       const q = shape.lines > 1 ? j / (shape.lines - 1) - 0.5 : 0
       const st = lineLook({ hair: shape.hair, weights, busy, hot: hotNow, q, layer: i, faint: layer.faint, reduce: d.reduce, flash })
-      ctx.lineWidth = st.width
-      ctx.globalAlpha = st.alpha
+      ctx.lineWidth = st.width * (picked > 1 ? 1.3 : 1)
+      ctx.globalAlpha = Math.min(1, st.alpha * shape.ink * Math.min(picked, 1))
       ctx.beginPath()
       for (let z = 0; z <= shape.points; z++) {
         const p = shellPoint({ r: (z * Math.PI * 2) / shape.points, q, layer: i, t: d.t, weights, busy, hot: hotNow, age: d.age, reduce: d.reduce, guilloche: shape.guilloche })
@@ -97,16 +100,18 @@ export function drawShell(d: DrawInput): void {
       }
       ctx.stroke()
     }
-    if (d.labels && ex > 0.02 && layer.label !== null) rows.push({ y: oy, layer })
+    if (d.labels && ex > 0.02 && layer.label !== null) rows.push({ y: oy, layer, dim: picked < 1 })
   }
   ctx.globalAlpha = 1
   if (!d.labels || ex <= 0.02) return
   const fs = w > 520 ? 15 : 13.5
   const fsub = fs - 3
   const lx = w / 2 + sc * 45
+  // Rows closer than two lines of text (a phone's width): the name alone, centred on its rule; the sub line is left to the page's list.
+  const showSub = sc * look.gap >= fs + fsub + 6
   for (const row of rows) {
     const hot = row.layer.hot
-    ctx.globalAlpha = ex * ex * (row.layer.faint ? 0.7 : 1)
+    ctx.globalAlpha = ex * ex * (row.layer.faint ? 0.7 : 1) * (row.dim ? 0.4 : 1)
     ctx.strokeStyle = colors.rule
     ctx.lineWidth = 0.7
     ctx.beginPath()
@@ -117,7 +122,8 @@ export function drawShell(d: DrawInput): void {
     ctx.textAlign = "left"
     ctx.fillStyle = hot ? colors.needs : colors.text
     ctx.font = `${fs}px ${colors.display}`
-    ctx.fillText(row.layer.label ?? "", lx, row.y - 1)
+    ctx.fillText(row.layer.label ?? "", lx, showSub ? row.y - 1 : row.y + fs * 0.32)
+    if (!showSub) continue
     ctx.fillStyle = hot ? colors.needs : colors.muted
     ctx.font = `${fsub}px ${colors.ui}`
     ctx.fillText(row.layer.sub, lx, row.y + fsub + 3)

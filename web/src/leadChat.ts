@@ -292,9 +292,9 @@ export function writeLeadSeen(store: RailStore | null, at: number): void {
 }
 
 // "Earlier · 3 open · last at 11:48"; with nothing open, "nothing open".
-export function earlierParts(open: number, lastAt: string | null): string[] {
-  const last = lastAt === null ? [] : [`last at ${lastAt}`]
-  return ["Earlier", open === 0 ? "nothing open" : `${open} open`, ...last]
+// The landing's line back to the chat: "Chat", the open count when there is one, the last message's time.
+export function backParts(open: number, lastAt: string | null): string[] {
+  return ["Chat", ...(open > 0 ? [`${open} open`] : []), ...(lastAt === null ? [] : [lastAt])]
 }
 
 export const LANDING_SUGGESTIONS: readonly string[] = ["Review my open PRs and tell me what's ready", "What happened overnight?"]

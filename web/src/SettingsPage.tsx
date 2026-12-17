@@ -7,7 +7,6 @@ import { BackToChat } from "./BackToChat.js"
 import { buildKindSections, sectionId, type KindSection } from "./settingsAgents.js"
 import { anyLocked, buildGroups, choiceLabel, formatTokens, parseNumberInput, shownNumber, sourceLabel, type LinkRow, type Row, type SettingRow } from "./settingsRows.js"
 import { CheckForUpdates } from "./CheckForUpdates.js"
-import { useLivePausedNote } from "./LiveGraphLayers.js"
 import { useSettings, type SettingsState } from "./useSettings.js"
 import { AboutSection, ModesPicker, ThemePicker } from "./SettingsExtras.js"
 import { ConnectionsSection } from "./ConnectionsSection.js"
@@ -229,7 +228,6 @@ function KindSectionView({ section, state }: { section: KindSection; state: Sett
 // Got6's settings: a section nav, one section at a time, and a search (Ctrl K).
 export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, onBack, kindFacts, usage, version }: { target: { section: string; n: number } | null; profile: ProfileSettingsProps; onOpenSpaces: () => void; onUpdateChecked: () => void; onBack: () => void; kindFacts: Readonly<Record<string, KindFacts>>; usage: readonly AccountUsage[]; version: string | null }) {
   const state = useSettings()
-  const paused = useLivePausedNote()
   // What runs the lead decides what the connectors row does; a failed read keeps the row's own note.
   const [engine, setEngine] = useState<LeadEngineView | null>(null)
   const loadEngine = useCallback(async () => {
@@ -278,7 +276,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
     revealSetting(`settings-row-${item.key}`, "center", true)
   }
 
-  const rowView = (row: Row) => (row.kind === "link" ? <LinkRowView key={row.link} row={row} onOpenSpaces={onOpenSpaces} /> : <SettingRowView key={row.id} row={row} state={state} pausedNote={row.id === "liveBackground" ? paused : row.id === "leadConnectors" ? connectorsRowNote(row.note, engine) : null} />)
+  const rowView = (row: Row) => (row.kind === "link" ? <LinkRowView key={row.link} row={row} onOpenSpaces={onOpenSpaces} /> : <SettingRowView key={row.id} row={row} state={state} pausedNote={row.id === "leadConnectors" ? connectorsRowNote(row.note, engine) : null} />)
   return (
     <main className="channel settings-page" aria-label="Settings">
       <header className="channel-head">

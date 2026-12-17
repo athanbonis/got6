@@ -71,8 +71,6 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
     title: "Appearance",
     rows: [
       { id: "theme", name: "Theme", note: "System follows your computer's light or dark mode.", kind: "select" },
-      { id: "liveBackground", name: "Live background", note: "A soft animation behind Lead's chat that uses a little CPU.", kind: "switch" },
-      { id: "liveOnBattery", name: "Show on battery too", note: "Keep the Live background running while unplugged.", kind: "switch" },
     ],
   },
   {
