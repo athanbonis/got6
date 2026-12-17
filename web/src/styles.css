@@ -681,20 +681,39 @@ textarea {
   border-top: 1px solid var(--border);
 }
 
+/* Icons only; the current one is ink with a small dot under it. Same height, nothing moves. */
 .shell-nav-bottom .shell-tab {
   flex: 1 1 0;
   min-width: 0;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
   padding: 4px 0;
-  font-size: 11px;
+}
+
+.shell-nav-bottom .tab-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.shell-nav-bottom .shell-tab.current .tab-icon {
+  stroke-width: 1.9;
+}
+
+.shell-nav-bottom .shell-tab.current::after {
+  content: "";
+  position: absolute;
+  bottom: 7px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text);
 }
 
 .shell-nav-bottom .tab-dot {
   position: absolute;
-  top: 5px;
-  left: calc(50% + 7px);
+  top: 9px;
+  left: calc(50% + 8px);
 }
 
 /* Sidebar */
@@ -3475,7 +3494,7 @@ button.step-head:focus-visible {
 }
 
 .shell-nav-bottom .shell-tab.current {
-  box-shadow: inset 0 2px 0 var(--text);
+  box-shadow: none;
 }
 
 /* No slides or fades for those who ask for less motion. */
