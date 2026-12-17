@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, stat } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { ActivityStep } from "../../src/shared/activity.js"
 import { openActivityLog, pageOfLines, redactSecrets, summaryOfLines, type ActivityLog, type ActivityPlace } from "../../src/server/messages/activityLog.js"
+import { tempDir } from "./tempDir.js"
 
 const PLACE: ActivityPlace = { org: "acme", repo: "garden", branch: "feat/beds" }
 const TOKEN = "a".repeat(64)
@@ -15,7 +15,7 @@ let ids: number
 let log: ActivityLog
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-activity-"))
+  dir = await tempDir("got6-activity-")
   clock = Date.UTC(2026, 10, 1)
   ids = 0
   log = openActivityLog({ dir, placeOf: async () => PLACE, secrets: () => [TOKEN], now: () => clock, newId: () => `turn${++ids}` })

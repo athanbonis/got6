@@ -1,5 +1,4 @@
-import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { PermissionAsk, PermissionOutcome } from "../../src/server/engine/headless.js"
@@ -10,6 +9,7 @@ import type { EngineSpace } from "../../src/server/engine/engine.js"
 import { leadWriteNote } from "../../src/server/lead/leadNotes.js"
 import type { McpTool } from "../../src/server/permissions/permissionMcp.js"
 import { emptyGitConfig, shScript } from "./gitFixtures.js"
+import { tempDir } from "./tempDir.js"
 
 // The tool with a fake owner and the real runner (small node scripts); never a real agent.
 let dir: string
@@ -20,7 +20,7 @@ const windows = process.platform === "win32"
 type Ask = RunCommandDeps["ask"]
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-lead-cmd-")))
+  dir = await realpath(await tempDir("got6-lead-cmd-"))
   globalConfig = await emptyGitConfig(dir)
   home = path.join(dir, "home")
   await mkdir(home)

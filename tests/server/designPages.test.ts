@@ -1,15 +1,15 @@
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { listDesignPages, MAX_DESIGN_PAGES } from "../../src/server/previews/designPages.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 let space: string
 let design: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "standup-design-pages-"))
+  dir = await tempDir("standup-design-pages-")
   space = path.join(dir, "space")
   design = path.join(space, ".superpowers", "design")
   await mkdir(space, { recursive: true })

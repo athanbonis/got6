@@ -1,15 +1,15 @@
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { openStore } from "../../src/server/messages/store.js"
+import { tempDir } from "./tempDir.js"
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 
 let dir: string
 
 beforeEach(async () => {
-  dir = path.join(await mkdtemp(path.join(os.tmpdir(), "got6-store-")), "data")
+  dir = path.join(await tempDir("got6-store-"), "data")
 })
 afterEach(async () => {
   await rm(path.dirname(dir), { recursive: true, force: true })

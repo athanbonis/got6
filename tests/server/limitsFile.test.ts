@@ -1,13 +1,13 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { openLimitsFile, parseSavedLimits, type SavedLimits } from "../../src/server/usage/limitsFile.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-limits-"))
+  dir = await tempDir("got6-limits-")
 })
 
 afterEach(async () => {

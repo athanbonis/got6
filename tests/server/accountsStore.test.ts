@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs"
 import { existsSync } from "node:fs"
-import { mkdtemp, readdir, writeFile } from "node:fs/promises"
+import { readdir, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { openAccountsStore, parseAccountsFile } from "../../src/server/usage/accountsStore.js"
-import { removeTempDir } from "./tempDir.js"
+import { removeTempDir, tempDir } from "./tempDir.js"
 
 let dir: string
 let on = true
@@ -21,7 +21,7 @@ const SPACE = { id: "w1", label: "Garden" }
 const agent = (paneId = "m1") => ({ paneId, name: "fixer" })
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-accounts-"))
+  dir = await tempDir("got6-accounts-")
   on = true
   n = 0
 })
@@ -161,7 +161,7 @@ test("a fresh session decides the account again; started account and users are r
 })
 
 test("an existing login folder: checked to be a folder, used as is, never deleted, only forgotten", async () => {
-  const own = await mkdtemp(path.join(os.tmpdir(), "got6-own-login-"))
+  const own = await tempDir("got6-own-login-")
   try {
     await writeFile(path.join(own, "marker"), "mine")
     const store = track(openAccountsStore({ dir, enabled: () => on, newId: () => `acc${String(++n).padStart(4, "0")}`, defaultFolder: () => path.join(os.homedir(), ".claude") }))

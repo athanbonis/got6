@@ -1,13 +1,13 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { openWorktreeRecords } from "../../src/server/worktrees/worktreeRecords.js"
+import { tempDir } from "./tempDir.js"
 
 const RECORD = { paneId: "w1:p1", name: "fixer", repo: "C:/r", branch: "worktree-fixer", base: "main" }
 
 test("a record counts only for its pane and name, follows a rename and survives a restart", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "standup-wt-records-"))
+  const dir = await tempDir("standup-wt-records-")
   try {
     const records = await openWorktreeRecords(dir)
     await records.started("w1:p1", RECORD)
@@ -23,7 +23,7 @@ test("a record counts only for its pane and name, follows a rename and survives 
 })
 
 test("extra worktrees survive a restart and a rename; a bad saved list drops the record", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "standup-wt-records-"))
+  const dir = await tempDir("standup-wt-records-")
   try {
     const records = await openWorktreeRecords(dir)
     const extras = [{ repo: "C:/api", folder: "C:/api/.claude/worktrees/fixer", base: null }]
@@ -38,7 +38,7 @@ test("extra worktrees survive a restart and a rename; a bad saved list drops the
 })
 
 test("a deferred record and its entered time survive a restart; old records parse unchanged; bad fields drop it", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "standup-wt-records-"))
+  const dir = await tempDir("standup-wt-records-")
   try {
     const deferred = { ...RECORD, deferred: { addDirs: ["C:/api"] }, enteredAt: 1700 }
     await writeFile(path.join(dir, "worktrees.json"), JSON.stringify([RECORD, { ...deferred, paneId: "w1:p2" }, { ...RECORD, paneId: "w1:p3", deferred: { addDirs: [1] } }, { ...RECORD, paneId: "w1:p4", enteredAt: "now" }]))

@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -14,10 +13,11 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 })
 import { listHomeEntries, pickFoundFolders } from "../../src/server/usage/foundFolders.js"
 import { claudeAccountFolderLabel } from "../../src/server/engine/claude/claudeAuth.js"
+import { tempDir } from "./tempDir.js"
 
 let home: string
 beforeEach(async () => {
-  home = await mkdtemp(path.join(os.tmpdir(), "got6-found-"))
+  home = await tempDir("got6-found-")
 })
 afterEach(async () => {
   vi.restoreAllMocks()

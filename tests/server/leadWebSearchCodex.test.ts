@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs"
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -8,6 +7,7 @@ import { CODEX_HEADLESS, CODEX_SIGN_IN_NOTE } from "../../src/server/engine/code
 import { CODEX_SEARCH_FILES_NOTE, onlyOwnerInstructions } from "../../src/server/engine/codex/codexSearchRun.js"
 import type { HeadlessAgent } from "../../src/server/engine/headless.js"
 import { createSearchRunner, type SearchRunner } from "../../src/server/lead/searchRunner.js"
+import { tempDir } from "./tempDir.js"
 
 // The search run of a Codex lead against a fake `codex app-server` (a node script, never the real CLI).
 const FAKE_CODEX = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))
@@ -19,7 +19,7 @@ let env: Record<string, string>
 let runner: SearchRunner
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-search-test-")))
+  dir = await realpath(await tempDir("got6-search-test-"))
   tmp = await mkdtemp(path.join(dir, "tmp-"))
   env = { PATH: path.dirname(process.execPath), GOT6_MCP_TOKEN: "tok", GOT6_PANE_ID: "p1", FAKE_CODEX_LOG: path.join(dir, "log.txt"), FAKE_CODEX_SEARCH_LOG: path.join(dir, "search.txt"), FAKE_CODEX_SERVERS: JSON.stringify({ mine: {}, "other-one": {} }), FAKE_CODEX_OWNER_RULES: "Owner rule." }
   runner = createSearchRunner({ headlessFor: (kind) => (kind === "codex" ? FAKE : null), env: () => env, tmp: () => tmp })

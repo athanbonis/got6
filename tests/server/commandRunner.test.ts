@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, realpath, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { createCommandRunner, type CommandSpec } from "../../src/server/lead/commandRunner.js"
+import { tempDir } from "./tempDir.js"
 
 // Real small child processes (node scripts); never a real agent.
 let dir: string
@@ -10,7 +10,7 @@ const runner = createCommandRunner()
 const windows = process.platform === "win32"
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-cmd-")))
+  dir = await realpath(await tempDir("got6-cmd-"))
 })
 afterEach(async () => {
   runner.killAll()

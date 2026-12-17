@@ -43,6 +43,14 @@ test("macOS: Terminal opens a one-time script that sets the env single-quoted an
   expect(calls.map((c) => [c.file, c.args])).toEqual([["/usr/bin/open", ["-a", "Terminal", "/tmp/got6-sign-in-n1.command"]]])
 })
 
+test("macOS: when Terminal can't be opened, the script is removed", async () => {
+  const { deps } = fakeDeps("darwin", {}, ["/usr/bin/open"])
+  const removed: string[] = []
+  deps.removeScript = async (file) => void removed.push(file)
+  expect(await openTerminalWindow(RUN, deps)).toEqual({ ok: false, error: "failed" })
+  expect(removed).toEqual(["/tmp/got6-sign-in-n1.command"])
+})
+
 test("Linux: the first terminal that starts; none, or no display, is no_terminal so the page shows the line", async () => {
   const some = fakeDeps("linux", { DISPLAY: ":0" }, ["x-terminal-emulator"])
   expect(await openTerminalWindow(RUN, some.deps)).toEqual({ ok: true })

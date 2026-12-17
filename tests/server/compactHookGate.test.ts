@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -9,6 +8,7 @@ import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 // The compact hook posts the way src/hook/compact-hook.mjs does: the hook token only, no Origin, no app header, no
 // cookie. Through the whole app (session gate included) it must reach its route, which checks the token itself.
@@ -16,7 +16,7 @@ import { fakeEngine, sampleSnapshot } from "./fakes.js"
 let dir: string
 let app: FastifyInstance | null = null
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-compact-gate-"))
+  dir = await tempDir("got6-compact-gate-")
 })
 afterEach(async () => {
   await app?.close()

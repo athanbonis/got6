@@ -1,14 +1,14 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createHomeResolver, openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
+import { tempDir } from "./tempDir.js"
 
 let dataDir: string
 let clock: number
 
 beforeEach(async () => {
-  dataDir = await mkdtemp(path.join(os.tmpdir(), "got6-autolinks-"))
+  dataDir = await tempDir("got6-autolinks-")
   clock = Date.parse("2026-12-01T10:00:00.000Z")
 })
 afterEach(async () => {

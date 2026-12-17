@@ -1,11 +1,11 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { registerPermissionModeRoutes } from "../../src/server/permissions/permissionModeRoutes.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
+import { tempDir } from "./tempDir.js"
 
 const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "alpha" }], agents: [] }
 
@@ -26,7 +26,7 @@ async function build(): Promise<void> {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-mode-routes-"))
+  dir = await tempDir("got6-mode-routes-")
   homes = await openSpaceHomes(dir)
   applied = []
 })

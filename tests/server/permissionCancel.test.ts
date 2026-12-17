@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -8,6 +7,7 @@ import { createPermissionHost, type PrivateFiles } from "../../src/server/permis
 import { PERMISSION_MCP_ROUTE, type McpTool } from "../../src/server/permissions/permissionMcp.js"
 import { registerPermissionRoutes } from "../../src/server/permissions/permissionRoutes.js"
 import { createPermissionRequests, DENIED_CANCELLED, DENIED_TIMEOUT, type PermissionRequests } from "../../src/server/permissions/permissions.js"
+import { tempDir } from "./tempDir.js"
 
 const NO_FILES: PrivateFiles = { write: () => undefined, remove: () => undefined, clear: () => undefined }
 const ASK = { toolName: "Run command", description: "node -e 0" }
@@ -69,7 +69,7 @@ describe("the MCP route", () => {
   let finished: string | null
 
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "got6-permission-cancel-"))
+    dir = await tempDir("got6-permission-cancel-")
     aborted = false
     finished = null
     requests = createPermissionRequests()

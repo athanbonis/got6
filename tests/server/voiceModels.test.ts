@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto"
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
@@ -8,6 +7,7 @@ import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { createVoiceModels, hfUrl, type VoiceModels } from "../../src/server/settings/voiceModels.js"
 import { registerVoiceRoutes } from "../../src/server/settings/voiceRoutes.js"
 import { ALL_VOICE_MODELS, KOKORO_MODELS, KOKORO_REPO, KOKORO_VOICES, VOICE_MODELS, kokoroModelIdFor, voiceModelById, voiceModelMegabytes, type VoiceModelEntry } from "../../src/shared/voiceManifest.js"
+import { tempDir } from "./tempDir.js"
 
 const REVISION = "a".repeat(40)
 const sha = (data: Buffer): string => createHash("sha256").update(data).digest("hex")
@@ -40,7 +40,7 @@ const fakeFetch = async (url: string): Promise<Response> => {
 const finalDir = (): string => path.join(root, "org", "test-model", REVISION)
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "got6-voice-"))
+  root = await tempDir("got6-voice-")
   on = true
   urls = []
   served = { ...SERVED }

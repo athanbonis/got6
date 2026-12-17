@@ -1,13 +1,13 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { GhRunner } from "../../src/server/core/gh.js"
 import { countReportShots, prBodyHasScreenshots, readVisualEvidence } from "../../src/server/gates/visualEvidence.js"
+import { tempDir } from "./tempDir.js"
 
 let dir = ""
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "visual-"))
+  dir = await tempDir("visual-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

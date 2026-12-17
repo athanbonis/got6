@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { expect, test } from "vitest"
 import type { AgentChanges, ChangedFile } from "../../src/shared/changes.js"
@@ -13,6 +12,7 @@ import { createQualityGate, raiseCardWhenDone, type GateDeps } from "../../src/s
 import type { GhRunner } from "../../src/server/core/gh.js"
 import type { NewDecision } from "../../src/shared/leadDesk.js"
 import { sampleSnapshot } from "./fakes.js"
+import { tempDir } from "./tempDir.js"
 
 const agent = sampleSnapshot().agents[0]
 if (agent === undefined) throw new Error("no sample agent")
@@ -88,7 +88,7 @@ test("a workflow that scans fills security", () => {
 })
 
 test("the store asks once per commit and releases after a failed send", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "gate-"))
+  const dir = await tempDir("gate-")
   try {
     const store = await openGateStore(dir)
     const wanted = [{ slot: "tests" as const, source: { kind: "got6" as const } }]
@@ -232,7 +232,7 @@ test("workflow pack off: a UI change without screenshots checks nothing and stor
 
 test("a UI change passes with screenshots in the worktree's design reports folder for its branch", async () => {
   const { deps } = await rig()
-  const folder = await mkdtemp(path.join(os.tmpdir(), "gate-shots-"))
+  const folder = await tempDir("gate-shots-")
   try {
     const gate = createQualityGate({ ...deps, changes: { ...deps.changes, locate: async () => folder, list: async () => ({ ...changes(20), files: [uiFile] }) } })
     expect((await gate.view(agent))?.card.verdict.blocked).toEqual(["visual"])
@@ -259,7 +259,7 @@ test("a UI change passes with a screenshot link in the PR body", async () => {
 })
 
 test("a gate running at shutdown shows as interrupted on start, and can be run again", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "gate-"))
+  const dir = await tempDir("gate-")
   try {
     const first = await openGateStore(dir)
     const got6 = { kind: "got6" as const }
@@ -308,7 +308,7 @@ test("the lead gets one summary line per commit when the gate finishes", async (
 })
 
 test("the Settings default applies to a repo with no setting of its own and is kept", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "gate-"))
+  const dir = await tempDir("gate-")
   try {
     const store = await openGateStore(dir)
     await store.setDefaults({ tests: "got6", security: "both", health: "company", review: "company", fresh: "company", slop: "company", visual: "company" })

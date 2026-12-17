@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -12,6 +11,7 @@ import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -20,7 +20,7 @@ const HOOK = { "x-hook-token": "hook-token-456" }
 let dir: string
 let app: FastifyInstance | null = null
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-queue-app-"))
+  dir = await tempDir("got6-queue-app-")
 })
 afterEach(async () => {
   await app?.close()

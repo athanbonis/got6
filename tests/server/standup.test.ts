@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -15,6 +14,7 @@ import { STANDUP_PROMPT } from "../../src/shared/types.js"
 import { pageHeaders, sessionHeaders, TEST_HOST } from "./session.js"
 import { fakeEngine, type FakeEngine, fakeEvents, type FakeEvents, pushReply, withStatus } from "./fakes.js"
 import { createSubagentTracker, type SubagentTracker } from "../../src/server/engine/subagents.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const TOKEN = "hook-token-456"
@@ -76,7 +76,7 @@ async function setup(snap: EngineSnapshot = standupSnapshot()): Promise<void> {
 
 beforeEach(async () => {
   time = 1_000_000
-  dir = await mkdtemp(path.join(os.tmpdir(), "standup-route-"))
+  dir = await tempDir("standup-route-")
   store = await openStore(dir)
   await setup()
 })

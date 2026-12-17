@@ -1,7 +1,6 @@
 import { spawn, spawnSync } from "node:child_process"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { rm, writeFile } from "node:fs/promises"
 import type { AddressInfo } from "node:net"
-import os from "node:os"
 import path from "node:path"
 import Fastify from "fastify"
 import { afterEach, expect, test } from "vitest"
@@ -9,6 +8,7 @@ import { claudeCompactHookArgs, claudeMergeArgs, claudeQueueHookArgs, claudeWork
 import { createCommandQueue } from "../../src/server/gates/commandQueue.js"
 import { QUEUE_HOOK_SCRIPT, queueHookSettings } from "../../src/server/engine/claude/installHook.js"
 import { registerQueueHookRoutes } from "../../src/server/engine/claude/queueHookRoutes.js"
+import { tempDir } from "./tempDir.js"
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -126,7 +126,7 @@ function runHook(input: object, env: Record<string, string>): Promise<{ status: 
 }
 
 test("the hook asks Got6 and prints a deny when the queue refuses; a release prints nothing", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "g6-qhook-"))
+  const dir = await tempDir("g6-qhook-")
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
   const seen: unknown[] = []
   const app = Fastify()

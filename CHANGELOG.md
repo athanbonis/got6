@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The test suite no longer leaves temp folders behind (thousands of them filled /tmp and blocked agents' shells). Each run makes them in a folder of its own, removes them after each test file, and fails if one is left, naming the files. A macOS sign-in script that can't open Terminal is removed too.
+
 ## v0.10.0
 
 ### New

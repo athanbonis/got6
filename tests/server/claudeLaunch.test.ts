@@ -1,9 +1,9 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, expect, test } from "vitest"
 import { claudeInstallHint, claudeLaunch } from "../../src/server/engine/claude/claudeLaunch.js"
 import { findProgram, shimProgram } from "../../src/server/shell/programPath.js"
+import { tempDir } from "./tempDir.js"
 
 // npm's cmd-shim for a package whose bin is a native program (no node in between).
 const EXE_SHIM = `@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*\r\n`
@@ -35,7 +35,7 @@ test("on Windows with nothing runnable, the plain name, so the start note says w
 
 // The file checks skip the executable bit only on Windows, and shim paths are Windows paths.
 test.runIf(process.platform === "win32")("Windows: claude.exe on PATH, or the program an npm claude.cmd names", async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-claude-launch-"))
+  dir = await tempDir("got6-claude-launch-")
   const native = path.join(dir, "native")
   const npm = path.join(dir, "npm")
   await mkdir(native)

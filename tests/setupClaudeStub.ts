@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterAll } from "vitest"
 import { forgetClaudeFound } from "../src/server/engine/claude/claudeLaunch.js"
+import { removeMadeTempDirs } from "./server/tempDir.js"
 
 // Claude counts as installed only when a program is found, so a test must not depend on this machine having one.
 // Every test file gets a harmless stand-in on PATH (it only exits; no real claude is ever started). A test that
@@ -15,6 +16,8 @@ const key = Object.keys(process.env).find((k) => k.toLowerCase() === "path") ?? 
 process.env[key] = `${folder}${path.delimiter}${process.env[key] ?? ""}`
 forgetClaudeFound()
 
-afterAll(() => {
+// Registered before the file's own hooks, so it runs after them: their stores and processes are closed by then.
+afterAll(async () => {
   rmSync(folder, { recursive: true, force: true })
+  await removeMadeTempDirs()
 })

@@ -1,14 +1,14 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createMemoryAgentSettings, MAX_AGENT_SETTINGS, openAgentSettings } from "../../src/server/engine/agentSettings.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 const ALPHA = { paneId: "w1:p1", name: "alpha" }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-settings-"))
+  dir = await tempDir("got6-settings-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

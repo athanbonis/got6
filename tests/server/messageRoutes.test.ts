@@ -1,5 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -12,6 +11,7 @@ import { openStore } from "../../src/server/messages/store.js"
 import type { Message } from "../../src/shared/types.js"
 import { fakeEngine } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -44,7 +44,7 @@ async function start(): Promise<void> {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "standup-messages-"))
+  dir = await tempDir("standup-messages-")
   await start()
 })
 afterEach(async () => {

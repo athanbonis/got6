@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process"
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { chmod, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { commandMode, decide, freePlan, pathOutside, type RulesDeps } from "../../src/server/lead/commandRules.js"
 import { resolveProgram } from "../../src/server/lead/commandProgram.js"
 import { createCommandRunner } from "../../src/server/lead/commandRunner.js"
 import { emptyGitConfig, fakeProgram, shScript } from "./gitFixtures.js"
+import { tempDir } from "./tempDir.js"
 
 // Real git in temp folders, never real gh (a fake script stands in). A planted program must not run for a command with no card.
 const windows = process.platform === "win32"
@@ -29,7 +29,7 @@ async function planted(): Promise<string> {
 }
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-rules-")))
+  dir = await realpath(await tempDir("got6-rules-"))
   globalConfig = await emptyGitConfig(dir)
   repo = path.join(dir, "work", "repo")
   tools = path.join(dir, "tools")

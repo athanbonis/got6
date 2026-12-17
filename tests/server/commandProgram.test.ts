@@ -1,14 +1,14 @@
-import { chmod, mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { chmod, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { resolveProgram, sameProgram, type ProgramEnv } from "../../src/server/lead/commandProgram.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 const windows = process.platform === "win32"
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-prog-")))
+  dir = await realpath(await tempDir("got6-prog-"))
 })
 afterEach(() => rm(dir, { recursive: true, force: true }))
 

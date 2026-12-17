@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -13,6 +12,7 @@ import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const URL = "https://github.com/athanbonis/got6/issues/9"
@@ -25,7 +25,7 @@ let bodies: string[] = []
 
 // A fake gh; the real one is never run.
 async function start(replies: GhResult[]): Promise<FastifyInstance> {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-bugroutes-"))
+  dir = await tempDir("got6-bugroutes-")
   calls = []
   bodies = []
   const queue = [...replies]

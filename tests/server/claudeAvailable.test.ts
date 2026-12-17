@@ -1,11 +1,11 @@
-import { mkdir, mkdtemp, rm, writeFile, chmod } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm, writeFile, chmod } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { resolveLeadEngine } from "../../src/server/settings/leadEngine.js"
 import { leadFacts } from "../../src/server/settings/leadFacts.js"
 import { kindFacts, leadKind, startKinds } from "../../src/server/engine/adapters.js"
 import { claudeAvailable, claudeFound, forgetClaudeFound } from "../../src/server/engine/claude/claudeLaunch.js"
+import { tempDir } from "./tempDir.js"
 
 // The file name a claude program has on this machine.
 const CLAUDE = process.platform === "win32" ? "claude.exe" : "claude"
@@ -16,7 +16,7 @@ const saved = process.env[key]
 const savedHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-claude-avail-"))
+  dir = await tempDir("got6-claude-avail-")
   // No installer folder of this machine is looked in.
   process.env.HOME = path.join(dir, "nohome")
   process.env.USERPROFILE = path.join(dir, "nohome")
