@@ -10,6 +10,10 @@
 
 - The lead's `ask_review` is blind by default: the reviewer gets the code, its diff and the goal, and checks it on its own, without the author's report. `goal` is optional; left out, the reviewer takes it from the PR title and description or the branch's commits and says in one line what it took. The lead can pass the author's report with `author_report`; the reviewer reads it only after its own check and says where it differs.
 
+### Fixed
+
+- The test suite no longer leaves temp folders behind (thousands of them filled /tmp and blocked agents' shells). Each run makes them in a folder of its own, removes them after each test file, and fails if one is left, naming the files. A macOS sign-in script that can't open Terminal is removed too.
+
 ## v0.10.0
 
 ### New

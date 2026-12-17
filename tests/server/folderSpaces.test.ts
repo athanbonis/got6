@@ -1,13 +1,13 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createSpaceFolder, isSpaceFolderPath, spaceFileText } from "../../src/server/spaces/folderSpaces.js"
+import { tempDir } from "./tempDir.js"
 
 let root: string
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "got6-folder-spaces-"))
+  root = await tempDir("got6-folder-spaces-")
 })
 afterEach(async () => {
   await rm(root, { recursive: true, force: true })

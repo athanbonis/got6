@@ -1,15 +1,15 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { LEAD_READ_MAX_BYTES, leadReadFileTool, readLeadFile } from "../../src/server/lead/leadReadFile.js"
+import { tempDir } from "./tempDir.js"
 
 let base: string
 let root: string
 let outside: string
 
 beforeEach(async () => {
-  base = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-read-")))
+  base = await realpath(await tempDir("got6-read-"))
   root = path.join(base, "space")
   outside = path.join(base, "outside")
   await mkdir(path.join(root, "src"), { recursive: true })

@@ -1,16 +1,16 @@
 import { execFileSync } from "node:child_process"
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { describeFolder, isGitCheckout, normaliseFolder, writeAtomically } from "../../src/server/core/folders.js"
+import { tempDir } from "./tempDir.js"
 
 const HASH = "0123456789abcdef0123456789abcdef01234567"
 
 let root: string
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "got6-folders-"))
+  root = await tempDir("got6-folders-")
 })
 afterEach(async () => {
   await rm(root, { recursive: true, force: true })

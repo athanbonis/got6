@@ -1,5 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { FastifyInstance } from "fastify"
@@ -25,6 +24,7 @@ import type { Engine } from "../../src/server/engine/engine.js"
 import { sessionHeaders } from "./session.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
 import { MODE_NOT_TAKEN_NOTE } from "../../src/server/engine/processEngine.js"
+import { tempDir } from "./tempDir.js"
 
 // The whole process engine against a fake `claude` (a node script, never the real binary), with Got6 listening on a free 127.0.0.1 port.
 const FAKE_CLAUDE = fileURLToPath(new URL("../fixtures/fake-claude.mjs", import.meta.url))
@@ -55,7 +55,7 @@ beforeEach(async () => {
   counted = false
   spaceMode = undefined
   fakeEnv = {}
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-claude-"))
+  dir = await tempDir("got6-fake-claude-")
   const store = await openStore(dir)
   const events = createMemoryEngineEvents()
   pushed = []

@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -13,6 +12,7 @@ import { openStore } from "../../src/server/messages/store.js"
 import { createMemoryWorktreeRecords, type WorktreeRecords } from "../../src/server/worktrees/worktreeRecords.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -45,7 +45,7 @@ const fakeGit: BoundedGitRunner = async (cwd, args) => {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-changes-routes-"))
+  dir = await tempDir("got6-changes-routes-")
   const store = await openStore(dir)
   const snap = sampleSnapshot()
   snap.agents = snap.agents.map((agent) => ({ ...agent, cwd: agent.cwd === "C:/work/beta" ? BETA : ALPHA }))

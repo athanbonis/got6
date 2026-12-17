@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { GitResult, GitRunner } from "../../src/server/core/git.js"
 import { cloneErrorOf, ensureRepo, isReallyInsideAnyRoot, repoTarget, resolveManagedRoot, reuseDecision, usesWorktree } from "../../src/server/repos/managedRepo.js"
 import { isInsideRoot } from "../../src/server/core/folders.js"
+import { tempDir } from "./tempDir.js"
 
 const SPEC = { org: "acme", repo: "shop" }
 const OK: GitResult = { code: 0, stdout: "", stderr: "" }
@@ -13,7 +13,7 @@ let root: string
 let calls: { cwd: string; args: string[] }[]
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "got6-managed-"))
+  root = await tempDir("got6-managed-")
   calls = []
 })
 afterEach(async () => {

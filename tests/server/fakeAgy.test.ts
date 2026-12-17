@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -10,6 +9,7 @@ import type { HeadlessAgent } from "../../src/server/engine/headless.js"
 import { spawnOwnedProcess, type OwnedProcess } from "../../src/server/engine/ownedProcess.js"
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { tempDir } from "./tempDir.js"
 
 // The process engine against a fake `agy` (a node script, never the real binary).
 const FAKE_AGY = fileURLToPath(new URL("../fixtures/fake-agy.mjs", import.meta.url))
@@ -24,7 +24,7 @@ let refuseDefault: boolean
 let mode: PermissionMode
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-agy-"))
+  dir = await tempDir("got6-fake-agy-")
   const events = createMemoryEngineEvents()
   pushed = []
   events.subscribe((event) => {

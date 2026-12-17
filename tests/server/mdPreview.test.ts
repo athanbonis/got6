@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
@@ -11,6 +10,7 @@ import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 
@@ -28,7 +28,7 @@ async function tryLink(target: string, link: string, type: "junction" | "file" |
 }
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "got6-md-")))
+  dir = await realpath(await tempDir("got6-md-"))
   root = path.join(dir, "root")
   await mkdir(path.join(root, "spaces", "alpha"), { recursive: true })
   await writeFile(path.join(root, "spaces", "alpha", "handoff.md"), "# Handoff\n\n- one\n")

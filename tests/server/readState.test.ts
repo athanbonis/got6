@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { mergeRead, moveBack, openReadState, parseReadUpdates, unreadPoint } from "../../src/server/messages/readState.js"
 import type { Message } from "../../src/shared/types.js"
+import { tempDir } from "./tempDir.js"
 
 const T1 = "2026-01-01T10:00:00.000Z"
 const T2 = "2026-01-01T11:00:00.000Z"
@@ -78,7 +78,7 @@ describe("moveBack", () => {
 describe("openReadState", () => {
   let dir: string
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "standup-read-"))
+    dir = await tempDir("standup-read-")
   })
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true })

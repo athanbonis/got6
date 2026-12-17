@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -15,6 +14,7 @@ import { createPermissionHost } from "../../src/server/permissions/permissionHos
 import { createPermissionRequests, type PermissionRequests } from "../../src/server/permissions/permissions.js"
 import { createProcessEngine, type ProcessEngine } from "../../src/server/engine/processEngine.js"
 import { createSubagentTracker } from "../../src/server/engine/subagents.js"
+import { tempDir } from "./tempDir.js"
 
 // Messages sent while a Codex turn runs, against the fake `codex app-server` (a node script, never the real CLI).
 const FAKE_CODEX = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url))
@@ -33,7 +33,7 @@ let started: string[][]
 const runEnv: Record<string, string> = {}
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-codex-steer-"))
+  dir = await tempDir("got6-codex-steer-")
   log = path.join(dir, "fake.log")
   notes = []
   lead = null

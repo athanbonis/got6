@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import os from "node:os"
+import { readFile, rm } from "node:fs/promises"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -12,10 +11,11 @@ import { CLAUDE_HEADLESS, parseClaudePermission } from "../../src/server/engine/
 import { createPermissionHost } from "../../src/server/permissions/permissionHost.js"
 import { createPermissionRequests } from "../../src/server/permissions/permissions.js"
 import { autoHandoverPercent } from "../../src/server/handover/autoHandover.js"
+import { tempDir } from "./tempDir.js"
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-settings-"))
+  dir = await tempDir("got6-settings-")
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })

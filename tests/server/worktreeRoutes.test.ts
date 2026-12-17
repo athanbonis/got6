@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -14,6 +13,7 @@ import { createMemoryWorktreeRecords, type WorktreeRecord, type WorktreeRecords 
 import type { WorktreeInfo } from "../../src/shared/types.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -51,7 +51,7 @@ const fakeCleaner: WorktreeCleaner = {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "standup-wt-routes-"))
+  dir = await tempDir("standup-wt-routes-")
   store = await openStore(dir)
   engine = fakeEngine()
   // A closed tab's panes leave the list.

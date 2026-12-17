@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, readdir, rm, symlink } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -20,6 +19,7 @@ import { createMemoryWorktreeRecords, type WorktreeRecords } from "../../src/ser
 import { SUPPORTED_AGENT_TYPES } from "../../src/shared/types.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
+import { tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -78,7 +78,7 @@ async function setup(snap?: EngineSnapshot, more: Partial<Parameters<typeof buil
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "got6-managed-spaces-"))
+  dir = await tempDir("got6-managed-spaces-")
   root = path.join(dir, "Got6")
   spaceHomes = await openSpaceHomes(dir)
   records = createMemoryWorktreeRecords()
