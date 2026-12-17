@@ -15,7 +15,7 @@
 - A Usage page: click the rings in the top bar (on a phone, Usage in the profile menu). It shows your accounts' limits, tokens for Today or 7 days (with the lead's share, an estimated cost and cache reads), tokens and a small chart per space with its agents under it, and memory, CPU and processes per space. Agents of a closed space show under "Closed agents".
 - A setting "Agents the lead may start" (Settings, Lead): 1 to 12, default 6. A line under it says when this computer is low on memory or busy; it only warns.
 - Each agent's activity log now records its space.
-- The Usage page draws each account's 5-hour window over the last 7 days. It starts empty ("Collecting since…") and fills as agents report; Got6 keeps the readings in `limits-history.jsonl` (one line per account every 5 minutes and at each reset, 8 days at most).
+- The Usage page draws each account's 5-hour windows over the last 7 days as thin bars, one per window, as high as its peak. It starts empty ("Collecting since…") and fills as agents report; Got6 keeps the readings in `limits-history.jsonl` (one line per account every 5 minutes and at each reset, 8 days at most).
 
 ### Changed
 

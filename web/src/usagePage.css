@@ -216,23 +216,26 @@
   margin: 10px 0 0 36px;
 }
 
-.limits-plot svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
 .limits-grid {
-  stroke: var(--line);
-  stroke-width: 1;
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
 }
 
-.limits-line {
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
+/* The 0% line is the baseline the bars stand on. */
+.limits-grid:last-of-type {
+  border-top-color: var(--line-strong);
+}
+
+.limits-bar {
+  position: absolute;
+  bottom: 0;
+  width: 4px;
+  transform: translateX(-50%);
+  border-radius: 2px 2px 0 0;
+  background: var(--working);
+  opacity: 0.7;
 }
 
 .limits-y {

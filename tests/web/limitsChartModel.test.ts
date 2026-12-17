@@ -7,21 +7,32 @@ const DAY = 24 * HOUR
 // A Thursday at 12:00, local time.
 const NOW = new Date(2026, 11, 17, 12, 0).getTime()
 const clock = (at: number): string => formatClock(new Date(at).toISOString())
-const sample = (at: number, fiveHour: number | null) => ({ at, account: "Work", fiveHour, fiveHourResetsAt: at + HOUR, sevenDay: 10 })
+const sample = (at: number, fiveHour: number | null, resetsAt: number | null = at + HOUR) => ({ at, account: "Work", fiveHour, fiveHourResetsAt: resetsAt, sevenDay: 10 })
 
-test("the line runs left to right, 100% at the top, and breaks over a long silence", () => {
-  const model = chartModel([sample(NOW - 7 * DAY, 0), sample(NOW - 3.5 * DAY, 50), sample(NOW - 3.5 * DAY + HOUR, 100), sample(NOW - 2 * HOUR, 10), sample(NOW, 0)], NOW)
-  expect(model.paths).toHaveLength(2)
-  expect(model.paths[0]).toBe("M50 50 L50.6 0")
-  expect(model.paths[1]).toBe("M98.81 90 L100 100")
+test("each window is one bar as high as its peak, in the middle of its window", () => {
+  const reset = NOW - 3 * DAY
+  const model = chartModel([sample(reset - 4 * HOUR, 20, reset), sample(reset - 2 * HOUR, 60, reset), sample(reset - 1 * HOUR, 40, reset + 1000), sample(reset - 3 * HOUR, 10, reset + 5000)], NOW)
+  // Reset times within two minutes are one window: peak 60, window from -3d-5h to -3d, middle at -3d-2.5h.
+  expect(model.bars).toEqual([{ left: Math.round(((7 * DAY - 3 * DAY - 7_200_000 - 1_800_000 + 0) / (7 * DAY)) * 10000) / 100, percent: 60 }])
   expect(model.grid).toEqual([{ label: "100%", top: 0 }, { label: "50%", top: 50 }, { label: "0%", top: 100 }])
 })
 
-test("samples in any order, out of range or without a 5-hour value are handled", () => {
-  const model = chartModel([sample(NOW, 30), sample(NOW - 8 * DAY, 90), sample(NOW - HOUR, null), sample(NOW - 2 * HOUR, 20), sample(NOW + DAY, 50)], NOW)
-  expect(model.paths).toEqual(["M98.81 80 L100 70"])
-  expect(chartModel([], NOW).paths).toEqual([])
-  expect(chartModel([sample(NOW - HOUR, 250), sample(NOW, -5)], NOW).paths).toEqual(["M99.4 0 L100 100"])
+test("the reset line holds the old peak; the running window shows its peak so far", () => {
+  const first = NOW - 8 * HOUR
+  const second = NOW + 3 * HOUR
+  const model = chartModel([sample(NOW - 7 * HOUR, 90, first), sample(NOW - 2 * HOUR, 15, second), sample(NOW - HOUR, 30, second), sample(NOW, 20, second)], NOW)
+  expect(model.bars.map((bar) => bar.percent)).toEqual([90, 30])
+  // The running window is cut at now: window start is now-2h, so its middle is now-1h.
+  expect(model.bars[1].left).toBeCloseTo(100 - (HOUR / (7 * DAY)) * 100, 1)
+})
+
+test("gaps stay empty; out of range, unknown or empty windows draw nothing; peaks are kept in 0..100", () => {
+  const model = chartModel([sample(NOW - 5 * DAY, 40, NOW - 5 * DAY + HOUR), sample(NOW - 2 * DAY, 250, NOW - 2 * DAY + HOUR)], NOW)
+  expect(model.bars.map((bar) => bar.percent)).toEqual([40, 100])
+  expect(model.bars[1].left - model.bars[0].left).toBeCloseTo((3 / 7) * 100, 1)
+  const none = [sample(NOW - 8 * DAY, 90), sample(NOW + DAY, 50), sample(NOW - HOUR, null), sample(NOW - HOUR, 0), sample(NOW - HOUR, 50, null)]
+  expect(chartModel(none, NOW).bars).toEqual([])
+  expect(chartModel([], NOW).bars).toEqual([])
 })
 
 test("weekday names sit on their day; a half day or less has none", () => {
@@ -34,9 +45,9 @@ test("weekday names sit on their day; a half day or less has none", () => {
 
 test("while there is nothing to draw it says since when", () => {
   expect(collectingText([], NOW)).toBe(`Collecting since ${clock(NOW)}`)
-  expect(collectingText([sample(NOW - 2 * HOUR, 5)], NOW)).toBe(`Collecting since ${clock(NOW - 2 * HOUR)}`)
-  expect(collectingText([sample(NOW - DAY, 5)], NOW)).toBe(`Collecting since Wed ${clock(NOW)}`)
-  expect(collectingText([sample(NOW - 2 * HOUR, 5), sample(NOW - HOUR, 6)], NOW)).toBeNull()
+  expect(collectingText([sample(NOW - 2 * HOUR, 5)], NOW)).toBeNull()
+  expect(collectingText([sample(NOW - 2 * HOUR, null)], NOW)).toBe(`Collecting since ${clock(NOW)}`)
+  expect(sinceText(NOW - DAY, NOW)).toBe(`Wed ${clock(NOW - DAY)}`)
   expect(collectingText([sample(NOW - 2 * HOUR, null), sample(NOW - HOUR, null)], NOW)).toBe(`Collecting since ${clock(NOW)}`)
   expect(sinceText(NOW - 5 * 60_000, NOW)).toBe(clock(NOW - 5 * 60_000))
 })

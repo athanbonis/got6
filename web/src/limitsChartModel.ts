@@ -5,8 +5,9 @@ import type { LimitsHistoryAccount, LimitsSample } from "../../src/shared/limits
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
 export const CHART_DAYS = 7
-// A line is not drawn across a longer silence than one 5-hour window.
-export const GAP_MS = 5.5 * HOUR_MS
+export const WINDOW_MS = 5 * HOUR_MS
+// Two sources can round one reset time differently; a reset this much later is a new window.
+const SAME_WINDOW_MS = 2 * 60_000
 // Narrowest slice of the chart, in percent, that still gets its weekday.
 const MIN_DAY_WIDTH = 8
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -28,8 +29,8 @@ export function readLimitsHistory(body: unknown): { now: number; accounts: Limit
 }
 
 export interface ChartModel {
-  // Lines in a 0..100 box (y down), one per stretch without a long gap.
-  paths: string[]
+  // One thin bar per 5-hour window: its centre (percent of the width) and its peak (percent of the height).
+  bars: { left: number; percent: number }[]
   // Gridlines: 0, 50 and 100 percent; top is in percent of the height.
   grid: { label: string; top: number }[]
   // Weekday names centred on their day; left is in percent of the width.
@@ -46,31 +47,37 @@ function dayStarts(from: number, to: number): number[] {
   return starts
 }
 
-// The 5-hour window percent over the last 7 days as a line; samples may come in any order.
+// Each window's peak percent and reset time. Readings are grouped by the reset time they carry
+// (the line written at a reset holds the old window's peak, so it joins the old window).
+export function windowPeaks(samples: readonly LimitsSample[]): { resetsAt: number; peak: number }[] {
+  const windows: { resetsAt: number; peak: number }[] = []
+  const points = samples.filter((sample) => sample.fiveHour !== null && sample.fiveHourResetsAt !== null).sort((a, b) => a.at - b.at)
+  for (const point of points) {
+    const resetsAt = point.fiveHourResetsAt ?? 0
+    const peak = Math.min(100, Math.max(0, point.fiveHour ?? 0))
+    const last = windows.at(-1)
+    if (last !== undefined && Math.abs(resetsAt - last.resetsAt) < SAME_WINDOW_MS) last.peak = Math.max(last.peak, peak)
+    else windows.push({ resetsAt, peak })
+  }
+  return windows
+}
+
+// The 5-hour window peaks over the last 7 days as thin bars; samples may come in any order.
+// A bar sits in the middle of its window; the running window ends at now, so its bar shows the peak so far.
 export function chartModel(samples: readonly LimitsSample[], now: number): ChartModel {
   const from = now - CHART_DAYS * DAY_MS
   const x = (at: number): number => round(((at - from) / (now - from)) * 100)
-  const y = (percent: number): number => round(100 - Math.min(100, Math.max(0, percent)))
-  const points = samples.filter((sample) => sample.fiveHour !== null && sample.at >= from && sample.at <= now).sort((a, b) => a.at - b.at)
-  const paths: string[] = []
-  let run: string[] = []
-  let lastAt = 0
-  const close = (): void => {
-    if (run.length >= 2) paths.push(run.join(" "))
-    run = []
-  }
-  for (const point of points) {
-    if (run.length > 0 && point.at - lastAt > GAP_MS) close()
-    run.push(`${run.length === 0 ? "M" : "L"}${x(point.at)} ${y(point.fiveHour ?? 0)}`)
-    lastAt = point.at
-  }
-  close()
+  const inRange = samples.filter((sample) => sample.at >= from && sample.at <= now)
+  const bars = windowPeaks(inRange).flatMap(({ resetsAt, peak }) => {
+    const [begin, end] = [Math.max(resetsAt - WINDOW_MS, from), Math.min(resetsAt, now)]
+    return peak <= 0 || end <= begin ? [] : [{ left: x((begin + end) / 2), percent: round(peak) }]
+  })
   // A day cut short at either end has no room for its name.
   const days = dayStarts(from, now).flatMap((start) => {
     const [begin, end] = [Math.max(start, from), Math.min(start + DAY_MS, now)]
     return x(end) - x(begin) < MIN_DAY_WIDTH ? [] : [{ label: WEEKDAYS[new Date(start).getDay()], left: x((begin + end) / 2) }]
   })
-  return { paths, grid: [100, 50, 0].map((percent) => ({ label: `${percent}%`, top: 100 - percent })), days }
+  return { bars, grid: [100, 50, 0].map((percent) => ({ label: `${percent}%`, top: 100 - percent })), days }
 }
 
 // The time of day for today, "Mon" and the time otherwise; in the device's clock format.
@@ -80,10 +87,11 @@ export function sinceText(at: number, now: number): string {
   return new Date(now).toDateString() === date.toDateString() ? clock : `${WEEKDAYS[date.getDay()]} ${clock}`
 }
 
-// What to show instead of a line while there is not enough of it: null when the chart can be drawn.
+// What to show instead of bars while there is nothing to draw: null when the chart can be drawn.
+// One reading of the 5-hour window is enough for one bar.
 export function collectingText(samples: readonly LimitsSample[], now: number): string | null {
   const points = samples.filter((sample) => sample.fiveHour !== null)
-  if (points.length >= 2) return null
+  if (points.length >= 1) return null
   const first = points.reduce<number | null>((earliest, sample) => (earliest === null || sample.at < earliest ? sample.at : earliest), null)
   return `Collecting since ${sinceText(first ?? now, now)}`
 }
