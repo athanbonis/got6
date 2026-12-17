@@ -100,3 +100,30 @@ test("a move from an entry without levels (a window just made narrow) gives it l
   b.settle()
   expect(b.trail()).toEqual(["#/spaces", "#/space/w1", "#/space/w1/links"])
 })
+
+test("Progress goes back to where it was opened from; from a link, to Lead", () => {
+  const progress = { view: "space", id: "w1", page: "progress" } as const
+  for (const start of ["#/lead", "#/spaces", "#/space/w2"]) {
+    const b = browser(start)
+    b.phone.seed()
+    const before = b.trail()
+    b.phone.go(progress)
+    b.settle()
+    expect(b.trail()).toEqual([...before, "#/space/w1/progress"])
+    b.back()
+    expect(b.trail()).toEqual(before)
+    // The page's own back arrow does the same.
+    b.phone.go(progress)
+    b.settle()
+    b.phone.back({ view: "lead" })
+    b.settle()
+    expect(b.trail()).toEqual(before)
+  }
+  const link = browser("#/space/w1/progress")
+  link.phone.seed()
+  link.settle()
+  expect(link.trail()).toEqual(["#/lead", "#/space/w1/progress"])
+  link.phone.back({ view: "lead" })
+  link.settle()
+  expect(link.trail()).toEqual(["#/lead"])
+})

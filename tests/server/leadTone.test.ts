@@ -25,8 +25,9 @@ test("the watch tells a running lead once, and only on a real change", () => {
   expect(watch.check("default", "running")).toBeNull()
   expect(watch.check("wingman", "running")).toContain("Tone changed to Wingman.")
   expect(watch.check("wingman", "running")).toBeNull()
-  expect(watch.check("chatty", "running")).toContain("Tone changed to Relaxed.")
+  expect(watch.check("chatty", "running")).toContain("Tone changed to Natural.")
   // Back to a value already told: nothing new.
+  expect(watch.check("natural", "running")).toBeNull()
   expect(watch.check("relaxed", "running")).toBeNull()
 })
 

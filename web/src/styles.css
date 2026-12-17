@@ -689,31 +689,39 @@ textarea {
   }
 }
 
+/* No slab: no fill, no top rule. */
 .shell-nav-bottom {
   flex: none;
   justify-content: space-around;
   height: var(--tabbar-height);
   padding: 0 6px;
-  background: var(--side-bg);
-  border-top: 1px solid var(--border);
 }
 
-/* Icons only; the current one is ink with a small dot under it. Same height, nothing moves. */
+/* Icons only; the current one is ink with a small dot under it, the others are idle. Same height, nothing moves. */
 .shell-nav-bottom .shell-tab {
   flex: 1 1 0;
   min-width: 0;
+  min-height: 44px;
   flex-direction: column;
   justify-content: center;
   padding: 4px 0;
+  color: var(--idle);
+}
+
+.shell-nav-bottom .shell-tab.current {
+  color: var(--text);
+}
+
+.shell-nav-bottom .shell-tab:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -6px;
+  border-radius: 12px;
 }
 
 .shell-nav-bottom .tab-icon {
   width: 24px;
   height: 24px;
-}
-
-.shell-nav-bottom .shell-tab.current .tab-icon {
-  stroke-width: 1.9;
+  margin-top: -6px;
 }
 
 .shell-nav-bottom .shell-tab.current::after {

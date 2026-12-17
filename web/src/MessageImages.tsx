@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { isHtmlId } from "../../src/shared/imageId.js"
 import { Dialog } from "./Dialog.js"
 import { loadImage, type ImageSource } from "./imageUrls.js"
+import { ZoomImage } from "./ZoomImage.js"
 
 function useImage(id: string): ImageSource | "loading" {
   const [source, setSource] = useState<ImageSource | "loading">("loading")
@@ -58,7 +59,7 @@ export function ImageViewer({ open, onClose }: { open: OpenImage | null; onClose
           onClose()
         }}
       >
-        <img src={open.source} alt={open.label} />
+        <ZoomImage src={open.source} alt={open.label} />
         <button type="button" className="btn" autoFocus onClick={onClose}>
           Close
         </button>

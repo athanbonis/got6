@@ -326,19 +326,24 @@
     max-height: calc(var(--screen-h, 100dvh) - env(safe-area-inset-top) - 54px - var(--tabbar-height) - 8px);
   }
 
-  /* Projects: a button in the top bar; the list is a drawer. */
+  /* Projects: an icon-only button in the top bar (the tab bar says where you are); the list is a drawer. */
   .projects-button {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    min-width: var(--tap);
     min-height: var(--tap);
-    padding: 0 10px;
+    padding: 0;
     border: 0;
     background: none;
     color: var(--text);
-    font: inherit;
-    font-size: 16px;
-    font-weight: 600;
+  }
+
+  .projects-button .lead-st {
+    position: absolute;
+    top: 9px;
+    right: 7px;
   }
 
   /* Progress of the running jobs, at the far end beside the search: one fixed size, so nothing moves as it changes. */

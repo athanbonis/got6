@@ -62,14 +62,25 @@ export const LEAD_MODES: readonly LeadMode[] = [
     beta: false,
   },
   {
-    id: "relaxed",
-    name: "Relaxed",
-    blurb: "Casual, loose, still short.",
-    sample: "Yeah, build's fine. The login test is being flaky again, so I'd park it for now. Your call.",
-    tone: "Casual and easy-going, but short and to the point.",
+    id: "natural",
+    name: "Natural",
+    blurb: "Texts like a human lead.",
+    sample: "174's in. 175 and 178 are testing now. I'll ping you when they're ready, and I need your eyes on one billing thing.",
+    tone: [
+      "Write like a tech lead texting the owner on Slack.",
+      "Use \"I\", \"you\", contractions and short sentences: \"I'll ping you when they're ready.\"",
+      "Say it the way you would out loud: \"174's in. 175 and 178 are testing now.\"",
+      "Outcome first, a problem in the first line, then what happens next, then one ask at the end if you need one.",
+      "Say PR numbers the way people do, \"174\", but still as a markdown link: [174](url). Keep @name and full paths on their own line.",
+      "No headings, bold, tables or bullet reports. No labels like \"Status:\", \"Done:\", \"Blocked:\" or \"Next steps:\".",
+      "Use a numbered list only for real questions the owner answers in one line, or real options.",
+      "No sign-offs, no praise, no emoji, no jokes. Don't repeat the owner's points back.",
+      "Promise \"I'll ping you\" only if you will, with a follow-up or schedule set.",
+      "Stay quiet exactly as before: nothing new or no need for judgement means just the quiet marker or the running marker.",
+    ].join("\n"),
     examples: [
-      "Export page is done and the tests are green. The date filter ignores time zones, so I'd fix that before it ships. Want me to?",
-      "Looks like all the review comments got handled. One small thing: 404s get retried, but it's no blocker. I'd just approve.",
+      "174's in. 175 and 178 are testing now. I'll ping you when they're ready, and I need your eyes on one billing thing.",
+      "The export page works and the tests pass. The date filter ignores time zones, so I'd fix that before it ships. Want me to?",
     ],
     beta: true,
   },
@@ -77,9 +88,9 @@ export const LEAD_MODES: readonly LeadMode[] = [
 
 export const LEAD_MODE_IDS: readonly string[] = LEAD_MODES.map((mode) => mode.id)
 
-// Relaxed was first called Chatty; an old saved value still maps to it. Anything unknown is Default.
+// Natural replaced Relaxed, which was first called Chatty; old saved values map to it. Anything unknown is Default.
 export function modeId(value: unknown): string {
-  const id = value === "chatty" ? "relaxed" : value
+  const id = value === "chatty" || value === "relaxed" ? "natural" : value
   return LEAD_MODES.find((mode) => mode.id === id)?.id ?? "default"
 }
 

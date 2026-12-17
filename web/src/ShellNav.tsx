@@ -1,29 +1,10 @@
 import type { ReactNode } from "react"
+import { LeadIcon, SpacesIcon } from "./TabIcons.js"
 import { SHELL_TABS, tabName, type ShellTab } from "./shellTabs.js"
 
-function Icon({ children }: { children: ReactNode }) {
-  return (
-    <svg className="tab-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
-    </svg>
-  )
-}
-
 const ICONS: Record<ShellTab, ReactNode> = {
-  spaces: (
-    <Icon>
-      <rect x="3" y="3" width="6" height="6" rx="1.5" />
-      <rect x="11" y="3" width="6" height="6" rx="1.5" />
-      <rect x="3" y="11" width="6" height="6" rx="1.5" />
-      <rect x="11" y="11" width="6" height="6" rx="1.5" />
-    </Icon>
-  ),
-  lead: (
-    <Icon>
-      <path d="M3 9 10 3l7 6" />
-      <path d="M5 7.5V16a1 1 0 0 0 1 1h2.5v-4.5h3V17H14a1 1 0 0 0 1-1V7.5" />
-    </Icon>
-  ),
+  spaces: <SpacesIcon className="tab-icon" />,
+  lead: <LeadIcon className="tab-icon" />,
 }
 
 interface ShellNavProps {

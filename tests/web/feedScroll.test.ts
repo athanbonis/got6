@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { arrivedAfter, followsAfterScroll, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled } from "../../web/src/feedScroll.js"
+import { arrivedAfter, farFromBottom, followsAfterScroll, jumpBehavior, jumpButton, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled } from "../../web/src/feedScroll.js"
 import { leadNewId } from "../../web/src/leadChat.js"
 
 const reply = (id: string) => ({ id, kind: "reply" as const, lead: undefined })
@@ -70,4 +70,28 @@ test("a picture that loads after the view went to the bottom keeps it following;
   expect(followsAfterScroll(true, 700, 900, false)).toBe(false)
   expect(followsAfterScroll(false, 950, 900, false)).toBe(false)
   expect(followsAfterScroll(false, 1200, 900, true)).toBe(true)
+})
+
+test("the jump button shows only once the view is more than a screen above the bottom", () => {
+  const view = (scrollTop: number) => ({ scrollTop, scrollHeight: 3000, clientHeight: 800 })
+  expect(farFromBottom(view(2200))).toBe(false)
+  expect(farFromBottom(view(1500))).toBe(false)
+  expect(farFromBottom(view(1399))).toBe(true)
+  expect(farFromBottom(view(0))).toBe(true)
+  expect(farFromBottom({ scrollTop: 0, scrollHeight: 0, clientHeight: 0 })).toBe(false)
+})
+
+test("the jump button's dot shows only while scrolled up with unseen messages, and clears at the bottom", () => {
+  expect(jumpButton(false, 0)).toEqual({ show: false, dot: false })
+  expect(jumpButton(true, 0)).toEqual({ show: true, dot: false })
+  expect(jumpButton(true, 2)).toEqual({ show: true, dot: true })
+  expect(jumpButton(false, 2)).toEqual({ show: false, dot: false })
+  const arrived = onArrived(NO_NEW_BELOW, [reply("a")], false).state
+  expect(jumpButton(true, arrived.count).dot).toBe(true)
+  expect(jumpButton(true, onScrolled(arrived, true).count).dot).toBe(false)
+})
+
+test("the jump scrolls smoothly unless motion is reduced", () => {
+  expect(jumpBehavior(false)).toBe("smooth")
+  expect(jumpBehavior(true)).toBe("auto")
 })

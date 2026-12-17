@@ -27,10 +27,12 @@ test("search matches names, notes and synonyms, all words", () => {
   expect(searchSettings(items, "character")[0]?.section).toBe("lead")
 })
 
-test("Relaxed replaces Chatty and an old saved value still loads", () => {
+test("Natural replaces Relaxed and Chatty, and old saved values still load", () => {
   expect(LEAD_MODES.some((mode) => mode.name === "Chatty")).toBe(false)
-  expect(LEAD_MODES.find((mode) => mode.id === "relaxed")?.beta).toBe(true)
-  expect(modeId("chatty")).toBe("relaxed")
+  expect(LEAD_MODES.some((mode) => mode.name === "Relaxed")).toBe(false)
+  expect(LEAD_MODES.find((mode) => mode.id === "natural")?.beta).toBe(true)
+  expect(modeId("chatty")).toBe("natural")
+  expect(modeId("relaxed")).toBe("natural")
   expect(modeId("wingman")).toBe("wingman")
   expect(modeId("nonsense")).toBe("default")
 })

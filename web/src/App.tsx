@@ -556,7 +556,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     phone && openSpace
       ? {
           openPage: (next) => (next === "log" ? showLog(null) : navigateTo({ view: "space", id: openSpace.id, page: next })),
-          onBack: () => navigateTo(levelAbove(route) ?? { view: "spaces" }),
+          // Progress goes back to where it was opened from; with no history, to Lead.
+          onBack: () => (route.view === "space" && route.page === "progress" ? phoneHistory().back({ view: "lead" }) : navigateTo(levelAbove(route) ?? { view: "spaces" })),
           onSearch: () => setSearchFocus((count) => count + 1),
           decisions: leadDeskView ? openCount(leadDeskView) : 0,
           agents: (onPicked) => (
