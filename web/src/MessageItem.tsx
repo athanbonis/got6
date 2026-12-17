@@ -43,7 +43,8 @@ import { InterimNote } from "./TeamList.js"
 import { ContextPeek, useContextLimit } from "./UsageMeters.js"
 import { ArtifactChip } from "./ArtifactChip.js"
 import { useOnHost } from "./onHost.js"
-import { artifactPathsFor, htmlLinksFor, linkButtonsFor, localImagesFor, mdPathsFor } from "./textCache.js"
+import { pageLinePaths } from "./pageChips.js"
+import { artifactPathsFor, blocksFor, htmlLinksFor, linkButtonsFor, localImagesFor, mdPathsFor } from "./textCache.js"
 import { HtmlPreviewChip } from "./HtmlPreviewChip.js"
 import { MdPreviewChip } from "./MdPreviewChip.js"
 
@@ -103,7 +104,7 @@ function ReplyText({ id, text }: { id: string; text: string }) {
   return (
     <>
       <div className="msg-text">
-        <FormattedText id={id} text={shown} preview={preview} />
+        <FormattedText id={id} text={shown} preview={preview} pages />
         {collapsed !== null && (
           <button type="button" className="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
             {expanded ? "less" : "more"}
@@ -165,7 +166,9 @@ function LinkButtons({ id, text, preview }: { id: string; text: string; preview:
 
 // A chip under the bubble for each local page it links; the path in the text stays a path link.
 function PreviewChips({ id, text }: { id: string; text: string }) {
-  const links = htmlLinksFor(id, text)
+  // A page alone on its line already shows as its chip in the text.
+  const inText = pageLinePaths(blocksFor(id, text, false))
+  const links = htmlLinksFor(id, text).filter((link) => !inText.has(link.path))
   const notes = mdPathsFor(id, text)
   const onHost = useOnHost()
   const artifacts = onHost ? [] : artifactPathsFor(id, text)

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { buildApp } from "../../src/server/http/app.js"
 import { checkPreviewPath, designFolderIn, hasStreamName, isBelow, MAX_PREVIEW_BYTES, plainPreviewPath, titleFromHtml } from "../../src/server/previews/htmlPreview.js"
 import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../../src/server/previews/htmlPreviewRoutes.js"
+import { readKitCss } from "../../src/server/kit/kitAssets.js"
 import type { DevicePreviewConfig } from "../../src/server/previews/devicePreviews.js"
 import {
   assetSegments,
@@ -295,6 +296,13 @@ describe("preview server", () => {
   })
   afterEach(async () => {
     await server.close()
+  })
+
+  test("serves the kit stylesheet at /kit/kit.css with no token", async () => {
+    const res = await get(`${await server.origin()}/kit/kit.css`)
+    expect(res.status).toBe(200)
+    expect(res.headers["content-type"]).toBe("text/css; charset=utf-8")
+    expect(res.body).toBe(await readKitCss())
   })
 
   test("listens on loopback only", async () => {

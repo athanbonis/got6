@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto"
 import http from "node:http"
 import type { AddressInfo } from "node:net"
 import path from "node:path"
+import { KIT_CSS_PATH, readKitCss } from "../kit/kitAssets.js"
 import { NO_DEVICE_PREVIEWS, previewHostAllowed, type DevicePreviewConfig } from "./devicePreviews.js"
 import { samePath } from "./htmlPreview.js"
 import { assetSegments, previewPath, sendPreviewStatus, servePreviewFile } from "./previewFile.js"
@@ -92,6 +93,13 @@ export function createPreviewServer(deps: PreviewServerDeps): PreviewServer {
     if (req.method !== "GET" && req.method !== "HEAD") return sendPreviewStatus(res, 405, ancestors, { allow: "GET, HEAD" })
     // The query is the page's own business.
     const rawPath = (req.url ?? "").split(/[?#]/, 1)[0]
+    // The artifact kit's shared stylesheet, so a page that links /kit/kit.css looks the same here as in the check.
+    if (rawPath === KIT_CSS_PATH) {
+      const css = await readKitCss()
+      res.writeHead(200, { "content-type": "text/css; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-length": Buffer.byteLength(css) })
+      res.end(req.method === "HEAD" ? undefined : css)
+      return
+    }
     const parsed = assetSegments(rawPath)
     if (parsed === null) return sendPreviewStatus(res, 404, ancestors)
     const folder = deps.tokens.folderOf(parsed.token)
