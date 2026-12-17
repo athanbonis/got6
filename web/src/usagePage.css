@@ -1,0 +1,162 @@
+.usage-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 20px 80px;
+}
+
+.usage-section {
+  padding-bottom: 28px;
+}
+
+.usage-section .side-heading {
+  margin: 0 0 10px;
+}
+
+.usage-section .readout-head .side-heading {
+  margin: 0;
+}
+
+.usage-section .muted.small {
+  margin: 4px 0 0;
+}
+
+.usage-space {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.usage-space-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.usage-space-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.usage-space-total {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.usage-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 44px;
+  margin: 6px 0 10px;
+}
+
+.usage-chart i {
+  flex: 1 1 0;
+  min-height: 0;
+  border-radius: 2px 2px 0 0;
+  background: var(--working);
+  opacity: 0.7;
+}
+
+.usage-agents,
+.usage-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.usage-agents li,
+.usage-rows li {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  border-bottom: 1px solid var(--line);
+}
+
+.usage-agents li:last-child,
+.usage-rows li:last-child {
+  border-bottom: 0;
+}
+
+.usage-agents li {
+  row-gap: 0;
+  grid-template-columns: minmax(0, 1fr) 72px minmax(40px, 120px) 64px;
+}
+
+.usage-rows li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.usage-cache {
+  text-align: right;
+}
+
+@media (max-width: 600px) {
+  .usage-body {
+    padding: 16px 14px 80px;
+  }
+
+  .usage-agents li {
+    grid-template-columns: minmax(0, 1fr) 64px 48px 56px;
+    gap: 8px;
+  }
+}
+
+.readout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+  margin-bottom: 12px;
+}
+
+.readout-big {
+  margin: 0 0 2px;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout-big .muted {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.readout-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout-share {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.readout-share i {
+  display: block;
+  height: 100%;
+  background: var(--working);
+  opacity: 0.7;
+}
+
+/* Which login the agent runs on, under its row. */
+.usage-agents .readout-account {
+  grid-column: 1 / -1;
+  margin: 0 0 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.readout-account-warn {
+  color: var(--attention, #b45309);
+}

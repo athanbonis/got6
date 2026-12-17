@@ -25,6 +25,7 @@ import { filterActivity, readActivityFilter, writeActivityFilter, type ActivityF
 import { ActivityPane } from "./ActivityPane.js"
 import { ActivityView } from "./ActivityView.js"
 import { SettingsPage } from "./SettingsPage.js"
+import { UsagePage } from "./UsagePage.js"
 import { defaultAgentKind } from "./agentKind.js"
 import { AppProviders } from "./AppProviders.js"
 import { createSpace, startAgent } from "./api.js"
@@ -900,6 +901,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   }
   const onProfileItem = (id: ProfileItemId): void => {
     if (id === "settings") navigateTo({ view: "settings" })
+    else if (id === "usage") navigateTo({ view: "usage" })
     else if (id === "shortcuts") showHelp()
     else setManage({ kind: id === "reportBug" ? "bugReport" : id })
   }
@@ -912,6 +914,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       avatar={myAvatar}
       onProfile={() => openSettings("profile")}
       onItem={onProfileItem}
+      phone={phone}
       buttonRef={profileButton}
       accounts={state?.accounts ?? NO_ACCOUNTS}
     />
@@ -975,6 +978,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           onPick={pick}
           onOpenChange={setSearchOpen}
           accounts={state?.accounts ?? NO_ACCOUNTS}
+          onOpenUsage={() => navigateTo({ view: "usage" })}
           start={tab === "spaces" && mode !== "compact" ? <SpacesToggle expanded={mode === "wide" ? !spacesCollapsed : listShown} onToggle={toggleSpaces} /> : mode === "compact" && leadOpen ? <div ref={setRailSlot} className="topbar-rail" /> : null}
           nav={mode === "compact" ? null : tabs("top")}
           end={
@@ -1059,8 +1063,10 @@ export function App({ kept }: { kept?: KeptText } = {}) {
             />
           ) : route.view === "settings" ? (
             <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => pressSection("home")} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} />
+          ) : route.view === "usage" ? (
+            <UsagePage accounts={state?.accounts ?? NO_ACCOUNTS} spaces={spaces} agents={agents} onBack={() => navigateTo({ view: "lead" })} />
           ) : phone && listPage ? null : activityPage ? (
-            <ActivityView list={activityList("From agents", selected?.id ?? null)} live={renderGraph("full")} leadName={lead?.name ?? "Got6"} onOpenAgent={openFromLead} onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })} onBack={phone ? () => navigateTo({ view: "spaces" }) : undefined} />
+            <ActivityView list={activityList("From agents", selected?.id ?? null)} live={renderGraph("full")} leadName={lead?.name ?? "Got6"} onOpenAgent={openFromLead} onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })} onOpenUsage={() => navigateTo({ view: "usage" })} onBack={phone ? () => navigateTo({ view: "spaces" }) : undefined} />
           ) : openSpace ? deskWrap(
             <Channel
               phone={phoneSpace}

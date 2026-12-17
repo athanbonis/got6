@@ -114,7 +114,7 @@ The lead never changes an agent the owner marked mine, and never sends a task to
 - `server/app.test.ts`: "the lead's calls never change an agent marked mine; the owner's still do"
 - `server/leadSend.test.ts`: "send_task never goes to the desk, the lead itself, a mine agent or a busy one"
 
-Freeing a slot at the cap ends only an agent the lead started that is idle 30 minutes, waits on nobody and has nothing to lose in its worktrees; else it refuses.
+The cap is the setting "Agents the lead may start" (default 6, 1 to 12), read at each start; it is a count, never a CPU or memory limit (a low-memory line only warns). Freeing a slot at the cap ends only an agent the lead started that is idle 30 minutes, waits on nobody and has nothing to lose in its worktrees; else it refuses.
 
 - `server/leadFreeSlot.test.ts`: "needs-owner, unpushed and mine agents are kept; the next most idle goes"; "none safe: refused as before, one line per agent on why it was kept"
 

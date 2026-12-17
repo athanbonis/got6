@@ -11,9 +11,17 @@
 - When the lead already has 6 agents it started, `start_agent` ends its most idle one that is safe to end (idle 30 minutes, nothing waiting on you or the lead, worktree clean and pushed) and says which. If none is safe it refuses as before, with why each was kept. `status` marks such agents "can be freed".
 - The lead has a `follow_up_job` tool: send a message to an agent or to itself once an agent or a GitHub run finishes, on success, failure or either. An agent counts as finished at its first reply with a done or failed digest after the follow-up was set, also one that came while Got6 was closed; a run is checked about once a minute with `gh`. It fires once; while the lead is paused it is held and goes after the resume; one still waiting after 7 days is dropped and the lead is told. At most 10 waiting. It shows in the Scheduler list with Cancel.
 
+- A Usage page: click the rings in the top bar (on a phone, Usage in the profile menu). It shows your accounts' limits, tokens for Today or 7 days (with the lead's share, an estimated cost and cache reads), tokens and a small chart per space with its agents under it, and memory, CPU and processes per space. Agents of a closed space show under "Closed agents".
+- A setting "Agents the lead may start" (Settings, Lead): 1 to 12, default 6. A line under it says when this computer is low on memory or busy; it only warns.
+- Each agent's activity log now records its space.
+
 ### Changed
 
 - The lead's `ask_review` is blind by default: the reviewer gets the code, its diff and the goal, and checks it on its own, without the author's report. `goal` is optional; left out, the reviewer takes it from the PR title and description or the branch's commits and says in one line what it took. The lead can pass the author's report with `author_report`; the reviewer reads it only after its own check and says where it differs.
+
+### Removed
+
+- Activity's Usage tab no longer repeats the tokens and resources; it links to the Usage page.
 
 ### Fixed
 

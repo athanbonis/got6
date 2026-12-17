@@ -18,6 +18,8 @@ interface ProfileBarProps {
   // The bar button; App moves focus here before opening another dialog over the menu.
   buttonRef: RefObject<HTMLButtonElement | null>
   accounts: readonly AccountUsage[]
+  // On a phone the menu also has Usage; elsewhere the top bar opens it.
+  phone: boolean
 }
 
 export function ProfileBar(props: ProfileBarProps) {
@@ -87,7 +89,7 @@ export function ProfileBar(props: ProfileBarProps) {
             <Avatar name={name} size="large" me avatar={props.avatar} />
             <span className="truncate profile-name">{name}</span>
           </button>
-          {PROFILE_ITEMS_BEFORE_USAGE.map(item)}
+          {PROFILE_ITEMS_BEFORE_USAGE.filter((entry) => props.phone || entry.phoneOnly !== true).map(item)}
           <UsageDetails accounts={accounts} now={now} />
           {PROFILE_ITEMS_AFTER_USAGE.map(item)}
         </div>
