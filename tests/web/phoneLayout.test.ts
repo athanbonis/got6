@@ -61,7 +61,8 @@ test("the page leaves room for the notch and the home bar, and follows the keybo
 
 test("Allow is off in both places until the whole command was on screen; Deny never waits", () => {
   for (const file of ["DecisionDeck.tsx", "PermissionAsks.tsx"]) expect(read(file)).toContain("<AskCall ask={ask}")
-  expect(read("DecisionDeck.tsx")).toContain('(ASK_OPTIONS[option] === "Allow" && unread)')
+  expect(read("DecisionDeck.tsx")).toContain('(askChoice(option) !== "deny" && unread)')
+  expect(read("PermissionAsks.tsx")).toContain('disabled={done || unread} onClick={() => onAnswer("always")}')
   expect(read("PermissionAsks.tsx")).toContain('disabled={done || unread} onClick={() => onAnswer("allow")}')
   expect(read("PermissionAsks.tsx")).toContain('disabled={done} onClick={() => onAnswer("deny")}')
 })

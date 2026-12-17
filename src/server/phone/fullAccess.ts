@@ -135,6 +135,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/spaces/:workspaceId/lead-messages": ["GET", "PUT"],
   "/api/spaces/:workspaceId/limits": ["DELETE"],
   "/api/spaces/:workspaceId/permission-mode": ["GET", "PUT"],
+  "/api/spaces/:workspaceId/allow-rules": ["GET", "DELETE"],
   "/api/spaces/:workspaceId/place": ["PUT"],
   "/api/spaces/:workspaceId/provider": ["GET", "PUT"],
   "/api/spaces/:workspaceId/repo-names": ["GET"],
