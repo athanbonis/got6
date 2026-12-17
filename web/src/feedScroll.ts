@@ -65,3 +65,17 @@ export function newBelowText(count: number): string {
 export function followsAfterScroll(following: boolean, top: number, bottomTop: number, near: boolean): boolean {
   return near || (following && top >= bottomTop)
 }
+
+// The jump-to-latest button: shown once the view is more than one screen above the bottom.
+export function farFromBottom({ scrollTop, scrollHeight, clientHeight }: { scrollTop: number; scrollHeight: number; clientHeight: number }): boolean {
+  return clientHeight > 0 && scrollHeight - scrollTop - clientHeight > clientHeight
+}
+
+// Whether the button shows, and whether it carries the dot (messages came in while scrolled up).
+export function jumpButton(far: boolean, unseen: number): { show: boolean; dot: boolean } {
+  return { show: far, dot: far && unseen > 0 }
+}
+
+export function jumpBehavior(reduceMotion: boolean): ScrollBehavior {
+  return reduceMotion ? "auto" : "smooth"
+}
