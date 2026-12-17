@@ -27,6 +27,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/agents/:paneId/queue/cancel": ["POST"],
   "/api/agents/:paneId/screen": ["GET"],
   "/api/agents/:paneId/worktree": ["GET"],
+  "/api/artifact-preview": ["POST"],
   "/api/bug-report": ["GET"],
   "/api/bug-report/drafts/:id": ["GET"],
   "/api/bug-report/file": ["POST"],
