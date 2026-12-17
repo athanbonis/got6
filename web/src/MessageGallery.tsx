@@ -1,9 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from "react"
 import { Dialog } from "./Dialog.js"
 import { fileNameOf, sizeText } from "./htmlPreview.js"
 import { loadLocalImage } from "./localImageUrls.js"
 import { useArtifactPreview } from "./useArtifactPreview.js"
 import { useOnHost } from "./onHost.js"
+import { swipeAllowed } from "./imageZoom.js"
+import { ZoomImage } from "./ZoomImage.js"
 import { classifySwipe, counterText, galleryItems, galleryKeyAction, indexOfPath, inVideoControls, stepIndex, type GalleryItem } from "./previewGallery.js"
 import "./previewGallery.css"
 
@@ -39,7 +41,7 @@ export function GalleryStage({ index, count, onPrev, onNext, onClose, children }
   )
 }
 
-function ImageSlide({ path }: { path: string }) {
+function ImageSlide({ path, onScale }: { path: string; onScale: (scale: number) => void }) {
   const [source, setSource] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     let live = true
@@ -53,7 +55,7 @@ function ImageSlide({ path }: { path: string }) {
   }, [path])
   if (source === undefined) return <p className="gallery-note">Opening…</p>
   if (source === null) return <p className="gallery-note">Can't open this picture</p>
-  return <img src={source} alt={fileNameOf(path)} draggable={false} />
+  return <ZoomImage src={source} alt={fileNameOf(path)} onScale={onScale} />
 }
 
 // Unmounting on a move stops the video.
@@ -66,6 +68,11 @@ function VideoSlide({ path }: { path: string }) {
 export function PreviewGallery({ items, start, onClose }: { items: readonly GalleryItem[]; start: number; onClose: () => void }) {
   const [index, setIndex] = useState(() => Math.max(0, Math.min(start, items.length - 1)))
   const touch = useRef<{ x: number; y: number } | null>(null)
+  const zoom = useRef(1)
+  const onScale = useCallback((scale: number): void => {
+    zoom.current = scale
+  }, [])
+  const startScale = useRef(1)
   const item = items[index]
   const move = (step: 1 | -1): void => setIndex((now) => stepIndex(now, items.length, step))
   // The next picture is ready when it is reached.
@@ -78,13 +85,14 @@ export function PreviewGallery({ items, start, onClose }: { items: readonly Gall
     const point = event.touches[0]
     const target = event.target
     const inControls = target instanceof HTMLVideoElement && inVideoControls(point.clientY, target.getBoundingClientRect())
+    startScale.current = zoom.current
     touch.current = event.touches.length === 1 && !inControls ? { x: point.clientX, y: point.clientY } : null
   }
   const onTouchEnd = (event: TouchEvent<HTMLDivElement>): void => {
     const from = touch.current
     touch.current = null
     const point = event.changedTouches[0]
-    if (from === null || point === undefined) return
+    if (from === null || point === undefined || !swipeAllowed(startScale.current, zoom.current)) return
     const action = classifySwipe(point.clientX - from.x, point.clientY - from.y)
     if (action !== null) act(action)
   }
@@ -107,7 +115,7 @@ export function PreviewGallery({ items, start, onClose }: { items: readonly Gall
         }}
       >
         <GalleryStage index={index} count={items.length} onPrev={() => move(-1)} onNext={() => move(1)} onClose={onClose}>
-          {item.kind === "video" ? <VideoSlide key={item.path} path={item.path} /> : <ImageSlide key={item.path} path={item.path} />}
+          {item.kind === "video" ? <VideoSlide key={item.path} path={item.path} /> : <ImageSlide key={item.path} path={item.path} onScale={onScale} />}
         </GalleryStage>
       </div>
     </Dialog>
