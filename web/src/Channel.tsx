@@ -17,7 +17,8 @@ import { LeadQueuedLines } from "./LeadQueuedLines.js"
 import { sameSession, shownAgentName } from "./agentRename.js"
 import { replyPlaceholder } from "./boardCards.js"
 import { isNearTop, needsMoreToScroll } from "./chatLayout.js"
-import { arrivedAfter, followsAfterScroll, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
+import { useReducedMotion } from "./useReducedMotion.js"
+import { arrivedAfter, farFromBottom, followsAfterScroll, jumpBehavior, jumpButton, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
 import { chatRows, dayLabel, localDay, type ChatRow } from "./chatRows.js"
 import { Composer } from "./Composer.js"
 import { ShellCanvas } from "./shell/ShellCanvas.js"
@@ -325,6 +326,8 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
   const observer = useRef<ResizeObserver | null>(null)
   const [below, setBelow] = useState<NewBelow>(NO_NEW_BELOW)
   const belowNow = useRef(below)
+  const [far, setFar] = useState(false)
+  const reduceMotion = useReducedMotion()
   const showBelow = useCallback((next: NewBelow) => {
     belowNow.current = next
     setBelow(next)
@@ -414,6 +417,7 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     remember(element, true)
     const next = onScrolled(belowNow.current, pinned.current)
     if (next !== belowNow.current) showBelow(next)
+    setFar(farFromBottom(element))
     return isNearTop(element)
   }
   const unpin = useCallback(() => {
@@ -429,12 +433,28 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     else element.scrollTo({ top: element.scrollHeight, behavior: "smooth" })
     showBelow(NO_NEW_BELOW)
   }, [showBelow])
-  return { feed, onScroll, unpin, below, toNew }
+  // The round button: smooth to the latest message.
+  const toLatest = useCallback(() => {
+    const element = feed.current
+    if (!element) return
+    element.scrollTo({ top: element.scrollHeight, behavior: jumpBehavior(reduceMotion) })
+    showBelow(NO_NEW_BELOW)
+  }, [showBelow, reduceMotion])
+  return { feed, onScroll, unpin, below, toNew, far, toLatest }
 }
 
-function NewBelowPill({ count, onClick }: { count: number; onClick: () => void }) {
+function NewBelowPill({ count, far, onClick, onJump }: { count: number; far: boolean; onClick: () => void; onJump: () => void }) {
+  const jump = jumpButton(far, count)
   return (
     <div className="feed-pill-dock" aria-live="polite">
+      {jump.show && (
+        <button type="button" className="feed-jump" aria-label="Jump to latest" title="Jump to latest" onClick={onJump}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" />
+          </svg>
+          {jump.dot && <span className="feed-jump-dot" data-testid="jump-dot" />}
+        </button>
+      )}
       {count > 0 && (
         <button type="button" className="feed-new-pill" onClick={onClick}>
           {newBelowText(count)}
@@ -522,7 +542,7 @@ export function Channel(props: ChannelProps) {
   const shell = useShellRuns(space.id)
   const lastRun = shell.runs.at(-1)
   const extra = props.extraLines ?? []
-  const { feed, onScroll, unpin, below, toNew } = useFeedScroll(space.id, messages, newId, `${messages.at(-1)?.id ?? ""}:${props.notes.length}:${shell.runs.length}:${lastRun?.end ?? ""}:${extra.length}`, messages[0]?.id)
+  const { feed, onScroll, unpin, below, toNew, far, toLatest } = useFeedScroll(space.id, messages, newId, `${messages.at(-1)?.id ?? ""}:${props.notes.length}:${shell.runs.length}:${lastRun?.end ?? ""}:${extra.length}`, messages[0]?.id)
   // "!command": resolves to the error text, or null once it started.
   const onShell = useCallback(
     async (paneId: string | null, command: string): Promise<string | null> => {
@@ -742,7 +762,7 @@ export function Channel(props: ChannelProps) {
           {inLeadChat && workText !== null && <ShellTail state={tinyShellState(members, (props.permissions ?? []).length > 0)} />}
         </ol>
         </LimitWaitsContext.Provider>
-        <NewBelowPill count={below.count} onClick={toNew} />
+        <NewBelowPill count={below.count} far={far} onClick={toNew} onJump={toLatest} />
         <PermissionAsks asks={asksInChat(props.permissions ?? [], deckHere)} members={members} />
         <HandoverAsks members={members} onChosen={props.onAboutSaved} />
         <LeadQueuedLines members={members} />
