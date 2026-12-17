@@ -20,6 +20,8 @@
 - A 👍 on the last reply you can see now works while Got6 hands the agent over to a fresh session, and after it. During a handover it waits and goes once to the new session, with the reply it answers. Got6's own handover messages no longer count as newer. A newer message from you or the agent, or a session replaced any other way, still refuses it.
 
 ### New
+- In Auto, when Claude Code's own check blocks a call, you get an Allow / Deny card with the exact call and the reason. Allow lets that one call run; Deny or no answer in time keeps it blocked, as before. The chat line says Claude Code blocked it and whether you said no or nobody answered. It never allows on its own. Claude only (Codex already asks on a card).
+- "Don't ask again" on an Allow / Deny card, for Claude agents: a simple test, build or type check command (such as `npm test`) shows the exact rule, e.g. `Bash(npm test:*)`. It is saved for that space and listed in its Settings with Remove; agents use it from their next message. Risky or unknown commands (push, delete, merge, release, publish, force, reset, secrets, shell syntax) are Allow once only. Not for Codex: its "always" lasts one session, and a lasting rule would mean writing your own Codex settings.
 - The lead can write HTML pages under `previews/` with `write_note`.
 - While the lead works, its short update shows faintly in its chat.
 - Codex accounts: add more Codex sign-ins in Settings > Accounts. A new one starts clean (nothing is copied or linked from your Codex folder). An agent's restart stays on its account; if that login was deleted, the restart is refused and you can start a fresh session instead.

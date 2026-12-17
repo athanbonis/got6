@@ -15,6 +15,7 @@ Allow / Deny takes only the owner's page session. The hook token, a run's MCP to
 A timeout, a stopped agent, a closed run and Got6 exiting all deny what waits. A late answer is refused.
 
 - `server/permissions.test.ts`: "no answer in time is a deny, and a late answer is refused"; "a stopped agent's requests are denied quietly; other agents' stay"; "too many waiting for one agent: the next is denied at once"
+- An Auto block card (Claude) follows the same rule: no answer keeps the call blocked, and Got6 never allows it on its own. "Don't ask again" saves only a narrow rule Got6 makes itself, never for a risky or unknown call. `server/autoBlocked.test.ts`, `server/allowRules.test.ts`
 - `server/permissionHost.test.ts`: "closing a channel denies what waits, removes the file and refuses the token"
 - `server/processEngine.test.ts`: "when Got6 exits every running agent stops at once; waits are denied, sessions stay and a later message resumes"
 
