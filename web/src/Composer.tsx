@@ -4,7 +4,7 @@ import type { Agent } from "../../src/shared/types.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { agentRenameErrorText } from "./agentRename.js"
-import { chatWindowRoom, composerHeight } from "./chatLayout.js"
+import { caretScrollTop, chatWindowRoom, composerHeight } from "./chatLayout.js"
 import { layoutMode } from "./layout.js"
 import { useLayoutMode } from "./useLayoutMode.js"
 import { shownHeight } from "./phoneScreen.js"
@@ -110,8 +110,26 @@ interface ComposerProps {
   insert?: { text: string; n: number } | null
 }
 
+// A full box keeps the line being typed in sight; iOS stops following it once the box stops growing.
+function followCaret(element: HTMLTextAreaElement): void {
+  const top = caretScrollTop({
+    caret: element.selectionEnd,
+    length: element.value.length,
+    scrollTop: element.scrollTop,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  })
+  if (top !== null) element.scrollTop = top
+}
+
+function lineHeightOf(element: HTMLElement): number {
+  const value = Number.parseFloat(getComputedStyle(element).lineHeight)
+  return Number.isFinite(value) ? value : 0
+}
+
 // Measured on a hidden copy, so the real box never collapses and the list above keeps its scroll.
 // Measured again when the box changes width, and in a chat window when the conversation above it changes height.
+// The caret line is brought back into view after each fit, on focus and when the keyboard resizes the screen.
 function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: RefObject<HTMLTextAreaElement | null>, text: string, room: RefObject<HTMLElement | null> | undefined, rows: number): void {
   useLayoutEffect(() => {
     const element = input.current
@@ -126,19 +144,26 @@ function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: Ref
         windowHeight: panel === null ? shownHeight() : panel.clientHeight,
         compact: layoutMode(window.innerWidth) === "compact",
         room: feed === null ? undefined : chatWindowRoom({ boxHeight: element.clientHeight, feedHeight: feed.clientHeight }),
+        lineHeight: lineHeightOf(copy),
       })
       const next = `${height}px`
       if (element.style.height !== next) element.style.height = next
       element.style.overflowY = scrolls ? "auto" : "hidden"
+      if (scrolls) followCaret(element)
     }
+    const onFocus = (): void => followCaret(element)
     fit()
     window.addEventListener("resize", fit)
+    window.visualViewport?.addEventListener("resize", fit)
+    element.addEventListener("focus", onFocus)
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit)
     // The hidden copy follows the box's width; the feed shrinks when something else takes room in the window.
     observer?.observe(copy)
     if (room?.current) observer?.observe(room.current)
     return () => {
       window.removeEventListener("resize", fit)
+      window.visualViewport?.removeEventListener("resize", fit)
+      element.removeEventListener("focus", onFocus)
       observer?.disconnect()
     }
   }, [input, mirror, text, room, rows])

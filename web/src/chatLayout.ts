@@ -31,19 +31,45 @@ export function composerHeight({
   windowHeight,
   compact = false,
   room = Number.POSITIVE_INFINITY,
+  lineHeight = 0,
 }: {
   contentHeight: number
   minHeight: number
   windowHeight: number
   compact?: boolean
   room?: number
+  // When given, a box that scrolls ends on a whole line instead of half a line.
+  lineHeight?: number
 }): {
   height: number
   scrolls: boolean
 } {
   const share = Math.floor(windowHeight * (compact ? COMPACT_COMPOSER_MAX_SHARE : COMPOSER_MAX_SHARE))
   const max = Math.max(minHeight, Math.min(share, Math.floor(room)))
-  return { height: Math.min(Math.max(contentHeight, minHeight), max), scrolls: contentHeight > max }
+  if (contentHeight <= max) return { height: Math.max(contentHeight, minHeight), scrolls: false }
+  // minHeight is the padding plus whole lines, so whole lines added to it end on a line.
+  const height = lineHeight > 0 ? minHeight + Math.floor((max - minHeight) / lineHeight) * lineHeight : max
+  return { height, scrolls: true }
+}
+
+// Where a scrolling box should scroll so the caret line shows, or null to leave it. Only a caret at the end is
+// followed: elsewhere the browser keeps the caret in view itself, and moving the box would fight the reader.
+export function caretScrollTop({
+  caret,
+  length,
+  scrollTop,
+  scrollHeight,
+  clientHeight,
+}: {
+  caret: number
+  length: number
+  scrollTop: number
+  scrollHeight: number
+  clientHeight: number
+}): number | null {
+  if (caret < length) return null
+  const bottom = Math.max(0, scrollHeight - clientHeight)
+  return scrollTop >= bottom ? null : bottom
 }
 
 // A chat window has a fixed height: the box can only take what the conversation gives up, and a few lines of it stay.
