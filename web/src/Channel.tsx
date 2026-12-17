@@ -19,7 +19,7 @@ import { isNearTop, needsMoreToScroll } from "./chatLayout.js"
 import { arrivedAfter, followsAfterScroll, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
 import { chatRows, dayLabel, localDay, type ChatRow } from "./chatRows.js"
 import { Composer } from "./Composer.js"
-import { liveUpdateText, receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
+import { receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
 import { formatTime, formatWorked, withDeviceClock } from "./format.js"
 import { standupGroups, type StandupEntry, type StandupResult } from "./standup.js"
@@ -170,16 +170,6 @@ function WorkingLine({ text }: { text: string | null }) {
           {text}
         </>
       )}
-    </div>
-  )
-}
-
-// The lead's latest update in its running turn: faint, one or two lines, replaced by the next and gone at the turn's end.
-function LiveUpdateLine({ text }: { text: string | null }) {
-  if (text === null) return null
-  return (
-    <div className="muted small live-update" title={text}>
-      {text}
     </div>
   )
 }
@@ -713,7 +703,6 @@ export function Channel(props: ChannelProps) {
         <PermissionAsks asks={asksInChat(props.permissions ?? [], deckHere)} members={members} />
         <HandoverAsks members={members} onChosen={props.onAboutSaved} />
         <LeadQueuedLines members={members} />
-        <LiveUpdateLine text={liveUpdateText(members)} />
         <AgentNotice text={props.notice ?? null} />
         {props.aboveComposer}
         {/* Under the deck, right above the box. */}
