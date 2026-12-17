@@ -157,7 +157,7 @@ export function ProgressPanel({ space, agents, messages, kinds, decisions, asks,
   const followUps = followUpRows(space.followUps)
   const waiting = waitingRows({ spaceId: space.id, agents, asks, decisions })
   const done = doneRows(groups)
-  const nextCount = (space.plan && space.plan.items.length > 0 ? 1 : 0) + queued.length + followUps.length
+  const nextCount = (space.plan?.items.length ?? 0) + queued.length + followUps.length
   const nothing = groups.running.length === 0 && nextCount === 0 && waiting.length === 0 && done.length === 0
   return (
     <div className="pg">

@@ -34,6 +34,8 @@ export function HtmlPreviewChip({ link, label }: { link: Pick<HtmlLink, "path" |
   const visual = visualChipOf(useVisualCheck(link.path))
   const [open, setOpen] = useState(false)
   const name = label?.trim() || pageName(link.path)
+  // A label wins over the page's title, which wins over the tidy name. Held and checked chips show the same.
+  const title = label?.trim() ? name : ((state.kind === "ready" ? state.title : null) ?? name)
 
   if (state.kind === "hidden") return null
   // A page the visual check holds back is not a link until a version passes.
@@ -42,7 +44,7 @@ export function HtmlPreviewChip({ link, label }: { link: Pick<HtmlLink, "path" |
       <div className="preview-chip off held" title={visual.detail}>
         <ChipIcon state="gone" />
         <span className="preview-chip-text">
-          <b>{name}</b>
+          <b>{title}</b>
           <small>{visual.line}</small>
         </span>
       </div>
@@ -61,8 +63,6 @@ export function HtmlPreviewChip({ link, label }: { link: Pick<HtmlLink, "path" |
     )
   }
 
-  // A label wins over the page's title, which wins over the tidy name.
-  const title = label?.trim() ? name : (state.title ?? name)
   const url = pageUrl(state.url, link.query, link.hash)
   return (
     <>
