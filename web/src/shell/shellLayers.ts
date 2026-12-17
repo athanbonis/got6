@@ -61,7 +61,7 @@ export function chooseLayers(spaces: readonly SpaceActivity[]): ShellLayer[] {
 
 // The layers a shell draws when it has no spaces of its own: the graph's empty stack while idle; while it works, every other layer is busy and one asks.
 const QUIET = chooseLayers([])
-const ACTIVE: readonly ShellLayer[] = QUIET.map((layer, i) => ({ ...layer, faint: false, busy: i % 2 === 0 ? 1 : 0.5, hot: i === 1 }))
+const ACTIVE: readonly ShellLayer[] = QUIET.map((layer, i) => ({ ...layer, faint: i !== 1, busy: i % 2 === 0 ? 1 : 0.5, hot: i === 1 }))
 export function defaultLayers(state: string): readonly ShellLayer[] {
   return state === "idle" ? QUIET : ACTIVE
 }

@@ -6,18 +6,14 @@ import { defaultLayers } from "../../web/src/shell/shellLayers.js"
 
 test("rings and line weight by size: fewer and firmer when small, BIG_SHAPE untouched from 65px up", () => {
   const rows = [16, 24, 30, 32, 64].map((px) => sizeLook(px, 1))
-  expect(rows.map((r) => r.rings)).toEqual([3, 4, 5, 5, 8])
+  expect(rows.map((r) => r.rings)).toEqual([1, 4, 5, 5, 8])
   expect(rows.map((r) => r.hair)).toEqual([1, 1, 1, 1, 1])
   for (const px of [65, 176, 300, 800]) expect(shapeAt(px, 2)).toEqual(BIG_SHAPE)
 })
 
-test("rings never grow with size", () => {
-  let last = 0
-  for (let px = 8; px <= 200; px++) {
-    const { rings } = sizeLook(px, 1)
-    expect(rings).toBeGreaterThanOrEqual(last)
-    last = rings
-  }
+test("the 33-48px step has fewer rings (the Channel shell adds busy layers) and a light ink", () => {
+  expect(sizeLook(44, 1)).toMatchObject({ rings: 3, ink: 0.7 })
+  for (const px of [16, 24, 30, 44, 64]) expect(sizeLook(px, 1).rings).toBeLessThan(BIG_SHAPE.lines)
 })
 
 test("the line weight is a whole number of device pixels, at least one", () => {

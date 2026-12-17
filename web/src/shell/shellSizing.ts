@@ -20,10 +20,10 @@ export const SMALL_MAX_PX = 64
 
 // Up to `max` px: rings, and the line weight in CSS px (then snapped to whole device pixels).
 const STEPS: readonly { max: number; rings: number; weight: number; ink: number; points: number; zoom: number }[] = [
-  { max: 16, rings: 3, weight: 1, ink: 1.5, points: 48, zoom: 1.7 },
+  { max: 16, rings: 1, weight: 1, ink: 2, points: 48, zoom: 1.7 },
   { max: 24, rings: 4, weight: 0.9, ink: 1.4, points: 56, zoom: 1.7 },
   { max: 32, rings: 5, weight: 0.85, ink: 1.3, points: 72, zoom: 1.7 },
-  { max: 48, rings: 5, weight: 0.7, ink: 0.9, points: 96, zoom: 1.5 },
+  { max: 48, rings: 3, weight: 0.7, ink: 0.7, points: 96, zoom: 1.5 },
   { max: SMALL_MAX_PX, rings: 8, weight: 0.65, ink: 0.9, points: 120, zoom: 1.3 },
 ]
 
