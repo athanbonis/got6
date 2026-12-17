@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { ImageThumb, ImageViewer, type OpenImage } from "./MessageImages.js"
 import { loadLocalImage } from "./localImageUrls.js"
-import { useGalleryOpener } from "./PreviewGallery.js"
+import { useGalleryOpener } from "./MessageGallery.js"
 import { localImageLabel } from "./localImagePaths.js"
 
 function LocalImage({ path, onOpen }: { path: string; onOpen: (source: string, label: string) => void }) {

@@ -2,7 +2,7 @@ import { useState } from "react"
 import { itemsText } from "./artifactKinds.js"
 import { ArtifactModal } from "./ArtifactModal.js"
 import { fileNameOf, sizeText } from "./htmlPreview.js"
-import { useGalleryOpener } from "./PreviewGallery.js"
+import { useGalleryOpener } from "./MessageGallery.js"
 import { useArtifactPreview } from "./useArtifactPreview.js"
 import "./htmlPreview.css"
 

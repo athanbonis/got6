@@ -4,7 +4,7 @@ import { expect, test } from "vitest"
 import { classifySwipe, counterText, galleryItems, galleryKeyAction, indexOfPath, inVideoControls, stepIndex } from "../../web/src/previewGallery.js"
 
 // A .tsx file: the root tsconfig (which checks tests) has no JSX, so it is imported by path.
-const GALLERY = "../../web/src/PreviewGallery.js"
+const GALLERY = "../../web/src/MessageGallery.js"
 const { GalleryStage } = (await import(GALLERY)) as { GalleryStage: FunctionComponent<{ index: number; count: number; onPrev: () => void; onNext: () => void; onClose: () => void; children?: ReactNode }> }
 
 const noop = () => {}
