@@ -28,6 +28,7 @@ import { SettingsPage } from "./SettingsPage.js"
 import { UsagePage } from "./UsagePage.js"
 import { defaultAgentKind } from "./agentKind.js"
 import { AppProviders } from "./AppProviders.js"
+import { buildRoster, MentionsContext } from "./agentMentions.js"
 import { createSpace, startAgent } from "./api.js"
 import { runExtensionAction } from "./extensionActions.js"
 import { PanelsButton, PanelsDrawer, panelsShown, usePanels, type RunExtensionAction } from "./ExtensionPanels.js"
@@ -190,6 +191,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const myName = state?.me.displayName ?? NAME_BEFORE_LOAD
   const myAvatar = state?.me.avatar ?? null
 
+  const mentions = useMemo(() => ({ roster: buildRoster(agents, messages), open: navigateTo }), [agents, messages, navigateTo])
   const leadOpen = route.view === "lead" || route.view === "none"
   const phone = mode === "compact"
   // Phones: the list of spaces is a page of its own.
@@ -964,6 +966,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
 
   return (
     <AppProviders openContextMenu={setContextMenu} markUnread={(spaceId, beforeMessageId) => void markUnread(spaceId, beforeMessageId)} myAvatar={myAvatar} presence={state?.presence ?? null}>
+      <MentionsContext.Provider value={mentions}>
       <LeadNameContext.Provider value={lead?.name ?? null}>
       <LeadPauseContext.Provider value={leadPause}>
       <HandoverOffContext.Provider value={handoverOff}>
@@ -1213,6 +1216,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       </HandoverOffContext.Provider>
       </LeadPauseContext.Provider>
       </LeadNameContext.Provider>
+      </MentionsContext.Provider>
     </AppProviders>
   )
 }

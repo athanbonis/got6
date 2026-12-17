@@ -3647,3 +3647,12 @@ button.step-head:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* An agent's name in a message: bold, a link when the agent is live. */
+.rt-mention-link {
+  color: var(--link);
+  text-decoration: none;
+}
+.rt-mention-link:hover {
+  text-decoration: underline;
+}
