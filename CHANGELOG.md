@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- Phone message box: once full, it ends on a whole line and scrolls to keep the line you are typing in view, also with the keyboard open.
 - Finding projects in Setup is faster: all sources start at once with a short time limit, herdr's two reads run together, and git is asked about several folders at a time. On one machine it took about 0.9 to 1.9 s before and 0.4 to 0.6 s now, with the first rows after about 0.2 s.
 - The test suite no longer leaves temp folders behind (thousands of them filled /tmp and blocked agents' shells). Each run makes them in a folder of its own, removes them after each test file, and fails if one is left, naming the files. A macOS sign-in script that can't open Terminal is removed too.
 
