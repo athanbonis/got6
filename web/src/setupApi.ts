@@ -1,7 +1,8 @@
 import type { AgentChoice } from "../../src/shared/agentChoices.js"
 import type { CheckId, HooksView, SetupCheck, SetupProgress, SetupStep, StepOutcome } from "../../src/shared/firstRun.js"
 import { parseProgress } from "../../src/shared/firstRun.js"
-import { foundNotesFrom, foundProjectsFrom, isFoundProject, type FoundProject } from "../../src/shared/foundProjects.js"
+import { isFoundProject, type FoundProject } from "../../src/shared/foundProjects.js"
+import { snapshotFrom, splitLines, type FoundSnapshot } from "../../src/shared/foundSnapshot.js"
 import { isRecord } from "../../src/shared/guards.js"
 import { apiFetch } from "./apiFetch.js"
 import { fetchLeadEngine as fetchEngineView, saveLeadEngine as saveEngineChoice } from "./leadEngineApi.js"
@@ -107,12 +108,32 @@ export async function skipNewSetup(shown: readonly SetupStep[]): Promise<SetupPr
   return result?.ok ? parseProgress(result.body) : null
 }
 
-// Folders agents worked in, offered as spaces; null when they could not be read.
-// With the short lines the finder has for the owner.
-export async function fetchFound(): Promise<{ projects: FoundProject[]; notes: string[] } | null> {
-  const result = await getJson("/api/setup/projects")
-  const projects = result?.ok ? foundProjectsFrom(result.body) : null
-  return projects === null ? null : { projects, notes: foundNotesFrom(result?.body) }
+// Folders agents worked in, offered as spaces: a snapshot comes as each source finishes. True when the last one said
+// done; false when the stream broke or was stopped before that.
+export async function streamFound(onSnapshot: (snapshot: FoundSnapshot) => void, signal: AbortSignal): Promise<boolean> {
+  try {
+    const response = await apiFetch("/api/setup/projects", { cache: "no-store", signal })
+    if (!response.ok || response.body === null) return false
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ""
+    let done = false
+    for (;;) {
+      const chunk = await reader.read()
+      buffer += decoder.decode(chunk.value, { stream: !chunk.done })
+      const split = splitLines(chunk.done ? `${buffer}\n` : buffer)
+      buffer = split.rest
+      for (const line of split.lines) {
+        const snapshot = snapshotFrom(line)
+        if (snapshot === null) continue
+        done = snapshot.done
+        onSnapshot(snapshot)
+      }
+      if (chunk.done) return done
+    }
+  } catch {
+    return false
+  }
 }
 
 export type FolderCheckError = "bad_folder" | "folder_refused" | "not_a_repo" | "network"

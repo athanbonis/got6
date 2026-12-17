@@ -11,6 +11,8 @@ import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHo
 import type { SetupDeps } from "../../src/server/settings/setupRoutes.js"
 import { openStore } from "../../src/server/messages/store.js"
 import { CHECK_IDS, FLOW_VERSION, setupCheck, type HooksState, type SetupCheck } from "../../src/shared/firstRun.js"
+import { searchingSources, snapshotFrom } from "../../src/shared/foundSnapshot.js"
+import type { FoundProject } from "../../src/shared/foundProjects.js"
 import { SIGNED_OUT_STATUS } from "../../src/shared/signedOut.js"
 import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { pageHeaders, sessionHeaders } from "./session.js"
@@ -53,13 +55,15 @@ async function build(): Promise<void> {
       },
     },
   }
-  setup.projects = async (homes) => {
+  const shop: FoundProject = { name: "shop", repo: "acme/shop", folder: "/work/shop", lastUsed: 1, seen: [{ agent: "Claude Code", lastUsed: 1 }], notes: [], state: "new", source: "history", place: null, chips: [], fold: null }
+  setup.projects = async function* (homes) {
     projectHomes.push(homes)
-    return { projects: [{ name: "shop", repo: "acme/shop", folder: "/work/shop", lastUsed: 1, seen: [{ agent: "Claude Code", lastUsed: 1 }], notes: [], state: "new", source: "history", place: null, chips: [], fold: null }], notes: ["Orca is installed but did not answer."] }
+    yield { sources: { ...searchingSources(), herdr: { kind: "not_running" } }, projects: [], notes: [], done: false }
+    yield { sources: { ...searchingSources(), herdr: { kind: "not_running" }, history: { kind: "found", count: 1 } }, projects: [shop], notes: ["Orca is installed but did not answer."], done: true }
   }
   setup.folder = async (input, homes) => {
     projectHomes.push(homes)
-    return input === "~/Work/shop" ? { ok: true, project: (await setup.projects?.(homes))?.projects[0] as never } : { ok: false, error: "not_a_repo" }
+    return input === "~/Work/shop" ? { ok: true, project: shop } : { ok: false, error: "not_a_repo" }
   }
   app = buildApp({ engine, store, poller, spaceHomes, profile, sessionKey: KEY, hookToken: "hook", webRoot: null, setup })
 }
@@ -100,7 +104,11 @@ test("every setup route needs the session", async () => {
 test("your projects: the found list, asked with every space's home; nothing is made", async () => {
   const res = await get("/api/setup/projects")
   expect(res.statusCode).toBe(200)
-  expect(res.json()).toEqual({ projects: [expect.objectContaining({ name: "shop", repo: "acme/shop", state: "new" })], notes: ["Orca is installed but did not answer."] })
+  expect(res.headers["content-type"]).toContain("application/x-ndjson")
+  const lines = res.body.trim().split("\n").map((line) => snapshotFrom(line))
+  expect(lines.map((line) => line?.done)).toEqual([false, true])
+  expect(lines[0]?.sources.herdr).toEqual({ kind: "not_running" })
+  expect(lines[1]).toMatchObject({ projects: [expect.objectContaining({ name: "shop", repo: "acme/shop", state: "new" })], notes: ["Orca is installed but did not answer."] })
   expect(projectHomes).toEqual([[]])
   expect(engine.workspaceCreates).toEqual([])
 })

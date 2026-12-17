@@ -184,8 +184,8 @@ test("orca: the screen reader alone, an unknown binary or no Orca means the runn
   let called = 0
   const read: ToolReader = async () => (called++, null)
   const screenReader: OrcaIdentityDeps = { ...orcaDisk(false), realpath: async (file) => (file === "/usr/bin/orca" ? file : null), head: async () => "#!/bin/sh\n", exists: async (file) => file === "/usr/bin/orca" || file === "/home/ada/.local/share/orca" }
-  expect(await orcaItems(read, screenReader)).toEqual({ items: [], note: null })
-  expect(await orcaItems(read, { ...orcaDisk(), head: async () => "#!/bin/sh\necho hi\n" })).toEqual({ items: [], note: null })
+  expect(await orcaItems(read, screenReader)).toEqual({ items: [], note: null, answer: "missing" })
+  expect(await orcaItems(read, { ...orcaDisk(), head: async () => "#!/bin/sh\necho hi\n" })).toEqual({ items: [], note: null, answer: "missing" })
   expect(called).toBe(0)
 })
 
@@ -198,16 +198,16 @@ test("orca: both commands leave out our ORCA_ variables, which could point the l
 test("orca: installed but its command is off, or it does not answer, gives one line and nothing else", async () => {
   let called = 0
   const off = await orcaItems(async () => (called++, null), { ...orcaDisk(false), exists: async (file) => file === "/home/ada/.config/orca" })
-  expect(off).toEqual({ items: [], note: ORCA_NO_COMMAND })
+  expect(off).toEqual({ items: [], note: ORCA_NO_COMMAND, answer: "no-command" })
   expect(called).toBe(0)
-  expect(await orcaItems(async () => null, orcaDisk())).toEqual({ items: [], note: ORCA_NOT_READY })
-  expect(await orcaItems(async () => "Orca is not running", orcaDisk())).toEqual({ items: [], note: ORCA_NOT_READY })
+  expect(await orcaItems(async () => null, orcaDisk())).toEqual({ items: [], note: ORCA_NOT_READY, answer: "no-answer" })
+  expect(await orcaItems(async () => "Orca is not running", orcaDisk())).toEqual({ items: [], note: ORCA_NOT_READY, answer: "no-answer" })
 })
 
 test("orca: on Linux a bare orca (the screen reader) is never run and reads as nothing", async () => {
   const ran: string[] = []
   const bare = { platform: "linux" as const, home: "/home/me", env: { PATH: "/usr/bin" }, realpath: async (file: string) => (file === "/usr/bin/orca" ? file : null), head: async () => "#!/usr/bin/python3", exists: async () => false }
-  expect(await orcaItems(async (program) => (ran.push(program), null), bare)).toEqual({ items: [], note: null })
+  expect(await orcaItems(async (program) => (ran.push(program), null), bare)).toEqual({ items: [], note: null, answer: "missing" })
   expect(ran).toEqual([])
 })
 

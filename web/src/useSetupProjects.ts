@@ -7,7 +7,8 @@ import { sendJob } from "./leadDeskApi.js"
 import { useOnHost } from "./onHost.js"
 import { importAll, importOne, importRows, makesOutside, type ImportChoices, type ImportRow } from "./projectImport.js"
 import { leadImportText, nameProblem, rowBatches, ticksAfterLook, withTyped, type RowBatch } from "./projectsView.js"
-import { fetchFound } from "./setupApi.js"
+import { streamFound } from "./setupApi.js"
+import { searchingSources, type SourceStates } from "../../src/shared/foundSnapshot.js"
 
 // A resumed session is the space's first agent, started once; the server checks the folder, the id and the kind again.
 const FIRST_AGENT = "main"
@@ -28,6 +29,8 @@ export interface SetupProjects {
   // device: not this computer, so nothing is looked for.
   phase: "device" | "looking" | "failed" | "ready" | "making"
   notes: string[]
+  // Each source's state, for its status line.
+  sources: SourceStates
   // The rows on screen, and what "Show more" adds next.
   shown: FoundProject[]
   next: RowBatch | null
@@ -67,7 +70,10 @@ function flipped(set: ReadonlySet<string>, key: string): Set<string> {
 // "Your projects": what the owner already works with, offered as spaces. Nothing is made until the main button.
 export function useSetupProjects(enabled: boolean): SetupProjects {
   const onHost = useOnHost()
-  const [found, setFound] = useState<FoundProject[] | "looking" | "failed">("looking")
+  // Rows come in as each source finishes; looking until the last one has answered.
+  const [found, setFound] = useState<FoundProject[] | "failed">([])
+  const [looking, setLooking] = useState(true)
+  const [sources, setSources] = useState<SourceStates>(searchingSources)
   const [notes, setNotes] = useState<string[]>([])
   const [added, setAdded] = useState<FoundProject[]>([])
   const [level, setLevel] = useState(0)
@@ -88,17 +94,30 @@ export function useSetupProjects(enabled: boolean): SetupProjects {
   // Rows that were on screen, so looking again never ticks one the owner unticked.
   const seen = useRef(new Set<string>())
 
+  const stop = useRef<AbortController | null>(null)
   const look = (): void => {
     const mine = ++round.current
-    setFound("looking")
-    void fetchFound().then((got) => {
+    stop.current?.abort()
+    const control = new AbortController()
+    stop.current = control
+    setFound([])
+    setNotes([])
+    setSources(searchingSources())
+    setLooking(true)
+    void streamFound((snapshot) => {
       if (round.current !== mine) return
-      setFound(got?.projects ?? "failed")
-      setNotes(got?.notes ?? [])
+      setFound(snapshot.projects)
+      setNotes(snapshot.notes)
+      setSources(snapshot.sources)
       const before = new Set(seen.current)
-      if (got !== null) setTicked((kept) => ticksAfterLook(kept, before, got.projects, now))
+      setTicked((kept) => ticksAfterLook(kept, before, snapshot.projects, now))
+    }, control.signal).then((done) => {
+      if (round.current !== mine) return
+      setLooking(false)
+      if (!done) setFound((got) => (got.length > 0 ? got : "failed"))
     })
   }
+  useEffect(() => () => stop.current?.abort(), [])
   // Looking through folders and approving one is only for the PC; a device is not even asked.
   useEffect(() => {
     if (enabled && onHost) look()
@@ -120,8 +139,9 @@ export function useSetupProjects(enabled: boolean): SetupProjects {
   }
 
   return {
-    phase: rows !== null ? "making" : !onHost ? "device" : Array.isArray(found) ? "ready" : found,
+    phase: rows !== null ? "making" : !onHost ? "device" : looking ? "looking" : found === "failed" ? "failed" : "ready",
     notes,
+    sources,
     shown,
     next: batches[level + 1] ?? null,
     expanded: level > 0,

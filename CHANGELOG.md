@@ -10,6 +10,7 @@
 - The lead in Auto gets the same Allow / Deny card as agents when Claude Code's own check blocks a call (now covered by a test).
 - When the lead already has 6 agents it started, `start_agent` ends its most idle one that is safe to end (idle 30 minutes, nothing waiting on you or the lead, worktree clean and pushed) and says which. If none is safe it refuses as before, with why each was kept. `status` marks such agents "can be freed".
 - The lead has a `follow_up_job` tool: send a message to an agent or to itself once an agent or a GitHub run finishes, on success, failure or either. An agent counts as finished at its first reply with a done or failed digest after the follow-up was set, also one that came while Got6 was closed; a run is checked about once a minute with `gh`. It fires once; while the lead is paused it is held and goes after the resume; one still waiting after 7 days is dropped and the lead is told. At most 10 waiting. It shows in the Scheduler list with Cancel.
+- Setup's "Your projects" shows one short line per source (herdr, Orca, tmux, Git folders, Agent history): Searching…, Found N, Nothing found, or "herdr is installed but not running. Start it, then Retry". A source that is not installed is left out, except herdr, which says Not installed. Rows appear as each source finishes.
 
 ### Changed
 
@@ -20,6 +21,7 @@
 ### Fixed
 
 - Got6's own background git (clone fetches every 5 minutes, update checks, updates, the lead's commands) no longer opens Git Credential Manager's "Sign in with your browser" window on Windows: it runs with `GCM_INTERACTIVE=never` as well as `GIT_TERMINAL_PROMPT=0`. A fetch refused for sign-in shows one line in the space's Repos panel, "Couldn't fetch: sign in to GitHub", until a fetch works.
+- Finding projects in Setup is faster: all sources start at once with a short time limit, herdr's two reads run together, and git is asked about several folders at a time. On one machine it took about 0.9 to 1.9 s before and 0.4 to 0.6 s now, with the first rows after about 0.2 s.
 - The test suite no longer leaves temp folders behind (thousands of them filled /tmp and blocked agents' shells). Each run makes them in a folder of its own, removes them after each test file, and fails if one is left, naming the files. A macOS sign-in script that can't open Terminal is removed too.
 
 ## v0.10.0
