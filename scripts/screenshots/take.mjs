@@ -2,11 +2,14 @@
 // Usage: node take.mjs <demo url with ?key=...> <out folder> [light|dark] [shot,shot]
 import { createRequire } from "node:module"
 // PW_DIR: a folder with playwright-core installed (npm i playwright-core); default is the current folder.
-const { chromium } = createRequire((process.env.PW_DIR ?? process.cwd()) + "/")("playwright-core")
+const req = createRequire((process.env.PW_DIR ?? process.cwd()) + "/")
+let pw
+try { pw = req("playwright-core") } catch { pw = req("playwright") }
+const { chromium } = pw
 
 const [url, out, only, shots] = process.argv.slice(2)
 const want = (name) => !shots || shots.split(",").includes(name)
-const EDGE = process.env.EDGE_PATH ?? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+const EDGE = process.env.EDGE_PATH ?? process.env.CHROME_PATH ?? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
 const browser = await chromium.launch({ executablePath: EDGE })
 
 async function openMenuItem(page, name) {
@@ -30,6 +33,16 @@ async function shoot(theme) {
   }))
   await context.route("**/api/setup/projects", (route) => route.fulfill({ json: { projects, notes: [] } }))
   await context.route("**/api/setup/progress", (route) => route.fulfill({ json: { steps: {}, finished: false } }))
+  // The demo has no lead-engine or style-notes service either: answer with made-up data.
+  await context.route("**/api/lead-desk/engine", (route) => route.fulfill({ json: {
+    choice: null,
+    effective: { ok: true, run: { kind: "claude", provider: null, model: null, automatic: true } },
+    choices: [{ kind: "claude", provider: null, label: "Claude", canLead: true, ready: true, login: true, held: false }],
+    providers: [],
+    connectors: null,
+  } }))
+  await context.route("**/api/style-notes", (route) => route.fulfill({ json: { text: "" } }))
+  await context.route("**/api/low-resources", (route) => route.fulfill({ json: { line: null } })) // the real load of the machine taking the shots
   const page = await context.newPage()
   const snap = async (name) => {
     await page.waitForTimeout(900)
@@ -49,7 +62,7 @@ async function shoot(theme) {
   await page.waitForTimeout(600)
   if (want("character")) await snap("character")
   if (want("settings")) {
-    await page.getByRole("button", { name: "Voice input", exact: true }).click()
+    await page.getByRole("button", { name: "Voice", exact: true }).click()
     await snap("settings")
   }
   if (want("themes") || want("own")) {
