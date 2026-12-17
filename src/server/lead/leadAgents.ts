@@ -1,3 +1,4 @@
+import { checkSettingValue, type SettingValue } from "../../shared/got6Settings.js"
 import { isRecord } from "../../shared/guards.js"
 import { agentTarget, type NewDoneEntry } from "../../shared/leadDone.js"
 import { dispatchName } from "../../shared/jobName.js"
@@ -33,8 +34,14 @@ export interface ManageApi {
   workLeft: (agent: SnapshotAgent) => Promise<string | null>
 }
 
-// Live agents the lead started, at most, at once.
-export const LEAD_AGENT_CAP = 6
+// Live agents the lead started, at most, at once: the "leadMaxAgents" setting, read at each call.
+export const LEAD_AGENT_CAP_DEFAULT: number = 6
+
+// The cap from a setting value; the default when it is not a whole number in range.
+export function leadAgentCap(value: SettingValue | undefined): number {
+  const checked = checkSettingValue("leadMaxAgents", value)
+  return typeof checked === "number" ? checked : LEAD_AGENT_CAP_DEFAULT
+}
 
 export interface StartAgentInput {
   space: string
@@ -107,8 +114,8 @@ function sharesTab(snapshot: EngineSnapshot, agent: SnapshotAgent): boolean {
   return agent.tabId !== "" && snapshot.agents.some((other) => other.tabId === agent.tabId && other.paneId !== agent.paneId)
 }
 
-export function capRefusal(live: readonly LeadStarted[]): string {
-  return `You already have ${LEAD_AGENT_CAP} agents you started (${live.map((entry) => entry.name).join(", ")}). End one with end_agent, task one with send_task, or put it on Decisions.`
+export function capRefusal(live: readonly LeadStarted[], cap: number): string {
+  return `You already have ${cap} agents you started (${live.map((entry) => entry.name).join(", ")}). End one with end_agent, task one with send_task, or put it on Decisions.`
 }
 
 const START_ERRORS: Readonly<Record<string, (name: string) => string>> = {
@@ -155,6 +162,8 @@ function errorCode(body: unknown): string {
 export type LeadAgentResult = { ok: true; text: string } | { ok: false; error: string }
 
 export interface LeadAgentsDeps {
+  // The most agents the lead may have started at once; read at each call. The default when left out.
+  cap?: () => number
   leadPaneId: () => string | null
   deskWorkspaceId: () => string | null
   started: () => readonly LeadStarted[]
@@ -199,6 +208,7 @@ export interface LeadAgents {
 // One for all the lead's runs, so a second start can't slip past the cap while the first is under way.
 export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
   let starting = 0
+  const capNow = (): number => deps.cap?.() ?? LEAD_AGENT_CAP_DEFAULT
   const leadName = (snapshot: EngineSnapshot): string => snapshot.agents.find((agent) => agent.paneId === deps.leadPaneId())?.name ?? LEAD_DEFAULT_NAME
   const deskNote = async (snapshot: EngineSnapshot, text: string): Promise<void> => {
     const desk = deps.deskWorkspaceId()
@@ -215,12 +225,13 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     // Just started but not in this snapshot yet: still counts, so the cap can't be passed between polls.
     const fresh = deps.started().filter((entry) => !live.some((seen) => seen.paneId === entry.paneId && seen.workspaceId === entry.workspaceId) && deps.now() - Date.parse(entry.at) < RECENT_START_MS).length
     let freedLine = ""
-    if (live.length + fresh + starting >= LEAD_AGENT_CAP) {
+    const cap = capNow()
+    if (live.length + fresh + starting >= cap) {
       const freed = await freeSlot()
-      if (!freed.ok) return { ok: false, error: `${capRefusal(live)}${freed.kept === "" ? "" : ` None could be freed:\n${freed.kept}`}` }
+      if (!freed.ok) return { ok: false, error: `${capRefusal(live, cap)}${freed.kept === "" ? "" : ` None could be freed:\n${freed.kept}`}` }
       freedLine = `${freed.line} `
       live = liveStarted(deps.started(), snapshot)
-      if (live.length + fresh + starting >= LEAD_AGENT_CAP) return { ok: false, error: `${freed.line} ${capRefusal(live)}` }
+      if (live.length + fresh + starting >= cap) return { ok: false, error: `${freed.line} ${capRefusal(live, cap)}` }
     }
     const limit = deps.limiter.check("")
     if (!limit.ok) return limit
@@ -252,7 +263,7 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     deps.limiter.record(paneId)
     await deskNote(snapshot, `Started ${name} in ${space.label}.`)
     await deps.note({ workspaceId: space.id, paneId, name }, `${leadName(snapshot)} (lead) started ${name}.`).catch(() => undefined)
-    const head = `${freedLine}Started ${name} [${paneId}] in ${space.label} (${runLabel(kind.kind, run)}). ${live.length + 1} of ${LEAD_AGENT_CAP} agents you started.`
+    const head = `${freedLine}Started ${name} [${paneId}] in ${space.label} (${runLabel(kind.kind, run)}). ${live.length + 1} of ${cap} agents you started.`
     if (input.task === "") return { ok: true, text: `${head} Give it a task with send_task.` }
     if (!deps.sendTask) return { ok: true, text: `${head} The task was not sent; sending is not available here.` }
     const sent = await deps.sendTask({ agent: paneId, space: null, text: input.task })
@@ -365,7 +376,7 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     // Below the cap nothing would be freed, so no git runs.
     freeable: async (snapshot) => {
       const free = new Set<string>()
-      if (liveStarted(deps.started(), snapshot).length < LEAD_AGENT_CAP) return free
+      if (liveStarted(deps.started(), snapshot).length < capNow()) return free
       const all = factsOn(snapshot)
       if (all === null) return free
       for (const facts of freeOrder(all, deps.now()).candidates) {
