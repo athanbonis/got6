@@ -16,11 +16,15 @@ async function get(gh: GhRunner | null, store = createConnectionsStore()): Promi
   return (response.json() as { matrix: Matrix }).matrix
 }
 
-const result = (code: number, missing = false): GhRunner => async () => ({ code, stdout: "", stderr: "", missing })
+// gh auth status --json hosts: the active account's state, and its error when there is one.
+const hosts = (state: string, error?: string) => JSON.stringify({ hosts: { "github.com": [{ state, error, active: true }] } })
+const result = (code: number, missing = false, stdout = code === 0 ? hosts("success") : ""): GhRunner => async () => ({ code, stdout, stderr: "", missing })
 
 test("GitHub follows gh auth status; no runner is unknown", async () => {
   expect((await get(result(0)))[0]?.cells.github.state).toBe("available")
-  expect((await get(result(1)))[0]?.cells.github.state).toBe("needs_sign_in")
+  expect((await get(result(0, false, hosts("error", "HTTP 401: Bad credentials"))))[0]?.cells.github.state).toBe("needs_sign_in")
+  // A rate limit is not a sign-out.
+  expect((await get(result(0, false, hosts("error", "HTTP 403: API rate limit exceeded"))))[0]?.cells.github.state).toBe("unknown")
   expect((await get(result(1, true)))[0]?.cells.github.state).toBe("not_available")
   expect((await get(null))[0]?.cells.github.state).toBe("unknown")
 })

@@ -51,10 +51,21 @@ export function shownSteps(input: { hooks: HooksState; only?: readonly SetupStep
 
 // One short note when no agent works or a tool Got6 needs is not ready; null when all is well. No single agent is needed, so none
 // is ever named here. agentWorks null: can't be told, so it says nothing about it.
+type NoteState = Exclude<SetupCheck["state"], "ready" | "no-answer">
+const NOTE_STATES: Record<NoteState, (many: boolean) => string> = {
+  missing: (many) => (many ? "are missing" : "is missing"),
+  "sign-in": (many) => (many ? "need a sign-in" : "needs a sign-in"),
+  failed: () => "can't run",
+}
+
 export function problemNote(checks: readonly SetupCheck[], agentWorks: boolean | null): string | null {
-  const missing = checks.filter((check) => !check.ok && !check.optional).map((check) => CHECK_LABELS[check.id])
-  const tools = missing.length === 0 ? null : `${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} missing`
-  const parts = [agentWorks === false ? "None of your agents works yet" : null, tools].filter((part) => part !== null)
+  const needed = checks.filter((check) => !check.ok && !check.optional)
+  // Only a tool really not found is "missing"; a check that did not answer says nothing.
+  const tools = (Object.keys(NOTE_STATES) as NoteState[]).map((state) => {
+    const names = needed.filter((check) => check.state === state).map((check) => CHECK_LABELS[check.id])
+    return names.length === 0 ? null : `${names.join(" and ")} ${NOTE_STATES[state](names.length > 1)}`
+  })
+  const parts = [agentWorks === false ? "None of your agents works yet" : null, ...tools].filter((part) => part !== null)
   return parts.length === 0 ? null : `${parts.join(" and ")}, so some features are off. Setup has the details.`
 }
 

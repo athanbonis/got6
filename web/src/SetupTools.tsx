@@ -3,7 +3,7 @@ import type { CheckId } from "../../src/shared/firstRun.js"
 import { useOnHost } from "./onHost.js"
 import { fetchCheck } from "./setupApi.js"
 import { CopyCommand, SetupIcon, Spinner } from "./SetupParts.js"
-import { NEEDED_IDS, toolsView, type ToolCard, type ToolStates } from "./toolsView.js"
+import { TOOL_IDS, toolsView, type ToolCard, type ToolStates } from "./toolsView.js"
 import { ToolMark } from "./ToolMark.js"
 import { TOOL_MARKS } from "./toolMarks.js"
 
@@ -15,17 +15,18 @@ function InstallLink({ id, link }: { id: CheckId; link: string }) {
   )
 }
 
-// Git and the GitHub CLI: a card only when one needs the owner.
+// Git and the GitHub CLI: a card only when one needs the owner, or the optional one is not there.
 function NeedsCard({ card, dark, busy, onCheck }: { card: ToolCard; dark: boolean; busy: boolean; onCheck: () => void }) {
   const onHost = useOnHost()
   const name = TOOL_MARKS[card.id].name
+  const offered = card.optional && card.tag === "Optional"
   return (
-    <div className="setup-card" role="group" aria-label={name}>
+    <div className={offered ? "setup-card optional" : "setup-card"} role="group" aria-label={name}>
       <ToolMark id={card.id} dark={dark} size={26} />
       <div className="setup-card-body">
         <p className="setup-card-title">
           <b>{name}</b>
-          <span className="setup-needs">{card.tag}</span>
+          <span className={offered ? "setup-optional" : "setup-needs"}>{card.tag}</span>
         </p>
         <p className="small">
           {card.text}
@@ -43,7 +44,7 @@ function NeedsCard({ card, dark, busy, onCheck }: { card: ToolCard; dark: boolea
   )
 }
 
-// What Got6 itself needs on this computer: git and the GitHub CLI, in one line. Checking changes nothing.
+// Got6's own tools on this computer: git (needed) and the GitHub CLI (optional), in one line. Checking changes nothing.
 export function SetupTools({ dark }: { dark: boolean }) {
   const [states, setStates] = useState<ToolStates>({})
   // Tools being checked again; they stay until the answer is in.
@@ -62,7 +63,7 @@ export function SetupTools({ dark }: { dark: boolean }) {
     void check(id)
   }
   useEffect(() => {
-    for (const id of NEEDED_IDS) void check(id)
+    for (const id of TOOL_IDS) void check(id)
   }, [])
   // A card that went away took the focus with it: keep it here.
   useEffect(() => {
