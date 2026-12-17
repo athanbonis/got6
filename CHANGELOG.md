@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### New
+
+- An Ask / Auto switch in the lead's own chat, beside "Where we stand?". It is the same setting as Settings, Lead, and the running lead takes it from its next turn, without a restart (Claude and Codex).
+- The lead in Auto gets the same Allow / Deny card as agents when Claude Code's own check blocks a call (now covered by a test).
+
 ### Changed
 
 - The lead's `ask_review` is blind by default: the reviewer gets the code, its diff and the goal, and checks it on its own, without the author's report. `goal` is optional; left out, the reviewer takes it from the PR title and description or the branch's commits and says in one line what it took. The lead can pass the author's report with `author_report`; the reviewer reads it only after its own check and says where it differs.
