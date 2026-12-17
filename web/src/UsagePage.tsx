@@ -8,6 +8,9 @@ import { BackToChat } from "./BackToChat.js"
 import { useResources } from "./resourceFeed.js"
 import { memText } from "./resourceView.js"
 import { accountText, accountWarning, cacheLabel, costOfPeriod, leadHeadline, leadPill, leadTurnLine, mergedPrLine, readCostReadout, readTokenReadout, tokens, type TokenReadout } from "./tokenReadoutView.js"
+import { LimitsChart } from "./LimitsChart.js"
+import { readLimitsHistory } from "./limitsChartModel.js"
+import type { LimitsHistoryAccount } from "../../src/shared/limitsHistory.js"
 import { UsageDetails } from "./UsageMeters.js"
 import { agentBarPercent, chartHeights, chartTicks, chartLabel, NOT_KNOWN_NOTE, readSpaceUsage, resourceRows, rowText } from "./usageView.js"
 import "./usagePage.css"
@@ -35,6 +38,25 @@ function useUsage(): Loaded | null {
     }
   }, [])
   return loaded
+}
+
+// The accounts' 5-hour history, read once when the page opens; null until it is read.
+function useLimitsHistory(): { now: number; accounts: LimitsHistoryAccount[] } | null {
+  const [history, setHistory] = useState<{ now: number; accounts: LimitsHistoryAccount[] } | null>(null)
+  useEffect(() => {
+    let alive = true
+    apiFetch("/api/limits-history", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return
+        const read = readLimitsHistory(await response.json())
+        if (alive && read !== null) setHistory(read)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+  return history
 }
 
 function Chart({ group, range }: { group: SpaceUsage; range: UsageRange }) {
@@ -147,6 +169,7 @@ interface UsagePageProps {
 export function UsagePage({ accounts, spaces, agents, onBack }: UsagePageProps) {
   const [range, setRange] = useState<UsageRange>("today")
   const loaded = useUsage()
+  const history = useLimitsHistory()
   const now = Date.now()
   const period = loaded?.readout[range] ?? null
   const cost = loaded?.cost ?? null
@@ -164,7 +187,11 @@ export function UsagePage({ accounts, spaces, agents, onBack }: UsagePageProps) 
       <div className="usage-body">
         <section className="usage-section" aria-label="Accounts">
           <h2 className="side-heading">Accounts</h2>
-          {accounts.length === 0 ? <p className="muted small">No limits known yet.</p> : <UsageDetails accounts={accounts} now={now} />}
+          {accounts.length === 0 ? <p className="muted small">No limits known yet.</p> : <UsageDetails
+              accounts={accounts}
+              now={now}
+              extra={(owner) => (history === null ? null : <LimitsChart samples={history.accounts.find((entry) => entry.account === (owner ?? ""))?.samples ?? []} now={history.now} />)}
+            />}
         </section>
         <section className="usage-section" aria-label="Tokens">
           <div className="readout-head">
