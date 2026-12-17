@@ -3673,3 +3673,29 @@ button.step-head:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Long-press on a path chip: the full path and a Copy path button. */
+.path-popover {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+}
+
+.path-popover code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.path-link {
+  -webkit-touch-callout: none;
+}
