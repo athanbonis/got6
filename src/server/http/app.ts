@@ -210,7 +210,6 @@ import { agentConnectorsText, connectorsLine } from "../lead/leadConnectors.js"
 import { accountsLine, spaceAccountText, type LeadAccountKind } from "../lead/leadAccounts.js"
 import { LEAD_HEADER } from "../core/leadHeader.js"
 import { memorySpaceDecisions, type SpaceDecisions } from "../spaces/spaceDecisions.js"
-import { trackLeadUpdates } from "../lead/leadUpdates.js"
 import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../previews/htmlPreviewRoutes.js"
 import { registerLocalImageRoute } from "../previews/localImageRoutes.js"
 import { registerMdPreviewRoute } from "../previews/mdPreviewRoutes.js"
@@ -569,7 +568,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   const openSteps = createOpenSteps(now, deps.stepStore && { initial: deps.stepStore.initial.progress, save: deps.stepStore.saveProgress })
   if (deps.replies) trackEngineTodos(deps.replies.events, openSteps)
-  const leadUpdates = deps.replies ? trackLeadUpdates(deps.replies.events, () => deps.leadDesk?.data().paneId ?? null) : null
   // Scheduler: a due job hands its message to the lead through the owner's job path (set once the Lead desk routes exist).
   let scheduled: ((text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
   // Follow-ups: an agent's message goes through the lead's send path (set once the runtime exists).
@@ -973,7 +971,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
       return { command: wait.label, at: new Date(wait.since).toISOString(), waitingFor: wait.holders.map((holder) => names.get(holder) ?? holder), busy: wait.busy, slots: wait.slots }
-    }, onHost: (req) => deviceGate?.isDevice(req) !== true, update: updates ? updates.view : undefined, ...(leadUpdates ? { liveUpdateOf: leadUpdates.of } : {}), stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor, queuedAll: leadRuntime.queuedAll } : undefined, plans: leadPlans.all, followUps: () => scheduler?.view().followUps ?? [], presence: (request) => {
+    }, onHost: (req) => deviceGate?.isDevice(req) !== true, update: updates ? updates.view : undefined, stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor, queuedAll: leadRuntime.queuedAll } : undefined, plans: leadPlans.all, followUps: () => scheduler?.view().followUps ?? [], presence: (request) => {
       const view = presence.view(clientOf(request))
       return talkOn() ? view : { ...view, talk: null }
     } })

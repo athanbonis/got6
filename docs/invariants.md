@@ -319,12 +319,11 @@ In Auto it has Codex's own web search, over OpenAI's index (`indexed`), never `l
 
 ## 27. The lead's live updates are never replies
 
-While the lead works, the text it wrote before its latest tool call is kept on the server but never shown in any chat (only "Got6 is working…" shows): the latest one only, one line of at most 300 characters, in memory only. It is never stored as a message, so it gives no chime, unread mark or nudge, Talk never reads it and it is never the last reply. It goes when the turn ends, before the reply is stored; a text with no tool call after it (the reply, or "(quiet)") is never an update, and "(quiet)" never shows. Other agents' texts are not shown this way.
+While the lead works, the text it wrote before its latest tool call is an update event inside the engine only: the server never sends it to the page and no chat shows it (only "Got6 is working…" shows). It is never stored as a message, so it gives no chime, unread mark or nudge, Talk never reads it and it is never the last reply. The turn's end clears it before the reply is stored; a text with no tool call after it (the reply, or "(quiet)") is never an update.
 
 - `server/headless.test.ts`: "a text before a tool call becomes the turn's update, never its reply or Talk's draft; the turn's end clears it first"; "a final text with no tool call after it, such as (quiet), is never an update; an exit clears one"
-- `server/leadUpdates.test.ts`: "only the lead's update is kept, the latest one, as one short line; (quiet) and the turn's end clear it"
 - `server/fakeClaude.test.ts`, `server/fakeCodex.test.ts`: "a ... text before a tool call (command) is pushed as an update, never a reply, and cleared before the reply"
-- `web/leadNoInterim.test.ts`: "the chat never renders the lead's live update"
+- `web/leadNoInterim.test.ts`: "the chat never renders the lead's live update"; "the state the server sends has no live update"
 
 ## Proposed tests
 
