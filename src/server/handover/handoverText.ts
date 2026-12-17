@@ -61,9 +61,10 @@ export function isNotebookReply(text: string): boolean {
 
 // decisions: the space's decisions since the old session started, already capped; null when none.
 // rule: how the new session should start (the lead's quiet start); null when none.
-export function handoverFirstMessage(notebook: string, decisions: string | null = null, rule: string | null = null): string {
+// status: the lead's status at restart, after the notebook so the notebook's plan is read first.
+export function handoverFirstMessage(notebook: string, decisions: string | null = null, rule: string | null = null, status: string | null = null): string {
   const body = notebook.trim() === "" ? "Your notebook is empty; ask me where things stand." : `Your notebook:\n\n${notebook.trim()}`
-  return [TAKEOVER_LINE, body, decisions, rule].filter((part) => part !== null).join("\n\n")
+  return [TAKEOVER_LINE, body, decisions, status, rule].filter((part) => part !== null).join("\n\n")
 }
 
 // When a session started, from the chat: the prompt that led to its first reply; null when not known.
