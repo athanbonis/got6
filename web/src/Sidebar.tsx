@@ -1,7 +1,7 @@
 import { useContext, useEffect, useId, useRef, useState, type MouseEvent } from "react"
 import type { SpaceGroup } from "../../src/shared/spaceGroups.js"
 import type { Agent, Message, Space } from "../../src/shared/types.js"
-import { agentSwitchItems } from "./agentMenu.js"
+import { rowMenuItems } from "./agentMenu.js"
 import type { AgentSwitches, MenuItem } from "./menuTypes.js"
 import { agentRenameErrorText } from "./agentRename.js"
 import type { AgentRenameResult } from "./api.js"
@@ -16,7 +16,7 @@ import { dotState } from "./derive.js"
 import { InlineNameField } from "./InlineNameField.js"
 import { listedSpaces } from "./leadDesk.js"
 import { memberStatusLines } from "./memberStatus.js"
-import { agentMenuItems, canShowChanges, changeAvatarItems, spaceMenuItems, type AgentItemId, type SpaceItemId } from "./menuItems.js"
+import { canShowChanges, changeAvatarItems, spaceMenuItems, type AgentItemId, type SpaceItemId } from "./menuItems.js"
 import { MarkUnreadContext, offerSpaceUnread, spaceUnreadItem } from "./markUnread.js"
 import { ENGINE_DOWN_TEXT } from "./bannerText.js"
 import type { Route } from "./route.js"
@@ -219,10 +219,7 @@ function Member({ agent, kind, space, now, messages, acknowledged, line, engineU
   }
   const menu = useContextMenu(() => ({
     label: agent.name,
-    items: [
-      ...agentMenuItems(agent, engineUp).map((item): MenuItem => ({ ...item, onSelect: actions[item.id] })),
-      ...agentSwitchItems(agent, engineUp, switches),
-    ],
+    items: rowMenuItems(agent, engineUp, switches, actions),
   }))
   const offer = switchOffer(agent, engineUp, switches.models, switches.efforts)
   const onModel = offer.offered && offer.reason === null ? () => switches.onSwitchModel(agent) : undefined

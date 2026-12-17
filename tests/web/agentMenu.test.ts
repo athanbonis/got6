@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest"
 import type { Agent } from "../../src/shared/types.js"
-import { avatarMenuItems } from "../../web/src/agentMenu.js"
+import { avatarMenuItems, rowMenuItems } from "../../web/src/agentMenu.js"
 import { changeAvatarItems } from "../../web/src/menuItems.js"
 import type { AgentSwitches } from "../../web/src/menuTypes.js"
 
@@ -133,4 +133,16 @@ test("the lead's menu has only Switch model, Hand over, Change avatar and Notebo
   expect(labels(lead)).toEqual(["Switch model…", "Hand over to a fresh session", "Change avatar…", "Notebook"])
   const other = labels(agent())
   for (const label of ["Mention", "End agent", "Turn on delegate", "See its screen"]) expect(other).toContain(label)
+})
+
+test("the lead's sidebar row has the same four items as its avatar menu; other rows keep Rename and the rest", () => {
+  const s = { ...switches(), onHandover: vi.fn(), onShowNotebook: vi.fn() }
+  const row = { mention: vi.fn(), rename: vi.fn(), end: vi.fn() }
+  const lead = agent({ deskLead: true })
+  const labels = (items: { label: string }[]): string[] => items.map((entry) => entry.label)
+  expect(labels(rowMenuItems(lead, true, s, row))).toEqual(labels(avatarMenuItems(lead, true, s, actions)))
+  expect(labels(rowMenuItems(lead, true, s, row))).toEqual(["Switch model…", "Hand over to a fresh session", "Change avatar…", "Notebook"])
+  expect(rowMenuItems({ ...lead, gone: true }, true, s, row)).toEqual([])
+  const other = labels(rowMenuItems(agent(), true, s, row))
+  for (const label of ["Mention", "Rename agent", "End agent", "Turn on delegate", "See its screen"]) expect(other).toContain(label)
 })

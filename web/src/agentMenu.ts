@@ -1,6 +1,6 @@
 import type { Agent } from "../../src/shared/types.js"
 import { delegateMenuItems, mineMenuItems, switchMenuItems } from "./agentControls.js"
-import { agentMenuItems, changeAvatarItems, changesItems, notebookItems, screenItems } from "./menuItems.js"
+import { agentMenuItems, type AgentItemId, changeAvatarItems, changesItems, notebookItems, screenItems } from "./menuItems.js"
 import type { AgentSwitches, MenuItem } from "./menuTypes.js"
 import { handoverItems } from "./handover.js"
 
@@ -19,6 +19,12 @@ export function avatarMenuItems(agent: Agent | undefined, engineUp: boolean, swi
     else if (item.id === "end") base.push({ ...item, onSelect: () => actions.end(agent) })
   }
   return [...base, ...agentSwitchItems(agent, engineUp, switches)]
+}
+
+// The menu on an agent's sidebar row: the agent menu with rename, then the switches. The lead gets its own four.
+export function rowMenuItems(agent: Agent, engineUp: boolean, switches: AgentSwitches, actions: Record<AgentItemId, () => void>): MenuItem[] {
+  if (agent.deskLead === true) return agent.gone ? [] : leadMenuItems(agent, engineUp, switches)
+  return [...agentMenuItems(agent, engineUp).map((item): MenuItem => ({ ...item, onSelect: actions[item.id] })), ...agentSwitchItems(agent, engineUp, switches)]
 }
 
 // The delegate and "mine" switches, "Switch model…", "Change avatar…", Changes, the lead's Notebook and "See its screen" in an agent's menu.
