@@ -1,0 +1,146 @@
+import { useEffect, useRef, type KeyboardEvent } from "react"
+import { addShell, type LoopShell } from "./shellLoop.js"
+import { approach, backingScale, BIG_SHAPE, blendWeights, FINISHED_S, TINY_SHAPE, weightsOf, type ShellState, type Weights } from "./shellGeometry.js"
+import { fpsOf } from "./shellScheduler.js"
+import { drawShell, readShellColors, type ShellColors } from "./shellDraw.js"
+import { TINY_LAYERS, type ShellLayer } from "./shellLayers.js"
+import { useReducedMotion } from "../useReducedMotion.js"
+
+// One shell on a canvas. The page's single loop (shellLoop.ts) draws it; it is skipped offscreen and with the tab hidden.
+
+export interface ShellCanvasProps {
+  size: "tiny" | "big"
+  // CSS pixels.
+  width: number
+  height: number
+  state: ShellState
+  layers?: readonly ShellLayer[]
+  exploded?: boolean
+  // The shell may move; false holds it still (while the owner types).
+  moving?: boolean
+  className?: string
+  label?: string
+  // Makes the canvas a button that explodes it.
+  onToggle?: () => void
+}
+
+interface Live {
+  props: ShellCanvasProps
+  reduce: boolean
+}
+
+export function ShellCanvas(props: ShellCanvasProps) {
+  const reduce = useReducedMotion()
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const live = useRef<Live>({ props, reduce })
+  live.current = { props, reduce }
+  const sync = useRef<(() => void) | null>(null)
+  // Sizing and anything else the drawing reads is picked up on the next frame.
+  useEffect(() => sync.current?.())
+  useEffect(() => {
+    const el = canvas.current
+    if (!el) return
+    const ctx = el.getContext("2d")
+    if (!ctx) return
+    let colors: ShellColors = readShellColors(el)
+    let weights: Weights = weightsOf(live.current.props.state)
+    let state = live.current.props.state
+    let stateAge = 0
+    let clock = 1.3
+    let explode = live.current.props.exploded ? 1 : 0
+    let sized = ""
+    const item: LoopShell & { stop: boolean } = {
+      stop: false,
+      visible: true,
+      fps: fpsOf(live.current.props.size),
+      waited: 0,
+      dirty: true,
+      get animated() {
+        const { props: p, reduce: r } = live.current
+        if (r || p.moving === false) return false
+        return p.size === "big" || p.state !== "idle" || state !== "idle" || stateAge < FINISHED_S
+      },
+      tick(dt) {
+        const { props: p, reduce: r } = live.current
+        item.fps = fpsOf(p.size)
+        if (p.state !== state) {
+          state = p.state
+          stateAge = 0
+          item.dirty = true
+        }
+        stateAge += dt
+        const blended = blendWeights(weights, p.state, dt, r)
+        weights = blended.weights
+        if (blended.moving) item.dirty = true
+        const goal = p.exploded ? 1 : 0
+        const next = r ? goal : approach(explode, goal, dt, 0.95)
+        if (next !== explode) {
+          explode = next
+          item.dirty = true
+        }
+        if (item.animated) clock += dt
+        if (r && state === "finished" && stateAge < FINISHED_S + 1) item.dirty = true
+        const key = `${p.width}x${p.height}`
+        if (key !== sized) item.dirty = true
+      },
+      draw() {
+        const { props: p, reduce: r } = live.current
+        const scale = backingScale(window.devicePixelRatio)
+        const key = `${p.width}x${p.height}`
+        if (key !== sized) {
+          sized = key
+          el.width = Math.round(p.width * scale)
+          el.height = Math.round(p.height * scale)
+        }
+        drawShell({ ctx, scale, w: p.width, h: p.height, shape: p.size === "tiny" ? TINY_SHAPE : BIG_SHAPE, layers: p.layers ?? TINY_LAYERS, weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: p.size === "big", colors, finished: state === "finished" })
+      },
+    }
+    sync.current = () => {
+      item.dirty = true
+    }
+    const remove = addShell(item)
+    const seen = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        item.visible = entry.isIntersecting
+        if (item.visible) item.dirty = true
+      }
+    })
+    seen.observe(el)
+    // A theme change (the page's data-theme or the system's) re-reads the colours.
+    const retheme = (): void => {
+      colors = readShellColors(el)
+      item.dirty = true
+    }
+    const watch = new MutationObserver(retheme)
+    watch.observe(document.documentElement, { attributes: true })
+    const dark = window.matchMedia("(prefers-color-scheme: dark)")
+    dark.addEventListener("change", retheme)
+    return () => {
+      remove()
+      seen.disconnect()
+      watch.disconnect()
+      dark.removeEventListener("change", retheme)
+    }
+  }, [])
+  const press = (event: KeyboardEvent): void => {
+    if (props.onToggle && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault()
+      props.onToggle()
+    }
+  }
+  const interactive = props.onToggle !== undefined
+  return (
+    <canvas
+      ref={canvas}
+      className={`shell-canvas ${props.size}${interactive ? " press" : ""}${props.className ? ` ${props.className}` : ""}`}
+      style={{ width: props.width, height: props.height }}
+      aria-hidden={interactive ? undefined : true}
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      aria-pressed={interactive ? props.exploded === true : undefined}
+      aria-label={interactive ? props.label : undefined}
+      onClick={props.onToggle}
+      onKeyDown={interactive ? press : undefined}
+    />
+  )
+}
