@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { mkdtemp, readFile, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { buildReport, bugRepoOf, createBugReports, createRateLimit, DEFAULT_BUG_REPO, fileIssue, lastLines, LIMIT_MESSAGE, type TempBody } from "../../src/server/core/bugReport.js"
+import { buildReport, bugRepoOf, createBugReports, createRateLimit, DEFAULT_BUG_REPO, fileIssue, lastLines, LIMIT_MESSAGE, MANAGED_USER_MESSAGE, type TempBody } from "../../src/server/core/bugReport.js"
 import { logFilePath, readFileEnd } from "../../src/server/core/errorLog.js"
 import type { GhResult, GhRunner } from "../../src/server/core/gh.js"
 
@@ -116,6 +116,13 @@ describe("fileIssue", () => {
     const result = await fileIssue(report, "a/b", { run: gh.run, temp: memoryTemp([]) })
     expect(result).toEqual({ ok: false, error: "failed", message: "HTTP 404: Not Found" })
     expect(gh.calls).toHaveLength(2)
+  })
+
+  it("says plainly when the GitHub account is an Enterprise Managed User", async () => {
+    const gh = fakeGh([ok(""), fail("GraphQL: Unauthorized: As an Enterprise Managed User, you cannot access this content (createIssue)")])
+    const result = await fileIssue(report, "a/b", { run: gh.run, temp: memoryTemp([]) })
+    expect(result).toEqual({ ok: false, error: "failed", message: MANAGED_USER_MESSAGE })
+    expect(MANAGED_USER_MESSAGE).toBe("Your GitHub account is managed by your company and can't post here. Copy the report and send it to the owner.")
   })
 
   it("says when gh is missing or not signed in, and files nothing", async () => {
