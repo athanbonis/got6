@@ -21,6 +21,7 @@ import { BackToChat } from "./BackToChat.js"
 import type { RenderGraph } from "./LiveGraphLayers.js"
 import { ShellBackdrop, ShellLanding } from "./shell/ShellStage.js"
 import { chooseLayers, overallState, shellSummary, spaceActivities } from "./shell/shellLayers.js"
+import { backdropMode } from "./shell/shellIdle.js"
 import { useShellIdle } from "./shell/useShellIdle.js"
 import { useShellState } from "./shell/useShellState.js"
 import { LeadLanding, type SendOutcome } from "./LeadLanding.js"
@@ -55,6 +56,8 @@ export interface LeadChatSlot {
   standButton: ReactNode
   // The first lead message since Lead was last on screen, fixed when Lead opens.
   newId: string | null
+  // The big shell, in the feed while the chat is empty.
+  emptyArt: ReactNode
   // "/status" in the box: asks the lead where we stand.
   // Resolves to the outcome, or null when an ask was already going.
   onStatus: () => Promise<{ ok: boolean } | null>
@@ -384,12 +387,13 @@ export function LeadHome(props: LeadHomeProps) {
   const spaceChips = useMemo(() => ({ sets: chipSets, open: props.onOpenSpace }), [chipSets, props.onOpenSpace])
   const projects = projectLines({ spaces: props.spaces, deskId: props.deskId, cards: props.cards, asks: props.asks, decisions })
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
-  // The Shell: one layer per space; faint behind the chat, in the middle after idle time (the calm landing has its own).
+  // The Shell: one layer per space; centred on an empty chat or after idle time, not mounted while the chat is in use (the calm landing has its own).
   const activities = useMemo(() => spaceActivities(projects, props.agents), [projects, props.agents])
   const shellLayers = useMemo(() => chooseLayers(activities), [activities])
   const shellState = useShellState(overallState(activities))
   const shellSays = shellSummary(activities)
   const idle = useShellIdle(!first && !(landing.shown && loaded) && props.graphOpen !== true)
+  const shellMode = backdropMode({ empty: props.chatReady && props.leadMessages.length === 0, centred: idle.centred, covered: (landing.shown && loaded) || props.graphOpen === true })
   const reveal = (key: string | null, text: string): void => {
     closeLanding()
     if (key !== null) setStartId(deckIdOfKey(key))
@@ -406,7 +410,7 @@ export function LeadHome(props: LeadHomeProps) {
   const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
   return (
     <main className={`channel lead-home${projects.length > 0 && props.railSlot === undefined ? " with-rail" : ""}`} aria-label="Lead">
-      {!(landing.shown && loaded) && <ShellBackdrop state={shellState} layers={shellLayers} summary={shellSays} centred={idle.centred} exploded={idle.exploded} moving={idle.moving} onToggle={idle.toggle} />}
+      {shellMode === "idle" && <ShellBackdrop state={shellState} layers={shellLayers} summary={shellSays} exploded={idle.exploded} moving={idle.moving} onToggle={idle.toggle} />}
       <div className={`lead-main${props.graphOpen ? " graph-open" : ""}${liveBackground ? " graph-fade" : ""}${idle.centred ? " shell-centred" : ""}`}>
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
@@ -427,7 +431,7 @@ export function LeadHome(props: LeadHomeProps) {
           {props.railSlot === undefined && <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
-              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
+              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: shellMode === "empty" ? <ShellLanding place="empty" state={shellState} layers={shellLayers} summary={shellSays} /> : null, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
             </LeadChatContext.Provider>
           ) : (
             <>

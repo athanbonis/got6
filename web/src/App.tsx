@@ -847,6 +847,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           formatAside={lead.standButton}
           placeholder={`Message ${agent.name}…`}
           emptyText={`Nothing from ${agent.name} yet. Tell it what to get done.`}
+          emptyArt={lead.emptyArt}
         />
     )
   }

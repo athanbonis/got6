@@ -43,3 +43,12 @@ export function inputEffect(f: InputFacts): InputEffect {
 export function movedEnough(from: { x: number; y: number } | null, to: { x: number; y: number }, min = 6): boolean {
   return from === null || Math.abs(to.x - from.x) + Math.abs(to.y - from.y) >= min
 }
+
+// When the big shell is on the Lead page: an empty chat, or the owner idle. While the chat is in use nothing is mounted.
+export type BackdropMode = "empty" | "idle" | null
+
+export function backdropMode(f: { empty: boolean; centred: boolean; covered: boolean }): BackdropMode {
+  if (f.covered) return null
+  if (f.centred) return "idle"
+  return f.empty ? "empty" : null
+}

@@ -264,6 +264,7 @@ const LEAD_PANE = "w9:p1"
 
 // --lead-first-run: only the desk and its lead, nothing said yet.
 // --no-lead (with --lead-desk): the desk is saved but its lead is not in the snapshot, as right after a restart.
+// --lead-empty (with --lead-desk): spaces and agents as usual, but the lead chat is empty.
 async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstRun: boolean): Promise<{ leadDesk: LeadDesk; messages: Message[]; leadDone: LeadDone; reacted?: string }> {
   if (firstRun && snapshot) {
     snapshot.spaces = []
@@ -276,7 +277,7 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
   let clock = now
   const leadDesk = createMemoryLeadDesk(undefined, undefined, undefined, () => clock)
   await leadDesk.setDesk({ workspaceId: DESK_ID, paneId: LEAD_PANE, personId: "demo" })
-  if (firstRun) return { leadDesk, messages: [], leadDone: createLeadDone({ append: async () => undefined }) }
+  if (firstRun || process.argv.includes("--lead-empty")) return { leadDesk, messages: [], leadDone: createLeadDone({ append: async () => undefined }) }
   clock = now - 62 * MINUTE_MS
   const banner = await leadDesk.addDecision({ title: "Retry notice: staff first or customers first?", options: ["Staff first", "Customers first"], pick: 0, why: "Staff can catch wording issues.", assumed: [], priority: "today", about: { workspaceId: "w3", space: "web-app", paneId: "w3:p1", agent: "ui-polish", sessionId: null, pr: null } })
   if (banner.ok) await leadDesk.answer(banner.decision.id, 0, new Date(now - 60 * MINUTE_MS).toISOString(), "Staff first")

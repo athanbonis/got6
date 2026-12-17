@@ -148,6 +148,8 @@ interface ChannelProps {
   // Lead's chat: "/status" in the box asks the lead where we stand.
   onStatus?: () => Promise<{ ok: boolean } | null>
   emptyText?: string
+  // Lead's chat: drawn under the empty text while there is nothing yet (the big shell).
+  emptyArt?: ReactNode
   // Pinned between the feed and the message box.
   aboveComposer?: ReactNode
   // Shares one fixed row with the working line, at its right (the Lead's "Where we stand" button).
@@ -164,24 +166,28 @@ export interface ExtraLine {
   node: ReactNode
 }
 
-// In the lead chat the tiny Shell stands where the dots are; space chats keep the dots.
+// In the lead chat the tiny Shell alone is the working signal (its text is for screen readers); space chats keep the dots and text.
+const TINY_SHELL_PX = 28
+
 function WorkingLine({ text, shell }: { text: string | null; shell?: ShellState }) {
   return (
-    <div className="muted small working-line" aria-live="polite">
-      {text !== null && (
-        <>
-          {shell !== undefined ? (
-            <ShellCanvas size="tiny" width={20} height={20} state={shell} />
-          ) : (
+    <div className={`muted small working-line${shell !== undefined ? " shell-line" : ""}`} aria-live="polite">
+      {text !== null &&
+        (shell !== undefined ? (
+          <>
+            <ShellCanvas size="tiny" width={TINY_SHELL_PX} height={TINY_SHELL_PX} state={shell} />
+            <span className="visually-hidden">{text}</span>
+          </>
+        ) : (
+          <>
             <span className="typing" aria-hidden="true">
               <span />
               <span />
               <span />
             </span>
-          )}
-          {text}
-        </>
-      )}
+            {text}
+          </>
+        ))}
     </div>
   )
 }
@@ -708,6 +714,7 @@ export function Channel(props: ChannelProps) {
           {messages.length === 0 && shell.runs.length === 0 && extra.length === 0 && (
             <li className="muted empty">{props.emptyText ?? (liveCount === 0 ? "No agents yet. Type $new to start one." : "No messages yet. Mention an agent to give it work.")}</li>
           )}
+          {messages.length === 0 && shell.runs.length === 0 && extra.length === 0 && props.emptyArt != null && <li className="empty-art">{props.emptyArt}</li>}
           {interleaveLines(rows, channelLines(props.alerts, inLeadChat ? leadChatLines(visibleNotes(props.notes)) : visibleNotes(props.notes), shell.runs, extra), rowAt, (line) => line.at).map((item) => {
             if (item.kind === "row") return renderRow(item.row)
             if (item.line.kind === "extra")
