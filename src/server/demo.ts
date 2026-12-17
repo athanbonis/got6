@@ -439,7 +439,7 @@ async function run(): Promise<void> {
   if (polish) polish.cwd = pages.folder
   const desk = withLeadDesk ? await demoLeadDesk(snapshot, Date.now(), firstRun) : null
   const polishSays = (minutesAgo: number, text: string): Message => ({ id: randomUUID(), workspaceId: "w3", paneId: "w3:p1", agentName: "ui-polish", agentType: "claude", at: new Date(Date.now() - minutesAgo * MINUTE_MS).toISOString(), kind: "reply", transcriptPath: "", text })
-  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report: ${pages.held}`), polishSays(4, `Compare view, passes the check: ${pages.passed}`), ...(desk?.messages ?? [])]
+  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report:\n\n${pages.held}`), polishSays(4, `Compare view, passes the check:\n\n${pages.passed}`), ...(desk?.messages ?? [])]
   await writeFile(path.join(dir, "messages.jsonl"), messages.map((message) => `${JSON.stringify(message)}\n`).join(""), "utf8")
   await writeFile(path.join(dir, "managed.json"), JSON.stringify([...new Set(messages.map((message) => message.paneId))]), "utf8")
 
