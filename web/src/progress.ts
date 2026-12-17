@@ -14,8 +14,10 @@ export interface ProgressJob {
   // "Claude", "Codex", ...
   kind: string
   state: "running" | "done"
-  // From the prompt that started the turn; null when that message is not loaded.
+  // From the first prompt of the job (see jobStart); null when that message is not loaded.
   startedAt: number | null
+  // Running only because helpers still work: the agent's own turn is over.
+  helperWorking: boolean
   finishedAt: number | null
   steps: AgentSteps | null
   helpers: readonly AgentHelper[]
@@ -74,21 +76,42 @@ function latest(messages: readonly Message[], paneId: string, kind: Message["kin
   return at
 }
 
+// When the current job began: the first prompt after the last final reply (not interim: helpers were still running)
+// that came before the latest prompt; with no such reply, the first prompt loaded. Later prompts in the same job
+// (follow-ups while it worked, or while helpers ran) do not restart the clock. Null with no prompt.
+export function jobStart(messages: readonly Message[], paneId: string): number | null {
+  const prompts: number[] = []
+  const finals: number[] = []
+  for (const message of messages) {
+    if (message.paneId !== paneId) continue
+    const stamp = time(message.at)
+    if (stamp === null) continue
+    if (message.kind === "prompt" && message.command !== true) prompts.push(stamp)
+    else if (message.kind === "reply" && message.interim !== true) finals.push(stamp)
+  }
+  if (prompts.length === 0) return null
+  const last = Math.max(...prompts)
+  const before = finals.filter((at) => at < last)
+  const from = before.length === 0 ? -Infinity : Math.max(...before)
+  return Math.min(...prompts.filter((at) => at > from))
+}
+
 // Running jobs, and the finished ones: listed for an hour, then counted under "Done today".
-// A finished job is an idle agent whose last reply is after its last prompt. The lead and ended agents are not jobs.
+// A job runs while the agent works or its helpers do. A finished job is an idle agent whose last reply is after its last prompt. The lead and ended agents are not jobs.
 export function jobGroups(agents: readonly Agent[], messages: readonly Message[], kinds: Readonly<Record<string, string>>, now: number): JobGroups {
   const groups: JobGroups = { running: [], recent: [], today: [] }
   for (const agent of agents) {
     if (agent.gone || agent.deskLead === true) continue
     const prompt = latest(messages, agent.paneId, "prompt")
+    const started = jobStart(messages, agent.paneId)
     const reply = latest(messages, agent.paneId, "reply")
     const base = { paneId: agent.paneId, workspaceId: agent.workspaceId, name: agent.name, kind: kindOptionLabel(kinds, agent.agentType), steps: agent.steps ?? null, helpers: agent.helpers ?? agent.subagents.map((type, i) => ({ id: `${i}:${type}`, task: type })) }
-    if (agent.status === "working") {
-      groups.running.push({ ...base, state: "running", startedAt: prompt, finishedAt: null })
+    if (isWorking(agent)) {
+      groups.running.push({ ...base, state: "running", startedAt: started, finishedAt: null, helperWorking: agent.status !== "working" })
       continue
     }
     if (reply === null || (prompt !== null && reply < prompt)) continue
-    const job: ProgressJob = { ...base, state: "done", startedAt: prompt, finishedAt: reply }
+    const job: ProgressJob = { ...base, state: "done", startedAt: started, finishedAt: reply, helperWorking: false }
     if (now - reply < DONE_LISTED_MS) groups.recent.push(job)
     else if (sameDay(reply, now)) groups.today.push(job)
   }

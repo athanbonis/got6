@@ -1128,6 +1128,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               notes={(state?.notes ?? NO_NOTES).filter((note) => note.workspaceId === openSpace.id && (shownFrom === null || note.at >= shownFrom))}
               notice={agentNotice.textFor(openSpace.id)}
               permissions={(state?.permissions ?? NO_PERMISSIONS).filter((ask) => members.some((agent) => agent.paneId === ask.paneId))}
+              decisions={leadDeskView?.decisions}
+              onOpenCards={() => navigateTo({ view: "lead" })}
               aboveComposer={deskDeck}
               asksInDeck={deskDeck !== null}
               prefill={deskDeck ? deskPrefill : undefined}
