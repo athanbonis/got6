@@ -169,7 +169,7 @@ export interface ExtraLine {
 }
 
 // In the lead chat the tiny Shell alone is the working signal (its text is for screen readers); space chats keep the dots and text.
-const TINY_SHELL_PX = 28
+const TINY_SHELL_PX = 40
 
 function WorkingLine({ text, shell }: { text: string | null; shell?: ShellState }) {
   return (

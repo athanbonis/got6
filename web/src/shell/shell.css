@@ -65,7 +65,6 @@
   margin: 0 auto 6px;
 }
 
-/* The lead chat's working line: the shell alone, a steady 24px row whether it shows or not; the 28px shell overhangs it a little. */
 /* An empty lead chat: the shell fills the feed's free space, under its line. */
 .feed > .empty-art {
   display: flex;
@@ -82,34 +81,22 @@
   animation: shell-fade 950ms ease both;
 }
 
-.working-line.shell-line {
-  min-height: 24px;
-}
-
-.status-row > /* An empty lead chat: the shell fills the feed's free space, under its line. */
-.feed > .empty-art {
-  display: flex;
-  flex: 1 1 0;
-  min-height: 0;
-  list-style: none;
-}
-
-.shell-land.shell-empty {
-  width: 100%;
-  height: 100%;
-  max-height: 560px;
-  margin: auto;
-  animation: shell-fade 950ms ease both;
+/* The lead chat's working line: the shell alone, a steady 36px row whether it shows or not. The 40px box holds a drawing about 32px across, with room for its swell; the box sits 4px left so the strokes line up with the bubbles. */
+.status-row:has(> .shell-line) {
+  height: 36px;
+  align-items: center;
 }
 
 .working-line.shell-line {
+  min-height: 32px;
   align-self: center;
   overflow: visible;
 }
 
 .working-line .shell-canvas.tiny {
   flex: none;
-  margin-block: -2px;
+  margin-block: -4px;
+  margin-inline-start: -4px;
 }
 
 @media (prefers-reduced-motion: reduce) {

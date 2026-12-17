@@ -86,7 +86,7 @@ export function drawShell(d: DrawInput): void {
       const q = shape.lines > 1 ? j / (shape.lines - 1) - 0.5 : 0
       const st = lineLook({ hair: shape.hair, weights, busy, hot: hotNow, q, layer: i, faint: layer.faint, reduce: d.reduce, flash })
       ctx.lineWidth = st.width
-      ctx.globalAlpha = st.alpha
+      ctx.globalAlpha = Math.min(1, st.alpha * shape.ink)
       ctx.beginPath()
       for (let z = 0; z <= shape.points; z++) {
         const p = shellPoint({ r: (z * Math.PI * 2) / shape.points, q, layer: i, t: d.t, weights, busy, hot: hotNow, age: d.age, reduce: d.reduce, guilloche: shape.guilloche })
