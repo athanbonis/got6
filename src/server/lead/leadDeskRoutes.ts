@@ -35,7 +35,7 @@ import { createSendLimiter, SENDS_PER_LEAD, type SendLimiter } from "./leadTasks
 import { statusMemories } from "./statusDigest.js"
 import { findAgent, leadIntroText, leadMcpTools, PAUSED_TEXT, type AgentInfo, type SpaceInfo } from "./leadTools.js"
 import { LEAD_FOLLOW_UP_TOOL, LEAD_SCHEDULE_TOOL } from "../engine/toolNames.js"
-import { followUpLine, type FollowAgent, type FollowUp, type FollowUpInput } from "../../shared/followUp.js"
+import { followUpLine, LEAD_PAUSED_REASON, type FollowAgent, type FollowUp, type FollowUpInput } from "../../shared/followUp.js"
 import { describeSchedule, type Job } from "../../shared/schedule.js"
 import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
@@ -705,7 +705,9 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       const sender = paneId === null ? null : senderFor(paneId)
       if (!sender) return { ok: false, reason: "the lead is not running" }
       const sent = await sender.sendTask({ agent: to.paneId, space: null, text, workspaceId: to.workspaceId })
-      return sent.ok ? { ok: true } : { ok: false, reason: sent.error }
+      if (sent.ok) return { ok: true }
+      // Paused meanwhile: nothing went; the follow-up waits for the resume.
+      return { ok: false, reason: sent.error === PAUSED_TEXT ? LEAD_PAUSED_REASON : sent.error }
     },
     queuedFor: (paneId) => queue.get(paneId),
     heldFor: (paneId) => queue.get(paneId) !== null || answers?.waiting(paneId) === true || (isLead(paneId) && desk.data().held.length > 0),

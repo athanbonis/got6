@@ -21,6 +21,8 @@ export type FollowTo = { kind: "lead" } | ({ kind: "agent" } & FollowAgent)
 // sent: the message went; dropped: it finished with another outcome than asked for; expired: waited 7 days;
 // failed: the message could not be handed over.
 export type FollowResult = "sent" | "dropped" | "expired" | "failed"
+// A send refused only because the lead is paused: nothing went, so the follow-up waits for the resume.
+export const LEAD_PAUSED_REASON = "lead_paused"
 
 export interface FollowUp {
   id: string
@@ -31,6 +33,8 @@ export interface FollowUp {
   createdAt: string
   // A run's attempt number as last seen; a new one restarts the wait.
   attempt?: number
+  // Finished while the lead was paused: kept waiting and sent once it is resumed.
+  held?: "lead_paused"
   // Set once it fired, was dropped or expired; removed 7 days later.
   finishedAt?: string
   result?: FollowResult
@@ -78,8 +82,9 @@ export function followUpLine(f: Pick<FollowUp, "after" | "when" | "to">): string
 
 const RESULTS: Record<FollowResult, string> = { sent: "sent", dropped: "dropped, other outcome", expired: "dropped, waited 7 days", failed: "not sent" }
 
-export function followUpState(f: Pick<FollowUp, "finishedAt" | "result">): string {
-  return f.finishedAt === undefined || f.result === undefined ? "waiting" : RESULTS[f.result]
+export function followUpState(f: Pick<FollowUp, "finishedAt" | "result" | "held">): string {
+  if (f.finishedAt === undefined || f.result === undefined) return f.held === "lead_paused" ? "held: lead paused" : "waiting"
+  return RESULTS[f.result]
 }
 
 // What the lead is told when its follow-up fires (to the lead), or could not be kept.

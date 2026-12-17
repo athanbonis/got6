@@ -575,6 +575,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             agentOutcome: (paneId, since) => agentOutcome(store.all(), paneId, since),
             ...(ghForRuns ? { runView: async (repo: string, runId: string) => { const answer = await ghForRuns(runViewArgs(repo, runId)); return answer.code === 0 ? parseRunView(answer.stdout) : null } } : {}),
             sendToAgent: async (to, text) => (followSend ? followSend(to, text) : { ok: false, reason: "not_ready" }),
+            leadPaused: () => deps.leadDesk?.data().paused === true,
           },
         })
       : null

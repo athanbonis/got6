@@ -1,4 +1,4 @@
-import { FOLLOW_UP_KEEP_MS, FOLLOW_UP_MAX_WAIT_MS, followUpLeadText, followUpNoticeText, outcomeMatches, type FollowAgent, type FollowOutcome, type FollowResult, type FollowUp } from "../../shared/followUp.js"
+import { FOLLOW_UP_KEEP_MS, LEAD_PAUSED_REASON, FOLLOW_UP_MAX_WAIT_MS, followUpLeadText, followUpNoticeText, outcomeMatches, type FollowAgent, type FollowOutcome, type FollowResult, type FollowUp } from "../../shared/followUp.js"
 import { runOutcome, type RunView } from "./followUpWatch.js"
 import type { FireResult } from "./scheduler.js"
 
@@ -13,6 +13,8 @@ export interface FollowUpDeps {
   runView?: (repo: string, runId: string) => Promise<RunView | null>
   // Through send_task's path: shared guard, fresh snapshot, same-agent check, held when it can't take it now.
   sendToAgent: (to: FollowAgent, text: string) => Promise<FireResult>
+  // A paused lead holds follow-ups: they keep waiting (7-day drop included) and go once it is resumed.
+  leadPaused?: () => boolean
 }
 
 export interface FollowUpHost {
@@ -27,15 +29,27 @@ export interface FollowUpHost {
 const iso = (ms: number): string => new Date(ms).toISOString()
 
 function settle(host: FollowUpHost, f: FollowUp, result: FollowResult, note?: string): void {
+  delete f.held
   f.finishedAt = iso(host.now())
   f.result = result
   if (note !== undefined) f.note = note
+}
+
+function hold(host: FollowUpHost, f: FollowUp): void {
+  if (f.held === "lead_paused" && f.finishedAt === undefined) return
+  f.held = "lead_paused"
+  host.save()
 }
 
 async function fireOne(host: FollowUpHost, f: FollowUp, outcome: FollowOutcome): Promise<void> {
   if (!outcomeMatches(f.when, outcome)) {
     settle(host, f, "dropped")
     host.save()
+    return
+  }
+  // A paused lead: kept waiting, shown as held; the next check after the resume sends it.
+  if (host.deps.leadPaused?.() === true) {
+    hold(host, f)
     return
   }
   // Saved as done first, so a restart or the next tick never sends it again.
@@ -46,6 +60,13 @@ async function fireOne(host: FollowUpHost, f: FollowUp, outcome: FollowOutcome):
       ? await host.fire(followUpLeadText(f, outcome)).catch((): FireResult => ({ ok: false, reason: "failed" }))
       : await host.deps.sendToAgent(f.to, f.message).catch((): FireResult => ({ ok: false, reason: "failed" }))
   if (sent.ok) return
+  // Refused before anything went, only because the lead was paused meanwhile: back to waiting, held.
+  if (sent.reason === LEAD_PAUSED_REASON) {
+    delete f.finishedAt
+    delete f.result
+    hold(host, f)
+    return
+  }
   settle(host, f, "failed", sent.reason)
   host.save()
   if (f.to.kind === "agent") await host.fire(followUpNoticeText(f, `Could not send to ${f.to.name}: ${sent.reason}.`)).catch(() => undefined)
@@ -86,6 +107,10 @@ export async function checkFollowUps(host: FollowUpHost): Promise<void> {
         continue
       }
       const outcome = f.after.kind === "agent" ? host.deps.agentOutcome(f.after.paneId, f.createdAt) : await runState(host, f, f.after)
+      if (outcome === null && f.held !== undefined) {
+        delete f.held
+        host.save()
+      }
       if (outcome !== null && host.list().includes(f)) await fireOne(host, f, outcome)
     } catch {
       // The next check tries again.

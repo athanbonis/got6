@@ -4,7 +4,7 @@
 
 ### New
 
-- The lead has a `follow_up_job` tool: send a message to an agent or to itself once an agent or a GitHub run finishes, on success, failure or either. An agent counts as finished at its first reply with a done or failed digest after the follow-up was set, also one that came while Got6 was closed; a run is checked about once a minute with `gh`. It fires once; one still waiting after 7 days is dropped and the lead is told. At most 10 waiting. It shows in the Scheduler list with Cancel.
+- The lead has a `follow_up_job` tool: send a message to an agent or to itself once an agent or a GitHub run finishes, on success, failure or either. An agent counts as finished at its first reply with a done or failed digest after the follow-up was set, also one that came while Got6 was closed; a run is checked about once a minute with `gh`. It fires once; while the lead is paused it is held and goes after the resume; one still waiting after 7 days is dropped and the lead is told. At most 10 waiting. It shows in the Scheduler list with Cancel.
 
 ### Changed
 

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, expect, test } from "vitest"
-import { checkRun, FOLLOW_UP_MAX_WAIT_MS, followUpLine, followUpState, MAX_FOLLOW_UPS, type FollowAgent, type FollowUpInput } from "../../src/shared/followUp.js"
+import { checkRun, FOLLOW_UP_MAX_WAIT_MS, LEAD_PAUSED_REASON, followUpLine, followUpState, MAX_FOLLOW_UPS, type FollowAgent, type FollowUpInput } from "../../src/shared/followUp.js"
 import type { Message } from "../../src/shared/types.js"
 import { ghReadsOnly } from "../../src/server/lead/ghReads.js"
 import type { GhRunner } from "../../src/server/core/gh.js"
@@ -32,7 +32,7 @@ function setup(initial: ScheduleData | null = null, options: { run?: RunView | n
   const saved: ScheduleData[] = []
   const toLead: string[] = []
   const toAgent: { to: string; text: string }[] = []
-  const state: { run: RunView | null | "throw"; agent: FireResult } = { run: options.run ?? null, agent: options.agent ?? { ok: true } }
+  const state: { run: RunView | null | "throw"; agent: FireResult; paused: boolean } = { run: options.run ?? null, agent: options.agent ?? { ok: true }, paused: false }
   const scheduler = createScheduler({
     initial,
     save: (data) => {
@@ -56,6 +56,7 @@ function setup(initial: ScheduleData | null = null, options: { run?: RunView | n
         toAgent.push({ to: to.name, text })
         return state.agent
       },
+      leadPaused: () => state.paused,
     },
   })
   const input = (change: Partial<FollowUpInput> = {}): FollowUpInput => ({ after: { kind: "agent", ...ana }, when: "any", to: { kind: "agent", ...bob }, message: "Review Ana's PR.", ...change })
@@ -384,4 +385,63 @@ test("the tool's arguments: agents named as Got6 knows them, runs checked", () =
   expect(checkFollowUpArgs({ after: { repo: "bad", run: "5" }, to: "lead", message: "m" }, find).ok).toBe(false)
   expect(checkFollowUpArgs({ after: { agent: "Ana" }, when: "later", to: "lead", message: "m" }, find).ok).toBe(false)
   expect(checkFollowUpArgs({ after: { agent: "Ana" }, to: "lead", message: "" }, find).ok).toBe(false)
+})
+
+test("a paused lead holds it: shown as held, sent once after the resume, never marked failed", async () => {
+  const t = setup()
+  expect(t.scheduler.createFollowUp(t.input()).ok).toBe(true)
+  expect(t.scheduler.createFollowUp(t.input({ to: { kind: "lead" } })).ok).toBe(true)
+  t.state.paused = true
+  t.messages.push(reply("w1:p1", START + MIN, digest("done")))
+  t.clock.now = START + 2 * MIN
+  await t.scheduler.tick()
+  await t.scheduler.tick()
+  expect(t.toAgent).toEqual([])
+  expect(t.toLead).toEqual([])
+  const held = t.scheduler.view().followUps
+  expect(held.map((one) => followUpState(one))).toEqual(["held: lead paused", "held: lead paused"])
+  expect(t.saved.at(-1)?.followUps.every((one) => one.held === "lead_paused" && one.finishedAt === undefined)).toBe(true)
+  t.state.paused = false
+  t.clock.now = START + 3 * MIN
+  await t.scheduler.tick()
+  await t.scheduler.tick()
+  expect(t.toAgent).toEqual([{ to: "Bob", text: "Review Ana's PR." }])
+  expect(t.toLead).toHaveLength(1)
+  expect(t.scheduler.view().followUps.map((one) => [one.result, one.held])).toEqual([["sent", undefined], ["sent", undefined]])
+})
+
+test("paused between the check and the send: back to waiting, held, then sent once", async () => {
+  const t = setup(null, { agent: { ok: false, reason: LEAD_PAUSED_REASON } })
+  expect(t.scheduler.createFollowUp(t.input()).ok).toBe(true)
+  t.messages.push(reply("w1:p1", START + MIN, digest("failed")))
+  t.clock.now = START + 2 * MIN
+  await t.scheduler.tick()
+  const one = t.scheduler.view().followUps[0]
+  expect(one?.finishedAt).toBeUndefined()
+  expect(one && followUpState(one)).toBe("held: lead paused")
+  expect(t.toLead).toEqual([])
+  t.state.agent = { ok: true }
+  await t.scheduler.tick()
+  await t.scheduler.tick()
+  expect(t.toAgent).toHaveLength(2)
+  expect(t.scheduler.view().followUps[0]?.result).toBe("sent")
+})
+
+test("held while paused still drops after 7 days", async () => {
+  const t = setup()
+  expect(t.scheduler.createFollowUp(t.input()).ok).toBe(true)
+  t.state.paused = true
+  t.messages.push(reply("w1:p1", START + MIN, digest("done")))
+  t.clock.now = START + 2 * MIN
+  await t.scheduler.tick()
+  t.clock.now = START + FOLLOW_UP_MAX_WAIT_MS + MIN
+  await t.scheduler.tick()
+  expect(t.toAgent).toEqual([])
+  expect(t.scheduler.view().followUps[0]?.result).toBe("expired")
+  expect(t.toLead.at(-1)).toContain("7 days")
+})
+
+test("a held follow-up loads back as held", () => {
+  const raw = { version: 1, jobs: [], missed: [], followUps: [{ id: "f1", after: { kind: "agent", ...ana }, when: "any", to: { kind: "lead" }, message: "Go.", createdAt: iso(START), held: "lead_paused" }] }
+  expect(parseScheduleFile(JSON.stringify(raw))?.followUps[0]?.held).toBe("lead_paused")
 })

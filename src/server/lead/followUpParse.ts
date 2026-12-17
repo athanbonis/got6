@@ -57,6 +57,7 @@ export function parseFollowUp(value: unknown): FollowUp | null {
     message,
     createdAt,
     ...(typeof one.attempt === "number" && Number.isInteger(one.attempt) ? { attempt: one.attempt } : {}),
+    ...(one.held === "lead_paused" && (finishedAt === null || result === undefined) ? { held: "lead_paused" as const } : {}),
     ...(finishedAt !== null && result !== undefined ? { finishedAt, result } : {}),
     ...(typeof one.note === "string" ? { note: one.note } : {}),
   }
