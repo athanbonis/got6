@@ -69,6 +69,12 @@ export interface HandoverDeps {
   leadStart?: (agent: SnapshotAgent, askedAt: string) => string
   // The lead's status at restart, for its first message (agent: as before the fresh start); null leaves it out.
   leadStatus?: (agent: SnapshotAgent) => Promise<string | null>
+  // A move to another account at the usage limit: the agent's next new session starts on this account (null: the usual
+  // login), and the move is forgotten when it did not start. Absent: no move.
+  moveTo?: (agent: SnapshotAgent, id: string | null) => void
+  clearMove?: (agent: SnapshotAgent) => void
+  // The end of the agent's chat, for the new session's first message; "" when none.
+  recentChat?: (agent: SnapshotAgent) => string
 }
 
 type Phase = AgentHandover["phase"] | "cancelling" | "sending"
@@ -92,11 +98,22 @@ interface Handover {
   // Owner messages typed meanwhile, in order; they go after the first message, or back to the old session on cancel.
   held: HeldMessage[]
   cancelNote?: string
+  // A move to another account (the agent stopped at its usage limit and cannot answer): no ask; the new session starts on id.
+  // note: the one quiet line shown when it has started.
+  move?: { id: string | null; note: string }
+}
+
+export interface AccountMove {
+  id: string | null
+  note: string
 }
 
 export interface Handovers {
   // Claims the agent and asks once for its notebook. autoNote: started by the context rule, which says so in this note.
   begin(fresh: EngineSnapshot, paneId: string, expectName: string | null, autoNote: string | null): Promise<HandoverResult>
+  // The agent is at its usage limit: a fresh session on another account, with no ask (it would be refused). Needs it idle and
+  // not under a handover. Under the guard, on a fresh snapshot; the new session gets the saved notebook and the end of the chat.
+  move(fresh: EngineSnapshot, paneId: string, expectName: string, plan: AccountMove): Promise<HandoverResult>
   // The owner's choice after a late or empty notebook.
   choose(fresh: EngineSnapshot, paneId: string, choice: "go" | "cancel"): Promise<HandoverResult>
   // A handover holds the pane: nothing but its own sends may go to it.
@@ -196,23 +213,28 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     deps.switching.add(agent.paneId)
     let result: ChangeResult
     try {
+      if (handover.move !== undefined) deps.moveTo?.(agent, handover.move.id)
       const folder = await deps.freshFolderOf(agent).catch(() => null)
       result = await deps.startFresh(agent.paneId, folder).catch((error: unknown): ChangeResult => ({ ok: false, error: "failed", detail: String(error) }))
     } finally {
       deps.switching.delete(agent.paneId)
     }
     if (!result.ok) {
+      if (handover.move !== undefined) deps.clearMove?.(agent)
       await note(handover, failedNoteText(handover.name))
       return drop(handover, agent)
     }
     deps.freshStarted(agent)
-    const notebook = handover.notebook?.text ?? (await deps.notebooks.read(handover.paneId).catch(() => null)) ?? ""
-    const issue = issueOf(handover.notebook, notebook)
+    const saved = handover.notebook?.text ?? (await deps.notebooks.read(handover.paneId).catch(() => null)) ?? ""
+    const chat = handover.move === undefined ? "" : (deps.recentChat?.(agent) ?? "")
+    const notebook = handover.move === undefined ? saved : [saved.trim(), chat === "" ? "" : `Your last messages in the old session (it hit its usage limit, so it could not update its notebook):\n\n${chat}`].filter((part) => part !== "").join("\n\n")
+    const issue = handover.move === undefined ? issueOf(handover.notebook, notebook) : undefined
     // Sent once, never retried; the notebook stays in Details either way.
     const status = handover.lead ? ((await deps.leadStatus?.(agent).catch(() => null)) ?? null) : null
     const first = await ownSend(agent, handoverFirstMessage(notebook, deps.decisionsSince?.(agent, handover.sessionId) ?? null, handover.lead ? (deps.leadStart?.(agent, handover.askedAt) ?? null) : null, status), { system: true })
+    if (handover.move !== undefined) deps.clearMove?.(agent)
     if (first.ok) handover.foldIds.push(first.message.id)
-    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds], ...(handover.sessionId === null ? {} : { sessionId: handover.sessionId }), ...(issue === undefined ? {} : { issue }) }).catch(() => undefined)
+    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, handover.move?.note ?? shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds], ...(handover.sessionId === null ? {} : { sessionId: handover.sessionId }), ...(issue === undefined ? {} : { issue }) }).catch(() => undefined)
     if (!first.ok) await note(handover, firstMessageFailedNoteText(handover.name, handover.lead))
     await sendHeld(handover, agent)
     if (handover.sessionId !== null && first.ok) unlinked.push({ paneId: handover.paneId, from: handover.sessionId })
@@ -290,6 +312,20 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     return { ok: true }
   }
 
+  const move: Handovers["move"] = async (fresh, paneId, expectName, plan) => {
+    const agent = fresh.agents.find((candidate) => candidate.paneId === paneId)
+    if (!agent) return { ok: false, status: 404, error: "not_found" }
+    if (expectName.toLowerCase() !== agent.name.toLowerCase()) return { ok: false, status: 409, error: "changed" }
+    if (!deps.canStartFresh(agent) || deps.moveTo === undefined) return { ok: false, status: 422, error: "unsupported_agent" }
+    if (items.has(paneId)) return { ok: false, status: 409, error: "already" }
+    if (!deps.isIdle(agent)) return { ok: false, status: 409, error: "agent_busy" }
+    const handover: Handover = { paneId, workspaceId: agent.workspaceId, name: agent.name, sessionId: agent.sessionId, askedAt: new Date(deps.now()).toISOString(), deadline: deps.now() + waitMs, auto: true, lead: deps.isLead?.(agent) === true, phase: "starting", notebook: null, tokens: deps.tokens?.(agent) ?? null, foldIds: [], held: [], move: plan }
+    // Claimed before the first await, so no send slips into the old session and it never moves twice.
+    items.set(paneId, handover)
+    await finishIn(fresh, handover)
+    return { ok: true }
+  }
+
   const choose: Handovers["choose"] = async (fresh, paneId, choice) => {
     const handover = items.get(paneId)
     if (!handover || handover.phase !== "choose") return { ok: false, status: 409, error: "not_waiting" }
@@ -351,6 +387,7 @@ export function createHandovers(deps: HandoverDeps): Handovers {
 
   return {
     begin,
+    move,
     choose,
     blocks: (paneId) => items.has(paneId) && !ownSending.has(paneId),
     active: (paneId) => items.has(paneId),

@@ -349,3 +349,36 @@ test("a kind that does not follow keeps today's behaviour: login data deleted dr
   await store.deleteLoginData("claude", work.id)
   expect(store.folderFor(run({ fresh: false, kind: "claude" }))).toEqual({ folder: null })
 })
+
+test("switchPlan: another account with room for an agent whose own is full; a move starts the next new session there, once", async () => {
+  let full: (string | null)[] = []
+  const store = track(openAccountsStore({ dir, enabled: () => on, newId: () => `acc${String(++n).padStart(4, "0")}`, readings: (k, l) => readingsFull(full)(k, l), now: () => 1_000_000 }))
+  const work = (await store.add("claude", "Work"))!
+  // Own account not full: it waits.
+  expect(store.switchPlan(agent("a"), "claude")).toBeNull()
+  full = [null]
+  expect(store.switchPlan(agent("a"), "claude")).toMatchObject({ id: work.id, label: "Work", from: "Usual login" })
+  full = [null, work.id]
+  expect(store.switchPlan(agent("a"), "claude")).toBeNull()
+  full = [null]
+  await store.setFallback("claude", false)
+  expect(store.switchPlan(agent("a"), "claude")).toBeNull()
+  await store.setFallback("claude", true)
+  // The lead may be moved too: the plan is the same for it.
+  expect(store.switchPlan(agent("l"), "claude")?.id).toBe(work.id)
+  store.moveTo(agent("a"), "claude", work.id)
+  expect(store.folderFor({ kind: "claude", agent: agent("a"), space: SPACE, lead: false, fresh: true }).folder).toBe(path.join(dir, "accounts", "claude", work.id))
+  full = []
+  // Taken once: the next new session decides as usual again.
+  expect(store.folderFor({ kind: "claude", agent: agent("a"), space: SPACE, lead: false, fresh: true }).folder).toBeNull()
+  // A move that did not start is forgotten, and the lead's new session takes it too.
+  store.moveTo(agent("b"), "claude", work.id)
+  store.clearMove(agent("b"))
+  expect(store.folderFor({ kind: "claude", agent: agent("b"), space: SPACE, lead: false, fresh: true }).folder).toBeNull()
+  store.moveTo(agent("l"), "claude", work.id)
+  expect(store.folderFor({ kind: "claude", agent: agent("l"), space: SPACE, lead: true, fresh: true }).folder).toBe(path.join(dir, "accounts", "claude", work.id))
+  // Setting off: no plan.
+  full = [null]
+  on = false
+  expect(store.switchPlan(agent("a"), "claude")).toBeNull()
+})

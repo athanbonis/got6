@@ -283,3 +283,73 @@ test("a carry-on its agent's account refuses ends the wait: it is not tried agai
 test("the note names the day when it is not today", () => {
   expect(limitNote(new Date(2026, 11, 18, 9, 5).getTime(), START)).toBe("Usage limit reached. Goes on by itself on Fri 18 Dec at 09:05.")
 })
+
+function moving(change: { plan?: boolean; go?: boolean } = {}) {
+  const calls = { go: [] as string[] }
+  const flags = { plan: change.plan ?? true, go: change.go ?? true }
+  const move = { plan: () => flags.plan, go: async (one: { paneId: string }) => (calls.go.push(one.paneId), flags.go) }
+  return { calls, flags, move }
+}
+
+test("at its limit it moves to another account at once: the wait is over, nothing carried on later", async () => {
+  const m = moving()
+  const { w, waits, stop, at } = world([], START, { move: m.move })
+  stop(1)
+  await at(START + MINUTE)
+  expect(m.calls.go).toEqual(["w1:p1"])
+  expect([waits.has("w1:p1"), w.saved]).toEqual([false, []])
+  await at(DUE + MINUTE)
+  expect(w.sent).toEqual([])
+  expect(m.calls.go).toEqual(["w1:p1"])
+})
+
+test("no room, or the move was refused: it waits as before, and a refusal is not retried", async () => {
+  const none = moving({ plan: false })
+  const a = world([], START, { move: none.move })
+  a.stop(1)
+  await a.at(START + MINUTE)
+  expect(none.calls.go).toEqual([])
+  expect(a.waits.has("w1:p1")).toBe(true)
+  await a.at(DUE)
+  expect(a.w.sent.map((one) => one.text)).toEqual([CARRY_ON_TEXT])
+  const refused = moving({ go: false })
+  const b = world([], START, { move: refused.move })
+  b.stop(1)
+  await b.at(START + MINUTE)
+  await b.at(START + 2 * MINUTE)
+  expect(refused.calls.go).toEqual(["w1:p1"])
+  expect(b.waits.has("w1:p1")).toBe(true)
+})
+
+test("setting off, cancelled, paused or no move at all: it only waits", async () => {
+  const off = moving()
+  const a = world([], START, { move: off.move })
+  a.w.on = false
+  a.stop(1)
+  await a.at(START + MINUTE)
+  const paused = moving()
+  const b = world([], START, { move: paused.move })
+  b.w.paused = true
+  b.stop(1)
+  await b.at(START + MINUTE)
+  const cancelled = moving()
+  const c = world([], START, { move: cancelled.move })
+  c.stop(1)
+  await c.waits.cancel(c.w.saved[0]!.id)
+  await c.at(START + MINUTE)
+  expect([off.calls.go, paused.calls.go, cancelled.calls.go]).toEqual([[], [], []])
+  const d = world()
+  d.stop(1)
+  await d.at(START + MINUTE)
+  expect(d.waits.has("w1:p1")).toBe(true)
+})
+
+test("two looks at once start one move", async () => {
+  const m = moving()
+  const { waits, stop, w } = world([], START, { move: m.move })
+  stop(1)
+  w.now = START + MINUTE
+  await Promise.all([waits.check(w.snapshot), waits.check(w.snapshot)])
+  await waits.check(w.snapshot)
+  expect(m.calls.go).toEqual(["w1:p1"])
+})

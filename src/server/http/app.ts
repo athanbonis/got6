@@ -1,6 +1,7 @@
 import os from "node:os"
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify"
 import { SUPPORTED_AGENT_TYPES, type AccountUsage, type NoteHandover, type NoteJob, type Reaction } from "../../shared/types.js"
+import { movedNote, recentChatText } from "../../shared/accountSwitch.js"
 import { readingTokens } from "../../shared/handoverLine.js"
 import { registerAgentRoutes } from "../engine/agentRoutes.js"
 import { registerCommandRoute } from "../engine/commandRoutes.js"
@@ -751,6 +752,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     isLead: isDeskLead,
     leadStart: (agent, askedAt) => leadQuietStart(store.all(), store.leadReactions(), agent.paneId, askedAt),
     leadStatus: leadRuntime ? (agent) => leadRuntime.restartStatus(agent.paneId, agent.sessionId) : undefined,
+    moveTo: (agent, id) => deps.accounts?.moveTo({ paneId: agent.paneId, name: agent.name }, agent.agentType, id),
+    clearMove: (agent) => deps.accounts?.clearMove({ paneId: agent.paneId, name: agent.name }),
+    recentChat: (agent) => recentChatText(store.all(), agent.paneId),
     autoPercent: (agent, snapshot) => {
       const reading = usage.usage(agent.paneId, agent.sessionId)
       const threshold = reading === null ? null : handoverThresholdFor(agent, reading.contextSize)
@@ -847,6 +851,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return found === undefined ? undefined : { id: null, windows: [found.fiveHour, found.sevenDay] }
     },
     send: (agent, text) => sendSystem(agent, text, { restore: true }),
+    // At its limit and another account of the kind has room (Settings: use another account when this one is full): a handover there.
+    move: deps.accounts === undefined ? undefined : {
+      plan: (agent) => deps.accounts?.switchPlan({ paneId: agent.paneId, name: agent.name }, agent.agentType) != null,
+      go: async (agent, fresh) => {
+        const plan = deps.accounts?.switchPlan({ paneId: agent.paneId, name: agent.name }, agent.agentType)
+        if (plan == null) return false
+        return (await handovers.move(fresh, agent.paneId, agent.name, { id: plan.id, note: movedNote(plan.label, plan.from, plan.until) })).ok
+      },
+    },
     note: (source, text, limitId) => addNote(source, text, false, false, undefined, undefined, limitId === undefined ? undefined : { id: limitId }),
     now,
   })
