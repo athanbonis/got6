@@ -11,6 +11,12 @@ export const SHELL_TABS: ReadonlyArray<{ tab: ShellTab; label: string; section: 
   { tab: "spaces", label: "Spaces", section: "home" },
 ]
 
+// The bottom bar shows icons only, so its name is always spoken; the top bar's words name it unless a dot adds to it.
+export function tabName(label: string, badge: { label: string } | null, place: "top" | "bottom"): string | undefined {
+  if (badge !== null) return `${label}, ${badge.label}`
+  return place === "bottom" ? label : undefined
+}
+
 // Alt+Left/Right: the neighbouring tab, or null at either end (the key is still ours, so the browser does not go back or forward).
 export function neighbourTab(current: ShellTab, step: 1 | -1): ShellTab | null {
   const index = SHELL_TABS.findIndex(({ tab }) => tab === current)
