@@ -644,6 +644,24 @@
   cursor: default;
 }
 
+/* The copy that flies from the message box to its new bubble (sendFlight.ts); moved by transform and opacity only. */
+.send-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  margin: 0;
+  box-sizing: border-box;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* The box's prompt stays quiet while its text flies out, so the two do not overlap. */
+.composer-input[data-flying]::placeholder {
+  color: transparent;
+}
+
 /* Jump to latest: a round glass button at the feed's bottom right, in the dock so it sits above the deck, asks and box. */
 .feed-jump {
   position: absolute;
