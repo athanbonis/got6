@@ -36,6 +36,10 @@ const statuses = (): string => {
   return `${list.slice(0, -1).join(", ")} or ${list.at(-1) ?? ""}`
 }
 
+// Anything with a URL is written as a markdown link. Told to the lead and to every agent.
+export const LINK_RULE =
+  "Write every PR, issue, commit, run or anything else that has a URL as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number. "
+
 const MODEL_POLICY =
   "Sub-agents cost tokens. Start at most 3 at once, and prefer one focused sub-agent that is told to report only a short result. " +
   "On each Agent call pass model haiku for simple helper work (reading, searching, checking, fetching) and model sonnet otherwise. " +
@@ -48,7 +52,8 @@ export function agentGuidance(input: GuidanceInput): Guidance {
   const steps = input.tools.includes(STEPS_TOOL) ? `For any task with 3+ steps, report them with the ${STEPS_TOOL} tool (send the step list once, then call it again only when a step is done). Report only real steps, each naming the concrete thing it changes, never a generic one such as Implement changes. ` : ""
   const milestone =
     `When you work for the lead, message it only at a milestone: ${statuses()}. Keep progress and raw reports in your own chat, and write no report files. ` +
-    `End each milestone message with a block of five lines: ${DIGEST_HEADER} then status (${statuses()}), PR (link or none), tests (result), changed (files) and open question (text or none), each as key: value. `
+    `End each milestone message with a block of five lines: ${DIGEST_HEADER} then status (${statuses()}), PR (link or none), tests (result), changed (files) and open question (text or none), each as key: value. ` +
+    LINK_RULE
   const quietTurns =
     `If a reply only says your work is still running (a CI run, a long test), put ${RUNNING_MARKER} alone on its last line; never with a question, a failure, a request or a digest. ` +
     `After a Got6 handover, if nothing is open and nothing is new, reply with just ${QUIET_MARKER}. `
