@@ -4,7 +4,7 @@
 
 ### New
 
-- After a handover the lead's first message carries a status snapshot (agents, PRs, who needs you, open cards, queued messages, scheduled jobs), marked "status at restart" with the time, so it needs no `status` call before it can answer you. Its next `status` call shows only what changed since. `status` now lists scheduled jobs too.
+- After a handover or a New session the lead's first message carries a status snapshot (agents, PRs, who needs you, open cards, queued messages, scheduled jobs), marked "status at restart" with the time, so it needs no `status` call before it can answer you. Its next `status` call shows only what changed since. `status` now lists scheduled jobs too.
 
 ### Changed
 

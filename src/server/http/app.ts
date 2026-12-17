@@ -26,6 +26,7 @@ import { registerImageRoutes } from "../messages/imageRoutes.js"
 import type { ImageStore } from "../messages/images.js"
 import { createHomeResolver, type SpaceHomes } from "../spaces/spaceHomes.js"
 import { stricterMode } from "../../shared/permissionMode.js"
+import { createFreshStatus } from "../lead/freshStatus.js"
 import { createStartContext, decisionsContextText, folderSpaceText, NO_NESTED_CLONES, spaceContextText } from "../spaces/spaceContext.js"
 import type { Store } from "../messages/store.js"
 import { createMemoryReadState, type ReadStateStore } from "../messages/readState.js"
@@ -679,7 +680,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const pickups = deps.replies ? storePickups(store) : undefined
   // Made below, once the handovers exist; the send path asks it for the text that restores a notebook after a compaction.
   let compactionSave: CompactionSave | undefined
-  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, restore: { take: (agent) => compactionSave?.takeRestore(agent) ?? null, giveBack: (agent, text) => compactionSave?.giveBackRestore(agent, text) }, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups })
+  // The lead's status after the owner's New session, built when its first message goes.
+  const freshStatus = createFreshStatus((paneId, from) => leadRuntime?.restartStatus(paneId, from) ?? Promise.resolve(null))
+  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, restore: { take: (agent) => compactionSave?.takeRestore(agent) ?? null, giveBack: (agent, text) => compactionSave?.giveBackRestore(agent, text) }, startStatus: freshStatus, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups })
   const { sendPrompt, sendSystem, paneBusy } = send
   // The share of the window at which the agent hands over: its kind's compaction point (Claude) or the token mark.
   const handoverThresholdFor = (agent: SnapshotAgent, windowSize: number | null): number => {
@@ -698,6 +701,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     freshFolderOf: (agent) => freshFolderOf(agent),
     freshStarted: (agent) => {
       handedDecisions.delete(agent.paneId)
+      freshStatus.cancel(agent.paneId)
       startContext.started({ paneId: agent.paneId, workspaceId: agent.workspaceId })
     },
     send: (agent, text, options) => (options.system === true ? sendSystem(agent, text, options) : sendPrompt(agent, text, options.replyTo, undefined, false, options.images ?? [], options.bare ?? false, undefined, options.pastes, undefined, false, false, options.context)),
@@ -1205,7 +1209,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     addNote,
     startFresh: engine.startFresh?.bind(engine),
     freshFolderOf,
-    freshStarted: (agent) => startContext.started({ paneId: agent.paneId, workspaceId: agent.workspaceId }),
+    freshStarted: (agent) => {
+      freshStatus.started(agent)
+      startContext.started({ paneId: agent.paneId, workspaceId: agent.workspaceId })
+    },
   })
   registerHandoverRoutes(app, { poller, withFreshSnapshot, handovers, notebooks, spaceHomes, isMine: (agent) => settings.mine(agent) })
   registerWorkflowRoutes(app, {

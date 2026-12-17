@@ -69,6 +69,8 @@ export interface SendPathDeps {
   // What a kind that compacts mid-turn owes its agent after a compaction (handover/compactionSave.ts): given once with the
   // next message of the agent's own, handed back if the engine refused it.
   restore?: { take: (agent: SnapshotAgent) => string | null; giveBack: (agent: SnapshotAgent, text: string) => void }
+  // The lead's status after the owner's New session (lead/freshStatus.ts): with its first prompt, handed back if refused.
+  startStatus?: { take: (agent: SnapshotAgent) => Promise<string | null>; giveBack: (agent: SnapshotAgent) => void }
   images?: ImageStore
   // The agent's new worktree is still being set up; nothing goes to it until that ends.
   settingUp?: (paneId: string) => boolean
@@ -176,18 +178,22 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     const command = images.length === 0 && adapterFor(agent.agentType)?.isRawCommand?.(text) === true
     // A new agent's first prompt carries the space's topic and links once, in the same typed text.
     const firstPrompt = !command && startContext.take(agent)
+    const status = firstPrompt ? ((await deps.startStatus?.take(agent).catch(() => null)) ?? null) : null
     const reminded = command ? null : (deps.reminder?.take(agent) ?? null)
     // Got6's own sends don't carry it, but for the one that makes an agent go on after its usage limit: they must not take it from the next message of the owner or the lead.
     const restored = command || !restore ? null : (deps.restore?.take(agent) ?? null)
     const talking = talk && !command
-    const extra = command ? [] : [firstPrompt ? spaceContextOf(agent) : null, reminded, restored, inline ? instructionOf(agent) : null, talking ? TALK_NOTE : null].filter((part) => part !== null)
+    const extra = command ? [] : [firstPrompt ? spaceContextOf(agent) : null, status, reminded, restored, inline ? instructionOf(agent) : null, talking ? TALK_NOTE : null].filter((part) => part !== null)
     const promptText = command ? text : toPromptText(context === undefined ? typed : `${context}\n\n${typed}`, extra.length > 0 ? extra.join("\n\n") : null)
     const held = deps.hold?.on() === true
     if (held) {
       try {
         await deps.hold?.put({ paneId: agent.paneId, name: agent.name, text: promptText, ...(apartPaths.length > 0 ? { images: apartPaths } : {}) })
       } catch {
-        if (firstPrompt) startContext.giveBack(agent)
+        if (firstPrompt) {
+          startContext.giveBack(agent)
+          deps.startStatus?.giveBack(agent)
+        }
         if (reminded !== null) deps.reminder?.giveBack(agent)
         if (restored !== null) deps.restore?.giveBack(agent, restored)
         return { ok: false, status: 503, error: "hold_failed" }
@@ -197,7 +203,10 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     if (!result.ok) {
       // A plain failure may come after the engine took the text, so only a definite refusal forgets it.
       if (result.error !== "failed") {
-        if (firstPrompt) startContext.giveBack(agent)
+        if (firstPrompt) {
+          startContext.giveBack(agent)
+          deps.startStatus?.giveBack(agent)
+        }
         if (reminded !== null) deps.reminder?.giveBack(agent)
         if (restored !== null) deps.restore?.giveBack(agent, restored)
       }

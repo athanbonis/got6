@@ -1283,3 +1283,31 @@ test("a handed-over lead gets the status at restart in its first message, and it
   expect(status).toContain("unchanged: alpha [w1:p1]")
   expect(status).toContain("Scheduled jobs: as before")
 })
+
+test("after the owner's New session, the lead's first message carries the status at restart, and its next status call shows only changes since", async () => {
+  const paneId = await startLead()
+  await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Tests pass.\nDetails.", transcriptPath: "" })
+  const lead = engine.snap?.agents.find((agent) => agent.paneId === paneId)
+  if (!lead) throw new Error("no lead")
+  lead.sessionId = "s-lead"
+  await poller.tick()
+  const fresh = await app.inject({ method: "POST", url: `/api/agents/${encodeURIComponent(paneId)}/fresh`, headers: { ...COOKIE, "content-type": "application/json" }, payload: JSON.stringify({ expectName: lead.name }) })
+  expect(fresh.statusCode).toBe(204)
+  lead.sessionId = null
+  await poller.tick()
+  const before = engine.prompts.length
+  expect((await call("POST", "/api/messages", { paneId, text: "Where are we?" })).statusCode).toBeLessThan(300)
+  const first = engine.prompts.slice(before).map(([, text]) => text).find((text) => text.includes("Where are we?")) ?? ""
+  expect(first).toMatch(/Status at restart, \d{4}-\d\d-\d\d \d\d:\d\d UTC\. No need to call status now/)
+  expect(first).toContain("- alpha [w1:p1] (claude, idle)")
+  expect(first).toContain("Scheduled jobs: none")
+  lead.sessionId = "s-lead-2"
+  await poller.tick()
+  const status = (await callTool(leadToken(paneId), "status", {})).content[0].text
+  expect(status).toContain("unchanged: alpha [w1:p1]")
+  expect(status).toContain("Scheduled jobs: as before")
+  // Only the first message carries it.
+  const next = engine.prompts.length
+  expect((await call("POST", "/api/messages", { paneId, text: "And now?" })).statusCode).toBeLessThan(300)
+  expect(engine.prompts.slice(next).map(([, text]) => text).join("\n")).not.toContain("Status at restart")
+})
