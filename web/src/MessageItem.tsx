@@ -41,7 +41,9 @@ import { ticksFor } from "./ticks.js"
 import { StatusDot } from "./StatusDot.js"
 import { InterimNote } from "./TeamList.js"
 import { ContextPeek, useContextLimit } from "./UsageMeters.js"
-import { htmlLinksFor, linkButtonsFor, localImagesFor, mdPathsFor } from "./textCache.js"
+import { ArtifactChip } from "./ArtifactChip.js"
+import { useOnHost } from "./onHost.js"
+import { artifactPathsFor, htmlLinksFor, linkButtonsFor, localImagesFor, mdPathsFor } from "./textCache.js"
 import { HtmlPreviewChip } from "./HtmlPreviewChip.js"
 import { MdPreviewChip } from "./MdPreviewChip.js"
 
@@ -165,7 +167,9 @@ function LinkButtons({ id, text, preview }: { id: string; text: string; preview:
 function PreviewChips({ id, text }: { id: string; text: string }) {
   const links = htmlLinksFor(id, text)
   const notes = mdPathsFor(id, text)
-  if (links.length === 0 && notes.length === 0) return null
+  const onHost = useOnHost()
+  const artifacts = onHost ? [] : artifactPathsFor(id, text)
+  if (links.length === 0 && notes.length === 0 && artifacts.length === 0) return null
   return (
     <div className="preview-chips">
       {links.map((link) => (
@@ -173,6 +177,9 @@ function PreviewChips({ id, text }: { id: string; text: string }) {
       ))}
       {notes.map((path) => (
         <MdPreviewChip key={path} path={path} />
+      ))}
+      {artifacts.map((path) => (
+        <ArtifactChip key={path} path={path} />
       ))}
     </div>
   )
