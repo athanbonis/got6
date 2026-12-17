@@ -200,7 +200,8 @@ export async function checkForUpdate(): Promise<unknown> {
 }
 
 // False when the request is no longer waiting (answered, timed out or its agent stopped) or the call failed.
-export async function answerPermission(id: string, decision: "allow" | "deny"): Promise<boolean> {
+// "always": allow, and save the card's rule for the agent's space ("Don't ask again").
+export async function answerPermission(id: string, decision: "allow" | "deny" | "always"): Promise<boolean> {
   try {
     const response = await apiFetch(`/api/permissions/${encodeURIComponent(id)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision }) })
     return response.ok
@@ -635,6 +636,27 @@ export async function fetchPermissionMode(workspaceId: string): Promise<Permissi
     return isPermissionModeView(body) ? body : null
   } catch {
     return null
+  }
+}
+
+// The space's "Don't ask again" rules; null when they cannot be read.
+export async function fetchAllowRules(workspaceId: string): Promise<string[] | null> {
+  try {
+    const response = await apiFetch(`/api/spaces/${encodeURIComponent(workspaceId)}/allow-rules`, { cache: "no-store" })
+    if (!response.ok) return null
+    const body = await readJson(response)
+    return isRecord(body) && Array.isArray(body.rules) && body.rules.every((rule) => typeof rule === "string") ? (body.rules as string[]) : null
+  } catch {
+    return null
+  }
+}
+
+export async function removeAllowRule(workspaceId: string, rule: string): Promise<boolean> {
+  try {
+    const response = await apiFetch(`/api/spaces/${encodeURIComponent(workspaceId)}/allow-rules`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ rule }) })
+    return response.ok
+  } catch {
+    return false
   }
 }
 

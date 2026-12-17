@@ -5,6 +5,8 @@ import { handleMcpMessage, PERMISSION_MCP_ROUTE, type McpTool } from "./permissi
 import { PERMISSION_MCP_TOOL } from "../engine/toolNames.js"
 import { parseDecision, type PermissionRequests } from "./permissions.js"
 import { fromLead } from "../core/leadHeader.js"
+import type { EngineSpace } from "../engine/engine.js"
+import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 
 // A tool call's input can carry a whole file.
 const MCP_BODY_LIMIT = 8 * 1024 * 1024
@@ -14,6 +16,12 @@ const REQUEST_ID = /^[a-f0-9]{32}$/
 export interface PermissionRouteDeps {
   endpoint: PermissionEndpoint
   requests: PermissionRequests
+}
+
+// "Don't ask again": the card's rule is saved for the space its agent is in, found on a fresh snapshot.
+export interface AllowRuleSaver {
+  withFreshSnapshot: WithFreshSnapshot
+  save(space: EngineSpace, rule: string): Promise<void>
 }
 
 // More tools for the agent a run's token belongs to (the worktree tool for an agent in a plain space folder); none when not given.
@@ -32,7 +40,7 @@ function bearerToken(request: FastifyRequest): string | null {
 }
 
 // The agents' MCP endpoint (its own token per run, not the session cookie) and the page's Allow / Deny.
-export function registerPermissionRoutes(app: FastifyInstance, deps: PermissionRouteDeps, toolsFor?: McpToolsFor): void {
+export function registerPermissionRoutes(app: FastifyInstance, deps: PermissionRouteDeps, toolsFor?: McpToolsFor, rules?: AllowRuleSaver): void {
   const { endpoint, requests } = deps
   // Calls in flight, by run token and request id, so a cancel from the agent reaches the call it names.
   const inFlight = new Map<string, AbortController>()
@@ -80,6 +88,25 @@ export function registerPermissionRoutes(app: FastifyInstance, deps: PermissionR
     const id = isRecord(request.params) && typeof request.params.id === "string" ? request.params.id : ""
     const decision = parseDecision(request.body)
     if (!REQUEST_ID.test(id) || decision === null) return reply.code(400).send({ error: "bad_request" })
+    if (decision === "always") {
+      const waiting = requests.pending().find((pending) => pending.id === id)
+      if (waiting === undefined) return reply.code(404).send({ error: "not_found" })
+      const rule = waiting.rule
+      // Only the rule the card showed, and only where one was offered: a risky call is Allow once only.
+      if (rule === undefined || rules === undefined) return reply.code(400).send({ error: "no_rule" })
+      return rules.withFreshSnapshot(reply, async (fresh) => {
+        const agent = fresh.agents.find((candidate) => candidate.paneId === waiting.paneId)
+        const space = agent === undefined ? undefined : fresh.spaces.find((candidate) => candidate.id === agent.workspaceId)
+        if (space === undefined) return reply.code(404).send({ error: "not_found" })
+        try {
+          await rules.save(space, rule)
+        } catch {
+          return reply.code(500).send({ error: "save_failed" })
+        }
+        if (!requests.answer(id, "allow")) return reply.code(404).send({ error: "not_found" })
+        return reply.send({ ok: true })
+      })
+    }
     if (!requests.answer(id, decision)) return reply.code(404).send({ error: "not_found" })
     return { ok: true }
   })

@@ -15,6 +15,7 @@ import { CLAUDE_AUTH_STATUS, CLAUDE_LOGIN, claudeAccountFolderLabel } from "./cl
 import { prepareClaudeLeadFolder } from "./claudeLeadFolder.js"
 import { refusalEvents, rememberRefusal, withAutoAnswers } from "./refusals.js"
 import { claudeInstallHint, claudeLaunch } from "./claudeLaunch.js"
+import { claudeAllowRule, claudeAllowRuleArgs } from "./allowRule.js"
 import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, deniedHookSettings, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
 import { LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, PRE_ALLOWED_AGENT_TOOLS, WORKTREE_MCP_TOOL } from "../toolNames.js"
 
@@ -820,7 +821,9 @@ export function parseClaudePermission(args: unknown): PermissionAsk | null {
   if (toolName === "" || toolName.length > MAX_TOOL_NAME) return null
   const input = isRecord(args.input) ? args.input : {}
   if (Object.keys(input).length === 0) return { toolName, description: "" }
-  const ask = describedAsk(toolName, input)
+  const described = describedAsk(toolName, input)
+  const rule = claudeAllowRule(toolName, input.command)
+  const ask = rule === null ? described : { ...described, rule }
   return CLAUDE_WRITE_TOOLS.has(toolName) && typeof input.file_path === "string" ? { ...ask, writes: [input.file_path] } : ask
 }
 
@@ -857,6 +860,7 @@ export const CLAUDE_HEADLESS = {
   resumes: true,
   args: claudeHeadlessArgs,
   modeArgs: claudePermissionModeArgs,
+  allowRuleArgs: claudeAllowRuleArgs,
   readOnlyArgs: claudeReadOnlyArgs,
   untrustedArgs: claudeUntrustedArgs,
   dirArgs: claudeAddDirArgs,

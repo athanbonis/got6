@@ -2,6 +2,7 @@ import { useState } from "react"
 import type { Agent, PendingPermission } from "../../src/shared/types.js"
 import { answerPermission } from "./api.js"
 import { AskCall } from "./AskCall.js"
+import { dontAskAgainText } from "./deckCards.js"
 import { permissionAnsweredText, permissionAskText, permissionBlockedText, type PermissionDecision } from "./permissionText.js"
 
 function Ask({ ask, name, decision, onAnswer }: { ask: PendingPermission; name: string; decision: PermissionDecision | undefined; onAnswer: (decision: PermissionDecision) => void }) {
@@ -21,6 +22,11 @@ function Ask({ ask, name, decision, onAnswer }: { ask: PendingPermission; name: 
         <button type="button" className="btn" disabled={done} onClick={() => onAnswer("deny")}>
           Deny
         </button>
+        {ask.rule !== undefined && (
+          <button type="button" className="btn" disabled={done || unread} onClick={() => onAnswer("always")}>
+            {dontAskAgainText(ask.rule)}
+          </button>
+        )}
         {done && (
           <span className="permission-ask-status" role="status">
             {permissionAnsweredText(decision)}

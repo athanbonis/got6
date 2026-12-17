@@ -80,6 +80,8 @@ export interface PermissionAsk {
   writes?: string[]
   // The agent's own Auto check blocked it and the owner is asked to let it run once; never allowed unasked.
   blocked?: BlockedBy
+  // The allow rule "Don't ask again" would save for this call, only when the adapter surely recognises it as safe.
+  rule?: string
 }
 
 // The owner's Settings that shape a run's token use. Defaults (shared/got6Settings) when a run is given none.
@@ -238,6 +240,8 @@ export interface HeadlessAgent {
   args(resumeId: string | null, extra: readonly string[]): string[]
   // Start arguments for a space's permission mode; absent means the agent's own settings decide.
   modeArgs?(mode: PermissionMode): string[]
+  // Start arguments for the space's saved "Don't ask again" rules; the adapter drops any it would not make itself. Absent: none.
+  allowRuleArgs?(rules: readonly string[]): string[]
   // Got6 only runs this kind read-only (no edits, no commands). Setup reads this to say so; lifting the limit removes it.
   readOnly?: true
   // Start arguments that take away the agent's file-editing tools; absent means read-only cannot be asked for.

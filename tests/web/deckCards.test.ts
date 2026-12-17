@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
-import { ASK_OPTIONS, askChoice, deckItems, deckKeyTarget, aboutText, canRetry, deckCards,deckFolds, deckIdOfKey, deckPlace, deliveryFailed, failureText, isTypingTarget, nextAfter, readDeckHidden, showAbout, stepCard, writeDeckHidden } from "../../web/src/deckCards.js"
+import { ASK_OPTIONS, askChoice, askOptions, deckItems, deckKeyTarget, aboutText, canRetry, deckCards,deckFolds, deckIdOfKey, deckPlace, deliveryFailed, failureText, isTypingTarget, nextAfter, readDeckHidden, showAbout, stepCard, writeDeckHidden } from "../../web/src/deckCards.js"
 
 const about = { workspaceId: "w1", space: "web-portal", paneId: "p1", agent: "sdk-bump", sessionId: null, pr: null }
 const card = (id: string, priority: Decision["priority"], at: string, extra: Partial<Decision> = {}): Decision => ({ id, title: id, options: ["a", "b"], pick: 0, why: "w", assumed: [], priority, about, at, answer: null, ...extra })
@@ -30,6 +30,10 @@ test("asks come oldest first, before open cards, and drop while leaving", () => 
 
 test("Allow and Deny are the two options; the lead's advice is kept when given", () => {
   expect(ASK_OPTIONS.map((_, option) => askChoice(option))).toEqual(["allow", "deny"])
+  // A third button only where a rule was offered; it names the rule.
+  expect(askOptions({})).toEqual(["Allow", "Deny"])
+  expect(askOptions({ rule: "Bash(npm test:*)" })).toEqual(["Allow", "Deny", "Don't ask again: Bash(npm test:*)"])
+  expect(askChoice(2)).toBe("always")
   const [item] = deckItems({ ...noCards, asks: [askCard("1", 1)], advice: { "1": " fine " } })
   expect(item?.kind === "ask" && item.advice).toBe("fine")
 })

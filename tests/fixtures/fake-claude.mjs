@@ -77,7 +77,14 @@ function result(text) {
   answered = []
 }
 
+// Like Claude Code: a Bash(prefix:*) rule from --allowedTools runs a matching command without asking.
+const allowedPrefixes = (flag("--allowedTools") ?? "").split(",").flatMap((rule) => {
+  const match = /^Bash\((.+):\*\)$/.exec(rule.trim())
+  return match ? [match[1]] : []
+})
+
 async function askPermission(command) {
+  if (allowedPrefixes.some((prefix) => command === prefix || command.startsWith(`${prefix} `))) return { behavior: "allow" }
   if (promptTool === null || configFile === null) return { behavior: "deny", message: "no permission tool" }
   // Like Claude Code, expand ${VAR} from the environment in the config file's text.
   const server = JSON.parse(readFileSync(configFile, "utf8").replace(/\$\{(\w+)\}/g, (_, name) => process.env[name] ?? "")).mcpServers.got6

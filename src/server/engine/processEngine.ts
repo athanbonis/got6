@@ -52,6 +52,8 @@ export interface ProcessEngineDeps {
   now?: () => number
   // The space's permission mode, read at each start and resume; without it, no mode is passed.
   permissionModeOf?: (space: EngineSpace) => PermissionMode
+  // The space's saved "Don't ask again" rules, read at each start; a change restarts its runs on their session once idle.
+  allowRulesOf?: (space: EngineSpace) => readonly string[]
   // The space's workflow pack switch, read at each start and resume; without it, off.
   workflowPackOf?: (space: EngineSpace) => boolean
   // The space's "Trust this repo's agent settings" switch, read at each start and resume; without it, trusted.
@@ -147,6 +149,8 @@ interface Run {
   modeWas: PermissionMode | null
   // In Ask for one call the owner allowed after the agent's Auto check blocked it; back to its mode once used or at turn end.
   oneCall: boolean
+  // The "Don't ask again" rules it started with, as start arguments joined by line breaks.
+  rules: string
 }
 
 // Said on a deny when Got6 has no way to ask the owner for this run.
@@ -410,6 +414,14 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     syncMode(run)
   }
 
+  // The space's "Don't ask again" rules as start arguments; none for a read-only job or a held lead.
+  const allowRuleArgsFor = (session: EngineSession, headless: HeadlessAgent): string[] => {
+    if (!headless.allowRuleArgs || !deps.allowRulesOf) return []
+    if (deps.jobLimitsOf?.(session.paneId)?.readOnly === true) return []
+    if (deps.leadOf?.(session.paneId) === true && headless.heldLeadArgs !== undefined) return []
+    return headless.allowRuleArgs(deps.allowRulesOf({ id: session.workspaceId, label: session.spaceLabel }))
+  }
+
   const startRun = (session: EngineSession, headless: HeadlessAgent, resumeId: string | null, extra: readonly string[], saved = resumeId !== null, cwd = session.cwd): Run => {
     // Checked before anything opens: limits the adapter refuses stop the run.
     const limitArgs = !saved || !deps.integrationArgsOf ? [] : deps.integrationArgsOf({ id: session.workspaceId, label: session.spaceLabel }, session.agentType)
@@ -425,6 +437,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     if (isLead) headless.prepareLeadFolder?.(cwd)
     const mode = modeFor(session)
     const modeArgs = mode !== undefined && headless.modeArgs ? headless.modeArgs(mode) : []
+    const ruleArgs = allowRuleArgsFor(session, headless)
     const readOnlyArgs = job?.readOnly === true && headless.readOnlyArgs ? headless.readOnlyArgs() : []
     const trustArgs = repoTrustArgs(deps.trustedOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? true, headless.untrustedArgs)
     const modelArgsFor = (provider: { id: string; modelSet: boolean } | null): string[] => (saved ? (deps.modelArgsOf?.({ paneId: session.paneId, name: session.name, kind: session.agentType }, provider) ?? []) : [])
@@ -489,7 +502,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       // A provider that cannot start refuses: never a quiet fall back to the owner's login.
       if (provider && !provider.ok) throw new StartRefused(provider.note)
       const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
-      const all = [...modeArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...heldLeadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgsFor(provider?.ok ? provider.provider : null), ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
+      const all = [...modeArgs, ...ruleArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...heldLeadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgsFor(provider?.ok ? provider.provider : null), ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
       const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
       proc = deps.spawn(launch.file, [...launch.prefix, ...args], cwd, env, provider ? provider.env : undefined)
       providerSecrets = provider?.secret ? [provider.secret] : []
@@ -500,7 +513,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null, oneCall: false }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null, oneCall: false, rules: ruleArgs.join("\n") }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))
@@ -597,9 +610,11 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const prompt = async (paneId: string, text: string, options?: PromptOptions): Promise<PromptResult> => {
     let run = runs.get(paneId)
     if (run) syncMode(run)
-    // A mode it could not take live: restarted on its session first, only when idle with nothing in the background,
-    // so no turn is cut off. Otherwise this message goes in the old mode and a later one restarts it.
-    if (run?.modeStale === true && run.headless.resumes && events.status(paneId) === "idle" && run.state.helpers.size === 0 && sessionOf(paneId)?.sessionId) {
+    // A mode it could not take live, or changed "Don't ask again" rules (no live way to pass them): restarted on its
+    // session first, only when idle with nothing in the background, so no turn is cut off. Otherwise this message goes
+    // as it is and a later one restarts it.
+    const stale = run !== undefined && (run.modeStale || run.rules !== allowRuleArgsFor(run.fallback, run.headless).join("\n"))
+    if (run !== undefined && stale && run.headless.resumes && events.status(paneId) === "idle" && run.state.helpers.size === 0 && sessionOf(paneId)?.sessionId) {
       await endRun(paneId)
       run = runs.get(paneId)
     }

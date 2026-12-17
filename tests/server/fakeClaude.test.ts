@@ -74,10 +74,11 @@ beforeEach(async () => {
     exits.push(new Promise((resolve) => proc.onExit(() => resolve())))
     return proc
   }
-  engine = createProcessEngine({ sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false, reportsPickup: undefined } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, // Unset: no mode, as with no permissionModeOf.
+  const homes = await openSpaceHomes(dir)
+  engine = createProcessEngine({ allowRulesOf: (space) => homes.allowRules(space), sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false, reportsPickup: undefined } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, // Unset: no mode, as with no permissionModeOf.
     permissionModeOf: () => spaceMode as PermissionMode, settleMs: 1500 })
   const poller = createPoller(engine, store)
-  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile: await openProfile(dir), sessionKey: KEY, hookToken: "hook-token-e2e", webRoot: null, subagents, permissions: { endpoint: host, requests } })
+  app = buildApp({ engine, store, poller, spaceHomes: homes, profile: await openProfile(dir), sessionKey: KEY, hookToken: "hook-token-e2e", webRoot: null, subagents, permissions: { endpoint: host, requests } })
   await app.listen({ host: "127.0.0.1", port: 0 })
   const address = app.server.address()
   if (address === null || typeof address === "string") throw new Error("no port")
@@ -381,4 +382,44 @@ test("an Auto block the owner denies stays blocked, and the chat line says who b
   await vi.waitFor(() => expect(notes(paneId)).toContainEqual(expect.stringMatching(/^Claude Code's Auto check blocked .+, and you said no\./)), { timeout: 10_000 })
   await engine.prompt(paneId, "mode")
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["Not allowed.", "mode: auto"]), { timeout: 10_000 })
+}, 30_000)
+
+test("Don't ask again: the rule is saved for the space, the call runs, and the agent restarts with it before its next message", async () => {
+  const paneId = await startAgent("fixer")
+  expect(await engine.prompt(paneId, "ask npm test -- --run")).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  const [ask] = requests.pending()
+  expect(ask).toMatchObject({ toolName: "Bash", rule: "Bash(npm test:*)" })
+  const answer = (decision: string) => app.inject({ method: "POST", url: `/api/permissions/${ask!.id}`, headers: sessionHeaders(KEY), payload: { decision } })
+  expect((await answer("always")).statusCode).toBe(200)
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it."]), { timeout: 10_000 })
+  const space = (await engine.snapshot())?.spaces[0]
+  const rules = await app.inject({ method: "GET", url: `/api/spaces/${space!.id}/allow-rules`, headers: sessionHeaders(KEY) })
+  expect(rules.json()).toEqual({ rules: ["Bash(npm test:*)"] })
+  // The next message restarts it on the same chat with the rule; the same command then runs unasked.
+  expect(await engine.prompt(paneId, "ask npm test")).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it.", "Ran it."]), { timeout: 10_000 })
+  expect(requests.pending()).toEqual([])
+  expect(spawned).toHaveLength(2)
+  expect(spawned[1]).toEqual(expect.arrayContaining(["--resume", "--allowedTools"]))
+  expect(spawned[1]![spawned[1]!.indexOf("--allowedTools") + 1]).toContain("Bash(npm test:*)")
+  // Removed in Settings: the next message restarts it without the rule, so it asks again.
+  const removed = await app.inject({ method: "DELETE", url: `/api/spaces/${space!.id}/allow-rules`, headers: sessionHeaders(KEY), payload: { rule: "Bash(npm test:*)" } })
+  expect(removed.statusCode).toBe(204)
+  await engine.prompt(paneId, "ask npm test")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(spawned).toHaveLength(3)
+  expect(spawned[2]![spawned[2]!.indexOf("--allowedTools") + 1]).not.toContain("Bash(npm test:*)")
+}, 30_000)
+
+test("a risky call offers no rule, and \"always\" is refused for it", async () => {
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "ask git push origin main")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  const [ask] = requests.pending()
+  expect(ask!.rule).toBeUndefined()
+  const refused = await app.inject({ method: "POST", url: `/api/permissions/${ask!.id}`, headers: sessionHeaders(KEY), payload: { decision: "always" } })
+  expect(refused.json()).toEqual({ error: "no_rule" })
+  expect(requests.pending()).toHaveLength(1)
+  await app.inject({ method: "POST", url: `/api/permissions/${ask!.id}`, headers: sessionHeaders(KEY), payload: { decision: "deny" } })
 }, 30_000)

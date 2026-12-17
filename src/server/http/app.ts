@@ -1130,7 +1130,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const saveTool = agent !== undefined && savesBefore(agent) ? [saveNotebookTool({ paneId, snapshot: () => poller.current(), save: (pane, session, text) => compactionSave?.save(findAgent(pane) ?? agent, session, text) ?? Promise.resolve(false) })] : []
     return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, ...stepsTool, ...gateTool]
   }
-  if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor)
+  if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor, { withFreshSnapshot, save: (space, rule) => spaceHomes.addAllowRule(space, rule) })
   registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })
   registerDesignPageRoute(app, { poller, foldersOf: (space) => [...(spaceHomes.get(space) === null ? [] : [spaceHomes.get(space) ?? ""]), ...repoRecords.attached(space.id).map((repo) => repo.path)] })
   registerSpaceRepoRoutes(app, { fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, managedRoot: deps.managed?.root, clone, fetcher: cloneFetcher, untrust: (space) => spaceHomes.setTrusted(space, false), includeFile: worktreeIncludeFile() })

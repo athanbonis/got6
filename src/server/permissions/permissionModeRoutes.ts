@@ -3,7 +3,9 @@ import { checkPermissionModeBody, type PermissionModeView } from "../../shared/p
 import type { Engine, EngineSnapshot } from "../engine/engine.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { stringParam } from "../core/requestParams.js"
-import type { SpaceHomes } from "../spaces/spaceHomes.js"
+import { isAllowRuleText, type SpaceHomes } from "../spaces/spaceHomes.js"
+import { isRecord } from "../../shared/guards.js"
+import type { AllowRulesView } from "../../shared/types.js"
 
 export interface PermissionModeRouteDeps {
   poller: { current(): EngineSnapshot | null }
@@ -37,6 +39,31 @@ export function registerPermissionModeRoutes(app: FastifyInstance, deps: Permiss
         return reply.code(500).send({ error: "save_failed" })
       }
       deps.engine?.applyModes?.(space.id)
+      return reply.code(204).send()
+    }),
+  )
+
+  // The space's "Don't ask again" rules, listed in its Settings with Remove. Its agents restart on their session once
+  // idle to drop a removed one (see the engine's prompt).
+  app.get("/api/spaces/:workspaceId/allow-rules", async (request, reply) => {
+    const space = poller.current()?.spaces.find((candidate) => candidate.id === stringParam(request, "workspaceId"))
+    if (!space) return reply.code(404).send({ error: "not_found" })
+    const view: AllowRulesView = { rules: spaceHomes.allowRules(space) }
+    return reply.send(view)
+  })
+
+  app.delete("/api/spaces/:workspaceId/allow-rules", { bodyLimit: BODY_LIMIT }, async (request, reply) =>
+    withFreshSnapshot(reply, async (fresh) => {
+      const space = fresh.spaces.find((candidate) => candidate.id === stringParam(request, "workspaceId"))
+      if (!space) return reply.code(404).send({ error: "not_found" })
+      const body: unknown = request.body
+      const rule = isRecord(body) && isAllowRuleText(body.rule) ? body.rule : null
+      if (rule === null) return reply.code(400).send({ error: "bad_rule" })
+      try {
+        await spaceHomes.removeAllowRule(space, rule)
+      } catch {
+        return reply.code(500).send({ error: "save_failed" })
+      }
       return reply.code(204).send()
     }),
   )

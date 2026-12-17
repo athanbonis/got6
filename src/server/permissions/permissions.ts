@@ -99,7 +99,7 @@ export function createPermissionRequests(options: PermissionRequestOptions = {})
       const id = newId()
       return new Promise((resolve) => {
         const blocked = ask.blocked === undefined ? {} : { blocked: { by: visibleText(ask.blocked.by), reason: visibleText(ask.blocked.reason) } }
-        const request: PendingPermission = { id, paneId, toolName: visibleText(ask.toolName), description: visibleText(ask.description), at: now(), ...blocked }
+        const request: PendingPermission = { id, paneId, toolName: visibleText(ask.toolName), description: visibleText(ask.description), at: now(), ...blocked, ...(ask.rule === undefined ? {} : { rule: ask.rule }) }
         const onAbort = (): void => void settle(id, { allow: false, reason: DENIED_CANCELLED, by: "got6" }, true)
         const stopTimer = startTimer(() => settle(id, { allow: false, reason: DENIED_TIMEOUT, by: "timeout" }, true), askOptions.timeoutMs ?? timeoutMs)
         const stop = (): void => {
@@ -128,7 +128,10 @@ export function createPermissionRequests(options: PermissionRequestOptions = {})
   }
 }
 
-export function parseDecision(body: unknown): PermissionDecision | null {
+// "always": allow, and save the card's rule for the agent's space ("Don't ask again").
+export type PermissionAnswer = PermissionDecision | "always"
+
+export function parseDecision(body: unknown): PermissionAnswer | null {
   if (!isRecord(body)) return null
-  return body.decision === "allow" || body.decision === "deny" ? body.decision : null
+  return body.decision === "allow" || body.decision === "deny" || body.decision === "always" ? body.decision : null
 }

@@ -1,7 +1,7 @@
 import type { PendingPermission } from "../../src/shared/types.js"
 import { inputFromDescription, toolLabel } from "../../src/shared/toolLabel.js"
 
-export type PermissionDecision = "allow" | "deny"
+export type PermissionDecision = "allow" | "deny" | "always"
 
 // The heading of an ask in plain words; the raw tool name and the call are shown whole below it.
 export function permissionAskText(agentName: string, ask: Pick<PendingPermission, "toolName"> & { description?: string }): string {
@@ -22,7 +22,7 @@ export function permissionDetails(ask: Pick<PendingPermission, "toolName" | "des
 
 // Shown on the card once answered, until the ask leaves on the next poll.
 export function permissionAnsweredText(decision: PermissionDecision): string {
-  return decision === "allow" ? "Allowed" : "Denied"
+  return decision === "allow" ? "Allowed" : decision === "always" ? "Allowed, and saved for this space" : "Denied"
 }
 
 // The asks a chat lists under its messages. A chat with the decisions deck (Lead tab, Lead desk) lists none: the deck shows each one.
