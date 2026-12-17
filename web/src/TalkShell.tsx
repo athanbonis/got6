@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react"
-import { LeadIcon } from "./TabIcons.js"
+import "./shell/shell.css"
+import { ShellCanvas } from "./shell/ShellCanvas.js"
 import { levelTarget, shellLook, smoothLevel } from "./talkShellMotion.js"
 import type { OrbLook } from "./talkOverlayView.js"
 
-// Talk mode's visual: the top bar's shell mark, centred, breathing slowly (CSS, about 4 s). While the mic hears the
+// Talk mode's visual: the top bar's still shell (LeadGraphToggle's ShellCanvas), centred, breathing slowly (CSS, about 4 s). While the mic hears the
 // owner, its level swells the shell a little on top. Only transform and opacity move; with reduced motion it holds still.
 export function TalkShell({ orb, level }: { orb: OrbLook; level: { current: number } }) {
   const inner = useRef<HTMLDivElement>(null)
@@ -31,7 +32,7 @@ export function TalkShell({ orb, level }: { orb: OrbLook; level: { current: numb
   return (
     <div className={`talk-shell ${orb}`} aria-hidden="true">
       <div className="talk-shell-level" ref={inner}>
-        <LeadIcon size={176} />
+        <ShellCanvas size="tiny" width={176} height={176} state="idle" moving={false} />
       </div>
     </div>
   )
