@@ -79,7 +79,7 @@ async function build(now: () => number = () => 1000): Promise<void> {
     managed: { root, git: runGit },
     repoRecords: repos,
     folderAgents: createMemoryFolderAgents(),
-    fetchClone: async () => true,
+    fetchClone: async () => "ok" as const,
     now,
   })
 }

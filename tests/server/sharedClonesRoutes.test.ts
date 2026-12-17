@@ -33,6 +33,7 @@ let repos: RepoRecords
 let cloneCalls: string[][]
 let fetchCalls: string[]
 let fetchOk: boolean
+let fetchAuth = false
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
   const result = await runGit(cwd, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args])
@@ -65,6 +66,7 @@ beforeEach(async () => {
   cloneCalls = []
   fetchCalls = []
   fetchOk = true
+  fetchAuth = false
   for (const space of [SHOP, DOCS]) {
     await mkdir(path.join(root, "spaces", space.label), { recursive: true })
     await writeFile(path.join(root, "spaces", space.label, "SPACE.md"), `# ${space.label}\n`)
@@ -93,7 +95,7 @@ beforeEach(async () => {
     folderAgents: createMemoryFolderAgents(),
     fetchClone: async (folder) => {
       fetchCalls.push(folder)
-      return fetchOk
+      return fetchAuth ? "auth" : fetchOk ? "ok" : "failed"
     },
   })
 })
@@ -152,6 +154,23 @@ test("a failed fetch is an answer, not an error, and attach still works", async 
   expect(failed.json().ok).toBe(false)
   expect((await attach("w2", "acme/api")).statusCode).toBe(201)
   expect((await app.inject({ method: "POST", url: "/api/repos/r-000000000000/fetch", headers: COOKIE })).statusCode).toBe(404)
+})
+
+test("a fetch refused for sign-in marks the repo in every space that uses it, until a fetch works", async () => {
+  const first = (await attach("w1", "acme/api")).json()
+  await attach("w2", "acme/api")
+  expect((await listed("w1")).repos[0].needsSignIn).toBeUndefined()
+  fetchAuth = true
+  expect((await app.inject({ method: "POST", url: `/api/repos/${first.id}/fetch`, headers: COOKIE })).json().ok).toBe(false)
+  expect((await listed("w1")).repos[0]).toMatchObject({ needsSignIn: true })
+  expect((await listed("w2")).repos[0]).toMatchObject({ needsSignIn: true })
+  fetchAuth = false
+  fetchOk = false
+  await app.inject({ method: "POST", url: `/api/repos/${first.id}/fetch`, headers: COOKIE })
+  expect((await listed("w1")).repos[0]).toMatchObject({ needsSignIn: true })
+  fetchOk = true
+  await app.inject({ method: "POST", url: `/api/repos/${first.id}/fetch`, headers: COOKIE })
+  expect((await listed("w1")).repos[0].needsSignIn).toBeUndefined()
 })
 
 test("detaching one space keeps the clone and the other space's attachment", async () => {
