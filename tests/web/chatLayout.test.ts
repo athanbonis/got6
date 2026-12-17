@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { chatWindowRoom, composerHeight, composerTakesFocus, highlightTail, isAtBottom, isNearBottom, isNearTop, needsMoreToScroll } from "../../web/src/chatLayout.js"
+import { caretScrollTop, chatWindowRoom, composerHeight, composerTakesFocus, highlightTail, isAtBottom, isNearBottom, isNearTop, needsMoreToScroll } from "../../web/src/chatLayout.js"
 
 test("older messages load near either end, and on their own when nothing can scroll", () => {
   expect(isNearTop({ scrollTop: 40 })).toBe(true)
@@ -56,4 +56,24 @@ test("composerTakesFocus: not under a dialog, not when keyboard browsing left fo
   expect(composerTakesFocus({ dialogOpen: false, keptInSidebar: true })).toBe(false)
   // Opening a space by touch must not bring up the keyboard.
   expect(composerTakesFocus({ dialogOpen: false, keptInSidebar: false, touch: true })).toBe(false)
+})
+
+test("composerHeight: a full box ends on a whole line", () => {
+  // 211 px of room holds 9 lines of 23 px: 207.
+  expect(composerHeight({ contentHeight: 600, minHeight: 46, windowHeight: 844, compact: true, lineHeight: 23 })).toEqual({ height: 207, scrolls: true })
+  expect(composerHeight({ contentHeight: 600, minHeight: 46, windowHeight: 844, compact: true, lineHeight: 20, padding: 8 })).toEqual({ height: 208, scrolls: true })
+  // Not full: the text's own height, whatever the line height.
+  expect(composerHeight({ contentHeight: 100, minHeight: 46, windowHeight: 844, compact: true, lineHeight: 23 })).toEqual({ height: 100, scrolls: false })
+  // Never under the minimum.
+  expect(composerHeight({ contentHeight: 600, minHeight: 46, windowHeight: 100, lineHeight: 23 })).toEqual({ height: 46, scrolls: true })
+})
+
+test("caretScrollTop brings the caret's line into view, and leaves it when it shows", () => {
+  // Caret at the end, below the box after it grew: scroll so its line is the last one shown.
+  expect(caretScrollTop({ caretBottom: 600, lineHeight: 23, scrollTop: 300, clientHeight: 207 })).toBe(393)
+  // Caret line above the view.
+  expect(caretScrollTop({ caretBottom: 69, lineHeight: 23, scrollTop: 100, clientHeight: 207 })).toBe(46)
+  // Already in view.
+  expect(caretScrollTop({ caretBottom: 250, lineHeight: 23, scrollTop: 100, clientHeight: 207 })).toBe(100)
+  expect(caretScrollTop({ caretBottom: 10, lineHeight: 23, scrollTop: 5, clientHeight: 207 })).toBe(0)
 })

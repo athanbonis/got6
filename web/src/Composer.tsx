@@ -4,7 +4,7 @@ import type { Agent } from "../../src/shared/types.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { agentRenameErrorText } from "./agentRename.js"
-import { chatWindowRoom, composerHeight } from "./chatLayout.js"
+import { caretScrollTop, chatWindowRoom, composerHeight } from "./chatLayout.js"
 import { layoutMode } from "./layout.js"
 import { useLayoutMode } from "./useLayoutMode.js"
 import { shownHeight } from "./phoneScreen.js"
@@ -110,8 +110,36 @@ interface ComposerProps {
   insert?: { text: string; n: number } | null
 }
 
+// The bottom of the caret's line, measured on the hidden copy holding only the text before the caret.
+function caretBottom(element: HTMLTextAreaElement, copy: HTMLTextAreaElement): number {
+  const caret = element.selectionEnd
+  if (caret >= element.value.length) return element.scrollHeight
+  const { value, rows } = copy
+  copy.rows = 1
+  copy.value = element.value.slice(0, caret)
+  const bottom = copy.scrollHeight
+  copy.value = value
+  copy.rows = rows
+  return bottom
+}
+
+// A full box scrolls on its own; iOS stops following the line being typed once it is full, so do it here.
+function keepCaretInView(element: HTMLTextAreaElement, copy: HTMLTextAreaElement, lineHeight: number): void {
+  if (element.scrollHeight <= element.clientHeight || document.activeElement !== element) return
+  const next = caretScrollTop({ caretBottom: caretBottom(element, copy), lineHeight, scrollTop: element.scrollTop, clientHeight: element.clientHeight })
+  if (next !== element.scrollTop) element.scrollTop = next
+}
+
+function boxLines(element: HTMLElement): { lineHeight: number; padding: number } {
+  const style = getComputedStyle(element)
+  const lineHeight = Number.parseFloat(style.lineHeight)
+  const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0)
+  return { lineHeight: Number.isFinite(lineHeight) ? lineHeight : 0, padding }
+}
+
 // Measured on a hidden copy, so the real box never collapses and the list above keeps its scroll.
 // Measured again when the box changes width, and in a chat window when the conversation above it changes height.
+// Once full, it ends on a whole line and keeps the caret's line in view on input, focus and keyboard resize.
 function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: RefObject<HTMLTextAreaElement | null>, text: string, room: RefObject<HTMLElement | null> | undefined, rows: number): void {
   useLayoutEffect(() => {
     const element = input.current
@@ -120,25 +148,34 @@ function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: Ref
     const fit = (): void => {
       const feed = room?.current ?? null
       const panel = feed?.parentElement ?? null
+      const { lineHeight, padding } = boxLines(element)
       const { height, scrolls } = composerHeight({
         contentHeight: copy.scrollHeight,
         minHeight: copy.clientHeight,
         windowHeight: panel === null ? shownHeight() : panel.clientHeight,
         compact: layoutMode(window.innerWidth) === "compact",
         room: feed === null ? undefined : chatWindowRoom({ boxHeight: element.clientHeight, feedHeight: feed.clientHeight }),
+        lineHeight,
+        padding,
       })
       const next = `${height}px`
       if (element.style.height !== next) element.style.height = next
       element.style.overflowY = scrolls ? "auto" : "hidden"
+      if (scrolls) keepCaretInView(element, copy, lineHeight)
     }
     fit()
+    const view = window.visualViewport
     window.addEventListener("resize", fit)
+    view?.addEventListener("resize", fit)
+    element.addEventListener("focus", fit)
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit)
     // The hidden copy follows the box's width; the feed shrinks when something else takes room in the window.
     observer?.observe(copy)
     if (room?.current) observer?.observe(room.current)
     return () => {
       window.removeEventListener("resize", fit)
+      view?.removeEventListener("resize", fit)
+      element.removeEventListener("focus", fit)
       observer?.disconnect()
     }
   }, [input, mirror, text, room, rows])

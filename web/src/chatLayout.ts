@@ -25,25 +25,54 @@ export function needsMoreToScroll({ scrollHeight, clientHeight }: { scrollHeight
 }
 
 // `room`, when given, is the most the box may grow to without pushing anything out of its window.
+// `lineHeight`, when given, makes a full box end on a whole line, so the line being typed is never cut in half.
 export function composerHeight({
   contentHeight,
   minHeight,
   windowHeight,
   compact = false,
   room = Number.POSITIVE_INFINITY,
+  lineHeight = 0,
+  padding = 0,
 }: {
   contentHeight: number
   minHeight: number
   windowHeight: number
   compact?: boolean
   room?: number
+  lineHeight?: number
+  // The box's own top and bottom padding together.
+  padding?: number
 }): {
   height: number
   scrolls: boolean
 } {
   const share = Math.floor(windowHeight * (compact ? COMPACT_COMPOSER_MAX_SHARE : COMPOSER_MAX_SHARE))
   const max = Math.max(minHeight, Math.min(share, Math.floor(room)))
-  return { height: Math.min(Math.max(contentHeight, minHeight), max), scrolls: contentHeight > max }
+  const scrolls = contentHeight > max
+  if (!scrolls) return { height: Math.max(contentHeight, minHeight), scrolls }
+  const lines = lineHeight > 0 ? Math.floor((max - padding) / lineHeight) : 0
+  const whole = lines > 0 ? Math.max(minHeight, Math.floor(padding + lines * lineHeight)) : max
+  return { height: whole, scrolls }
+}
+
+// Where a scrolling box should scroll to so the caret's line is in view; `caretBottom` is that line's bottom
+// in the box's content. Unchanged when the line is already in view.
+export function caretScrollTop({
+  caretBottom,
+  lineHeight,
+  scrollTop,
+  clientHeight,
+}: {
+  caretBottom: number
+  lineHeight: number
+  scrollTop: number
+  clientHeight: number
+}): number {
+  if (caretBottom > scrollTop + clientHeight) return Math.max(0, Math.ceil(caretBottom - clientHeight))
+  const caretTop = caretBottom - lineHeight
+  if (caretTop < scrollTop) return Math.max(0, Math.floor(caretTop))
+  return scrollTop
 }
 
 // A chat window has a fixed height: the box can only take what the conversation gives up, and a few lines of it stay.
