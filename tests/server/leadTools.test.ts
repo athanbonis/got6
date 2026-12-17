@@ -194,6 +194,19 @@ test("send_task and ask_review check their input before sending, and refuse with
   expect((await leadMcpTools(deps({})).find((tool) => tool.name === "send_task")!.call({ agent: "p1", text: "x" })).isError).toBe(true)
 })
 
+test("ask_review passes goal and author_report through, and needs neither", async () => {
+  const sent: unknown[] = []
+  const list = leadMcpTools(deps({ askReview: async (input) => (sent.push(input), { ok: true, text: "Sent." }) }))
+  const tool = list.find((item) => item.name === "ask_review")!
+  expect(tool.inputSchema.required).toEqual(["agent", "about"])
+  expect(Object.keys(tool.inputSchema.properties as object)).toEqual(expect.arrayContaining(["goal", "note", "author_report"]))
+  expect(tool.description).toContain("Blind by default")
+  expect(await tool.call({ agent: "p2", about: "alpha", goal: "Split refunds.", author_report: "Tests green." })).toEqual({ text: "Sent.", isError: false })
+  expect(sent).toEqual([{ agent: "p2", space: null, about: { agent: "alpha" }, note: "", goal: "Split refunds.", authorReport: "Tests green." }])
+  expect(await tool.call({ agent: "p2", about: "#12", author_report: 7 })).toMatchObject({ isError: true })
+  expect(sent).toHaveLength(1)
+})
+
 test("read_reply gives the latest reply, capped", async () => {
   const { call } = tools()
   expect(await call("read_reply", { agent: "athena", space: "payments" })).toEqual({ text: "athena in payments, reply at 2026-11-30T10:41:00.000Z:\n\nDone: retries with backoff.\nMore detail here.", isError: false })
