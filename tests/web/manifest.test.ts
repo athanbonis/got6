@@ -20,9 +20,9 @@ test("the manifest makes the app installable", () => {
   expect(manifest.start_url).toBe("/")
   expect(manifest.display).toBe("standalone")
   expect(manifest.icons).toEqual([
-    { src: "/icon-192.png?v=4", sizes: "192x192", type: "image/png" },
-    { src: "/icon-512.png?v=4", sizes: "512x512", type: "image/png" },
-    { src: "/favicon.svg?v=4", sizes: "any", type: "image/svg+xml" },
+    { src: "/icon-192.png?v=5", sizes: "192x192", type: "image/png" },
+    { src: "/icon-512.png?v=5", sizes: "512x512", type: "image/png" },
+    { src: "/favicon.svg?v=5", sizes: "any", type: "image/svg+xml" },
   ])
   expect(pngSize("icon-192.png")).toEqual({ width: 192, height: 192 })
   expect(pngSize("icon-512.png")).toEqual({ width: 512, height: 512 })
@@ -37,7 +37,7 @@ test("the iPhone icon is 180 by 180 with no transparency, and linked", () => {
   expect(pngSize("apple-touch-icon.png")).toEqual({ width: 180, height: 180 })
   // Colour type 2: RGB, no alpha.
   expect(readFileSync(path.join(PUBLIC_DIR, "apple-touch-icon.png"))[25]).toBe(2)
-  expect(readFileSync(path.resolve("web/index.html"), "utf8")).toContain('<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4" />')
+  expect(readFileSync(path.resolve("web/index.html"), "utf8")).toContain('<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=5" />')
 })
 
 test("the page links the manifest", () => {

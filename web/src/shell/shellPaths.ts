@@ -13,8 +13,16 @@ export interface ShellPath {
 
 const REST_T = 1.3 // the canvas's starting clock
 
-export function shellPaths(px: number, dpr: number): ShellPath[] {
-  const shape = shapeAt(px, dpr)
+// `as` draws the look of another size into this box (a favicon drawn in a 64 box with the 16px look); lineScale thickens the line (the big icons use 2 for a 1.2px line).
+export interface PathOptions {
+  as?: number
+  lineScale?: number
+}
+
+export function shellPaths(px: number, dpr: number, options: PathOptions = {}): ShellPath[] {
+  const as = options.as ?? px
+  const grow = (px / as) * (options.lineScale ?? 1)
+  const shape = shapeAt(as, dpr)
   const layers = defaultLayers("idle")
   const weights = weightsOf("idle")
   const sc = Math.min(px / shape.vw, px / shape.vh)
@@ -28,7 +36,7 @@ export function shellPaths(px: number, dpr: number): ShellPath[] {
         const p = shellPoint({ r: (z * Math.PI * 2) / shape.points, q, layer: i, t: REST_T, weights, busy: 0, hot: 0, age: 0, reduce: false, guilloche: shape.guilloche })
         d += `${z ? "L" : "M"}${(px / 2 + sc * p.x).toFixed(2)} ${(px / 2 + sc * p.y).toFixed(2)}`
       }
-      out.push({ d: `${d}Z`, width: look.width, opacity: Math.min(1, look.alpha * shape.ink) })
+      out.push({ d: `${d}Z`, width: look.width * grow, opacity: Math.min(1, look.alpha * shape.ink) })
     }
   }
   return out

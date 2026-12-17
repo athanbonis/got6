@@ -914,16 +914,15 @@ textarea {
   color: var(--me-ink);
 }
 
-/* The lead: a spark on an ink disc. */
+/* The lead: the shell, in the text colour. */
 .avatar-lead {
   display: inline-grid;
   place-items: center;
   color: var(--text);
 }
 
-.avatar-lead .got6-mark {
-  width: 100%;
-  height: 100%;
+.avatar-lead .shell-mark {
+  display: block;
 }
 
 .avatar-initials {

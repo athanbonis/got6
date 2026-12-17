@@ -6,7 +6,7 @@ import { defaultLayers } from "../../web/src/shell/shellLayers.js"
 
 test("rings and line weight by size: fewer and firmer when small, BIG_SHAPE untouched from 65px up", () => {
   const rows = [16, 24, 30, 32, 64].map((px) => sizeLook(px, 1))
-  expect(rows.map((r) => r.rings)).toEqual([1, 4, 5, 5, 8])
+  expect(rows.map((r) => r.rings)).toEqual([3, 4, 5, 5, 8])
   expect(rows.map((r) => r.hair)).toEqual([1, 1, 1, 1, 1])
   for (const px of [65, 176, 300, 800]) expect(shapeAt(px, 2)).toEqual(BIG_SHAPE)
 })
@@ -42,4 +42,8 @@ test("the tab icon's paths come from the same shape: one per ring and layer, ins
     expect(p.width).toBeGreaterThan(0)
     for (const n of p.d.match(/-?\d+\.\d+/g) ?? []) expect(Math.abs(Number(n) - 12)).toBeLessThan(16)
   }
+})
+
+test("16px is the solid 3-ring look, the same as the favicon", () => {
+  expect(sizeLook(16, 1)).toMatchObject({ rings: 3, ink: 1.5, zoom: 1.7 })
 })
