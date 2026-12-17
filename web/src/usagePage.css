@@ -1,3 +1,13 @@
+.usage-page .channel-head {
+  gap: 12px;
+  padding-left: 12px;
+}
+
+.usage-page .back-to-chat {
+  position: static;
+  flex: none;
+}
+
 .usage-body {
   flex: 1;
   min-height: 0;
@@ -75,6 +85,7 @@
   align-items: center;
   gap: 12px;
   min-height: 32px;
+  padding: 6px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -150,7 +161,7 @@
 /* Which login the agent runs on, under its row. */
 .usage-agents .readout-account {
   grid-column: 1 / -1;
-  margin: 0 0 8px;
+  margin: 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -159,4 +170,8 @@
 
 .readout-account-warn {
   color: var(--attention, #b45309);
+}
+
+.usage-agents li {
+  padding: 10px 0;
 }

@@ -441,12 +441,17 @@ textarea {
 .topbar-usage-open {
   position: absolute;
   inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
   cursor: pointer;
   border-radius: var(--radius-sm);
 }
 
-.topbar-usage-open:hover {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
+.topbar-usage-open:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
 }
 
 .usage-ring {
