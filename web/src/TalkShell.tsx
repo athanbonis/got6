@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import "./shell/shell.css"
 import { ShellCanvas } from "./shell/ShellCanvas.js"
+import { useReducedMotion } from "./useReducedMotion.js"
 import { levelTarget, shellLook, smoothLevel } from "./talkShellMotion.js"
 import type { OrbLook } from "./talkOverlayView.js"
 
@@ -8,9 +9,10 @@ import type { OrbLook } from "./talkOverlayView.js"
 // owner, its level swells the shell a little on top. Only transform and opacity move; with reduced motion it holds still.
 export function TalkShell({ orb, level }: { orb: OrbLook; level: { current: number } }) {
   const inner = useRef<HTMLDivElement>(null)
+  const reduce = useReducedMotion()
   useEffect(() => {
     const node = inner.current
-    if (node === null || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    if (node === null || reduce) return
     let smooth = 0
     let last = performance.now()
     let frame = 0
@@ -28,7 +30,7 @@ export function TalkShell({ orb, level }: { orb: OrbLook; level: { current: numb
       node.style.transform = ""
       node.style.opacity = ""
     }
-  }, [orb, level])
+  }, [orb, level, reduce])
   return (
     <div className={`talk-shell ${orb}`} aria-hidden="true">
       <div className="talk-shell-level" ref={inner}>
