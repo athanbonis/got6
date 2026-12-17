@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify"
 import { CHECK_IDS, finished, isCheckId, parsePicks, SETUP_STEPS, shouldShowSetup, skippedAll, skippedNew, withOutcome, withPicks, type HooksView, type SetupCheck, type CheckId, type SetupStep } from "../../shared/firstRun.js"
-import type { FoundProject } from "../../shared/foundProjects.js"
+import type { FoundSnapshot } from "../../shared/foundSnapshot.js"
 import { isRecord } from "../../shared/guards.js"
 import type { FolderCheck } from "../repos/folderCheck.js"
 import type { EngineSnapshot } from "../engine/engine.js"
@@ -19,7 +19,8 @@ export interface SetupDeps {
   // The same code as `got6 setup`: old entries in the Claude Code settings, and their removal. Without it the page shows the command.
   hooks?: { state(): Promise<HooksView>; apply(): Promise<string[]> }
   // "Your projects": folders agents worked in, offered as spaces; read-only. Without it the step shows nothing found.
-  projects?: (spaceHomes: readonly string[]) => Promise<{ projects: FoundProject[]; notes: string[] }>
+  // It answers a snapshot each time a source finishes.
+  projects?: (spaceHomes: readonly string[]) => AsyncIterable<FoundSnapshot>
   // "Add a folder...": one typed path checked read-only; without it the box answers bad_folder.
   folder?: (input: unknown, spaceHomes: readonly string[]) => Promise<FolderCheck>
 }
@@ -110,10 +111,23 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupRouteDeps):
     return reply.send({ picks: picksNow() })
   })
 
-  app.get("/api/setup/projects", async (_request, reply) => {
-    if (!setup.projects) return reply.send({ projects: [], notes: [] })
-    const found = await setup.projects(deps.spaceHomes?.() ?? []).catch(() => ({ projects: [] as FoundProject[], notes: [] as string[] }))
-    return reply.send(found)
+  // One JSON line per snapshot, sent as it is ready; the last has done: true.
+  app.get("/api/setup/projects", async (request, reply) => {
+    reply.hijack()
+    const res = reply.raw
+    res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" })
+    let open = true
+    request.raw.on("close", () => (open = false))
+    const homes = deps.spaceHomes?.() ?? []
+    try {
+      for await (const snapshot of setup.projects?.(homes) ?? []) {
+        if (!open) break
+        res.write(`${JSON.stringify(snapshot)}\n`)
+      }
+    } catch {
+      // The page sees a stream that ended without done: true, and offers to look again.
+    }
+    res.end()
   })
 
   app.post("/api/setup/folder-check", { bodyLimit: SETUP_BODY_LIMIT }, async (request, reply) => {

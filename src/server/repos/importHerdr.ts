@@ -71,8 +71,19 @@ export function parseHerdr(workspaces: string | null, panes: string | null, now:
   return items
 }
 
+export interface HerdrResult {
+  items: SourceItem[]
+  // not_installed: herdr is not on this computer; not_running: it is, but its server did not answer.
+  state: "found" | "not_running" | "not_installed"
+}
+
+// Both list commands at once. When the server does not answer, a version read tells "not installed" from "not running".
+export async function herdrResult(read: ToolReader, now: number, platform: NodeJS.Platform = process.platform): Promise<HerdrResult> {
+  const [workspaces, panes] = await Promise.all([read("herdr", ["workspace", "list"]), read("herdr", ["pane", "list"])])
+  if (workspaces !== null) return { items: parseHerdr(workspaces, panes, now, platform), state: "found" }
+  return { items: [], state: (await read("herdr", ["--version"])) === null ? "not_installed" : "not_running" }
+}
+
 export async function herdrItems(read: ToolReader, now: number, platform: NodeJS.Platform = process.platform): Promise<SourceItem[]> {
-  const workspaces = await read("herdr", ["workspace", "list"])
-  if (workspaces === null) return []
-  return parseHerdr(workspaces, await read("herdr", ["pane", "list"]), now, platform)
+  return (await herdrResult(read, now, platform)).items
 }

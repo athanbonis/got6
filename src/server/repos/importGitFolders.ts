@@ -1,5 +1,6 @@
 import { lstat, readdir } from "node:fs/promises"
 import path from "node:path"
+import { mapPool } from "../core/pool.js"
 import type { GitRunner } from "../core/git.js"
 import type { SourceItem } from "../../shared/foundProjects.js"
 
@@ -23,22 +24,26 @@ export function placeName(homedir: string, folder: string): string {
   return `~/${path.relative(homedir, folder).split(path.sep).join("/")}`
 }
 
+const GIT_AT_ONCE = 8
+
+// Newest commit dates are asked a few at a time, not one after another.
 export async function gitFolderItems(deps: GitFolderDeps): Promise<SourceItem[]> {
-  const items: SourceItem[] = []
+  const candidates: { folder: string; root: string }[] = []
   for (const name of COMMON_FOLDERS) {
     const root = path.join(deps.homedir, name)
     const entries = (await deps.subfolders(root).catch(() => [])).filter((entry) => !entry.startsWith(".") && entry !== "node_modules").sort().slice(0, MAX_PER_FOLDER)
-    for (const entry of entries) {
-      if (items.length >= MAX_TOTAL) return items
-      const folder = path.join(root, entry)
-      if (!(await deps.hasGit(folder).catch(() => false))) continue
-      const log = await deps.git(folder, ["log", "-1", "--format=%ct"]).catch(() => null)
-      const seconds = log?.code === 0 ? Number(log.stdout.trim()) : NaN
-      if (!Number.isFinite(seconds) || seconds <= 0) continue
-      items.push({ source: "git", folder, name: null, lastUsed: seconds * 1000, seen: [], chips: [], place: placeName(deps.homedir, root) })
-    }
+    for (const entry of entries) candidates.push({ folder: path.join(root, entry), root })
   }
-  return items
+  let taken = 0
+  const found = await mapPool(candidates, GIT_AT_ONCE, async ({ folder, root }): Promise<SourceItem | null> => {
+    if (taken >= MAX_TOTAL || !(await deps.hasGit(folder).catch(() => false))) return null
+    const log = await deps.git(folder, ["log", "-1", "--format=%ct"]).catch(() => null)
+    const seconds = log?.code === 0 ? Number(log.stdout.trim()) : NaN
+    if (!Number.isFinite(seconds) || seconds <= 0) return null
+    taken++
+    return { source: "git", folder, name: null, lastUsed: seconds * 1000, seen: [], chips: [], place: placeName(deps.homedir, root) }
+  })
+  return found.filter((item): item is SourceItem => item !== null).slice(0, MAX_TOTAL)
 }
 
 // The real ones: real folders only, no links followed.

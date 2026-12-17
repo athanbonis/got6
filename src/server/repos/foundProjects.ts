@@ -2,6 +2,7 @@ import path from "node:path"
 import { foldProjects, mergeItems, suggestedName, type FoundProject, type FoundState, type ResolvedProject, type SourceItem } from "../../shared/foundProjects.js"
 import { remoteRepoSpec } from "../../shared/repoSpec.js"
 import { isInsideRoot } from "../core/folders.js"
+import { mapPool } from "../core/pool.js"
 import type { GitRunner } from "../core/git.js"
 import { repoTarget } from "./managedRepo.js"
 
@@ -10,6 +11,8 @@ import { repoTarget } from "./managedRepo.js"
 
 // At most this many folders are asked about, newest first, so a long history can't make setup slow.
 const MAX_FOLDERS = 100
+// Folders looked at in parallel: git calls overlap, but a long list can't start a hundred processes.
+export const RESOLVE_AT_ONCE = 8
 const NOTE_FILES = ["CLAUDE.md", "AGENTS.md"] as const
 
 export interface FindProjectsDeps {
@@ -54,33 +57,35 @@ async function originRepo(top: string, git: GitRunner): Promise<string | null> {
 // spaceHomes: every space's home folder now, to mark what has a space already.
 export async function findProjects(deps: FindProjectsDeps, spaceHomes: readonly string[]): Promise<FoundProject[]> {
   const items = mergeItems(await deps.items().catch(() => [])).slice(0, MAX_FOLDERS)
-  const projects: ResolvedProject[] = []
-  for (const item of items) {
-    const folder = path.resolve(item.folder)
-    // The home folder or a drive's top is no project.
-    if (same(folder, deps.homedir) || path.dirname(folder) === folder) continue
-    if (!(await deps.isDirectory(folder))) continue
-    const places = await gitPlaces(folder, deps.git)
-    const base = places?.main ?? folder
-    // Got6's own clones and worktrees: their agents ran from Got6.
-    if (isInsideRoot(deps.managedRoot, base) || same(base, deps.managedRoot) || same(base, deps.homedir)) continue
-    const repo = places === null ? null : await originRepo(places.main, deps.git)
-    const worktrees = places === null ? [] : await listedWorktrees(places.main, deps.git)
-    if (places !== null && !same(places.top, places.main) && !worktrees.some((tree) => same(tree, places.top))) worktrees.push(places.top)
-    const notes: string[] = []
-    for (const name of NOTE_FILES) if (await deps.isFile(path.join(base, name))) notes.push(name)
-    let state: FoundState = "new"
-    if (repo !== null) {
-      const [org = "", name = ""] = repo.split("/")
-      const target = repoTarget(deps.managedRoot, { org, repo: name })
-      state = spaceHomes.some((home) => same(home, target)) ? "has_space" : (await deps.isDirectory(target)) ? "cloned" : "new"
-    } else if (spaceHomes.some((home) => same(home, base))) {
-      state = "has_space"
-    }
-    const name = suggestedName(item.name ?? (repo === null ? path.basename(base) : (repo.split("/")[1] ?? repo)))
-    // A session counts only for a git folder and when it ran in this very folder, not in a worktree of it.
-    const session = places !== null && same(folder, base) ? item.seen.find((entry) => entry.session !== undefined)?.session : undefined
-    projects.push({ name, repo, folder: base, ...(session === undefined ? {} : { session }), lastUsed: item.lastUsed, seen: item.seen, notes, state, source: item.source, place: item.place, chips: item.chips, fold: null, worktrees })
+  const resolved = await mapPool(items, RESOLVE_AT_ONCE, (item) => resolveItem(deps, spaceHomes, item))
+  return foldProjects(resolved.filter((project): project is ResolvedProject => project !== null))
+}
+
+async function resolveItem(deps: FindProjectsDeps, spaceHomes: readonly string[], item: SourceItem): Promise<ResolvedProject | null> {
+  const folder = path.resolve(item.folder)
+  // The home folder or a drive's top is no project.
+  if (same(folder, deps.homedir) || path.dirname(folder) === folder) return null
+  if (!(await deps.isDirectory(folder))) return null
+  const places = await gitPlaces(folder, deps.git)
+  const base = places?.main ?? folder
+  // Got6's own clones and worktrees: their agents ran from Got6.
+  if (isInsideRoot(deps.managedRoot, base) || same(base, deps.managedRoot) || same(base, deps.homedir)) return null
+  const [repo, worktrees, notes] = await Promise.all([
+    places === null ? Promise.resolve<string | null>(null) : originRepo(places.main, deps.git),
+    places === null ? Promise.resolve<string[]>([]) : listedWorktrees(places.main, deps.git),
+    mapPool([...NOTE_FILES], NOTE_FILES.length, async (name): Promise<string | null> => ((await deps.isFile(path.join(base, name))) ? name : null)).then((names) => names.filter((name): name is string => name !== null)),
+  ])
+  if (places !== null && !same(places.top, places.main) && !worktrees.some((tree) => same(tree, places.top))) worktrees.push(places.top)
+  let state: FoundState = "new"
+  if (repo !== null) {
+    const [org = "", name = ""] = repo.split("/")
+    const target = repoTarget(deps.managedRoot, { org, repo: name })
+    state = spaceHomes.some((home) => same(home, target)) ? "has_space" : (await deps.isDirectory(target)) ? "cloned" : "new"
+  } else if (spaceHomes.some((home) => same(home, base))) {
+    state = "has_space"
   }
-  return foldProjects(projects)
+  const name = suggestedName(item.name ?? (repo === null ? path.basename(base) : (repo.split("/")[1] ?? repo)))
+  // A session counts only for a git folder and when it ran in this very folder, not in a worktree of it.
+  const session = places !== null && same(folder, base) ? item.seen.find((entry) => entry.session !== undefined)?.session : undefined
+  return { name, repo, folder: base, ...(session === undefined ? {} : { session }), lastUsed: item.lastUsed, seen: item.seen, notes, state, source: item.source, place: item.place, chips: item.chips, fold: null, worktrees }
 }
