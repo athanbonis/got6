@@ -7,7 +7,8 @@ import type { SettingsService } from "./settingsService.js"
 const BODY_LIMIT = 1024
 
 // The Settings page. Changes are the owner's alone: never the lead's own calls, a run token or the hook token.
-export function registerSettingsRoutes(app: FastifyInstance, service: SettingsService): void {
+// changed: told after a setting is saved.
+export function registerSettingsRoutes(app: FastifyInstance, service: SettingsService, changed?: (id: string) => void): void {
   app.get("/api/settings", async () => service.view())
 
   app.put("/api/settings", { bodyLimit: BODY_LIMIT }, async (request, reply) => {
@@ -22,6 +23,7 @@ export function registerSettingsRoutes(app: FastifyInstance, service: SettingsSe
     } catch {
       return reply.code(500).send({ error: "save_failed" })
     }
+    changed?.(body.id)
     return reply.send(service.view())
   })
 }

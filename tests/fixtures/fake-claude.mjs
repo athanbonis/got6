@@ -8,7 +8,13 @@
 //                    replies with that message's "say" words. Each message's uuid is echoed as Claude Code does
 //   "say <words>"    replies with the words of its first line; with --include-partial-messages it streams them first,
 //                    a few characters every 100 ms, as stream_event lines (a helper's text in between, which must not count)
+//   mode             replies "mode: <permission mode now>" (from --permission-mode, then set_permission_mode requests;
+//                    FAKE_CLAUDE_KEEP_MODE=1 refuses those)
+//   "blocked <command>" in auto mode, Auto mode blocks a Bash call: the PermissionDenied hook from --settings runs; if it
+//                    says retry, the call is tried again (in auto mode it is blocked again; otherwise it goes to the prompt
+//                    tool as "ask" does). A call that stays blocked is reported refused and denied, as Claude Code does
 //   anything else    replies "echo: <text>" with usage, cost and a rate-limit warning
+import { spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 
@@ -22,6 +28,7 @@ const promptTool = flag("--permission-prompt-tool")
 const configFile = flag("--mcp-config")
 const partial = args.includes("--include-partial-messages")
 const model = "claude-fake-1"
+let mode = flag("--permission-mode") ?? "default"
 let turn = 0
 
 const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
@@ -70,7 +77,14 @@ function result(text) {
   answered = []
 }
 
+// Like Claude Code: a Bash(prefix:*) rule from --allowedTools runs a matching command without asking.
+const allowedPrefixes = (flag("--allowedTools") ?? "").split(",").flatMap((rule) => {
+  const match = /^Bash\((.+):\*\)$/.exec(rule.trim())
+  return match ? [match[1]] : []
+})
+
 async function askPermission(command) {
+  if (allowedPrefixes.some((prefix) => command === prefix || command.startsWith(`${prefix} `))) return { behavior: "allow" }
   if (promptTool === null || configFile === null) return { behavior: "deny", message: "no permission tool" }
   // Like Claude Code, expand ${VAR} from the environment in the config file's text.
   const server = JSON.parse(readFileSync(configFile, "utf8").replace(/\$\{(\w+)\}/g, (_, name) => process.env[name] ?? "")).mcpServers.got6
@@ -85,10 +99,53 @@ async function askPermission(command) {
   return JSON.parse(answer.result.content[0].text)
 }
 
+// The PermissionDenied hook command from the (merged) --settings, run as Claude Code runs a command hook.
+function deniedHook(toolUseId, command) {
+  const settings = args.flatMap((arg, at) => (args[at - 1] === "--settings" ? [JSON.parse(arg)] : []))
+  const hook = settings.flatMap((one) => one.hooks?.PermissionDenied ?? []).flatMap((group) => group.hooks ?? [])[0]
+  if (!hook) return Promise.resolve(false)
+  return new Promise((resolve) => {
+    const child = spawn(hook.command, { shell: true, stdio: ["pipe", "pipe", "ignore"] })
+    let out = ""
+    child.stdout.on("data", (chunk) => (out += chunk))
+    child.on("close", () => {
+      try {
+        resolve(JSON.parse(out).hookSpecificOutput?.retry === true)
+      } catch {
+        resolve(false)
+      }
+    })
+    child.stdin.end(JSON.stringify({ hook_event_name: "PermissionDenied", session_id: sessionId, tool_name: "Bash", tool_input: { command }, tool_use_id: toolUseId, reason: "Runs a command that deletes files." }))
+  })
+}
+
+async function blockedTurn(command) {
+  const blocked = (id) => {
+    emit({ type: "assistant", uuid: `a-${turn}-${id}`, session_id: sessionId, parent_tool_use_id: null, message: { role: "assistant", model, content: [{ type: "tool_use", id, name: "Bash", input: { command } }] } })
+    emit({ type: "user", uuid: `u-${turn}-${id}`, session_id: sessionId, parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: "Permission for this action has been denied." }] }, tool_result_meta: [{ id, non_execution_kind: "automode-denied", refused_by: "auto_mode" }] })
+  }
+  const first = `tool-b${turn}`
+  if (mode !== "auto") return askPermission(command)
+  blocked(first)
+  if (!(await deniedHook(first, command))) return { behavior: "deny", denied: [first] }
+  // The mode change Got6 wrote comes in on stdin meanwhile.
+  await pause(200)
+  if (mode !== "auto") return { ...(await askPermission(command)), retried: [first] }
+  const second = `tool-b${turn}-again`
+  blocked(second)
+  await deniedHook(second, command)
+  return { behavior: "deny", denied: [first, second] }
+}
+
 async function handle(text, uuid) {
   turn += 1
   answer(uuid)
   if (text === "crash") process.exit(3)
+  if (text === "mode") {
+    assistant(`mode: ${mode}`)
+    result(`mode: ${mode}`)
+    return
+  }
   if (text.startsWith("work ")) {
     // Works a while (a tool call); a message that came meanwhile is picked up into this turn, as Claude Code does
     // between tool calls, and the turn answers it from then on. No turn of its own follows for it.
@@ -114,6 +171,16 @@ async function handle(text, uuid) {
     emit({ type: "user", uuid: `u-${turn}`, session_id: sessionId, parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `tool-u${turn}`, content: "ok" }] } })
     assistant(words)
     result(words)
+    return
+  }
+  if (text.startsWith("blocked ")) {
+    const command = text.slice(8)
+    const outcome = await blockedTurn(command)
+    const said = outcome.behavior === "allow" ? "Ran it." : "Not allowed."
+    assistant(said)
+    // Every blocked call is listed in permission_denials, the retried one too (assumed): Got6 leaves out one the owner allowed.
+    const denials = [...(outcome.retried ?? []), ...(outcome.denied ?? [])].map((id) => ({ tool_name: "Bash", tool_use_id: id, tool_input: { command } }))
+    emit({ type: "result", subtype: "success", uuid: `r-${process.pid}-${turn}`, session_id: sessionId, is_error: false, result: said, total_cost_usd: 0.01, usage: { input_tokens: 100, output_tokens: 20 }, modelUsage: { [model]: { inputTokens: 100, outputTokens: 20, contextWindow: 10000 } }, permission_denials: denials, ...echo() })
     return
   }
   if (text.startsWith("ask ")) {
@@ -166,6 +233,16 @@ lines.on("line", (line) => {
   try {
     message = JSON.parse(line)
   } catch {
+    return
+  }
+  if (message?.type === "control_request" && message.request?.subtype === "set_permission_mode") {
+    // Answered at once, between turns or not, as claude -p does; the next message runs in the new mode.
+    const request_id = message.request_id
+    if (process.env.FAKE_CLAUDE_KEEP_MODE === "1") emit({ type: "control_response", response: { subtype: "error", request_id, error: "Cannot set permission mode" } })
+    else {
+      mode = message.request.mode
+      emit({ type: "control_response", response: { subtype: "success", request_id, response: { mode } } })
+    }
     return
   }
   const uuid = typeof message?.uuid === "string" ? message.uuid : null

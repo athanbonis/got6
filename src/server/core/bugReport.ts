@@ -101,7 +101,12 @@ function labelProblem(stderr: string): boolean {
   return /label/i.test(stderr)
 }
 
+// gh's GraphQL error for an account a company manages (GitHub Enterprise Managed Users), which can't post outside it.
+const MANAGED_USER = /Enterprise Managed User/i
+export const MANAGED_USER_MESSAGE = "Your GitHub account is managed by your company and can't post here. Copy the report and send it to the owner."
+
 function shortMessage(text: string): string {
+  if (MANAGED_USER.test(text)) return MANAGED_USER_MESSAGE
   const line = redactReportText(text).split("\n").find((part) => part.trim() !== "")?.trim() ?? "gh failed."
   return line.length > 200 ? `${line.slice(0, 200)}…` : line
 }

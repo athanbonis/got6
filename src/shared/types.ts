@@ -382,6 +382,20 @@ export interface PendingPermission {
   // What the call does, in one line, e.g. the command or file; may be empty.
   description: string
   at: number
+  // The agent's own Auto check blocked it first: who (the product's name) and why. Allow lets that one call run.
+  blocked?: BlockedBy
+  // Offered as "Don't ask again": the rule saved for the agent's space (e.g. Bash(npm test:*)). Absent: Allow once only.
+  rule?: string
+}
+
+// A space's saved "Don't ask again" rules (GET /api/spaces/:id/allow-rules).
+export interface AllowRulesView {
+  rules: string[]
+}
+
+export interface BlockedBy {
+  by: string
+  reason: string
 }
 
 export interface TranscriptItem {

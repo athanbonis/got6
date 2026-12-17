@@ -142,6 +142,12 @@
   overflow-wrap: anywhere;
 }
 
+.permission-ask-blocked {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 /* The whole call, scrollable, so nothing is hidden from the decision. */
 .permission-call-box {
   min-width: 0;

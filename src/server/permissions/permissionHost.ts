@@ -68,7 +68,12 @@ interface Channel {
   permissions: HeadlessPermissions | null
   onChange: (waiting: number) => void
   open: boolean
+  // One-time allows the owner gave after the agent's own Auto check blocked a call.
+  grants: { toolName: string; description: string; used: () => void }[]
 }
+
+export const ALLOWED_ONCE = "The user allowed this once in Got6 after the agent's Auto check blocked it."
+const MAX_GRANTS = 5
 
 export function createPermissionHost(deps: PermissionHostDeps): PermissionHost & PermissionEndpoint & PermissionTokens {
   const files = deps.files ?? REAL_FILES
@@ -96,16 +101,25 @@ export function createPermissionHost(deps: PermissionHostDeps): PermissionHost &
           return null
         }
       }
-      const channel: Channel = { token, paneId, permissions, onChange, open: true }
+      const channel: Channel = { token, paneId, permissions, onChange, open: true, grants: [] }
       channels.add(channel)
       return {
         configFile,
         url,
         token,
         ask: (ask) => askOwner(channel, ask),
+        grantOnce(ask, used) {
+          if (!channel.open) return
+          channel.grants.push({ toolName: ask.toolName, description: ask.description, used })
+          if (channel.grants.length > MAX_GRANTS) channel.grants.shift()
+        },
+        dropGrants() {
+          channel.grants = []
+        },
         close() {
           if (!channel.open) return
           channel.open = false
+          channel.grants = []
           channels.delete(channel)
           deps.requests.cancel(paneId)
           if (configFile === "") return
@@ -129,16 +143,35 @@ export function createPermissionHost(deps: PermissionHostDeps): PermissionHost &
       return async (args) => {
         const ask = permissions.parse(args)
         if (ask === null) return permissions.answer(false, UNREADABLE_REQUEST, "got6")
+        if (takeGrant(channel, ask)) return permissions.answer(true, ALLOWED_ONCE)
         const outcome = await askOwner(channel, ask)
         return permissions.answer(outcome.allow, outcome.reason, outcome.by)
       }
     },
   }
 
+  // The exact call the owner allowed, once: taken, logged, and its run told.
+  function takeGrant(channel: Channel, ask: PermissionAsk): boolean {
+    const at = channel.grants.findIndex((grant) => grant.toolName === ask.toolName && grant.description === ask.description)
+    if (!channel.open || at === -1) return false
+    const [grant] = channel.grants.splice(at, 1)
+    try {
+      deps.answered?.(channel.paneId, ask, { allow: true, reason: ALLOWED_ONCE })
+    } catch {
+      // The log must never keep an answer from its agent.
+    }
+    try {
+      grant?.used()
+    } catch {
+      // Its run puts the mode back at the turn's end anyway.
+    }
+    return true
+  }
+
   async function askOwner(channel: Channel, ask: PermissionAsk): Promise<PermissionOutcome> {
     if (!channel.open) return { allow: false, reason: CLOSED_CHANNEL, by: "got6" }
-    // Without the rule, the request is queued in this same tick.
-    const why = deps.autoAllow ? await deps.autoAllow(channel.paneId, ask).catch(() => null) : null
+    // Without the rule, the request is queued in this same tick. A call the agent's Auto check blocked is always asked.
+    const why = deps.autoAllow && ask.blocked === undefined ? await deps.autoAllow(channel.paneId, ask).catch(() => null) : null
     const outcome = typeof why === "string" ? { allow: true, reason: why } : await deps.requests.ask(channel.paneId, ask)
     try {
       deps.answered?.(channel.paneId, ask, outcome)

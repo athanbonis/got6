@@ -13,9 +13,10 @@ import { SHELL_HELPER_TYPE } from "../subagents.js"
 import { claudeConfigDir } from "./claudeCommands.js"
 import { CLAUDE_AUTH_STATUS, CLAUDE_LOGIN, claudeAccountFolderLabel } from "./claudeAuth.js"
 import { prepareClaudeLeadFolder } from "./claudeLeadFolder.js"
-import { refusalEvents, rememberRefusal } from "./refusals.js"
+import { refusalEvents, rememberRefusal, withAutoAnswers } from "./refusals.js"
 import { claudeInstallHint, claudeLaunch } from "./claudeLaunch.js"
-import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
+import { claudeAllowRule, claudeAllowRuleArgs } from "./allowRule.js"
+import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, deniedHookSettings, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
 import { LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, PRE_ALLOWED_AGENT_TOOLS, WORKTREE_MCP_TOOL } from "../toolNames.js"
 
 // Claude Code in print mode, reading and writing newline-delimited JSON. Flags: https://code.claude.com/docs/en/cli-reference
@@ -69,6 +70,11 @@ export function claudeWorktreeHookArgs(scripts: Pick<HookScripts, "guard" | "wor
 // The notebook-at-compaction hook, for every run; merged with the worktree hooks by claudeMergeArgs.
 export function claudeCompactHookArgs(): string[] {
   return ["--settings", compactHookSettings()]
+}
+
+// The hook that asks the owner when Auto mode blocks a call, for every run; merged like the others.
+export function claudeDeniedHookArgs(): string[] {
+  return ["--settings", deniedHookSettings()]
 }
 
 // The heavy-command queue hook, for runs started while the Settings switch is on; merged like the others.
@@ -585,9 +591,42 @@ export function claudeConnectorsOffNote(env: Readonly<Record<string, string | un
   return value === "false" || value === "0" ? "Got6 was started with ENABLE_CLAUDEAI_MCP_SERVERS turned off, so its Claude Code agents get no claude.ai connectors. Start Got6 without it." : null
 }
 
+// A live permission mode change: the set_permission_mode control request (Agent SDK setPermissionMode(), "only available
+// in streaming input mode", https://code.claude.com/docs/en/agent-sdk/permissions: "takes effect immediately for all
+// subsequent tool requests"). Claude Code reads its input in order, so a message written after it runs in the new mode.
+// claude -p answers with the mode now in effect, which can differ from the one asked for (its own schema text, 2.1.35x);
+// the field is read as response.mode when it is there. An error, or another mode named, means it did not take it.
+const MODE_ID = "got6-mode-"
+
+const askedModes = new Map<string, string>()
+const MAX_ASKED_MODES = 100
+
+// count: unique across runs (the engine's own count), so an answer is matched to the mode it asked for.
+export function claudeModeLine(mode: PermissionMode, count: number): string {
+  const id = `${MODE_ID}${count}`
+  askedModes.set(id, CLAUDE_PERMISSION_MODES[mode])
+  for (const oldest of askedModes.keys()) {
+    if (askedModes.size <= MAX_ASKED_MODES) break
+    askedModes.delete(oldest)
+  }
+  return `${JSON.stringify({ type: "control_request", request_id: id, request: { subtype: "set_permission_mode", mode: CLAUDE_PERMISSION_MODES[mode] } })}\n`
+}
+
+function modeAnswer(line: Record<string, unknown>): HeadlessEvent | null {
+  const response = line.response
+  if (line.type !== "control_response" || !isRecord(response) || typeof response.request_id !== "string" || !response.request_id.startsWith(MODE_ID)) return null
+  const asked = askedModes.get(response.request_id)
+  askedModes.delete(response.request_id)
+  if (response.subtype !== "success") return { kind: "modeAnswer", took: false }
+  const named = isRecord(response.response) ? response.response.mode : undefined
+  return { kind: "modeAnswer", took: named === undefined || (asked !== undefined && named === asked) }
+}
+
 function lineEvents(line: Record<string, unknown>): HeadlessEvent[] {
   const fresh = mcpStatusServers(line)
   if (fresh !== null) return connectorEvents(fresh)
+  const mode = modeAnswer(line)
+  if (mode !== null) return [mode]
   if (line.type === "system" && line.subtype === "init" && typeof line.session_id === "string" && SESSION_ID.test(line.session_id)) {
     const model = stringOrNull(line.model)
     const session: HeadlessEvent = { kind: "session", sessionId: line.session_id, model }
@@ -748,7 +787,7 @@ export function readClaudeLine(raw: string): HeadlessLine {
   }
   if (!isRecord(line)) return { events: [], steps: [] }
   rememberAgentCalls(line)
-  return { events: lineEvents(line), steps: lineSteps(line) }
+  return { events: withAutoAnswers(lineEvents(line)), steps: lineSteps(line) }
 }
 
 // Permission prompts go to an MCP tool on Got6's local endpoint: https://code.claude.com/docs/en/cli-reference (--permission-prompt-tool)
@@ -782,7 +821,9 @@ export function parseClaudePermission(args: unknown): PermissionAsk | null {
   if (toolName === "" || toolName.length > MAX_TOOL_NAME) return null
   const input = isRecord(args.input) ? args.input : {}
   if (Object.keys(input).length === 0) return { toolName, description: "" }
-  const ask = describedAsk(toolName, input)
+  const described = describedAsk(toolName, input)
+  const rule = claudeAllowRule(toolName, input.command)
+  const ask = rule === null ? described : { ...described, rule }
   return CLAUDE_WRITE_TOOLS.has(toolName) && typeof input.file_path === "string" ? { ...ask, writes: [input.file_path] } : ask
 }
 
@@ -819,6 +860,7 @@ export const CLAUDE_HEADLESS = {
   resumes: true,
   args: claudeHeadlessArgs,
   modeArgs: claudePermissionModeArgs,
+  allowRuleArgs: claudeAllowRuleArgs,
   readOnlyArgs: claudeReadOnlyArgs,
   untrustedArgs: claudeUntrustedArgs,
   dirArgs: claudeAddDirArgs,
@@ -830,7 +872,7 @@ export const CLAUDE_HEADLESS = {
   draftArgs: claudeDraftArgs,
   answersById: true,
   reportsPickup: true,
-  compactHookArgs: claudeCompactHookArgs,
+  compactHookArgs: () => [...claudeCompactHookArgs(), ...claudeDeniedHookArgs()],
   queueHookArgs: claudeQueueHookArgs,
   compactionPoint: claudeCompactionPoint,
   tokenArgs: claudeTokenArgs,
@@ -847,6 +889,7 @@ export const CLAUDE_HEADLESS = {
   mergeArgs: claudeMergeArgs,
   userLine: claudeUserLine,
   connectorCheckLine: claudeConnectorCheckLine,
+  modeLine: claudeModeLine,
   parseLine: parseClaudeLine,
   readLine: readClaudeLine,
   permissions: { config: claudePermissionConfig, args: claudePermissionArgs, parse: parseClaudePermission, answer: claudePermissionAnswer },

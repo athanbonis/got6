@@ -54,6 +54,10 @@ export interface SpaceHomes {
   // Auto when unset.
   permissionMode(space: EngineSpace): PermissionMode
   setPermissionMode(space: EngineSpace, mode: PermissionMode): Promise<void>
+  // "Don't ask again" rules saved from an Allow card; the agent's adapter decides which it uses.
+  allowRules(space: EngineSpace): string[]
+  addAllowRule(space: EngineSpace, rule: string): Promise<void>
+  removeAllowRule(space: EngineSpace, rule: string): Promise<void>
   // Once only: every stored Ask or Edits mode goes to Auto; the spaces changed. Later choices are kept.
   modesToAuto(): Promise<EngineSpace[]>
   // Once only: drops the commit links Got6 added (also from More); how many went. The owner's own links stay.
@@ -117,7 +121,7 @@ export interface TopicInfo {
 }
 
 // path is null for a space the app knows only a topic, links or an emoji for. mode is stored only when not the default, main only when on.
-type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; repos?: string[]; limits?: SpaceLimits; spend?: number; main?: true; lead?: boolean; handover?: false; untrusted?: true; outside?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true }
+type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; allowRules?: string[]; repos?: string[]; limits?: SpaceLimits; spend?: number; main?: true; lead?: boolean; handover?: false; untrusted?: true; outside?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true }
 type FolderAgent = { workspaceId: string; cwd: string }
 type HomeInfo = { exists: boolean; label: string; isRepo: boolean }
 
@@ -135,7 +139,8 @@ function toEntry(value: unknown): Entry | null {
   // Only resolved local paths are stored; a hand-edited org/repo or bad path drops the list.
   const checkedRepos = checkExtraRepos({ repos: value.repos ?? [] })
   const repos = checkedRepos.ok && checkedRepos.repos.every((repo) => checkExtraRepoPath(repo) !== null) ? checkedRepos : { ok: false as const }
-  const base = withTrusted(withAutoHandover(withLead(withSpend(withLimits(withMain(withRepos(withMode(withSetup(withEmoji({ workspaceId: value.workspaceId, label: value.label, path: value.path }, emoji.ok ? emoji.emoji : ""), setup), mode), repos.ok ? repos.repos : []), value.main === true), parseSpaceLimits(value.limits)), checkSpendOverride(value.spend) ?? null), typeof value.lead === "boolean" ? value.lead : undefined), value.handover !== false), value.untrusted !== true)
+  const allowRules = Array.isArray(value.allowRules) ? value.allowRules.filter(isAllowRuleText) : []
+  const base = withAllowRules(withTrusted(withAutoHandover(withLead(withSpend(withLimits(withMain(withRepos(withMode(withSetup(withEmoji({ workspaceId: value.workspaceId, label: value.label, path: value.path }, emoji.ok ? emoji.emoji : ""), setup), mode), repos.ok ? repos.repos : []), value.main === true), parseSpaceLimits(value.limits)), checkSpendOverride(value.spend) ?? null), typeof value.lead === "boolean" ? value.lead : undefined), value.handover !== false), value.untrusted !== true), allowRules)
   const source = typeof value.source === "string" && value.path !== null ? parseRepoSpec(value.source) : null
   const withSource: Entry = source === null ? base : { ...base, source: `${source.org}/${source.repo}` }
   const entry: Entry = value.outside === true && value.path !== null ? { ...withSource, outside: true } : withSource
@@ -282,6 +287,20 @@ function withMode(entry: Entry, mode: PermissionMode): Entry {
   return mode === DEFAULT_PERMISSION_MODE ? rest : { ...rest, mode }
 }
 
+export const MAX_ALLOW_RULES = 50
+const MAX_ALLOW_RULE = 200
+
+// Plain text only: no line breaks and no comma (it would split a start argument list).
+export function isAllowRuleText(value: unknown): value is string {
+  return typeof value === "string" && value !== "" && value.length <= MAX_ALLOW_RULE && !/[\u0000-\u001f\u007f,]/.test(value)
+}
+
+function withAllowRules(entry: Entry, rules: readonly string[]): Entry {
+  const { allowRules: _old, ...rest } = entry
+  const kept = [...new Set(rules)].slice(-MAX_ALLOW_RULES)
+  return kept.length === 0 ? rest : { ...rest, allowRules: kept }
+}
+
 function withRepos(entry: Entry, repos: readonly string[]): Entry {
   const { repos: _old, ...rest } = entry
   return repos.length === 0 ? rest : { ...rest, repos: [...repos] }
@@ -320,7 +339,7 @@ function withLead(entry: Entry, on: boolean | undefined): Entry {
 }
 
 function isBare(entry: Entry): boolean {
-  return entry.path === null && entry.emoji === undefined && entry.setup === undefined && entry.mode === undefined && entry.repos === undefined && entry.main === undefined && entry.lead === undefined && entry.handover === undefined && entry.untrusted === undefined && entry.limits === undefined && entry.spend === undefined && isEmptyAbout(aboutOf(entry)) && entry.autoLinks === undefined && entry.moreLinks === undefined && entry.linksRemoved === undefined && entry.topicHistory === undefined && entry.autoText === undefined && entry.workflow === undefined
+  return entry.path === null && entry.emoji === undefined && entry.setup === undefined && entry.mode === undefined && entry.allowRules === undefined && entry.repos === undefined && entry.main === undefined && entry.lead === undefined && entry.handover === undefined && entry.untrusted === undefined && entry.limits === undefined && entry.spend === undefined && isEmptyAbout(aboutOf(entry)) && entry.autoLinks === undefined && entry.moreLinks === undefined && entry.linksRemoved === undefined && entry.topicHistory === undefined && entry.autoText === undefined && entry.workflow === undefined
 }
 
 function aboutOf(entry: Entry | undefined): SpaceAbout {
@@ -480,6 +499,16 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
     },
     setPermissionMode(space, mode) {
       return change(space, (entry) => withMode(entry, mode))
+    },
+    allowRules(space) {
+      return [...(find(entries, space)?.allowRules ?? [])]
+    },
+    addAllowRule(space, rule) {
+      if (!isAllowRuleText(rule)) return Promise.reject(new Error("bad_rule"))
+      return change(space, (entry) => ((entry.allowRules ?? []).includes(rule) ? entry : withAllowRules(entry, [...(entry.allowRules ?? []), rule])))
+    },
+    removeAllowRule(space, rule) {
+      return change(space, (entry) => ((entry.allowRules ?? []).includes(rule) ? withAllowRules(entry, (entry.allowRules ?? []).filter((kept) => kept !== rule)) : entry))
     },
     modesToAuto() {
       // In the write queue, after every earlier write; once marked it never runs again.

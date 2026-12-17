@@ -14,6 +14,8 @@ export interface DeniedCall {
   // From deniedAction: safe to show.
   action?: string | undefined
   nothingRan?: boolean | undefined
+  // The agent's own Auto check blocked it first, and by is the owner's answer on the card (owner or timeout).
+  auto?: boolean | undefined
 }
 
 export interface DeniedWho {
@@ -56,6 +58,10 @@ function deniedSentence(calls: readonly DeniedCall[], who: DeniedWho): string {
   const blockers = new Set(calls.map((call) => call.by))
   if (blockers.size > 1) return `${capital(which)} were denied (${names}): ${shares(calls, product)}.`
   const by = calls[0]?.by
+  if (calls.every((call) => call.auto === true) && (by === "owner" || by === "timeout")) {
+    const blocked = `${capital(product)}'s Auto check blocked ${action === undefined ? which : `${agent} from ${action}`}`
+    return by === "owner" ? `${blocked}, and you said no.` : `${blocked}, and nobody answered in time.`
+  }
   switch (by) {
     case "owner":
       return action === undefined ? `You denied ${which} (${names}).` : `You stopped ${agent} from ${action}.`

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises"
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -23,6 +23,8 @@ import { createSubagentTracker } from "../../src/server/engine/subagents.js"
 import { RATE_WARNING_NOTE } from "../../src/server/engine/headless.js"
 import type { Engine } from "../../src/server/engine/engine.js"
 import { sessionHeaders } from "./session.js"
+import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { MODE_NOT_TAKEN_NOTE } from "../../src/server/engine/processEngine.js"
 
 // The whole process engine against a fake `claude` (a node script, never the real binary), with Got6 listening on a free 127.0.0.1 port.
 const FAKE_CLAUDE = fileURLToPath(new URL("../fixtures/fake-claude.mjs", import.meta.url))
@@ -42,12 +44,17 @@ let draftsOn: boolean
 let spawned: string[][]
 // Talk mode: the run counts turns instead of reading message ids (as for an agent kind without them).
 let counted: boolean
+// The space's permission mode, and variables added to each fake's environment.
+let spaceMode: PermissionMode | undefined
+let fakeEnv: Record<string, string>
 
 beforeEach(async () => {
   leads = new Set()
   draftsOn = false
   spawned = []
   counted = false
+  spaceMode = undefined
+  fakeEnv = {}
   dir = await mkdtemp(path.join(os.tmpdir(), "got6-fake-claude-"))
   const store = await openStore(dir)
   const events = createMemoryEngineEvents()
@@ -62,14 +69,16 @@ beforeEach(async () => {
   const host = createPermissionHost({ requests, dir, url: () => url })
   exits = []
   const spawn = (command: string, args: readonly string[], cwd: string, env?: Readonly<Record<string, string>>): OwnedProcess => {
-    const proc = spawnOwnedProcess(command, args, cwd, env)
+    const proc = spawnOwnedProcess(command, args, cwd, { ...env, ...fakeEnv })
     spawned.push([...args])
     exits.push(new Promise((resolve) => proc.onExit(() => resolve())))
     return proc
   }
-  engine = createProcessEngine({ sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false, reportsPickup: undefined } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, settleMs: 1500 })
+  const homes = await openSpaceHomes(dir)
+  engine = createProcessEngine({ allowRulesOf: (space) => homes.allowRules(space), sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false, reportsPickup: undefined } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, // Unset: no mode, as with no permissionModeOf.
+    permissionModeOf: () => spaceMode as PermissionMode, settleMs: 1500 })
   const poller = createPoller(engine, store)
-  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile: await openProfile(dir), sessionKey: KEY, hookToken: "hook-token-e2e", webRoot: null, subagents, permissions: { endpoint: host, requests } })
+  app = buildApp({ engine, store, poller, spaceHomes: homes, profile: await openProfile(dir), sessionKey: KEY, hookToken: "hook-token-e2e", webRoot: null, subagents, permissions: { endpoint: host, requests } })
   await app.listen({ host: "127.0.0.1", port: 0 })
   const address = app.server.address()
   if (address === null || typeof address === "string") throw new Error("no port")
@@ -305,4 +314,112 @@ test("a lead's text before a tool call is pushed as an update, never a reply, an
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["the beds"]), { timeout: 10_000 })
   expect(pushed.filter((event) => event.kind === "update")).toEqual([{ kind: "update", paneId, text: "Checking the beds." }, { kind: "update", paneId, text: null }])
   expect(pushed.findIndex((event) => event.kind === "update" && event.text === null)).toBeLessThan(pushed.findIndex((event) => event.kind === "reply"))
+}, 30_000)
+
+test("a space's new mode reaches a running agent from its next turn, in the same process", async () => {
+  spaceMode = "ask"
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default"]), { timeout: 10_000 })
+  spaceMode = "auto"
+  engine.applyModes?.(null)
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default", "mode: auto"]), { timeout: 10_000 })
+  expect(spawned).toHaveLength(1)
+}, 30_000)
+
+test("a mode the agent won't take live: it restarts on the same chat when idle, and the message is sent once", async () => {
+  spaceMode = "ask"
+  fakeEnv = { FAKE_CLAUDE_KEEP_MODE: "1" }
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default"]), { timeout: 10_000 })
+  spaceMode = "auto"
+  engine.applyModes?.(null)
+  await vi.waitFor(() => expect(pushed).toContainEqual(expect.objectContaining({ kind: "note", paneId, text: MODE_NOT_TAKEN_NOTE })), { timeout: 10_000 })
+  expect(await engine.prompt(paneId, "mode")).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default", "mode: auto"]), { timeout: 10_000 })
+  expect(spawned).toHaveLength(2)
+  expect(spawned[1]).toEqual(expect.arrayContaining(["--resume", "--permission-mode", "auto"]))
+}, 30_000)
+
+// Auto mode blocks a call: the PermissionDenied hook reaches Got6 (server.json in the hook's data folder, as Got6 writes it).
+async function hookHome(): Promise<void> {
+  const address = app.server.address()
+  if (address === null || typeof address === "string") throw new Error("no port")
+  await writeFile(path.join(dir, "server.json"), JSON.stringify({ port: address.port, hookToken: "hook-token-e2e" }))
+  fakeEnv = { GOT6_HOOK_HOME: dir }
+}
+
+const notes = (paneId: string): string[] => pushed.flatMap((event) => (event.kind === "note" && event.paneId === paneId ? [event.text] : []))
+
+test("an Auto block shows a card; Allow lets that one call run, with no second card, and Auto comes back", async () => {
+  spaceMode = "auto"
+  await hookHome()
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "blocked rm -rf build")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ paneId, toolName: "Bash", description: "rm -rf build", blocked: { by: "Claude Code", reason: "Runs a command that deletes files." } })
+  const card = requests.pending()[0].id
+  expect((await app.inject({ method: "POST", url: `/api/permissions/${card}`, headers: sessionHeaders(KEY), payload: { decision: "allow" } })).statusCode).toBe(200)
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it."]), { timeout: 15_000 })
+  expect(requests.pending()).toEqual([])
+  // The allowed call is not reported as denied.
+  expect(notes(paneId).filter((text) => /denied|blocked/i.test(text))).toEqual([])
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it.", "mode: auto"]), { timeout: 10_000 })
+  expect(spawned).toHaveLength(1)
+}, 30_000)
+
+test("an Auto block the owner denies stays blocked, and the chat line says who blocked it and the answer", async () => {
+  spaceMode = "auto"
+  await hookHome()
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "blocked rm -rf build")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  await app.inject({ method: "POST", url: `/api/permissions/${requests.pending()[0].id}`, headers: sessionHeaders(KEY), payload: { decision: "deny" } })
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Not allowed."]), { timeout: 15_000 })
+  await vi.waitFor(() => expect(notes(paneId)).toContainEqual(expect.stringMatching(/^Claude Code's Auto check blocked .+, and you said no\./)), { timeout: 10_000 })
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Not allowed.", "mode: auto"]), { timeout: 10_000 })
+}, 30_000)
+
+test("Don't ask again: the rule is saved for the space, the call runs, and the agent restarts with it before its next message", async () => {
+  const paneId = await startAgent("fixer")
+  expect(await engine.prompt(paneId, "ask npm test -- --run")).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  const [ask] = requests.pending()
+  expect(ask).toMatchObject({ toolName: "Bash", rule: "Bash(npm test:*)" })
+  const answer = (decision: string) => app.inject({ method: "POST", url: `/api/permissions/${ask!.id}`, headers: sessionHeaders(KEY), payload: { decision } })
+  expect((await answer("always")).statusCode).toBe(200)
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it."]), { timeout: 10_000 })
+  const space = (await engine.snapshot())?.spaces[0]
+  const rules = await app.inject({ method: "GET", url: `/api/spaces/${space!.id}/allow-rules`, headers: sessionHeaders(KEY) })
+  expect(rules.json()).toEqual({ rules: ["Bash(npm test:*)"] })
+  // The next message restarts it on the same chat with the rule; the same command then runs unasked.
+  expect(await engine.prompt(paneId, "ask npm test")).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it.", "Ran it."]), { timeout: 10_000 })
+  expect(requests.pending()).toEqual([])
+  expect(spawned).toHaveLength(2)
+  expect(spawned[1]).toEqual(expect.arrayContaining(["--resume", "--allowedTools"]))
+  expect(spawned[1]![spawned[1]!.indexOf("--allowedTools") + 1]).toContain("Bash(npm test:*)")
+  // Removed in Settings: the next message restarts it without the rule, so it asks again.
+  const removed = await app.inject({ method: "DELETE", url: `/api/spaces/${space!.id}/allow-rules`, headers: sessionHeaders(KEY), payload: { rule: "Bash(npm test:*)" } })
+  expect(removed.statusCode).toBe(204)
+  await engine.prompt(paneId, "ask npm test")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(spawned).toHaveLength(3)
+  expect(spawned[2]![spawned[2]!.indexOf("--allowedTools") + 1]).not.toContain("Bash(npm test:*)")
+}, 30_000)
+
+test("a risky call offers no rule, and \"always\" is refused for it", async () => {
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "ask git push origin main")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  const [ask] = requests.pending()
+  expect(ask!.rule).toBeUndefined()
+  const refused = await app.inject({ method: "POST", url: `/api/permissions/${ask!.id}`, headers: sessionHeaders(KEY), payload: { decision: "always" } })
+  expect(refused.json()).toEqual({ error: "no_rule" })
+  expect(requests.pending()).toHaveLength(1)
+  await app.inject({ method: "POST", url: `/api/permissions/${ask!.id}`, headers: sessionHeaders(KEY), payload: { decision: "deny" } })
 }, 30_000)

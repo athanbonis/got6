@@ -182,6 +182,7 @@ import { hibernatedTotal } from "./appState.js"
 import { autoHandoverPercent, HANDOVER_MARK_PERCENT, shouldAutoHandover } from "../handover/autoHandover.js"
 import { compactContext, createCompactHook } from "../engine/claude/compactHook.js"
 import { registerCompactHookRoutes } from "../engine/claude/compactHookRoutes.js"
+import { registerDeniedHookRoutes } from "../engine/claude/deniedHookRoutes.js"
 import { createCommandQueue, defaultSlots, type CommandQueue } from "../gates/commandQueue.js"
 import { registerQueueCancelRoute, registerQueueHookRoutes } from "../engine/claude/queueHookRoutes.js"
 import { availableParallelism } from "node:os"
@@ -1027,6 +1028,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     tokens: (agent) => readingTokens(usage.usage(agent.paneId, findAgent(agent.paneId)?.sessionId ?? null)),
   })
   registerCompactHookRoutes(app, { hookToken, compact: compactHook })
+  // Auto mode blocked a call: the owner answers on a card (Claude only; the route is in its folder).
+  registerDeniedHookRoutes(app, { hookToken, engine: deps.engine, runFresh: runFreshUnderGuard(guard, poller) })
   // Heavy commands (tests, builds, installs) wait for a free slot when the Settings switch is on.
   const commandQueue =
     deps.commandQueue ??
@@ -1127,14 +1130,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const saveTool = agent !== undefined && savesBefore(agent) ? [saveNotebookTool({ paneId, snapshot: () => poller.current(), save: (pane, session, text) => compactionSave?.save(findAgent(pane) ?? agent, session, text) ?? Promise.resolve(false) })] : []
     return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, ...stepsTool, ...gateTool]
   }
-  if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor)
+  if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor, { withFreshSnapshot, save: (space, rule) => spaceHomes.addAllowRule(space, rule) })
   registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })
   registerDesignPageRoute(app, { poller, foldersOf: (space) => [...(spaceHomes.get(space) === null ? [] : [spaceHomes.get(space) ?? ""]), ...repoRecords.attached(space.id).map((repo) => repo.path)] })
   registerSpaceRepoRoutes(app, { fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, managedRoot: deps.managed?.root, clone, fetcher: cloneFetcher, untrust: (space) => spaceHomes.setTrusted(space, false), includeFile: worktreeIncludeFile() })
   registerSharedCloneRoutes(app, { poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, slowGit: deps.git ?? runGitClone, fetch: deps.fetchClone ?? (async () => false), copyIncluded: async (from, to) => void (worktreeIncludeFile() === null ? undefined : await copyIntoWorktree(from, to, await includedFiles(from, worktreeIncludeFile() ?? "", git))), managedRoot: deps.managed?.root, now })
   registerWorktreeSetupRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, includeFile: worktreeIncludeFile() })
-  registerPermissionModeRoutes(app, { poller, withFreshSnapshot, spaceHomes })
-  if (deps.got6Settings) registerSettingsRoutes(app, deps.got6Settings)
+  registerPermissionModeRoutes(app, { poller, withFreshSnapshot, spaceHomes, engine: deps.engine })
+  // The lead's mode reaches its running process from its next turn, as a space's does.
+  if (deps.got6Settings) registerSettingsRoutes(app, deps.got6Settings, (id) => (id === "leadPermissionMode" ? deps.engine.applyModes?.(null) : undefined))
   const accountTools = deps.accountTools
   const tools: AccountTools | undefined = accountTools && {
     processes: accountTools.processes,

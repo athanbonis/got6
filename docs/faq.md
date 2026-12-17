@@ -78,7 +78,7 @@ Both are opt-in per space, in the Settings tab. You tick git-ignored files to co
 
 ### What are the permission modes?
 
-Per space, in the Settings tab: Auto (the default, Claude decides what is safe), Ask (anything not already allowed is asked) and Edits (file edits run, the rest is asked). Your own Claude Code permission rules still apply. Got6 never uses `--dangerously-skip-permissions`.
+Per space, in the Settings tab: Auto (the default, Claude decides what is safe), Ask (anything not already allowed is asked) and Edits (file edits run, the rest is asked). Your own Claude Code permission rules still apply. A change reaches running Claude and Codex agents from their next turn; other kinds at their next start. Got6 never uses `--dangerously-skip-permissions`.
 
 ### What are the Allow and Deny cards?
 

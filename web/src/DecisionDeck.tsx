@@ -4,7 +4,7 @@ import { MAX_ANSWER_TEXT, questionOf, type Decision } from "../../src/shared/lea
 import { answerPermission } from "./api.js"
 import { BugDraftPreview } from "./BugDraftPreview.js"
 import { AskCall } from "./AskCall.js"
-import { aboutText, askChoice, ASK_OPTIONS, canRetry, deckItems, deckKeyTarget, deckPlace, deliveryFailed, failureText, isTypingTarget, itemAbout, itemBlocking, itemFailed, MOTION, nextAfter, readDeckHidden, showAbout, type DeckAsk, type DeckItem, writeDeckHidden } from "./deckCards.js"
+import { aboutText, askChoice, askOptions, canRetry, deckItems, deckKeyTarget, deckPlace, deliveryFailed, failureText, isTypingTarget, itemAbout, itemBlocking, itemFailed, MOTION, nextAfter, readDeckHidden, showAbout, type DeckAsk, type DeckItem, writeDeckHidden } from "./deckCards.js"
 import { cardBox, keepBox } from "./keptText.js"
 import { Menu } from "./Menu.js"
 import type { CardContext, ConversationTarget } from "./LeadCards.js"
@@ -12,7 +12,7 @@ import { confirmFor, leadDeskErrorText } from "./leadDesk.js"
 import { answerDecision, answerToLead, answerTyped, dismissDecision, retryDelivery, type LeadDeskResult } from "./leadDeskApi.js"
 import { cardQuestion, optionButtons, whyLines } from "./leadHome.js"
 import { LeadIcon } from "./LeadIcon.js"
-import { permissionAskText } from "./permissionText.js"
+import { permissionAskText, permissionBlockedText } from "./permissionText.js"
 import { KeptTextContext, useKeptBox } from "./useKeptBox.js"
 import "./decisionDeck.css"
 
@@ -345,6 +345,7 @@ function AskCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
   const { ask, agent, space, workspaceId } = item.card
   const [unread, setUnread] = useState(false)
   const text = permissionAskText(agent, ask)
+  const blocked = permissionBlockedText(ask)
   const target: ConversationTarget = { workspaceId, paneId: ask.paneId, at: ask.at }
   return (
     <article ref={focusRef} tabIndex={-1} className={`deck-card block${props.rising ? " rise" : ""}`} aria-label={text}>
@@ -358,13 +359,14 @@ function AskCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
         {total > 0 && <CardMenu target={target} context={context} leave={null} onLeave={() => undefined} />}
       </div>
       <p className="deck-q">{text}</p>
+      {blocked !== null && <p className="deck-ctx">{blocked}</p>}
       <AskCall ask={ask} className="permission-call deck-cmd" onUnread={setUnread} />
       {item.advice !== null && <p className="deck-ctx">{`${context.leadName}: ${item.advice}`}</p>}
       <div className="deck-acts" role="group" aria-label={text}>
-        {ASK_OPTIONS.map((label, option) => {
+        {askOptions(ask).map((label, option) => {
           const chosen = picked === option
           return (
-            <button key={label} type="button" className={`btn${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || (ASK_OPTIONS[option] === "Allow" && unread)} aria-pressed={chosen || undefined} onClick={() => picked === null && props.onAnswer(option)}>
+            <button key={label} type="button" className={`btn${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || (askChoice(option) !== "deny" && unread)} aria-pressed={chosen || undefined} onClick={() => picked === null && props.onAnswer(option)}>
               {chosen && <LeadIcon name="check" />}
               {label}
             </button>

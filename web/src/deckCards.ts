@@ -129,8 +129,17 @@ export function writeDeckHidden(store: Store | null, ids: ReadonlySet<string>): 
 // Permission asks in the deck: Allow and Deny are the two options, in this order, with no pick.
 export const ASK_OPTIONS = ["Allow", "Deny"] as const
 
-export function askChoice(option: number): "allow" | "deny" {
-  return option === 0 ? "allow" : "deny"
+// A third button only where the agent's adapter offered a rule ("Don't ask again"); risky calls are Allow once only.
+export function askOptions(ask: { rule?: string }): string[] {
+  return ask.rule === undefined ? [...ASK_OPTIONS] : [...ASK_OPTIONS, dontAskAgainText(ask.rule)]
+}
+
+export function dontAskAgainText(rule: string): string {
+  return `Don't ask again: ${rule}`
+}
+
+export function askChoice(option: number): "allow" | "deny" | "always" {
+  return option === 0 ? "allow" : option === 2 ? "always" : "deny"
 }
 
 export type DeckAsk = Extract<HomeCard, { kind: "ask" }>

@@ -1,7 +1,7 @@
 import { deniedNote, deniedToolNames, type DeniedBy, type DeniedCall, type DeniedWho } from "./deniedNote.js"
 import type { ActivityStep } from "../../shared/activity.js"
 import type { PermissionMode } from "../../shared/permissionMode.js"
-import type { AgentStatus, StepItem } from "../../shared/types.js"
+import type { AgentStatus, BlockedBy, StepItem } from "../../shared/types.js"
 import type { Found } from "../../shared/connections.js"
 import type { AccountStatus } from "../../shared/accounts.js"
 import { TOOL_CALLS_BEFORE_NUDGE } from "./stepNudge.js"
@@ -51,6 +51,8 @@ export type HeadlessEvent =
   | { kind: "answering"; ids: string[] }
   // The agent took these messages in (ids Got6 gave them; reportsPickup agents only).
   | { kind: "taken"; ids: string[] }
+  // The agent's answer to a live permission mode change (modeLine): took is false when it refused or named another mode.
+  | { kind: "modeAnswer"; took: boolean }
   | {
       kind: "turnEnd"
       replyId: string | null
@@ -76,6 +78,10 @@ export interface PermissionAsk {
   description: string
   // Files the call would write, when the adapter knows it (a file edit); absent otherwise.
   writes?: string[]
+  // The agent's own Auto check blocked it and the owner is asked to let it run once; never allowed unasked.
+  blocked?: BlockedBy
+  // The allow rule "Don't ask again" would save for this call, only when the adapter surely recognises it as safe.
+  rule?: string
 }
 
 // The owner's Settings that shape a run's token use. Defaults (shared/got6Settings) when a run is given none.
@@ -146,6 +152,10 @@ export interface PermissionChannel {
   token?: string
   // Asks the owner directly, for an agent that asks in its own protocol; denies once the channel is closed.
   ask?(ask: PermissionAsk): Promise<PermissionOutcome>
+  // Lets the next prompt-tool request for exactly this call through without a card, once; used is told when it is.
+  grantOnce?(ask: PermissionAsk, used: () => void): void
+  // Drops grants not used yet.
+  dropGrants?(): void
   // Denies what is waiting and refuses the token from now on.
   close(): void
 }
@@ -187,6 +197,8 @@ export interface HeadlessSession {
   // Got6's own text into the turn now running, never stored and never its own turn. True only when it was sent; false
   // when nothing was (no turn it can go into, or a message of the owner still waits), and then nothing is kept.
   steerNow?(text: string): boolean
+  // Changes the permission mode from the next turn on; false when this session can't (then it keeps its mode).
+  setMode?(mode: PermissionMode): boolean
 }
 
 export interface HeadlessSessionStart {
@@ -228,6 +240,8 @@ export interface HeadlessAgent {
   args(resumeId: string | null, extra: readonly string[]): string[]
   // Start arguments for a space's permission mode; absent means the agent's own settings decide.
   modeArgs?(mode: PermissionMode): string[]
+  // Start arguments for the space's saved "Don't ask again" rules; the adapter drops any it would not make itself. Absent: none.
+  allowRuleArgs?(rules: readonly string[]): string[]
   // Got6 only runs this kind read-only (no edits, no commands). Setup reads this to say so; lifting the limit removes it.
   readOnly?: true
   // Start arguments that take away the agent's file-editing tools; absent means read-only cannot be asked for.
@@ -239,7 +253,8 @@ export interface HeadlessAgent {
   dirArgs?(folders: readonly string[]): string[]
   // Start arguments adding the hooks that guard and set up a worktree the agent enters later; absent means it cannot start in the main checkout.
   worktreeHookArgs?(): string[]
-  // Start arguments adding the hook that saves the agent's notebook when it compacts; absent means the kind has no such hook.
+  // Start arguments adding the hooks every run gets: the one that saves the agent's notebook when it compacts, and the
+  // one that asks the owner when the agent's own Auto check blocks a call. Absent means the kind has no such hooks.
   compactHookArgs?(): string[]
   // Start arguments adding the hook that queues heavy commands (test runs, builds, installs); absent means the kind cannot be queued.
   queueHookArgs?(): string[]
@@ -280,6 +295,9 @@ export interface HeadlessAgent {
   // A stdin line asking the agent for a fresh connector report (count: 1, 2, ...), answered on stdout as a connectors
   // event. Sent while a report still has sources connecting. Absent: only the start-up report counts.
   connectorCheckLine?(count: number): string
+  // A stdin line that changes the running session's permission mode (count: 1, 2, ...), answered on stdout as a
+  // modeAnswer event. Absent: a line session takes a new mode only when it starts or resumes.
+  modeLine?(mode: PermissionMode, count: number): string
   // tokenArgs and tokenEnv trim the lead when TokenSettings.leadTrimmed is on (and drop its connectors when
   // leadConnectors is off); absent means the kind's lead always loads everything.
   trimsLead?: true
@@ -619,6 +637,9 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
     }
     case "taken":
       return { state: { ...state, pickupSeen: true }, out: [{ kind: "taken", ids: input.ids }] }
+    case "modeAnswer":
+      // The engine reads it itself; nothing about the turn changes.
+      return { state, out: [] }
     case "settled":
       // Quiet after a turn: nothing more comes for what still waited.
       return state.open ? { state, out: [] } : { state: { ...state, waiting: 0, unanswered: [], settledSends: state.sends, settledTurns: state.turns }, out: [] }
@@ -647,7 +668,7 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       return { state, out: [{ kind: "compaction", phase: input.phase }] }
     case "denied": {
       const denied = new Map(state.denied)
-      denied.set(input.toolUseId, { toolName: input.toolName, by: input.by, action: input.action, nothingRan: input.nothingRan })
+      denied.set(input.toolUseId, { toolName: input.toolName, by: input.by, action: input.action, nothingRan: input.nothingRan, ...(input.auto === true ? { auto: true } : {}) })
       return { state: { ...state, denied }, out: [] }
     }
     case "refused": {

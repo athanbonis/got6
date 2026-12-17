@@ -8,6 +8,7 @@ import { SIGNED_OUT_TEXT } from "../../shared/signedOut.js"
 import { GUARD_HOOK_ROUTE, WORKTREE_HOOK_ROUTE } from "../engine/claude/worktreeHookRoutes.js"
 import { QUEUE_HOOK_ROUTE } from "../engine/claude/queueHookRoutes.js"
 import { COMPACT_HOOK_ROUTE } from "../engine/claude/compactHookRoutes.js"
+import { DENIED_HOOK_ROUTE } from "../engine/claude/deniedHookRoutes.js"
 import type { OpenLinks } from "../core/openLinks.js"
 import { deniedBy, DESKTOP_ONLY_ACCOUNT_ROUTES, DESKTOP_ONLY_FOLDER_ROUTES, DESKTOP_ONLY_PHONE_ROUTES, type DeniedRoute, type DeviceGate } from "../phone/deviceGate.js"
 import { pageCsp } from "../core/pageCsp.js"
@@ -25,7 +26,7 @@ const LOCAL_HOST = /^(127\.0\.0\.1|localhost)(:\d+)?$/
 // It never returns or prints a key: the hook token sits in server.json, which agents can read.
 export const OPEN_REQUEST_ROUTE = "/api/open-request"
 // Routes that check their own token (the hook token, or a run's permission token) instead of the session.
-export const TOKEN_ROUTES: readonly string[] = [OPEN_REQUEST_ROUTE, PERMISSION_MCP_ROUTE, GUARD_HOOK_ROUTE, WORKTREE_HOOK_ROUTE, QUEUE_HOOK_ROUTE, COMPACT_HOOK_ROUTE]
+export const TOKEN_ROUTES: readonly string[] = [OPEN_REQUEST_ROUTE, PERMISSION_MCP_ROUTE, GUARD_HOOK_ROUTE, WORKTREE_HOOK_ROUTE, QUEUE_HOOK_ROUTE, COMPACT_HOOK_ROUTE, DENIED_HOOK_ROUTE]
 // The Setup page's removal of old entries from the Claude Code settings.
 export const SETUP_HOOKS_ROUTE = "/api/setup/hooks"
 // What a Full access device may never reach: the token routes (for agents on this machine), the desktop-only

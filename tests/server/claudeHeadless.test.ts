@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
-import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeConnectorCheckLine, claudeConnectorsOffNote, claudeMergeArgs, claudeLeadNotesRules, claudeTokenArgs, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeConnectorCheckLine, claudeConnectorsOffNote, claudeModeLine, claudeMergeArgs, claudeLeadNotesRules, claudeTokenArgs, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
 
 const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8").split("\n").filter((line) => line !== "")
 
@@ -309,4 +309,20 @@ test("the lead's inline settings allow its notes folder by absolute path, trimme
   expect(claudeLeadNotesRules("C:\\Users\\Ann\\desk\\")).toEqual(["Edit(//c/Users/Ann/desk/notes/**)", "Write(//c/Users/Ann/desk/notes/**)"])
   expect(inline(claudeTokenArgs({ lead: false, cwd }))).toEqual({ idleCompaction: false })
   expect(inline(claudeTokenArgs({ lead: true }))).toEqual({ idleCompaction: false })
+})
+
+test("a live mode change is one set_permission_mode request; its answer says whether the asked mode took", () => {
+  const line = claudeModeLine("auto", 7)
+  expect(line.endsWith("\n")).toBe(true)
+  expect(JSON.parse(line)).toEqual({ type: "control_request", request_id: "got6-mode-7", request: { subtype: "set_permission_mode", mode: "auto" } })
+  const answer = (count: number, response: Record<string, unknown>) => parseClaudeLine(JSON.stringify({ type: "control_response", response: { request_id: `got6-mode-${count}`, ...response } }))
+  expect(answer(7, { subtype: "success", response: { mode: "auto" } })).toEqual([{ kind: "modeAnswer", took: true }])
+  claudeModeLine("edits", 8)
+  expect(answer(8, { subtype: "success", response: { mode: "default" } })).toEqual([{ kind: "modeAnswer", took: false }])
+  claudeModeLine("ask", 9)
+  expect(answer(9, { subtype: "success" })).toEqual([{ kind: "modeAnswer", took: true }])
+  claudeModeLine("ask", 10)
+  expect(answer(10, { subtype: "error", error: "no" })).toEqual([{ kind: "modeAnswer", took: false }])
+  // Another control answer is not a mode answer.
+  expect(parseClaudeLine(JSON.stringify({ type: "control_response", response: { request_id: "other-1", subtype: "success" } })).some((event) => event.kind === "modeAnswer")).toBe(false)
 })
