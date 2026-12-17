@@ -26,7 +26,7 @@ const MODE_PATHS: Readonly<Record<string, string>> = {
   straight: "M2.5 8h9M9 5l3 3-3 3",
   colleague: "M3 12.5v-1c0-2 1.5-3 3-3s3 1 3 3v1M6 7a2 2 0 100-4 2 2 0 000 4zM11 6.5h2.5M11 9h2.5",
   mission: "M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM8 5v3l2 1.5",
-  relaxed: "M2.5 9.5c1.5 2.5 4 3.5 6 3 2-.5 3.5-2 5-5M5 5.5h.01M10 5.5h.01",
+  natural: "M2.5 9.5c1.5 2.5 4 3.5 6 3 2-.5 3.5-2 5-5M5 5.5h.01M10 5.5h.01",
 }
 
 export function ModeIcon({ id }: { id: string }) {

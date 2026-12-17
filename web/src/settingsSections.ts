@@ -95,7 +95,7 @@ export interface SearchItem {
 const SYNONYMS: Readonly<Record<string, string>> = {
   theme: "switch system dark light color colour mode night catppuccin tokyo contrast",
   leadSound: "chime audio bell ding volume",
-  leadMode: "how your lead sounds wingman relaxed tone personality",
+  leadMode: "how your lead sounds wingman natural relaxed tone personality",
   autoUpdate: "upgrade install",
   updateChannel: "version release beta preview stable",
   multiAccounts: "login profiles switch",
