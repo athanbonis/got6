@@ -1,3 +1,4 @@
+import { kitTemplatesDir } from "../../src/server/kit/kitAssets.js"
 import { createEngineCommandList, type EngineCommandList } from "../../src/server/engine/engineCommandList.js"
 import { createConnectionsStore, type ConnectionsStore } from "../../src/server/settings/connectionsStore.js"
 import { LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
@@ -936,11 +937,11 @@ test("the run's guidance follows the space's pack, holds Got6's tools only when 
   }
   for (const paneId of ["m1", "m2", "m3"]) expect(await engine.prompt(paneId, "hi")).toMatchObject({ ok: true })
   // Pack on: today's text, tools and all.
-  expect(told("m1")).toBe(agentGuidance({ lead: false, pack: true, tools: ["report_steps", "attach_repo"] }).text)
+  expect(told("m1")).toBe(agentGuidance({ lead: false, pack: true, tools: ["report_steps", "attach_repo"], kitDir: kitTemplatesDir() }).text)
   expect(told("m1")).toContain(".superpowers/design/reports")
   expect(engine.guidanceSent("m1")).toBe(told("m1"))
   // Pack off: the base only.
-  expect(told("m2")).toBe(agentGuidance({ lead: false, pack: false, tools: ["report_steps", "attach_repo"] }).text)
+  expect(told("m2")).toBe(agentGuidance({ lead: false, pack: false, tools: ["report_steps", "attach_repo"], kitDir: kitTemplatesDir() }).text)
   expect(told("m2")).not.toMatch(/superpowers|haiku/)
   // The lead: nothing, though its space has the pack on.
   expect(told("m3")).toBeNull()
@@ -963,7 +964,7 @@ test("without a reachable Got6 endpoint the guidance names no Got6 tool", async 
   expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   const args = seen[0] ?? []
   const text = args[args.indexOf("--append-system-prompt") + 1] ?? ""
-  expect(text).toBe(agentGuidance({ lead: false, pack: false, tools: [] }).text)
+  expect(text).toBe(agentGuidance({ lead: false, pack: false, tools: [], kitDir: kitTemplatesDir() }).text)
   expect(text).not.toMatch(/report_steps|attach_repo/)
 })
 

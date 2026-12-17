@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { agentGuidance, isRunningReply } from "../../src/shared/agentGuidance.js"
+import { agentGuidance, isRunningReply, kitRule } from "../../src/shared/agentGuidance.js"
 import { parseDigest } from "../../src/shared/digest.js"
 
 const TOOLS = ["report_steps", "attach_repo"]
@@ -79,4 +79,16 @@ test("agents write links as markdown, and a digest with a markdown PR link still
   expect(text).toContain("as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number.")
   const digest = parseDigest("Done.\nDigest:\nstatus: done\nPR: [#177](https://github.com/owner/repo/pull/177)\ntests: pass\nchanged: a.ts\nopen question: none")
   expect(digest?.pr).toBe("[#177](https://github.com/owner/repo/pull/177)")
+})
+
+test("agents are told the kit rules with the templates folder, with or without the pack; no folder, no rule", () => {
+  expect(agentGuidance({ lead: false, pack: false, tools: [] }).text).not.toContain("kit.css")
+  for (const pack of [false, true]) {
+    const { text } = agentGuidance({ lead: false, pack, tools: [], kitDir: "/opt/got6/kit/templates" })
+    expect(text).toContain("copy a template from /opt/got6/kit/templates (report.html")
+    expect(text).toContain("/kit/kit.css")
+    expect(kitRule("/x").split(" ").length).toBeLessThan(75)
+    expect(text).toContain("holds back a link that has errors")
+    expect(text).not.toMatch(/["\n]/)
+  }
 })

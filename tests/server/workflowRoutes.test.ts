@@ -1,3 +1,4 @@
+import { kitTemplatesDir } from "../../src/server/kit/kitAssets.js"
 import { rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
@@ -47,7 +48,7 @@ test("the view: off by default, Claude and Codex told the base text, the other k
   const body = await view()
   expect(body).toMatchObject({ pack: false, source: "default" })
   const claude = body.perEngine.find((entry: { kind: string }) => entry.kind === "claude")
-  expect(claude).toEqual({ kind: "claude", delivered: true, text: agentGuidance({ lead: false, pack: false, tools: TOOLS }).text })
+  expect(claude).toEqual({ kind: "claude", delivered: true, text: agentGuidance({ lead: false, pack: false, tools: TOOLS, kitDir: kitTemplatesDir() }).text })
   const codex = body.perEngine.find((entry: { kind: string }) => entry.kind === "codex")
   expect(codex).toMatchObject({ delivered: true, text: expect.stringContaining("Digest:") })
   for (const kind of ["kimi", "grok", "antigravity"]) {
@@ -61,7 +62,7 @@ test("the switch: the owner turns it on, the view follows, the lead may not chan
   expect((await put(true)).statusCode).toBe(204)
   const body = await view()
   expect(body).toMatchObject({ pack: true, source: "set" })
-  expect(body.perEngine.find((entry: { kind: string }) => entry.kind === "claude").text).toBe(agentGuidance({ lead: false, pack: true, tools: TOOLS }).text)
+  expect(body.perEngine.find((entry: { kind: string }) => entry.kind === "claude").text).toBe(agentGuidance({ lead: false, pack: true, tools: TOOLS, kitDir: kitTemplatesDir() }).text)
   expect((await put(false, { [LEAD_HEADER]: "1" })).statusCode).toBe(403)
   expect(homes.workflow({ id: "w1", label: "alpha" })).toBe("owner")
   expect((await put("yes")).json()).toEqual({ error: "bad_value" })
@@ -81,7 +82,7 @@ test("guidanceByKind: a protocol session gets the base text, a kind without Got6
     { kind: "claude", delivered: true, session: false, tools: true },
     { kind: "codex", delivered: false, session: true, tools: false },
   ])
-  expect(claude?.text).toBe(agentGuidance({ lead: false, pack: true, tools: TOOLS }).text)
-  expect(codex?.text).toBe(agentGuidance({ lead: false, pack: true, tools: [] }).base)
+  expect(claude?.text).toBe(agentGuidance({ lead: false, pack: true, tools: TOOLS, kitDir: kitTemplatesDir() }).text)
+  expect(codex?.text).toBe(agentGuidance({ lead: false, pack: true, tools: [], kitDir: kitTemplatesDir() }).base)
   expect(codex?.text).not.toMatch(/report_steps|haiku/)
 })
