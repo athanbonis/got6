@@ -125,3 +125,12 @@ test("the mine switch shows only when offered, never for the lead, and flips the
   expect(avatarMenuItems(agent({ deskLead: true }), true, withMine, actions).some((item) => item.label.includes("mine"))).toBe(false)
   expect(avatarMenuItems(agent(), false, withMine, actions).some((item) => item.label.includes("mine"))).toBe(false)
 })
+
+test("the lead's menu has only Switch model, Hand over, Change avatar and Notebook; other agents keep the full menu", () => {
+  const s = { ...switches(), onHandover: vi.fn(), onShowNotebook: vi.fn() }
+  const lead = agent({ deskLead: true, folder: { repo: "shop", branch: "main", isWorktree: false } })
+  const labels = (a: Agent): string[] => avatarMenuItems(a, true, s, actions).map((entry) => entry.label)
+  expect(labels(lead)).toEqual(["Switch model…", "Hand over to a fresh session", "Change avatar…", "Notebook"])
+  const other = labels(agent())
+  for (const label of ["Mention", "End agent", "Turn on delegate", "See its screen"]) expect(other).toContain(label)
+})

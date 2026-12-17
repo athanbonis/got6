@@ -12,6 +12,7 @@ export interface AvatarActions {
 // The menu on a message avatar: the agent menu, minus rename (its field lives in the sidebar).
 export function avatarMenuItems(agent: Agent | undefined, engineUp: boolean, switches: AgentSwitches, actions: AvatarActions): MenuItem[] {
   if (agent === undefined || agent.gone) return []
+  if (agent.deskLead === true) return leadMenuItems(agent, engineUp, switches)
   const base: MenuItem[] = []
   for (const item of agentMenuItems(agent, engineUp)) {
     if (item.id === "mention") base.push({ ...item, onSelect: () => actions.mention(agent) })
@@ -31,5 +32,16 @@ export function agentSwitchItems(agent: Agent, engineUp: boolean, switches: Agen
     ...changesItems(agent).map((item): MenuItem => ({ ...item, onSelect: () => switches.onShowChanges(agent) })),
     ...(switches.onShowNotebook ? notebookItems(agent).map((item): MenuItem => ({ ...item, onSelect: () => switches.onShowNotebook?.(agent) })) : []),
     ...screenItems(agent).map((item): MenuItem => ({ ...item, onSelect: () => switches.onShowScreen(agent) })),
+  ]
+}
+
+// The lead's own menu: no Mention (you are talking to it), no End (a handover restarts it), no delegate (it hands work
+// to agents) and no "See its screen" (each reply has its own).
+export function leadMenuItems(agent: Agent, engineUp: boolean, switches: AgentSwitches): MenuItem[] {
+  return [
+    ...switchMenuItems(agent, engineUp, switches.models, switches.efforts).map((item): MenuItem => ({ ...item, onSelect: () => switches.onSwitchModel(agent) })),
+    ...(switches.onHandover ? handoverItems(agent, engineUp).map((item): MenuItem => ({ ...item, onSelect: () => switches.onHandover?.(agent) })) : []),
+    ...changeAvatarItems(agent, engineUp).map((item): MenuItem => ({ ...item, onSelect: () => switches.onChangeAvatar(agent) })),
+    ...(switches.onShowNotebook ? notebookItems(agent).map((item): MenuItem => ({ ...item, onSelect: () => switches.onShowNotebook?.(agent) })) : []),
   ]
 }
