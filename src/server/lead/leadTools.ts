@@ -19,7 +19,7 @@ import type { McpTool } from "../permissions/permissionMcp.js"
 import { LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_FOLLOW_UP_TOOL, LEAD_GROUP_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_REACT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_RUN_COMMAND_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_PLAN_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WEB_SEARCH_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL } from "../engine/toolNames.js"
 import { checkReplyRange, MAX_LAST_REPLIES, MAX_ONE_REPLY, REPLY_PREVIEW, repliesText, type ReplyTraffic } from "./leadReplies.js"
 import { checkFollowUpArgs } from "./followUpArgs.js"
-import { MAX_PLAN_ITEMS, MAX_PLAN_TEXT } from "../../shared/leadPlan.js"
+import { MAX_PLAN_EST, MAX_PLAN_ITEMS, MAX_PLAN_TEXT, MAX_PLAN_WHY } from "../../shared/leadPlan.js"
 import { checkPlanItems } from "./planArgs.js"
 import type { PlanInput } from "./leadPlans.js"
 import { memoryForPrompt } from "./leadMemory.js"
@@ -1030,7 +1030,7 @@ function planTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: 
   return [
     {
       name: LEAD_SET_PLAN_TOOL,
-      description: `Sets your plan for a space: the ordered steps, shown as a chain on its Progress tab. Each call replaces the whole plan; an empty items list clears it. A plan lasts until the end of the day. Steps tick by themselves: one with pr is done when that PR merges; one with agent is done when that agent's job finishes with a done digest, failed with a failed digest. Set done: true on a step already finished. At most ${MAX_PLAN_ITEMS} steps, each a few words (${MAX_PLAN_TEXT} characters), like "#179 bars", "CI", "merge", "restart", "release".`,
+      description: `Sets your plan for a space: the ordered steps, shown as a chain on its Progress tab. Each call replaces the whole plan; an empty items list clears it. A plan lasts until the end of the day. Steps tick by themselves: one with pr is done when that PR merges; one with agent is done when that agent's job finishes with a done digest, failed with a failed digest. Set done: true on a step already finished. Optional per step: why (one line, up to ${MAX_PLAN_WHY} characters, shown when the owner opens the step), est (minutes), after (exact texts of earlier steps it waits on), branch, gate: true (needs the owner's OK; never ticks by itself). The owner can skip, approve and reorder steps; your next set_plan keeps that for steps with the same text. At most ${MAX_PLAN_ITEMS} steps, each a few words (${MAX_PLAN_TEXT} characters), like "#179 bars", "CI", "merge", "restart", "release".`,
       inputSchema: {
         type: "object",
         properties: {
@@ -1046,6 +1046,11 @@ function planTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: 
                 pr: { type: "string", description: "owner/repo#number, to tick when it merges." },
                 agent: { type: "string", description: "The agent doing it (name or pane id, in this space), to tick when it finishes." },
                 done: { type: "boolean", description: "Already done (true), or open again (false). Left out: a step you had keeps its state." },
+                why: { type: "string", maxLength: MAX_PLAN_WHY, description: "Why this step, one line." },
+                est: { type: "integer", minimum: 1, maximum: MAX_PLAN_EST, description: "Minutes it should take." },
+                after: { type: "array", items: { type: "string" }, description: "Exact texts of earlier steps in this list it waits on." },
+                branch: { type: "string", description: "The branch it works on." },
+                gate: { type: "boolean", description: "Needs the owner's OK; never ticks by itself." },
               },
               required: ["text"],
             },

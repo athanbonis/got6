@@ -1,5 +1,5 @@
 import { questionOf, isOpenDecision, type Decision } from "../../src/shared/leadDesk.js"
-import type { PlanState, SpacePlan } from "../../src/shared/leadPlan.js"
+import { planPrUrl, type PlanState, type SpacePlan } from "../../src/shared/leadPlan.js"
 import type { Agent, PendingFollowUp, PendingPermission, Space } from "../../src/shared/types.js"
 import type { JobGroups, ProgressJob } from "./progress.js"
 import { formatClock } from "./format.js"
@@ -8,7 +8,7 @@ import { minutesText, stepLabel } from "./progress.js"
 // The Progress tab's other groups: the lead's plan, what is queued, what waits for the owner, what is done today.
 // Pure, so the components only draw it.
 
-export const prUrl = (repo: string, number: number): string => `https://github.com/${repo}/pull/${number}`
+export const prUrl = planPrUrl
 export const runUrl = (repo: string, number: number): string => `https://github.com/${repo}/actions/runs/${number}`
 
 // The space's GitHub repo ("owner/repo"): from the plan's PRs, then attached repos, then its links; null when none shows.
@@ -44,19 +44,72 @@ export function linkParts(text: string, repo: string | null): TextPart[] {
   return parts.length === 0 ? [{ text }] : parts
 }
 
-export interface ChainStep {
+export interface StepRow {
+  key: string
   text: string
   state: PlanState
-  // The first open step: where the plan is now.
+  // The first open step that is not waiting on another: where the plan is now.
   current: boolean
   href: string | null
+  why: string | null
+  // "~6 min"
+  est: string | null
+  result: { label: string; url: string | null } | null
+  branch: string | null
+  // The first earlier step it waits on that is not done or skipped yet; derived here, never stored.
+  waitingOn: string | null
+  // A gate step nothing else holds back: it needs the owner's OK.
+  needsOk: boolean
+  canUp: boolean
+  canDown: boolean
 }
 
-// The plan as one chain: done steps, the first open one marked current, the rest. Empty without a plan.
-export function chainOf(plan: SpacePlan | undefined): ChainStep[] {
+const settled = (state: PlanState): boolean => state === "done" || state === "skipped"
+
+// The plan as steps to draw: blocked and needs-OK worked out from `after` and `gate`. Empty without a plan.
+export function stepRows(plan: SpacePlan | undefined): StepRow[] {
   if (plan === undefined) return []
-  const now = plan.items.findIndex((item) => item.state === "open")
-  return plan.items.map((item, index) => ({ text: item.text, state: item.state, current: index === now, href: item.pr ? prUrl(item.pr.repo, item.pr.number) : null }))
+  const waiting = (item: SpacePlan["items"][number]): string | null => (item.state === "open" ? ((item.after ?? []).find((name) => plan.items.some((other) => other.text === name && !settled(other.state))) ?? null) : null)
+  const now = plan.items.findIndex((item) => item.state === "open" && waiting(item) === null)
+  return plan.items.map((item, index) => {
+    const waitingOn = waiting(item)
+    return {
+      key: `${index}:${item.text}`,
+      text: item.text,
+      state: item.state,
+      current: index === now,
+      href: item.pr ? prUrl(item.pr.repo, item.pr.number) : null,
+      why: item.why ?? null,
+      est: item.est === undefined || item.state !== "open" ? null : `~${item.est} min`,
+      result: item.result ? { label: item.result.label, url: item.result.url ?? null } : null,
+      branch: item.branch ?? null,
+      waitingOn,
+      needsOk: item.gate === true && item.state === "open" && waitingOn === null,
+      canUp: index > 0,
+      canDown: index < plan.items.length - 1,
+    }
+  })
+}
+
+export interface PlanSummary {
+  done: number
+  // Without skipped steps.
+  total: number
+  // The step in hand: "CI"; "your OK" when only a gate is left; null when nothing is open.
+  now: string | null
+  // "3/7 · now: CI"
+  line: string
+}
+
+// The compact line for the space list.
+export function planSummary(plan: SpacePlan | undefined): PlanSummary | null {
+  if (plan === undefined || plan.items.length === 0) return null
+  const rows = stepRows(plan)
+  const done = rows.filter((row) => row.state === "done").length
+  const total = rows.filter((row) => row.state !== "skipped").length
+  const current = rows.find((row) => row.current)
+  const now = current ? (current.needsOk ? `${current.text} (your OK)` : current.text) : (rows.find((row) => row.state === "open")?.text ?? null)
+  return { done, total, now, line: now === null ? `${done}/${total} · done` : `${done}/${total} · now: ${now}` }
 }
 
 export interface QueuedRow {

@@ -1,0 +1,80 @@
+import { expect, test } from "vitest"
+import { parsePlan, planExtras, type SpacePlan } from "../../src/shared/leadPlan.js"
+import { checkPlanItems } from "../../src/server/lead/planArgs.js"
+import { createLeadPlans } from "../../src/server/lead/leadPlans.js"
+import { tickPlan } from "../../src/server/lead/planTick.js"
+import { agentReportLine } from "../../src/server/lead/followUpWatch.js"
+import type { Message } from "../../src/shared/types.js"
+
+// Richer plan steps: why, est, after, branch, gate, result, and the fourth state "skipped".
+
+const DAY = Date.parse("2026-12-17T10:00:00")
+const AT = "2026-12-17T09:00:00.000Z"
+const nobody = (agent: unknown) => ({ ok: false as const, error: `No agent "${String(agent)}".` })
+
+test("an old plan still parses; the new fields are read and bad ones dropped", () => {
+  const old = { updatedAt: AT, items: [{ text: "CI", state: "open", at: AT }] }
+  expect(parsePlan(old)).toEqual({ updatedAt: AT, items: [{ text: "CI", state: "open", at: AT }] })
+  const rich = parsePlan({
+    updatedAt: AT,
+    ownerOrdered: true,
+    items: [{ text: "CI", state: "skipped", at: AT, why: "  proof\nof green ", est: 6, after: ["a", "", 3], branch: "b", gate: true, result: { label: "Merged", url: "https://x.y/1" }, ownerEdited: true }, { text: "z", state: "open", at: AT, est: 99, gate: "yes", result: { label: "" } }],
+  })
+  expect(rich?.ownerOrdered).toBe(true)
+  expect(rich?.items[0]).toEqual({ text: "CI", state: "skipped", at: AT, why: "proof of green", est: 6, after: ["a"], branch: "b", gate: true, result: { label: "Merged", url: "https://x.y/1" }, ownerEdited: true })
+  expect(rich?.items[1]).toEqual({ text: "z", state: "open", at: AT })
+  expect(planExtras({ result: { label: "x", url: "javascript:alert(1)" } }).result).toEqual({ label: "x" })
+})
+
+test("set_plan takes why, est, after, branch and gate, and says what is wrong", () => {
+  const ok = checkPlanItems([{ text: "CI", why: "Green is the proof.", est: 6, branch: "usage-7day" }, { text: "merge", gate: true, after: ["CI"] }], nobody)
+  expect(ok).toEqual({ ok: true, items: [{ text: "CI", why: "Green is the proof.", est: 6, branch: "usage-7day" }, { text: "merge", gate: true, after: ["CI"] }] })
+  const bad = (item: object, part: string) => {
+    const out = checkPlanItems([{ text: "first" }, { text: "x", ...item }], nobody)
+    expect(out.ok).toBe(false)
+    expect(out.ok ? "" : out.error).toContain(part)
+  }
+  bad({ why: "w".repeat(141) }, "items[1].why: at most 140")
+  bad({ est: 13 }, "items[1].est: whole minutes, 1 to 12")
+  bad({ est: 1.5 }, "items[1].est")
+  bad({ gate: "yes" }, "items[1].gate: true or false")
+  bad({ after: "first" }, "items[1].after: a list")
+  bad({ after: ["later"] }, 'is not an earlier step')
+  bad({ after: ["x"] }, "is not an earlier step")
+  expect(checkPlanItems([{ text: "a", est: null, why: "", after: [], gate: false }], nobody)).toEqual({ ok: true, items: [{ text: "a" }] })
+})
+
+test("a merged PR sets its link as the result; an agent's finish sets its report line; a gate and a skipped step never tick", () => {
+  const plan: SpacePlan = {
+    updatedAt: AT,
+    items: [
+      { text: "pr", state: "open", at: AT, pr: { repo: "Org/Repo", number: 7 } },
+      { text: "job", state: "open", at: AT, agent: "w1:p1" },
+      { text: "gated", state: "open", at: AT, gate: true, pr: { repo: "org/repo", number: 7 }, agent: "w1:p1" },
+      { text: "set aside", state: "skipped", at: AT, pr: { repo: "org/repo", number: 7 }, agent: "w1:p1" },
+    ],
+  }
+  const next = tickPlan(plan, new Set(["org/repo#7"]), () => "success", () => "Usage chart, 7 days")
+  expect(next?.items.map((item) => item.state)).toEqual(["done", "done", "open", "skipped"])
+  expect(next?.items[0]?.result).toEqual({ label: "#7 merged", url: "https://github.com/Org/Repo/pull/7" })
+  expect(next?.items[1]?.result).toEqual({ label: "Usage chart, 7 days" })
+  expect(tickPlan({ ...plan, items: plan.items.slice(2) }, new Set(["org/repo#7"]), () => "success")).toBeNull()
+})
+
+test("the report line is the changed line of the first done or failed digest after the step began", () => {
+  const reply = (text: string, at: string): Message => ({ kind: "reply", paneId: "w1:p1", at, text }) as unknown as Message
+  const digest = (status: string, changed: string) => `Done.\nDigest:\nstatus: ${status}\nPR: none\ntests: ok\nchanged: ${changed}\nopen question: none`
+  const all = [reply(digest("done", "too early"), "2026-12-17T08:00:00.000Z"), reply(digest("blocked", "not yet"), "2026-12-17T09:30:00.000Z"), reply(digest("done", "7-day chart"), "2026-12-17T10:00:00.000Z")]
+  expect(agentReportLine(all, "w1:p1", AT)).toBe("7-day chart")
+  expect(agentReportLine(all, "w1:p2", AT)).toBeNull()
+})
+
+test("set keeps the why and result of a step with the same text", () => {
+  const plans = createLeadPlans(undefined, () => DAY)
+  plans.set("w1", [{ text: "pr", pr: { repo: "o/r", number: 7 }, why: "first" }])
+  plans.tick(new Set(["o/r#7"]), () => null)
+  plans.set("w1", [{ text: "pr", pr: { repo: "o/r", number: 7 }, why: "second" }, { text: "next", after: ["pr"] }])
+  const items = plans.get("w1")?.items
+  expect(items?.[0]).toMatchObject({ state: "done", why: "second", result: { label: "#7 merged" } })
+  expect(items?.[1]?.after).toEqual(["pr"])
+})

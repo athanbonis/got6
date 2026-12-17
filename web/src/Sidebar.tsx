@@ -29,6 +29,8 @@ import { AgentTags, HelpersChip } from "./TeamList.js"
 import { ReposBadge } from "./RepoViews.js"
 import { ContextBar, ContextPeek, useContextLimit } from "./UsageMeters.js"
 import { useSidebarDrag } from "./useSidebarDrag.js"
+import { planSummary } from "./progressView.js"
+import "./progress.css"
 import type { GroupActions } from "./useSpaceGroups.js"
 
 type Drag = ReturnType<typeof useSidebarDrag>
@@ -355,6 +357,7 @@ function SpaceRow({ space, groupId, sectionIds, active, unread, engineUp, naviga
     return { label: `${space.label}`, items }
   })
   const dragging = drag.dragging?.kind === "space" && drag.dragging.id === space.id
+  const plan = planSummary(space.plan)
   // Placing a space checks it on a fresh snapshot, so it needs the engine.
   const source = engineUp ? drag.source({ kind: "space", id: space.id, groupId }) : {}
   return (
@@ -381,6 +384,7 @@ function SpaceRow({ space, groupId, sectionIds, active, unread, engineUp, naviga
           )}
           {space.label}
           {status !== undefined && <span className={`space-status${status.needs ? " needs" : ""}`}>{status.text}</span>}
+          {plan !== null && <span className="space-plan">{plan.line}</span>}
         </span>
         {status?.needs === true && <NeedsDot />}
         <Badge count={unread} />

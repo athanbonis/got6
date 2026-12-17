@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import { checklistOf, grewNote, jobGroups, runningFor, stepLabel, stepPercent, type ProgressJob } from "./progress.js"
-import { chainOf, doneRows, followUpRows, jobMeta, linkParts, queuedRows, spaceRepo, waitingRows, type WaitingRow } from "./progressView.js"
+import { doneRows, followUpRows, jobMeta, linkParts, queuedRows, spaceRepo, waitingRows, type WaitingRow } from "./progressView.js"
+import { PlanSteps } from "./PlanSteps.js"
 import { useVisible } from "./useVisible.js"
 import "./progress.css"
 
@@ -147,12 +148,11 @@ export function ProgressPanel({ space, agents, messages, kinds, decisions, asks,
   const now = useMinute()
   const groups = useMemo(() => jobGroups(agents, messages, kinds, now), [agents, messages, kinds, now])
   const repo = spaceRepo(space)
-  const chain = chainOf(space.plan)
   const queued = queuedRows(agents)
   const followUps = followUpRows(space.followUps)
   const waiting = waitingRows({ spaceId: space.id, agents, asks, decisions })
   const done = doneRows(groups)
-  const nextCount = (chain.length > 0 ? 1 : 0) + queued.length + followUps.length
+  const nextCount = (space.plan && space.plan.items.length > 0 ? 1 : 0) + queued.length + followUps.length
   const nothing = groups.running.length === 0 && nextCount === 0 && waiting.length === 0 && done.length === 0
   return (
     <div className="pg">
@@ -182,31 +182,7 @@ export function ProgressPanel({ space, agents, messages, kinds, decisions, asks,
               <span className="pg-meta">{row.held ? "held" : "waiting"}</span>
             </li>
           ))}
-          {chain.length > 0 && (
-            <li className="pg-chain" aria-label="Lead plan">
-              <span className="pg-lbl">Lead plan</span>
-              {chain.map((step, index) => (
-                <Fragment key={index}>
-                  {index > 0 && (
-                    <span className="pg-arrow" aria-hidden="true">
-                      →
-                    </span>
-                  )}
-                  <span className={`pg-step-chain ${step.state}${step.current ? " cur" : ""}`} aria-current={step.current ? "step" : undefined}>
-                    {step.state === "done" && <span className="visually-hidden">Done: </span>}
-                    {step.state === "failed" && <span className="visually-hidden">Failed: </span>}
-                    {step.href === null ? (
-                      step.text
-                    ) : (
-                      <a href={step.href} target="_blank" rel="noreferrer">
-                        {step.text}
-                      </a>
-                    )}
-                  </span>
-                </Fragment>
-              ))}
-            </li>
-          )}
+          {space.plan && space.plan.items.length > 0 && <PlanSteps plan={space.plan} />}
         </ul>
       </Group>
       <Group title="Waiting on you" count={waiting.length}>

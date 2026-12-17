@@ -166,7 +166,7 @@ import { createLimitWaits, type LimitWaitStore } from "../engine/limitWait.js"
 import { registerLimitWaitRoutes } from "./limitWaitRoutes.js"
 import type { PrSnapshotStore } from "../prs/prSnapshotStore.js"
 import { leadQuietStart } from "../lead/leadRestart.js"
-import { agentOutcome, parseRunView, runViewArgs } from "../lead/followUpWatch.js"
+import { agentOutcome, agentReportLine, parseRunView, runViewArgs } from "../lead/followUpWatch.js"
 import { createScheduler, type Scheduler } from "../lead/scheduler.js"
 import type { FollowAgent, FollowUpInput } from "../../shared/followUp.js"
 import { registerScheduleRoutes } from "../lead/scheduleRoutes.js"
@@ -833,7 +833,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), onMerged: (merged) => leadPlans.tick(merged, () => null), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
   poller.onTick?.(async (snapshot) => spaceStatus.check(snapshot.spaces))
   // A step tied to an agent ticks when that agent finishes a job.
-  poller.onTick?.(async () => leadPlans.tick(new Set(), (paneId, since) => agentOutcome(store.all(), paneId, since)))
+  poller.onTick?.(async () => leadPlans.tick(new Set(), (paneId, since) => agentOutcome(store.all(), paneId, since), (paneId, since) => agentReportLine(store.all(), paneId, since)))
   if (leadRuntime) poller.onTick?.((snapshot) => leadRuntime.check(snapshot))
   // An agent stopped by its plan's usage limit goes on by itself once it resets; what waits for it goes first.
   const limitOwner = (agent: { paneId: string; name: string; agentType: string }): string | null => (deps.accounts ? accountOwner(deps.accounts, agent) : undefined) ?? adapterFor(agent.agentType)?.label ?? null

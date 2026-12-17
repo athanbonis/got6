@@ -11,7 +11,7 @@ import { tickPlan } from "./planTick.js"
 
 export const LEAD_PLANS_FILE = "lead-plans.json"
 
-export type PlanInput = Omit<PlanItem, "at" | "state"> & { done?: boolean }
+export type PlanInput = Omit<PlanItem, "at" | "state" | "result" | "ownerEdited"> & { done?: boolean }
 
 export interface LeadPlans {
   // Replaces the space's plan; an empty list clears it. A step the plan already had (same text) keeps its time and, unless done is given, its state.
@@ -19,7 +19,7 @@ export interface LeadPlans {
   // Today's plan; null when none.
   get(space: string): SpacePlan | null
   // Merged PRs ("owner/repo#n", lower case) and agent finishes tick steps.
-  tick(merged: ReadonlySet<string>, outcome: (agent: string, since: string) => FollowOutcome | null): void
+  tick(merged: ReadonlySet<string>, outcome: (agent: string, since: string) => FollowOutcome | null, line?: (agent: string, since: string) => string | null): void
   // Every plan of today, by space id.
   all(): Record<string, SpacePlan>
   saved(): Promise<void>
@@ -49,6 +49,12 @@ export function parseLeadPlansFile(raw: string | null): Record<string, SpacePlan
   }
 }
 
+// The owner ordered this plan: steps it already had keep that order; new steps follow, in the lead's order.
+function ownerOrder(before: readonly PlanItem[], next: readonly PlanItem[]): PlanItem[] {
+  const kept = before.flatMap((old) => next.filter((item) => item.text === old.text))
+  return [...kept, ...next.filter((item) => !before.some((old) => old.text === item.text))]
+}
+
 const sameDay = (a: string, b: number): boolean => new Date(a).toDateString() === new Date(b).toDateString()
 
 export function createLeadPlans(store: LeadPlansStore | undefined, now: () => number = Date.now): LeadPlans {
@@ -76,22 +82,26 @@ export function createLeadPlans(store: LeadPlansStore | undefined, now: () => nu
       const next = items.slice(0, MAX_PLAN_ITEMS).map((input): PlanItem => {
         const { done, ...rest } = input
         const old = before.find((item) => item.text === input.text)
-        const state = done === true ? "done" : done === false ? "open" : (old?.state ?? "open")
-        return { ...rest, state, at: old?.at ?? at }
+        // A step the owner set aside or approved stays so, whatever the lead says.
+        const kept = old?.ownerEdited === true
+        const state = kept ? old.state : done === true ? "done" : done === false ? "open" : (old?.state === "skipped" ? "open" : (old?.state ?? "open"))
+        return { ...rest, state, at: old?.at ?? at, ...(old?.result && state === old.state ? { result: old.result } : {}), ...(kept ? { ownerEdited: true } : {}) }
       })
+      const ownerOrdered = plans.get(space)?.ownerOrdered === true
+      const ordered = ownerOrdered ? ownerOrder(before, next) : next
       if (next.length === 0) plans.delete(space)
-      else plans.set(space, { items: next, updatedAt: at })
+      else plans.set(space, { items: ordered, updatedAt: at, ...(ownerOrdered ? { ownerOrdered: true } : {}) })
       save()
     },
     get: (space) => {
       prune()
       return plans.get(space) ?? null
     },
-    tick: (merged, outcome) => {
+    tick: (merged, outcome, line) => {
       prune()
       let changed = false
       for (const [space, plan] of plans) {
-        const next = tickPlan(plan, merged, outcome)
+        const next = tickPlan(plan, merged, outcome, line)
         if (next === null) continue
         plans.set(space, next)
         changed = true
