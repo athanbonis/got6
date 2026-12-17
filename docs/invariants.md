@@ -319,12 +319,11 @@ In Auto it has Codex's own web search, over OpenAI's index (`indexed`), never `l
 
 ## 27. The lead's live updates are never replies
 
-While the lead works, the text it wrote before its latest tool call shows faintly in its chat: the latest one only, one line of at most 300 characters, in memory only. It is never stored as a message, so it gives no chime, unread mark or nudge, Talk never reads it and it is never the last reply. It goes when the turn ends, before the reply is stored; a text with no tool call after it (the reply, or "(quiet)") is never an update, and "(quiet)" never shows. Other agents' texts are not shown this way.
+While the lead works, the text it wrote before its latest tool call is an update event inside the engine only: the server never sends it to the page and no chat shows it (only "Got6 is working…" shows). It is never stored as a message, so it gives no chime, unread mark or nudge, Talk never reads it and it is never the last reply. The turn's end clears it before the reply is stored; a text with no tool call after it (the reply, or "(quiet)") is never an update.
 
 - `server/headless.test.ts`: "a text before a tool call becomes the turn's update, never its reply or Talk's draft; the turn's end clears it first"; "a final text with no tool call after it, such as (quiet), is never an update; an exit clears one"
-- `server/leadUpdates.test.ts`: "only the lead's update is kept, the latest one, as one short line; (quiet) and the turn's end clear it"
 - `server/fakeClaude.test.ts`, `server/fakeCodex.test.ts`: "a ... text before a tool call (command) is pushed as an update, never a reply, and cleared before the reply"
-- `web/derive.test.ts`: "liveUpdateText: the working lead's update only; none once it stops or is gone"
+- `web/leadNoInterim.test.ts`: "the chat never renders the lead's live update"; "the state the server sends has no live update"
 
 ## Proposed tests
 
@@ -343,3 +342,9 @@ A follow-up (the lead's `follow_up_job`) is marked done and saved in `schedule.j
 
 - `server/followUps.test.ts`: "an agent counts as finished at its first done or failed digest after the follow-up"; "a reply that came while Got6 was down is found after a restart"; "it fires once: saved as done before the send, and never again on later ticks or after a restart"; "when success and the agent failed: dropped, nothing sent"; "waiting more than 7 days: dropped and the lead told"; "at most 10 waiting; finished ones don't count; cancel frees a place"; "an old schedule.json without follow-ups still loads"; "a rerun restarts the wait instead of firing on the old attempt"; "gh errors keep waiting and never fire"; "cancelling while gh is answering sends nothing"; "a paused lead holds it: shown as held, sent once after the resume, never marked failed"; "paused between the check and the send: back to waiting, held, then sent once"; "held while paused still drops after 7 days"
 - `server/leadSend.test.ts`: "a follow-up's send goes only to the agent it was set for"
+
+## 30. The lead's plan only shows; it ticks only on a real event
+
+`set_plan` changes nothing but the plan shown on the space's Progress tab (`lead-plans.json`). A plan from an earlier local day is gone. A step ticks by itself only when its PR is seen merged (done), or when the agent it names has a first reply after the step began whose digest says done (done) or failed (failed), the same finish test as follow-ups; open steps only, and a step already done or failed never moves back by itself. Each call replaces the whole plan; at most 12 steps.
+
+- `server/leadPlans.test.ts`: "set replaces the whole plan, an empty list clears it, and a known step keeps its state and time"; "a plan from an earlier day is gone"; "auto-tick: a merged PR is done; an agent's finish is done or failed; only open steps move"

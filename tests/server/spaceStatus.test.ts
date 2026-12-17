@@ -182,6 +182,16 @@ test("a merged PR is marked, and folds into More after 7 days", async () => {
   expect(homes.autoLinks(SPACE).more.map((link) => link.url)).toEqual([PR1])
 })
 
+test("a merged PR is told to the plan, with its repo and number in lower case", async () => {
+  await withAutoPrs(PR1, PR2)
+  reply = answer(open(), { state: "MERGED" })
+  const told: string[][] = []
+  const runtime = createSpaceStatus({ run: async (args) => (args[1] === "user" ? user : reply), spaceHomes: homes, isLeadDesk: () => false, now: () => clock, onMerged: (merged) => told.push([...merged]) })
+  runtime.check([SPACE])
+  await runtime.idle()
+  expect(told).toEqual([["acme/widgets#1"]])
+})
+
 test("one note with all events of the space; none when nothing changed or on first sight", async () => {
   await withAutoPrs(PR1, PR2)
   reply = answer(open(), open())

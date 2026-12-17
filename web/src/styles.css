@@ -1766,18 +1766,6 @@ button.quote-ref:hover {
   padding: 0;
 }
 
-/* The lead's live update: below a reply in weight, at most two lines. */
-.live-update {
-  display: -webkit-box;
-  overflow: hidden;
-  margin: 0 16px 4px;
-  padding-left: 8px;
-  border-left: 2px solid var(--border);
-  font-style: italic;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
 .typing {
   display: inline-flex;
   gap: 2px;

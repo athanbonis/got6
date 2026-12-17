@@ -1,3 +1,4 @@
+import type { Decision } from "../../src/shared/leadDesk.js"
 import { NoteDot } from "./NoteDot.js"
 import type { SwitchPreset } from "./agentControls.js"
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
@@ -22,7 +23,7 @@ import { Composer } from "./Composer.js"
 import { ShellCanvas } from "./shell/ShellCanvas.js"
 import type { ShellState } from "./shell/shellGeometry.js"
 import { tinyShellState } from "./shell/shellState.js"
-import { liveUpdateText, receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
+import { receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
 import { formatTime, formatWorked, withDeviceClock } from "./format.js"
 import { standupGroups, type StandupEntry, type StandupResult } from "./standup.js"
@@ -132,6 +133,9 @@ interface ChannelProps {
   inDrawer?: boolean
   // Tool calls of this channel's agents waiting for Allow or Deny.
   permissions?: readonly PendingPermission[]
+  // The lead's cards, for the Progress tab's "Waiting on you"; "Answer" on one opens them on the Lead page.
+  decisions?: readonly Decision[]
+  onOpenCards?: () => void
   // More rows in the feed, each placed before the first message after at.
   extraLines?: readonly ExtraLine[]
   // The message box's own prompt, hint and prefill.
@@ -178,16 +182,6 @@ function WorkingLine({ text, shell }: { text: string | null; shell?: ShellState 
           {text}
         </>
       )}
-    </div>
-  )
-}
-
-// The lead's latest update in its running turn: faint, one or two lines, replaced by the next and gone at the turn's end.
-function LiveUpdateLine({ text }: { text: string | null }) {
-  if (text === null) return null
-  return (
-    <div className="muted small live-update" title={text}>
-      {text}
     </div>
   )
 }
@@ -685,7 +679,17 @@ export function Channel(props: ChannelProps) {
         {tab === "links" && <SpaceLinksPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}
       </div>
       <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "progress")} aria-labelledby={tabDomId(tabIdBase, "progress")} hidden={tab !== "progress"}>
-        {tab === "progress" && <ProgressPanel agents={members} messages={messages} kinds={props.kinds} />}
+        {tab === "progress" && (
+          <ProgressPanel
+            space={space}
+            agents={members}
+            messages={messages}
+            kinds={props.kinds}
+            decisions={props.decisions ?? []}
+            asks={props.permissions ?? []}
+            onOpenWaiting={(row) => (row.kind === "card" && !deckHere ? props.onOpenCards?.() : spaceTab.choose("messages"))}
+          />
+        )}
       </div>
       {/* Kept mounted while hidden, so the feed keeps its scroll and the message box its text. */}
       <div className="messages-panel" role="tabpanel" id={panelDomId(tabIdBase, "messages")} aria-labelledby={tabDomId(tabIdBase, "messages")} hidden={tab !== "messages"}>
@@ -721,7 +725,6 @@ export function Channel(props: ChannelProps) {
         <PermissionAsks asks={asksInChat(props.permissions ?? [], deckHere)} members={members} />
         <HandoverAsks members={members} onChosen={props.onAboutSaved} />
         <LeadQueuedLines members={members} />
-        <LiveUpdateLine text={liveUpdateText(members)} />
         <AgentNotice text={props.notice ?? null} />
         {props.aboveComposer}
         {/* Under the deck, right above the box. */}

@@ -21,7 +21,6 @@ import {
   unreadCount,
   waitsForYou,
   workingLineText,
-  liveUpdateText,
   workingOnMyPrompt,
   workingText,
   type PendingMention,
@@ -533,9 +532,3 @@ test("the lead's quiet turn shows on Activity but is never an unread row", () =>
   expect(isUnreadRow(unflagged, new Map())).toBe(false)
   expect(unreadCount("w1", [unflagged], null)).toBe(0)
 
-test("liveUpdateText: the working lead's update only; none once it stops or is gone", () => {
-  expect(liveUpdateText([agent("w1:p1", "Lead", { status: "working", liveUpdate: "Checking the PR." })])).toBe("Checking the PR.")
-  expect(liveUpdateText([agent("w1:p1", "Lead", { status: "idle", liveUpdate: "Checking the PR." })])).toBeNull()
-  expect(liveUpdateText([agent("w1:p1", "Lead", { status: "working", gone: true, liveUpdate: "x" })])).toBeNull()
-  expect(liveUpdateText([agent("w1:p1", "Lead", { status: "working" })])).toBeNull()
-})

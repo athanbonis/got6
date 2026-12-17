@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Agent, AgentSteps, Message, Space } from "../../src/shared/types.js"
-import { checklistOf, chipText, DONE_LISTED_MS, grewNote, jobGroups, jobsOfSpace, minutesText, overviewChips, ringOf, runningFor, stepLabel, stepPercent, tookText } from "../../web/src/progress.js"
+import { checklistOf, chipText, DONE_LISTED_MS, grewNote, jobGroups, jobStart, jobsOfSpace, minutesText, overviewChips, ringOf, runningFor, stepLabel, stepPercent, tookText } from "../../web/src/progress.js"
 
 const NOW = Date.parse("2026-12-02T15:00:00Z")
 const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString()
@@ -144,4 +144,26 @@ test("checklistOf: long lists keep two done above the current and fold the rest"
   expect(shown(checklistOf(steps("ddddddddon"), false))).toBe("ddddon+4")
   expect(shown(checklistOf(steps("dddddddd"), false))).toBe("dddddd+2")
   expect(shown(checklistOf(steps("ddddnoooooo"), true))).toBe("ddddnoooooo+0")
+})
+
+test("an idle agent with working helpers is a running job, flagged helperWorking", () => {
+  const groups = jobGroups([agent({ status: "idle", subagents: ["Explore"] }), agent({ paneId: "w" })], [prompt("p1", 9), reply("p1", 8), prompt("w", 3)], kinds, NOW)
+  expect(groups.running.map((job) => [job.paneId, job.helperWorking])).toEqual([["p1", true], ["w", false]])
+  expect(groups.recent).toEqual([])
+})
+
+test("a job's clock covers every turn since the last final reply", () => {
+  const interim = { ...reply("p1", 20), id: "i", interim: true } as Message
+  const messages = [prompt("p1", 90), reply("p1", 80), prompt("p1", 40), interim, prompt("p1", 15)]
+  expect(jobStart(messages, "p1")).toBe(NOW - 40 * 60_000)
+  expect(runningFor(jobGroups([agent()], messages, kinds, NOW).running[0], NOW)).toBe("40 min")
+  const done = jobGroups([agent({ status: "idle" })], [prompt("p1", 50), prompt("p1", 30), reply("p1", 10)], kinds, NOW)
+  expect(tookText(done.recent[0])).toBe("40 min")
+})
+
+test("a new job after a finished one starts fresh; commands and other panes do not count", () => {
+  const command = { ...prompt("p1", 100), command: true } as Message
+  expect(jobStart([command, prompt("p1", 60), reply("p1", 50), prompt("p2", 45), prompt("p1", 5)], "p1")).toBe(NOW - 5 * 60_000)
+  expect(jobStart([command, prompt("p1", 60)], "p1")).toBe(NOW - 60 * 60_000)
+  expect(jobStart([], "p1")).toBeNull()
 })

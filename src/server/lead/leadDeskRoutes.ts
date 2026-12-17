@@ -22,6 +22,7 @@ import { isLeadCard, phoneMayPick } from "../../shared/phone.js"
 import { applyCardAction, type CardActionSetters } from "../spaces/cardActionApply.js"
 import { cardActionLabel, type CardAction } from "../../shared/cardActions.js"
 import { createAnswerDelivery, fateDelivery, type AnswerDelivery } from "./leadAnswers.js"
+import type { LeadPlans } from "./leadPlans.js"
 import { createLeadQueue, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
 import { createLeadSender, type LeadSender } from "./leadSend.js"
 import { createLeadWake, type WakeState } from "./leadWake.js"
@@ -140,6 +141,8 @@ export interface LeadDeskRuntimeDeps {
   schedule?: { create: (raw: unknown) => { ok: true; job: Job } | { ok: false; error: string }; jobs?: () => readonly Job[] }
   // The lead's follow_up_job tool: saves the follow-up; without it the tool is not offered.
   followUp?: { create: (input: FollowUpInput) => { ok: true; followUp: FollowUp } | { ok: false; error: string } }
+  // The lead's plans per space (set_plan); without it the tool is not offered.
+  plans?: Pick<LeadPlans, "set">
   // The lead's make_theme tool: saves a draft theme; without it the tool is not offered.
   themes?: CustomThemes
   // The lead's note_style tool and the style notes in its role text; without it neither is used.
@@ -196,6 +199,8 @@ export interface LeadDeskRuntime {
   followUpSend(to: FollowAgent, text: string): Promise<{ ok: true } | { ok: false; reason: string }>
   // The lead's message waiting for this agent, shown in its chat until sent.
   queuedFor(paneId: string): QueuedTask | null
+  // All held for this agent, oldest first.
+  queuedAll(paneId: string): QueuedTask[]
   // Something waits for this agent that goes by itself once it is free: a lead message, an answer, a job.
   heldFor(paneId: string): boolean
   // Sends the oldest held job to the lead now, if it is there, idle and not paused.
@@ -531,6 +536,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       accounts: deps.status?.accounts,
       bugReports: deps.bugReports,
       scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
+      setPlan: deps.plans ? (space, items) => deps.plans?.set(space, items) : undefined,
       followUpJob: deps.followUp ? followUpFor(paneId, deps.followUp.create) : undefined,
       jobs: deps.schedule?.jobs,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
@@ -739,6 +745,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       return { ok: false, reason: sent.error === PAUSED_TEXT ? LEAD_PAUSED_REASON : sent.error }
     },
     queuedFor: (paneId) => queue.get(paneId),
+    queuedAll: (paneId) => queue.of(paneId),
     heldFor: (paneId) => queue.get(paneId) !== null || answers?.waiting(paneId) === true || (isLead(paneId) && desk.data().held.length > 0),
     answers,
     resumed: () => limiter.reset(),
