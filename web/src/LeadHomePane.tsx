@@ -26,6 +26,7 @@ import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { useAwayMs } from "./useAwayMs.js"
 import { useBackCloses } from "./useGraphList.js"
+import { LeadModeLabel, LeadModeSwitch } from "./LeadModeSwitch.js"
 import "./chatBubbles.css"
 import "./today.css"
 import "./leadHome.css"
@@ -363,12 +364,15 @@ export function LeadHome(props: LeadHomeProps) {
     ) : undefined
   // Narrow boxes hide the text and keep the icon (chatBubbles.css, .stand-btn).
   const standButton = (
-    <button type="button" className="link small stand-btn" title="Where we stand?" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
+    <span className="lead-aside">
+      {props.railSlot === undefined && <LeadModeSwitch />}
+      <button type="button" className="link small stand-btn" title="Where we stand?" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
         <path d="M2 13h12M4 13V8M8 13V3M12 13V6" />
       </svg>
       <span className="stand-label">Where we stand?</span>
-    </button>
+      </button>
+    </span>
   )
   const extraLines = NO_LINES
   const doneEntries = useDone()
@@ -438,6 +442,7 @@ export function LeadHome(props: LeadHomeProps) {
       ) : (
         <ProjectsDrawer lines={projects} slot={props.railSlot} tile={(line) => <ProjectTile line={line} folded={false} />} onOpenSpace={props.onOpenSpace} onAdd={addProject} />
       )}
+      {props.railSlot !== undefined && <LeadModeLabel slot={props.railSlot} />}
       {props.railSlot !== undefined && <ProgressRing spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} slot={props.railSlot} onOpen={props.onOpenProgress} onOpenSpaces={props.onOpenSpaces} />}
     </main>
   )

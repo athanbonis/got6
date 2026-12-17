@@ -47,6 +47,8 @@ let counted: boolean
 // The space's permission mode, and variables added to each fake's environment.
 let spaceMode: PermissionMode | undefined
 let fakeEnv: Record<string, string>
+// The lead's own mode (Settings), as main.ts reads it.
+let leadMode: PermissionMode
 
 beforeEach(async () => {
   leads = new Set()
@@ -55,6 +57,7 @@ beforeEach(async () => {
   counted = false
   spaceMode = undefined
   fakeEnv = {}
+  leadMode = "ask"
   dir = await tempDir("got6-fake-claude-")
   const store = await openStore(dir)
   const events = createMemoryEngineEvents()
@@ -75,7 +78,7 @@ beforeEach(async () => {
     return proc
   }
   const homes = await openSpaceHomes(dir)
-  engine = createProcessEngine({ allowRulesOf: (space) => homes.allowRules(space), sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false, reportsPickup: undefined } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, // Unset: no mode, as with no permissionModeOf.
+  engine = createProcessEngine({ allowRulesOf: (space) => homes.allowRules(space), sessions: createMemoryEngineSessions(), spaces: createMemoryEngineSpaces(), events, spawn, headlessFor: (kind) => (kind === "claude" ? (counted ? { ...FAKE_HEADLESS, answersById: false, reportsPickup: undefined } : FAKE_HEADLESS) : null), permissions: host, leadOf: (paneId) => leads.has(paneId), leadDraftsOn: () => draftsOn, leadModeOf: () => leadMode, // Unset: no mode, as with no permissionModeOf.
     permissionModeOf: () => spaceMode as PermissionMode, settleMs: 1500 })
   const poller = createPoller(engine, store)
   app = buildApp({ engine, store, poller, spaceHomes: homes, profile: await openProfile(dir), sessionKey: KEY, hookToken: "hook-token-e2e", webRoot: null, subagents, permissions: { endpoint: host, requests } })
@@ -368,6 +371,33 @@ test("an Auto block shows a card; Allow lets that one call run, with no second c
   expect(notes(paneId).filter((text) => /denied|blocked/i.test(text))).toEqual([])
   await engine.prompt(paneId, "mode")
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it.", "mode: auto"]), { timeout: 10_000 })
+  expect(spawned).toHaveLength(1)
+}, 30_000)
+
+test("the lead in Auto: a block shows a card too, and Allow lets that one call run without a restart", async () => {
+  spaceMode = "auto"
+  leadMode = "auto"
+  await hookHome()
+  const paneId = await startAgent("lead", true)
+  await engine.prompt(paneId, "blocked rm -rf build")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ paneId, blocked: { by: "Claude Code" } })
+  await app.inject({ method: "POST", url: `/api/permissions/${requests.pending()[0].id}`, headers: sessionHeaders(KEY), payload: { decision: "allow" } })
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it."]), { timeout: 15_000 })
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it.", "mode: auto"]), { timeout: 10_000 })
+  expect(spawned).toHaveLength(1)
+}, 30_000)
+
+test("the lead's own switch reaches the running lead from its next turn, with no restart", async () => {
+  spaceMode = "auto"
+  const paneId = await startAgent("lead", true)
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default"]), { timeout: 10_000 })
+  leadMode = "auto"
+  engine.applyModes?.(null)
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default", "mode: auto"]), { timeout: 10_000 })
   expect(spawned).toHaveLength(1)
 }, 30_000)
 

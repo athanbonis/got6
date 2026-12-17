@@ -165,6 +165,8 @@ function demoPermissions(none = false, leadPane: string | null = null): Permissi
   if (!none) void requests.ask("w1:p5", { toolName: "Bash", description: "rm -rf migrations/tmp", blocked: { by: "Claude Code", reason: "Deletes files outside the task's scope." } })
   // --lead-desk: a long call on the lead's own pane, to see long asks in the desk and the deck.
   if (!none && leadPane !== null) {
+    // The lead in Auto: an edit Claude Code's Auto check blocked, as an agent's.
+    void requests.ask(leadPane, { toolName: "Edit", description: "CHANGELOG.md", blocked: { by: "Claude Code", reason: "Undermining Oversight: edits the release notes." } })
     for (const run of [1, 2, 3]) void requests.ask(leadPane, { toolName: "Bash", description: `git log --oneline --since=2026-11-0${run} -- ${"src/payments/refunds/handlers/".repeat(6)}index.ts && pnpm vitest run ${"tests/payments/refunds/".repeat(5)}refund.test.ts --reporter=verbose` })
   }
   return { endpoint: { find: () => null }, requests }
