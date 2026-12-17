@@ -68,3 +68,38 @@ export function refusalEvents(line: Record<string, unknown>): HeadlessEvent[] {
     return by === undefined && !nothingRan ? [] : [{ kind: "refused", toolUseId, ...(by === undefined ? {} : { by }), nothingRan }]
   })
 }
+
+// The owner's answer on the card for a call Claude Code's Auto check blocked (the PermissionDenied hook), by the call's id.
+// allowed: it was let through and Claude retries it, so the blocked call is not a denial. owner or timeout: it stays
+// blocked, and the chat line says both who blocked it and the answer.
+export type AutoAnswer = "allowed" | "owner" | "timeout"
+const autoAnswers = new Map<string, AutoAnswer>()
+
+export function rememberAutoAnswer(toolUseId: string, answer: AutoAnswer): void {
+  if (toolUseId === "" || toolUseId.length > MAX_ID) return
+  autoAnswers.delete(toolUseId)
+  autoAnswers.set(toolUseId, answer)
+  for (const oldest of autoAnswers.keys()) {
+    if (autoAnswers.size <= MAX_REASONS) break
+    autoAnswers.delete(oldest)
+  }
+}
+
+// A turn's denials with the owner's answers applied: an allowed call is left out, a refused one names both.
+export function withAutoAnswers(events: HeadlessEvent[]): HeadlessEvent[] {
+  if (autoAnswers.size === 0) return events
+  return events.flatMap((event): HeadlessEvent[] => {
+    if (event.kind === "denied" || event.kind === "refused") {
+      const answer = autoAnswers.get(event.toolUseId)
+      if (answer === undefined) return [event]
+      return answer === "allowed" ? [] : [{ ...event, by: answer, ...(event.kind === "denied" ? { auto: true } : {}) }]
+    }
+    if (event.kind !== "turnEnd") return [event]
+    const denied = event.denied.flatMap((call) => {
+      const answer = autoAnswers.get(call.toolUseId)
+      if (answer === undefined) return [call]
+      return answer === "allowed" ? [] : [{ ...call, by: answer, auto: true }]
+    })
+    return [{ ...event, denied }]
+  })
+}

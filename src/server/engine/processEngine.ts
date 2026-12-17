@@ -145,6 +145,8 @@ interface Run {
   modeStale: boolean
   // The mode before the last live change asked for, put back if the agent refuses it.
   modeWas: PermissionMode | null
+  // In Ask for one call the owner allowed after the agent's Auto check blocked it; back to its mode once used or at turn end.
+  oneCall: boolean
 }
 
 // Said on a deny when Got6 has no way to ask the owner for this run.
@@ -153,6 +155,7 @@ export const CONNECTOR_CHECK_MS = 15_000
 export const MAX_CONNECTOR_CHECKS = 3
 
 export const MODE_NOT_TAKEN_NOTE = "The agent didn't take the space's new mode while running. Got6 restarts it on the same chat before your next message."
+export const BLOCKED_AGAIN_NOTE = "The agent's Auto check blocked a call again before the one you allowed ran, so it stays blocked."
 export const NO_ASK_REASON = "Got6 could not ask the user about this, so it was denied."
 export const READ_ONLY_REFUSED = "This agent kind can't run a read-only job."
 
@@ -317,9 +320,11 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       if (event.kind === "modeAnswer" && !event.took) {
         run.mode = run.modeWas
         run.modeStale = true
-        apply(run, { kind: "note", text: MODE_NOT_TAKEN_NOTE })
+        // A refused switch for one allowed call: that call stays blocked, and the agent says so itself.
+        if (!run.oneCall) apply(run, { kind: "note", text: MODE_NOT_TAKEN_NOTE })
       }
       step(run, event)
+      if (event.kind === "turnEnd") endOneCall(run)
     }
     // After the line's text: a text written before a tool call is an update, not the reply.
     if (steps.some((one) => one.kind === "tool" && one.helper === null)) step(run, { kind: "toolStart" })
@@ -395,6 +400,14 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       run.mode = want
       run.modeStale = false
     } else run.modeStale = true
+  }
+
+  // The one allowed call ran or the turn ended: unused grants go and the run goes back to its mode.
+  const endOneCall = (run: Run): void => {
+    if (!run.oneCall) return
+    run.oneCall = false
+    run.channel?.dropGrants?.()
+    syncMode(run)
   }
 
   const startRun = (session: EngineSession, headless: HeadlessAgent, resumeId: string | null, extra: readonly string[], saved = resumeId !== null, cwd = session.cwd): Run => {
@@ -487,7 +500,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null, oneCall: false }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))
@@ -640,6 +653,28 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     prompt,
     applyModes(workspaceId) {
       for (const run of runs.values()) if (workspaceId === null || run.fallback.workspaceId === workspaceId) syncMode(run)
+    },
+    async askBlocked(paneId, ask) {
+      const run = runs.get(paneId)
+      if (!run || run.settled || run.ending || run.mode !== "auto" || run.headless.modeLine === undefined || !run.channel?.ask || !run.channel.grantOnce) return null
+      if (run.oneCall) {
+        apply(run, { kind: "note", text: BLOCKED_AGAIN_NOTE })
+        return null
+      }
+      const outcome = await run.channel.ask({ ...ask, blocked: ask.blocked ?? { by: run.headless.productName ?? "The agent", reason: "" } })
+      return { allow: outcome.allow, ...(outcome.by === undefined ? {} : { by: outcome.by }), run: run.id }
+    },
+    // One switch to Ask, written once; the grant lets exactly that call through the prompt tool, then the mode comes back.
+    allowOnce(paneId, runId, ask) {
+      const run = runs.get(paneId)
+      const line = run?.headless.modeLine
+      if (!run || run.id !== runId || run.settled || run.ending || run.oneCall || run.mode !== "auto" || line === undefined || !run.channel?.grantOnce) return false
+      if (!run.proc.write(line("ask", ++modeChanges))) return false
+      run.modeWas = run.mode
+      run.mode = "ask"
+      run.oneCall = true
+      run.channel.grantOnce(ask, () => endOneCall(run))
+      return true
     },
     stopRun: endRun,
     hibernate,

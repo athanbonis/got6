@@ -382,6 +382,13 @@ export interface PendingPermission {
   // What the call does, in one line, e.g. the command or file; may be empty.
   description: string
   at: number
+  // The agent's own Auto check blocked it first: who (the product's name) and why. Allow lets that one call run.
+  blocked?: BlockedBy
+}
+
+export interface BlockedBy {
+  by: string
+  reason: string
 }
 
 export interface TranscriptItem {

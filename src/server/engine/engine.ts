@@ -1,4 +1,6 @@
 import type { Agent, Space } from "../../shared/types.js"
+import type { DeniedBy } from "./deniedNote.js"
+import type { PermissionAsk } from "./headless.js"
 
 // What Got6 asks of the thing that runs agents: processEngine.ts.
 // Engines only carry out a step; callers decide on a fresh snapshot under the shared guard,
@@ -44,6 +46,12 @@ export interface Engine {
   // A space's permission mode changed (null: the lead's). Each running agent there takes it from its next turn where its
   // kind can; else it restarts on its session once idle, before its next message. Absent when the engine cannot.
   applyModes?(workspaceId: string | null): void
+  // The agent's own Auto check blocked a call: the owner's answer on a card, never allowed unasked. run: which run asked,
+  // for allowOnce. null when no card was shown (no such run, not in Auto, or blocked again after an Allow).
+  askBlocked?(paneId: string, ask: PermissionAsk): Promise<{ allow: boolean; by?: DeniedBy; run: number } | null>
+  // After that Allow: lets that one call run with the owner's permission, if the same run still goes. The caller decides on
+  // a fresh snapshot under the shared guard. False when it can't, and then the call stays blocked.
+  allowOnce?(paneId: string, run: number, ask: PermissionAsk): boolean
   // Ends the agent's process, if one runs, keeping its session: its next message resumes it with the start settings read again.
   stopRun(paneId: string): Promise<void>
   // Hibernate: ends the agent's process like stopRun and marks it sleeping; its next prompt resumes the same session first, then types

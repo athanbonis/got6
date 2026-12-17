@@ -98,7 +98,8 @@ export function createPermissionRequests(options: PermissionRequestOptions = {})
       if (countFor(paneId) >= MAX_PENDING_PER_PANE) return Promise.resolve({ allow: false, reason: DENIED_TOO_MANY, by: "got6" })
       const id = newId()
       return new Promise((resolve) => {
-        const request: PendingPermission = { id, paneId, toolName: visibleText(ask.toolName), description: visibleText(ask.description), at: now() }
+        const blocked = ask.blocked === undefined ? {} : { blocked: { by: visibleText(ask.blocked.by), reason: visibleText(ask.blocked.reason) } }
+        const request: PendingPermission = { id, paneId, toolName: visibleText(ask.toolName), description: visibleText(ask.description), at: now(), ...blocked }
         const onAbort = (): void => void settle(id, { allow: false, reason: DENIED_CANCELLED, by: "got6" }, true)
         const stopTimer = startTimer(() => settle(id, { allow: false, reason: DENIED_TIMEOUT, by: "timeout" }, true), askOptions.timeoutMs ?? timeoutMs)
         const stop = (): void => {

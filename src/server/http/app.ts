@@ -182,6 +182,7 @@ import { hibernatedTotal } from "./appState.js"
 import { autoHandoverPercent, HANDOVER_MARK_PERCENT, shouldAutoHandover } from "../handover/autoHandover.js"
 import { compactContext, createCompactHook } from "../engine/claude/compactHook.js"
 import { registerCompactHookRoutes } from "../engine/claude/compactHookRoutes.js"
+import { registerDeniedHookRoutes } from "../engine/claude/deniedHookRoutes.js"
 import { createCommandQueue, defaultSlots, type CommandQueue } from "../gates/commandQueue.js"
 import { registerQueueCancelRoute, registerQueueHookRoutes } from "../engine/claude/queueHookRoutes.js"
 import { availableParallelism } from "node:os"
@@ -1027,6 +1028,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     tokens: (agent) => readingTokens(usage.usage(agent.paneId, findAgent(agent.paneId)?.sessionId ?? null)),
   })
   registerCompactHookRoutes(app, { hookToken, compact: compactHook })
+  // Auto mode blocked a call: the owner answers on a card (Claude only; the route is in its folder).
+  registerDeniedHookRoutes(app, { hookToken, engine: deps.engine, runFresh: runFreshUnderGuard(guard, poller) })
   // Heavy commands (tests, builds, installs) wait for a free slot when the Settings switch is on.
   const commandQueue =
     deps.commandQueue ??

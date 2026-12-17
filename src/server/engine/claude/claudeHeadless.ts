@@ -13,9 +13,9 @@ import { SHELL_HELPER_TYPE } from "../subagents.js"
 import { claudeConfigDir } from "./claudeCommands.js"
 import { CLAUDE_AUTH_STATUS, CLAUDE_LOGIN, claudeAccountFolderLabel } from "./claudeAuth.js"
 import { prepareClaudeLeadFolder } from "./claudeLeadFolder.js"
-import { refusalEvents, rememberRefusal } from "./refusals.js"
+import { refusalEvents, rememberRefusal, withAutoAnswers } from "./refusals.js"
 import { claudeInstallHint, claudeLaunch } from "./claudeLaunch.js"
-import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
+import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, deniedHookSettings, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
 import { LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, PRE_ALLOWED_AGENT_TOOLS, WORKTREE_MCP_TOOL } from "../toolNames.js"
 
 // Claude Code in print mode, reading and writing newline-delimited JSON. Flags: https://code.claude.com/docs/en/cli-reference
@@ -69,6 +69,11 @@ export function claudeWorktreeHookArgs(scripts: Pick<HookScripts, "guard" | "wor
 // The notebook-at-compaction hook, for every run; merged with the worktree hooks by claudeMergeArgs.
 export function claudeCompactHookArgs(): string[] {
   return ["--settings", compactHookSettings()]
+}
+
+// The hook that asks the owner when Auto mode blocks a call, for every run; merged like the others.
+export function claudeDeniedHookArgs(): string[] {
+  return ["--settings", deniedHookSettings()]
 }
 
 // The heavy-command queue hook, for runs started while the Settings switch is on; merged like the others.
@@ -781,7 +786,7 @@ export function readClaudeLine(raw: string): HeadlessLine {
   }
   if (!isRecord(line)) return { events: [], steps: [] }
   rememberAgentCalls(line)
-  return { events: lineEvents(line), steps: lineSteps(line) }
+  return { events: withAutoAnswers(lineEvents(line)), steps: lineSteps(line) }
 }
 
 // Permission prompts go to an MCP tool on Got6's local endpoint: https://code.claude.com/docs/en/cli-reference (--permission-prompt-tool)
@@ -863,7 +868,7 @@ export const CLAUDE_HEADLESS = {
   draftArgs: claudeDraftArgs,
   answersById: true,
   reportsPickup: true,
-  compactHookArgs: claudeCompactHookArgs,
+  compactHookArgs: () => [...claudeCompactHookArgs(), ...claudeDeniedHookArgs()],
   queueHookArgs: claudeQueueHookArgs,
   compactionPoint: claudeCompactionPoint,
   tokenArgs: claudeTokenArgs,

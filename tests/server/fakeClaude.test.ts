@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises"
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -340,4 +340,45 @@ test("a mode the agent won't take live: it restarts on the same chat when idle, 
   await vi.waitFor(() => expect(replies(paneId)).toEqual(["mode: default", "mode: auto"]), { timeout: 10_000 })
   expect(spawned).toHaveLength(2)
   expect(spawned[1]).toEqual(expect.arrayContaining(["--resume", "--permission-mode", "auto"]))
+}, 30_000)
+
+// Auto mode blocks a call: the PermissionDenied hook reaches Got6 (server.json in the hook's data folder, as Got6 writes it).
+async function hookHome(): Promise<void> {
+  const address = app.server.address()
+  if (address === null || typeof address === "string") throw new Error("no port")
+  await writeFile(path.join(dir, "server.json"), JSON.stringify({ port: address.port, hookToken: "hook-token-e2e" }))
+  fakeEnv = { GOT6_HOOK_HOME: dir }
+}
+
+const notes = (paneId: string): string[] => pushed.flatMap((event) => (event.kind === "note" && event.paneId === paneId ? [event.text] : []))
+
+test("an Auto block shows a card; Allow lets that one call run, with no second card, and Auto comes back", async () => {
+  spaceMode = "auto"
+  await hookHome()
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "blocked rm -rf build")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  expect(requests.pending()[0]).toMatchObject({ paneId, toolName: "Bash", description: "rm -rf build", blocked: { by: "Claude Code", reason: "Runs a command that deletes files." } })
+  const card = requests.pending()[0].id
+  expect((await app.inject({ method: "POST", url: `/api/permissions/${card}`, headers: sessionHeaders(KEY), payload: { decision: "allow" } })).statusCode).toBe(200)
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it."]), { timeout: 15_000 })
+  expect(requests.pending()).toEqual([])
+  // The allowed call is not reported as denied.
+  expect(notes(paneId).filter((text) => /denied|blocked/i.test(text))).toEqual([])
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Ran it.", "mode: auto"]), { timeout: 10_000 })
+  expect(spawned).toHaveLength(1)
+}, 30_000)
+
+test("an Auto block the owner denies stays blocked, and the chat line says who blocked it and the answer", async () => {
+  spaceMode = "auto"
+  await hookHome()
+  const paneId = await startAgent("fixer")
+  await engine.prompt(paneId, "blocked rm -rf build")
+  await vi.waitFor(() => expect(requests.pending()).toHaveLength(1), { timeout: 10_000 })
+  await app.inject({ method: "POST", url: `/api/permissions/${requests.pending()[0].id}`, headers: sessionHeaders(KEY), payload: { decision: "deny" } })
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Not allowed."]), { timeout: 15_000 })
+  await vi.waitFor(() => expect(notes(paneId)).toContainEqual(expect.stringMatching(/^Claude Code's Auto check blocked .+, and you said no\./)), { timeout: 10_000 })
+  await engine.prompt(paneId, "mode")
+  await vi.waitFor(() => expect(replies(paneId)).toEqual(["Not allowed.", "mode: auto"]), { timeout: 10_000 })
 }, 30_000)

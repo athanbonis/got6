@@ -235,6 +235,17 @@ export function compactHookSettings(script: string = COMPACT_HOOK_SCRIPT, nodePa
   return JSON.stringify({ hooks: { PreCompact: [entry()], PostCompact: [entry()], SessionStart: [entry("compact")] } })
 }
 
+// The PermissionDenied hook for one run: when Auto mode blocks a call, Got6 asks the owner on a card and the hook waits
+// for the answer (Got6's 10 minute wait, and a little more). Nothing is written to the user's settings.
+export const DENIED_HOOK_SCRIPT = hookScript("denied-hook.mjs")
+const DENIED_TIMEOUT_S = 11 * 60
+
+export function deniedHookSettings(script: string = DENIED_HOOK_SCRIPT, nodePath: string = process.execPath): string {
+  const unsafe = [nodePath, script].find((file) => UNSAFE_PATH.test(file))
+  if (unsafe !== undefined) throw new Error(`Got6's hooks cannot run from a folder whose path contains ", $ or a backtick (${path.dirname(unsafe)}).`)
+  return JSON.stringify({ hooks: { PermissionDenied: [{ hooks: [{ type: "command", command: hookCommand(nodePath, script), timeout: DENIED_TIMEOUT_S }] }] } })
+}
+
 // The heavy-command queue hook for one run, only when the Settings switch is on at its start: PreToolUse waits for a slot (the
 // timeout covers Got6's 20 minute wait), PostToolUse and PostToolUseFailure give it back. Nothing is written to the user's settings.
 export const QUEUE_HOOK_SCRIPT = hookScript("queue-hook.mjs")

@@ -2,14 +2,16 @@ import { useState } from "react"
 import type { Agent, PendingPermission } from "../../src/shared/types.js"
 import { answerPermission } from "./api.js"
 import { AskCall } from "./AskCall.js"
-import { permissionAnsweredText, permissionAskText, type PermissionDecision } from "./permissionText.js"
+import { permissionAnsweredText, permissionAskText, permissionBlockedText, type PermissionDecision } from "./permissionText.js"
 
 function Ask({ ask, name, decision, onAnswer }: { ask: PendingPermission; name: string; decision: PermissionDecision | undefined; onAnswer: (decision: PermissionDecision) => void }) {
   const [unread, setUnread] = useState(false)
   const done = decision !== undefined
+  const blocked = permissionBlockedText(ask)
   return (
     <li className={`permission-ask${done ? " answered" : ""}`}>
       <p className="permission-ask-text">{permissionAskText(name, ask)}</p>
+      {blocked !== null && <p className="permission-ask-blocked">{blocked}</p>}
       <AskCall ask={ask} className="permission-call" onUnread={setUnread} />
       <div className="permission-ask-actions">
         {/* Equal and neutral, as on Lead: the owner decides. */}

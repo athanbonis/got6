@@ -10,7 +10,11 @@
 //                    a few characters every 100 ms, as stream_event lines (a helper's text in between, which must not count)
 //   mode             replies "mode: <permission mode now>" (from --permission-mode, then set_permission_mode requests;
 //                    FAKE_CLAUDE_KEEP_MODE=1 refuses those)
+//   "blocked <command>" in auto mode, Auto mode blocks a Bash call: the PermissionDenied hook from --settings runs; if it
+//                    says retry, the call is tried again (in auto mode it is blocked again; otherwise it goes to the prompt
+//                    tool as "ask" does). A call that stays blocked is reported refused and denied, as Claude Code does
 //   anything else    replies "echo: <text>" with usage, cost and a rate-limit warning
+import { spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 
@@ -88,6 +92,44 @@ async function askPermission(command) {
   return JSON.parse(answer.result.content[0].text)
 }
 
+// The PermissionDenied hook command from the (merged) --settings, run as Claude Code runs a command hook.
+function deniedHook(toolUseId, command) {
+  const settings = args.flatMap((arg, at) => (args[at - 1] === "--settings" ? [JSON.parse(arg)] : []))
+  const hook = settings.flatMap((one) => one.hooks?.PermissionDenied ?? []).flatMap((group) => group.hooks ?? [])[0]
+  if (!hook) return Promise.resolve(false)
+  return new Promise((resolve) => {
+    const child = spawn(hook.command, { shell: true, stdio: ["pipe", "pipe", "ignore"] })
+    let out = ""
+    child.stdout.on("data", (chunk) => (out += chunk))
+    child.on("close", () => {
+      try {
+        resolve(JSON.parse(out).hookSpecificOutput?.retry === true)
+      } catch {
+        resolve(false)
+      }
+    })
+    child.stdin.end(JSON.stringify({ hook_event_name: "PermissionDenied", session_id: sessionId, tool_name: "Bash", tool_input: { command }, tool_use_id: toolUseId, reason: "Runs a command that deletes files." }))
+  })
+}
+
+async function blockedTurn(command) {
+  const blocked = (id) => {
+    emit({ type: "assistant", uuid: `a-${turn}-${id}`, session_id: sessionId, parent_tool_use_id: null, message: { role: "assistant", model, content: [{ type: "tool_use", id, name: "Bash", input: { command } }] } })
+    emit({ type: "user", uuid: `u-${turn}-${id}`, session_id: sessionId, parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: "Permission for this action has been denied." }] }, tool_result_meta: [{ id, non_execution_kind: "automode-denied", refused_by: "auto_mode" }] })
+  }
+  const first = `tool-b${turn}`
+  if (mode !== "auto") return askPermission(command)
+  blocked(first)
+  if (!(await deniedHook(first, command))) return { behavior: "deny", denied: [first] }
+  // The mode change Got6 wrote comes in on stdin meanwhile.
+  await pause(200)
+  if (mode !== "auto") return { ...(await askPermission(command)), retried: [first] }
+  const second = `tool-b${turn}-again`
+  blocked(second)
+  await deniedHook(second, command)
+  return { behavior: "deny", denied: [first, second] }
+}
+
 async function handle(text, uuid) {
   turn += 1
   answer(uuid)
@@ -122,6 +164,16 @@ async function handle(text, uuid) {
     emit({ type: "user", uuid: `u-${turn}`, session_id: sessionId, parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `tool-u${turn}`, content: "ok" }] } })
     assistant(words)
     result(words)
+    return
+  }
+  if (text.startsWith("blocked ")) {
+    const command = text.slice(8)
+    const outcome = await blockedTurn(command)
+    const said = outcome.behavior === "allow" ? "Ran it." : "Not allowed."
+    assistant(said)
+    // Every blocked call is listed in permission_denials, the retried one too (assumed): Got6 leaves out one the owner allowed.
+    const denials = [...(outcome.retried ?? []), ...(outcome.denied ?? [])].map((id) => ({ tool_name: "Bash", tool_use_id: id, tool_input: { command } }))
+    emit({ type: "result", subtype: "success", uuid: `r-${process.pid}-${turn}`, session_id: sessionId, is_error: false, result: said, total_cost_usd: 0.01, usage: { input_tokens: 100, output_tokens: 20 }, modelUsage: { [model]: { inputTokens: 100, outputTokens: 20, contextWindow: 10000 } }, permission_denials: denials, ...echo() })
     return
   }
   if (text.startsWith("ask ")) {
