@@ -37,7 +37,7 @@ const WITHOUT: Partial<Record<CheckId, string>> = {
   git: "Without it, Got6 can't clone repos or make spaces.",
 }
 
-const NO_ANSWER = "It did not answer in time, so its sign-in is unknown. See what it says in a terminal, then check again."
+const NO_ANSWER = "Its sign-in could not be checked just now (no answer in time, or GitHub busy). See what it says in a terminal, then check again."
 
 function cardText(check: SetupCheck): string {
   if (check.state === "no-answer") return check.command === null ? check.text : NO_ANSWER

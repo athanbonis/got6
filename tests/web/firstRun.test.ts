@@ -49,6 +49,10 @@ test("a quiet check after Skip setup gives one short note: no working agent, or 
   expect(problemNote([bad("git")], false)).toBe("None of your agents works yet and git is missing, so some features are off. Setup has the details.")
   // Not known is not a problem.
   expect(problemNote([], null)).toBeNull()
+  // Only a tool really not found is "missing": a check that could not answer says nothing, a sign-out says so.
+  expect(problemNote([setupCheck("gh", "no-answer", ""), ok("git")], true)).toBeNull()
+  expect(problemNote([setupCheck("gh", "sign-in", ""), ok("git")], true)).toBe("GitHub CLI needs a sign-in, so some features are off. Setup has the details.")
+  expect(problemNote([setupCheck("gh", "sign-in", ""), bad("git")], true)).toBe("git is missing and GitHub CLI needs a sign-in, so some features are off. Setup has the details.")
 })
 
 test("leaving a desk not set up yet skips every step shown, so Setup stays closed", () => {

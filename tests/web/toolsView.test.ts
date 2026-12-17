@@ -32,7 +32,7 @@ test("a tool that needs the owner leaves the line and gets a card", () => {
 test("no answer is its own state, never missing", () => {
   const [card] = toolsView(fine({ gh: setupCheck("gh", "no-answer", "gh did not answer.", { command: "gh auth status" }) })).cards
   expect(card).toMatchObject({ tag: "Couldn't check", command: "gh auth status" })
-  expect(card?.text).toContain("did not answer in time")
+  expect(card?.text).toContain("could not be checked")
   expect(toolsView(fine({ git: "failed" })).cards[0]).toMatchObject({ tag: "Couldn't check", text: "Got6 did not answer. Check again.", command: null })
 })
 

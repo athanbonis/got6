@@ -8,6 +8,7 @@
 
 ### Changed
 
+- After Skip setup, the note says a tool is missing only when it is not installed. A rate limit, a network error or a slow `gh` no longer reads as a missing or signed-out GitHub CLI: Setup and Settings > Connections say it couldn't be checked, and the note leaves it out.
 - The lead's `ask_review` is blind by default: the reviewer gets the code, its diff and the goal, and checks it on its own, without the author's report. `goal` is optional; left out, the reviewer takes it from the PR title and description or the branch's commits and says in one line what it took. The lead can pass the author's report with `author_report`; the reviewer reads it only after its own check and says where it differs.
 
 ## v0.10.0
