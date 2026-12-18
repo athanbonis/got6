@@ -737,6 +737,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const markPercent = deps.got6Settings === undefined ? HANDOVER_MARK_PERCENT : Number(deps.got6Settings.value("handoverPercent"))
     return autoHandoverPercent(windowSize, lead, deps.got6Settings === undefined ? undefined : Number(deps.got6Settings.value("handoverTokens")), { point, markPercent })
   }
+  // Made below, with the compact hook: true when a session compacted twice within ten minutes.
+  let compactThrashing: ((paneId: string, sessionId: string | null) => boolean) | undefined
   const handovers = createHandovers({
     linkSession: (paneId, from, to) => store.linkHandoverSession(paneId, from, to),
     run: runFreshUnderGuard(guard, poller),
@@ -777,24 +779,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     recentChat: (agent) => recentChatText(store.all(), agent.paneId),
     autoPercent: (agent, snapshot) => {
       const reading = usage.usage(agent.paneId, agent.sessionId)
+      const thrashing = compactThrashing?.(agent.paneId, agent.sessionId) ?? false
       const threshold = reading === null ? null : handoverThresholdFor(agent, reading.contextSize)
-      if (reading === null || threshold === null || reading.contextPercent === null || reading.contextPercent < threshold) return null
+      if (!thrashing && (reading === null || threshold === null || reading.contextPercent === null || reading.contextPercent < threshold)) return null
       const space = snapshot.spaces.find((candidate) => candidate.id === agent.workspaceId)
       const lastPrompt = store.all().findLast((message) => message.kind === "prompt" && message.paneId === agent.paneId)
       const go = shouldAutoHandover({
         switchOn: space !== undefined && spaceHomes.autoHandover(space) && deps.got6Settings?.value("autoHandover") !== false,
         canStartFresh: engine.startFresh !== undefined && adapterFor(agent.agentType) !== null,
         sessionId: agent.sessionId,
-        percent: reading.contextPercent,
-        readingAt: reading.at,
+        percent: reading?.contextPercent ?? null,
+        readingAt: reading?.at ?? null,
         idle: !switching.has(agent.paneId) && send.isIdle(agent) && !limitWaits.has(agent.paneId),
         lastPromptAt: lastPrompt ? Date.parse(lastPrompt.at) : null,
         tried: agent.sessionId !== null && handovers.autoTried(agent.paneId, agent.sessionId),
         handingOver: handovers.active(agent.paneId),
         openSteps: openSteps.get(agent),
-        threshold,
+        ...(threshold === null ? {} : { threshold }),
+        thrashing,
       })
-      return go ? reading.contextPercent : null
+      // 0 for a thrashing session: its note says it keeps compacting, not a percent.
+      return go ? (thrashing ? 0 : (reading?.contextPercent ?? 0)) : null
     },
   })
   poller.onTick?.((snapshot) => handovers.check(snapshot))
@@ -1095,8 +1100,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return file === null ? null : handoverDecisionsText(decisions.readNow(file), file, null)
     },
     addNote,
-    tokens: (agent) => readingTokens(usage.usage(agent.paneId, findAgent(agent.paneId)?.sessionId ?? null)),
   })
+  compactThrashing = compactHook.thrashing
   registerCompactHookRoutes(app, { hookToken, compact: compactHook })
   // Auto mode blocked a call: the owner answers on a card (Claude only; the route is in its folder).
   registerDeniedHookRoutes(app, { hookToken, engine: deps.engine, runFresh: runFreshUnderGuard(guard, poller) })

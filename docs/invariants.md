@@ -386,3 +386,10 @@ The lead runs read-only: `--disallowedTools` keeps NotebookEdit and the desk fol
 
 - `server/claudeHeadless.test.ts`: "the lead's memory folder is the login folder's projects/<cwd key>/memory; no folder for a path that can't be written safely"; "read-only args: the lead gets a memory-only write; everything else keeps the full deny"; "merged inline settings keep every source's permission lists, so the lead's notes allow and memory rules coexist"
 - `server/processEngine.test.ts`: "the read-only lead may write only its own memory folder, under the account's login folder"
+
+## 34. Trimmed tools, honest compaction notes, no compaction loop
+
+- `server/claudeHeadless.test.ts`: "token args: agents get the 200k autocompact mark..."; "merged inline settings keep every source's permission lists..."
+- `server/compactHook.test.ts`: "two compactions of one session within ten minutes are thrashing..."; "a thrashing session hands over at the turn end..."; "PreCompact answers instructions; PostCompact saves the summary..."
+
+Claude lead and agent runs deny the built-in tools Got6 never uses (`CLAUDE_UNUSED_TOOLS`: Workflow, AskUserQuestion, ScheduleWakeup, ReportFindings, ShareOnboardingGuide) in the inline settings' `permissions.deny`, which adds to the read-only denies. Nothing in Got6 names or parses them. A compaction note shows no size: PostCompact carries no token count and the usage reading only moves at a turn's end, so any figure would be stale. A session that compacted twice within ten minutes hands over by code at its next turn end (the existing auto handover, once per session, whatever the reading or open steps) instead of compacting a third time; it cannot stop a compaction already under way.

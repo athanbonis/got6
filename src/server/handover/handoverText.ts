@@ -96,6 +96,8 @@ export function autoCancelledNoteText(name: string, reason: "timeout" | "empty")
 }
 
 export function autoAskedNoteText(name: string, percent: number): string {
+  // 0: it compacted twice within ten minutes, so no third compaction; code hands it over.
+  if (percent <= 0) return `${name} compacted twice in ten minutes, so it hands over to a fresh session instead of compacting again. Asked it to update its notebook first.`
   return `${name} is ${Math.round(percent)}% full, so it hands over to a fresh session. Asked it to update its notebook first.`
 }
 
