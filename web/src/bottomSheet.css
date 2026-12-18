@@ -150,46 +150,18 @@
   background: var(--border);
 }
 
-/* A message's "..." button, where there is no pointer to hover with. The toolbar is not rendered there (MessageItem). */
-.msg-more {
-  position: relative;
-  flex: none;
-  align-self: flex-end;
-  width: 32px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 14px;
-  background: none;
-  color: var(--muted);
-  line-height: 0;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* 44px for the finger, reaching away from the text. */
-.msg-more::after {
-  position: absolute;
-  inset: -12px -8px -4px -4px;
-  content: "";
-}
-
-.bubble-mine .msg-more::after {
-  inset: -12px -4px -4px -8px;
-}
-
-/* A blocked notice fills its row; the button goes at the end of it. */
-.msg.wide:has(> .msg-more) {
-  grid-template-columns: 34px minmax(0, 1fr) auto;
-}
-
-.msg-more:active {
-  background: var(--hover);
-}
-
 @media (hover: none), (pointer: coarse) {
   .msg .msg-actions,
   .bubble-chat .bubble-row > .hover-time {
     display: none;
+  }
+
+  /* A long-press opens the message's actions (Copy among them), not the phone's text selection. */
+  .msg .msg-bubble,
+  .msg.wide > .msg-main {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 }
 

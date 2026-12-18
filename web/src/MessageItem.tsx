@@ -21,6 +21,7 @@ import { formatClock, formatFull } from "./format.js"
 import { standupLine, type StandupEntry } from "./standup.js"
 import { shownLeadName, shownLeadText } from "./leadDesk.js"
 import { useNoHover } from "./mediaMatch.js"
+import { useLongPress } from "./useLongPress.js"
 import { replyActions, type MessageActionId, type ReplyActionId, type ReplyState } from "./messageActions.js"
 import { MessageSheet } from "./MessageSheet.js"
 import { MoreIcon } from "./MoreIcon.js"
@@ -468,10 +469,11 @@ function MessageRow(props: MessageItemProps) {
     items.push(messageUnreadItem(() => act("markUnread")))
     return { label: `Message from ${who}`, items }
   })
-  // Pressing it keeps the focus in the message box: the cards hidden while typing would come back and move it from under the finger.
+  // On a phone a long-press opens the actions, like a messenger; the button stays for screen readers only.
+  const longPress = useLongPress(noHover && pend === undefined, () => setSheetOpen(true))
   const more = noHover && (
     <>
-      <button ref={moreButton} type="button" className="msg-more" aria-haspopup="dialog" aria-expanded={sheetOpen} aria-label={`Actions for ${mine ? "your" : `${who}'s`} message`} onMouseDown={(event) => event.preventDefault()} onClick={() => setSheetOpen(true)}>
+      <button ref={moreButton} type="button" className="visually-hidden" aria-haspopup="dialog" aria-expanded={sheetOpen} aria-label={`Actions for ${mine ? "your" : `${who}'s`} message`} onMouseDown={(event) => event.preventDefault()} onClick={() => setSheetOpen(true)}>
         <MoreIcon />
       </button>
       {sheetOpen && <MessageSheet message={message} who={who} state={replyState} opener={moreButton} onAction={act} onClose={() => setSheetOpen(false)} />}
@@ -537,10 +539,11 @@ function MessageRow(props: MessageItemProps) {
         id={messageDomId(message.id)}
         className={`${className} bubble-${bubble.side}${barAt === "inside" ? " bar-inside" : ""}`}
         {...selectedProps(selected)}
-        onContextMenu={pend === undefined ? menu.onContextMenu : undefined}
+        onContextMenu={pend === undefined && !noHover ? menu.onContextMenu : undefined}
         onKeyDown={menu.onKeyDown}
         onMouseEnter={placeBar}
         onFocus={placeBar}
+        {...longPress}
       >
         {bubble.side === "theirs" && <div className="msg-gutter">{bubble.avatar && avatarSlot}</div>}
         <div className="bubble-col">
@@ -569,7 +572,7 @@ function MessageRow(props: MessageItemProps) {
   }
   // A blocked notice: one row with the small face, full width.
   return (
-    <li ref={ref} id={messageDomId(message.id)} className={`${className} wide`} {...selectedProps(selected)} onContextMenu={menu.onContextMenu} onKeyDown={menu.onKeyDown}>
+    <li ref={ref} id={messageDomId(message.id)} className={`${className} wide`} {...selectedProps(selected)} onContextMenu={noHover ? undefined : menu.onContextMenu} onKeyDown={menu.onKeyDown} {...longPress}>
       <div className="msg-gutter">{first ? avatarSlot : <Stamp at={message.at} visible={false} />}</div>
       <div className="msg-main">
         {first && (
