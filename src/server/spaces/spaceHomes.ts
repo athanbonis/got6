@@ -15,7 +15,8 @@ import { detectWorkflow, type Workflow } from "./workflowPack.js"
 import { isSpaceFolderPath } from "./folderSpaces.js"
 import { parseSpaceLimits, type SpaceLimits } from "../extensions/integrationGrants.js"
 import { checkSpendOverride } from "../../shared/spendOverride.js"
-import { parseRepoSpec } from "../../shared/repoSpec.js"
+import { parseRepoSpec, remoteRepoSpec } from "../../shared/repoSpec.js"
+import { readOriginUrl } from "../prs/agentPrs.js"
 
 // An entry counts only while the label still matches, so a reused id never inherits it.
 export interface SpaceHomes {
@@ -123,7 +124,8 @@ export interface TopicInfo {
 // path is null for a space the app knows only a topic, links or an emoji for. mode is stored only when not the default, main only when on.
 type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; allowRules?: string[]; repos?: string[]; limits?: SpaceLimits; spend?: number; main?: true; lead?: boolean; handover?: false; untrusted?: true; outside?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true }
 type FolderAgent = { workspaceId: string; cwd: string }
-type HomeInfo = { exists: boolean; label: string; isRepo: boolean }
+// github: "org/repo" when the folder's origin is a GitHub remote.
+type HomeInfo = { exists: boolean; label: string; isRepo: boolean; github?: string }
 
 export const MAX_SPACE_HOMES = 200
 const SPACES_FILE = "spaces.json"
@@ -740,7 +742,8 @@ export function createHomeResolver(
   const lookUp = async (folder: string): Promise<HomeInfo> => {
     if (isRemotePath(folder)) return { exists: true, label: lastSegment(folder), isRepo: true }
     const [exists, info] = await Promise.all([isDirectory(folder), describe(folder)])
-    return { exists, label: labelOf(info), isRepo: info.isRepo }
+    const spec = info.isRepo ? remoteRepoSpec((await readOriginUrl(folder).catch(() => null)) ?? "") : null
+    return { exists, label: labelOf(info), isRepo: info.isRepo, ...(spec === null ? {} : { github: `${spec.org}/${spec.repo}` }) }
   }
 
   const infoOf = (folder: string): Promise<HomeInfo> => {
@@ -779,6 +782,7 @@ export function createHomeResolver(
             ...space,
             homeFolder: home,
             homeLabel: info === null ? null : info.label,
+            ...(info?.github === undefined ? {} : { github: info.github }),
             ...homes.about(space),
             ...(auto.shown.length === 0 ? {} : { autoLinks: auto.shown.map(autoLinkView) }),
             ...(auto.more.length === 0 ? {} : { moreLinks: auto.more.map(autoLinkView) }),

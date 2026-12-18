@@ -40,7 +40,7 @@ const statuses = (): string => {
 
 // Anything with a URL is written as a markdown link. Told to the lead and to every agent.
 export const LINK_RULE =
-  "Write every PR, issue, commit, run or anything else that has a URL as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number. "
+  "Write a PR or issue as #177 and a commit by its hash, and Got6 links them; give anything else with a URL as the full URL. "
 
 // Told to the lead only; the page turns a written agent name into a link.
 export const MENTION_RULE = "Write agent names as @name. "

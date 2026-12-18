@@ -29,6 +29,7 @@ import { UsagePage } from "./UsagePage.js"
 import { defaultAgentKind } from "./agentKind.js"
 import { AppProviders } from "./AppProviders.js"
 import { buildRoster, MentionsContext } from "./agentMentions.js"
+import { refRepoOf, RefSpacesContext } from "./commitCheck.js"
 import { createSpace, startAgent } from "./api.js"
 import { runExtensionAction } from "./extensionActions.js"
 import { PanelsButton, PanelsDrawer, panelsShown, usePanels, type RunExtensionAction } from "./ExtensionPanels.js"
@@ -192,6 +193,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const myAvatar = state?.me.avatar ?? null
 
   const mentions = useMemo(() => ({ roster: buildRoster(agents, messages), open: navigateTo }), [agents, messages, navigateTo])
+  const refSpaces = useMemo(() => ({ repoOf: (spaceId: string): string | null => { const space = spaces.find((candidate) => candidate.id === spaceId); return space === undefined ? null : refRepoOf(space) } }), [spaces])
   const leadOpen = route.view === "lead" || route.view === "none"
   const phone = mode === "compact"
   // The Spaces tab is the shell; the plain list of spaces is a page of its own on phones, reached from it.
@@ -977,6 +979,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   return (
     <AppProviders openContextMenu={setContextMenu} markUnread={(spaceId, beforeMessageId) => void markUnread(spaceId, beforeMessageId)} myAvatar={myAvatar} presence={state?.presence ?? null}>
       <MentionsContext.Provider value={mentions}>
+      <RefSpacesContext.Provider value={refSpaces}>
       <LeadNameContext.Provider value={lead?.name ?? null}>
       <LeadPauseContext.Provider value={leadPause}>
       <HandoverOffContext.Provider value={handoverOff}>
@@ -1226,6 +1229,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       </HandoverOffContext.Provider>
       </LeadPauseContext.Provider>
       </LeadNameContext.Provider>
+      </RefSpacesContext.Provider>
       </MentionsContext.Provider>
     </AppProviders>
   )

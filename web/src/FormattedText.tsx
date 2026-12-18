@@ -11,6 +11,7 @@ import { isMultilineCode } from "./copyCode.js"
 import { HtmlPreviewChip } from "./HtmlPreviewChip.js"
 import { artifactLine, pageLine } from "./pageChips.js"
 import { ArtifactCardChip } from "./ArtifactView.js"
+import { useRefLinks } from "./commitCheck.js"
 
 // A live agent opens its chat (an ordinary click; a new-tab click keeps the address); an ended one is bold only.
 function Mention({ name, target }: { name: string; target: MentionTarget | null }) {
@@ -189,7 +190,8 @@ export function FormattedText({ id, text, preview = false, lead = null, paths = 
   const parsed = id === undefined ? parseRichText(text, { preview }) : blocksFor(id, text, preview)
   const mentions = useContext(MentionsContext)
   const pathed = paths ? parsed : plainPaths(parsed)
-  const blocks = useMemo(() => (mentions === null ? pathed : addMentions(pathed, mentions.roster)), [pathed, mentions])
+  const mentioned = useMemo(() => (mentions === null ? pathed : addMentions(pathed, mentions.roster)), [pathed, mentions])
+  const blocks = useRefLinks(mentioned)
   const first = blocks.at(0)?.kind
   const leadInline = first === "paragraph" || first === "heading"
   return (
