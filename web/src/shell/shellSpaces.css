@@ -306,7 +306,14 @@
 }
 
 
-/* The page's top edge fades out instead of cutting: the shell and the title leave softly. */
-.spaces-home > .ss {
-  mask-image: linear-gradient(to bottom, transparent 0, #000 72px);
+/* Once scrolled, the top edge fades out over a short band instead of cutting. At rest nothing is faded. */
+.spaces-home[data-scrolled="1"] > .ss {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 24px);
+}
+
+/* A phone: the scrolling page starts below the top bar, so nothing slides under its search and avatar. */
+@media (max-width: 639px) {
+  .spaces-home {
+    padding-top: 56px;
+  }
 }
