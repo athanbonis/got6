@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
-import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeConnectorCheckLine, claudeConnectorsOffNote, claudeModeLine, claudeMergeArgs, claudeLeadNotesRules, claudeLeadMemoryFolder, claudeReadOnlyArgs, claudeTokenArgs, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeConnectorCheckLine, claudeConnectorsOffNote, claudeModeLine, claudeMergeArgs, claudeLeadNotesRules, claudeLeadMemoryFolder, claudeReadOnlyArgs, claudeTokenArgs, CLAUDE_UNUSED_TOOLS, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
 
 const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8").split("\n").filter((line) => line !== "")
 
@@ -225,7 +225,7 @@ test("token args: agents get the 200k autocompact mark and the run's guidance; t
   const agent = claudeTokenArgs({ lead: false, guidance })
   expect(agent.slice(0, 2)).toEqual(["--autocompact", "200000"])
   expect(agent.slice(2, 4)).toEqual(["--append-system-prompt", guidance])
-  expect(JSON.parse(agent[5] ?? "")).toEqual({ idleCompaction: false })
+  expect(JSON.parse(agent[5] ?? "")).toEqual({ idleCompaction: false, permissions: { deny: ["Workflow", "AskUserQuestion", "ScheduleWakeup", "ReportFindings", "ShareOnboardingGuide"] } })
   expect(agent[3]).toMatch(/at most 3.*haiku.*sonnet.*opus/s)
   expect(agent[3]).toMatch(/report_steps/)
   expect(agent[3]).toMatch(/is a step, not the end.*Only end your turn when the batch is done.*never make a helper's report your final reply/s)
@@ -299,16 +299,16 @@ test("a result line reports the turn's input, output and cache writes, not cache
 test("the lead's inline settings allow its notes folder by absolute path, trimmed or not; other agents' do not", () => {
   const rules = ["Edit(//home/ann/Got6/spaces/lead-desk/notes/**)", "Write(//home/ann/Got6/spaces/lead-desk/notes/**)"]
   const cwd = "/home/ann/Got6/spaces/lead-desk"
-  const inline = (args: string[]) => JSON.parse(args[args.indexOf("--settings") + 1] ?? "") as { idleCompaction: boolean; permissions?: { allow: string[] } }
+  const inline = (args: string[]) => JSON.parse(args[args.indexOf("--settings") + 1] ?? "") as { idleCompaction: boolean; permissions?: { allow?: string[]; deny?: string[] } }
   for (const leadTrimmed of [true, false]) {
     const args = claudeTokenArgs({ lead: true, cwd, settings: { subagentModel: "sonnet", helperCap: 3, cacheTtl: "1h", contextTokens: 200_000, leadTrimmed } })
     expect(args.filter((arg) => arg === "--settings")).toHaveLength(1)
-    expect(inline(args)).toEqual({ idleCompaction: false, permissions: { allow: rules } })
+    expect(inline(args)).toEqual({ idleCompaction: false, permissions: { allow: rules, deny: ["Workflow", "AskUserQuestion", "ScheduleWakeup", "ReportFindings", "ShareOnboardingGuide"] } })
     expect(args.includes("--setting-sources")).toBe(leadTrimmed)
   }
   expect(claudeLeadNotesRules("C:\\Users\\Ann\\desk\\")).toEqual(["Edit(//c/Users/Ann/desk/notes/**)", "Write(//c/Users/Ann/desk/notes/**)"])
-  expect(inline(claudeTokenArgs({ lead: false, cwd }))).toEqual({ idleCompaction: false })
-  expect(inline(claudeTokenArgs({ lead: true }))).toEqual({ idleCompaction: false })
+  expect(inline(claudeTokenArgs({ lead: false, cwd }))).toEqual({ idleCompaction: false, permissions: { deny: ["Workflow", "AskUserQuestion", "ScheduleWakeup", "ReportFindings", "ShareOnboardingGuide"] } })
+  expect(inline(claudeTokenArgs({ lead: true }))).toEqual({ idleCompaction: false, permissions: { deny: ["Workflow", "AskUserQuestion", "ScheduleWakeup", "ReportFindings", "ShareOnboardingGuide"] } })
 })
 
 test("a live mode change is one set_permission_mode request; its answer says whether the asked mode took", () => {
@@ -357,7 +357,7 @@ test("merged inline settings keep every source's permission lists, so the lead's
   expect(all.filter((arg) => arg === "--settings")).toHaveLength(1)
   const merged = JSON.parse(all[all.indexOf("--settings") + 1]!) as { idleCompaction: boolean; permissions: { allow: string[]; deny: string[]; blockWritesOutsideWorkingDirectories: boolean } }
   expect(merged.permissions.allow).toEqual(["Edit(//h/.claude/projects/-h-desk/memory/**)", "Edit(//h/desk/notes/**)", "Write(//h/desk/notes/**)"])
-  expect(merged.permissions.deny).toEqual(["Edit(//h/desk/**)"])
+  expect(merged.permissions.deny).toEqual(["Edit(//h/desk/**)", ...CLAUDE_UNUSED_TOOLS])
   expect(merged.permissions.blockWritesOutsideWorkingDirectories).toBe(true)
   expect(merged.idleCompaction).toBe(false)
 })
