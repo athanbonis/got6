@@ -174,11 +174,16 @@ export interface ExtraLine {
 
 // In the lead chat the tiny Shell is the working signal: it sits after the last message, above any card, and only while the lead works.
 const TINY_SHELL_PX = 44
+// Mockup knob: ?shellpx=40|44|48 sets the size.
+function shellPx(): number {
+  const typed = Number(new URLSearchParams(window.location.search).get("shellpx"))
+  return typed >= 24 && typed <= 64 ? typed : TINY_SHELL_PX
+}
 
 function ShellTail({ state }: { state: ShellState }) {
   return (
     <li className="shell-tail" aria-hidden="true">
-      <ShellCanvas size="tiny" width={TINY_SHELL_PX} height={TINY_SHELL_PX} state={state} />
+      <ShellCanvas size="tiny" width={shellPx()} height={shellPx()} state={state} />
     </li>
   )
 }

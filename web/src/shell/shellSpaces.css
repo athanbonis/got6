@@ -266,3 +266,13 @@
     animation: none !important;
   }
 }
+
+/* The Spaces tab (SpacesHome.tsx): the shell on top, the spaces after it by scrolling. */
+.spaces-home {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.spaces-home > .ss {
+  padding-top: 8px;
+}
