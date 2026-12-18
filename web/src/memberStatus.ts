@@ -1,4 +1,5 @@
 import { SUPPORTED_AGENT_TYPES, type Agent, type Message } from "../../src/shared/types.js"
+import { saysStillRunning } from "../../src/shared/replyMarkers.js"
 import { waitsForYou } from "./derive.js"
 import { durationWords } from "./format.js"
 import { limitWaitText } from "./limitWait.js"
@@ -34,6 +35,7 @@ function statusLine(agent: Agent, { message: last, reply }: PaneLatest, now: num
   if (agent.limitWait !== undefined && agent.status !== "working") return limitWaitText(agent.limitWait, now)
   if (last?.kind === "reply" && waitsForYou(last, acknowledged)) return `waiting on you for ${since(last.at, now)}`
   if (agent.status === "working" && last?.kind === "prompt") return `working for ${since(last.at, now)}`
+  if (last !== undefined && saysStillRunning(last)) return `still running, ${since(last.at, now)}`
   const pull = reply ? PULL_NUMBER.exec(reply.text) : null
   return pull ? `last: PR #${pull[1]}` : null
 }

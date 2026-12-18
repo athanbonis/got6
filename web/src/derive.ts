@@ -1,4 +1,5 @@
 import { isQuietReply } from "../../src/shared/quietReply.js"
+import { saysStillRunning } from "../../src/shared/replyMarkers.js"
 import { checkAgentName } from "../../src/shared/agentName.js"
 import { ownerWait, waitsForYou } from "../../src/shared/needsYou.js"
 import { SUPPORTED_AGENT_TYPES, type Agent, type Message } from "../../src/shared/types.js"
@@ -206,7 +207,12 @@ function subagentTypes(types: string[]): string {
   return more > 0 ? `${shown} +${more}` : shown
 }
 
-// The line above the composer: agents on my prompt, then agents with running subagents.
+// Its turn ended, but its last reply says the work goes on ("(running)"); never the lead, whose chat has its own Shell.
+export function workStillRuns(agent: Agent, messages: Message[]): boolean {
+  return !agent.gone && agent.deskLead !== true && agent.status === "idle" && agent.limitWait === undefined && saysStillRunning(latestFor(agent.paneId, messages))
+}
+
+// The line above the composer: agents on my prompt, then agents with running subagents, then those whose work still runs.
 export function workingLineText(members: Agent[], messages: Message[]): string | null {
   const mine = workingOnMyPrompt(members, messages)
   const parts: string[] = []
@@ -223,6 +229,7 @@ export function workingLineText(members: Agent[], messages: Message[]): string |
         : `${agent.name} is waiting on ${count} (${subagentTypes(agent.subagents)})`,
     )
   }
+  for (const agent of members) if (agent.subagents.length === 0 && workStillRuns(agent, messages)) parts.push(`${agent.name}'s work is still running`)
   return parts.length > 0 ? parts.join(" · ") : null
 }
 
@@ -231,5 +238,12 @@ export type DotState = "working" | "needs" | "idle" | "closed"
 export function dotState(agent: Agent | undefined, messages: Message[], acknowledged: ReadonlySet<string>): DotState {
   if (!agent || agent.gone) return "closed"
   if (needsYou(agent, messages, acknowledged)) return "needs"
-  return isWorking(agent) ? "working" : "idle"
+  return isWorking(agent) || workStillRuns(agent, messages) ? "working" : "idle"
+}
+
+// From the prompt a reply answers first to that reply; null for a later reply to the same prompt.
+export function workedMs(reply: ReplyMessage, messages: readonly Message[]): number | null {
+  const index = messages.findIndex((message) => message.id === reply.id)
+  const before = messages.slice(0, Math.max(index, 0)).findLast((message) => message.paneId === reply.paneId && message.kind !== "blocked")
+  return before?.kind === "prompt" ? Date.parse(reply.at) - Date.parse(before.at) : null
 }

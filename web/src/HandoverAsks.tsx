@@ -1,5 +1,6 @@
 import { useState } from "react"
 import type { Agent } from "../../src/shared/types.js"
+import { handoverDomId } from "./blockedOn.js"
 import { chooseHandover } from "./agentApi.js"
 import { handoverChoiceText, handoverErrorText } from "./handover.js"
 
@@ -20,7 +21,7 @@ export function HandoverAsks({ members, onChosen }: { members: readonly Agent[];
   return (
     <ul className="permission-asks" aria-label="Handovers waiting for you">
       {waiting.map((agent) => (
-        <li key={agent.paneId} className="permission-ask">
+        <li key={agent.paneId} id={handoverDomId(agent.paneId)} tabIndex={-1} className="permission-ask">
           <p className="permission-ask-text">{agent.handover ? handoverChoiceText(agent.name, agent.handover) : ""}</p>
           <div className="permission-ask-actions">
             <button type="button" className="btn send" disabled={sending !== null} onClick={() => void choose(agent, "go")}>

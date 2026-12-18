@@ -145,6 +145,10 @@ test("the hook script prints the notebook headings when Got6 cannot be reached, 
   for (const heading of ["Goal", "Decisions", "Open questions", "Current state", "Owner preferences", "Links"]) expect(lost.stdout).toContain(heading)
   // The same words as when Got6 answers.
   expect(lost.stdout.trim()).toBe(compactInstructions(null, null))
+  // A helper's own compaction is not the agent's: no instructions from Got6, no call.
+  const helper = spawnSync(process.execPath, [COMPACT_HOOK_SCRIPT], { input: JSON.stringify({ hook_event_name: "PreCompact", trigger: "auto", agent_id: "a5c6" }), env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GOT6_"))), GOT6_HOOK_HOME: "C:/does/not/exist", GOT6_PANE_ID: "w1:p1" }, encoding: "utf8" })
+  expect(helper.status).toBe(0)
+  expect(helper.stdout).toBe("")
   const none = run({ GOT6_PANE_ID: "" })
   expect(none.status).toBe(0)
   expect(none.stdout).toBe("")
