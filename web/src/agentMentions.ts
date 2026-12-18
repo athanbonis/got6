@@ -17,6 +17,9 @@ export const EMPTY_ROSTER: Roster = { names: new Map() }
 // Names are words with hyphens or underscores; anything else is not matched.
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/
 
+// Got6's own notes are saved with this sender. It is the product's name, not an agent's, so it never links bare.
+const GOT6 = "got6"
+
 // Live agents first (the first one of a name wins), then ended ones (gone, or only seen as a sender in the loaded messages).
 export function buildRoster(agents: readonly Agent[], messages: readonly Pick<Message, "agentName">[]): Roster {
   const names = new Map<string, { name: string; target: MentionTarget | null }>()
@@ -28,13 +31,14 @@ export function buildRoster(agents: readonly Agent[], messages: readonly Pick<Me
   }
   for (const agent of agents) if (!agent.gone) add(agent.name, agent.deskLead ? { view: "lead" } : { view: "space", id: agent.workspaceId })
   for (const agent of agents) if (agent.gone) add(agent.name, null)
-  for (const message of messages) add(message.agentName, null)
+  for (const message of messages) if (message.agentName.toLowerCase() !== GOT6) add(message.agentName, null)
   return { names }
 }
 
 // A bare name (no @) must look like a name: a hyphen, underscore or digit in it. "main" or "docs" would hit ordinary words; those need the @.
+// "Got6" is the product's name, so a lead named Got6 needs the @ too.
 function bareOk(name: string): boolean {
-  return /[-_0-9]/.test(name)
+  return name.toLowerCase() !== GOT6 && /[-_0-9]/.test(name)
 }
 
 const TOKEN = /@?[A-Za-z0-9_][A-Za-z0-9_-]*/g
