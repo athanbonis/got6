@@ -3,7 +3,7 @@ import { addShell, type LoopShell } from "./shellLoop.js"
 import { approach, backingScale, BIG_SHAPE, blendWeights, FINISHED_S, layerAtY, showsLabels, weightsOf, type ShellState, type Weights } from "./shellGeometry.js"
 import { fpsOf } from "./shellScheduler.js"
 import { drawShell, readShellColors, type ShellColors } from "./shellDraw.js"
-import { shapeAt } from "./shellSizing.js"
+import { onLightPage, shapeAt, tailShape } from "./shellSizing.js"
 import { defaultLayers, type ShellLayer } from "./shellLayers.js"
 import { useReducedMotion } from "../useReducedMotion.js"
 
@@ -22,6 +22,8 @@ export interface ShellCanvasProps {
   // Draw the layer names when opened; defaults to on for the big shell.
   labels?: boolean
   className?: string
+  // The lead chat's tail shell: a fixed 44px look in a roomier box (shellSizing.ts tailShape). Other shells leave this off.
+  tail?: boolean
   label?: string
   // Makes the canvas a button that explodes it.
   onToggle?: () => void
@@ -105,7 +107,7 @@ export function ShellCanvas(props: ShellCanvasProps) {
           el.width = Math.round(p.width * scale)
           el.height = Math.round(p.height * scale)
         }
-        drawShell({ ctx, scale, w: p.width, h: p.height, shape: shapeAt(Math.max(p.width, p.height), window.devicePixelRatio), layers: p.layers ?? defaultLayers(p.state), weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: showsLabels(p.size, p.labels), colors, finished: state === "finished", selected: pickedIndex(p) })
+        drawShell({ ctx, scale, w: p.width, h: p.height, shape: p.tail ? tailShape(window.devicePixelRatio, onLightPage(colors.text)) : shapeAt(Math.max(p.width, p.height), window.devicePixelRatio), layers: p.layers ?? defaultLayers(p.state), weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: showsLabels(p.size, p.labels), colors, finished: state === "finished", selected: pickedIndex(p) })
       },
     }
     sync.current = () => {

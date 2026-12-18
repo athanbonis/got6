@@ -26,6 +26,8 @@ import { Composer } from "./Composer.js"
 import { ShellCanvas } from "./shell/ShellCanvas.js"
 import type { ShellState } from "./shell/shellGeometry.js"
 import { tinyShellState } from "./shell/shellState.js"
+import { ShellGlideTail } from "./shell/ShellGlideTail.js"
+import { useShellGlide } from "./shell/useShellGlide.js"
 import { receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
 import { PendingViewContext, usePendingSends } from "./usePendingSends.js"
@@ -170,17 +172,6 @@ export interface ExtraLine {
   key: string
   at: number
   node: ReactNode
-}
-
-// In the lead chat the tiny Shell is the working signal: it sits after the last message, above any card, and only while the lead works.
-const TINY_SHELL_PX = 44
-
-function ShellTail({ state }: { state: ShellState }) {
-  return (
-    <li className="shell-tail" aria-hidden="true">
-      <ShellCanvas size="tiny" width={TINY_SHELL_PX} height={TINY_SHELL_PX} state={state} />
-    </li>
-  )
 }
 
 // The line above the box. In the lead chat ("quiet") its text is for screen readers only; space chats keep the dots and text.
@@ -595,6 +586,7 @@ export function Channel(props: ChannelProps) {
   const deckHere = inLeadChat || props.asksInDeck === true
   // What the working line says; null when no one works. In the lead chat it also decides whether the tiny Shell shows.
   const workText = workingLineText(members, messages)
+  const shellGlide = useShellGlide({ feed, spaceId: space.id, pending: inLeadChat && workText !== null, messages, state: tinyShellState(members, (props.permissions ?? []).length > 0) })
   // A 👍 on a lead message was sent as a prompt; the chat shows the 👍 on that message instead.
   // The reactions map is new each render, so the set is kept by its ids.
   const goAheads = goAheadPromptIds(messages, (id) => reactions.get(id)?.includes("👍") === true)
@@ -754,7 +746,7 @@ export function Channel(props: ChannelProps) {
         )}
         <LimitWaitsContext.Provider value={limitWaitIds(members)}>
         <PendingViewContext.Provider value={pending.view}>
-        <ol className="feed" ref={feed} onScroll={onFeedScroll}>
+        <ol className={`feed${inLeadChat ? " shell-feed" : ""}`} ref={feed} onScroll={onFeedScroll}>
           {olderMessages.more && (
             <li className="muted small older-loading" role="status">
               {olderMessages.loading ? "Loading older…" : ""}
@@ -775,7 +767,7 @@ export function Channel(props: ChannelProps) {
             if (item.line.kind === "shell") return <ShellRunBlock key={item.line.run.id} run={item.line.run} agents={members} onChanged={() => void shell.refresh()} />
             return item.line.kind === "alert" ? <UsageAlertLine key={item.line.alert.id} alert={item.line.alert} /> : <NoteLine key={item.line.note.id} note={item.line.note} onShowNotebook={props.agentSwitches.onShowNotebook} />
           })}
-          {inLeadChat && workText !== null && <ShellTail state={tinyShellState(members, (props.permissions ?? []).length > 0)} />}
+          {inLeadChat && <ShellGlideTail view={shellGlide} />}
         </ol>
         </PendingViewContext.Provider>
         </LimitWaitsContext.Provider>

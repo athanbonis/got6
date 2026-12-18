@@ -44,3 +44,21 @@ export function shapeAt(px: number, dpr: number): ShellShape {
   const look = sizeLook(px, dpr)
   return { ...BIG_SHAPE, vw: BIG_SHAPE.vw / look.zoom, vh: BIG_SHAPE.vh / look.zoom, lines: look.rings, hair: look.hair, ink: look.ink, points: look.points }
 }
+
+// The lead chat's tail shell: a 44px look (shapeAt's look for a shell that size) drawn in a roomier box, so it fills the box less and never clips while it breathes. The box is bigger than the look by TAIL_PAD_PX on each side; the tail pulls that back with a negative margin.
+export const TAIL_LOOK_PX = 44
+export const TAIL_BOX_PX = 66
+export const TAIL_PAD_PX = (TAIL_BOX_PX - TAIL_LOOK_PX) / 2
+
+// Whether the page's text colour is dark (a light page). `text` is a CSS rgb()/rgba() string; anything unreadable counts as a dark page.
+export function onLightPage(text: string): boolean {
+  const rgb = text.match(/\d+(\.\d+)?/g)?.slice(0, 3).map(Number)
+  if (!rgb || rgb.length < 3) return false
+  return (rgb[0] + rgb[1] + rgb[2]) / 3 < 128
+}
+
+// The tail shell's shape. On a light page the lines are firmer (the big shell's ink, a whole device pixel) so they read at 1x.
+export function tailShape(dpr: number, light: boolean): ShellShape {
+  const shape = shapeAt(TAIL_LOOK_PX, dpr)
+  return light ? { ...shape, ink: Math.max(shape.ink, 1.5), hair: Math.max(shape.hair, snapToDevice(1, dpr)) } : shape
+}
