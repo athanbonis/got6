@@ -18,7 +18,7 @@ import { useLingering } from "./useLingering.js"
 import { BackToChat } from "./BackToChat.js"
 import { ShellBackdrop, ShellLanding } from "./shell/ShellStage.js"
 import { ShellSpaces } from "./shell/ShellSpaces.js"
-import { SPACES_CLOSED, type SpacesPick } from "./shell/shellSpaceRows.js"
+import { SPACES_CLOSED, spaceRows, workingBySpace, type SpacesPick } from "./shell/shellSpaceRows.js"
 import { chooseLayers, overallState, shellSummary, spaceActivities } from "./shell/shellLayers.js"
 import { backdropMode } from "./shell/shellIdle.js"
 import { useShellIdle } from "./shell/useShellIdle.js"
@@ -393,7 +393,7 @@ export function LeadHome(props: LeadHomeProps) {
   const projects = projectLines({ spaces: props.spaces, deskId: props.deskId, cards: props.cards, asks: props.asks, decisions })
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
   // The Shell: one layer per space; centred on an empty chat or after idle time, not mounted while the chat is in use (the calm landing has its own).
-  const activities = useMemo(() => spaceActivities(projects, props.agents), [projects, props.agents])
+  const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }))), [projects, props.agents, props.spaces, props.asks, decisions, props.deskId])
   const shellLayers = useMemo(() => chooseLayers(activities), [activities])
   const shellState = useShellState(overallState(activities))
   const shellSays = shellSummary(activities)

@@ -83,6 +83,8 @@ export function shellSummary(spaces: readonly SpaceActivity[]): string {
   return `${spaces.length} ${spaces.length === 1 ? "space" : "spaces"} · all quiet`
 }
 
+// Working counts come from workingBySpace (shellSpaceRows), the rule the Spaces header uses.
+
 // Working that just ended reads as finished for a moment.
 export function settled(previous: Overall, next: Overall): boolean {
   return previous === "working" && next === "idle"
@@ -96,9 +98,9 @@ export interface LineLike {
 }
 
 // One activity row per space line, with its agents counted from the agent list.
-export function spaceActivities(lines: readonly LineLike[], agents: readonly { workspaceId: string; status: string; gone: boolean }[]): SpaceActivity[] {
+export function spaceActivities(lines: readonly LineLike[], agents: readonly { workspaceId: string; gone: boolean }[], working: ReadonlyMap<string, number>): SpaceActivity[] {
   return lines.map((line) => {
     const mine = agents.filter((agent) => agent.workspaceId === line.id && !agent.gone)
-    return { id: line.id, name: line.name, agents: mine.length, working: mine.filter((agent) => agent.status === "working").length, needs: line.tone === "needs", ask: line.tone === "needs" ? line.state : undefined }
+    return { id: line.id, name: line.name, agents: mine.length, working: working.get(line.id) ?? 0, needs: line.tone === "needs", ask: line.tone === "needs" ? line.state : undefined }
   })
 }

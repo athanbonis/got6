@@ -54,7 +54,7 @@ test("only working that ends reads as finished", () => {
   expect(settled("needs", "idle")).toBe(false)
 })
 
-test("activities count each space's live agents", () => {
+test("activities count each space's live agents, working from the shared count", () => {
   const lines = [{ id: "w1", name: "harbor", tone: "ok" as const, state: "Working" }, { id: "w2", name: "quarry", tone: "needs" as const, state: "Permission" }]
   const agents = [
     { workspaceId: "w1", status: "working", gone: false },
@@ -62,7 +62,7 @@ test("activities count each space's live agents", () => {
     { workspaceId: "w1", status: "working", gone: true },
     { workspaceId: "w2", status: "idle", gone: false },
   ]
-  expect(spaceActivities(lines, agents)).toEqual([
+  expect(spaceActivities(lines, agents, new Map([["w1", 1]]))).toEqual([
     { id: "w1", name: "harbor", agents: 2, working: 1, needs: false, ask: undefined },
     { id: "w2", name: "quarry", agents: 1, working: 0, needs: true, ask: "Permission" },
   ])

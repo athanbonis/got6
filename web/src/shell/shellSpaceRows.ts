@@ -36,6 +36,12 @@ export function stateText(state: AgentState, queued: number, helpers: number): s
   }
 }
 
+// The one rule for "working" in the Spaces view: its own turn or a helper runs, or the lead has coordinated work queued for it.
+// The header, the row notes, the layer labels, the shell's busy state and its screen-reader line all count with this.
+export function isWorkingState(state: AgentState): boolean {
+  return state === "working" || state === "coordinating"
+}
+
 export function agentState(agent: Pick<Agent, "status" | "leadQueued"> & { subagents?: readonly unknown[] }, needsOwner: boolean): AgentState {
   if (needsOwner || agent.status === "blocked") return "waiting"
   if (agent.leadQueued) return "coordinating"
@@ -95,7 +101,7 @@ export interface SpaceRows {
 
 function rowText(agents: readonly AgentFacts[], needs: boolean): string {
   const waiting = agents.filter((agent) => agent.state === "waiting").length
-  const working = agents.filter((agent) => agent.state === "working" || agent.state === "coordinating").length
+  const working = agents.filter((agent) => isWorkingState(agent.state)).length
   const parts: string[] = []
   if (working > 0) parts.push(`${working} working`)
   if (waiting > 0) parts.push(`${waiting} waiting on you`)
@@ -129,10 +135,15 @@ export function spaceRows(input: SpacesInput): SpaceRows {
   return { rows: sorted.map(({ row }) => row), needsOwner: open.length + input.asks.length }
 }
 
+// Working agents per space id, by the same rule as the header.
+export function workingBySpace(view: SpaceRows): ReadonlyMap<string, number> {
+  return new Map(view.rows.map((row) => [row.id, row.agents.filter((agent) => isWorkingState(agent.state)).length]))
+}
+
 // The plain line above the rows: "3 working · 1 needs you".
 export function spacesSummary(view: SpaceRows): string {
   const agents = view.rows.flatMap((row) => row.agents)
-  const working = agents.filter((agent) => agent.state === "working" || agent.state === "coordinating").length
+  const working = agents.filter((agent) => isWorkingState(agent.state)).length
   const parts: string[] = []
   if (working > 0) parts.push(`${working} working`)
   if (view.needsOwner > 0) parts.push(`${view.needsOwner} ${view.needsOwner === 1 ? "needs" : "need"} you`)
