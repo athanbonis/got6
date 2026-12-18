@@ -1,52 +1,53 @@
 import { describe, expect, it } from "vitest"
-import { bezier, flightAt, newestOwn, sendEase, shouldFly } from "../../web/src/sendMotion.js"
+import { followBehavior, SEND_MS, SEND_RISE_PX, SEND_SCALE, SEND_WINDOW_MS, SendWindow, slideSpec } from "../../web/src/sendMotion.js"
 
-const box = { left: 20, top: 700, width: 200, height: 40 }
-const bubble = { left: 150, top: 500, width: 220, height: 44 }
-
-describe("shouldFly", () => {
-  it("flies from the box to a bubble", () => {
-    expect(shouldFly({ reducedMotion: false, fromComposer: true, from: box, to: bubble })).toBe(true)
+describe("slideSpec", () => {
+  it("slides the real bubble a short way, quickly, with transform and opacity only", () => {
+    const spec = slideSpec(false)
+    expect(spec).not.toBeNull()
+    expect(SEND_MS).toBeGreaterThanOrEqual(200)
+    expect(SEND_MS).toBeLessThanOrEqual(250)
+    expect(SEND_RISE_PX).toBeGreaterThanOrEqual(12)
+    expect(SEND_RISE_PX).toBeLessThanOrEqual(24)
+    expect(SEND_SCALE).toBeGreaterThanOrEqual(0.96)
+    for (const frame of spec!.keyframes) expect(Object.keys(frame).filter((key) => key !== "offset").sort()).toEqual(["opacity", "transform"])
+    expect(spec!.keyframes[1]).toEqual({ transform: "none", opacity: 1 })
+    expect(spec!.options.duration).toBe(SEND_MS)
   })
-  it("skips with reduced motion", () => {
-    expect(shouldFly({ reducedMotion: true, fromComposer: true, from: box, to: bubble })).toBe(false)
-  })
-  it("skips a send that did not come from the box", () => {
-    expect(shouldFly({ reducedMotion: false, fromComposer: false, from: box, to: bubble })).toBe(false)
-  })
-  it("skips when a box is missing or empty", () => {
-    expect(shouldFly({ reducedMotion: false, fromComposer: true, from: null, to: bubble })).toBe(false)
-    expect(shouldFly({ reducedMotion: false, fromComposer: true, from: box, to: null })).toBe(false)
-    expect(shouldFly({ reducedMotion: false, fromComposer: true, from: box, to: { ...bubble, height: 0 } })).toBe(false)
+  it("does nothing with reduced motion", () => {
+    expect(slideSpec(true)).toBeNull()
   })
 })
 
-describe("flightAt", () => {
-  it("starts at the box and ends on the bubble", () => {
-    expect(flightAt(box, bubble, 0)).toEqual({ x: 20, y: 700, opacity: 0.55 })
-    expect(flightAt(box, bubble, 1)).toEqual({ x: 150, y: 500, opacity: 1 })
+describe("followBehavior", () => {
+  it("glides for the user's own send and is instant with reduced motion", () => {
+    expect(followBehavior(true, false)).toBe("smooth")
+    expect(followBehavior(true, true)).toBe("auto")
   })
-  it("follows a bubble that moved", () => {
-    expect(flightAt(box, { ...bubble, top: 460 }, 1).y).toBe(460)
-  })
-  it("eases out: more than half way at half the time", () => {
-    expect(flightAt(box, bubble, 0.5).x).toBeGreaterThan(85)
+  it("leaves other arrivals as they were", () => {
+    expect(followBehavior(false, false)).toBe("auto")
   })
 })
 
-describe("bezier", () => {
-  it("is linear for a straight line and pinned at the ends", () => {
-    const line = bezier(0, 0, 1, 1)
-    expect(line(0.5)).toBeCloseTo(0.5, 3)
-    expect(sendEase(0)).toBe(0)
-    expect(sendEase(1)).toBe(1)
+describe("SendWindow", () => {
+  it("lets the first bubble after Send animate, once", () => {
+    const send = new SendWindow()
+    send.open(1000)
+    expect(send.active(1100)).toBe(true)
+    expect(send.claim(1200)).toBe(true)
+    expect(send.claim(1210)).toBe(false)
+    expect(send.active(1300)).toBe(false)
   })
-})
-
-describe("newestOwn", () => {
-  it("picks the last one that was not there before", () => {
-    expect(newestOwn(["a", "b", "c"], new Set(["a", "b"]))).toBe("c")
-    expect(newestOwn(["a", "b"], new Set(["a", "b"]))).toBeNull()
-    expect(newestOwn([], new Set())).toBeNull()
+  it("does not animate a bubble that was not asked for", () => {
+    expect(new SendWindow().claim(5)).toBe(false)
+  })
+  it("a failed send or a late arrival animates nothing", () => {
+    const failed = new SendWindow()
+    failed.open(0)
+    failed.close()
+    expect(failed.claim(10)).toBe(false)
+    const late = new SendWindow()
+    late.open(0)
+    expect(late.claim(SEND_WINDOW_MS + 1)).toBe(false)
   })
 })

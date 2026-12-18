@@ -18,6 +18,8 @@ import { sameSession, shownAgentName } from "./agentRename.js"
 import { replyPlaceholder } from "./boardCards.js"
 import { isNearTop, needsMoreToScroll } from "./chatLayout.js"
 import { useReducedMotion } from "./useReducedMotion.js"
+import { followBehavior } from "./sendMotion.js"
+import { sending } from "./sendSlide.js"
 import { arrivedAfter, farFromBottom, followsAfterScroll, jumpBehavior, jumpButton, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
 import { chatRows, dayLabel, localDay, type ChatRow } from "./chatRows.js"
 import { Composer } from "./Composer.js"
@@ -339,6 +341,12 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     element.scrollTop = element.scrollHeight
     bottomTop.current = element.scrollTop
   }
+  // The user's own send: the feed glides down with the new bubble. bottomTop stays, so the scroll in progress keeps following.
+  const glideToBottom = (element: HTMLElement): void => {
+    const behavior = followBehavior(true, reduceMotion)
+    if (behavior === "auto") return toBottom(element)
+    element.scrollTo({ top: element.scrollHeight, behavior })
+  }
   const remember = (element: HTMLElement, scrolled = false): void => {
     const near = nearBottom(element)
     pinned.current = scrolled ? followsAfterScroll(pinned.current, element.scrollTop, bottomTop.current, near) : near
@@ -402,7 +410,8 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     if (arrived.length > 0) {
       const next = onArrived(belowNow.current, arrived, pinned.current)
       if (next.follow) {
-        toBottom(element)
+        if (sending()) glideToBottom(element)
+        else toBottom(element)
         pinned.current = true
       } else hold(element)
       if (next.state !== belowNow.current) showBelow(next.state)

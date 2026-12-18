@@ -39,7 +39,7 @@ import { useAutocomplete } from "./autocompletePref.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useVoice } from "./useVoice.js"
 import { appendTranscript } from "./voiceInsert.js"
-import { flyToBubble, liftOff } from "./sendFlight.js"
+import { beginSend, endSend } from "./sendSlide.js"
 import { ghostKey } from "./autocompleteSuggest.js"
 import { useTypingPresence } from "./useTypingPresence.js"
 import type { LinkItem } from "./autocompleteLinks.js"
@@ -547,14 +547,16 @@ export function Composer(props: ComposerProps) {
     const sent = text
     setSending(true)
     onDraftSend(spaceId, sent, "start", true)
-    const lift = liftOff(input.current)
+    beginSend()
     const failed = await send(full.text)
     onDraftSend(spaceId, sent, failed === null ? "sent" : "failed", open.current)
     setSending(false)
-    if (failed !== null) return setError(failed)
+    if (failed !== null) {
+      endSend()
+      return setError(failed)
+    }
     setError(null)
     setText((current) => textAfterSend(current, sent))
-    flyToBubble(lift)
   }
 
   const submit = async (confirmed = false): Promise<void> => {
@@ -590,17 +592,17 @@ export function Composer(props: ComposerProps) {
     const sentImages = attachments.items.map((item) => item.key)
     setSending(true)
     onDraftSend(spaceId, sent, "start", true)
-    const lift = liftOff(input.current)
+    beginSend()
     const result = await onSend(target.paneId, full.text, replying?.messageId ?? null, readyIds(attachments.items), full.pastes)
     onDraftSend(spaceId, sent, result.ok ? "sent" : "failed", open.current)
     setSending(false)
     if (!result.ok) {
+      endSend()
       return setError(sendErrorText(result.error, agents.find((agent) => agent.paneId === target.paneId)?.name ?? "The agent"))
     }
     setError(null)
     setText((current) => textAfterSend(current, sent))
     attachments.remove(sentImages)
-    flyToBubble(lift)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
