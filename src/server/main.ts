@@ -419,7 +419,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   let accountsChanged: () => void = () => undefined
   const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list), defaultFolder: accountDefaultFolder, followsSession: (kind) => adapterFor(kind)?.headless?.accountFollowsSession === true })
   bindAccountFolders((kind, id) => accounts.folderOf(kind, id))
-  // API providers (beta): providers.json holds names only; keys are read from the environment at each run start.
+  // API providers (beta): providers.json holds names and settings only; a pasted key is in provider-secrets.json (mode 600), a named variable is read at each run start.
   // What runs the lead: its choice is names only; automatic picks the first way that works on this computer.
   const leadEngineStore = openLeadEngineStore(dir, () => leadFacts({ loginWorks: async () => null, providerReady: () => false }))
   const providers = openProvidersStore({ dir, leadChoice: () => leadEngineStore.get() })

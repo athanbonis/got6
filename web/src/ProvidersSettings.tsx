@@ -74,7 +74,7 @@ function KeyBox({ item, idBase, waits, onDone, onError }: { item: ProviderItem; 
   return (
     <div className="provider-key">
       <label className="small" htmlFor={`${idBase}-key`}>
-        {item.keySet ? "Replace the key" : "API key"}{" "}
+        {item.keySet ? "Replace the key" : "API key"}
         <input id={`${idBase}-key`} className="field" type="password" autoComplete="off" spellCheck={false} value={key} placeholder={item.keySet ? "Paste a new key" : "Paste the key"} onChange={(event) => setKey(event.target.value)} />
       </label>
       <p className="muted small">{keyLine(item)}</p>
@@ -104,24 +104,26 @@ function TestBox({ item, dirty, onPick }: { item: ProviderItem; dirty: boolean; 
     setLine(result.ok ? result.answer : { ok: false, text: providerErrorText(result.error), models: [] })
   }
   return (
-    <div className="provider-test">
+    <>
       <button type="button" className="btn" disabled={busy || dirty || item.config.baseUrl === ""} onClick={() => void run()}>
         {busy ? "Testing..." : "Test"}
       </button>
-      {dirty && <span className="muted small"> Save first.</span>}
-      <p className={line !== null && !line.ok ? "inline-error small" : "muted small"} role="status" aria-live="polite">
-        {line === null ? "" : line.text}
-      </p>
-      {line !== null && line.ok && line.models.length > 0 && (
-        <span className="provider-hints">
-          {line.models.slice(0, 6).map((model) => (
-            <button key={model} type="button" className="btn" onClick={() => onPick(model)}>
-              {model}
-            </button>
-          ))}
-        </span>
-      )}
-    </div>
+      {dirty && <span className="muted small">Save first.</span>}
+      <div className="provider-test">
+        <p className={line !== null && !line.ok ? "inline-error small" : "muted small"} role="status" aria-live="polite">
+          {line === null ? "" : line.text}
+        </p>
+        {line !== null && line.ok && line.models.length > 0 && (
+          <span className="provider-hints">
+            {line.models.slice(0, 6).map((model) => (
+              <button key={model} type="button" className="btn" onClick={() => onPick(model)}>
+                {model}
+              </button>
+            ))}
+          </span>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -166,7 +168,8 @@ function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Pro
   return (
     <fieldset className="row provider-row" aria-labelledby={`${id}-name`} disabled={saving}>
       <span className="name" id={`${id}-name`}>
-        {item.shown} <span className="muted small">{TYPE_NAMES[item.type]}</span>
+        {item.shown}
+        <span className="muted small provider-type">{TYPE_NAMES[item.type]}</span>
       </span>
       <div className="ctl">
         <button type="button" className="sw" role="switch" aria-checked={item.config.enabled} aria-labelledby={`${id}-name`} onClick={() => void run({ enabled: !item.config.enabled })} />
@@ -181,9 +184,14 @@ function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Pro
             Save
           </button>
           {item.type !== "bedrock" && <TestBox item={item} dirty={patch !== null} onPick={(model) => change("model", model)} />}
+          {!asking && (
+            <button type="button" className="btn" onClick={() => setAsking(true)}>
+              Remove
+            </button>
+          )}
         </div>
         {note !== null && <p className="muted small">{note}</p>}
-        {asking ? (
+        {asking && (
           <div className="provider-actions">
             <p className="small">{removeQuestion(item)}</p>
             <button type="button" className="btn" onClick={() => void remove()}>
@@ -193,10 +201,6 @@ function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Pro
               Keep it
             </button>
           </div>
-        ) : (
-          <button type="button" className="btn" onClick={() => setAsking(true)}>
-            Remove
-          </button>
         )}
       </details>
       {error !== null && (
@@ -248,7 +252,7 @@ function AddForm({ onAdded, onCancel }: { onAdded: () => Promise<void>; onCancel
         <Boxes type={type} draft={draft} onChange={(field, value) => setDraft((now) => ({ ...now, [field]: value }))} idBase={id} hints />
         {takesKey(type) && (
           <label className="small" htmlFor={`${id}-key`}>
-            API key{" "}
+            API key
             <input id={`${id}-key`} className="field" type="password" autoComplete="off" spellCheck={false} value={key} placeholder={type === "local" ? "Only if the server wants one" : "Paste the key"} onChange={(event) => setKey(event.target.value)} />
           </label>
         )}

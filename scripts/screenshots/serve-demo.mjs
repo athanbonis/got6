@@ -14,6 +14,6 @@ const child = spawn("npx", ["tsx", "src/server/demo.ts", "--lead-desk"], {
   cwd: checkout,
   shell: true,
   stdio: "inherit",
-  env: { ...process.env, USERPROFILE: home, HOME: home, GOT6_HOME: got6Home },
+  env: { ...process.env, USERPROFILE: home, HOME: home, GOT6_HOME: got6Home, GOT6_DEMO_PROVIDERS: got6Home },
 })
 child.on("exit", (code) => process.exit(code ?? 0))
