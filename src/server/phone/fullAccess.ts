@@ -52,7 +52,6 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/groups": ["POST"],
   "/api/groups/:groupId": ["PATCH", "DELETE"],
   "/api/html-preview": ["POST"],
-  "/api/artifacts/:id": ["GET"],
   "/api/images": ["POST"],
   "/api/images/:id": ["GET"],
   "/api/lead-desk": ["GET"],

@@ -54,6 +54,8 @@ export const DEVICE_ROUTES: readonly DeviceRule[] = [
   { method: "POST", route: "/api/lead-desk/decisions/:id/answer", open: false },
   { method: "POST", route: "/api/lead-desk/decisions/:id/to-lead", open: false },
   { method: "POST", route: "/api/lead-desk/decisions/:id/dismiss", open: false },
+  // The lead's own artifacts only: the route refuses every other one for a Lead-only device.
+  { method: "GET", route: "/api/artifacts/:id", open: false },
 ]
 
 export function deviceRule(method: string, route: string | undefined): DeviceRule | null {

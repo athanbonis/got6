@@ -4,7 +4,7 @@
 
 ### New
 
-- Structured artifacts: an agent sends JSON for a report, comparison, decision or plan with `show_artifact`, and Got6 checks it and draws it with its own components (never agent HTML), in both themes and on the phone. A bad payload comes back with its exact errors (`stats[2].value: required`) for one retry; a second bad one gives up. A decision puts a card on the Decisions list and its buttons answer that card. In chat the `artifact:<id>` line becomes a chip that opens it; `#/artifact/<id>` is a page of its own.
+- Structured artifacts: an agent sends JSON for a report, comparison, decision or plan with `show_artifact`, and Got6 checks it and draws it with its own components (never agent HTML), in both themes and on the phone. A bad payload comes back with its exact errors (`stats[2].value: required`) for one retry; a second bad one gives up. A decision puts a card on the Decisions list and its buttons answer that card. In chat the `artifact:<id>` line becomes a chip that opens it; `#/artifact/<id>` is a page of its own. A Lead-only phone opens the lead's own artifacts, and no others.
 - Kit: kit.css carries Lato and the same type scale as Got6's artifact pages, so free HTML and JSON artifacts look like one family.
 - Visual check: place words in the text ("on the right", "above", "below") are a warning, since the layout stacks on a phone.
 - Kit: a mockup board (`meta got6-board=mockup`) lays its frames side by side with `.board` and `.frame`, stacked on a phone; the kit rule for agents names it and stays under 95 words.

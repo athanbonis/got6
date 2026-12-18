@@ -1250,7 +1250,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const previewRoots = (): string[] => previewRootsOf(poller.current(), { managedRoot: deps.managed?.root, homeOf: (space) => spaceHomes.get(space), extraFoldersOf: (agent) => (worktrees.find(agent)?.extras ?? []).map((extra) => extra.folder) })
   registerHtmlPreviewRoute(app, { managedRoot: deps.managed?.root, server: previewServer, tokens: previewTokens, roots: previewRoots, devicePreviews, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
   if (deviceGate) registerDevicePreviewRoute(app, { tokens: previewTokens, fromDevice: (req) => deviceGate.isDevice(req), frameAncestors: () => [devicePageOrigin()].filter((origin): origin is string => origin !== null) })
-  registerArtifactRoutes(app, { store: artifactStore, cardOf: (id) => deps.leadDesk?.data().decisions.find((card) => card.id === id) })
+  registerArtifactRoutes(app, { store: artifactStore, cardOf: (id) => deps.leadDesk?.data().decisions.find((card) => card.id === id), leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined })
   registerArtifactPreviewRoute(app, { roots: previewRoots, managedRoot: deps.managed?.root, tokens: previewTokens, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
   registerLocalImageRoute(app, { roots: previewRoots })
   if (deps.visualCheck) {

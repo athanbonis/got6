@@ -117,6 +117,14 @@ test("an agent Got6 can't see, or a paused lead, gets a plain refusal", async ()
   expect(await paused.call(PLAN)).toEqual({ text: "The lead is paused.", isError: true })
 })
 
+test("the lead's artifacts are marked as the lead's; an agent's are not", async () => {
+  for (const role of ["lead", "agent"] as const) {
+    const { tool, store } = setup({ role })
+    const id = /artifact:([a-f0-9]{12})/.exec((await tool.call(PLAN)).text)?.[1] ?? ""
+    expect((await store.get(id))?.lead, role).toBe(role === "lead" ? true : undefined)
+  }
+})
+
 test("the file store keeps a record across a reopen, and refuses a broken file", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "got6-art-"))
   dirs.push(dir)
@@ -124,6 +132,9 @@ test("the file store keeps a record across a reopen, and refuses a broken file",
   const saved = await first.save({ spaceId: "w", paneId: "p1", agent: "Ann", at: 5, artifact: PLAN as never })
   const again = await openArtifactStore(dir)
   expect(await again.get(saved.id)).toMatchObject({ id: saved.id, agent: "Ann", at: 5 })
+  expect(await again.get(saved.id)).not.toHaveProperty("lead")
+  const byLead = await first.save({ spaceId: "w", paneId: "p9", agent: "lead", lead: true, at: 6, artifact: PLAN as never })
+  expect(await again.get(byLead.id)).toMatchObject({ lead: true })
   expect(await again.get("../../etc/passwd")).toBeNull()
   expect(await again.get("0123456789ab")).toBeNull()
 })

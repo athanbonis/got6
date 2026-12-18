@@ -126,7 +126,7 @@ export function showArtifactTool(deps: ShowArtifactDeps): McpTool {
       }
       let id: string
       try {
-        id = (await deps.store.save({ spaceId: me.workspaceId, paneId: me.paneId, agent: deps.role === "lead" ? "lead" : me.name, at: Date.now(), artifact: checked.artifact as Artifact, ...(cardId === undefined ? {} : { cardId }) })).id
+        id = (await deps.store.save({ spaceId: me.workspaceId, paneId: me.paneId, agent: deps.role === "lead" ? "lead" : me.name, at: Date.now(), artifact: checked.artifact as Artifact, ...(deps.role === "lead" ? { lead: true as const } : {}), ...(cardId === undefined ? {} : { cardId }) })).id
       } catch {
         // The card is already up: a retry would raise a second one.
         if (cardId !== undefined) return refuse("The decision is on the owner's Decisions list, but its page could not be kept. Don't send it again; the answer comes to you as a message.")

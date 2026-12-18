@@ -19,6 +19,8 @@ export interface StoredArtifact {
   agent: string
   at: number
   artifact: Artifact
+  // Sent by the lead (show_artifact with the lead role), not by an agent named "lead". A Lead-only phone opens these only.
+  lead?: true
   // A decision: the owner's card on the Decisions list that its buttons answer.
   cardId?: string
 }
@@ -42,7 +44,7 @@ function readRecord(raw: string | null): StoredArtifact | null {
   if (!isRecord(value) || typeof value.id !== "string" || !ID.test(value.id)) return null
   const artifact = artifactFrom(value.artifact)
   if (artifact === null || typeof value.spaceId !== "string" || typeof value.paneId !== "string" || typeof value.agent !== "string" || typeof value.at !== "number") return null
-  return { id: value.id, spaceId: value.spaceId, paneId: value.paneId, agent: value.agent, at: value.at, artifact, ...(typeof value.cardId === "string" ? { cardId: value.cardId } : {}) }
+  return { id: value.id, spaceId: value.spaceId, paneId: value.paneId, agent: value.agent, at: value.at, artifact, ...(value.lead === true ? { lead: true as const } : {}), ...(typeof value.cardId === "string" ? { cardId: value.cardId } : {}) }
 }
 
 export function createMemoryArtifactStore(): ArtifactStore {
