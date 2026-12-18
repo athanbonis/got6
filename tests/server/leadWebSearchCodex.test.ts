@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs"
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -20,7 +20,7 @@ let runner: SearchRunner
 
 beforeEach(async () => {
   dir = await realpath(await tempDir("got6-search-test-"))
-  tmp = await mkdtemp(path.join(dir, "tmp-"))
+  tmp = await tempDir("got6-search-tmp-")
   env = { PATH: path.dirname(process.execPath), GOT6_MCP_TOKEN: "tok", GOT6_PANE_ID: "p1", FAKE_CODEX_LOG: path.join(dir, "log.txt"), FAKE_CODEX_SEARCH_LOG: path.join(dir, "search.txt"), FAKE_CODEX_SERVERS: JSON.stringify({ mine: {}, "other-one": {} }), FAKE_CODEX_OWNER_RULES: "Owner rule." }
   runner = createSearchRunner({ headlessFor: (kind) => (kind === "codex" ? FAKE : null), env: () => env, tmp: () => tmp })
 })
@@ -194,22 +194,22 @@ test("the lead's model is used", async () => {
 
 // Accounts: the search runs on the lead's own login folder, never on another login in its place.
 test("a lead on an added account searches with that account's CODEX_HOME, not Got6's own", async () => {
-  const usual = await mkdtemp(path.join(dir, "usual-"))
-  const work = await mkdtemp(path.join(dir, "work-"))
+  const usual = await tempDir("got6-search-usual-")
+  const work = await tempDir("got6-search-work-")
   env.CODEX_HOME = usual
   expect(await search({ accountFolder: work })).toMatchObject({ ok: true })
   expect((await seen())?.home).toBe(work)
 }, 30_000)
 
 test("a lead on the usual login searches with the usual login's folder", async () => {
-  const usual = await mkdtemp(path.join(dir, "usual-"))
+  const usual = await tempDir("got6-search-usual-")
   env.CODEX_HOME = usual
   expect(await search({ accountFolder: null })).toMatchObject({ ok: true })
   expect((await seen())?.home).toBe(usual)
 }, 30_000)
 
 test("an account folder that is gone: a plain note, and nothing starts", async () => {
-  env.CODEX_HOME = await mkdtemp(path.join(dir, "usual-"))
+  env.CODEX_HOME = await tempDir("got6-search-usual-")
   const found = await search({ accountFolder: path.join(dir, "deleted") })
   expect(found).toEqual({ ok: false, note: "The lead's account login folder is gone, so it can't search. Add the account again, or start the lead on another one." })
   expect(await methods()).toEqual([])
@@ -217,9 +217,9 @@ test("an account folder that is gone: a plain note, and nothing starts", async (
 }, 30_000)
 
 test("an account that is signed out: the sign-in note, never the usual login that is signed in", async () => {
-  const usual = await mkdtemp(path.join(dir, "usual-"))
+  const usual = await tempDir("got6-search-usual-")
   await writeFile(path.join(usual, "fake-auth"), "x")
-  const work = await mkdtemp(path.join(dir, "work-"))
+  const work = await tempDir("got6-search-work-")
   env.CODEX_HOME = usual
   env.FAKE_CODEX_AUTH_FILE = "1"
   expect(await search({ accountFolder: work })).toEqual({ ok: false, note: CODEX_SIGN_IN_NOTE })

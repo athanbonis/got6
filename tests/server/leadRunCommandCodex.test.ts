@@ -1,5 +1,4 @@
 import { readFile, realpath, rm } from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import Fastify, { type FastifyInstance } from "fastify"
@@ -190,7 +189,7 @@ test("stopping the lead takes the card away and nothing runs", async () => {
 
 test("a folder that is not approved is refused with no card", async () => {
   const paneId = await startLead()
-  await engine.prompt(paneId, `call run_command ${input({ folder: os.tmpdir() })}`)
+  await engine.prompt(paneId, `call run_command ${input({ folder: await tempDir("got6-not-approved-") })}`)
   await vi.waitFor(() => expect(replies(paneId)).toHaveLength(1), { timeout: 10_000 })
   expect(replies(paneId)[0]).toMatch(/^error: Not allowed/)
   expect(requests.pending()).toEqual([])
