@@ -48,3 +48,10 @@ test("unchanged cards and queued messages shrink; a new one shows in full", () =
 test("the lead is told to mention missing connections in its answer", () => {
   expect(leadIntroText("Got6", "")).toContain("connection that is missing")
 })
+
+test("the lead hands PR, CI and release mechanics to a project agent", () => {
+  const text = leadIntroText("Got6", "")
+  expect(text).toContain("Mechanics go to an agent in the project's space")
+  expect(text).toContain("don't run gh run watch or gh pr create yourself")
+  expect(text).toContain('never "local-run"')
+})
