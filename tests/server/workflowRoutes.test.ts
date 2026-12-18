@@ -18,7 +18,7 @@ import { tempDir } from "./tempDir.js"
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
 const json = { ...COOKIE, "content-type": "application/json" }
-const TOOLS = ["report_steps", "attach_repo"]
+const TOOLS = ["report_steps", "attach_repo", "wait_for"]
 
 let dir: string
 let app: FastifyInstance

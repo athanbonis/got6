@@ -221,7 +221,7 @@ test("an ordinary Codex agent gets neither the lead's tools nor read_file, and k
   const config = await configOf(paneId)
   expect(config.join(" ")).not.toMatch(/read_file|list_files|search_files/)
   expect(config.join(" ")).not.toContain("run_command")
-  expect(config.join(" ")).not.toContain("tool_timeout_sec")
+  expect(config).toContain("mcp_servers.got6.tool_timeout_sec=600")
   expect(config.join(" ")).not.toContain("disable")
   expect(await logOf()).not.toContain("experimentalFeature/list")
 }, 30_000)
