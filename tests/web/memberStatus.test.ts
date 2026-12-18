@@ -122,3 +122,7 @@ test("a ✅ on the waiting reply clears the waiting line", () => {
   expect(memberStatusLines([agent()], [ask], NOW, NO_ACKS).get("w1:p1")).toMatch(/^waiting on you/)
   expect(memberStatusLines([agent()], [ask], NOW, new Set(["r1"])).get("w1:p1")).toBeNull()
 })
+
+test("a reply that ends in (running) reads as still running, not as its marker", () => {
+  expect(memberStatusLine(agent(), [prompt("0", 30), reply("1", 20, "CI started.\n(running)")], NOW)).toBe("still running, 20 min")
+})

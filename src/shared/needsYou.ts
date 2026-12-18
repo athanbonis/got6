@@ -1,5 +1,6 @@
 import { isQuietReply } from "./quietReply.js"
 import { endsWithQuestion } from "./reply.js"
+import { shownReplyText } from "./replyMarkers.js"
 import type { Message, Reaction } from "./types.js"
 
 // The one rule for "needs you", shared by the page and the lead's status. Agent-neutral.
@@ -12,7 +13,7 @@ export function acknowledgedIds(reactions: readonly Reaction[]): Set<string> {
 // A message waits on the owner; acknowledged holds the ids of replies the owner gave a ✅.
 export function waitsForYou(message: Message, acknowledged: ReadonlySet<string>): boolean {
   if (message.kind === "blocked") return true
-  return message.kind === "reply" && !isQuietReply(message) && endsWithQuestion(message.text) && !acknowledged.has(message.id)
+  return message.kind === "reply" && !isQuietReply(message) && endsWithQuestion(shownReplyText(message.text)) && !acknowledged.has(message.id)
 }
 
 // The newest message to or from each pane, so an owner's prompt after a question settles it.

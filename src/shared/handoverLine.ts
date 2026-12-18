@@ -5,13 +5,6 @@ export function tokensShort(tokens: number | null): string | null {
   return tokens === null || !Number.isFinite(tokens) || tokens <= 0 ? null : `${Math.max(1, Math.round(tokens / 1000))}k`
 }
 
-// The one quiet line for a handover or a compaction; the "Open notebook" link is added by the view.
-export function handoverLineText(handover: NoteHandover): string {
-  const verb = handover.kind === "compact" ? "Compacted" : "Handed over"
-  const size = tokensShort(handover.tokens)
-  return `${verb}${size === null ? "" : ` at ${size}`} · notebook saved`
-}
-
 // A cut notebook is no failure: the lead carries on, so it has no line. The issue stays on the note.
 const RESTART_ISSUES: Record<Exclude<HandoverIssue, "cut">, string> = {
   odd: "Lead restarted, but its notebook reply had none of the usual headings",

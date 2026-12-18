@@ -124,10 +124,10 @@ test("two identical ordinary prompts to two agents stay ungrouped", () => {
   expect(groups.hidden.size).toBe(0)
 })
 
-test("hidden prompts get no row but their replies still show the time worked", () => {
+test("hidden prompts get no row; their replies still start a group", () => {
   const messages = [prompt("p1", "w1:a", 0, { standup: true }), prompt("p2", "w1:b", 500, { standup: true }), reply("r2", "w1:b", 60_500, "p2")]
   const rows = chatRows(messages, { dayOf: utcDay, newId: null, hidden: new Set(["p2"]) })
-  expect(rows.map((row) => (row.kind === "message" ? row.message.id : row.kind === "worked" ? `worked ${row.ms}` : row.kind))).toEqual(["day", "p1", "worked 60000", "r2"])
+  expect(rows.map((row) => (row.kind === "message" ? `${row.first ? "first" : "more"} ${row.message.id}` : row.kind))).toEqual(["day", "first p1", "first r2"])
 })
 
 function ids(members: ReadonlyMap<string, readonly Message[]>): Map<string, string[]> {

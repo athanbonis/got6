@@ -46,7 +46,7 @@ import { UpdateNotice } from "./UpdateNotice.js"
 import { Channel } from "./Channel.js"
 import { ContextMenu } from "./ContextMenu.js"
 import { drawerDraftKey, openComposerKeys, withoutSentReply, withReplyTarget } from "./drafts.js"
-import { activity, hasDetails, keepMention, type PendingMention, type ReplyMessage } from "./derive.js"
+import { workedMs, activity, hasDetails, keepMention, type PendingMention, type ReplyMessage } from "./derive.js"
 import { spaceMessages as storedInSpace, spaceStart, type History } from "./history.js"
 import { ownerMessages } from "../../src/shared/got6Notes.js"
 import { deckAsks, deckFolds, deckInSpace } from "./deckCards.js"
@@ -1160,7 +1160,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           )}
           {whatItDid && <WhatItDid key={whatItDid.id} message={whatItDid} agentName={nameNow(whatItDid)} onClose={closeWhatItDid} />}
           <TalkOverlay talk={talk} />
-          {details && <Details message={details} agentName={nameNow(details)} tag={detailsTagText(kindLabel(kinds, details.agentType), details, agentsByPane.get(details.paneId))} myName={myName} onClose={closeDetails} controls={<AgentSettingsPanel key={details.id} agent={settingsAgentFor(details, agentsByPane.get(details.paneId))} engineUp={engineUp} switches={agentSwitches} />} />}
+          {details && <Details message={details} workedMs={workedMs(details, messages)} agentName={nameNow(details)} tag={detailsTagText(kindLabel(kinds, details.agentType), details, agentsByPane.get(details.paneId))} myName={myName} onClose={closeDetails} controls={<AgentSettingsPanel key={details.id} agent={settingsAgentFor(details, agentsByPane.get(details.paneId))} engineUp={engineUp} switches={agentSwitches} />} />}
         </div>
         {mode === "compact" && tabs("bottom")}
         {helpOpen && <ShortcutHelp onClose={closeHelp} />}

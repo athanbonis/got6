@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import type { Agent, LeadReactionEmoji, Message, ReactionEmoji } from "../../src/shared/types.js"
+import { shownMessageText, shownReplyText } from "../../src/shared/replyMarkers.js"
 import { LEAD_REACTION_LABEL } from "../../src/shared/leadReact.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import { avatarMenuItems } from "./agentMenu.js"
@@ -89,6 +90,8 @@ interface MessageItemProps {
   switches: AgentSwitches
   onMention: (agent: Agent) => void
   onEndAgent: (agent: Agent) => void
+  // A blocked notice: goes to what the agent waits on; null when the page does not know.
+  onBlocked: (() => void) | null
 }
 
 function Stamp({ at, visible }: { at: string; visible: boolean }) {
@@ -244,7 +247,7 @@ function ReplyToolbar({ message, agent, bar, act }: { message: ReplyMessage; age
     <div className="msg-actions" role="group" aria-label={`Actions for ${shownAgentName(message, agent)}'s message`}>
       {/* The speak button knows by itself whether it is reading. */}
       {replyActions({ ...bar, speaking: false }).map(({ id, label, icon, emoji, disabled }) => {
-        if (id === "speak") return <SpeakButton key={id} id={message.id} text={message.text} />
+        if (id === "speak") return <SpeakButton key={id} id={message.id} text={shownReplyText(message.text)} />
         return (
           <button
             key={id}
@@ -276,7 +279,7 @@ function ReplyBody({ message, agent, myName, waiting, latest, reactions, reactEr
 }) {
   return (
     <>
-      <ReplyText id={message.id} text={message.text} />
+      <ReplyText id={message.id} text={shownReplyText(message.text)} />
       <InterimNote message={message} agent={agent} latest={latest} />
       {waiting && <p className="needs-tag small">Needs your answer</p>}
       <ReactionChips reactions={reactions} myName={myName} />
@@ -290,8 +293,15 @@ function ReplyBody({ message, agent, myName, waiting, latest, reactions, reactEr
   )
 }
 
-function BlockedBody() {
-  return <div className="msg-text">Blocked, waiting for you</div>
+function BlockedBody({ onOpen }: { onOpen: (() => void) | null }) {
+  const text = "Blocked, waiting for you"
+  if (onOpen === null) return <div className="msg-text">{text}</div>
+  return (
+    <button type="button" className="msg-text blocked-open" title="Show what it waits on" onClick={onOpen}>
+      {text}
+      <span aria-hidden="true"> ›</span>
+    </button>
+  )
 }
 
 function Mention({ name }: { name: string }) {
@@ -384,7 +394,7 @@ function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status:
     case "reply":
       return <ReplyBody {...props} message={message} />
     case "blocked":
-      return <BlockedBody />
+      return <BlockedBody onOpen={props.onBlocked} />
     default:
       message satisfies never
       return null
@@ -396,7 +406,7 @@ export function messageDomId(id: string): string {
 }
 
 function textOf(message: Message): string {
-  return message.kind === "blocked" ? "" : message.kind === "prompt" ? shownLeadText(message) : message.text
+  return message.kind === "prompt" ? shownLeadText(message) : shownMessageText(message)
 }
 
 export function MessageItem(props: MessageItemProps) {
@@ -453,7 +463,7 @@ function MessageRow(props: MessageItemProps) {
       case "gotIt":
         return onReact(message, "✅")
       case "speak":
-        return speakingNow() === message.id ? stopSpeech() : void speakReply(message.id, message.text)
+        return speakingNow() === message.id ? stopSpeech() : void speakReply(message.id, shownReplyText(message.text))
       case "details":
         return onDetails(message)
       case "steps":

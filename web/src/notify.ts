@@ -1,3 +1,4 @@
+import { shownMessageText } from "../../src/shared/replyMarkers.js"
 import { isQuietReply } from "../../src/shared/quietReply.js"
 import type { Agent, Message } from "../../src/shared/types.js"
 import { shownAgentName } from "./agentRename.js"
@@ -43,7 +44,7 @@ export interface NotificationContent {
 }
 
 function plainText(message: Message): string {
-  return message.kind === "blocked" ? "Blocked, waiting for you" : previewPlainText(message.text).replace(/\s+/g, " ").trim()
+  return message.kind === "blocked" ? "Blocked, waiting for you" : previewPlainText(shownMessageText(message)).replace(/\s+/g, " ").trim()
 }
 
 export function notificationContent(message: Message, spaceLabel: string, agent?: Agent): NotificationContent {

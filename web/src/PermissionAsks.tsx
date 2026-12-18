@@ -1,6 +1,7 @@
 import { useState } from "react"
 import type { Agent, PendingPermission } from "../../src/shared/types.js"
 import { answerPermission } from "./api.js"
+import { askDomId } from "./blockedOn.js"
 import { AskCall } from "./AskCall.js"
 import { dontAskAgainText } from "./deckCards.js"
 import { permissionAnsweredText, permissionAskText, permissionBlockedText, type PermissionDecision } from "./permissionText.js"
@@ -10,7 +11,7 @@ function Ask({ ask, name, decision, onAnswer }: { ask: PendingPermission; name: 
   const done = decision !== undefined
   const blocked = permissionBlockedText(ask)
   return (
-    <li className={`permission-ask${done ? " answered" : ""}`}>
+    <li id={askDomId(ask.id)} tabIndex={-1} className={`permission-ask${done ? " answered" : ""}`}>
       <p className="permission-ask-text">{permissionAskText(name, ask)}</p>
       {blocked !== null && <p className="permission-ask-blocked">{blocked}</p>}
       <AskCall ask={ask} className="permission-call" onUnread={setUnread} />

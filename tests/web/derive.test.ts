@@ -23,6 +23,8 @@ import {
   workingLineText,
   workingOnMyPrompt,
   workingText,
+  workedMs,
+  workStillRuns,
   type PendingMention,
 } from "../../web/src/derive.js"
 
@@ -532,3 +534,19 @@ test("the lead's quiet turn shows on Activity but is never an unread row", () =>
   expect(isUnreadRow(unflagged, new Map())).toBe(false)
   expect(unreadCount("w1", [unflagged], null)).toBe(0)
 
+
+test("an idle agent whose last reply ends in (running) still counts as working, in its dot and the working line", () => {
+  const ada = agent("w1:p1", "Ada")
+  const messages = [prompt("a", "w1:p1", "2026-12-18T10:00:00Z"), reply("b", "w1:p1", "2026-12-18T10:01:00Z", "CI started.\n(running)")]
+  expect(workStillRuns(ada, messages)).toBe(true)
+  expect(dotState(ada, messages, NO_ACKS)).toBe("working")
+  expect(workingLineText([ada], messages)).toBe("Ada's work is still running")
+  expect(workStillRuns(agent("w1:p1", "Ada", { deskLead: true }), messages)).toBe(false)
+  expect(workStillRuns(ada, [...messages, reply("c", "w1:p1", "2026-12-18T10:02:00Z", "All green.")])).toBe(false)
+})
+
+test("worked time runs from the prompt to the first reply to it only", () => {
+  const messages = [prompt("a", "w1:p1", "2026-12-18T10:00:00Z"), reply("b", "w1:p1", "2026-12-18T10:02:00Z"), reply("c", "w1:p1", "2026-12-18T10:03:00Z")]
+  expect(workedMs(messages[1] as Extract<Message, { kind: "reply" }>, messages)).toBe(120_000)
+  expect(workedMs(messages[2] as Extract<Message, { kind: "reply" }>, messages)).toBeNull()
+})

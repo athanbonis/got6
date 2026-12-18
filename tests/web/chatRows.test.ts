@@ -28,8 +28,6 @@ function shape(rows: ChatRow[]): string[] {
         return `day ${row.day}`
       case "new":
         return "new"
-      case "worked":
-        return `worked ${row.message.id} ${row.ms}`
       case "message":
         return `${row.first ? "first" : "more"} ${row.message.id}`
       default:
@@ -68,61 +66,19 @@ test("chatRows: a prompt the lead sent starts its own group, apart from the owne
   expect(shape(chatRows(messages, { dayOf: utcDay, newId: null }))).toEqual(["day 2026-11-25", "first a", "first b", "first c"])
 })
 
-test("chatRows puts a worked line before the first reply after a prompt only", () => {
+test("chatRows: the first reply after a prompt starts a group; how long it worked is in Details, not the feed", () => {
   const messages = [
     prompt("a", "w1:p1", "2026-11-25T10:00:00Z"),
     reply("b", "w1:p1", "2026-11-25T10:02:00Z"),
     reply("c", "w1:p1", "2026-11-25T10:03:00Z"),
   ]
-  expect(shape(chatRows(messages, { dayOf: utcDay, newId: null }))).toEqual([
-    "day 2026-11-25",
-    "first a",
-    "worked b 120000",
-    "first b",
-    "more c",
-  ])
+  expect(shape(chatRows(messages, { dayOf: utcDay, newId: null }))).toEqual(["day 2026-11-25", "first a", "first b", "more c"])
 })
 
-test("chatRows: the Lead chat (noWorked) gets no worked line; the reply still starts a group", () => {
-  const messages = [prompt("a", "w1:p1", "2026-11-25T10:00:00Z"), reply("b", "w1:p1", "2026-11-25T10:02:00Z")]
-  expect(shape(chatRows(messages, { dayOf: utcDay, newId: null, noWorked: true }))).toEqual(["day 2026-11-25", "first a", "first b"])
-})
-
-test("chatRows: a new prompt gives the next reply its own worked line; another pane's prompt does not", () => {
-  const messages = [
-    prompt("a", "w1:p1", "2026-11-25T10:00:00Z"),
-    reply("b", "w1:p1", "2026-11-25T10:02:00Z"),
-    prompt("c", "w1:p2", "2026-11-25T10:03:00Z"),
-    reply("d", "w1:p1", "2026-11-25T10:04:00Z"),
-    prompt("e", "w1:p1", "2026-11-25T10:05:00Z"),
-    reply("f", "w1:p1", "2026-11-25T10:06:00Z"),
-    reply("g", "w1:p2", "2026-11-25T10:07:00Z"),
-  ]
-  expect(shape(chatRows(messages, { dayOf: utcDay, newId: null }))).toEqual([
-    "day 2026-11-25",
-    "first a",
-    "worked b 120000",
-    "first b",
-    "first c",
-    "first d",
-    "first e",
-    "worked f 60000",
-    "first f",
-    "worked g 240000",
-    "first g",
-  ])
-})
-
-test("chatRows measures the worked line from the latest prompt to the same pane", () => {
-  const messages = [
-    prompt("1", "w1:p1", "2026-11-25T10:00:00Z"),
-    prompt("2", "w1:p2", "2026-11-25T10:30:00Z"),
-    prompt("3", "w1:p1", "2026-11-25T11:00:00Z"),
-    reply("4", "w1:p1", "2026-11-25T12:27:00Z"),
-    reply("5", "w1:p3", "2026-11-25T13:00:00Z"),
-  ]
-  const worked = chatRows(messages, { dayOf: utcDay, newId: null }).filter((row) => row.kind === "worked")
-  expect(shape(worked)).toEqual([`worked 4 ${87 * 60_000}`])
+test("chatRows: a reply that is only a marker for Got6 gets no row; one with words keeps its row", () => {
+  const marker: Message = { ...base("b", "w1:p1", "2026-11-25T10:01:00Z"), kind: "reply", text: "(running)", transcriptPath: "" }
+  const worded: Message = { ...base("c", "w1:p1", "2026-11-25T10:02:00Z"), kind: "reply", text: "Tests started.\n(running)", transcriptPath: "" }
+  expect(shape(chatRows([reply("a", "w1:p1", "2026-11-25T10:00:00Z"), marker, worded], { dayOf: utcDay, newId: null }))).toEqual(["day 2026-11-25", "first a", "more c"])
 })
 
 test("chatRows: a blocked message stands alone", () => {
@@ -159,14 +115,13 @@ test("chatRows puts the New divider above its message and starts a group there",
   expect(shape(chatRows(messages, { dayOf: utcDay, newId: "b" }))).toEqual(["day 2026-11-25", "first a", "new", "first b"])
 })
 
-test("chatRows puts the New divider after the day divider and before the worked line", () => {
+test("chatRows puts the New divider after the day divider", () => {
   const messages = [prompt("a", "w1:p1", "2026-11-24T10:00:00Z"), reply("b", "w1:p1", "2026-11-25T10:00:00Z")]
   expect(shape(chatRows(messages, { dayOf: utcDay, newId: "b" }))).toEqual([
     "day 2026-11-24",
     "first a",
     "day 2026-11-25",
     "new",
-    "worked b 86400000",
     "first b",
   ])
 })
