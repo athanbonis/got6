@@ -83,6 +83,7 @@ import { useSpaceGroups } from "./useSpaceGroups.js"
 import { renameOutcome } from "./spaceManage.js"
 import { LeadGraphToggle } from "./LeadGraphToggle.js"
 import { useSwipeShut } from "./sideDrawer.js"
+import { ProgressRing } from "./ProgressRing.js"
 import { TopBar } from "./TopBar.js"
 import { useAppNavigation } from "./useAppNavigation.js"
 import { useAppNotifications } from "./useAppNotifications.js"
@@ -171,6 +172,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>(readActivityFilter)
   const mode = useLayoutMode()
   const [railSlot, setRailSlot] = useState<HTMLDivElement | null>(null)
+  // One place for the phone's progress ring and the Lead's Auto, in every page and state.
+  const [liveSlot, setLiveSlot] = useState<HTMLSpanElement | null>(null)
   const [spacesCollapsed, setSpacesCollapsed] = useState(readSpacesCollapsed)
   const dialogOpen = useRef(false)
   const openSpaceId = useRef<string | null>(null)
@@ -956,6 +959,12 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     />
   )
 
+  const openProgress = (spaceId: string): void => {
+    if (phone) return navigateTo({ view: "space", id: spaceId, page: "progress" })
+    saveChosenTab({ spaceId, tab: "progress" })
+    navigateTo({ view: "space", id: spaceId })
+  }
+
   return (
     <AppProviders openContextMenu={setContextMenu} markUnread={(spaceId, beforeMessageId) => void markUnread(spaceId, beforeMessageId)} myAvatar={myAvatar} presence={state?.presence ?? null}>
       <MentionsContext.Provider value={mentions}>
@@ -976,6 +985,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           onOpenUsage={() => navigateTo({ view: "usage" })}
           start={tab === "spaces" && mode !== "compact" ? <SpacesToggle expanded={mode === "wide" ? !spacesCollapsed : listShown} onToggle={toggleSpaces} /> : mode === "compact" && leadOpen ? <div ref={setRailSlot} className="topbar-rail" /> : null}
           nav={mode === "compact" ? null : tabs("top")}
+          live={mode === "compact" ? <span ref={setLiveSlot} className="topbar-live" /> : null}
           end={
             <>
               {tab === "lead" && <LeadGraphToggle open={leadGraph} onToggle={() => setLeadGraph(!leadGraph)} />}
@@ -989,6 +999,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
             </>
           }
         />
+        {phone && <ProgressRing spaces={spaces} agents={agents} messages={messages} deskId={desk?.id ?? null} slot={liveSlot} onOpen={openProgress} onOpenSpaces={() => navigateTo({ view: "spaces" })} />}
         <div className={`shell${details || whatItDid ? " with-details" : ""}${listShown ? " list-open" : ""}${list === null ? " no-list" : ""}${panelsOpen ? " with-drawer" : ""}${phone && listPage ? " list-page" : ""}`}>
           <div className="list-column" ref={listColumn} onClick={onListClick} onKeyDown={onListKey}>
             {phone && listPage && (
@@ -1037,6 +1048,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               graphOpen={leadGraph}
               onCloseGraph={() => setLeadGraph(false)}
               railSlot={mode === "compact" ? railSlot : undefined}
+              liveSlot={mode === "compact" ? liveSlot : undefined}
               loaded={state !== null}
               engineUp={engineUp}
               now={Date.now()}
@@ -1047,11 +1059,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onStartLead={() => void onStartLead(true)}
               onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })}
               onOpenSpaces={() => navigateTo({ view: "spaces" })}
-              onOpenProgress={(spaceId) => {
-                if (phone) return navigateTo({ view: "space", id: spaceId, page: "progress" })
-                saveChosenTab({ spaceId, tab: "progress" })
-                navigateTo({ view: "space", id: spaceId })
-              }}
+              onOpenProgress={openProgress}
               onOpenConversation={openConversation}
               onChanged={() => void refresh()}
             />

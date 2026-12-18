@@ -13,7 +13,6 @@ import { deckAsks, deckIdOfKey } from "./deckCards.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
-import { ProgressRing } from "./ProgressRing.js"
 import { ProgressStrip } from "./ProgressStrip.js"
 import { useLingering } from "./useLingering.js"
 import { BackToChat } from "./BackToChat.js"
@@ -111,6 +110,8 @@ interface LeadHomeProps {
   onCloseGraph?: () => void
   // Phones: the place in the top bar for the Projects button; null until it is mounted. Absent elsewhere: they get their own rail.
   railSlot?: HTMLElement | null
+  // Phones: where the Lead's Auto goes, in the top bar's right zone.
+  liveSlot?: HTMLElement | null
 }
 
 // The "Where we stand" button and /status: ask the lead in its chat through the normal send; one ask at a time.
@@ -460,8 +461,7 @@ export function LeadHome(props: LeadHomeProps) {
       ) : (
         <ProjectsDrawer lines={projects} slot={props.railSlot} tile={(line) => <ProjectTile line={line} folded={false} />} onOpenSpace={props.onOpenSpace} onAdd={addProject} />
       )}
-      {props.railSlot !== undefined && <LeadModeLabel slot={props.railSlot} />}
-      {props.railSlot !== undefined && <ProgressRing spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} slot={props.railSlot} onOpen={props.onOpenProgress} onOpenSpaces={props.onOpenSpaces} />}
+      {props.railSlot !== undefined && props.liveSlot !== undefined && <LeadModeLabel slot={props.liveSlot} />}
     </main>
   )
 }

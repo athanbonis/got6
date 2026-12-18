@@ -68,7 +68,8 @@ test("the strip stays on wide windows; a phone gets the ring instead", async () 
   expect(html).toBe('<div class="pg-strip" role="group" aria-label="Progress"><span class="pg-strip-lbl">Progress</span><button type="button" class="pg-chip" title="Opens that space&#x27;s Progress tab"><span>Settings</span><span class="p">25%</span></button></div>')
   const pane = read("LeadHomePane.tsx")
   expect(pane).toContain("{props.railSlot === undefined && <ProgressStrip ")
-  expect(pane).toContain("{props.railSlot !== undefined && <ProgressRing ")
+  // The ring is drawn by the app on phones (see topbarRing.test.ts).
+  expect(read("App.tsx")).toContain("{phone && <ProgressRing ")
   expect(read("App.tsx")).toContain('railSlot={mode === "compact" ? railSlot : undefined}')
 })
 
