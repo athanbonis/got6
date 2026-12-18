@@ -54,6 +54,8 @@ export interface LeadChatSlot {
   newId: string | null
   // The big shell, in the feed while the chat is empty.
   emptyArt: ReactNode
+  // "" while the greeting stands in for the empty line.
+  emptyText?: string
   // "/status" in the box: asks the lead where we stand.
   // Resolves to the outcome, or null when an ask was already going.
   onStatus: () => Promise<{ ok: boolean } | null>
@@ -424,7 +426,7 @@ export function LeadHome(props: LeadHomeProps) {
           {props.railSlot === undefined && <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
-              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: shellMode === "empty" || greeting !== null ? <>{greeting}{shellMode === "empty" && <ShellLanding place="empty" state={shellState} layers={shellLayers} summary={shellSays} />}</> : null, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
+              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: greeting !== null ? greeting : shellMode === "empty" ? <ShellLanding place="empty" state={shellState} layers={shellLayers} summary={shellSays} /> : null, ...(greeting !== null ? { emptyText: "" } : {}), newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
             </LeadChatContext.Provider>
           ) : (
             <>
