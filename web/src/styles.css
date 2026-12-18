@@ -3729,3 +3729,7 @@ button.step-head:focus-visible {
 .path-link {
   -webkit-touch-callout: none;
 }
+/* A send still going: the same quiet tick, dimmer and still. Failed: a small line with Retry. */
+.msg-sending { opacity: 0.55 }
+.msg-notsent { font-size: 12px; line-height: 1.2; color: var(--muted); margin-top: 3px }
+.msg-notsent .link { font-size: inherit }

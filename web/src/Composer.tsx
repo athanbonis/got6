@@ -40,6 +40,8 @@ import { MicButton, VoiceNote } from "./MicButton.js"
 import { useVoice } from "./useVoice.js"
 import { appendTranscript } from "./voiceInsert.js"
 import { beginSend, endSend } from "./sendSlide.js"
+import type { OptimisticSend } from "./usePendingSends.js"
+import { draftForSend, withoutSegment } from "./drafts.js"
 import { ghostKey } from "./autocompleteSuggest.js"
 import { useTypingPresence } from "./useTypingPresence.js"
 import type { LinkItem } from "./autocompleteLinks.js"
@@ -68,6 +70,9 @@ interface ComposerProps {
   onDraft: (spaceId: string, text: string) => void
   // Reports a send's progress so the stored draft follows it even after this box is gone.
   onDraftSend: (spaceId: string, sent: string, phase: SendPhase, stillOpen: boolean) => void
+  // With it, a message to an agent is a bubble in the feed the moment Send is pressed (see pendingSend.ts), and the box clears at once.
+  // The saved draft keeps the text until the server answers.
+  optimistic?: OptimisticSend
   takeFocus: (spaceId: string) => boolean
   // A change asks the open box to take focus again.
   focusRequest: number
@@ -384,6 +389,20 @@ export function Composer(props: ComposerProps) {
     onDraft(spaceId, text)
   }, [onDraft, spaceId, text])
 
+  // A send that failed puts its text back in front of what was typed since; a retried one takes it out of the box again.
+  const shownText = useRef(text)
+  shownText.current = text
+  const { optimistic } = props
+  useEffect(
+    () =>
+      optimistic?.listen((event) => {
+        const next = event.kind === "failed" ? draftForSend(shownText.current, event.entry.typed, "failed") : withoutSegment(shownText.current, event.entry.typed)
+        setText(next)
+        onDraft(spaceId, next)
+      }),
+    [optimistic, onDraft, spaceId],
+  )
+
   // Mounting is opening the channel; the caret goes after any kept draft.
   const [opening] = useState(() => () => takeFocus(spaceId))
   useEffect(() => {
@@ -591,17 +610,24 @@ export function Composer(props: ComposerProps) {
     const sent = text
     const sentImages = attachments.items.map((item) => item.key)
     setSending(true)
-    onDraftSend(spaceId, sent, "start", true)
+    const targetAgent = agents.find((agent) => agent.paneId === target.paneId)
+    const replyId = replying?.messageId ?? null
+    const imageIds = readyIds(attachments.items)
     beginSend()
-    const result = await onSend(target.paneId, full.text, replying?.messageId ?? null, readyIds(attachments.items), full.pastes)
+    // A bubble at once: the saved draft keeps the text until the server answers, only the box clears.
+    const pendingKey = optimistic !== undefined && targetAgent !== undefined ? optimistic.begin({ agent: targetAgent, typed: sent, text: full.text, replyTo: replyId, images: imageIds, pastes: full.pastes }) : null
+    if (pendingKey === null) onDraftSend(spaceId, sent, "start", true)
+    else setText((current) => textAfterSend(current, sent))
+    const result = await onSend(target.paneId, full.text, replyId, imageIds, full.pastes)
+    if (pendingKey !== null) optimistic?.done(pendingKey, result)
     onDraftSend(spaceId, sent, result.ok ? "sent" : "failed", open.current)
     setSending(false)
     if (!result.ok) {
       endSend()
-      return setError(sendErrorText(result.error, agents.find((agent) => agent.paneId === target.paneId)?.name ?? "The agent"))
+      return setError(sendErrorText(result.error, targetAgent?.name ?? "The agent"))
     }
     setError(null)
-    setText((current) => textAfterSend(current, sent))
+    if (pendingKey === null) setText((current) => textAfterSend(current, sent))
     attachments.remove(sentImages)
   }
 

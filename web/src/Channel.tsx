@@ -28,6 +28,7 @@ import type { ShellState } from "./shell/shellGeometry.js"
 import { tinyShellState } from "./shell/shellState.js"
 import { receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
+import { PendingViewContext, usePendingSends } from "./usePendingSends.js"
 import { formatTime, formatWorked, withDeviceClock } from "./format.js"
 import { standupGroups, type StandupEntry, type StandupResult } from "./standup.js"
 import { MessageItem, messageDomId } from "./MessageItem.js"
@@ -542,8 +543,13 @@ function useSpaceTab(spaceId: string, wantsMessages: readonly unknown[]) {
 }
 
 export function Channel(props: ChannelProps) {
-  const { space, members, messages, engineUp, selectedId, newId, mention, draft, onDraft, onDraftSend, takeFocus, focusRequest, composerEpoch } = props
+  const { space, members, engineUp, selectedId, newId, mention, onDraft, onDraftSend, takeFocus, focusRequest, composerEpoch } = props
   const { onMentioned, onDetails, onSend, onNewAgent, onEndAgent } = props
+  // The owner's sends the feed does not have yet show as bubbles; the box shows the draft without them.
+  const pending = usePendingSends(space.id, props.messages, onSend, onDraftSend, props.draft)
+  const { messages, draft } = { messages: pending.messages, draft: pending.shown }
+  const { optimistic } = pending
+  const saveShown = useCallback((id: string, text: string) => onDraft(id, optimistic.saved(text)), [onDraft, optimistic])
   const { myName, reactions, acknowledged, replying, reactError, onReact, onReply, onCancelReply } = props
   const { renameDraft, onRenameDraft, onRenameSpace, onCloseSpace, renameAsk, onRenameAsked, onRenameAgent, jump, onJumped } = props
   const { highlighted, show } = useHighlight()
@@ -660,7 +666,7 @@ export function Channel(props: ChannelProps) {
       case "message":
         return (
           <MessageItem
-            key={rowKey(row)}
+            key={pending.aliases.get(row.message.id) ?? rowKey(row)}
             message={row.message}
             agent={byPane.get(row.message.paneId)}
             myName={myName}
@@ -670,7 +676,7 @@ export function Channel(props: ChannelProps) {
             named={named}
             waiting={latest.has(row.message.id) && byPane.get(row.message.paneId)?.limitWait === undefined && waitsForYou(row.message, acknowledged)}
             latest={latest.has(row.message.id) && sameSession(row.message, byPane.get(row.message.paneId), props.notes)}
-            receipt={standups.members.has(row.message.id) ? null : receipt(row.message, messages, byPane.get(row.message.paneId))}
+            receipt={standups.members.has(row.message.id) || pending.view.views.has(row.message.id) ? null : receipt(row.message, messages, byPane.get(row.message.paneId))}
             standup={standupEntries(row.message.id)}
             engineUp={engineUp}
             selected={row.message.id === selectedId}
@@ -747,6 +753,7 @@ export function Channel(props: ChannelProps) {
           </p>
         )}
         <LimitWaitsContext.Provider value={limitWaitIds(members)}>
+        <PendingViewContext.Provider value={pending.view}>
         <ol className="feed" ref={feed} onScroll={onFeedScroll}>
           {olderMessages.more && (
             <li className="muted small older-loading" role="status">
@@ -770,6 +777,7 @@ export function Channel(props: ChannelProps) {
           })}
           {inLeadChat && workText !== null && <ShellTail state={tinyShellState(members, (props.permissions ?? []).length > 0)} />}
         </ol>
+        </PendingViewContext.Provider>
         </LimitWaitsContext.Provider>
         <NewBelowPill count={below.count} far={far} onClick={toNew} onJump={toLatest} />
         <PermissionAsks asks={asksInChat(props.permissions ?? [], deckHere)} members={members} />
@@ -801,8 +809,9 @@ export function Channel(props: ChannelProps) {
           disabled={!engineUp}
           mention={mention}
           draft={draft}
-          onDraft={onDraft}
+          onDraft={saveShown}
           onDraftSend={onDraftSend}
+          optimistic={optimistic}
           takeFocus={takeFocus}
           focusRequest={focusRequest}
           replying={replying}

@@ -25,7 +25,8 @@ import { isCloneHealth, type CloneHealth } from "../../src/shared/cloneHealth.js
 import { attachErrorFrom, type AttachResult, type RepoActionError } from "./spaceRepos.js"
 
 export type SendError = "start_refused" | "invalid" | "setting_up" | "image_missing" | "images_unsupported" | "reply_missing" | "not_latest" | "agent_changed" | "switch_pending" | "handover_pending" | "got6_command" | "hold_failed" | "gone" | "blocked" | "unsupported" | "engine" | "network" | AccessError
-export type SendResult = { ok: true } | { ok: false; error: SendError }
+// id: the stored message's id; missing when the server kept the message to type later.
+export type SendResult = { ok: true; id?: string } | { ok: false; error: SendError }
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -131,8 +132,9 @@ export async function sendMessage(paneId: string, text: string, replyTo: string 
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ paneId, text, ...(replyTo === null ? {} : { replyTo }), ...(images.length > 0 ? { images } : {}), ...(pastes.length > 0 ? { pastes } : {}) }),
     })
-    if (response.ok) return { ok: true }
-    return { ok: false, error: sendErrorFrom(response.status, await readJson(response)) }
+    const body = await readJson(response)
+    if (response.ok) return isRecord(body) && typeof body.id === "string" ? { ok: true, id: body.id } : { ok: true }
+    return { ok: false, error: sendErrorFrom(response.status, body) }
   } catch {
     return { ok: false, error: "network" }
   }

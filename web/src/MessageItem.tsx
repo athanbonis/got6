@@ -44,6 +44,8 @@ import { ContextPeek, useContextLimit } from "./UsageMeters.js"
 import { ArtifactChip } from "./ArtifactChip.js"
 import { MessageGallery } from "./MessageGallery.js"
 import { useOnHost } from "./onHost.js"
+import type { PendingStatus } from "./pendingSend.js"
+import { PendingViewContext } from "./usePendingSends.js"
 import { pageLinePaths } from "./pageChips.js"
 import { artifactPathsFor, blocksFor, htmlLinksFor, linkButtonsFor, localImagesFor, mdPathsFor } from "./textCache.js"
 import { HtmlPreviewChip } from "./HtmlPreviewChip.js"
@@ -322,7 +324,25 @@ function TickMark({ receipt }: { receipt: Receipt }) {
   )
 }
 
-function Body(props: MessageItemProps & { tools: ReplyTools }) {
+// My message while it goes to the agent: a quiet tick. When it failed, the way to send it again.
+function PendingMark({ status, onRetry }: { status: PendingStatus; onRetry: () => void }) {
+  if (status === "pending")
+    return (
+      <div className="msg-ticks msg-sending" role="img" aria-label="Sending" title="Sending">
+        ✓
+      </div>
+    )
+  return (
+    <div className="msg-notsent" role="status">
+      Not sent ·{" "}
+      <button type="button" className="link" onClick={onRetry}>
+        Retry
+      </button>
+    </div>
+  )
+}
+
+function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status: PendingStatus; retry: () => void } }) {
   const { message, agent, receipt, standup } = props
   // In the Lead chat the owner only ever talks to the lead: no "@lead" in front.
   const leadName = useContext(LeadChatContext)
@@ -350,6 +370,7 @@ function Body(props: MessageItemProps & { tools: ReplyTools }) {
             </span>
           )}
           {receipt && <TickMark receipt={receipt} />}
+          {props.pending !== undefined && <PendingMark status={props.pending.status} onRetry={() => props.pending?.retry()} />}
         </>
       )
     case "reply":
@@ -386,6 +407,10 @@ function MessageRow(props: MessageItemProps) {
   const usable = agent !== undefined && !agent.gone && engineUp
   const agentName = shownAgentName(message, agent)
   const mine = message.kind === "prompt"
+  // Still going to the agent, or not sent: a bubble of my own that nothing can act on yet.
+  const pendingView = useContext(PendingViewContext)
+  const pendingOf = pendingView.views.get(message.id)
+  const pend = pendingOf === undefined ? undefined : { status: pendingOf.status, retry: () => pendingView.retry(pendingOf.key) }
   // A prompt the lead sent shows the lead as its author, tagged.
   const leadNameNow = useContext(LeadNameContext)
   const fromLead = shownLeadName(message, leadNameNow)
@@ -481,7 +506,7 @@ function MessageRow(props: MessageItemProps) {
   const content = (
     <>
       <QuoteLine quote={quote} onQuote={onQuote} />
-      <Body {...props} tools={{ bar: noHover ? null : replyState, act }} />
+      <Body {...props} tools={{ bar: noHover ? null : replyState, act }} pending={pend} />
       {copyFailed && (
         <p className="muted small" role="status">
           Could not copy. Select the text and copy it instead.
@@ -505,7 +530,7 @@ function MessageRow(props: MessageItemProps) {
         id={messageDomId(message.id)}
         className={`${className} bubble-${bubble.side}${barAt === "inside" ? " bar-inside" : ""}`}
         {...selectedProps(selected)}
-        onContextMenu={menu.onContextMenu}
+        onContextMenu={pend === undefined ? menu.onContextMenu : undefined}
         onKeyDown={menu.onKeyDown}
         onMouseEnter={placeBar}
         onFocus={placeBar}
@@ -526,7 +551,7 @@ function MessageRow(props: MessageItemProps) {
               {!mine && <SpaceChips messageId={message.id} />}
             </div>
             {!bubble.time && <Stamp at={message.at} visible={false} />}
-            {more}
+            {pend === undefined && more}
           </div>
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
           <PreviewChips id={message.id} text={textOf(message)} />
@@ -549,7 +574,7 @@ function MessageRow(props: MessageItemProps) {
         )}
         {content}
       </div>
-      {more}
+      {pend === undefined && more}
     </li>
   )
 }
