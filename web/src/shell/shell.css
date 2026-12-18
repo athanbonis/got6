@@ -81,16 +81,27 @@
   animation: shell-fade 950ms ease both;
 }
 
-/* The lead chat's tiny Shell: the feed's last line while the lead works, after the last message and above any card, with room around it. The 44px box holds a drawing 30-36px across, about 6px in; it starts past the face gutter (24px) and its gap (6px), so the strokes line up with the bubbles. */
+/* The lead chat's tiny Shell: the feed's last line while the lead works, centred, after the last message and above any card, with room around it. When a reply arrives live it is placed by hand (useShellGlide.ts) and glides to the avatar. */
+.feed.shell-feed {
+  position: relative;
+}
+
 .feed > .shell-tail {
   display: flex;
+  justify-content: center;
   padding: 12px 0;
   list-style: none;
+  z-index: 1;
 }
 
 .shell-tail .shell-canvas.tiny {
   flex: none;
-  margin-inline-start: calc(24px + 6px - 6px);
+  /* The canvas is roomier than the shell's look; the extra sits outside the row's height. */
+  margin: calc(var(--tail-pad, 11px) * -1) 0;
+}
+
+.shell-tail.flying .shell-canvas.tiny {
+  margin: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
