@@ -4,7 +4,7 @@ import type { Agent } from "../../src/shared/types.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { agentRenameErrorText } from "./agentRename.js"
-import { chatWindowRoom, composerHeight } from "./chatLayout.js"
+import { caretScrollTop, chatWindowRoom, composerHeight } from "./chatLayout.js"
 import { layoutMode } from "./layout.js"
 import { useLayoutMode } from "./useLayoutMode.js"
 import { shownHeight } from "./phoneScreen.js"
@@ -126,22 +126,46 @@ function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: Ref
         windowHeight: panel === null ? shownHeight() : panel.clientHeight,
         compact: layoutMode(window.innerWidth) === "compact",
         room: feed === null ? undefined : chatWindowRoom({ boxHeight: element.clientHeight, feedHeight: feed.clientHeight }),
+        lineHeight: lineHeightOf(element),
       })
       const next = `${height}px`
       if (element.style.height !== next) element.style.height = next
       element.style.overflowY = scrolls ? "auto" : "hidden"
+      // After the height change, so a full box (iPhone) keeps the line being typed in view.
+      const top = caretScrollTop({
+        atEnd: element.selectionStart === element.value.length && element.selectionEnd === element.value.length,
+        scrolls,
+        scrollTop: element.scrollTop,
+        scrollHeight: element.scrollHeight,
+        clientHeight: element.clientHeight,
+      })
+      if (top !== null) element.scrollTop = top
     }
     fit()
     window.addEventListener("resize", fit)
+    // The on-screen keyboard resizes the visual viewport, not always the window.
+    const viewport = window.visualViewport ?? null
+    viewport?.addEventListener("resize", fit)
+    element.addEventListener("focus", fit)
+    element.addEventListener("input", fit)
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit)
     // The hidden copy follows the box's width; the feed shrinks when something else takes room in the window.
     observer?.observe(copy)
     if (room?.current) observer?.observe(room.current)
     return () => {
       window.removeEventListener("resize", fit)
+      viewport?.removeEventListener("resize", fit)
+      element.removeEventListener("focus", fit)
+      element.removeEventListener("input", fit)
       observer?.disconnect()
     }
   }, [input, mirror, text, room, rows])
+}
+
+// 0 when the line height is "normal": the box then does not snap.
+function lineHeightOf(element: HTMLElement): number {
+  const value = Number.parseFloat(getComputedStyle(element).lineHeight)
+  return Number.isFinite(value) && value > 0 ? value : 0
 }
 
 // Goes through the browser's own typing so Ctrl+Z undoes it; the change event then updates the text.

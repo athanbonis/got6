@@ -25,25 +25,48 @@ export function needsMoreToScroll({ scrollHeight, clientHeight }: { scrollHeight
 }
 
 // `room`, when given, is the most the box may grow to without pushing anything out of its window.
+// `lineHeight`, when given, makes a full box end on a whole line, so the line being typed is never cut.
 export function composerHeight({
   contentHeight,
   minHeight,
   windowHeight,
   compact = false,
   room = Number.POSITIVE_INFINITY,
+  lineHeight = 0,
 }: {
   contentHeight: number
   minHeight: number
   windowHeight: number
   compact?: boolean
   room?: number
+  lineHeight?: number
 }): {
   height: number
   scrolls: boolean
 } {
   const share = Math.floor(windowHeight * (compact ? COMPACT_COMPOSER_MAX_SHARE : COMPOSER_MAX_SHARE))
-  const max = Math.max(minHeight, Math.min(share, Math.floor(room)))
+  const cap = Math.max(minHeight, Math.min(share, Math.floor(room)))
+  const max = lineHeight > 0 && contentHeight > cap ? Math.max(minHeight, Math.floor(cap / lineHeight) * lineHeight) : cap
   return { height: Math.min(Math.max(contentHeight, minHeight), max), scrolls: contentHeight > max }
+}
+
+// Where a full box scrolls to so the caret line shows: the bottom, when the caret is at the end and not already there.
+export function caretScrollTop({
+  atEnd,
+  scrolls,
+  scrollTop,
+  scrollHeight,
+  clientHeight,
+}: {
+  atEnd: boolean
+  scrolls: boolean
+  scrollTop: number
+  scrollHeight: number
+  clientHeight: number
+}): number | null {
+  if (!atEnd || !scrolls) return null
+  const bottom = Math.max(0, scrollHeight - clientHeight)
+  return bottom - scrollTop <= 1 ? null : bottom
 }
 
 // A chat window has a fixed height: the box can only take what the conversation gives up, and a few lines of it stay.

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { chatWindowRoom, composerHeight, composerTakesFocus, highlightTail, isAtBottom, isNearBottom, isNearTop, needsMoreToScroll } from "../../web/src/chatLayout.js"
+import { caretScrollTop, chatWindowRoom, composerHeight, composerTakesFocus, highlightTail, isAtBottom, isNearBottom, isNearTop, needsMoreToScroll } from "../../web/src/chatLayout.js"
 
 test("older messages load near either end, and on their own when nothing can scroll", () => {
   expect(isNearTop({ scrollTop: 40 })).toBe(true)
@@ -56,4 +56,24 @@ test("composerTakesFocus: not under a dialog, not when keyboard browsing left fo
   expect(composerTakesFocus({ dialogOpen: false, keptInSidebar: true })).toBe(false)
   // Opening a space by touch must not bring up the keyboard.
   expect(composerTakesFocus({ dialogOpen: false, keptInSidebar: false, touch: true })).toBe(false)
+})
+
+test("composerHeight: a full box ends on a whole line", () => {
+  // Cap 211 on an 844px phone; 21.5px lines: 9 whole lines.
+  expect(composerHeight({ contentHeight: 600, minHeight: 42, windowHeight: 844, compact: true, lineHeight: 21.5 })).toEqual({ height: 193.5, scrolls: true })
+  // Fits under the cap: unchanged.
+  expect(composerHeight({ contentHeight: 120, minHeight: 42, windowHeight: 844, compact: true, lineHeight: 21.5 })).toEqual({ height: 120, scrolls: false })
+  // Never below the minimum.
+  expect(composerHeight({ contentHeight: 50, minHeight: 42, windowHeight: 100, lineHeight: 30 })).toEqual({ height: 42, scrolls: true })
+  // No line height: as before.
+  expect(composerHeight({ contentHeight: 600, minHeight: 42, windowHeight: 844, compact: true, lineHeight: 0 })).toEqual({ height: 211, scrolls: true })
+})
+
+test("caretScrollTop: a full box scrolls to the bottom when the caret is at the end", () => {
+  const box = { scrollTop: 100, scrollHeight: 600, clientHeight: 193.5 }
+  expect(caretScrollTop({ atEnd: true, scrolls: true, ...box })).toBe(406.5)
+  expect(caretScrollTop({ atEnd: false, scrolls: true, ...box })).toBeNull()
+  expect(caretScrollTop({ atEnd: true, scrolls: false, ...box })).toBeNull()
+  expect(caretScrollTop({ atEnd: true, scrolls: true, ...box, scrollTop: 406 })).toBeNull()
+  expect(caretScrollTop({ atEnd: true, scrolls: true, scrollTop: 0, scrollHeight: 100, clientHeight: 200 })).toBeNull()
 })
