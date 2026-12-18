@@ -1,0 +1,481 @@
+/* Structured artifacts (ArtifactDrawing.tsx): Got6's own drawing, in the app's tokens, light and dark. Phone first. */
+.ak {
+  --ak-ok: var(--working-text);
+  --ak-ok-bg: var(--diff-add-bg);
+  --ak-ok-line: light-dark(#b9d9c4, #2a4a38);
+  --ak-warn: var(--warn-text);
+  --ak-warn-bg: var(--highlight);
+  --ak-warn-line: light-dark(#e3d0a2, #54441f);
+  --ak-needs: var(--needs-text);
+  --ak-needs-bg: var(--needs-soft);
+  --ak-needs-line: var(--needs-line);
+  --ak-info: var(--link);
+  --ak-info-bg: light-dark(#edf1f6, #1b222b);
+  --ak-info-line: light-dark(#c9d5e4, #34455a);
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.ak-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 14px 40px;
+  background: var(--bg);
+  min-height: 100vh;
+}
+
+.ak-sheet {
+  display: grid;
+  gap: 8px;
+  padding: 8px 14px 20px;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.ak-sheet-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ak-head {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ak-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ak-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.ak-lede {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.ak-note {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.ak-needs-text {
+  color: var(--ak-needs);
+}
+
+.ak-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--ak-info-line);
+  border-radius: 999px;
+  background: var(--ak-info-bg);
+  color: var(--ak-info);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ak-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ak-pill.ak-ok,
+.ak-callout.ak-ok {
+  background: var(--ak-ok-bg);
+  border-color: var(--ak-ok-line);
+  color: var(--ak-ok);
+}
+
+.ak-pill.ak-warn,
+.ak-callout.ak-warn {
+  background: var(--ak-warn-bg);
+  border-color: var(--ak-warn-line);
+  color: var(--ak-warn);
+}
+
+.ak-pill.ak-needs,
+.ak-callout.ak-needs {
+  background: var(--ak-needs-bg);
+  border-color: var(--ak-needs-line);
+  color: var(--ak-needs);
+}
+
+.ak-pill.ak-idle {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.ak-callout {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--ak-info-line);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--ak-info-bg);
+  color: var(--text);
+}
+
+.ak-callout > b {
+  font-size: 13.5px;
+}
+
+.ak-callout.ak-ok > b,
+.ak-callout.ak-warn > b,
+.ak-callout.ak-needs > b {
+  color: inherit;
+}
+
+.ak-callout.ak-ok > span,
+.ak-callout.ak-warn > span,
+.ak-callout.ak-needs > span {
+  color: var(--text);
+}
+
+.ak-stats {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+}
+
+.ak-stat {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.ak-stat b {
+  font: 700 26px/1.1 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.ak-stat span {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.ak-stat .ak-delta {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ak-delta.ak-up {
+  color: var(--ak-ok);
+}
+
+.ak-delta.ak-down {
+  color: var(--ak-needs);
+}
+
+.ak-section {
+  display: grid;
+  gap: 8px;
+}
+
+.ak-section h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+}
+
+.ak-section p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ak-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 1.2em;
+  overflow-wrap: anywhere;
+}
+
+.ak-list.ak-pro li::marker {
+  content: "+ ";
+  color: var(--ak-ok);
+  font-weight: 700;
+}
+
+.ak-list.ak-con li::marker {
+  content: "− ";
+  color: var(--ak-needs);
+  font-weight: 700;
+}
+
+.ak-table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.ak-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.ak-table th,
+.ak-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ak-table th {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ak-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.ak-table .ak-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ak-compare {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+
+.ak-option {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.ak-option.ak-pick {
+  border-color: var(--ak-ok);
+  box-shadow: 0 0 0 1px var(--ak-ok);
+}
+
+.ak-option > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.ak-preview {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.ak-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-1);
+}
+
+.ak-choices {
+  display: grid;
+  gap: 10px;
+}
+
+.ak-choice {
+  display: grid;
+  gap: 4px;
+}
+
+.ak-why {
+  font-size: 13.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.ak-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.ak-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.ak-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ak-btn.ak-primary {
+  border-color: var(--accent);
+}
+
+.ak-btn.ak-chosen {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.ak-btn:disabled:not(.ak-chosen) {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ak-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.ak-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--ak-ok);
+}
+
+.ak-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ak-step {
+  display: grid;
+  gap: 4px;
+}
+
+.ak-group {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ak-step-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.ak-s-doing .ak-step-row {
+  border-color: var(--line-strong);
+}
+
+.ak-s-blocked .ak-step-row {
+  border-color: var(--ak-needs-line);
+  background: var(--ak-needs-bg);
+}
+
+.ak-n {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ak-s-done .ak-n {
+  background: var(--ak-ok-bg);
+  color: var(--ak-ok);
+}
+
+.ak-t {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ak-d {
+  font-size: 13.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .ak-step-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .ak-step-row > .ak-pill {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .ak-title {
+    font-size: 20px;
+  }
+
+  .ak-stat b {
+    font-size: 22px;
+  }
+}

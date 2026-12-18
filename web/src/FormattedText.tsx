@@ -7,7 +7,8 @@ import { plainPaths } from "./plainPaths.js"
 import { CodeBlock, InlineCodeBox } from "./CodeBlock.js"
 import { isMultilineCode } from "./copyCode.js"
 import { HtmlPreviewChip } from "./HtmlPreviewChip.js"
-import { pageLine } from "./pageChips.js"
+import { artifactLine, pageLine } from "./pageChips.js"
+import { ArtifactCardChip } from "./ArtifactView.js"
 
 function Nodes({ content }: { content: Inline[] }) {
   return (
@@ -101,6 +102,8 @@ function TableView({ block }: { block: TableBlock }) {
 
 // A page alone on its line: the page chip in its place (name and check state); the plain path if it may not be previewed.
 function LineContent({ content, pages }: { content: Inline[]; pages: boolean }) {
+  const artifact = pages ? artifactLine(content) : null
+  if (artifact !== null) return <ArtifactCardChip id={artifact} />
   const page = pages ? pageLine(content) : null
   if (page === null) return <Nodes content={content} />
   return <HtmlPreviewChip link={{ path: page.path, query: "", hash: "" }} label={page.label} fallback={<Nodes content={content} />} />

@@ -359,3 +359,11 @@ A page link is held only by a finished visual check that found errors; "not chec
 
 - `server/visualGate.test.ts`: "a page with errors is held, and the agent is asked once to fix it"; "the same version is not checked again; a later version that still fails is held and the agent is not asked twice"; "a fix request that did not go out is taken back, so the next version can ask"; "no browser: the page is shown as not checked and never held"; "sendToSame sends only to the same session of the same pane"
 - `server/visualBrowser.test.ts`: "one check runs at a time"; "the browser and its profile folder are gone after a check, also on a timeout"
+
+## 32. An artifact is drawn by Got6 from checked JSON, and a bad one is refused with exact errors, once
+
+`show_artifact` takes text fields only; Got6 draws them with its own components and an agent's text is never rendered as HTML. A payload that fails the check returns each problem as `path: message` and asks for one retry; a second bad one of the same type gives up and says so, so it never loops. Decision buttons answer the card on the Decisions list and are off once it is answered or closed.
+
+- `shared/artifactSchema.test.ts`: "each error class names its path"; "the kit's limits"
+- `server/artifactTools.test.ts`: "a bad payload returns the exact errors, once; the second failure gives up and does not loop"; "a decision raises a card on the owner's list and keeps its id"
+- `web/artifactDraw.test.ts`: "decision buttons are live only while the card is open"

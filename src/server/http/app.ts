@@ -210,6 +210,9 @@ import { memoryNotebooks, type Notebooks } from "../handover/notebooks.js"
 import { cardEntry, handoverDecisionsText, parseEntries, recentDecisionsText } from "../spaces/decisionLog.js"
 import { createRecordLimiter, recordDecisionTool, type RecordedEntry } from "../agentTools/decisionTools.js"
 import { createStepBook, reportStepsTool } from "../agentTools/stepTools.js"
+import { createArtifactBook, showArtifactTool } from "../agentTools/artifactTools.js"
+import { createMemoryArtifactStore, type ArtifactStore } from "../agentTools/artifactStore.js"
+import { registerArtifactRoutes } from "../agentTools/artifactRoutes.js"
 import { isNotebookReply, notebookFromReply, sessionStartedAt } from "../handover/handoverText.js"
 import { PAUSED_TEXT } from "../lead/leadTools.js"
 import { agentConnectorsText, connectorsLine } from "../lead/leadConnectors.js"
@@ -350,6 +353,8 @@ export interface AppDeps {
   limitWaits?: LimitWaitStore
   // Agents' step lists across a restart and new sessions; kept in memory only when not given.
   stepStore?: StepStore
+  // Structured artifacts (show_artifact); kept in memory only when not given.
+  artifactStore?: ArtifactStore
   // Scheduler: the jobs file; with the Lead desk, jobs wake the lead. Without either, no scheduler.
   schedule?: ScheduleStore
   // The owner's own colour themes; the lead's make_theme saves drafts here. Without it, no theme routes and no tool.
@@ -500,6 +505,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // Each space's decisions file: cards the owner answered and record_decision calls.
   const decisions = deps.decisions ?? memorySpaceDecisions(deps.managed?.root)
   const recordLimiter = createRecordLimiter(now)
+  const artifactStore = deps.artifactStore ?? createMemoryArtifactStore()
+  const artifactBook = createArtifactBook(now)
   const stepBook = createStepBook(now, deps.stepStore && { initial: deps.stepStore.initial.lists, save: deps.stepStore.saveList })
   const deskWorkspaceId = (): string | null => deps.leadDesk?.data().workspaceId ?? null
   const decisionsFileOf = (workspaceId: string): string | null => {
@@ -1164,6 +1171,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     // ask_owner for every run but the lead's; the lead's own tools for it; record_decision for both.
     // report_steps feeds Progress; the lead has no step bar.
     const stepsTool = lead ? [] : [reportStepsTool({ paneId, snapshot: () => poller.current(), book: stepBook, publish: (pane, session, counts) => openSteps.set(pane, session, counts.open, { done: counts.done, total: counts.total, ...(counts.now === undefined ? {} : { now: counts.now }), items: counts.items }) })]
+    const artifactTool = showArtifactTool({
+      paneId,
+      role: lead ? "lead" : "agent",
+      snapshot: () => poller.current(),
+      store: artifactStore,
+      book: artifactBook,
+      ...(lead || !leadRuntime ? {} : { raiseCard: (pane: string, card: { title: string; options: string[]; why: string }) => leadRuntime.raiseAgentCard(pane, card) }),
+      blocked: lead ? () => (!leadRuntime?.isLead(paneId) ? "You are not the lead any more." : deps.leadDesk?.data().paused ? PAUSED_TEXT : null) : undefined,
+    })
     const gateTool =
       lead || gate === null || gateCards === null
         ? []
@@ -1180,7 +1196,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             }),
           ]
     const saveTool = agent !== undefined && savesBefore(agent) ? [saveNotebookTool({ paneId, snapshot: () => poller.current(), save: (pane, session, text) => compactionSave?.save(findAgent(pane) ?? agent, session, text) ?? Promise.resolve(false) })] : []
-    return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, ...stepsTool, ...gateTool]
+    return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, artifactTool, ...stepsTool, ...gateTool]
   }
   if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor, { withFreshSnapshot, save: (space, rule) => spaceHomes.addAllowRule(space, rule) })
   registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })
@@ -1234,6 +1250,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const previewRoots = (): string[] => previewRootsOf(poller.current(), { managedRoot: deps.managed?.root, homeOf: (space) => spaceHomes.get(space), extraFoldersOf: (agent) => (worktrees.find(agent)?.extras ?? []).map((extra) => extra.folder) })
   registerHtmlPreviewRoute(app, { managedRoot: deps.managed?.root, server: previewServer, tokens: previewTokens, roots: previewRoots, devicePreviews, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
   if (deviceGate) registerDevicePreviewRoute(app, { tokens: previewTokens, fromDevice: (req) => deviceGate.isDevice(req), frameAncestors: () => [devicePageOrigin()].filter((origin): origin is string => origin !== null) })
+  registerArtifactRoutes(app, { store: artifactStore, cardOf: (id) => deps.leadDesk?.data().decisions.find((card) => card.id === id) })
   registerArtifactPreviewRoute(app, { roots: previewRoots, managedRoot: deps.managed?.root, tokens: previewTokens, fromDevice: deviceGate ? (req) => deviceGate.isDevice(req) : undefined })
   registerLocalImageRoute(app, { roots: previewRoots })
   if (deps.visualCheck) {

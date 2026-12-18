@@ -35,6 +35,9 @@ import type { LeadPlansStore } from "./lead/leadPlans.js"
 import type { SpacePlan } from "../shared/leadPlan.js"
 import { realpath, stat, mkdir } from "node:fs/promises"
 import { createSubagentTracker, type SubagentTracker } from "./engine/subagents.js"
+import { createMemoryArtifactStore, type ArtifactStore } from "./agentTools/artifactStore.js"
+import { artifactLine } from "./agentTools/artifactTools.js"
+import type { Artifact } from "../shared/artifactSchema.js"
 import { createUsageTracker, type UsageTracker } from "./usage/usage.js"
 
 // Starts the server on invented data with a fake engine; never runs a real agent.
@@ -403,6 +406,64 @@ function demoPlans(now: number): LeadPlansStore {
   return { initial: { w1: plan }, save: async () => undefined }
 }
 
+const DEMO_ARTIFACTS: Record<"report" | "compare" | "decision" | "plan", Artifact> = {
+  report: {
+    type: "report",
+    title: "Usage chart is ready to merge",
+    summary: "Works on desktop and phone; one unrelated flaky test.",
+    tags: [{ t: "Tests pass", tone: "ok" }, { t: "1 flaky", tone: "warn" }],
+    callouts: [{ tone: "needs", title: "Needs you", text: "Merge PR #179, or ask for the legend to move first." }],
+    stats: [{ label: "Tests passing", value: "412", delta: "+9", good: true }, { label: "Files changed", value: "3" }, { label: "Render time", value: "-18 ms", delta: "faster", good: true }],
+    sections: [{ title: "What changed", bullets: ["Chart shows the 5-hour window for 7 days.", "Empty days draw a thin baseline.", "Labels shorten on a phone."] }],
+    table: { caption: "Checks", columns: ["Check", "Result", "Time"], numeric: [2], rows: [["Typecheck", { pill: "Pass", tone: "ok" }, "8.1 s"], ["Scheduler test", { pill: "Flaky", tone: "warn" }, "3.0 s"]] },
+  },
+  compare: {
+    type: "compare",
+    title: "Empty Progress tab",
+    summary: "Pick one. B is recommended.",
+    options: [
+      { name: "A · Plain text", tag: "Simplest", tone: "idle", preview: "Nothing here yet", pros: ["One line of code"], cons: ["No next step"] },
+      { name: "B · Next step", tag: "Recommended", tone: "ok", pick: true, preview: "No plan. [Ask for a plan]", pros: ["One tap action", "Fits 390px"], cons: ["Needs a button"] },
+      { name: "C · Example plan", tag: "Riskier", tone: "warn", preview: "Example: 1 Write 2 Build 3 Review", pros: ["Teaches by showing"], cons: ["Looks like real data"] },
+    ],
+  },
+  decision: {
+    type: "decision",
+    question: "Merge PR #179 now?",
+    context: "Tests pass; one flaky test fails 1 run in 20 on main too.",
+    recommend: "yes",
+    options: [{ id: "yes", label: "Merge now", why: "Flaky test is unrelated." }, { id: "legend", label: "Move legend first", why: "Adds about 20 minutes." }, { id: "no", label: "Not yet", why: "Wait for the owner's own test." }],
+  },
+  plan: {
+    type: "plan",
+    title: "Automatic visual checks",
+    summary: "Screenshot and lint every artifact first.",
+    waiting: "OK to run headless Chromium on this machine?",
+    steps: [
+      { title: "Write the lint rules", detail: "Contrast, overflow, spacing, 390px.", status: "done" },
+      { title: "Build the design kit", status: "done" },
+      { title: "Screenshot runner", detail: "Desktop and iPhone widths.", status: "doing" },
+      { title: "Hook into set_plan", detail: "Needs the Chromium OK.", status: "blocked" },
+      { title: "Show in Progress tab", status: "todo" },
+    ],
+  },
+}
+
+// One artifact of each type, sent by ui-polish (w3:p1). The decision's card is on the Decisions list (needs --lead-desk), so its buttons work.
+async function seedArtifacts(store: ArtifactStore, desk: LeadDesk | null): Promise<{ type: string; id: string }[]> {
+  const out: { type: string; id: string }[] = []
+  for (const artifact of Object.values(DEMO_ARTIFACTS)) {
+    let cardId: string | undefined
+    if (artifact.type === "decision" && desk) {
+      const added = await desk.addDecision({ title: artifact.question, options: artifact.options.map((option) => option.label), pick: null, why: artifact.context ?? "", assumed: [], priority: "blocking", about: { workspaceId: "w3", space: "web-app", paneId: "w3:p1", agent: "ui-polish", sessionId: null, pr: null }, raisedBy: { paneId: "w3:p1", name: "ui-polish" } })
+      if (added.ok) cardId = added.decision.id
+    }
+    const saved = await store.save({ spaceId: "w3", paneId: "w3:p1", agent: "ui-polish", at: Date.now(), artifact, ...(cardId === undefined ? {} : { cardId }) })
+    out.push({ type: artifact.type, id: saved.id })
+  }
+  return out
+}
+
 // Two kit pages the agent "linked" in web-app (w3): one held by the visual check, one that passed. No browser is run; the results are seeded.
 async function demoPages(dir: string, now: number): Promise<{ folder: string; held: string; passed: string; visual: { store: VisualStore; checker: PageChecker } }> {
   const folder = path.join(dir, "design-pages")
@@ -438,8 +499,10 @@ async function run(): Promise<void> {
   const polish = snapshot?.agents.find((agent) => agent.paneId === "w3:p1")
   if (polish) polish.cwd = pages.folder
   const desk = withLeadDesk ? await demoLeadDesk(snapshot, Date.now(), firstRun) : null
+  const artifactStore = createMemoryArtifactStore()
+  const artifacts = await seedArtifacts(artifactStore, desk?.leadDesk ?? null)
   const polishSays = (minutesAgo: number, text: string): Message => ({ id: randomUUID(), workspaceId: "w3", paneId: "w3:p1", agentName: "ui-polish", agentType: "claude", at: new Date(Date.now() - minutesAgo * MINUTE_MS).toISOString(), kind: "reply", transcriptPath: "", text })
-  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report:\n\n${pages.held}`), polishSays(4, `Compare view, passes the check:\n\n${pages.passed}`), ...(desk?.messages ?? [])]
+  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report:\n\n${pages.held}`), polishSays(4, `Compare view, passes the check:\n\n${pages.passed}`), ...artifacts.map((entry, index) => polishSays(3 - index * 0.1, `${entry.type[0].toUpperCase()}${entry.type.slice(1)}:\n\n${artifactLine(entry.id)}`)), ...(desk?.messages ?? [])]
   await writeFile(path.join(dir, "messages.jsonl"), messages.map((message) => `${JSON.stringify(message)}\n`).join(""), "utf8")
   await writeFile(path.join(dir, "managed.json"), JSON.stringify([...new Set(messages.map((message) => message.paneId))]), "utf8")
 
@@ -469,10 +532,11 @@ async function run(): Promise<void> {
         folder: folderChecker(defaultRules(dir, resolveManagedRoot())),
       }
     : undefined
-  const app = buildApp({ ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  const app = buildApp({ artifactStore, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun, withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)
+  for (const entry of artifacts) console.log(`Artifact ${entry.type}: ${address}/?key=${sessionKey}#/artifact/${entry.id}`)
   if (!webRoot) console.log("No web build found in dist/web; run pnpm build:web first.")
 }
 

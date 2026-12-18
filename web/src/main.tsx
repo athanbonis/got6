@@ -2,6 +2,7 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "./App.js"
 import { PhoneApp } from "./PhoneApp.js"
+import { ArtifactPage } from "./ArtifactView.js"
 // Lato is bundled, not loaded from a CDN, so the app works offline.
 import "@fontsource/lato/400.css"
 import "@fontsource/lato/700.css"
@@ -45,11 +46,14 @@ if (!phoneMode) void loadCustomThemes()
 
 watchKeyboard()
 
+// #/artifact/<id>: one artifact on its own page (opened or screenshotted directly).
+const artifactId = phoneMode ? null : /^#\/artifact\/([a-f0-9]{12})$/.exec(window.location.hash)?.[1] ?? null
+
 const root = document.getElementById("root")
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      {phoneMode ? <PhoneApp /> : <App />}
+      {artifactId !== null ? <ArtifactPage id={artifactId} /> : phoneMode ? <PhoneApp /> : <App />}
     </StrictMode>,
   )
 }
