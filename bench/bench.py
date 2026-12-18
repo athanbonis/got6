@@ -268,6 +268,20 @@ def score(r):
     return round(sum(ks) / len(ks), 1) if len(ks) == 3 else None
 
 
+def summary(done):
+    """Per-task table over current runs; medians over passed runs only."""
+    e = html.escape
+    out = '<section class="section"><h2>Per task</h2><p class="lede">Medians over passed runs. Out is output tokens, Tools is tool-result tokens.</p><div class="table-wrap"><table><thead><tr><th>Task, size</th><th class="num">Pass</th><th class="num">$</th><th class="num">Out</th><th class="num">Tools</th></tr></thead><tbody>'
+    for t, size in TASKS.items():
+        rs = [r for r in done if r["task"] == t]
+        ok = [r for r in rs if r.get("pass")]
+        def m(f):
+            return statistics.median([f(r) for r in ok]) if ok else None
+        usd, out_t, tool = m(lambda r: r["cost"]["usd"]), m(lambda r: r["cost"].get("out", 0)), m(lambda r: r["cost"].get("tool_result_tokens", 0))
+        out += f'<tr><td>{e(t)}<br>{e(size)}</td><td class="num">{len(ok)}/{len(rs)}</td><td class="num">{f"${usd:.2f}" if usd is not None else "n/a"}</td><td class="num">{tok(out_t) if out_t is not None else "n/a"}</td><td class="num">{tok(tool) if tool is not None else "n/a"}</td></tr>'
+    return out + '</tbody></table></div></section>'
+
+
 def page(runs):
     e = html.escape
     all_done = [r for r in runs if "cost" in r]
@@ -278,7 +292,7 @@ def page(runs):
     total = already_spent(all_done)  # void runs cost money too
     head = f'<header class="head"><span class="eyebrow">Token bench · baseline · {time.strftime("%d %b %Y")}</span><h1>Median ${med:.2f} per passed task</h1>' if med is not None else '<header class="head"><span class="eyebrow">Token bench · baseline</span><h1>No passed task yet</h1>'
     head += f'<p class="lede">{len(passed)} of {len(done)} runs passed. Spent ${total:.2f} including reviews{f" and {len(void)} void runs" if void else ""}.</p></header>'
-    rows = ""
+    rows = summary(done)
     for r in sorted(all_done, key=lambda r: (not is_current(r), r["task"], r["run"], r.get("id", ""))):
         c, s = r["cost"], score(r)
         pill = '<span class="pill ok">Pass</span>' if r.get("pass") else '<span class="pill needs">Fail</span>'
