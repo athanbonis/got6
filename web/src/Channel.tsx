@@ -752,7 +752,7 @@ export function Channel(props: ChannelProps) {
               {olderMessages.loading ? "Loading older…" : ""}
             </li>
           )}
-          {messages.length === 0 && shell.runs.length === 0 && extra.length === 0 && (
+          {messages.length === 0 && shell.runs.length === 0 && extra.length === 0 && props.emptyText !== "" && (
             <li className="muted empty">{props.emptyText ?? (liveCount === 0 ? "No agents yet. Type $new to start one." : "No messages yet. Mention an agent to give it work.")}</li>
           )}
           {messages.length === 0 && shell.runs.length === 0 && extra.length === 0 && props.emptyArt != null && <li className="empty-art">{props.emptyArt}</li>}

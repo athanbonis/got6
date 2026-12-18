@@ -853,7 +853,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           statusAside={lead.statusAside}
           formatAside={lead.standButton}
           placeholder={`Message ${agent.name}…`}
-          emptyText={`Nothing from ${agent.name} yet. Tell it what to get done.`}
+          emptyText={lead.emptyText ?? `Nothing from ${agent.name} yet. Tell it what to get done.`}
           emptyArt={lead.emptyArt}
         />
     )
@@ -1039,6 +1039,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           {listShown && <div className="list-backdrop" aria-hidden="true" onMouseDown={() => closeList(true)} />}
           {leadOpen ? (
             <LeadHome
+              onOpenSettings={() => openSettings("profile")}
               view={leadDeskView}
               lead={lead}
               deskId={desk?.id ?? null}

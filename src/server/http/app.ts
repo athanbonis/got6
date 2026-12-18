@@ -178,6 +178,8 @@ import type { CustomThemes } from "../settings/customThemes.js"
 import { registerVoiceRoutes } from "../settings/voiceRoutes.js"
 import type { VoiceModels } from "../settings/voiceModels.js"
 import { registerThemeRoutes } from "../settings/themeRoutes.js"
+import { registerOwnerProfileRoutes } from "../settings/ownerProfileRoutes.js"
+import type { OwnerProfileStore } from "../settings/ownerProfileStore.js"
 import { registerStyleNotesRoutes } from "../settings/styleNotesRoutes.js"
 import type { StyleNotes } from "../settings/styleNotes.js"
 import { inGot6Turn, takesLeadMessage } from "../../shared/agentIdle.js"
@@ -362,6 +364,8 @@ export interface AppDeps {
   customThemes?: CustomThemes
   voiceModels?: VoiceModels
   styleNotes?: StyleNotes
+  // The owner profile and the first-run greeting mark; without it no routes and no set_owner_profile tool.
+  ownerProfile?: OwnerProfileStore
   // Each agent's notebook for a handover to a fresh session; kept in memory only when not given.
   notebooks?: Notebooks
   // How long a handover waits for the notebook reply; about 5 minutes when not given.
@@ -696,6 +700,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead"), jobs: () => scheduler.view().jobs, manage: { view: () => scheduler.view(), setPaused: (id: string, paused: boolean) => scheduler.setPaused(id, paused), remove: (id: string) => scheduler.remove(id) } }, followUp: { create: (input: FollowUpInput) => scheduler.createFollowUp(input) } } : {}),
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
           ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
+          ...(deps.ownerProfile ? { ownerProfile: deps.ownerProfile } : {}),
           // write_note: only a plain space folder, checked now; `homes` is built further down and used at call time.
           spaceNotes: {
             on: () => deps.got6Settings?.value("leadNotesWithoutAsking") === true,
@@ -1434,6 +1439,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.customThemes) registerThemeRoutes(app, deps.customThemes)
   if (deps.voiceModels) registerVoiceRoutes(app, deps.voiceModels)
   if (deps.styleNotes) registerStyleNotesRoutes(app, deps.styleNotes)
+  if (deps.ownerProfile) registerOwnerProfileRoutes(app, deps.ownerProfile)
   if (scheduler) {
     registerScheduleRoutes(app, { scheduler })
     // Checked at start (what is due, what was missed) and then every minute.

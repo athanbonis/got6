@@ -1127,3 +1127,44 @@
     transition: none;
   }
 }
+
+/* The lead's first-run greeting: plain text, left aligned, in the feed or above the first box. */
+.owner-greeting {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 4px;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.owner-greeting p {
+  margin: 0;
+}
+
+.owner-greeting-links {
+  display: flex;
+  gap: 16px;
+}
+
+.owner-field {
+  width: min(260px, 100%);
+}
+
+.settings-page .owner-profile .owner-field {
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .settings-page .owner-profile .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .owner-field {
+    width: 100%;
+  }
+}

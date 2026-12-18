@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- About you: a small profile (name, reply length and tone, main projects, timezone) in Settings > Profile. Your lead reads it at its next start and can save it when you tell it in chat.
+- First run: an empty Lead chat opens with a short greeting from Got6 that asks for those few facts. It costs no tokens and goes away once you write or dismiss it.
+
 ## v0.12.0
 
 ### New
