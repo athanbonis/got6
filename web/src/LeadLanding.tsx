@@ -1,18 +1,14 @@
-import { withoutLeadMention } from "./leadMention.js"
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import type { Message } from "../../src/shared/types.js"
-import { dockLines, earlierParts, landingAskKey, LANDING_SUGGESTIONS, type ChatCard } from "./leadChat.js"
+import { backParts, dockLines, landingAskKey, LANDING_SUGGESTIONS, type ChatCard } from "./leadChat.js"
 import type { CardContext } from "./LeadCards.js"
 import { LEAD_LANDING_BOX } from "./keptText.js"
-import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
 import { useKeptBox } from "./useKeptBox.js"
 import { formatClock } from "./format.js"
-import { plainPreviewFor } from "./textCache.js"
-import { useGraphList } from "./useGraphList.js"
 
-// The calm view after time away: the chat's last lines faded, the state, the box and a few suggestions; a "Where we stand" button that asks the lead.
+// The calm view after time away: one small line back to the chat, the Shell, the question and state, a "Where we stand" button, the box and a few suggestions.
 
 export interface SendOutcome {
   ok: boolean
@@ -21,23 +17,17 @@ export interface SendOutcome {
 
 interface LandingProps {
   cards: readonly ChatCard[]
-  // The lead chat's messages, oldest first; the last two peek in.
+  // The lead chat's messages, oldest first; the last one's time is on the line back.
   messages: readonly Message[]
   state: string
   context: CardContext
   // Back to the chat; with a key, at that card; with text, the box keeps it.
   onReveal: (key: string | null, text: string) => void
   onSend: (text: string) => Promise<SendOutcome>
-  // The calm Live graph, under the state line; left out when none.
+  // The Shell, centred above the question; left out when none.
   graph?: ReactNode
   // Asks the lead where we stand (null: one is already going).
   onStand?: () => Promise<SendOutcome | null>
-}
-
-function textOf(message: Message, leadName: string): string {
-  if (message.kind === "blocked") return ""
-  // One faded line: the words, without the Markdown marks.
-  return plainPreviewFor(message.id, message.kind === "prompt" ? withoutLeadMention(message.text, leadName) : message.text)
 }
 
 export function LeadLanding({ cards, messages, state, context, onReveal: reveal, onSend, graph, onStand }: LandingProps) {
@@ -56,15 +46,12 @@ export function LeadLanding({ cards, messages, state, context, onReveal: reveal,
   const input = useRef<HTMLInputElement>(null)
   const voice = useInputVoice(input, setText)
   const id = useId()
-  // No graph on a phone: the box is on the first screen.
-  const phone = useGraphList()
   const textRef = useRef(text)
   textRef.current = text
-  // Open items are counted on the Earlier line; the list itself is in the chat.
+  // Open items are counted on the line back; the list itself is in the chat.
   const { lines, more } = dockLines(cards, false)
   const open = lines.length + more
   const last = messages.at(-1)
-  const peek = messages.slice(-2)
   const askKey = landingAskKey(cards)
   // Back to the chat once only; a late answer to "Where we stand?" does not hand the text over again.
   const left = useRef(false)
@@ -111,33 +98,19 @@ export function LeadLanding({ cards, messages, state, context, onReveal: reveal,
   }
   return (
     <div className="lead-land" onWheel={(event) => event.deltaY < 0 && leave(null, text)}>
-      {peek.length > 0 && (
-        <ol className="lead-peek" aria-hidden="true">
-          {peek.map((message) => (
-            <li key={message.id} className={message.kind === "prompt" ? "mine" : "theirs"}>
-              <span>{textOf(message, context.leadName)}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      <div className="lead-earlier">
-        <button type="button" className="lead-earlier-btn" onClick={() => leave(null, text)}>
-          <span aria-hidden="true">↑</span>
-          {earlierParts(open, last === undefined ? null : formatClock(last.at)).map((part, index) => (
-            <span key={part} className={index === 1 && open > 0 ? "needs" : undefined}>
-              {index > 0 && <span className="lead-earlier-sep">·</span>}
-              {part}
-            </span>
-          ))}
-        </button>
-      </div>
+      <button type="button" className="lead-back" onClick={() => leave(null, text)}>
+        <span aria-hidden="true">↑</span>
+        {backParts(open, last === undefined ? null : formatClock(last.at)).map((part, index) => (
+          <span key={part} className={index === 1 && open > 0 ? "needs" : undefined}>
+            {index > 0 && <span className="lead-back-sep" aria-hidden="true">·</span>}
+            {part}
+          </span>
+        ))}
+      </button>
       <div className="lead-land-body">
-        <span className="lead-av big" aria-hidden="true">
-          <LeadIcon name="spark" />
-        </span>
+        {graph}
         <h1>What should we get done?</h1>
         <p className="lead-land-state">{state}</p>
-        {!phone && graph}
         {onStand !== undefined && (
           <button type="button" className="btn lead-stand-btn" disabled={!context.engineUp} onClick={() => void ask(onStand)}>
             Where we stand?
@@ -175,7 +148,7 @@ export function LeadLanding({ cards, messages, state, context, onReveal: reveal,
           ))}
         </div>
         <p className="lead-hello-fine lead-land-keys">
-          Scroll up, click Earlier or press <kbd>PgUp</kbd> for the whole chat.
+          Scroll up, click Chat or press <kbd>PgUp</kbd> for the whole chat.
         </p>
       </div>
     </div>

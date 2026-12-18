@@ -1,3 +1,4 @@
+import type { Decision } from "../../src/shared/leadDesk.js"
 import { NoteDot } from "./NoteDot.js"
 import type { SwitchPreset } from "./agentControls.js"
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
@@ -16,11 +17,18 @@ import { LeadQueuedLines } from "./LeadQueuedLines.js"
 import { sameSession, shownAgentName } from "./agentRename.js"
 import { replyPlaceholder } from "./boardCards.js"
 import { isNearTop, needsMoreToScroll } from "./chatLayout.js"
-import { arrivedAfter, followsAfterScroll, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
+import { useReducedMotion } from "./useReducedMotion.js"
+import { followBehavior } from "./sendMotion.js"
+import { sending } from "./sendSlide.js"
+import { arrivedAfter, farFromBottom, followsAfterScroll, jumpBehavior, jumpButton, landingFor, nearBottom, newBelowText, NO_NEW_BELOW, onArrived, onScrolled, type NewBelow } from "./feedScroll.js"
 import { chatRows, dayLabel, localDay, type ChatRow } from "./chatRows.js"
 import { Composer } from "./Composer.js"
-import { liveUpdateText, receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
+import { ShellCanvas } from "./shell/ShellCanvas.js"
+import type { ShellState } from "./shell/shellGeometry.js"
+import { tinyShellState } from "./shell/shellState.js"
+import { receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
+import { PendingViewContext, usePendingSends } from "./usePendingSends.js"
 import { formatTime, formatWorked, withDeviceClock } from "./format.js"
 import { standupGroups, type StandupEntry, type StandupResult } from "./standup.js"
 import { MessageItem, messageDomId } from "./MessageItem.js"
@@ -108,6 +116,8 @@ interface ChannelProps {
   onRenameAsked: () => void
   // After the topic or links were saved; resolves once fresh state is in.
   onAboutSaved: () => Promise<void>
+  // "Ask why" on a plan step: puts the words in the box to the lead and opens it.
+  onAskLead?: (text: string) => void
   onRenameAgent: (agent: Agent, typed: string) => Promise<AgentRenameResult>
   onStandup: (spaceId: string, question: string | null) => Promise<StandupResult>
   onSwitchSettings?: (agent: Agent, preset: SwitchPreset) => void
@@ -129,6 +139,9 @@ interface ChannelProps {
   inDrawer?: boolean
   // Tool calls of this channel's agents waiting for Allow or Deny.
   permissions?: readonly PendingPermission[]
+  // The lead's cards, for the Progress tab's "Waiting on you"; "Answer" on one opens them on the Lead page.
+  decisions?: readonly Decision[]
+  onOpenCards?: () => void
   // More rows in the feed, each placed before the first message after at.
   extraLines?: readonly ExtraLine[]
   // The message box's own prompt, hint and prefill.
@@ -141,6 +154,8 @@ interface ChannelProps {
   // Lead's chat: "/status" in the box asks the lead where we stand.
   onStatus?: () => Promise<{ ok: boolean } | null>
   emptyText?: string
+  // Lead's chat: drawn under the empty text while there is nothing yet (the big shell).
+  emptyArt?: ReactNode
   // Pinned between the feed and the message box.
   aboveComposer?: ReactNode
   // Shares one fixed row with the working line, at its right (the Lead's "Where we stand" button).
@@ -157,29 +172,34 @@ export interface ExtraLine {
   node: ReactNode
 }
 
-function WorkingLine({ text }: { text: string | null }) {
+// In the lead chat the tiny Shell is the working signal: it sits after the last message, above any card, and only while the lead works.
+const TINY_SHELL_PX = 44
+
+function ShellTail({ state }: { state: ShellState }) {
   return (
-    <div className="muted small working-line" aria-live="polite">
-      {text !== null && (
-        <>
-          <span className="typing" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </span>
-          {text}
-        </>
-      )}
-    </div>
+    <li className="shell-tail" aria-hidden="true">
+      <ShellCanvas size="tiny" width={TINY_SHELL_PX} height={TINY_SHELL_PX} state={state} />
+    </li>
   )
 }
 
-// The lead's latest update in its running turn: faint, one or two lines, replaced by the next and gone at the turn's end.
-function LiveUpdateLine({ text }: { text: string | null }) {
-  if (text === null) return null
+// The line above the box. In the lead chat ("quiet") its text is for screen readers only; space chats keep the dots and text.
+function WorkingLine({ text, quiet = false }: { text: string | null; quiet?: boolean }) {
   return (
-    <div className="muted small live-update" title={text}>
-      {text}
+    <div className={`muted small working-line${quiet ? " shell-line" : ""}`} aria-live="polite">
+      {text !== null &&
+        (quiet ? (
+          <span className="visually-hidden">{text}</span>
+        ) : (
+          <>
+            <span className="typing" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            {text}
+          </>
+        ))}
     </div>
   )
 }
@@ -309,6 +329,8 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
   const observer = useRef<ResizeObserver | null>(null)
   const [below, setBelow] = useState<NewBelow>(NO_NEW_BELOW)
   const belowNow = useRef(below)
+  const [far, setFar] = useState(false)
+  const reduceMotion = useReducedMotion()
   const showBelow = useCallback((next: NewBelow) => {
     belowNow.current = next
     setBelow(next)
@@ -319,6 +341,12 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
   const toBottom = (element: HTMLElement): void => {
     element.scrollTop = element.scrollHeight
     bottomTop.current = element.scrollTop
+  }
+  // The user's own send: the feed glides down with the new bubble. bottomTop stays, so the scroll in progress keeps following.
+  const glideToBottom = (element: HTMLElement): void => {
+    const behavior = followBehavior(true, reduceMotion)
+    if (behavior === "auto") return toBottom(element)
+    element.scrollTo({ top: element.scrollHeight, behavior })
   }
   const remember = (element: HTMLElement, scrolled = false): void => {
     const near = nearBottom(element)
@@ -383,7 +411,8 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     if (arrived.length > 0) {
       const next = onArrived(belowNow.current, arrived, pinned.current)
       if (next.follow) {
-        toBottom(element)
+        if (sending()) glideToBottom(element)
+        else toBottom(element)
         pinned.current = true
       } else hold(element)
       if (next.state !== belowNow.current) showBelow(next.state)
@@ -398,6 +427,7 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     remember(element, true)
     const next = onScrolled(belowNow.current, pinned.current)
     if (next !== belowNow.current) showBelow(next)
+    setFar(farFromBottom(element))
     return isNearTop(element)
   }
   const unpin = useCallback(() => {
@@ -413,12 +443,28 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     else element.scrollTo({ top: element.scrollHeight, behavior: "smooth" })
     showBelow(NO_NEW_BELOW)
   }, [showBelow])
-  return { feed, onScroll, unpin, below, toNew }
+  // The round button: smooth to the latest message.
+  const toLatest = useCallback(() => {
+    const element = feed.current
+    if (!element) return
+    element.scrollTo({ top: element.scrollHeight, behavior: jumpBehavior(reduceMotion) })
+    showBelow(NO_NEW_BELOW)
+  }, [showBelow, reduceMotion])
+  return { feed, onScroll, unpin, below, toNew, far, toLatest }
 }
 
-function NewBelowPill({ count, onClick }: { count: number; onClick: () => void }) {
+function NewBelowPill({ count, far, onClick, onJump }: { count: number; far: boolean; onClick: () => void; onJump: () => void }) {
+  const jump = jumpButton(far, count)
   return (
     <div className="feed-pill-dock" aria-live="polite">
+      {jump.show && (
+        <button type="button" className="feed-jump" aria-label="Jump to latest" title="Jump to latest" onClick={onJump}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" />
+          </svg>
+          {jump.dot && <span className="feed-jump-dot" data-testid="jump-dot" />}
+        </button>
+      )}
       {count > 0 && (
         <button type="button" className="feed-new-pill" onClick={onClick}>
           {newBelowText(count)}
@@ -497,8 +543,13 @@ function useSpaceTab(spaceId: string, wantsMessages: readonly unknown[]) {
 }
 
 export function Channel(props: ChannelProps) {
-  const { space, members, messages, engineUp, selectedId, newId, mention, draft, onDraft, onDraftSend, takeFocus, focusRequest, composerEpoch } = props
+  const { space, members, engineUp, selectedId, newId, mention, onDraft, onDraftSend, takeFocus, focusRequest, composerEpoch } = props
   const { onMentioned, onDetails, onSend, onNewAgent, onEndAgent } = props
+  // The owner's sends the feed does not have yet show as bubbles; the box shows the draft without them.
+  const pending = usePendingSends(space.id, props.messages, onSend, onDraftSend, props.draft)
+  const { messages, draft } = { messages: pending.messages, draft: pending.shown }
+  const { optimistic } = pending
+  const saveShown = useCallback((id: string, text: string) => onDraft(id, optimistic.saved(text)), [onDraft, optimistic])
   const { myName, reactions, acknowledged, replying, reactError, onReact, onReply, onCancelReply } = props
   const { renameDraft, onRenameDraft, onRenameSpace, onCloseSpace, renameAsk, onRenameAsked, onRenameAgent, jump, onJumped } = props
   const { highlighted, show } = useHighlight()
@@ -506,7 +557,7 @@ export function Channel(props: ChannelProps) {
   const shell = useShellRuns(space.id)
   const lastRun = shell.runs.at(-1)
   const extra = props.extraLines ?? []
-  const { feed, onScroll, unpin, below, toNew } = useFeedScroll(space.id, messages, newId, `${messages.at(-1)?.id ?? ""}:${props.notes.length}:${shell.runs.length}:${lastRun?.end ?? ""}:${extra.length}`, messages[0]?.id)
+  const { feed, onScroll, unpin, below, toNew, far, toLatest } = useFeedScroll(space.id, messages, newId, `${messages.at(-1)?.id ?? ""}:${props.notes.length}:${shell.runs.length}:${lastRun?.end ?? ""}:${extra.length}`, messages[0]?.id)
   // "!command": resolves to the error text, or null once it started.
   const onShell = useCallback(
     async (paneId: string | null, command: string): Promise<string | null> => {
@@ -542,6 +593,8 @@ export function Channel(props: ChannelProps) {
     standups.members.get(leadId)?.map((member) => ({ name: shownAgentName(member, byPane.get(member.paneId)), receipt: receipt(member, messages, byPane.get(member.paneId)) })) ?? null
   const inLeadChat = useContext(LeadChatContext) !== null
   const deckHere = inLeadChat || props.asksInDeck === true
+  // What the working line says; null when no one works. In the lead chat it also decides whether the tiny Shell shows.
+  const workText = workingLineText(members, messages)
   // A 👍 on a lead message was sent as a prompt; the chat shows the 👍 on that message instead.
   // The reactions map is new each render, so the set is kept by its ids.
   const goAheads = goAheadPromptIds(messages, (id) => reactions.get(id)?.includes("👍") === true)
@@ -613,7 +666,7 @@ export function Channel(props: ChannelProps) {
       case "message":
         return (
           <MessageItem
-            key={rowKey(row)}
+            key={pending.aliases.get(row.message.id) ?? rowKey(row)}
             message={row.message}
             agent={byPane.get(row.message.paneId)}
             myName={myName}
@@ -623,7 +676,7 @@ export function Channel(props: ChannelProps) {
             named={named}
             waiting={latest.has(row.message.id) && byPane.get(row.message.paneId)?.limitWait === undefined && waitsForYou(row.message, acknowledged)}
             latest={latest.has(row.message.id) && sameSession(row.message, byPane.get(row.message.paneId), props.notes)}
-            receipt={standups.members.has(row.message.id) ? null : receipt(row.message, messages, byPane.get(row.message.paneId))}
+            receipt={standups.members.has(row.message.id) || pending.view.views.has(row.message.id) ? null : receipt(row.message, messages, byPane.get(row.message.paneId))}
             standup={standupEntries(row.message.id)}
             engineUp={engineUp}
             selected={row.message.id === selectedId}
@@ -677,7 +730,20 @@ export function Channel(props: ChannelProps) {
         {tab === "links" && <SpaceLinksPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}
       </div>
       <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "progress")} aria-labelledby={tabDomId(tabIdBase, "progress")} hidden={tab !== "progress"}>
-        {tab === "progress" && <ProgressPanel agents={members} messages={messages} kinds={props.kinds} />}
+        {tab === "progress" && (
+          <ProgressPanel
+            space={space}
+            agents={members}
+            messages={messages}
+            kinds={props.kinds}
+            decisions={props.decisions ?? []}
+            asks={props.permissions ?? []}
+            engineUp={engineUp}
+            onPlanChanged={() => void props.onAboutSaved()}
+            onAskLead={props.onAskLead}
+            onOpenWaiting={(row) => (row.kind === "card" && !deckHere ? props.onOpenCards?.() : spaceTab.choose("messages"))}
+          />
+        )}
       </div>
       {/* Kept mounted while hidden, so the feed keeps its scroll and the message box its text. */}
       <div className="messages-panel" role="tabpanel" id={panelDomId(tabIdBase, "messages")} aria-labelledby={tabDomId(tabIdBase, "messages")} hidden={tab !== "messages"}>
@@ -687,6 +753,7 @@ export function Channel(props: ChannelProps) {
           </p>
         )}
         <LimitWaitsContext.Provider value={limitWaitIds(members)}>
+        <PendingViewContext.Provider value={pending.view}>
         <ol className="feed" ref={feed} onScroll={onFeedScroll}>
           {olderMessages.more && (
             <li className="muted small older-loading" role="status">
@@ -696,6 +763,7 @@ export function Channel(props: ChannelProps) {
           {messages.length === 0 && shell.runs.length === 0 && extra.length === 0 && (
             <li className="muted empty">{props.emptyText ?? (liveCount === 0 ? "No agents yet. Type $new to start one." : "No messages yet. Mention an agent to give it work.")}</li>
           )}
+          {messages.length === 0 && shell.runs.length === 0 && extra.length === 0 && props.emptyArt != null && <li className="empty-art">{props.emptyArt}</li>}
           {interleaveLines(rows, channelLines(props.alerts, inLeadChat ? leadChatLines(visibleNotes(props.notes)) : visibleNotes(props.notes), shell.runs, extra), rowAt, (line) => line.at).map((item) => {
             if (item.kind === "row") return renderRow(item.row)
             if (item.line.kind === "extra")
@@ -707,21 +775,22 @@ export function Channel(props: ChannelProps) {
             if (item.line.kind === "shell") return <ShellRunBlock key={item.line.run.id} run={item.line.run} agents={members} onChanged={() => void shell.refresh()} />
             return item.line.kind === "alert" ? <UsageAlertLine key={item.line.alert.id} alert={item.line.alert} /> : <NoteLine key={item.line.note.id} note={item.line.note} onShowNotebook={props.agentSwitches.onShowNotebook} />
           })}
+          {inLeadChat && workText !== null && <ShellTail state={tinyShellState(members, (props.permissions ?? []).length > 0)} />}
         </ol>
+        </PendingViewContext.Provider>
         </LimitWaitsContext.Provider>
-        <NewBelowPill count={below.count} onClick={toNew} />
+        <NewBelowPill count={below.count} far={far} onClick={toNew} onJump={toLatest} />
         <PermissionAsks asks={asksInChat(props.permissions ?? [], deckHere)} members={members} />
         <HandoverAsks members={members} onChosen={props.onAboutSaved} />
         <LeadQueuedLines members={members} />
-        <LiveUpdateLine text={liveUpdateText(members)} />
         <AgentNotice text={props.notice ?? null} />
         {props.aboveComposer}
         {/* Under the deck, right above the box. */}
         {props.statusAside === undefined && props.formatAside === undefined ? (
-          <WorkingLine text={workingLineText(members, messages)} />
+          <WorkingLine text={workText} quiet={inLeadChat} />
         ) : (
           <div className="status-row">
-            <WorkingLine text={workingLineText(members, messages)} />
+            <WorkingLine text={workText} quiet={inLeadChat} />
             {props.statusAside}
           </div>
         )}
@@ -740,8 +809,9 @@ export function Channel(props: ChannelProps) {
           disabled={!engineUp}
           mention={mention}
           draft={draft}
-          onDraft={onDraft}
+          onDraft={saveShown}
           onDraftSend={onDraftSend}
+          optimistic={optimistic}
           takeFocus={takeFocus}
           focusRequest={focusRequest}
           replying={replying}

@@ -689,31 +689,39 @@ textarea {
   }
 }
 
+/* No slab: no fill, no top rule. */
 .shell-nav-bottom {
   flex: none;
   justify-content: space-around;
   height: var(--tabbar-height);
   padding: 0 6px;
-  background: var(--side-bg);
-  border-top: 1px solid var(--border);
 }
 
-/* Icons only; the current one is ink with a small dot under it. Same height, nothing moves. */
+/* Icons only; the current one is ink with a small dot under it, the others are idle. Same height, nothing moves. */
 .shell-nav-bottom .shell-tab {
   flex: 1 1 0;
   min-width: 0;
+  min-height: 44px;
   flex-direction: column;
   justify-content: center;
   padding: 4px 0;
+  color: var(--idle);
+}
+
+.shell-nav-bottom .shell-tab.current {
+  color: var(--text);
+}
+
+.shell-nav-bottom .shell-tab:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -6px;
+  border-radius: 12px;
 }
 
 .shell-nav-bottom .tab-icon {
   width: 24px;
   height: 24px;
-}
-
-.shell-nav-bottom .shell-tab.current .tab-icon {
-  stroke-width: 1.9;
+  margin-top: -6px;
 }
 
 .shell-nav-bottom .shell-tab.current::after {
@@ -906,16 +914,15 @@ textarea {
   color: var(--me-ink);
 }
 
-/* The lead: a spark on an ink disc. */
+/* The lead: the shell, in the text colour. */
 .avatar-lead {
   display: inline-grid;
   place-items: center;
   color: var(--text);
 }
 
-.avatar-lead .got6-mark {
-  width: 100%;
-  height: 100%;
+.avatar-lead .shell-mark {
+  display: block;
 }
 
 .avatar-initials {
@@ -1766,18 +1773,6 @@ button.quote-ref:hover {
   padding: 0;
 }
 
-/* The lead's live update: below a reply in weight, at most two lines. */
-.live-update {
-  display: -webkit-box;
-  overflow: hidden;
-  margin: 0 16px 4px;
-  padding-left: 8px;
-  border-left: 2px solid var(--border);
-  font-style: italic;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
 .typing {
   display: inline-flex;
   gap: 2px;
@@ -1951,6 +1946,17 @@ button.quote-ref:hover {
 
 .composer-input {
   position: relative;
+  /* iOS gives a text box its own inner padding and spacing; none here, so the layer behind lines up. */
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-indent: 0;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-rendering: auto;
   color: transparent;
   caret-color: var(--text);
 }
@@ -1969,6 +1975,12 @@ button.quote-ref:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.45;
+  margin: 0;
+  /* Same as the box: a div would otherwise inherit what a text box resets. */
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-rendering: auto;
   color: var(--text);
 }
 
@@ -3550,7 +3562,7 @@ button.step-head:focus-visible {
 }
 
 /* Chat-style ticks under the owner's messages. */
-.msg-ticks { font-size: 12px; line-height: 1; letter-spacing: -0.15em; color: var(--muted); margin-top: 3px }
+.msg-ticks { font-size: 12px; line-height: 1; letter-spacing: -0.15em; color: var(--muted); margin-top: 3px; text-align: right }
 .msg-ticks.read { color: var(--link) }
 
 /* Way back from a full-page view opened from Lead. */
@@ -3564,19 +3576,25 @@ button.step-head:focus-visible {
   gap: 6px;
 }
 
-.graph-btn.on {
-  background: var(--text);
-  color: var(--bg);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
-}
-
-/* The graph button: same height and pill as the Panels button, icon only. */
+/* The Spaces button: the shell icon alone, no fill or border, like the search icon. Hover and pressed only fade it a little. */
 .btn.graph-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 28px;
-  padding: 3px 10px;
+  padding: 3px 6px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  transition: opacity 0.15s;
+}
+
+.btn.graph-btn:hover,
+.btn.graph-btn.on {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  opacity: 0.7;
 }
 
 .bug-preview {
@@ -3647,3 +3665,72 @@ button.step-head:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* An agent's name in a message: bold, a link when the agent is live. */
+.rt-mention {
+  white-space: nowrap;
+}
+.rt-mention-link {
+  color: var(--link);
+  text-decoration: none;
+}
+.rt-mention-link:hover {
+  text-decoration: underline;
+}
+
+/* A path in a reply: icon and file name on one line; the full path is the tooltip. */
+.path-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.path-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.path-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Long-press on a path chip: the full path and a Copy path button. */
+.path-popover {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+}
+
+.path-popover code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.path-link {
+  -webkit-touch-callout: none;
+}
+/* A send still going: a small dim clock where the tick comes. Failed: a small line with Retry. */
+.msg-sending { opacity: 0.7; height: 12px }
+.msg-sending svg { display: inline-block; vertical-align: top }
+.msg-notsent { font-size: 12px; line-height: 1.2; color: var(--muted); margin-top: 3px }
+.msg-notsent .link { font-size: inherit }

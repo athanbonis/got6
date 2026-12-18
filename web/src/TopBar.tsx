@@ -25,6 +25,8 @@ interface TopBarProps {
   nav: ReactNode
   // Right zone, after usage: the profile.
   end: ReactNode
+  // Phones: the fixed place of the progress ring and the Lead's Auto, first in the right zone. Null elsewhere.
+  live?: ReactNode
 }
 
 // The debounce only delays what is shown; flush shows the typed text at once.
@@ -37,7 +39,7 @@ function useDebounced(value: string, ms: number): [string, () => void] {
   return [settled, () => setSettled(value)]
 }
 
-export function TopBar({ spaces, agents, focusRequest, onPick, onOpenChange, accounts, onOpenUsage, start, nav, end }: TopBarProps) {
+export function TopBar({ spaces, agents, focusRequest, onPick, onOpenChange, accounts, onOpenUsage, start, nav, end, live = null }: TopBarProps) {
   const id = useId()
   const listId = `${id}-results`
   const wrap = useRef<HTMLDivElement>(null)
@@ -193,6 +195,7 @@ export function TopBar({ spaces, agents, focusRequest, onPick, onOpenChange, acc
         {open && <SearchPanel id={listId} groups={groups} searching={result !== null && !result.complete} activeIndex={activeIndex} onPick={pick} onHover={setActive} />}
       </div>
       <div className="topbar-end">
+        {live}
         <div className="topbar-usage">
           <TopBarUsage accounts={accounts} />
           <button type="button" className="reset topbar-usage-open" aria-label="Open Usage" title="Usage" onClick={onOpenUsage} />

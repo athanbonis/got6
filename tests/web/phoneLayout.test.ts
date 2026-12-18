@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { LIST_QUERY } from "../../web/src/liveGraphListView.js"
+import { LIST_QUERY } from "../../web/src/useGraphList.js"
 import { PHONE_QUERY } from "../../web/src/phoneScreen.js"
 
 // Line endings are normalised: a Windows checkout has CRLF.
@@ -85,13 +85,12 @@ test("Settings: the way back is in the header's own row, so it shares the title'
   expect(read("settings.css")).toMatch(/\.settings-page \.back-to-chat \{ position: static/)
 })
 
-// A phone either way up, by the same query as the Live graph's list.
+// A phone either way up, by the same query as the phone layout hook.
 const handset = blocks(css).find(({ head }) => head === `@media ${LIST_QUERY}`)?.body ?? ""
 
-test("the start page's box stays on the first screen: no graph on a phone, and it sticks to the bottom when the rest is too tall", () => {
-  expect(read("LeadLanding.tsx")).toContain("{!phone && graph}")
+test("the start page's box stays on the first screen: the Shell steps aside for the keyboard, and the box sticks to the bottom when the rest is too tall", () => {
   expect(handset).toMatch(/\.lead-land \.lead-big \{\s*position: sticky/)
-  expect(handset).toMatch(/:root\[data-keyboard\] \.lead-peek/)
+  expect(handset).toMatch(/:root\[data-keyboard\] \.lead-land-body > \.shell-land \{\s*display: none/)
   expect(handset).toMatch(/\.lead-land-keys \{\s*display: none/)
 })
 

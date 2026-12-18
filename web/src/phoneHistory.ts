@@ -1,4 +1,4 @@
-import { levelsOf, moveBetween } from "./historyLevels.js"
+import { levelsFrom, levelsOf, moveBetween } from "./historyLevels.js"
 import { parseHash, type Route } from "./route.js"
 
 // What this app keeps on each history entry. It survives a reload with the entry.
@@ -31,6 +31,8 @@ function stampOf(state: unknown): Stamp | null {
 export interface PhoneHistory {
   // Moves between levels without leaving stale entries behind.
   go: (route: Route, instead?: boolean) => void
+  // One real step back, like the browser's; with nothing below, to fallback instead.
+  back: (fallback: Route) => void
   // Runs once every step back has landed, closing an open sheet first.
   settled: (run: () => void) => void
   // Gives an address opened straight from a link the levels above it.
@@ -106,9 +108,10 @@ export function createPhoneHistory(win: HistoryWindow): PhoneHistory {
     levels.slice(1).forEach((hash, index) => write("pushState", hash, { levels: levels.slice(0, index + 2) }))
   }
 
-  const apply = (target: readonly string[], instead: boolean): void => {
+  const apply = (route: Route, instead: boolean): void => {
     stampHere()
     const from = levelsNow() ?? [win.location.hash]
+    const target = levelsFrom(route, from)
     const move = moveBetween(from, target, instead)
     const finish = (): void => {
       const below = target.length - move.push.length
@@ -127,7 +130,13 @@ export function createPhoneHistory(win: HistoryWindow): PhoneHistory {
   }
 
   return {
-    go: (route, instead = false) => settled(() => apply(levelsOf(route), instead)),
+    go: (route, instead = false) => settled(() => apply(route, instead)),
+    back: (fallback) =>
+      settled(() => {
+        stampHere()
+        if ((levelsNow()?.length ?? 0) > 1) stepBack(1)
+        else apply(fallback, true)
+      }),
     settled,
     seed: () =>
       enqueue(() => {

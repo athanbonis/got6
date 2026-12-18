@@ -21,6 +21,7 @@ import { formatClock, formatFull } from "./format.js"
 import { standupLine, type StandupEntry } from "./standup.js"
 import { shownLeadName, shownLeadText } from "./leadDesk.js"
 import { useNoHover } from "./mediaMatch.js"
+import { useLongPress } from "./useLongPress.js"
 import { replyActions, type MessageActionId, type ReplyActionId, type ReplyState } from "./messageActions.js"
 import { MessageSheet } from "./MessageSheet.js"
 import { MoreIcon } from "./MoreIcon.js"
@@ -41,7 +42,13 @@ import { ticksFor } from "./ticks.js"
 import { StatusDot } from "./StatusDot.js"
 import { InterimNote } from "./TeamList.js"
 import { ContextPeek, useContextLimit } from "./UsageMeters.js"
-import { htmlLinksFor, linkButtonsFor, localImagesFor, mdPathsFor } from "./textCache.js"
+import { ArtifactChip } from "./ArtifactChip.js"
+import { MessageGallery } from "./MessageGallery.js"
+import { useOnHost } from "./onHost.js"
+import type { PendingStatus } from "./pendingSend.js"
+import { PendingViewContext } from "./usePendingSends.js"
+import { pageLinePaths } from "./pageChips.js"
+import { artifactPathsFor, blocksFor, htmlLinksFor, linkButtonsFor, localImagesFor, mdPathsFor } from "./textCache.js"
 import { HtmlPreviewChip } from "./HtmlPreviewChip.js"
 import { MdPreviewChip } from "./MdPreviewChip.js"
 
@@ -101,7 +108,7 @@ function ReplyText({ id, text }: { id: string; text: string }) {
   return (
     <>
       <div className="msg-text">
-        <FormattedText id={id} text={shown} preview={preview} />
+        <FormattedText id={id} text={shown} preview={preview} pages />
         {collapsed !== null && (
           <button type="button" className="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
             {expanded ? "less" : "more"}
@@ -163,9 +170,13 @@ function LinkButtons({ id, text, preview }: { id: string; text: string; preview:
 
 // A chip under the bubble for each local page it links; the path in the text stays a path link.
 function PreviewChips({ id, text }: { id: string; text: string }) {
-  const links = htmlLinksFor(id, text)
+  // A page alone on its line already shows as its chip in the text.
+  const inText = pageLinePaths(blocksFor(id, text, false))
+  const links = htmlLinksFor(id, text).filter((link) => !inText.has(link.path))
   const notes = mdPathsFor(id, text)
-  if (links.length === 0 && notes.length === 0) return null
+  const onHost = useOnHost()
+  const artifacts = onHost ? [] : artifactPathsFor(id, text)
+  if (links.length === 0 && notes.length === 0 && artifacts.length === 0) return null
   return (
     <div className="preview-chips">
       {links.map((link) => (
@@ -173,6 +184,9 @@ function PreviewChips({ id, text }: { id: string; text: string }) {
       ))}
       {notes.map((path) => (
         <MdPreviewChip key={path} path={path} />
+      ))}
+      {artifacts.map((path) => (
+        <ArtifactChip key={path} path={path} />
       ))}
     </div>
   )
@@ -311,7 +325,32 @@ function TickMark({ receipt }: { receipt: Receipt }) {
   )
 }
 
-function Body(props: MessageItemProps & { tools: ReplyTools }) {
+// My message while it goes to the agent: a small clock where the tick will be. When it failed, the way to send it again.
+function PendingMark({ status, onRetry, onEdit }: { status: PendingStatus; onRetry: () => void; onEdit: () => void }) {
+  if (status === "pending")
+    return (
+      <div className="msg-ticks msg-sending" role="img" aria-label="Sending" title="Sending">
+        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
+          <circle cx="6" cy="6" r="4.75" fill="none" stroke="currentColor" strokeWidth="1.1" />
+          <path d="M6 3.4V6l1.8 1.1" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
+        </svg>
+      </div>
+    )
+  return (
+    <div className="msg-notsent" role="status">
+      Not sent ·{" "}
+      <button type="button" className="link" onClick={onRetry}>
+        Retry
+      </button>{" "}
+      ·{" "}
+      <button type="button" className="link" onClick={onEdit}>
+        Edit
+      </button>
+    </div>
+  )
+}
+
+function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status: PendingStatus; retry: () => void; edit: () => void } }) {
   const { message, agent, receipt, standup } = props
   // In the Lead chat the owner only ever talks to the lead: no "@lead" in front.
   const leadName = useContext(LeadChatContext)
@@ -339,6 +378,7 @@ function Body(props: MessageItemProps & { tools: ReplyTools }) {
             </span>
           )}
           {receipt && <TickMark receipt={receipt} />}
+          {props.pending !== undefined && <PendingMark status={props.pending.status} onRetry={() => props.pending?.retry()} onEdit={() => props.pending?.edit()} />}
         </>
       )
     case "reply":
@@ -360,6 +400,14 @@ function textOf(message: Message): string {
 }
 
 export function MessageItem(props: MessageItemProps) {
+  return (
+    <MessageGallery text={textOf(props.message)} fromOwner={props.message.kind === "prompt"}>
+      <MessageRow {...props} />
+    </MessageGallery>
+  )
+}
+
+function MessageRow(props: MessageItemProps) {
   const { message, agent, myName, messages, acknowledged, first, selected, highlighted, quote, onQuote } = props
   const { engineUp, latest, reactions, onReact, onReply, onDetails } = props
   const ref = useSelectedItem<HTMLLIElement>(selected)
@@ -367,6 +415,10 @@ export function MessageItem(props: MessageItemProps) {
   const usable = agent !== undefined && !agent.gone && engineUp
   const agentName = shownAgentName(message, agent)
   const mine = message.kind === "prompt"
+  // Still going to the agent, or not sent: a bubble of my own that nothing can act on yet.
+  const pendingView = useContext(PendingViewContext)
+  const pendingOf = pendingView.views.get(message.id)
+  const pend = pendingOf === undefined ? undefined : { status: pendingOf.status, retry: () => pendingView.retry(pendingOf.key), edit: () => pendingView.edit(pendingOf.key) }
   // A prompt the lead sent shows the lead as its author, tagged.
   const leadNameNow = useContext(LeadNameContext)
   const fromLead = shownLeadName(message, leadNameNow)
@@ -417,10 +469,11 @@ export function MessageItem(props: MessageItemProps) {
     items.push(messageUnreadItem(() => act("markUnread")))
     return { label: `Message from ${who}`, items }
   })
-  // Pressing it keeps the focus in the message box: the cards hidden while typing would come back and move it from under the finger.
+  // On a phone a long-press opens the actions, like a messenger; the button stays for screen readers only.
+  const longPress = useLongPress(noHover && pend === undefined, () => setSheetOpen(true))
   const more = noHover && (
     <>
-      <button ref={moreButton} type="button" className="msg-more" aria-haspopup="dialog" aria-expanded={sheetOpen} aria-label={`Actions for ${mine ? "your" : `${who}'s`} message`} onMouseDown={(event) => event.preventDefault()} onClick={() => setSheetOpen(true)}>
+      <button ref={moreButton} type="button" className="visually-hidden" aria-haspopup="dialog" aria-expanded={sheetOpen} aria-label={`Actions for ${mine ? "your" : `${who}'s`} message`} onMouseDown={(event) => event.preventDefault()} onClick={() => setSheetOpen(true)}>
         <MoreIcon />
       </button>
       {sheetOpen && <MessageSheet message={message} who={who} state={replyState} opener={moreButton} onAction={act} onClose={() => setSheetOpen(false)} />}
@@ -462,7 +515,7 @@ export function MessageItem(props: MessageItemProps) {
   const content = (
     <>
       <QuoteLine quote={quote} onQuote={onQuote} />
-      <Body {...props} tools={{ bar: noHover ? null : replyState, act }} />
+      <Body {...props} tools={{ bar: noHover ? null : replyState, act }} pending={pend} />
       {copyFailed && (
         <p className="muted small" role="status">
           Could not copy. Select the text and copy it instead.
@@ -486,10 +539,11 @@ export function MessageItem(props: MessageItemProps) {
         id={messageDomId(message.id)}
         className={`${className} bubble-${bubble.side}${barAt === "inside" ? " bar-inside" : ""}`}
         {...selectedProps(selected)}
-        onContextMenu={menu.onContextMenu}
+        onContextMenu={pend === undefined && !noHover ? menu.onContextMenu : undefined}
         onKeyDown={menu.onKeyDown}
         onMouseEnter={placeBar}
         onFocus={placeBar}
+        {...longPress}
       >
         {bubble.side === "theirs" && <div className="msg-gutter">{bubble.avatar && avatarSlot}</div>}
         <div className="bubble-col">
@@ -507,18 +561,18 @@ export function MessageItem(props: MessageItemProps) {
               {!mine && <SpaceChips messageId={message.id} />}
             </div>
             {!bubble.time && <Stamp at={message.at} visible={false} />}
-            {more}
+            {pend === undefined && more}
           </div>
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
           <PreviewChips id={message.id} text={textOf(message)} />
-          <LocalImages paths={localImagesFor(message.id, textOf(message), mine)} />
+          <LocalImages {...localImagesFor(message.id, textOf(message), mine)} />
         </div>
       </li>
     )
   }
   // A blocked notice: one row with the small face, full width.
   return (
-    <li ref={ref} id={messageDomId(message.id)} className={`${className} wide`} {...selectedProps(selected)} onContextMenu={menu.onContextMenu} onKeyDown={menu.onKeyDown}>
+    <li ref={ref} id={messageDomId(message.id)} className={`${className} wide`} {...selectedProps(selected)} onContextMenu={noHover ? undefined : menu.onContextMenu} onKeyDown={menu.onKeyDown} {...longPress}>
       <div className="msg-gutter">{first ? avatarSlot : <Stamp at={message.at} visible={false} />}</div>
       <div className="msg-main">
         {first && (
@@ -530,7 +584,7 @@ export function MessageItem(props: MessageItemProps) {
         )}
         {content}
       </div>
-      {more}
+      {pend === undefined && more}
     </li>
   )
 }

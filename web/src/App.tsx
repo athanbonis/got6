@@ -28,11 +28,11 @@ import { SettingsPage } from "./SettingsPage.js"
 import { UsagePage } from "./UsagePage.js"
 import { defaultAgentKind } from "./agentKind.js"
 import { AppProviders } from "./AppProviders.js"
+import { buildRoster, MentionsContext } from "./agentMentions.js"
 import { createSpace, startAgent } from "./api.js"
 import { runExtensionAction } from "./extensionActions.js"
 import { PanelsButton, PanelsDrawer, panelsShown, usePanels, type RunExtensionAction } from "./ExtensionPanels.js"
 import { prepareExtensionAction } from "./extensionsApi.js"
-import { LiveGraph, type GraphVariant } from "./LiveGraph.js"
 import { LeadHome, type AskResult, type ConversationTarget, type LeadChatSlot } from "./LeadHomePane.js"
 import { TalkButton } from "./TalkButton.js"
 import { TalkOverlay } from "./TalkOverlay.js"
@@ -83,6 +83,7 @@ import { useSpaceGroups } from "./useSpaceGroups.js"
 import { renameOutcome } from "./spaceManage.js"
 import { LeadGraphToggle } from "./LeadGraphToggle.js"
 import { useSwipeShut } from "./sideDrawer.js"
+import { ProgressRing } from "./ProgressRing.js"
 import { TopBar } from "./TopBar.js"
 import { useAppNavigation } from "./useAppNavigation.js"
 import { useAppNotifications } from "./useAppNotifications.js"
@@ -171,6 +172,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>(readActivityFilter)
   const mode = useLayoutMode()
   const [railSlot, setRailSlot] = useState<HTMLDivElement | null>(null)
+  // One place for the phone's progress ring and the Lead's Auto, in every page and state.
+  const [liveSlot, setLiveSlot] = useState<HTMLSpanElement | null>(null)
   const [spacesCollapsed, setSpacesCollapsed] = useState(readSpacesCollapsed)
   const dialogOpen = useRef(false)
   const openSpaceId = useRef<string | null>(null)
@@ -190,6 +193,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const myName = state?.me.displayName ?? NAME_BEFORE_LOAD
   const myAvatar = state?.me.avatar ?? null
 
+  const mentions = useMemo(() => ({ roster: buildRoster(agents, messages), open: navigateTo }), [agents, messages, navigateTo])
   const leadOpen = route.view === "lead" || route.view === "none"
   const phone = mode === "compact"
   // Phones: the list of spaces is a page of its own.
@@ -492,6 +496,19 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     if (!stay) navigateTo({ view: "space", id: started.workspaceId })
   }
   const leadMessages = lead && desk ? withoutSystemPrompts(shownInSpace(history, desk.id).filter((message) => message.paneId === lead.paneId)) : NO_MESSAGES
+  // Words for the lead's box: appended to its draft (or the empty page's text), and shown if the box is open.
+  const keepForLead = (text: string): void => {
+    if (lead === undefined || desk === undefined || isFirstRun(spaces, desk.id, leadMessages.length, false, engineUp)) return setJobText((current) => appendTranscript(current, text))
+    const key = drawerDraftKey(lead.paneId)
+    saveDraft(key, appendTranscript(drafts.draftOf(key), text))
+    setTalkInsert((last) => ({ text, n: (last?.n ?? 0) + 1 }))
+  }
+  // A plan step's "Ask why": the words go in the lead's box and Lead opens; the owner sends it.
+  const askLead = (text: string): void => {
+    keepForLead(text)
+    navigateTo({ view: "lead" })
+    setLeadFocus((n) => n + 1)
+  }
   // Talk mode (beta): one session for the Lead page, so it goes on when the first message turns the empty page into
   // the chat. Words not sent go into the box on show: the empty page's, or the chat's (stored too, for a box mounted later).
   const talk = useTalk({
@@ -501,12 +518,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     held: state?.presence?.talk ?? null,
     onStart: lead === undefined ? () => void onStartLead(true) : undefined,
     onAnswer: () => void refresh(),
-    onKeep: (text) => {
-      if (lead === undefined || desk === undefined || isFirstRun(spaces, desk.id, leadMessages.length, false, engineUp)) return setJobText((current) => appendTranscript(current, text))
-      const key = drawerDraftKey(lead.paneId)
-      saveDraft(key, appendTranscript(drafts.draftOf(key), text))
-      setTalkInsert((last) => ({ text, n: (last?.n ?? 0) + 1 }))
-    },
+    onKeep: keepForLead,
   })
   const toggleLeadPause = async (): Promise<void> => {
     if (!leadDeskView) return
@@ -547,7 +559,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     phone && openSpace
       ? {
           openPage: (next) => (next === "log" ? showLog(null) : navigateTo({ view: "space", id: openSpace.id, page: next })),
-          onBack: () => navigateTo(levelAbove(route) ?? { view: "spaces" }),
+          // Progress goes back to where it was opened from; with no history, to Lead.
+          onBack: () => (route.view === "space" && route.page === "progress" ? phoneHistory().back({ view: "lead" }) : navigateTo(levelAbove(route) ?? { view: "spaces" })),
           onSearch: () => setSearchFocus((count) => count + 1),
           decisions: leadDeskView ? openCount(leadDeskView) : 0,
           agents: (onPicked) => (
@@ -616,23 +629,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     const to = leadTabOpen(paneId, lead?.paneId ?? null, agents)
     if (to?.kind === "space") navigateTo({ view: "space", id: to.id })
   }
-  // The Live graph on the app's own state (already polled every 2 s); one place each: Activity, the landing, the chat's background.
-  const renderGraph = (variant: GraphVariant, moving = true) => (
-    <LiveGraph
-      spaces={spaces}
-      agents={agents}
-      messages={messages}
-      asks={state?.permissions ?? NO_PERMISSIONS}
-      decisions={leadDeskView?.decisions ?? NO_DECISIONS}
-      deskId={desk?.id ?? null}
-      leadName={lead?.name ?? "Got6"}
-      variant={variant}
-      moving={moving}
-      onOpenAgent={openFromLead}
-      onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })}
-      onOpenList={() => pressSection("home")}
-    />
-  )
   // "Open conversation": the card's space, at its message when it is loaded.
   const openConversation = (target: ConversationTarget): void => {
     if (target.workspaceId === null) return
@@ -847,6 +843,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           formatAside={lead.standButton}
           placeholder={`Message ${agent.name}…`}
           emptyText={`Nothing from ${agent.name} yet. Tell it what to get done.`}
+          emptyArt={lead.emptyArt}
         />
     )
   }
@@ -962,8 +959,15 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     />
   )
 
+  const openProgress = (spaceId: string): void => {
+    if (phone) return navigateTo({ view: "space", id: spaceId, page: "progress" })
+    saveChosenTab({ spaceId, tab: "progress" })
+    navigateTo({ view: "space", id: spaceId })
+  }
+
   return (
     <AppProviders openContextMenu={setContextMenu} markUnread={(spaceId, beforeMessageId) => void markUnread(spaceId, beforeMessageId)} myAvatar={myAvatar} presence={state?.presence ?? null}>
+      <MentionsContext.Provider value={mentions}>
       <LeadNameContext.Provider value={lead?.name ?? null}>
       <LeadPauseContext.Provider value={leadPause}>
       <HandoverOffContext.Provider value={handoverOff}>
@@ -981,6 +985,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           onOpenUsage={() => navigateTo({ view: "usage" })}
           start={tab === "spaces" && mode !== "compact" ? <SpacesToggle expanded={mode === "wide" ? !spacesCollapsed : listShown} onToggle={toggleSpaces} /> : mode === "compact" && leadOpen ? <div ref={setRailSlot} className="topbar-rail" /> : null}
           nav={mode === "compact" ? null : tabs("top")}
+          live={mode === "compact" ? <span ref={setLiveSlot} className="topbar-live" /> : null}
           end={
             <>
               {tab === "lead" && <LeadGraphToggle open={leadGraph} onToggle={() => setLeadGraph(!leadGraph)} />}
@@ -994,6 +999,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
             </>
           }
         />
+        {phone && <ProgressRing spaces={spaces} agents={agents} messages={messages} deskId={desk?.id ?? null} slot={liveSlot} onOpen={openProgress} onOpenSpaces={() => navigateTo({ view: "spaces" })} />}
         <div className={`shell${details || whatItDid ? " with-details" : ""}${listShown ? " list-open" : ""}${list === null ? " no-list" : ""}${panelsOpen ? " with-drawer" : ""}${phone && listPage ? " list-page" : ""}`}>
           <div className="list-column" ref={listColumn} onClick={onListClick} onKeyDown={onListKey}>
             {phone && listPage && (
@@ -1039,10 +1045,10 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onSendLead={onSendLead}
               renderChat={(slot) => (lead && desk ? renderChat(lead, desk, leadFocus, slot) : null)}
               renderAsk={renderAsk}
-              renderGraph={renderGraph}
               graphOpen={leadGraph}
               onCloseGraph={() => setLeadGraph(false)}
               railSlot={mode === "compact" ? railSlot : undefined}
+              liveSlot={mode === "compact" ? liveSlot : undefined}
               loaded={state !== null}
               engineUp={engineUp}
               now={Date.now()}
@@ -1053,11 +1059,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onStartLead={() => void onStartLead(true)}
               onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })}
               onOpenSpaces={() => navigateTo({ view: "spaces" })}
-              onOpenProgress={(spaceId) => {
-                if (phone) return navigateTo({ view: "space", id: spaceId, page: "progress" })
-                saveChosenTab({ spaceId, tab: "progress" })
-                navigateTo({ view: "space", id: spaceId })
-              }}
+              onOpenProgress={openProgress}
               onOpenConversation={openConversation}
               onChanged={() => void refresh()}
             />
@@ -1066,7 +1068,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           ) : route.view === "usage" ? (
             <UsagePage accounts={state?.accounts ?? NO_ACCOUNTS} spaces={spaces} agents={agents} onBack={() => navigateTo({ view: "lead" })} />
           ) : phone && listPage ? null : activityPage ? (
-            <ActivityView list={activityList("From agents", selected?.id ?? null)} live={renderGraph("full")} leadName={lead?.name ?? "Got6"} onOpenAgent={openFromLead} onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })} onOpenUsage={() => navigateTo({ view: "usage" })} onBack={phone ? () => navigateTo({ view: "spaces" }) : undefined} />
+            <ActivityView list={activityList("From agents", selected?.id ?? null)} leadName={lead?.name ?? "Got6"} onOpenAgent={openFromLead} onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })} onOpenUsage={() => navigateTo({ view: "usage" })} onBack={phone ? () => navigateTo({ view: "spaces" }) : undefined} />
           ) : openSpace ? deskWrap(
             <Channel
               phone={phoneSpace}
@@ -1115,6 +1117,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               renameAsk={renameAsk?.spaceId === openSpace.id ? renameAsk.n : 0}
               onRenameAsked={renameAsked}
               onAboutSaved={refresh}
+              onAskLead={askLead}
               onRenameAgent={onRenameAgent}
               onStandup={onStandup}
               onSwitchSettings={onSwitchSettings}
@@ -1128,6 +1131,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               notes={(state?.notes ?? NO_NOTES).filter((note) => note.workspaceId === openSpace.id && (shownFrom === null || note.at >= shownFrom))}
               notice={agentNotice.textFor(openSpace.id)}
               permissions={(state?.permissions ?? NO_PERMISSIONS).filter((ask) => members.some((agent) => agent.paneId === ask.paneId))}
+              decisions={leadDeskView?.decisions}
+              onOpenCards={() => navigateTo({ view: "lead" })}
               aboveComposer={deskDeck}
               asksInDeck={deskDeck !== null}
               prefill={deskDeck ? deskPrefill : undefined}
@@ -1213,6 +1218,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       </HandoverOffContext.Provider>
       </LeadPauseContext.Provider>
       </LeadNameContext.Provider>
+      </MentionsContext.Provider>
     </AppProviders>
   )
 }

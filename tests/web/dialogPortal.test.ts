@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "vitest"
 
-// The Lead chat isolates its stacking context (liveGraph.css), so a dialog rendered inside it
+// The Lead chat isolates its stacking context (shell/shell.css), so a dialog rendered inside it
 // painted under the top bar. Dialogs must render on document.body.
 const dialog = readFileSync(path.resolve("web/src/Dialog.tsx"), "utf8")
-const graphCss = readFileSync(path.resolve("web/src/liveGraph.css"), "utf8")
+const graphCss = readFileSync(path.resolve("web/src/shell/shell.css"), "utf8")
 const styles = readFileSync(path.resolve("web/src/styles.css"), "utf8")
 
 function zIndex(css: string, selector: string): number {

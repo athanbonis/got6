@@ -6,7 +6,7 @@ export function leadDotShown<T>(dot: T | null, onLead: boolean): T | null {
 }
 
 // Bumped when the icons change, so a browser holding an old one fetches them again.
-export const ICON_VERSION = "v=4"
+export const ICON_VERSION = "v=5"
 
 // The browser tab: never a number. The favicon gets its dot only when the Lead tab shows one (a card or an
 // Allow / Deny waiting, and the owner not on Lead); activity alone never does.

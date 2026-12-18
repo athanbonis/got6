@@ -1,6 +1,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
-import { LIST_QUERY } from "./liveGraphListView.js"
 import { phoneHistory } from "./phoneHistory.js"
+
+// A phone upright, or on its side. Tablets and mouse windows keep their wider layout.
+export const LIST_QUERY = "(max-width: 559px), (pointer: coarse) and (max-height: 559px)"
 
 function subscribe(changed: () => void): () => void {
   const query = window.matchMedia(LIST_QUERY)
@@ -8,7 +10,7 @@ function subscribe(changed: () => void): () => void {
   return () => query.removeEventListener("change", changed)
 }
 
-// True on a phone, either way up: the Live graph is a list there.
+// True on a phone, either way up: the Shell's spaces view uses the phone layout.
 export function useGraphList(): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia(LIST_QUERY).matches)
 }

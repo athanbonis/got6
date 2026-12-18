@@ -1,0 +1,268 @@
+/* The Shell's spaces view (ShellSpaces.tsx), and the top bar's still shell. Fine lines, the shell's type and colours; no cards. */
+.lead-graph-front {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: var(--bg);
+}
+
+.lead-main.graph-open > :not(.lead-graph-front) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.lead-main.graph-fade > :not(.lead-graph-front) {
+  transition:
+    opacity 0.4s ease,
+    visibility 0s;
+}
+
+.lead-main.graph-fade.graph-open > :not(.lead-graph-front) {
+  transition:
+    opacity 0.4s ease,
+    visibility 0s linear 0.4s;
+}
+
+.lead-main.graph-fade > .lead-graph-front {
+  animation: ss-in 0.4s ease both;
+  transition: opacity 0.4s ease;
+}
+
+.lead-main.graph-fade > .lead-graph-front.out {
+  opacity: 0;
+  animation: none;
+  pointer-events: none;
+}
+
+@keyframes ss-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Room for the arrow back to the chat, on a phone. */
+.lead-graph-front:has(.ss) > .btn.back-to-chat {
+  top: 4px;
+  left: 8px;
+}
+
+.ss {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding-top: 52px;
+}
+
+.ss-head {
+  flex: none;
+  padding: 4px 20px 8px;
+  text-align: center;
+}
+
+.ss-title {
+  margin: 0;
+  font: 400 20px var(--font-display);
+  color: var(--text);
+}
+
+.ss-sum,
+.ss-event {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-sum.needs {
+  color: var(--needs-text);
+}
+
+.ss-event:empty {
+  display: none;
+}
+
+.ss-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0 20px 28px;
+}
+
+.ss-art {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: min(100%, 640px);
+  height: clamp(180px, 24vh, 320px);
+  margin: 0 auto 12px;
+}
+
+/* The canvas spills past the box on a phone, so its focus ring goes on the box, at the list's inset. */
+.ss-art .shell-canvas:focus-visible {
+  outline: none;
+}
+
+.ss-art:has(.shell-canvas:focus-visible) {
+  position: relative;
+}
+
+.ss-art:has(.shell-canvas:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: var(--ss-ring-top, 0px) 0 0;
+  border: 1px dashed var(--muted);
+  pointer-events: none;
+}
+
+.ss-list {
+  width: min(100%, 560px);
+  margin: 0 auto;
+}
+
+.ss-rows,
+.ss-agents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ss-row {
+  padding: 12px 0 10px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.ss-open,
+.ss-agent {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: baseline;
+  gap: 10px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ss-open {
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+
+.ss-name {
+  font: 400 17px var(--font-display);
+  color: var(--text);
+}
+
+.ss-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ss-row.needs .ss-name,
+.ss-row.needs .ss-note {
+  color: var(--needs-text);
+}
+
+.ss-agents {
+  margin-top: 2px;
+}
+
+.ss-agent {
+  align-items: center;
+  min-height: 30px;
+  font-size: 13.5px;
+}
+
+.ss-agent i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+}
+
+.ss-agent b {
+  flex: none;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.ss-agent span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-agent.st-working i,
+.ss-agent.st-coordinating i {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.ss-agent.st-waiting i {
+  border-color: var(--needs);
+  background: var(--needs);
+}
+
+.ss-agent.st-waiting span {
+  color: var(--needs-text);
+}
+
+.ss-open:focus-visible,
+.ss-agent:focus-visible {
+  outline: 1px dashed var(--muted);
+  outline-offset: 2px;
+}
+
+.ss-empty {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+/* A phone: the drawing takes its height from its width (artSize); a little of its empty top trimmed. */
+@media (max-width: 639px) {
+  .ss-art {
+    height: auto;
+    margin-block: -24px 0;
+    --ss-ring-top: 24px;
+  }
+}
+
+/* A wide window: same order as the phone, with a taller drawing. */
+@media (min-width: 900px) {
+  .ss-art {
+    height: clamp(260px, 40vh, 400px);
+  }
+}
+
+/* The top bar's still shell. The tiny shell's drawing is about 80% of its box. */
+.graph-btn .graph-shell {
+  margin: -4px -6px;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lead-main > *,
+  .lead-graph-front {
+    transition: none !important;
+    animation: none !important;
+  }
+}

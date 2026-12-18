@@ -7,7 +7,7 @@ import { withoutReplyTemplate } from "../../shared/replyTemplate.js"
 import { isLeadReactionEmoji, isRecord } from "../../shared/guards.js"
 import { leadReactTarget } from "../../shared/leadReact.js"
 import { QUIET_MARKER } from "../../shared/quietReply.js"
-import { answerNoteText, answerText, answerWords, chosenText, cleanAnswerText, dismissText, leadQuestionLine, MAX_ANSWER_TEXT, LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL, MAX_JOB_TEXT, MAX_OPEN_PER_AGENT, sortDecisions, tellsRaiser, toLeadText, waitsForLead, type Decision, type DecisionClosed, type DecisionDelivery, type HeldJob, type LeadDeskView } from "../../shared/leadDesk.js"
+import { answerNoteText, answerText, answerWords, chosenText, cleanAnswerText, dismissText, leadQuestionLine, MAX_ANSWER_TEXT, LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL, ASKS_PER_AGENT, MAX_JOB_TEXT, MAX_OPEN_PER_AGENT, sortDecisions, tellsRaiser, toLeadText, waitsForLead, type Decision, type DecisionClosed, type DecisionDelivery, type HeldJob, type LeadDeskView } from "../../shared/leadDesk.js"
 import { LEAD_REACTION_EMOJIS, type LeadReactionEmoji, type Message, type Note, type NoteHandover, type NoteJob } from "../../shared/types.js"
 import type { Engine, EngineSnapshot, EngineSpace } from "../engine/engine.js"
 import { createSpaceFolder } from "../spaces/folderSpaces.js"
@@ -16,12 +16,14 @@ import type { CloseDecision, LeadDesk } from "./leadDesk.js"
 import type { LeadDone } from "./leadDone.js"
 import { agentTarget, cardTargets, type DoneEntry, type DoneTarget, type NewDoneEntry } from "../../shared/leadDone.js"
 import { attachRepoTool } from "../agentTools/attachRepoTool.js"
-import { askOwnerTool,createAskLimiter, questionCardChanges } from "../agentTools/agentCards.js"
+import { agentCard, askOwnerTool, createAskLimiter, questionCardChanges } from "../agentTools/agentCards.js"
 import { fromLead } from "../core/leadHeader.js"
 import { isLeadCard, phoneMayPick } from "../../shared/phone.js"
 import { applyCardAction, type CardActionSetters } from "../spaces/cardActionApply.js"
 import { cardActionLabel, type CardAction } from "../../shared/cardActions.js"
 import { createAnswerDelivery, fateDelivery, type AnswerDelivery } from "./leadAnswers.js"
+import type { LeadPlans } from "./leadPlans.js"
+import { isPlanAction, planActionLine } from "./planActions.js"
 import { createLeadQueue, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
 import { createLeadSender, type LeadSender } from "./leadSend.js"
 import { createLeadWake, type WakeState } from "./leadWake.js"
@@ -140,6 +142,8 @@ export interface LeadDeskRuntimeDeps {
   schedule?: { create: (raw: unknown) => { ok: true; job: Job } | { ok: false; error: string }; jobs?: () => readonly Job[] }
   // The lead's follow_up_job tool: saves the follow-up; without it the tool is not offered.
   followUp?: { create: (input: FollowUpInput) => { ok: true; followUp: FollowUp } | { ok: false; error: string } }
+  // The lead's plans per space (set_plan); without it the tool is not offered.
+  plans?: Pick<LeadPlans, "set">
   // The lead's make_theme tool: saves a draft theme; without it the tool is not offered.
   themes?: CustomThemes
   // The lead's note_style tool and the style notes in its role text; without it neither is used.
@@ -187,6 +191,8 @@ export interface LeadDeskRuntime {
   restartStatus(paneId: string, from: string | null): Promise<string | null>
   // Every other agent's run gets ask_owner.
   agentToolsFor(paneId: string): McpTool[]
+  // A card on the owner's list for an agent (a decision artifact's buttons answer it); the same checks as ask_owner's.
+  raiseAgentCard(paneId: string, card: { title: string; options: string[]; why: string }): Promise<{ ok: true; id: string } | { ok: false; error: string }>
   view(): LeadDeskView
   // Each poll: sends queued messages to agents now idle, and nudges an idle lead when agents it tasked replied.
   check(snapshot: EngineSnapshot): Promise<void>
@@ -196,6 +202,8 @@ export interface LeadDeskRuntime {
   followUpSend(to: FollowAgent, text: string): Promise<{ ok: true } | { ok: false; reason: string }>
   // The lead's message waiting for this agent, shown in its chat until sent.
   queuedFor(paneId: string): QueuedTask | null
+  // All held for this agent, oldest first.
+  queuedAll(paneId: string): QueuedTask[]
   // Something waits for this agent that goes by itself once it is free: a lead message, an answer, a job.
   heldFor(paneId: string): boolean
   // Sends the oldest held job to the lead now, if it is there, idle and not paused.
@@ -531,6 +539,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       accounts: deps.status?.accounts,
       bugReports: deps.bugReports,
       scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
+      setPlan: deps.plans ? (space, items) => deps.plans?.set(space, items) : undefined,
       followUpJob: deps.followUp ? followUpFor(paneId, deps.followUp.create) : undefined,
       jobs: deps.schedule?.jobs,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
@@ -630,6 +639,19 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
           attachRepoTool({ paneId, snapshot: deps.current, deskWorkspaceId: () => desk.data().workspaceId, limiter: askLimiter, addDecision: (card, perAgent) => desk.addDecision(card, perAgent), added: agentAdded }),
         ]
 
+  const raiseAgentCard: LeadDeskRuntime["raiseAgentCard"] = async (paneId, card) => {
+    const snapshot = deps.current()
+    const agent = snapshot?.agents.find((candidate) => candidate.paneId === paneId)
+    if (!snapshot || !agent || agent.workspaceId === desk.data().workspaceId) return { ok: false, error: "Got6 can't see you right now. Say it in your reply instead." }
+    if (!askLimiter.check(paneId)) return { ok: false, error: `At most ${ASKS_PER_AGENT} asks per 10 minutes. Wait, or ask in your reply.` }
+    const space = snapshot.spaces.find((candidate) => candidate.id === agent.workspaceId)?.label ?? ""
+    const added = await desk.addDecision(agentCard(agent, space, { ...card, priority: "blocking" }), MAX_OPEN_PER_AGENT)
+    if (!added.ok) return { ok: false, error: added.error === "too_many" ? "The owner's Decisions list is full. Carry on, or ask in your reply." : `You have ${MAX_OPEN_PER_AGENT} open cards already. Wait for the owner to answer one.` }
+    askLimiter.record(paneId)
+    if (!added.bumped) await agentAdded(added.decision).catch(() => undefined)
+    return { ok: true, id: added.decision.id }
+  }
+
   // Questions in replies of agents without Got6's tools go to the lead, and settle once answered in the space.
   const syncQuestions = async (snapshot: EngineSnapshot): Promise<void> => {
     const hasTools = deps.hasTools
@@ -706,6 +728,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       return leadStatusText(leadDepsFor(paneId, memory), memory, snapshot, { restartAt: new Date(now).toISOString(), now }).catch(() => null)
     },
     agentToolsFor,
+    raiseAgentCard,
     view,
     check: async (snapshot) => {
       await syncQuestions(snapshot)
@@ -739,6 +762,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       return { ok: false, reason: sent.error === PAUSED_TEXT ? LEAD_PAUSED_REASON : sent.error }
     },
     queuedFor: (paneId) => queue.get(paneId),
+    queuedAll: (paneId) => queue.of(paneId),
     heldFor: (paneId) => queue.get(paneId) !== null || answers?.waiting(paneId) === true || (isLead(paneId) && desk.data().held.length > 0),
     answers,
     resumed: () => limiter.reset(),
@@ -796,6 +820,8 @@ export interface LeadDeskRouteDeps {
   fromDevice?: (request: FastifyRequest) => boolean
   // The device a request came from, by name ("This PC" on this computer); kept on the answer.
   deviceName?: (request: FastifyRequest) => string
+  // The lead's plans: the owner approves, skips and reorders steps on the Progress tab.
+  plans?: Pick<LeadPlans, "mark" | "reorder">
 }
 
 const SMALL_BODY = 1024
@@ -1113,6 +1139,27 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
       if (decision.delivery?.state === "sending" && agent && answers) decision = { ...decision, delivery: await answers.send(decision, agent) }
       // Once the agent is told, the dismissal stands even when the lead can't be.
       return tellLead(reply, fresh, decision, dismissText(decision), { kind: "dismiss" }, async () => undefined, decision.delivery === undefined)
+    }),
+  )
+
+  // The owner acts on a step of a space's plan: approve a gate, skip, unskip, move up or down. The step is found by its text.
+  // The plan changes first, once; then the lead is told in one line, through the desk's notice path (the shared guard,
+  // a fresh look at the lead, never twice). A repeat finds the step already changed and is refused, so it tells nothing.
+  const planErrorStatus: Record<string, number> = { no_plan: 404, no_step: 404 }
+  app.post("/api/lead-desk/plan/:space/:action", { bodyLimit: SMALL_BODY }, async (request, reply) =>
+    withFreshSnapshot(reply, async (fresh): Promise<FastifyReply> => {
+      const plans = deps.plans
+      const action: unknown = stringParam(request, "action")
+      const body: unknown = request.body
+      const text = isRecord(body) && typeof body.text === "string" ? body.text : ""
+      const space = fresh.spaces.find((one) => one.id === stringParam(request, "space") && one.id !== desk.data().workspaceId)
+      if (!plans || !isPlanAction(action) || text === "" || text.length > 200) return reply.code(400).send({ error: "invalid_body" })
+      if (!space) return reply.code(404).send({ error: "no_space" })
+      const done = action === "up" || action === "down" ? plans.reorder(space.id, text, action) : plans.mark(space.id, text, action)
+      if (!done.ok) return reply.code(planErrorStatus[done.error] ?? 409).send({ error: done.error })
+      const step = done.plan.items.find((item) => item.text === text)
+      if (step) runtime.notice(planActionLine(action, step, space.label))
+      return reply.code(200).send({ plan: done.plan })
     }),
   )
 

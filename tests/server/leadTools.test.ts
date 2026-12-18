@@ -472,3 +472,7 @@ test("the lead writes anything with a URL as a markdown link, as a Claude lead a
     expect(text).toMatch(/PR, issue, commit, run/)
   }
 })
+
+test("the lead is told where the kit templates are on disk", () => {
+  expect(leadIntroText("Got6", "", undefined, "", {})).toMatch(/Start from a kit template in \/.*kit\/assets\/templates, /)
+})

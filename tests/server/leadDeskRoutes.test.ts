@@ -108,7 +108,7 @@ test("always there, but nothing is made or started until the owner first opens t
   expect((await state()).leadDesk).toEqual(empty)
   expect((await call("GET", "/api/lead-desk")).json()).toEqual({ view: empty })
   expect((await call("PUT", "/api/lead-desk/enabled", { on: false })).statusCode).toBe(404)
-  expect(await toolNames(leadToken("w1:p1"))).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "report_steps"])
+  expect(await toolNames(leadToken("w1:p1"))).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "show_artifact", "report_steps"])
   expect(engine.workspaceCreates).toEqual([])
   expect(engine.starts).toEqual([])
   expect(desk.data().personId).toBeNull()
@@ -118,7 +118,7 @@ test("a run with no prompt tool (Codex) is listed the agent tools only, and can 
   const paneId = await startLead()
   const tokenOf = (pane: string): string => host.open(pane, null, () => undefined)?.token ?? ""
   const agentToken = tokenOf("w1:p1")
-  expect(await toolNames(agentToken)).toEqual(["ask_owner", "attach_repo", "record_decision", "report_steps"])
+  expect(await toolNames(agentToken)).toEqual(["ask_owner", "attach_repo", "record_decision", "show_artifact", "report_steps"])
   for (const tool of ["status", "decide", "start_agent", "approve", "send_task"]) {
     const out = (await mcp(agentToken, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: tool, arguments: {} } })).json()
     expect(out.error?.message).toBe("Unknown tool")
@@ -147,8 +147,8 @@ test("only the lead's run lists status, read_reply and decide; decide adds a car
   const paneId = await startLead()
   const other = leadToken("w1:p1")
   const token = leadToken(paneId)
-  expect(await toolNames(other)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "report_steps"])
-  expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "follow_up_job", "write_note", "react", "record_decision"])
+  expect(await toolNames(other)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "show_artifact", "report_steps"])
+  expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "follow_up_job", "set_plan", "write_note", "react", "record_decision", "show_artifact"])
   await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Tests pass.\nDetails.", transcriptPath: "" })
   const status = await callTool(token, "status", {})
   expect(status.content[0].text).toContain("- alpha [w1:p1] (claude, idle) · connectors: not reported yet · last reply")
@@ -1025,7 +1025,7 @@ test("the owner removes a held job by id; one being sent right now is refused, o
 test("an agent asks the owner with ask_owner; the lead hears of it and may annotate", async () => {
   const paneId = await startLead()
   const alpha = leadToken("w1:p1")
-  expect(await toolNames(alpha)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "report_steps"])
+  expect(await toolNames(alpha)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "show_artifact", "report_steps"])
   expect((await callTool(alpha, "ask_owner", { title: "x", options: ["one"], priority: "today" })).isError).toBe(true)
   const asked = await callTool(alpha, "ask_owner", { title: "Which database?", options: ["Postgres", "SQLite"], why: "Both fit.", priority: "blocking" })
   expect(asked.isError).toBeUndefined()
@@ -1226,6 +1226,64 @@ test("scheduler: the lead schedules a job with a tool, at most 5 active, and the
   expect((await callTool(token, "schedule_job", { name: "x", message: "m", cron: "* * * * *" })).isError).toBe(true)
   await call("PUT", "/api/lead-desk/paused", { paused: true })
   expect((await callTool(token, "schedule_job", input(6))).isError).toBe(true)
+})
+
+test("set_plan: the lead sets a space's plan; it shows in the state with the agent's whole queue", async () => {
+  const paneId = await startLead()
+  const token = leadToken(paneId)
+  expect(await toolNames(token)).toContain("set_plan")
+  const set = await callTool(token, "set_plan", { space: "alpha", items: [{ text: "#179 bars", pr: "o/r#179", done: true }, { text: "CI", agent: "alpha" }, { text: "merge" }] })
+  expect(set.isError).toBeUndefined()
+  expect(set.content[0].text).toContain("#179 bars → CI → merge")
+  const plan = (await state()).spaces.find((space: { id: string }) => space.id === "w1").plan
+  expect(plan.items.map((item: { text: string; state: string }) => [item.text, item.state])).toEqual([["#179 bars", "done"], ["CI", "open"], ["merge", "open"]])
+  expect(plan.items[1].agent).toBe("w1:p1")
+  expect((await callTool(token, "set_plan", { space: "nowhere", items: [] })).isError).toBe(true)
+  expect((await callTool(token, "set_plan", { space: "alpha", items: [{ text: "x", agent: "ghost" }] })).isError).toBe(true)
+  expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan.items).toHaveLength(3)
+  // The whole queue of an agent, not only the oldest.
+  expect((await call("PUT", "/api/spaces/w1/permission-mode", { mode: "ask" })).statusCode).toBe(204)
+  await blockBeta()
+  await callTool(token, "send_task", { agent: "beta", text: "First." })
+  await callTool(token, "send_task", { agent: "beta", text: "Second." })
+  const beta = (await state()).agents.find((agent: { paneId: string }) => agent.paneId === "w1:p2")
+  expect(beta.leadQueued).toMatchObject({ text: "First." })
+  expect(beta.leadQueue.map((one: { text: string }) => one.text)).toEqual(["First.", "Second."])
+  await callTool(token, "set_plan", { space: "alpha", items: [] })
+  expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan).toBeUndefined()
+})
+
+test("plan actions: the owner approves, skips, unskips and moves steps; the lead is told one line each, once, in one nudge", async () => {
+  const paneId = await startLead()
+  const token = leadToken(paneId)
+  await callTool(token, "set_plan", { space: "alpha", items: [{ text: "CI", why: "Proof." }, { text: "merge", gate: true, after: ["CI"] }, { text: "restart" }] })
+  const act = (action: string, text: string) => call("POST", `/api/lead-desk/plan/w1/${action}`, { text })
+  const skipped = await act("skip", "CI")
+  expect(skipped.statusCode).toBe(200)
+  expect(skipped.json().plan.items[0]).toMatchObject({ state: "skipped", ownerEdited: true })
+  // A repeat is refused and tells nothing.
+  expect((await act("skip", "CI")).statusCode).toBe(409)
+  expect((await act("unskip", "CI")).statusCode).toBe(200)
+  expect((await act("down", "CI")).statusCode).toBe(200)
+  expect((await act("approve", "restart")).statusCode).toBe(409)
+  expect((await act("approve", "merge")).json().plan.items.find((i: { text: string }) => i.text === "merge")).toMatchObject({ state: "done" })
+  const lead = engine.snap?.agents.find((agent) => agent.paneId === paneId)
+  if (lead) lead.status = "idle"
+  await poller.tick()
+  await poller.tick()
+  const told = engine.prompts.filter(([pane, text]) => pane === paneId && text.includes("Owner "))
+  expect(told).toHaveLength(1)
+  const lines = (told[0]?.[1] ?? "").split("\n").filter((line) => line.startsWith("Owner "))
+  expect(lines).toEqual(['Owner skipped "CI" in alpha\'s plan.', 'Owner put "CI" in alpha\'s plan back.', 'Owner moved "CI" in alpha\'s plan down.', 'Owner approved "merge" in alpha\'s plan.'])
+  // The state shows the owner's order, and the lead's next plan keeps it.
+  expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan.items.map((i: { text: string }) => i.text)).toEqual(["merge", "CI", "restart"])
+  await callTool(token, "set_plan", { space: "alpha", items: [{ text: "CI" }, { text: "merge", gate: true }, { text: "restart" }] })
+  expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan.items.map((i: { text: string; state: string }) => [i.text, i.state])).toEqual([["merge", "done"], ["CI", "open"], ["restart", "open"]])
+  // Bad requests.
+  expect((await act("jump", "CI")).statusCode).toBe(400)
+  expect((await call("POST", "/api/lead-desk/plan/w1/skip", {})).statusCode).toBe(400)
+  expect((await act("skip", "nope")).statusCode).toBe(404)
+  expect((await call("POST", "/api/lead-desk/plan/zzz/skip", { text: "CI" })).statusCode).toBe(404)
 })
 
 test("scheduler: the lead sets a follow-up with a tool; it shows in the list and cancels like a job", async () => {

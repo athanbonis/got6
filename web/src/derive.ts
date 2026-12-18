@@ -3,6 +3,7 @@ import { checkAgentName } from "../../src/shared/agentName.js"
 import { ownerWait, waitsForYou } from "../../src/shared/needsYou.js"
 import { SUPPORTED_AGENT_TYPES, type Agent, type Message } from "../../src/shared/types.js"
 import { isUnreadMessage } from "../../src/shared/unread.js"
+import { isWorking } from "./agentActivity.js"
 import { sameStop, type Stop } from "./shortcuts.js"
 import { teamWorkingText } from "./team.js"
 
@@ -225,15 +226,10 @@ export function workingLineText(members: Agent[], messages: Message[]): string |
   return parts.length > 0 ? parts.join(" · ") : null
 }
 
-// The lead's live update while it works: the text before its latest tool call. Shown lightly; never a reply.
-export function liveUpdateText(members: readonly Agent[]): string | null {
-  return members.find((agent) => !agent.gone && agent.status === "working" && agent.liveUpdate)?.liveUpdate ?? null
-}
-
 export type DotState = "working" | "needs" | "idle" | "closed"
 
 export function dotState(agent: Agent | undefined, messages: Message[], acknowledged: ReadonlySet<string>): DotState {
   if (!agent || agent.gone) return "closed"
   if (needsYou(agent, messages, acknowledged)) return "needs"
-  return agent.status === "working" || agent.subagents.length > 0 ? "working" : "idle"
+  return isWorking(agent) ? "working" : "idle"
 }

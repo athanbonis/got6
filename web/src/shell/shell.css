@@ -1,0 +1,123 @@
+/* The Shell drawing: centred on an empty chat or when idle, tiny in the working line. No backing disc: it sits on the page. */
+.shell-canvas {
+  display: block;
+  max-width: none;
+}
+
+.shell-canvas.press {
+  cursor: pointer;
+}
+
+.shell-canvas:focus-visible {
+  outline: 1px dashed var(--muted);
+  outline-offset: 4px;
+}
+
+/* Over the Lead page, centred, when the owner is idle. Not mounted while the chat is in use. */
+.shell-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.shell-bg-art {
+  display: grid;
+  transform: translate(0, -3%);
+  animation: shell-in 950ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+@keyframes shell-in {
+  from {
+    opacity: 0;
+    transform: translate(0, -3%) scale(0.94);
+  }
+}
+
+@keyframes shell-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.shell-bg .shell-canvas {
+  pointer-events: auto;
+}
+
+/* Idle: the chat steps back behind it. */
+.lead-main.shell-centred .lead-chat {
+  opacity: 0.22;
+  transition: opacity 950ms ease;
+}
+
+.lead-main:not(.shell-centred) .lead-chat {
+  transition: opacity 400ms ease;
+}
+
+.shell-land {
+  display: flex;
+  justify-content: center;
+  width: min(100%, 520px);
+  height: clamp(160px, 27vh, 260px);
+  margin: 0 auto 6px;
+}
+
+/* An empty lead chat: the shell fills the feed's free space, under its line. */
+.feed > .empty-art {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  list-style: none;
+}
+
+.shell-land.shell-empty {
+  width: 100%;
+  height: 100%;
+  max-height: 560px;
+  margin: auto;
+  animation: shell-fade 950ms ease both;
+}
+
+/* The lead chat's tiny Shell: the feed's last line while the lead works, after the last message and above any card, with room around it. The 44px box holds a drawing 30-36px across, about 6px in; it starts past the face gutter (24px) and its gap (6px), so the strokes line up with the bubbles. */
+.feed > .shell-tail {
+  display: flex;
+  padding: 12px 0;
+  list-style: none;
+}
+
+.shell-tail .shell-canvas.tiny {
+  flex: none;
+  margin-inline-start: calc(24px + 6px - 6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lead-main.shell-centred .lead-chat,
+  .lead-main:not(.shell-centred) .lead-chat {
+    transition: opacity 400ms ease;
+  }
+
+  .shell-bg-art {
+    transform: none;
+    animation: shell-fade 400ms ease both;
+  }
+}
+
+/* The Lead chat and page are their own stacking contexts (dialogs render on document.body for that reason). */
+.lead-chat {
+  position: relative;
+  isolation: isolate;
+}
+
+.channel.lead-home {
+  isolation: isolate;
+}
+
+/* The Activity page's view switch. */
+.activity-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

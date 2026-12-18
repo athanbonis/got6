@@ -6,7 +6,7 @@ const none = () => null
 
 test("the look line names the picks, with no empty parts", () => {
   expect(lookSummary({ name: " sam ", permission: "ask", mode: "straight", theme: "system", custom: none })).toBe("sam · Ask first · Straight shooter · System theme")
-  expect(lookSummary({ name: "", permission: "auto", mode: "chatty", theme: "dark", custom: none })).toBe("Auto · Relaxed · Got6 Dark theme")
+  expect(lookSummary({ name: "", permission: "auto", mode: "chatty", theme: "dark", custom: none })).toBe("Auto · Natural · Got6 Dark theme")
 })
 
 test("themes: a custom one by its own name, a gone one as System, and dark follows the theme before the computer", () => {

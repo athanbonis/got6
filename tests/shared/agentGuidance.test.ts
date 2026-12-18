@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { agentGuidance, isRunningReply } from "../../src/shared/agentGuidance.js"
+import { agentGuidance, isRunningReply, kitRule } from "../../src/shared/agentGuidance.js"
 import { parseDigest } from "../../src/shared/digest.js"
 
 const TOOLS = ["report_steps", "attach_repo"]
@@ -13,6 +13,7 @@ const BEFORE =
   "When you work for the lead, message it only at a milestone: done, blocked, decision or failed. Keep progress and raw reports in your own chat, and write no report files. " +
   "End each milestone message with a block of five lines: Digest: then status (done, blocked, decision or failed), PR (link or none), tests (result), changed (files) and open question (text or none), each as key: value. " +
   "Write every PR, issue, commit, run or anything else that has a URL as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number. " +
+  "Write a file as its full absolute path on its own, with no wildcard (not final/*.png), and a folder as its path ending in /. " +
   "If a reply only says your work is still running (a CI run, a long test), put (running) alone on its last line; never with a question, a failure, a request or a digest. " +
   "After a Got6 handover, if nothing is open and nothing is new, reply with just (quiet). " +
   "If you change the UI (web/ or site/), add before and after screenshots: images in the change, files in .superpowers/design/reports/<branch or PR>/, or a screenshot-page link in the PR; without them the PR card is blocked. " +
@@ -79,4 +80,17 @@ test("agents write links as markdown, and a digest with a markdown PR link still
   expect(text).toContain("as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number.")
   const digest = parseDigest("Done.\nDigest:\nstatus: done\nPR: [#177](https://github.com/owner/repo/pull/177)\ntests: pass\nchanged: a.ts\nopen question: none")
   expect(digest?.pr).toBe("[#177](https://github.com/owner/repo/pull/177)")
+})
+
+test("agents are told the kit rules with the templates folder, with or without the pack; no folder, no rule", () => {
+  expect(agentGuidance({ lead: false, pack: false, tools: [] }).text).not.toContain("kit.css")
+  for (const pack of [false, true]) {
+    const { text } = agentGuidance({ lead: false, pack, tools: [], kitDir: "/opt/got6/kit/templates" })
+    expect(text).toContain("Start from a kit template in /opt/got6/kit/templates, ")
+    expect(text).toContain("/kit/kit.css")
+    expect(kitRule("/x").split(" ").length).toBeLessThan(95)
+    expect(text).toContain("got6-board=mockup")
+    expect(text).toContain("holds back a link that has errors")
+    expect(text).not.toMatch(/["\n]/)
+  }
 })

@@ -23,8 +23,6 @@ const LABELS: Readonly<Record<SettingId, string>> = {
   repoTrustDefault: "trust all repos by default",
   autocomplete: "autocomplete",
   awayMinutes: "away time",
-  liveBackground: "live background",
-  liveOnBattery: "live background on battery",
   leadSound: "lead message sound",
   leadMode: "lead character mode",
   leadTrimmed: "trimmed lead",

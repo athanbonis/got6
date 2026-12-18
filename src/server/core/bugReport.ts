@@ -91,7 +91,12 @@ export interface TempBody {
 export async function writeTempBody(body: string): Promise<TempBody> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "got6-report-"))
   const file = path.join(dir, "body.md")
-  await writeFile(file, body, { encoding: "utf8", mode: 0o600 })
+  try {
+    await writeFile(file, body, { encoding: "utf8", mode: 0o600 })
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+    throw error
+  }
   return { path: file, remove: () => rm(dir, { recursive: true, force: true }) }
 }
 

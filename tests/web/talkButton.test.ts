@@ -71,7 +71,7 @@ test("no lead yet: pressing Talk starts the lead", async () => {
   expect(onStart).toHaveBeenCalledTimes(1)
 })
 
-const talkOf = (over: Partial<Talk> = {}): Talk => ({ shown: true, phase: "off", problem: null, heard: null, reply: null, partial: null, toggle: () => undefined, elsewhere: null, takeHere: () => undefined, ...over })
+const talkOf = (over: Partial<Talk> = {}): Talk => ({ shown: true, phase: "off", problem: null, heard: null, reply: null, partial: null, level: { current: 0 }, toggle: () => undefined, elsewhere: null, takeHere: () => undefined, ...over })
 
 test("Talk on: a round Talk button that says what it does, Stop while it runs, and the last problem", async () => {
   const { TalkButton } = (await import(TALK_BUTTON)) as { TalkButton: FunctionComponent<{ talk: Talk }> }

@@ -1,0 +1,178 @@
+/* The gallery for a message's pictures and videos: a plain dark backdrop, and only a counter, a close button and (PC) side arrows over the media. */
+.overlay:has(> .dialog.gallery) {
+  align-items: stretch;
+  padding: 0;
+  background: #050506;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.overlay > .dialog.gallery {
+  height: 100%;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.gallery-touch,
+.gallery {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* The finger's drags are the gallery's own: no page scroll or pull-to-refresh behind it. */
+.gallery-touch {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gallery-media {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(env(safe-area-inset-top) + 56px) 0 calc(env(safe-area-inset-bottom) + 56px);
+}
+
+.gallery-media img,
+.gallery-media video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  background: transparent;
+}
+
+/* A picture that zooms fills the frame and clips what is zoomed past it. */
+.zoom-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: zoom-in;
+}
+
+.zoom-surface.zoomed {
+  cursor: grab;
+}
+
+.zoom-surface.dragging {
+  cursor: grabbing;
+}
+
+.zoom-surface img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.gallery-media:has(> .zoom-surface) {
+  padding: 0;
+}
+
+.gallery-media .zoom-surface {
+  box-sizing: border-box;
+  padding: calc(env(safe-area-inset-top) + 56px) 0 calc(env(safe-area-inset-bottom) + 56px);
+}
+
+.gallery-note {
+  color: rgb(255 255 255 / 0.8);
+  font-size: 14px;
+}
+
+.gallery-counter,
+.gallery-close,
+.gallery-arrow {
+  position: absolute;
+  color: #fff;
+  background: rgb(255 255 255 / 0.14);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.gallery-counter {
+  top: calc(env(safe-area-inset-top) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gallery-close {
+  top: calc(env(safe-area-inset-top) + 8px);
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.gallery-arrow {
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  padding: 0;
+  display: none;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.gallery-arrow.prev {
+  left: 16px;
+}
+
+.gallery-arrow.next {
+  right: 16px;
+}
+
+.gallery-arrow:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.gallery-close:hover,
+.gallery-arrow:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.24);
+}
+
+.gallery-close svg,
+.gallery-arrow svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Side arrows are for a PC with a mouse; a phone swipes. */
+@media (hover: hover) and (pointer: fine) {
+  .gallery-arrow {
+    display: grid;
+  }
+}

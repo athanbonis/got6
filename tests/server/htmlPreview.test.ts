@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { buildApp } from "../../src/server/http/app.js"
 import { checkPreviewPath, designFolderIn, hasStreamName, isBelow, MAX_PREVIEW_BYTES, plainPreviewPath, titleFromHtml } from "../../src/server/previews/htmlPreview.js"
 import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../../src/server/previews/htmlPreviewRoutes.js"
+import { readKitCss } from "../../src/server/kit/kitAssets.js"
 import type { DevicePreviewConfig } from "../../src/server/previews/devicePreviews.js"
 import {
   assetSegments,
@@ -297,6 +298,13 @@ describe("preview server", () => {
     await server.close()
   })
 
+  test("serves the kit stylesheet at /kit/kit.css with no token", async () => {
+    const res = await get(`${await server.origin()}/kit/kit.css`)
+    expect(res.status).toBe(200)
+    expect(res.headers["content-type"]).toBe("text/css; charset=utf-8")
+    expect(res.body).toBe(await readKitCss())
+  })
+
   test("listens on loopback only", async () => {
     const host = new URL(await server.origin()).hostname
     expect(["127.0.0.1", "127.0.0.2"]).toContain(host)
@@ -330,7 +338,7 @@ describe("preview server", () => {
     const origin = new URL(base)
     expect((await get(`${base}mock.html`, { host: `localhost:${origin.port}` })).status).toBe(403)
     expect((await get(`${base}mock.html`, { method: "POST" })).status).toBe(405)
-    expect((await get(`${base}notes.txt`)).status).toBe(404)
+    expect((await get(`${base}tool.exe`)).status).toBe(404)
     expect((await get(`${base}sub`)).status).toBe(404)
     expect((await get(`${base}sub/`)).status).toBe(404)
     expect((await get(`${base}`)).status).toBe(404)
@@ -499,10 +507,11 @@ describe("POST /api/html-preview from another device", () => {
 
   const preview = (file: string) => app.inject({ method: "POST", url: "/api/html-preview", payload: { path: path.join(design, file) } })
 
-  test("without a public preview origin: previews open on the PC only", async () => {
+  test("without a public preview origin: a device gets a path on its own listener, the PC a loopback link", async () => {
     const res = await preview("mock.html")
-    expect(res.statusCode).toBe(409)
-    expect(res.json()).toEqual({ error: "on_pc" })
+    expect(res.statusCode).toBe(200)
+    const body = res.json() as { token: string; url: string }
+    expect(body.url).toBe(`/p/${body.token}/mock.html`)
     device = false
     expect((await preview("mock.html")).json().url).toMatch(/^http:\/\/127\.0\.0\.[12]:\d+\/p\//)
   })

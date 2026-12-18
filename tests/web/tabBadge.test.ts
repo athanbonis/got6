@@ -12,8 +12,8 @@ test("every page that names the favicon uses the current icon version", () => {
 })
 
 test("the tab title never shows a number; the favicon gets a dot only with the Lead dot", () => {
-  expect(tabBadge(false)).toEqual({ title: "Got6", icon: "/favicon.svg?v=4" })
-  expect(tabBadge(true)).toEqual({ title: "Got6", icon: "/favicon-unread.svg?v=4" })
+  expect(tabBadge(false)).toEqual({ title: "Got6", icon: "/favicon.svg?v=5" })
+  expect(tabBadge(true)).toEqual({ title: "Got6", icon: "/favicon-unread.svg?v=5" })
 })
 
 test("on Lead itself no dot shows; elsewhere the Lead dot shows while something waits", () => {

@@ -51,6 +51,17 @@ test("macOS: when Terminal can't be opened, the script is removed", async () => 
   expect(removed).toEqual(["/tmp/got6-sign-in-n1.command"])
 })
 
+test("macOS: when the script can't be written, whatever was made is removed", async () => {
+  const { deps } = fakeDeps("darwin")
+  const removed: string[] = []
+  deps.writeScript = async () => {
+    throw new Error("disk full")
+  }
+  deps.removeScript = async (file) => void removed.push(file)
+  expect(await openTerminalWindow(RUN, deps)).toEqual({ ok: false, error: "failed" })
+  expect(removed).toEqual(["/tmp/got6-sign-in-n1.command"])
+})
+
 test("Linux: the first terminal that starts; none, or no display, is no_terminal so the page shows the line", async () => {
   const some = fakeDeps("linux", { DISPLAY: ":0" }, ["x-terminal-emulator"])
   expect(await openTerminalWindow(RUN, some.deps)).toEqual({ ok: true })

@@ -8,11 +8,11 @@ test("picking a mode saves leadMode with that id", async () => {
   expect(saved).toEqual([["leadMode", "wingman"]])
 })
 
-test("the saved mode is pressed, Relaxed keeps its beta tag, and the sample follows it", () => {
+test("the saved mode is pressed, Natural keeps the beta tag, and the sample follows it", () => {
   const cards = modeCards("chatty")
   expect(cards).toHaveLength(LEAD_MODES.length)
-  expect(cards.filter((card) => card.pressed).map((card) => card.id)).toEqual(["relaxed"])
-  expect(cards.find((card) => card.id === "relaxed")?.beta).toBe(true)
-  expect(modeSample("relaxed")).toBe(LEAD_MODES.find((mode) => mode.id === "relaxed")?.sample)
+  expect(cards.filter((card) => card.pressed).map((card) => card.id)).toEqual(["natural"])
+  expect(cards.find((card) => card.id === "natural")?.beta).toBe(true)
+  expect(modeSample("relaxed")).toBe(LEAD_MODES.find((mode) => mode.id === "natural")?.sample)
   expect(modeSample("nonsense")).toBe(LEAD_MODES[0]?.sample)
 })

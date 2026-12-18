@@ -193,11 +193,11 @@ test("the worktree tool: listed only for a folder-space agent, makes the worktre
   const other = host.open("w1:p1", CLAUDE_HEADLESS.permissions!, () => undefined)
   expect(other).not.toBeNull()
   // Token 1 belongs to a pane that is not a folder-space agent.
-  expect((await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" })).json().result.tools.map((tool: { name: string }) => tool.name)).toEqual(["approve", "record_decision", "report_steps"])
+  expect((await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" })).json().result.tools.map((tool: { name: string }) => tool.name)).toEqual(["approve", "record_decision", "show_artifact", "report_steps"])
   other?.close()
   host.open("w1:p9", CLAUDE_HEADLESS.permissions!, () => undefined)
   const list = await app.inject({ method: "POST", url: PERMISSION_MCP_ROUTE, headers: { host: TEST_HOST, "content-type": "application/json", authorization: "Bearer run-token-2" }, payload: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }) })
-  expect(list.json().result.tools.map((tool: { name: string }) => tool.name)).toEqual(["approve", "worktree", "record_decision", "report_steps"])
+  expect(list.json().result.tools.map((tool: { name: string }) => tool.name)).toEqual(["approve", "worktree", "record_decision", "show_artifact", "report_steps"])
   const call = await app.inject({
     method: "POST",
     url: PERMISSION_MCP_ROUTE,

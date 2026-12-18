@@ -1,14 +1,31 @@
-import { textAfterSend } from "./derive.js"
-
 export type SendPhase = "start" | "sent" | "failed"
 
-// The stored draft through a send. It is cleared at the start, so a box opened mid-send cannot send it again.
+// The draft without one piece of it (a sent text), when that piece stands alone: whole, between line breaks or the ends.
+// Text typed after it, on the same line, keeps it.
+export function withoutSegment(stored: string, segment: string): string {
+  if (segment === "") return stored
+  for (let from = stored.indexOf(segment); from >= 0; from = stored.indexOf(segment, from + 1)) {
+    const end = from + segment.length
+    if (!(from === 0 || stored[from - 1] === "\n") || !(end === stored.length || stored[end] === "\n")) continue
+    if (end < stored.length) return stored.slice(0, from) + stored.slice(end + 1)
+    return from > 0 ? stored.slice(0, from - 1) : ""
+  }
+  return stored
+}
+
+// The saved draft: texts still going to the server (their bubbles show them), then what the box shows.
+export function joinDraft(going: readonly string[], shown: string): string {
+  return [...going, shown].filter((part) => part !== "").join("\n")
+}
+
+// The stored draft through a send. Without a bubble it is cleared at the start, so a box opened mid-send cannot send it again.
+// A send shown as a bubble skips "start": the draft stays until "sent" (the server answered).
 export function draftForSend(stored: string, sent: string, phase: SendPhase): string {
   switch (phase) {
     case "start":
       return stored === sent ? "" : stored
     case "sent":
-      return textAfterSend(stored, sent)
+      return withoutSegment(stored, sent)
     case "failed":
       if (stored === "") return sent
       return stored.startsWith(sent) ? stored : `${sent}\n${stored}`

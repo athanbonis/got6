@@ -5,7 +5,9 @@ import { isRecord } from "../../shared/guards.js"
 import type { LeadDeskView } from "../../shared/leadDesk.js"
 import { queryWords } from "../../shared/searchText.js"
 import type { UpdateView } from "../../shared/update.js"
-import type { AccountUsage, Agent, AgentHandover, AgentQueued, AgentSteps, Reaction } from "../../shared/types.js"
+import type { SpacePlan } from "../../shared/leadPlan.js"
+import { followUpLine, type FollowUp } from "../../shared/followUp.js"
+import type { AccountUsage, Agent, AgentHandover, AgentQueued, AgentSteps, PendingFollowUp, QueuedPreview, Reaction } from "../../shared/types.js"
 import type { AgentFolders } from "../engine/agentFolders.js"
 import type { AgentPrs } from "../prs/agentPrs.js"
 import type { AgentSettings } from "../engine/agentSettings.js"
@@ -63,9 +65,11 @@ export interface StateRouteDeps {
   // Repos being cloned for a space now.
   cloning?: (spaceId: string) => string[]
   // Lead desk: the view, the desk's space and the lead's pane.
-  leadDesk?: { view: () => LeadDeskView; deskId: () => string | null; queuedFor?: (paneId: string) => { text: string; at: string; sessionId: string | null } | null }
-  // The lead's live update in its running turn, if any.
-  liveUpdateOf?: (paneId: string) => string | null
+  leadDesk?: { view: () => LeadDeskView; deskId: () => string | null; queuedFor?: (paneId: string) => { text: string; at: string; sessionId: string | null } | null; queuedAll?: (paneId: string) => { text: string; at: string; sessionId: string | null }[] }
+  // The lead's plans today, by space id.
+  plans?: () => Record<string, SpacePlan>
+  // The scheduler's follow-ups.
+  followUps?: () => readonly FollowUp[]
   // The heavy command a pane waits to run, if any.
   queuedOf?: (paneId: string) => AgentQueued | null
   // A handover to a fresh session under way, per pane.
@@ -100,12 +104,39 @@ export function withLeadQueued<A extends { paneId: string; sessionId: string | n
   return queued === null || queued.sessionId !== agent.sessionId ? agent : { ...agent, leadQueued: { text: queued.text, at: queued.at } }
 }
 
-function withSlotQueue<A extends object>(agent: A, queued: AgentQueued | null): A & { queued?: AgentQueued } {
-  return queued === null ? agent : { ...agent, queued }
+const PREVIEW = 120
+
+// All of the lead's messages held for the agent in its current session, as short previews.
+export function withLeadQueueList<A extends { sessionId: string | null }>(agent: A, held: readonly { text: string; at: string; sessionId: string | null }[]): A & { leadQueue?: QueuedPreview[] } {
+  const mine = held.filter((one) => one.sessionId === agent.sessionId)
+  if (mine.length === 0) return agent
+  return { ...agent, leadQueue: mine.map((one) => ({ text: preview(one.text), at: one.at })) }
 }
 
-function withLiveUpdate<A extends object>(agent: A, text: string | null): A & { liveUpdate?: string } {
-  return text === null ? agent : { ...agent, liveUpdate: text }
+const preview = (text: string): string => {
+  const line = text.replace(/\s+/g, " ").trim()
+  return line.length > PREVIEW ? `${line.slice(0, PREVIEW - 1)}…` : line
+}
+
+// The follow-ups still waiting, per space: where the watched agent is (or, for a GitHub run, the agent that gets the message).
+export function pendingFollowUps(list: readonly FollowUp[]): Map<string, PendingFollowUp[]> {
+  const out = new Map<string, PendingFollowUp[]>()
+  for (const f of list) {
+    if (f.finishedAt !== undefined) continue
+    const space = f.after.kind === "agent" ? f.after.workspaceId : f.to.kind === "agent" ? f.to.workspaceId : null
+    if (space === null) continue
+    out.set(space, [...(out.get(space) ?? []), { id: f.id, line: followUpLine(f), message: preview(f.message), ...(f.held === undefined ? {} : { held: true }) }])
+  }
+  return out
+}
+
+// The space with its plan and waiting follow-ups, when it has any.
+export function withPlanAndFollowUps<S extends { id: string }>(space: S, plan: SpacePlan | undefined, followUps: PendingFollowUp[] | undefined): S & { plan?: SpacePlan; followUps?: PendingFollowUp[] } {
+  return { ...space, ...(plan === undefined ? {} : { plan }), ...(followUps === undefined || followUps.length === 0 ? {} : { followUps }) }
+}
+
+function withSlotQueue<A extends object>(agent: A, queued: AgentQueued | null): A & { queued?: AgentQueued } {
+  return queued === null ? agent : { ...agent, queued }
 }
 
 function withHandover<A extends object>(agent: A, handover: AgentHandover | undefined): A & { handover?: AgentHandover } {
@@ -141,18 +172,21 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     })
     const lead = deps.leadDesk?.view() ?? null
     const desk = lead ? withLeadDesk(spaces, withRepos, lead, deps.leadDesk?.deskId() ?? null) : { spaces, agents: withRepos }
+    const plans = deps.plans?.() ?? {}
+    const waiting = pendingFollowUps(deps.followUps?.() ?? [])
+    desk.spaces = desk.spaces.map((space) => withPlanAndFollowUps(space, plans[space.id], waiting.get(space.id)))
     const handoverOf = deps.handoverOf
     const withHandovers = handoverOf ? desk.agents.map((agent) => withHandover(agent, handoverOf(agent.paneId))) : desk.agents
     const queuedFor = deps.leadDesk?.queuedFor
     const withLead = queuedFor ? withHandovers.map((agent) => withLeadQueued(agent, queuedFor(agent.paneId))) : withHandovers
+    const queuedAll = deps.leadDesk?.queuedAll
+    const withLeadList = queuedAll ? withLead.map((agent) => withLeadQueueList(agent, queuedAll(agent.paneId))) : withLead
     const slotQueue = deps.queuedOf
-    const queued = slotQueue ? withLead.map((agent) => withSlotQueue(agent, slotQueue(agent.paneId))) : withLead
-    const withLimits = queued.map((agent) => {
+    const queued = slotQueue ? withLeadList.map((agent) => withSlotQueue(agent, slotQueue(agent.paneId))) : withLeadList
+    const agents = queued.map((agent) => {
       const limitWait = deps.limitWaitOf?.(agent.paneId) ?? null
       return limitWait === null ? agent : { ...agent, limitWait }
     })
-    const liveUpdateOf = deps.liveUpdateOf
-    const agents = liveUpdateOf ? withLimits.map((agent) => withLiveUpdate(agent, agent.status === "working" ? liveUpdateOf(agent.paneId) : null)) : withLimits
     return { ...state, accounts, agents, ...hibernatedTotal(agents), ...(lead ? { leadDesk: lead } : {}), spaces: groups.order(desk.spaces), groups: groups.view(snapshot?.spaces ?? []), ...signIn, ...asks, ...(deps.update ? { update: deps.update() } : {}), onHost: deps.onHost?.(request.raw) ?? true, ...(deps.presence ? { presence: deps.presence(request) } : {}) }
   })
 

@@ -1,3 +1,4 @@
+import { kitTemplatesDir } from "../../src/server/kit/kitAssets.js"
 import { createEngineCommandList, type EngineCommandList } from "../../src/server/engine/engineCommandList.js"
 import { createConnectionsStore, type ConnectionsStore } from "../../src/server/settings/connectionsStore.js"
 import { LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
@@ -537,7 +538,7 @@ test("with a permission host each run loads its own config and prompt tool; a wa
   const { host, opened } = fakePermissionHost()
   const env = setup([], host)
   const { paneId, tabId } = await startOne(env)
-  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--mcp-config", `C:/data/engine-runs/${paneId}.json`, "--permission-prompt-tool", "mcp__got6__approve", "--allowedTools", "mcp__got6__ask_owner,mcp__got6__attach_repo,mcp__got6__record_decision,mcp__got6__report_steps", "--model", "sonnet"])
+  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--mcp-config", `C:/data/engine-runs/${paneId}.json`, "--permission-prompt-tool", "mcp__got6__approve", "--allowedTools", "mcp__got6__ask_owner,mcp__got6__attach_repo,mcp__got6__record_decision,mcp__got6__report_steps,mcp__got6__show_artifact", "--model", "sonnet"])
   await env.engine.prompt(paneId, "go")
   opened[0].change(1)
   expect(env.events.status(paneId)).toBe("blocked")
@@ -885,7 +886,8 @@ test("every Claude run may read Got6's images folder, read only, merged into one
   const args = seen[0] ?? []
   expect(args.filter((arg) => arg === "--allowedTools")).toHaveLength(1)
   expect(args[args.indexOf("--allowedTools") + 1]?.split(",").at(-1)).toBe("Read(//c/Users/Ann Lee/.got6/images/**)")
-  expect(args).not.toContain("--add-dir")
+  // The only extra folder is the lead's own memory folder, not the images folder.
+  expect(args.filter((_, index) => args[index - 1] === "--add-dir")).toEqual([expect.stringContaining("/projects/C--work-garden/memory")])
 })
 
 test("any other Claude run may read only its own images folder, made before it starts", async () => {
@@ -936,11 +938,11 @@ test("the run's guidance follows the space's pack, holds Got6's tools only when 
   }
   for (const paneId of ["m1", "m2", "m3"]) expect(await engine.prompt(paneId, "hi")).toMatchObject({ ok: true })
   // Pack on: today's text, tools and all.
-  expect(told("m1")).toBe(agentGuidance({ lead: false, pack: true, tools: ["report_steps", "attach_repo"] }).text)
+  expect(told("m1")).toBe(agentGuidance({ lead: false, pack: true, tools: ["report_steps", "attach_repo"], kitDir: kitTemplatesDir() }).text)
   expect(told("m1")).toContain(".superpowers/design/reports")
   expect(engine.guidanceSent("m1")).toBe(told("m1"))
   // Pack off: the base only.
-  expect(told("m2")).toBe(agentGuidance({ lead: false, pack: false, tools: ["report_steps", "attach_repo"] }).text)
+  expect(told("m2")).toBe(agentGuidance({ lead: false, pack: false, tools: ["report_steps", "attach_repo"], kitDir: kitTemplatesDir() }).text)
   expect(told("m2")).not.toMatch(/superpowers|haiku/)
   // The lead: nothing, though its space has the pack on.
   expect(told("m3")).toBeNull()
@@ -963,7 +965,7 @@ test("without a reachable Got6 endpoint the guidance names no Got6 tool", async 
   expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
   const args = seen[0] ?? []
   const text = args[args.indexOf("--append-system-prompt") + 1] ?? ""
-  expect(text).toBe(agentGuidance({ lead: false, pack: false, tools: [] }).text)
+  expect(text).toBe(agentGuidance({ lead: false, pack: false, tools: [], kitDir: kitTemplatesDir() }).text)
   expect(text).not.toMatch(/report_steps|attach_repo/)
 })
 
@@ -1392,4 +1394,33 @@ test("a push Claude Code blocked is named as the lead's, once, in the lead's cha
   const notes = env.pushed.filter((event) => event.kind === "note")
   expect(notes.map((note) => note.text)).toEqual(["Claude Code blocked the lead from pushing to main on origin. Nothing ran."])
   expect(env.events.status(paneId)).toBe("idle")
+})
+
+test("the read-only lead may write only its own memory folder, under the account's login folder", async () => {
+  const runs: { args: readonly string[] }[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [{ ...SESSION, cwd: "C:\\Got6\\desk" }]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      runs.push({ args })
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? CLAUDE_HEADLESS : null),
+    permissionModeOf: () => "auto",
+    jobLimitsOf: () => ({ mode: "ask", readOnly: true }),
+    leadOf: () => true,
+    accountOf: () => ({ folder: "C:\\Users\\Ann\\.claude-work" }),
+    env: { CLAUDE_CONFIG_DIR: "/home/ann/.claude-default" },
+  })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  const deny = (index: number) => runs[index]!.args[runs[index]!.args.indexOf("--disallowedTools") + 1]
+  expect(deny(0)).toBe("NotebookEdit,Edit(//c/Got6/desk/**)")
+  const settings = JSON.parse(runs[0]!.args[runs[0]!.args.lastIndexOf("--settings") + 1]!) as { autoMemoryDirectory: string; permissions: { allow: string[]; deny: string[]; blockWritesOutsideWorkingDirectories: boolean } }
+  expect(settings.autoMemoryDirectory).toBe("C:\\Users\\Ann\\.claude-work/projects/C--Got6-desk/memory")
+  expect(settings.permissions.allow).toContain("Edit(//c/Users/Ann/.claude-work/projects/C--Got6-desk/memory/**)")
+  expect(settings.permissions.deny).toContain("Edit(//c/Got6/desk/**)")
+  expect(settings.permissions.blockWritesOutsideWorkingDirectories).toBe(true)
+  expect(runs[0]!.args.filter((arg) => arg === "--settings")).toHaveLength(1)
+  expect(runs[0]!.args).toContain("--add-dir")
 })

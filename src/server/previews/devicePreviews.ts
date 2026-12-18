@@ -1,6 +1,7 @@
-// Previews for pages on another device. The preview listener is on a loopback address the device cannot reach,
-// so a device gets previews only through a public preview origin the owner set up (a proxy to the preview listener).
-// Previews keep their own origin either way: never the app's.
+// Previews for pages on another device. The preview listener is on a loopback address the device cannot reach.
+// With a public preview origin the owner set up (a proxy to the preview listener), the device opens previews there, on their own origin.
+// Without one, the device gets them from its own listener under /p/<token>/ (devicePreviewRoute.ts): the page runs in a sandboxed frame
+// with no origin of its own, so it can't reach the app.
 
 export interface DevicePreviewConfig {
   // Where a device reaches the preview listener, e.g. "https://pc.example.ts.net:8443". Unset: no previews on devices.
@@ -57,12 +58,9 @@ export function deviceFrameSources(config: DevicePreviewConfig): string[] {
   return origin === null ? [] : [origin]
 }
 
-export type DevicePreviewUrl = { ok: true; url: string } | { ok: false; error: "on_pc" }
-
-// The preview link for a device: the loopback link's path on the public origin, or "on_pc" when none is set.
-export function devicePreviewUrl(loopbackUrl: string, config: DevicePreviewConfig): DevicePreviewUrl {
+// The preview link for a device: the loopback link's path on the public origin, or just the path (on the device's own listener) when none is set.
+export function devicePreviewUrl(loopbackUrl: string, config: DevicePreviewConfig): string {
   const origin = checkedConfig(config).publicOrigin
-  if (origin === null) return { ok: false, error: "on_pc" }
   const url = new URL(loopbackUrl)
-  return { ok: true, url: `${origin}${url.pathname}` }
+  return origin === null ? url.pathname : `${origin}${url.pathname}`
 }

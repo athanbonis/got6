@@ -102,14 +102,30 @@
   gap: 8px;
 }
 
-.image-view img {
-  max-width: 100%;
-  max-height: 75vh;
-  object-fit: contain;
-  align-self: center;
+.image-view .zoom-surface {
+  align-self: stretch;
+  height: 75vh;
 }
 
 /* Local pictures appear as they load; nothing, not even the margin, until then. */
 .msg-images:empty {
   display: none;
+}
+
+/* "+N" on the last thumbnail: more pictures than thumbnails; all of them are in the gallery. */
+.msg-image {
+  position: relative;
+}
+
+.msg-image-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 600;
+  pointer-events: none;
 }

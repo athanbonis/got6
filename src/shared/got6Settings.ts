@@ -30,8 +30,6 @@ export type SettingId =
   | "repoTrustDefault"
   | "autocomplete"
   | "awayMinutes"
-  | "liveBackground"
-  | "liveOnBattery"
   | "leadSound"
   | "leadMode"
   | "claudeInChrome"
@@ -94,9 +92,6 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   repoTrustDefault: false,
   autocomplete: true,
   awayMinutes: "30",
-  // The faint Live graph behind Lead's chat. On by default (measured cheap, capped near 24 fps); it still pauses on battery, with reduced motion, in a hidden tab and while typing.
-  liveBackground: true,
-  liveOnBattery: false,
   leadSound: true,
   // Straight shooter (owner, 14 Dec). Only a never-picked mode follows this; a saved pick, "default" too, stays.
   leadMode: "straight",
@@ -151,7 +146,7 @@ export function checkSettingValue(id: SettingId, value: unknown): SettingValue |
     if (typeof value !== "number" || !Number.isInteger(value)) return null
     return range === undefined || (value >= range.min && value <= range.max) ? value : null
   }
-  // Unknown reads as Default, and the old "chatty" as Relaxed.
+  // Unknown reads as Default, and the old "relaxed" and "chatty" as Natural.
   if (id === "leadMode") return typeof value === "string" ? modeId(value) : null
   if (id === "bugReportRepo") {
     const spec = parseRepoSpec(value)

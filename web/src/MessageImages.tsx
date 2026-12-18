@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { isHtmlId } from "../../src/shared/imageId.js"
 import { Dialog } from "./Dialog.js"
 import { loadImage, type ImageSource } from "./imageUrls.js"
+import { ZoomImage } from "./ZoomImage.js"
 
 function useImage(id: string): ImageSource | "loading" {
   const [source, setSource] = useState<ImageSource | "loading">("loading")
@@ -23,10 +24,11 @@ function Thumbnail({ id, index, onOpen }: { id: string; index: number; onOpen: (
 }
 
 // A picture as a button that opens it large.
-export function ImageThumb({ source, label, onOpen }: { source: string; label: string; onOpen: (source: string, label: string) => void }) {
+export function ImageThumb({ source, label, more = 0, onOpen }: { source: string; label: string; more?: number; onOpen: (source: string, label: string) => void }) {
   return (
     <button type="button" className="msg-image" title="View full size" onClick={() => onOpen(source, label)}>
       <img src={source} alt={label} />
+      {more > 0 && <span className="msg-image-more" aria-label={`${more} more`}>+{more}</span>}
     </button>
   )
 }
@@ -57,7 +59,7 @@ export function ImageViewer({ open, onClose }: { open: OpenImage | null; onClose
           onClose()
         }}
       >
-        <img src={open.source} alt={open.label} />
+        <ZoomImage src={open.source} alt={open.label} />
         <button type="button" className="btn" autoFocus onClick={onClose}>
           Close
         </button>

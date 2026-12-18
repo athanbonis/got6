@@ -3,6 +3,7 @@ import type { IncomingMessage } from "node:http"
 import type { DeviceListener } from "./deviceListener.js"
 import type { DeviceView, PhoneStore } from "./deviceStore.js"
 import { pageCsp } from "../core/pageCsp.js"
+import { KIT_CSS_PATH, KIT_TEMPLATE_ROUTE } from "../kit/kitAssets.js"
 import { PUBLIC_FILES } from "../core/publicFiles.js"
 import { isSameOrigin } from "../core/sameOrigin.js"
 import { EVENTS_ROUTE } from "../../shared/liveEvents.js"
@@ -16,6 +17,8 @@ export const PHONE_ME_ROUTE = "/api/phone/me"
 export const PHONE_LEAD_ROUTE = "/api/phone/lead"
 // Answers { ok: true } and nothing else, so the desktop can check the HTTPS name reaches this listener.
 export const PHONE_PING_ROUTE = "/api/phone/ping"
+// A preview file on the phone listener (previews/devicePreviewRoute.ts).
+export const PREVIEW_FILE_ROUTE = "/p/:token/*"
 // The page a pairing link opens ("/pair#CODE"): the same phone page as "/".
 export const PAIR_PAGE_ROUTE = "/pair"
 
@@ -26,6 +29,9 @@ interface DeviceRule {
   open: boolean
   // The page or a static file, which may be opened directly.
   page?: boolean
+  // A preview file: the link's token is the key and a sandboxed page's requests arrive as cross-site, so no same-origin check.
+  // The exact Host and the Funnel refusal still apply.
+  capability?: boolean
 }
 
 // Everything a phone may reach. Any other route is 403 there, including routes added later.
@@ -34,6 +40,10 @@ export const DEVICE_ROUTES: readonly DeviceRule[] = [
   { method: "GET", route: PAIR_PAGE_ROUTE, open: true, page: true },
   { method: "GET", route: "/*", open: true, page: true },
   ...[...PUBLIC_FILES].map((file): DeviceRule => ({ method: "GET", route: `/${file}`, open: true, page: true })),
+  // The artifact kit: nothing private, so a phone page or preview loads it before and after pairing.
+  { method: "GET", route: KIT_CSS_PATH, open: true, page: true },
+  { method: "GET", route: KIT_TEMPLATE_ROUTE, open: true, page: true },
+  { method: "GET", route: PREVIEW_FILE_ROUTE, open: true, capability: true },
   { method: "POST", route: PAIR_ROUTE, open: true },
   { method: "GET", route: PHONE_PING_ROUTE, open: true },
   { method: "GET", route: PHONE_ME_ROUTE, open: false },
@@ -44,6 +54,8 @@ export const DEVICE_ROUTES: readonly DeviceRule[] = [
   { method: "POST", route: "/api/lead-desk/decisions/:id/answer", open: false },
   { method: "POST", route: "/api/lead-desk/decisions/:id/to-lead", open: false },
   { method: "POST", route: "/api/lead-desk/decisions/:id/dismiss", open: false },
+  // The lead's own artifacts only: the route refuses every other one for a Lead-only device.
+  { method: "GET", route: "/api/artifacts/:id", open: false },
 ]
 
 export function deviceRule(method: string, route: string | undefined): DeviceRule | null {
@@ -213,7 +225,7 @@ export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
       const page = rule?.page === true
       if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(false, deps.frameSources?.() ?? []), "cache-control": "no-store" })
       const origin = { method: request.method, host, origin: headerValue(request, "origin"), fetchSite: headerValue(request, "sec-fetch-site"), fetchMode: headerValue(request, "sec-fetch-mode"), expectedOrigin: expected.origin }
-      if (!isSameOrigin(origin, page)) return forbid(reply)
+      if (rule?.capability !== true && !isSameOrigin(origin, page)) return forbid(reply)
       // EventSource cannot send the app header; for this one read-only GET, Sec-Fetch-Site: same-origin stands in for it,
       // as on the desktop. It needs Full access (checked below): a Lead-only device keeps polling.
       const liveStream = route === EVENTS_ROUTE && request.method === "GET" && origin.fetchSite === "same-origin" && access === "full"

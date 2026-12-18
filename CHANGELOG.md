@@ -4,6 +4,15 @@
 
 ### New
 
+- Sending a message from the message box lifts the text into its new bubble (about 0.3s, soft ease-out). It is skipped with reduced motion and for sends from cards.
+- Lead tone Natural replaces Relaxed: the lead texts like a human tech lead, short, with no status labels or bullet reports. A saved Relaxed or Chatty reads as Natural.
+- The Shell: a drawing of fine layers, one per space, replaces the Live graph on Lead. It is tiny (about 32px) at the end of the chat while the lead works, above any cards, where the dots and the "working" text were (screen readers still get the text). It is big in an empty chat and centred on the calm landing, which now has one "↑ Chat · N open · time" line in place of the preview and the Earlier bar. Nothing is drawn behind a chat in use. After 3 minutes without input it comes to the middle, bright; any input sends it away. Click it to open it into one labelled layer per space. Reduced motion shows it still.
+- The top bar's graph button is now a plain shell icon named Spaces, and the old Live graph is gone. It opens the whole shell in place of the chat, with what needs you listed under it in orange. Press the shell to open it into one layer per space, press a layer to see its agents, and press beside it or Back to close it again. Press a space to open it. On Activity the Live tab is gone. The Live background settings are gone.
+- Structured artifacts: an agent sends JSON for a report, comparison, decision or plan with `show_artifact`, and Got6 checks it and draws it with its own components (never agent HTML), in both themes and on the phone. A bad payload comes back with its exact errors (`stats[2].value: required`) for one retry; a second bad one gives up. A decision puts a card on the Decisions list and its buttons answer that card. In chat the `artifact:<id>` line becomes a chip that opens it; `#/artifact/<id>` is a page of its own. A Lead-only phone opens the lead's own artifacts, and no others.
+- Kit: kit.css carries Lato and the same type scale as Got6's artifact pages, so free HTML and JSON artifacts look like one family.
+- Visual check: place words in the text ("on the right", "above", "below") are a warning, since the layout stacks on a phone.
+- Kit: a mockup board (`meta got6-board=mockup`) lays its frames side by side with `.board` and `.frame`, stacked on a phone; the kit rule for agents names it and stays under 95 words.
+- A page an agent links is checked first in a browser (contrast, sideways scroll, overlaps, tap size, reading load). With errors the agent gets one request to fix it and the link shows as "Held: 3 issues · fixing" until a version passes; a page that passes shows "Checked · 0.6 min read". Warnings never hold a link, and with no Chromium or Chrome on PATH the page is "not checked". Mockup boards (`<meta name="got6-board" content="mockup">`) are checked per frame width.
 - After a handover or a New session the lead's first message carries a status snapshot (agents, PRs, who needs you, open cards, queued messages, scheduled jobs), marked "status at restart" with the time, so it needs no `status` call before it can answer you. Its next `status` call shows only what changed since. `status` now lists scheduled jobs too.
 - An Ask / Auto switch in the lead's own chat, beside "Where we stand?". It is the same setting as Settings, Lead, and the running lead takes it from its next turn, without a restart (Claude and Codex).
 - On a phone, the same switch is a small Ask / Auto label in the lead's top bar; a tap opens the two choices.
@@ -19,6 +28,9 @@
 
 ### Changed
 
+- Visual check: the browser starts inside its throwaway profile, so a deep temp folder no longer stops it, and the profile is removed even when the check throws.
+- Visual check: a slow first browser start (26 s seen on CI) gets its own wait and no longer makes the first check "not checked"; a browser that crashes on start fails at once.
+- The Claude lead can save to its own auto-memory folder (the login folder's `projects/<desk path>/memory/`) and nowhere else: its other file edits stay refused in every mode.
 - The GitHub CLI is optional in Setup: not installed, it shows as "Optional: adds PR and CI status" and Setup is ready without it. Only git is needed.
 - After Skip setup, the note says a tool is missing only when it is not installed. A rate limit, a network error or a slow `gh` no longer reads as a missing or signed-out GitHub CLI: Setup and Settings > Connections say it couldn't be checked, and the note leaves it out.
 - The lead's `ask_review` is blind by default: the reviewer gets the code, its diff and the goal, and checks it on its own, without the author's report. `goal` is optional; left out, the reviewer takes it from the PR title and description or the branch's commits and says in one line what it took. The lead can pass the author's report with `author_report`; the reviewer reads it only after its own check and says where it differs.
@@ -29,6 +41,7 @@
 
 ### Fixed
 
+- A bug report's temp folder and the macOS sign-in script are removed also when writing them fails.
 - Got6's own background git (clone fetches every 5 minutes, update checks, updates, the lead's commands) no longer opens Git Credential Manager's "Sign in with your browser" window on Windows: it runs with `GCM_INTERACTIVE=never` as well as `GIT_TERMINAL_PROMPT=0`. A fetch refused for sign-in shows one line in the space's Repos panel, "Couldn't fetch: sign in to GitHub", until a fetch works.
 - Phone message box: once full, it ends on a whole line and scrolls to keep the line you are typing in view, also with the keyboard open.
 - Finding projects in Setup is faster: all sources start at once with a short time limit, herdr's two reads run together, and git is asked about several folders at a time. On one machine it took about 0.9 to 1.9 s before and 0.4 to 0.6 s now, with the first rows after about 0.2 s.

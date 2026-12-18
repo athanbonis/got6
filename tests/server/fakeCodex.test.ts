@@ -1,3 +1,4 @@
+import { kitTemplatesDir } from "../../src/server/kit/kitAssets.js"
 import { readdir, readFile, rm } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -103,7 +104,7 @@ test("a new codex thread is told Got6's base guidance after the owner's own inst
   runEnv.FAKE_CODEX_OWNER_RULES = "Always write tests."
   const paneId = await startAgent("fixer")
   await engine.prompt(paneId, "instructions")
-  const { base } = agentGuidance({ lead: false, pack: false, tools: ["report_steps", "attach_repo"] })
+  const { base } = agentGuidance({ lead: false, pack: false, tools: ["report_steps", "attach_repo"], kitDir: kitTemplatesDir() })
   const told = `instructions: Always write tests.\n\n${base}`
   await vi.waitFor(() => expect(replies(paneId)).toEqual([told]), { timeout: 10_000 })
   expect(engine.guidanceSent(paneId)).toBe(base)

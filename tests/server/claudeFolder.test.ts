@@ -1,5 +1,4 @@
 import { writeFileSync } from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { claudeFolderNow } from "../../src/server/cli/claudeFolderNow.js"
@@ -31,7 +30,7 @@ test("read from the data folder at each call: own folder, added folder, setting 
   expect(claudeFolderNow(added, env, "/h")).toBe("/mine/.claude")
   expect(claudeFolderNow(dataDir({ multiAccounts: false }, accounts), env, "/h")).toBe("/env")
   expect(claudeFolderNow(dataDir({ multiAccounts: true }, null), env, "/h")).toBe("/env")
-  expect(claudeFolderNow(path.join(os.tmpdir(), "got6-nope-dir"), {}, "/h")).toBe(path.join("/h", ".claude"))
+  expect(claudeFolderNow(path.join(makeTempDirSync("got6-nope-"), "got6-nope-dir"), {}, "/h")).toBe(path.join("/h", ".claude"))
   writeFileSync(path.join(on, "accounts.json"), JSON.stringify({ kinds: { claude: { accounts: [{ id: ID, label: "Work" }], defaultId: null } } }))
   expect(claudeFolderNow(on, env, "/h")).toBe("/env")
 })

@@ -82,6 +82,10 @@ export interface LimitWaitsDeps {
   // limitId: the note offers Cancel while that wait is still there.
   note: (source: { workspaceId: string; paneId: string; name: string }, text: string, limitId?: string) => Promise<void>
   now: () => number
+  // Handing it over to another account that has room (the Settings fallback), instead of waiting. Absent: it only waits.
+  // plan: there is such an account now (cheap, on the poll). go: under the guard, on a fresh snapshot, starts the handover;
+  // true when it started, and the wait is then over. Once per wait: a false answer leaves it waiting.
+  move?: { plan: (agent: SnapshotAgent) => boolean; go: (agent: SnapshotAgent, fresh: EngineSnapshot) => Promise<boolean> }
 }
 
 export interface LimitWaits {
@@ -147,6 +151,8 @@ export function createLimitWaits(deps: LimitWaitsDeps): LimitWaits {
   const waits = new Map<string, LimitWait>((deps.store?.initial ?? []).map((wait) => [wait.paneId, wait]))
   let lastWent = Number.NEGATIVE_INFINITY
   let checking = false
+  // Waits already offered a move, by id: asked once, so one limit hit never moves an agent twice.
+  const moveAsked = new Set<string>()
 
   const save = async (): Promise<void> => deps.store?.save([...waits.values()]).catch(() => undefined)
   const put = (wait: LimitWait): Promise<void> => {
@@ -222,9 +228,28 @@ export function createLimitWaits(deps: LimitWaitsDeps): LimitWaits {
     await put({ ...wait, phase: "waiting", tries, due: deps.now() + lookAfter(tries - 1) })
   }
 
+  // Whether the move may be tried for this wait now.
+  const movable = (wait: LimitWait): boolean => deps.move !== undefined && wait.phase === "waiting" && wait.cancelled !== true && !moveAsked.has(wait.id) && deps.on() && !deps.paused(wait.paneId)
+
   const look = async (wait: LimitWait, snapshot: EngineSnapshot): Promise<void> => {
     const seen = agentOf(wait, snapshot)
     if (seen === null) return
+    const move = deps.move
+    if (move !== undefined && seen !== "gone" && movable(wait) && deps.takes(seen) && move.plan(seen)) {
+      let moved = false
+      await deps.run(async (fresh) => {
+        if (waits.get(wait.paneId) !== wait || !movable(wait)) return
+        const agent = agentOf(wait, fresh)
+        if (agent === null || agent === "gone" || !deps.takes(agent) || !move.plan(agent)) return
+        // Marked before it starts, so a second look never starts it twice.
+        moveAsked.add(wait.id)
+        if (await move.go(agent, fresh).catch(() => false)) {
+          moved = true
+          drop(wait.paneId)
+        }
+      })
+      if (moved) return
+    }
     if (seen !== "gone" && stepFor(wait, seen).act === "none") return
     await deps.run(async (fresh) => {
       // Cancelled, gone on or stopped again meanwhile: the next look decides on that.

@@ -13,12 +13,16 @@ import { deckAsks, deckIdOfKey } from "./deckCards.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
-import { ProgressRing } from "./ProgressRing.js"
 import { ProgressStrip } from "./ProgressStrip.js"
-import { useLiveBackground } from "./liveGraphPref.js"
 import { useLingering } from "./useLingering.js"
 import { BackToChat } from "./BackToChat.js"
-import { ChatBackground, LandingGraph, type RenderGraph } from "./LiveGraphLayers.js"
+import { ShellBackdrop, ShellLanding } from "./shell/ShellStage.js"
+import { ShellSpaces } from "./shell/ShellSpaces.js"
+import { SPACES_CLOSED, spaceRows, workingBySpace, type SpacesPick } from "./shell/shellSpaceRows.js"
+import { chooseLayers, overallState, shellSummary, spaceActivities } from "./shell/shellLayers.js"
+import { backdropMode } from "./shell/shellIdle.js"
+import { useShellIdle } from "./shell/useShellIdle.js"
+import { useShellState } from "./shell/useShellState.js"
 import { LeadLanding, type SendOutcome } from "./LeadLanding.js"
 import { LeadChatContext } from "./leadMention.js"
 import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
@@ -51,6 +55,8 @@ export interface LeadChatSlot {
   standButton: ReactNode
   // The first lead message since Lead was last on screen, fixed when Lead opens.
   newId: string | null
+  // The big shell, in the feed while the chat is empty.
+  emptyArt: ReactNode
   // "/status" in the box: asks the lead where we stand.
   // Resolves to the outcome, or null when an ask was already going.
   onStatus: () => Promise<{ ok: boolean } | null>
@@ -99,13 +105,13 @@ interface LeadHomeProps {
   renderAsk: (prefill: { text: string; n: number } | null) => ReactNode
   // Talk mode's button (nothing unless it is on), on the empty page too, so a first conversation can start by talking.
   talkButton?: ReactNode
-  // The Live graph for a place on Lead; left out where there is no state to draw.
-  renderGraph?: RenderGraph
-  // The top bar's graph button: the full graph in place of the chat.
+  // The top bar's spaces button: the Shell's spaces view in place of the chat.
   graphOpen?: boolean
   onCloseGraph?: () => void
   // Phones: the place in the top bar for the Projects button; null until it is mounted. Absent elsewhere: they get their own rail.
   railSlot?: HTMLElement | null
+  // Phones: where the Lead's Auto goes, in the top bar's right zone.
+  liveSlot?: HTMLElement | null
 }
 
 // The "Where we stand" button and /status: ask the lead in its chat through the normal send; one ask at a time.
@@ -315,9 +321,15 @@ export function LeadHome(props: LeadHomeProps) {
   // Read before useLanding marks Lead seen again.
   const [seenAtOpen] = useState(() => readLeadSeen(storage()))
   const landing = useLanding(useAwayMs())
-  const liveBackground = useLiveBackground()
   useBackCloses(props.graphOpen === true, props.onCloseGraph)
-  const front = useLingering(props.graphOpen === true, liveBackground ? 400 : 0)
+  // The spaces view opens whole; Back and Esc close its layers first, then the view.
+  const [spacesPick, setSpacesPick] = useState<SpacesPick>(SPACES_CLOSED)
+  useEffect(() => {
+    if (props.graphOpen !== true) setSpacesPick(SPACES_CLOSED)
+  }, [props.graphOpen])
+  const onCloseGraph = props.onCloseGraph
+  const backFromSpaces = onCloseGraph && (spacesPick.open ? () => setSpacesPick(SPACES_CLOSED) : onCloseGraph)
+  const front = useLingering(props.graphOpen === true, 400)
   const closeLanding = landing.close
   // Text typed on the calm view goes into the chat's box, in front of what is there.
   // Handed over once the box is mounted: a box takes only a prefill that changes after it mounts.
@@ -380,6 +392,13 @@ export function LeadHome(props: LeadHomeProps) {
   const spaceChips = useMemo(() => ({ sets: chipSets, open: props.onOpenSpace }), [chipSets, props.onOpenSpace])
   const projects = projectLines({ spaces: props.spaces, deskId: props.deskId, cards: props.cards, asks: props.asks, decisions })
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
+  // The Shell: one layer per space; centred on an empty chat or after idle time, not mounted while the chat is in use (the calm landing has its own).
+  const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }))), [projects, props.agents, props.spaces, props.asks, decisions, props.deskId])
+  const shellLayers = useMemo(() => chooseLayers(activities), [activities])
+  const shellState = useShellState(overallState(activities))
+  const shellSays = shellSummary(activities)
+  const idle = useShellIdle(!first && !(landing.shown && loaded) && props.graphOpen !== true)
+  const shellMode = backdropMode({ empty: props.chatReady && props.leadMessages.length === 0, centred: idle.centred, covered: (landing.shown && loaded) || props.graphOpen === true })
   const reveal = (key: string | null, text: string): void => {
     closeLanding()
     if (key !== null) setStartId(deckIdOfKey(key))
@@ -396,28 +415,28 @@ export function LeadHome(props: LeadHomeProps) {
   const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
   return (
     <main className={`channel lead-home${projects.length > 0 && props.railSlot === undefined ? " with-rail" : ""}`} aria-label="Lead">
-      {props.renderGraph && !(landing.shown && loaded) && <ChatBackground render={props.renderGraph} />}
-      <div className={`lead-main${props.graphOpen ? " graph-open" : ""}${liveBackground ? " graph-fade" : ""}`}>
+      {shellMode === "idle" && <ShellBackdrop state={shellState} layers={shellLayers} summary={shellSays} exploded={idle.exploded} moving={idle.moving} onToggle={idle.toggle} />}
+      <div className={`lead-main${props.graphOpen ? " graph-open" : ""} graph-fade${idle.centred ? " shell-centred" : ""}`}>
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
             The engine is down. Decisions and history show as last seen.
           </p>
         )}
-        {front && props.renderGraph && (
+        {front && (
           <div className={`lead-graph-front${props.graphOpen ? "" : " out"}`}>
-            {props.graphOpen && props.onCloseGraph && <BackToChat onBack={props.onCloseGraph} />}
-            {props.renderGraph("full", props.graphOpen === true)}
+            {props.graphOpen && backFromSpaces && <BackToChat onBack={backFromSpaces} />}
+            <ShellSpaces spaces={props.spaces} agents={props.agents} messages={props.messages} asks={props.asks} decisions={decisions} deskId={props.deskId} state={shellState} layers={shellLayers} summary={shellSays} onOpenSpace={props.onOpenSpace} pick={spacesPick} onPick={setSpacesPick} />
           </div>
         )}
         {landing.shown && loaded ? (
-          <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={props.renderGraph && <LandingGraph render={props.renderGraph} />} onStand={stand.press} />
+          <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={<ShellLanding state={shellState} layers={shellLayers} summary={shellSays} />} onStand={stand.press} />
         ) : (
           <>
         <div className="lead-chat">
           {props.railSlot === undefined && <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
-              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
+              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: shellMode === "empty" ? <ShellLanding place="empty" state={shellState} layers={shellLayers} summary={shellSays} /> : null, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
             </LeadChatContext.Provider>
           ) : (
             <>
@@ -442,8 +461,7 @@ export function LeadHome(props: LeadHomeProps) {
       ) : (
         <ProjectsDrawer lines={projects} slot={props.railSlot} tile={(line) => <ProjectTile line={line} folded={false} />} onOpenSpace={props.onOpenSpace} onAdd={addProject} />
       )}
-      {props.railSlot !== undefined && <LeadModeLabel slot={props.railSlot} />}
-      {props.railSlot !== undefined && <ProgressRing spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} slot={props.railSlot} onOpen={props.onOpenProgress} onOpenSpaces={props.onOpenSpaces} />}
+      {props.railSlot !== undefined && props.liveSlot !== undefined && <LeadModeLabel slot={props.liveSlot} />}
     </main>
   )
 }

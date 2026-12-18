@@ -16,8 +16,10 @@ function numberOr(value: unknown, fallback: number | null): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback
 }
 
-// The preview listener on loopback, or (for a device) an https public preview origin; never the app's own origin.
+// The preview listener on loopback, or (for a device) an https public preview origin or a path on its own listener (/p/<token>/...).
+// A full address is never the app's own origin.
 export function previewUrlOk(url: string, appOrigin: string | null): boolean {
+  if (/^\/p\/[A-Za-z0-9_-]{22}\/[^\s\\]+$/.test(url) && !url.includes("..")) return true
   if (/^http:\/\/127\.0\.0\.[12]:\d+\/p\//.test(url)) return appOrigin === null || !url.startsWith(`${appOrigin}/`)
   const match = /^(https:\/\/[^/?#@\\]+)\/p\/[A-Za-z0-9_-]{22}\//.exec(url)
   return match !== null && match[1] !== appOrigin

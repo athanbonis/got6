@@ -11,7 +11,7 @@ export interface ModeCard {
   pressed: boolean
 }
 
-// The cards for the picker; the saved mode is pressed (an old "chatty" shows as Relaxed).
+// The cards for the picker; the saved mode is pressed (an old "relaxed" or "chatty" shows as Natural).
 export function modeCards(value: SettingValue): ModeCard[] {
   const picked = modeId(value)
   return LEAD_MODES.map((mode) => ({ id: mode.id, name: mode.name, blurb: mode.blurb, beta: mode.beta, pressed: mode.id === picked }))

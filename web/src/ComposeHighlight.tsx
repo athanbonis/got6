@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { highlightTail } from "./chatLayout.js"
+import { applyLayerBox, layerBox, readFieldMetrics } from "./mirrorStyle.js"
 import { liveSpans } from "./liveFormat.js"
 import { pasteTokens } from "./pastedText.js"
 import { isKeptPaste } from "./pasteStore.js"
@@ -55,9 +56,8 @@ export function ComposeHighlight({ input, text, names, ghost }: { input: RefObje
     const sync = (): void => {
       for (const target of [copy, ghostLayer.current]) {
         if (target === null) continue
-        // clientWidth leaves out the box's scrollbar, so lines wrap at the same place.
-        target.style.width = `${field.clientWidth}px`
-        target.style.height = `${field.clientHeight}px`
+        // The layer takes the box's padding, spacing and inside size (scrollbar left out), so lines wrap and sit where the box's own do.
+        applyLayerBox(target, layerBox(readFieldMetrics(field)))
         target.scrollTop = field.scrollTop
         target.scrollLeft = field.scrollLeft
       }
