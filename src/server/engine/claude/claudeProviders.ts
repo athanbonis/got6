@@ -4,6 +4,8 @@
 // A key is a pasted one (kept by the store in its own file) or the one in the environment variable the owner names; either
 // goes only into that run's process environment. Nothing here stores, logs or returns a key.
 
+import { isHomeNetworkHost } from "../../../shared/homeNetwork.js"
+
 export type ProviderType = "openrouter" | "bedrock" | "anthropic-compatible" | "local"
 export const PROVIDER_TYPES: readonly ProviderType[] = ["openrouter", "bedrock", "anthropic-compatible", "local"]
 export const PROVIDER_TYPE_LABELS: Readonly<Record<ProviderType, string>> = { openrouter: "OpenRouter", bedrock: "Amazon Bedrock", "anthropic-compatible": "Anthropic-compatible address", local: "Local (Ollama, LM Studio, llama.cpp)" }
@@ -70,7 +72,7 @@ export function checkEnvName(value: unknown): string | null {
   return ENV_NAME.test(name) && !/^GOT6_/i.test(name) ? name : null
 }
 
-// https, or http for 127.0.0.1 and localhost only; no login in the address, no query or fragment.
+// https, or http for this computer and home networks only (isHomeNetworkHost); no login in the address, no query or fragment.
 export function checkEndpointUrl(value: unknown): string | null {
   if (typeof value !== "string") return null
   let url: URL
@@ -79,7 +81,7 @@ export function checkEndpointUrl(value: unknown): string | null {
   } catch {
     return null
   }
-  const local = url.hostname === "127.0.0.1" || url.hostname === "localhost"
+  const local = isHomeNetworkHost(url.hostname)
   if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null
   if (url.hostname === "" || url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") return null
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}`

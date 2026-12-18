@@ -10,6 +10,7 @@ import {
   fieldsFor,
   keyLine,
   keyWaitsForAddress,
+  plainHttpWarning,
   mergeDraft,
   needsSetup,
   newDraft,
@@ -59,9 +60,10 @@ function EnvBox({ draft, onChange, idBase, type }: { draft: Draft; onChange: (fi
   )
 }
 
-function KeyBox({ item, idBase, waits, onDone, onError }: { item: ProviderItem; idBase: string; waits: boolean; onDone: () => Promise<void>; onError: (text: string | null) => void }) {
+function KeyBox({ item, idBase, waits, address, keyEnv, onDone, onError }: { item: ProviderItem; idBase: string; waits: boolean; address: string; keyEnv: string; onDone: () => Promise<void>; onError: (text: string | null) => void }) {
   const [key, setKey] = useState("")
   const [busy, setBusy] = useState(false)
+  const warning = plainHttpWarning(address, item.keySet || key !== "" || keyEnv.trim() !== "")
   const act = async (call: () => Promise<{ ok: boolean; error?: string }>): Promise<void> => {
     setBusy(true)
     onError(null)
@@ -78,6 +80,7 @@ function KeyBox({ item, idBase, waits, onDone, onError }: { item: ProviderItem; 
         <input id={`${idBase}-key`} className="field" type="password" autoComplete="off" spellCheck={false} value={key} placeholder={item.keySet ? "Paste a new key" : "Paste the key"} onChange={(event) => setKey(event.target.value)} />
       </label>
       <p className="muted small">{keyLine(item)}</p>
+      {warning !== null && <p className="small provider-warn">{warning}</p>}
       <div className="provider-actions">
         <button type="button" className="btn" disabled={busy || key === "" || waits} onClick={() => void act(() => saveProviderKey(item.id, key))}>
           {item.keySet ? "Replace key" : "Save key"}
@@ -177,7 +180,7 @@ function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Pro
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="small">Set up</summary>
         <Boxes type={item.type} draft={draft} onChange={change} idBase={id} hints />
-        {takesKey(item.type) && <KeyBox item={item} idBase={id} waits={keyWaitsForAddress(saved, draft)} onDone={onSaved} onError={setError} />}
+        {takesKey(item.type) && <KeyBox item={item} idBase={id} waits={keyWaitsForAddress(saved, draft)} address={draft.baseUrl} keyEnv={draft.keyEnv} onDone={onSaved} onError={setError} />}
         <EnvBox draft={draft} onChange={change} idBase={id} type={item.type} />
         <div className="provider-actions">
           <button type="button" className="btn" disabled={patch === null} onClick={() => void run(patch ?? {})}>

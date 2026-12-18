@@ -10,7 +10,10 @@ test("endpoint: https, or http only for 127.0.0.1 and localhost", () => {
   expect(checkEndpointUrl("https://gw.example.com/api/")).toBe("https://gw.example.com/api")
   expect(checkEndpointUrl("http://localhost:11434")).toBe("http://localhost:11434")
   expect(checkEndpointUrl("http://127.0.0.1:8080/x")).toBe("http://127.0.0.1:8080/x")
-  for (const bad of ["http://gw.example.com", "http://localhost.evil.com", "ftp://x.com", "https://u:p@x.com", "https://x.com/?k=1", "https://x.com/#a", "nope", "", "https://"]) expect(checkEndpointUrl(bad)).toBeNull()
+  expect(checkEndpointUrl("http://192.168.1.5:11434")).toBe("http://192.168.1.5:11434")
+  expect(checkEndpointUrl("http://studio.local:1234")).toBe("http://studio.local:1234")
+  expect(checkEndpointUrl("http://100.101.1.2:8080")).toBe("http://100.101.1.2:8080")
+  for (const bad of ["http://gw.example.com", "http://localhost.evil.com", "http://8.8.8.8", "http://192.168.1.5.evil.com", "http://172.32.0.1", "ftp://x.com", "https://u:p@x.com", "https://x.com/?k=1", "https://x.com/#a", "nope", "", "https://"]) expect(checkEndpointUrl(bad)).toBeNull()
 })
 
 test("env var names are plain names", () => {

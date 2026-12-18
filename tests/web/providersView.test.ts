@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { keyWaitsForAddress, pickerOptions, LOCAL_HINTS, LOCAL_URL, changedFields, draftOf, fieldsFor, isProvidersList, keyLine, mergeDraft, needsSetup, newDraft, pickableProviders, providerErrorText, providerPatch, removeQuestion, takesKey, testAnswerOf, usedByText, type ProviderItem, type ProviderType } from "../../web/src/providersView.js"
+import { keyWaitsForAddress, pickerOptions, LOCAL_HINTS, LOCAL_URL, changedFields, draftOf, fieldsFor, isProvidersList, keyLine, mergeDraft, needsSetup, newDraft, pickableProviders, providerErrorText, providerPatch, removeQuestion, takesKey, testAnswerOf, usedByText, type ProviderItem, type ProviderType, plainHttpWarning } from "../../web/src/providersView.js"
 
 const config = { enabled: true, keyEnv: "K", baseUrl: "", region: "", profile: "", model: "" }
 const used = { spaces: 0, agents: 0, lead: false }
@@ -105,4 +105,11 @@ test("a picker keeps a saved choice that is off or gone, named as such, never as
 test("a key waits while the address box differs from the saved address", () => {
   expect(keyWaitsForAddress({ baseUrl: "http://127.0.0.1:11434" }, { baseUrl: " http://127.0.0.1:11434 " })).toBe(false)
   expect(keyWaitsForAddress({ baseUrl: "http://127.0.0.1:11434" }, { baseUrl: "http://127.0.0.1:1234" })).toBe(true)
+})
+
+test("plain http warning: only with a key, only to another machine", () => {
+  expect(plainHttpWarning("http://192.168.1.5:11434", true)).toMatch(/plain http/)
+  expect(plainHttpWarning("http://192.168.1.5:11434", false)).toBeNull()
+  expect(plainHttpWarning("http://127.0.0.1:11434", true)).toBeNull()
+  expect(plainHttpWarning("https://gw.example.com", true)).toBeNull()
 })

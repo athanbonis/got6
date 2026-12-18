@@ -1,4 +1,5 @@
 import { isRecord } from "../../src/shared/guards.js"
+import { keyCrossesPlainHttp } from "../../src/shared/homeNetwork.js"
 
 // API providers (beta): the shapes the pages read and the short texts they show. Pure, so they are tested.
 
@@ -50,7 +51,7 @@ export function isProvidersList(value: unknown): value is ProvidersList {
 }
 
 export const PROVIDER_ERROR_TEXT: Record<string, string> = {
-  bad_value: "Not saved. Use a variable name (not the key itself), an https address (http only for localhost), a valid region and a short name.",
+  bad_value: "Not saved. Use a variable name (not the key itself), an https address (http only for this computer or a home network), a valid region and a short name.",
   bad_key: "That key was not saved. It must be one line with no spaces, 4 to 4096 characters.",
   bad_provider: "That provider is not available.",
   off: "Turn that provider on in Settings first.",
@@ -138,7 +139,7 @@ export function fieldsFor(type: ProviderType): FieldSpec[] {
   switch (type) {
     case "openrouter": return [NAME, { key: "model", label: "Model", hint: "Optional, e.g. anthropic/claude-sonnet-4.6" }]
     case "bedrock": return [NAME, { key: "region", label: "Region", hint: "e.g. us-east-1" }, { key: "profile", label: "AWS profile", hint: "Optional" }, { key: "model", label: "Model", hint: "Optional model or inference profile id" }]
-    case "anthropic-compatible": return [NAME, { key: "baseUrl", label: "Address", hint: "https://..., or http://localhost:..." }, { key: "model", label: "Model", hint: "Optional" }]
+    case "anthropic-compatible": return [NAME, { key: "baseUrl", label: "Address", hint: "https://..., or http:// on a home network" }, { key: "model", label: "Model", hint: "Optional" }]
     case "local": return [NAME, { key: "baseUrl", label: "Address", hint: LOCAL_URL }, { key: "model", label: "Model", hint: "Required: the model's name on that server" }]
   }
 }
@@ -197,4 +198,9 @@ export function testAnswerOf(value: unknown): TestAnswer | null {
   if (!isRecord(value) || typeof value.ok !== "boolean" || typeof value.text !== "string") return null
   const models = Array.isArray(value.models) ? value.models.filter((one): one is string => typeof one === "string") : []
   return { ok: value.ok, text: value.text, models }
+}
+
+// One line when a key would go over plain http to another machine; null otherwise.
+export function plainHttpWarning(address: string, hasKey: boolean): string | null {
+  return hasKey && keyCrossesPlainHttp(address) ? "The key goes over plain http, unencrypted on your network." : null
 }

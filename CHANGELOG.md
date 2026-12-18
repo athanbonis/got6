@@ -4,7 +4,7 @@
 
 ### New
 
-- API providers (beta): a list of named entries. Add OpenRouter, Bedrock, an Anthropic-compatible address or a local server (Ollama, LM Studio, llama.cpp), several of each. Paste a key in a password box (kept in a private file in the data folder, never shown again, only its last 4 characters), or name an environment variable instead. A Test button asks a local or custom address for its models. Space and new-agent pickers list every entry that is on, by name.
+- API providers (beta): a list of named entries. Add OpenRouter, Bedrock, an Anthropic-compatible address or a local server (Ollama, LM Studio, llama.cpp), several of each. Paste a key in a password box (kept in a private file in the data folder, never shown again, only its last 4 characters), or name an environment variable instead. A Test button asks a local or custom address for its models. Plain http works for this computer and home networks (private ranges, Tailscale, .local), with a one-line warning when a key would go over it to another machine. Space and new-agent pickers list every entry that is on, by name.
 
 ### Changed
 
