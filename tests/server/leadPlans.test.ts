@@ -1,7 +1,6 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile } from "node:fs/promises"
 import path from "node:path"
-import { afterEach, expect, test } from "vitest"
+import { expect, test } from "vitest"
 import { checkPlanPr, prKey, MAX_PLAN_ITEMS, MAX_PLAN_TEXT, planText } from "../../src/shared/leadPlan.js"
 import type { AgentLookup } from "../../src/server/lead/leadTools.js"
 import { checkPlanItems } from "../../src/server/lead/planArgs.js"
@@ -9,12 +8,9 @@ import { createLeadPlans, LEAD_PLANS_FILE, openLeadPlans, parseLeadPlansFile } f
 import { tickPlan } from "../../src/server/lead/planTick.js"
 import { pendingFollowUps, withLeadQueueList, withPlanAndFollowUps } from "../../src/server/http/stateRoutes.js"
 import type { FollowUp } from "../../src/shared/followUp.js"
+import { tempDir } from "./tempDir.js"
 
 const DAY = Date.parse("2026-12-17T10:00:00")
-const dirs: string[] = []
-afterEach(async () => {
-  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
-})
 
 test("set replaces the whole plan, an empty list clears it, and a known step keeps its state and time", () => {
   const clock = { now: DAY }
@@ -54,8 +50,7 @@ test("steps are capped in number and length", () => {
 })
 
 test("the plan is saved on each change and comes back after a restart, minus other days", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "plans-"))
-  dirs.push(dir)
+  const dir = await tempDir("plans-")
   const plans = createLeadPlans(await openLeadPlans(dir), () => DAY)
   plans.set("w1", [{ text: "CI", agent: "w1:p1" }])
   plans.set("w2", [{ text: "old" }])

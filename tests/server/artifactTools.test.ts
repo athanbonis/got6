@@ -1,21 +1,15 @@
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import path from "node:path"
 import Fastify from "fastify"
-import { afterEach, expect, test } from "vitest"
+import { expect, test } from "vitest"
 import { ARTIFACTS_PER_AGENT, RETRY_WINDOW_MS, createArtifactBook, showArtifactTool, type RaisedCard } from "../../src/server/agentTools/artifactTools.js"
 import { createMemoryArtifactStore, openArtifactStore } from "../../src/server/agentTools/artifactStore.js"
 import { registerArtifactRoutes } from "../../src/server/agentTools/artifactRoutes.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { SHOW_ARTIFACT_TOOL } from "../../src/server/engine/toolNames.js"
+import { tempDir } from "./tempDir.js"
 
 const snapshot = (): EngineSnapshot => ({ spaces: [], agents: [{ paneId: "p1", tabId: "t", workspaceId: "w", name: "Ann", agentType: "claude", status: "working", sessionId: "s", cwd: "/w" }] })
 const PLAN = { type: "plan", title: "Checks", steps: [{ title: "Rules", status: "done" }, { title: "Runner", status: "todo" }] }
 const DECISION = { type: "decision", question: "Merge now?", context: "Flaky test.", recommend: "yes", options: [{ id: "yes", label: "Merge" }, { id: "no", label: "Wait" }] }
-const dirs: string[] = []
-afterEach(async () => {
-  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
-})
 
 function setup(over: { role?: "lead" | "agent"; raise?: boolean; clock?: () => number } = {}) {
   const store = createMemoryArtifactStore()
@@ -126,8 +120,7 @@ test("the lead's artifacts are marked as the lead's; an agent's are not", async 
 })
 
 test("the file store keeps a record across a reopen, and refuses a broken file", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "got6-art-"))
-  dirs.push(dir)
+  const dir = await tempDir("got6-art-")
   const first = await openArtifactStore(dir)
   const saved = await first.save({ spaceId: "w", paneId: "p1", agent: "Ann", at: 5, artifact: PLAN as never })
   const again = await openArtifactStore(dir)
