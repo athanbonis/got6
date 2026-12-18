@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Token-cost bench for Got6. Never part of `pnpm test`; it starts real `claude`, on the orderify account only.
   python3 bench/bench.py run --tasks e019bd7 --runs 1 [--budget 35] [--jobs 2]
+  (run skips task/run pairs that already have a JSON in runs/; lower --budget by what they cost)
   python3 bench/bench.py report          # rebuild the HTML page from the JSON files
 See bench/README.md."""
 import argparse, collections, concurrent.futures as cf, glob, html, json, os, posixpath, re, shutil, statistics, subprocess, sys, threading, time
@@ -262,6 +263,10 @@ def main():
         return report()
     env = claude_env()
     jobs = [(t, n) for t in a.tasks.split(",") for n in range(1, a.runs + 1)]
+    # resume: skip runs that already have a result
+    done = [j for j in jobs if glob.glob(os.path.join(OUT, "runs", f"{j[0]}-baseline-{j[1]}-*.json"))]
+    jobs = [j for j in jobs if j not in done]
+    print(f"skipping {len(done)} finished runs, {len(jobs)} to go", flush=True)
     with cf.ThreadPoolExecutor(min(a.jobs, 2)) as ex:
         for r in ex.map(lambda j: run_one(j[0], j[1], a.budget, env), jobs):
             print(json.dumps({k: v for k, v in r.items() if k not in ("agent_tail",)}, default=str)[:900], flush=True)
