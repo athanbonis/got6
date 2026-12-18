@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
-import { clearProviderKey, createProvider, fetchProviders, removeProvider, saveProvider, saveProviderKey, testProvider } from "./providersApi.js"
+import { clearProviderKey, createProvider, fetchProviders, removeProvider, saveProvider, testProvider } from "./providersApi.js"
 import {
   KEY_RULE,
   LOCAL_HINTS,
@@ -9,7 +9,6 @@ import {
   draftOf,
   fieldsFor,
   keyLine,
-  keyWaitsForAddress,
   plainHttpWarning,
   mergeDraft,
   needsSetup,
@@ -60,38 +59,33 @@ function EnvBox({ draft, onChange, idBase, type }: { draft: Draft; onChange: (fi
   )
 }
 
-function KeyBox({ item, idBase, waits, address, keyEnv, onDone, onError }: { item: ProviderItem; idBase: string; waits: boolean; address: string; keyEnv: string; onDone: () => Promise<void>; onError: (text: string | null) => void }) {
-  const [key, setKey] = useState("")
+// The key box of an entry. What is pasted here is sent by the entry's one Save, with the other fields.
+function KeyBox({ item, idBase, value, onChange, address, keyEnv, onDone, onError }: { item: ProviderItem; idBase: string; value: string; onChange: (key: string) => void; address: string; keyEnv: string; onDone: () => Promise<void>; onError: (text: string | null) => void }) {
   const [busy, setBusy] = useState(false)
-  const warning = plainHttpWarning(address, item.keySet || key !== "" || keyEnv.trim() !== "")
-  const act = async (call: () => Promise<{ ok: boolean; error?: string }>): Promise<void> => {
+  const warning = plainHttpWarning(address, item.keySet || value !== "" || keyEnv.trim() !== "")
+  const clear = async (): Promise<void> => {
     setBusy(true)
     onError(null)
-    const result = await call()
+    const result = await clearProviderKey(item.id)
     setBusy(false)
-    if (result.ok) setKey("")
-    else onError(providerErrorText(result.error ?? "failed"))
+    if (!result.ok) onError(providerErrorText(result.error))
     await onDone()
   }
   return (
     <div className="provider-key">
       <label className="small" htmlFor={`${idBase}-key`}>
         {item.keySet ? "Replace the key" : "API key"}
-        <input id={`${idBase}-key`} className="field" type="password" autoComplete="off" spellCheck={false} value={key} placeholder={item.keySet ? "Paste a new key" : "Paste the key"} onChange={(event) => setKey(event.target.value)} />
+        <input id={`${idBase}-key`} className="field" type="password" autoComplete="off" spellCheck={false} value={value} placeholder={item.keySet ? "Paste a new key" : "Paste the key"} onChange={(event) => onChange(event.target.value)} />
       </label>
       <p className="muted small">{keyLine(item)}</p>
       {warning !== null && <p className="small provider-warn">{warning}</p>}
-      <div className="provider-actions">
-        <button type="button" className="btn" disabled={busy || key === "" || waits} onClick={() => void act(() => saveProviderKey(item.id, key))}>
-          {item.keySet ? "Replace key" : "Save key"}
-        </button>
-        {waits && <span className="muted small">Save the address first.</span>}
-        {item.keySet && (
-          <button type="button" className="btn" disabled={busy} onClick={() => void act(() => clearProviderKey(item.id))}>
+      {item.keySet && (
+        <div className="provider-actions">
+          <button type="button" className="btn" disabled={busy} onClick={() => void clear()}>
             Remove key
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -146,17 +140,23 @@ function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Pro
     setDraft((now) => mergeDraft(before.current, now, JSON.parse(savedText) as Draft))
     before.current = JSON.parse(savedText) as Draft
   }, [savedText])
+  const [key, setKey] = useState("")
   const patch = changedFields(saved, draft)
-  const run = async (fields: Parameters<typeof saveProvider>[1]): Promise<void> => {
+  const dirty = patch !== null || key !== ""
+  // Saves the changed fields and a pasted key together. The switch sends only its own field and leaves a pasted key in the box.
+  const run = async (fields: Parameters<typeof saveProvider>[1], withKey: string): Promise<void> => {
     setSaving(true)
     setError(null)
     setNote(null)
-    const result = await saveProvider(item.id, fields)
+    const result = await saveProvider(item.id, fields, withKey)
     setSaving(false)
     if (!result.ok) {
       setError(providerErrorText(result.error))
       setOpen(true)
-    } else if (result.keyCleared) setNote("The saved key was removed because the address changed. Paste it again.")
+    } else {
+      if (withKey !== "") setKey("")
+      if (result.keyCleared) setNote("The saved key was removed because the address changed. Paste it again.")
+    }
     await onSaved()
   }
   const remove = async (): Promise<void> => {
@@ -175,18 +175,18 @@ function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Pro
         <span className="muted small provider-type">{TYPE_NAMES[item.type]}</span>
       </span>
       <div className="ctl">
-        <button type="button" className="sw" role="switch" aria-checked={item.config.enabled} aria-labelledby={`${id}-name`} onClick={() => void run({ enabled: !item.config.enabled })} />
+        <button type="button" className="sw" role="switch" aria-checked={item.config.enabled} aria-labelledby={`${id}-name`} onClick={() => void run({ enabled: !item.config.enabled }, "")} />
       </div>
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="small">Set up</summary>
         <Boxes type={item.type} draft={draft} onChange={change} idBase={id} hints />
-        {takesKey(item.type) && <KeyBox item={item} idBase={id} waits={keyWaitsForAddress(saved, draft)} address={draft.baseUrl} keyEnv={draft.keyEnv} onDone={onSaved} onError={setError} />}
+        {takesKey(item.type) && <KeyBox item={item} idBase={id} value={key} onChange={setKey} address={draft.baseUrl} keyEnv={draft.keyEnv} onDone={onSaved} onError={setError} />}
         <EnvBox draft={draft} onChange={change} idBase={id} type={item.type} />
         <div className="provider-actions">
-          <button type="button" className="btn" disabled={patch === null} onClick={() => void run(patch ?? {})}>
+          <button type="button" className="btn" disabled={!dirty} onClick={() => void run(patch ?? {}, takesKey(item.type) ? key : "")}>
             Save
           </button>
-          {item.type !== "bedrock" && <TestBox item={item} dirty={patch !== null} onPick={(model) => change("model", model)} />}
+          {item.type !== "bedrock" && <TestBox item={item} dirty={dirty} onPick={(model) => change("model", model)} />}
           {!asking && (
             <button type="button" className="btn" onClick={() => setAsking(true)}>
               Remove

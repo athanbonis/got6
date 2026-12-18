@@ -49,8 +49,8 @@ export interface ProvidersStore {
   view(): ProviderView[]
   // A new entry from {type, label?, ...config, key?}; null when something is bad (no key is saved then either).
   create(input: unknown): Promise<{ id: ProviderId } | null>
-  // Saves the fields given (label, type and the config); null when one is bad or the entry is not there. A change of type or
-  // address drops a pasted key (keyCleared): it is never sent to a new address.
+  // Saves the fields given (label, type, the config and a pasted key); null when one is bad or the entry is not there. A change
+  // of type or address without a new key drops the pasted one (keyCleared): it is never sent to a new address.
   setConfig(id: ProviderId, patch: unknown): Promise<ProviderChange | null>
   // Deletes the entry and its key. Pins to it stay, and refuse to start. False when it is not there.
   remove(id: ProviderId): Promise<boolean>
@@ -299,9 +299,14 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
       }
       const first = build(entry)
       if (first === null) return null
-      // A key saved for another address does not follow the entry there: it goes first, so a stop in between loses a key, not a secret.
-      const keyCleared = secrets.get(id) !== null && secrets.get(id)?.bound !== keyBinding(first.type, first.config)
-      if (keyCleared) await secrets.remove(id)
+      // A key pasted with the fields is saved with them, for the new type and address.
+      const key = patch.key === undefined || patch.key === "" ? null : checkKeyValue(patch.key)
+      if (patch.key !== undefined && patch.key !== "" && key === null) return null
+      // The key goes first, so a stop in between loses a key, not a secret: a new one is bound to the new address and unused
+      // until the entry follows; an old one saved for another address does not follow the entry there.
+      const keyCleared = key === null && secrets.get(id) !== null && secrets.get(id)?.bound !== keyBinding(first.type, first.config)
+      if (key !== null) await secrets.set(id, key, keyBinding(first.type, first.config))
+      else if (keyCleared) await secrets.remove(id)
       // The list is read again after the wait: a pin or entry saved meanwhile must not be written over.
       const now = find(id)
       const next = now === undefined ? null : build(now)
