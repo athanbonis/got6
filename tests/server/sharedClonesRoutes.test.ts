@@ -9,6 +9,7 @@ import { createMemoryFolderAgents } from "../../src/server/worktrees/folderAgent
 import { runGit, type GitRunner } from "../../src/server/core/git.js"
 import { createPoller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
+import type { FetchOutcome } from "../../src/server/repos/cloneFetch.js"
 import { createMemoryRepoRecords, type RepoRecords } from "../../src/server/repos/repoRecords.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore } from "../../src/server/messages/store.js"
@@ -32,7 +33,7 @@ let spaceHomes: SpaceHomes
 let repos: RepoRecords
 let cloneCalls: string[][]
 let fetchCalls: string[]
-let fetchOk: boolean
+let fetchOk: FetchOutcome
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
   const result = await runGit(cwd, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args])
@@ -64,7 +65,7 @@ beforeEach(async () => {
   root = path.join(dir, "Got6")
   cloneCalls = []
   fetchCalls = []
-  fetchOk = true
+  fetchOk = "ok"
   for (const space of [SHOP, DOCS]) {
     await mkdir(path.join(root, "spaces", space.label), { recursive: true })
     await writeFile(path.join(root, "spaces", space.label, "SPACE.md"), `# ${space.label}\n`)
@@ -146,12 +147,25 @@ test("attaching a shared clone fetches once when it is stale, and the fetch butt
 
 test("a failed fetch is an answer, not an error, and attach still works", async () => {
   const first = (await attach("w1", "acme/api")).json()
-  fetchOk = false
+  fetchOk = "failed"
   const failed = await app.inject({ method: "POST", url: `/api/repos/${first.id}/fetch`, headers: COOKIE })
   expect(failed.statusCode).toBe(200)
   expect(failed.json().ok).toBe(false)
   expect((await attach("w2", "acme/api")).statusCode).toBe(201)
   expect((await app.inject({ method: "POST", url: "/api/repos/r-000000000000/fetch", headers: COOKIE })).statusCode).toBe(404)
+})
+
+test("a fetch that fails for sign-in marks the clone in every space until one works", async () => {
+  const first = (await attach("w1", "acme/api")).json()
+  await attach("w2", "acme/api")
+  expect((await listed("w1")).repos[0].needsSignIn).toBeUndefined()
+  fetchOk = "auth"
+  expect((await app.inject({ method: "POST", url: `/api/repos/${first.id}/fetch`, headers: COOKIE })).json().ok).toBe(false)
+  expect((await listed("w1")).repos[0].needsSignIn).toBe(true)
+  expect((await listed("w2")).repos[0].needsSignIn).toBe(true)
+  fetchOk = "ok"
+  expect((await app.inject({ method: "POST", url: `/api/repos/${first.id}/fetch`, headers: COOKIE })).json().ok).toBe(true)
+  expect((await listed("w1")).repos[0].needsSignIn).toBeUndefined()
 })
 
 test("detaching one space keeps the clone and the other space's attachment", async () => {

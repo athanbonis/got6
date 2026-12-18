@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { blockedText, duplicateText, fetchedText, isDuplicatesView, mergeable, mergeResultText, oldCopyText, setupSharedNote, sharedWithText } from "../../web/src/sharedClones.js"
+import { blockedText, duplicateText, fetchedText, isDuplicatesView, mergeable, mergeResultText, oldCopyText, setupSharedNote, sharedWithText, signInNote } from "../../web/src/sharedClones.js"
 
 const group = { github: "acme/api", keep: { id: "a", path: "/g/acme/api" }, duplicates: [{ id: "b", name: "api", path: "/g/projects/api", worktrees: 1, ok: true }, { id: "c", name: "api", path: "/g/x/api", worktrees: 0, ok: false, why: "it has a stash" }] }
 
@@ -35,4 +35,10 @@ test("banner, blockers and result texts", () => {
   expect(mergeResultText({ moved: ["ada", "bob"], failed: ["cy"], blocked: [] })).toBe("2 worktrees moved; cy kept in the old copy.")
   expect(mergeResultText({ moved: [], failed: [], blocked: [{ path: "p", why: "w" }] })).toBe("Merged; 1 not merged.")
   expect(oldCopyText("/p")).toContain("delete it yourself")
+})
+
+test("one sign-in line for the panel, only when a clone needs it", () => {
+  expect(signInNote([])).toBeNull()
+  expect(signInNote([{}, { needsSignIn: undefined }])).toBeNull()
+  expect(signInNote([{}, { needsSignIn: true }, { needsSignIn: true }])).toBe("Couldn't fetch: sign in to GitHub")
 })

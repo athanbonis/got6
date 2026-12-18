@@ -13,7 +13,7 @@ export type EnsureResult = { ok: true; path: string; cloned: boolean } | { ok: f
 // What is at the target folder now.
 export type TargetState = { kind: "missing" } | { kind: "other" } | { kind: "repo"; remote: string | null }
 
-const AUTH_FAILURE = /authentication failed|could not read (username|password)|terminal prompts disabled|permission denied \(publickey\)|repository not found|requested url returned error: 40[13]/i
+const AUTH_FAILURE = /authentication failed|could not read (username|password)|terminal prompts disabled|permission denied \(publickey\)|repository not found|requested url returned error: 40[13]|interactivity has been disabled/i
 
 export function resolveManagedRoot(env: NodeJS.ProcessEnv = process.env, home: string = os.homedir()): string {
   const chosen = readEnv(env, "GOT6_WORKSPACE")?.trim()

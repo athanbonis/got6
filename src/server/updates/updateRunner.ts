@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
-import { hardenedArgs } from "../core/git.js"
+import { backgroundGitEnv, hardenedArgs } from "../core/git.js"
 import { findNodeTool, type Launch } from "../shell/programLaunch.js"
 import { type UpdateProgram, type UpdateResult, type UpdateRunner } from "./update.js"
 
@@ -37,7 +37,7 @@ const runStep = (program: UpdateProgram, args: string[], cwd: string, timeoutMs:
       cwd,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      env: backgroundGitEnv(),
     })
     let output = ""
     const keep = (chunk: Buffer): void => {

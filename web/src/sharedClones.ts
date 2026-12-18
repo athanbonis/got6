@@ -7,6 +7,11 @@ export function sharedWithText(others: number): string {
   return others === 1 ? "shared with 1 other space" : `shared with ${others} other spaces`
 }
 
+// One line for the whole panel when a clone's last fetch failed for sign-in; null when none did.
+export function signInNote(repos: ReadonlyArray<{ needsSignIn?: boolean }>): string | null {
+  return repos.some((repo) => repo.needsSignIn === true) ? "Couldn't fetch: sign in to GitHub" : null
+}
+
 // "fetched 5 min ago"; "not fetched yet" when never.
 export function fetchedText(at: number | undefined, now: number): string {
   if (at === undefined) return "not fetched yet"

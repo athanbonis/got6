@@ -13,6 +13,8 @@ export interface AttachedRepo {
   sharedWith?: number
   // When the clone was last fetched (ms).
   fetchedAt?: number
+  // The last fetch failed for sign-in (same in every space that uses the clone); absent otherwise.
+  needsSignIn?: true
 }
 
 export interface SpaceReposView {

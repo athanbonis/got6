@@ -1,5 +1,5 @@
 import path from "node:path"
-import { SAFE_GIT_CONFIG } from "../core/git.js"
+import { SAFE_GIT_CONFIG, SAFE_GIT_ENV } from "../core/git.js"
 
 // The environment for a command that runs with no card: the usual run_command one (commandEnv), made safe for git and gh.
 // Variables that can send git or gh to another program, folder, host or file are dropped; fixed git settings win over the repo's own config.
@@ -31,7 +31,7 @@ export function readOnlyEnv(base: Readonly<Record<string, string>>, platform: No
   const out: Record<string, string> = {}
   for (const [name, value] of Object.entries(base)) {
     const upper = name.toUpperCase()
-    if (DROP_EXACT.has(upper) || DROP_PREFIX.some((prefix) => upper.startsWith(prefix))) continue
+    if (Object.hasOwn(SAFE_GIT_ENV, upper) || DROP_EXACT.has(upper) || DROP_PREFIX.some((prefix) => upper.startsWith(prefix))) continue
     out[name] = upper === "PATH" ? cleanPath(value, platform) : value
   }
   const config = [...SAFE_GIT_CONFIG.filter(([key]) => !(writes && key === "core.hooksPath")), ...MORE_CONFIG]
@@ -43,7 +43,7 @@ export function readOnlyEnv(base: Readonly<Record<string, string>>, platform: No
   // No file is written to refresh the index; no lazy fetch of a missing object from a remote.
   if (!writes) out.GIT_OPTIONAL_LOCKS = "0"
   // Nothing may ask a question: there is nobody at a terminal.
-  out.GIT_TERMINAL_PROMPT = "0"
+  Object.assign(out, SAFE_GIT_ENV)
   out.GH_PROMPT_DISABLED = "1"
   out.GH_NO_UPDATE_NOTIFIER = "1"
   out.GIT_NO_LAZY_FETCH = "1"
