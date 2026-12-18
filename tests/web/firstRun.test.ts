@@ -43,8 +43,12 @@ test("a quiet check after Skip setup gives one short note: no working agent, or 
   const bad = (id: "claude" | "gh" | "git" | "agy" | "codex") => setupCheck(id, id === "agy" || id === "codex" ? "sign-in" : "missing", "")
   // One agent that works is enough: no agent is named for being missing.
   expect(problemNote([bad("claude"), ok("gh"), ok("git"), bad("agy"), bad("codex")], true)).toBeNull()
-  expect(problemNote([bad("gh"), ok("git")], true)).toBe("GitHub CLI is missing, so some features are off. Setup has the details.")
-  expect(problemNote([bad("gh"), bad("git")], true)).toBe("GitHub CLI and git are missing, so some features are off. Setup has the details.")
+  // gh is optional and never named, in any state.
+  expect(problemNote([bad("gh"), ok("git")], true)).toBeNull()
+  expect(problemNote([setupCheck("gh", "sign-in", ""), setupCheck("gh", "no-answer", ""), ok("git")], true)).toBeNull()
+  expect(problemNote([bad("gh"), bad("git")], true)).toBe("git is missing, so some features are off. Setup has the details.")
+  expect(problemNote([setupCheck("git", "failed", "")], true)).toBe("git can't run, so some features are off. Setup has the details.")
+  expect(problemNote([setupCheck("git", "no-answer", "")], true)).toBeNull()
   expect(problemNote([ok("gh"), ok("git")], false)).toBe("None of your agents works yet, so some features are off. Setup has the details.")
   expect(problemNote([bad("git")], false)).toBe("None of your agents works yet and git is missing, so some features are off. Setup has the details.")
   // Not known is not a problem.

@@ -3,7 +3,7 @@ import type { CheckId } from "../../src/shared/firstRun.js"
 import { useOnHost } from "./onHost.js"
 import { fetchCheck } from "./setupApi.js"
 import { CopyCommand, SetupIcon, Spinner } from "./SetupParts.js"
-import { NEEDED_IDS, toolsView, type ToolCard, type ToolStates } from "./toolsView.js"
+import { TOOL_IDS, toolsView, type ToolCard, type ToolStates } from "./toolsView.js"
 import { ToolMark } from "./ToolMark.js"
 import { TOOL_MARKS } from "./toolMarks.js"
 
@@ -62,7 +62,7 @@ export function SetupTools({ dark }: { dark: boolean }) {
     void check(id)
   }
   useEffect(() => {
-    for (const id of NEEDED_IDS) void check(id)
+    for (const id of TOOL_IDS) void check(id)
   }, [])
   // A card that went away took the focus with it: keep it here.
   useEffect(() => {

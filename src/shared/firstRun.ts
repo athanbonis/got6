@@ -99,10 +99,10 @@ export function shouldShowSetup(input: { progress: SetupProgress; spaceCount: nu
   return input.spaceCount === 0
 }
 
-// What Got6 needs (gh, git) and the agents. Any one agent or API provider that works is enough (see agentChoices.ts), so no agent is needed by itself.
+// What Got6 needs (git; gh is optional) and the agents. Any one agent or API provider that works is enough (see agentChoices.ts), so no agent is needed by itself.
 export const CHECK_IDS = ["claude", "gh", "git", "agy", "codex"] as const
 export type CheckId = (typeof CHECK_IDS)[number]
-const NEEDED_CHECKS: readonly CheckId[] = ["gh", "git"]
+const NEEDED_CHECKS: readonly CheckId[] = ["git"]
 
 export function isCheckId(value: unknown): value is CheckId {
   return CHECK_IDS.some((id) => id === value)

@@ -6,6 +6,7 @@ import type { GhResult, GhRunner } from "../core/gh.js"
 import { CLAUDE_LINK, claudeInstallCommand } from "../engine/claude/claudeInstall.js"
 import { CODEX_LINK, codexInstallCommand } from "../engine/codex/codexInstall.js"
 import { installHelp, type LinuxFamily } from "./installCommands.js"
+import { GH_AUTH_JSON_ARGS, GH_AUTH_PLAIN_ARGS, ghTooOld, readGhAuth } from "./ghAuthStatus.js"
 
 // Read-only checks for the first-run setup. The only claude run is its own read-only status command, for the account.
 
@@ -85,16 +86,26 @@ export function withTimeout<T>(work: Promise<T>, ms: number, fallback: T): Promi
   return Promise.race([work, late]).finally(() => clearTimeout(timer))
 }
 
+// gh's sign-in: true, false (no account or HTTP 401), null (no answer: rate limit, network, timeout) or "missing".
+export async function ghAuth(gh: GhRunner, timeoutMs: number = GH_CHECK_TIMEOUT_MS): Promise<boolean | null | "missing"> {
+  const ask = async (): Promise<boolean | null | "missing"> => {
+    // `gh auth status` only reads gh's own sign-in state.
+    const json = await gh([...GH_AUTH_JSON_ARGS])
+    if (json.missing) return "missing"
+    if (!ghTooOld(json)) return readGhAuth(json)
+    // A gh without --json: only the exit code tells.
+    const plain = await gh([...GH_AUTH_PLAIN_ARGS])
+    if (plain.missing) return "missing"
+    return plain.code === 0 ? true : null
+  }
+  return withTimeout<boolean | null | "missing">(ask().catch(() => null), timeoutMs, null)
+}
+
 async function ghFacts(deps: CheckDeps): Promise<Pick<CheckFacts, "ghFound" | "ghSignedIn">> {
   if ((await deps.find("gh")) === null) return { ghFound: false, ghSignedIn: false }
-  // `gh auth status` only reads gh's own sign-in state.
-  const auth = await withTimeout<GhResult | null | "late">(
-    deps.gh(["auth", "status"]).catch(() => null),
-    deps.ghTimeoutMs ?? GH_CHECK_TIMEOUT_MS,
-    "late",
-  )
-  if (auth === "late") return { ghFound: true, ghSignedIn: null }
-  return { ghFound: auth?.missing !== true, ghSignedIn: auth !== null && !auth.missing && auth.code === 0 }
+  const auth = await ghAuth(deps.gh, deps.ghTimeoutMs ?? GH_CHECK_TIMEOUT_MS)
+  if (auth === "missing") return { ghFound: false, ghSignedIn: false }
+  return { ghFound: true, ghSignedIn: auth }
 }
 
 // claude counts as found only when Got6 can start it, so Setup never passes a claude.cmd the Lead cannot run.
@@ -162,8 +173,8 @@ function describeCodex(found: boolean, signedIn: boolean | null, platform: NodeJ
 }
 
 function describeGh(facts: Pick<CheckFacts, "ghFound" | "ghSignedIn">, platform: NodeJS.Platform, linux: LinuxFamily | null): SetupCheck {
-  if (!facts.ghFound) return setupCheck("gh", "missing", "gh not found.", { fix: "Install the GitHub CLI (cli.github.com).", ...installHelp("gh", platform, linux) })
-  if (facts.ghSignedIn === null) return setupCheck("gh", "no-answer", "gh did not answer in time.", { fix: "Check its sign-in in a terminal.", command: "gh auth status" })
+  if (!facts.ghFound) return setupCheck("gh", "missing", "gh not installed. Optional: adds PR and CI status.", { fix: "Install the GitHub CLI (cli.github.com).", ...installHelp("gh", platform, linux) })
+  if (facts.ghSignedIn === null) return setupCheck("gh", "no-answer", "gh could not check its sign-in.", { fix: "Check its sign-in in a terminal.", command: "gh auth status" })
   if (!facts.ghSignedIn) return setupCheck("gh", "sign-in", "gh is not signed in.", { fix: "Sign in to GitHub.", command: "gh auth login" })
   return setupCheck("gh", "ready", "gh is signed in.")
 }

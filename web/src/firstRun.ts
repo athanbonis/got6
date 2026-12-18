@@ -52,9 +52,14 @@ export function shownSteps(input: { hooks: HooksState; only?: readonly SetupStep
 // One short note when no agent works or a tool Got6 needs is not ready; null when all is well. No single agent is needed, so none
 // is ever named here. agentWorks null: can't be told, so it says nothing about it.
 export function problemNote(checks: readonly SetupCheck[], agentWorks: boolean | null): string | null {
-  const missing = checks.filter((check) => !check.ok && !check.optional).map((check) => CHECK_LABELS[check.id])
-  const tools = missing.length === 0 ? null : `${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} missing`
-  const parts = [agentWorks === false ? "None of your agents works yet" : null, tools].filter((part) => part !== null)
+  // gh is optional and never named; a check with no answer says nothing.
+  const needed = checks.filter((check) => !check.ok && !check.optional && check.id !== "gh")
+  const group = (state: string, one: string, many: string): string | null => {
+    const names = needed.filter((check) => check.state === state).map((check) => CHECK_LABELS[check.id])
+    return names.length === 0 ? null : `${names.join(" and ")} ${names.length === 1 ? one : many}`
+  }
+  const tools = [group("missing", "is missing", "are missing"), group("sign-in", "needs a sign-in", "need a sign-in"), group("failed", "can't run", "can't run")]
+  const parts = [agentWorks === false ? "None of your agents works yet" : null, ...tools].filter((part) => part !== null)
   return parts.length === 0 ? null : `${parts.join(" and ")}, so some features are off. Setup has the details.`
 }
 
