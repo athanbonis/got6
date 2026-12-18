@@ -81,8 +81,15 @@ export interface BrowserRun {
   bin: string
   file: string
   timeoutMs?: number
-  // Where the throwaway profile goes; absent: the system temp folder.
+  // Where the throwaway profile goes; absent: the process's temp folder (under tests, the run's own folder).
   tempRoot?: string
+}
+
+// Chromium's temp files go in the profile, so removing it removes them too. On Linux and macOS its lock socket sits in
+// TMPDIR and a socket path must stay under ~104 characters, which a deep run folder breaks ("Socket path too long").
+// The browser starts in the profile, so "." is the profile with a short path. Windows has no such socket.
+export function browserTmp(profile: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === "win32" ? profile : "."
 }
 
 // The facts from each view; a board page has the desktop view only.
@@ -90,10 +97,9 @@ export async function collectFacts(run: BrowserRun): Promise<{ name: string; pag
   // Unreadable: the whole check is "not checked", as a page styled by the kit would look wrong without it.
   const kit = await readKitCss()
   const profile = await mkdtemp(path.join(run.tempRoot ?? tmpdir(), "got6-vcheck-"))
-  const child = spawn(run.bin, ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-extensions", "--no-first-run", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", env: { ...process.env, TMPDIR: profile, TEMP: profile, TMP: profile } })
+  let child: ReturnType<typeof spawn> | undefined
   let timer: NodeJS.Timeout | undefined
   const failed = new Promise<never>((_, rej) => {
-    child.once("error", rej)
     timer = setTimeout(() => rej(new Error("timed out")), run.timeoutMs ?? CHECK_TIMEOUT_MS)
   })
   const work = async (): Promise<{ name: string; page: PageFacts }[]> => {
@@ -128,11 +134,14 @@ export async function collectFacts(run: BrowserRun): Promise<{ name: string; pag
     client.close()
     return out
   }
+  // Everything after the profile exists is inside the try, so a throw anywhere (even from spawn) still removes it.
   try {
-    return await Promise.race([work(), failed])
+    child = spawn(run.bin, ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-extensions", "--no-first-run", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", cwd: profile, env: { ...process.env, TMPDIR: browserTmp(profile), TEMP: profile, TMP: profile } })
+    const spawnFailed = new Promise<never>((_, rej) => child?.once("error", rej))
+    return await Promise.race([work(), failed, spawnFailed])
   } finally {
     if (timer !== undefined) clearTimeout(timer)
-    child.kill("SIGKILL")
+    child?.kill("SIGKILL")
     await new Promise((r) => setTimeout(r, 100))
     await rm(profile, { recursive: true, force: true }).catch(() => undefined)
   }
