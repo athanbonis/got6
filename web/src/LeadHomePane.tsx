@@ -6,6 +6,7 @@ import type { BoardCard } from "./boardCards.js"
 import type { ExtraLine } from "./Channel.js"
 import { HeldJobs } from "./HeldJobs.js"
 import type { CardContext, ConversationTarget } from "./LeadCards.js"
+import { OwnerGreeting, useOwnerGreeting } from "./OwnerGreeting.js"
 import { cardDomId, chatCards, FIRST_RUN_EXAMPLES, isFirstRun, landingDue, leadNewId, leadNotResponding, readLeadSeen, writeLeadSeen, otherPrefix, projectLines, readRailFolded, writeRailFolded, type ProjectLine } from "./leadChat.js"
 import { leadSentence, type HomeCounts, type HomeSections } from "./leadHome.js"
 import { DecisionDeck } from "./DecisionDeck.js"
@@ -92,6 +93,8 @@ interface LeadHomeProps {
   onOpenSpaces: () => void
   onOpenConversation: (target: ConversationTarget) => void
   onChanged: () => void
+  // Opens Settings on the profile.
+  onOpenSettings: () => void
   // There is a lead to type to; else the box goes through the job route.
   chatReady: boolean
   // The calm view's box: to the lead by the normal send path, or the job route while no lead runs.
@@ -225,7 +228,7 @@ function AskNote({ note, id }: { note: { text: string; error: boolean } | null; 
   )
 }
 
-export function FirstRun({ props, onSent }: { props: LeadHomeProps; onSent: () => void }) {
+export function FirstRun({ props, onSent, greeting }: { props: LeadHomeProps; onSent: () => void; greeting: ReactNode }) {
   const { busy, note, submit } = useAsk(props, onSent)
   const input = useRef<HTMLInputElement>(null)
   const voice = useInputVoice(input, props.onText)
@@ -235,8 +238,12 @@ export function FirstRun({ props, onSent }: { props: LeadHomeProps; onSent: () =
       <span className="lead-av big" aria-hidden="true">
         <LeadIcon name="spark" />
       </span>
-      <h1>Hi, I'm Got6. What should we get done?</h1>
-      <p className="lead-hello-sub">I run the agents; you make the calls.</p>
+      {greeting ?? (
+        <>
+          <h1>Hi, I'm Got6. What should we get done?</h1>
+          <p className="lead-hello-sub">I run the agents; you make the calls.</p>
+        </>
+      )}
       <form className="lead-big" onSubmit={(event) => void submit(event)}>
         <input
           ref={input}
@@ -376,6 +383,8 @@ export function LeadHome(props: LeadHomeProps) {
   const chipSets = useMemo(() => messageSpaces(props.leadMessages, doneEntries, props.spaces, props.deskId), [props.leadMessages, doneEntries, props.spaces, props.deskId])
   const spaceChips = useMemo(() => ({ sets: chipSets, open: props.onOpenSpace }), [chipSets, props.onOpenSpace])
   const projects = projectLines({ spaces: props.spaces, deskId: props.deskId, cards: props.cards, asks: props.asks, decisions })
+  const hello = useOwnerGreeting(props.engineUp, props.leadMessages.length, sent)
+  const greeting = hello.show ? <OwnerGreeting onSettings={props.onOpenSettings} onDismiss={hello.dismiss} /> : null
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
   // The Shell: one layer per space; centred on an empty chat or after idle time, not mounted while the chat is in use (the calm landing has its own).
   const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }))), [projects, props.agents, props.spaces, props.asks, decisions, props.deskId])
@@ -393,7 +402,7 @@ export function LeadHome(props: LeadHomeProps) {
   if (first)
     return (
       <main className="channel lead-home first" aria-label="Lead">
-        <FirstRun props={props} onSent={() => setSent(true)} />
+        <FirstRun props={props} onSent={() => setSent(true)} greeting={greeting} />
       </main>
     )
   const sentence = leadSentence(props.counts)
@@ -415,7 +424,7 @@ export function LeadHome(props: LeadHomeProps) {
           {props.railSlot === undefined && <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
-              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: shellMode === "empty" ? <ShellLanding place="empty" state={shellState} layers={shellLayers} summary={shellSays} /> : null, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
+              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: shellMode === "empty" || greeting !== null ? <>{greeting}{shellMode === "empty" && <ShellLanding place="empty" state={shellState} layers={shellLayers} summary={shellSays} />}</> : null, newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
             </LeadChatContext.Provider>
           ) : (
             <>

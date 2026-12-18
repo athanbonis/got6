@@ -1036,6 +1036,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           {listShown && <div className="list-backdrop" aria-hidden="true" onMouseDown={() => closeList(true)} />}
           {leadOpen ? (
             <LeadHome
+              onOpenSettings={() => openSettings("profile")}
               view={leadDeskView}
               lead={lead}
               deskId={desk?.id ?? null}
