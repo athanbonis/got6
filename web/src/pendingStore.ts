@@ -1,4 +1,4 @@
-import { afterReload, beginPending, confirmPending, editPending, failPending, retryPending, type BeginInput, type PendingSend } from "./pendingSend.js"
+import { afterReload, beginPending, confirmPending, editPending, expireRestored, failPending, RESTORED_GRACE_MS, retryPending, type BeginInput, type PendingSend } from "./pendingSend.js"
 
 // The sends not yet in the feed, shared by every channel box and outliving them. Kept in this tab's sessionStorage,
 // so a reload finds them: the feed then decides which reached the server.
@@ -41,6 +41,7 @@ export class PendingStore {
 
   constructor(private readonly disk: Storage | null = storage()) {
     this.list = afterReload(parsePending(disk?.getItem(STORAGE_KEY) ?? null))
+    if (this.list.some((entry) => entry.restored && entry.status === "pending")) setTimeout(() => this.set(expireRestored(this.list)), RESTORED_GRACE_MS)
     if (typeof window !== "undefined") {
       // beforeunload comes first: the request is cut when the new page commits, and its failure can land before pagehide.
       window.addEventListener("beforeunload", () => this.markLeaving(true))

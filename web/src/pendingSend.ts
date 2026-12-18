@@ -140,9 +140,18 @@ export function retryPending(list: readonly PendingSend[], key: string): { list:
   return { list: change(list, key, () => entry), entry }
 }
 
-// A load after a reload: a send that was still going may have reached the server or not. Until the feed says, it shows as not sent.
+// A load after a reload: a send that was still going may have reached the server or not, and a slow server may still store it.
+// It keeps its clock (no Retry, so it cannot go twice) until the feed has it, or until RESTORED_GRACE_MS turn it into "Not sent".
 export function afterReload(list: readonly PendingSend[]): PendingSend[] {
-  return list.map((entry) => (entry.status === "pending" && entry.confirmedId === null ? { ...entry, status: "failed", error: "interrupted", restored: true } : entry))
+  return list.map((entry) => (entry.status === "pending" && entry.confirmedId === null ? { ...entry, restored: true } : entry))
+}
+
+// How long a send restored by a reload waits for the feed before it shows as "Not sent".
+export const RESTORED_GRACE_MS = 15_000
+
+// The wait is over: a restored send the feed still lacks shows as "Not sent". It can still match if the message comes later.
+export function expireRestored(list: readonly PendingSend[]): PendingSend[] {
+  return list.map((entry) => (entry.restored && entry.status === "pending" && entry.confirmedId === null ? { ...entry, status: "failed", error: "interrupted" } : entry))
 }
 
 export function pendingMessage(entry: PendingSend): Message {

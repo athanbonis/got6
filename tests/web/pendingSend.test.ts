@@ -1,11 +1,15 @@
 import { afterEach, expect, test, vi } from "vitest"
 import { REPLY_INSTRUCTION, type Message } from "../../src/shared/types.js"
 import { draftForSend, joinDraft, withoutSegment } from "../../web/src/drafts.js"
-import { CONFIRMED_GRACE_MS, isPendingMessageId, pendingMessageId, reconcile, savedDraft, shownDraft } from "../../web/src/pendingSend.js"
+import { CONFIRMED_GRACE_MS, RESTORED_GRACE_MS, isPendingMessageId, pendingMessageId, reconcile, savedDraft, shownDraft } from "../../web/src/pendingSend.js"
 import { PendingStore } from "../../web/src/pendingStore.js"
 
 const AGENT = { paneId: "w1:p1", workspaceId: "w1", name: "alpha", agentType: "claude" }
 const BOX = "w1"
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 function prompt(id: string, text: string, paneId = AGENT.paneId): Message {
   return { id, kind: "prompt", workspaceId: "w1", paneId, agentName: "alpha", agentType: "claude", at: "2026-12-18T10:00:00.000Z", text, queued: false }
@@ -188,9 +192,11 @@ test("reload while pending to the lead: the stored copy lost a trailing reply te
 })
 
 test("reload while pending: the server does not have it, so it shows as Not sent with its text, and Retry sends it", () => {
+  vi.useFakeTimers()
   const disk = new Disk()
   const key = begin(new PendingStore(disk), "deploy it", [prompt("m0", "old")])
   const after = new PendingStore(disk)
+  vi.advanceTimersByTime(RESTORED_GRACE_MS)
   const feed = view(after, [prompt("m0", "old")])
   expect(feed.views.get(pendingMessageId(key))?.status).toBe("failed")
   expect(feed.messages.at(-1)).toMatchObject({ kind: "prompt", text: "deploy it" })
@@ -240,10 +246,6 @@ test("withoutSegment takes a standing piece out of the draft and leaves text typ
   expect(joinDraft([], "c")).toBe("c")
 })
 
-afterEach(() => {
-  vi.useRealTimers()
-})
-
 test("a send cut by a reload is not marked failed by the old page, so the message the slow server stores later takes its bubble", () => {
   vi.useFakeTimers()
   const disk = new Disk()
@@ -253,10 +255,33 @@ test("a send cut by a reload is not marked failed by the old page, so the messag
   before.markLeaving(true)
   before.fail(key, "network")
   const after = new PendingStore(disk)
-  expect(view(after, [prompt("old", "earlier")]).views.get(pendingMessageId(key))?.status).toBe("failed")
+  expect(view(after, [prompt("old", "earlier")]).views.get(pendingMessageId(key))?.status).toBe("pending")
   const feed = view(after, [prompt("old", "earlier"), prompt("m1", "check the tests")])
   expect(own(feed.messages).map((message) => message.id)).toEqual(["old", "m1"])
   expect(after.snapshot()).toEqual([])
+})
+
+test("reload while a slow server holds it: the clock stays, Retry does nothing, and the late message takes the bubble once", () => {
+  vi.useFakeTimers()
+  const disk = new Disk()
+  const key = begin(new PendingStore(disk), "ship it", [prompt("m0", "old")])
+  const after = new PendingStore(disk)
+  vi.advanceTimersByTime(RESTORED_GRACE_MS - 1000)
+  expect(view(after, [prompt("m0", "old")]).views.get(pendingMessageId(key))?.status).toBe("pending")
+  expect(after.retry(key)).toBeNull()
+  const feed = view(after, [prompt("m0", "old"), prompt("m1", "ship it")])
+  expect(own(feed.messages).map((message) => message.id)).toEqual(["m0", "m1"])
+  expect(after.snapshot()).toEqual([])
+})
+
+test("a restored send that turned Not sent still takes a message that comes later, so it is not shown twice", () => {
+  vi.useFakeTimers()
+  const disk = new Disk()
+  const key = begin(new PendingStore(disk), "ship it")
+  const after = new PendingStore(disk)
+  vi.advanceTimersByTime(RESTORED_GRACE_MS)
+  expect(view(after, []).views.get(pendingMessageId(key))?.status).toBe("failed")
+  expect(own(view(after, [prompt("m1", "ship it")]).messages).map((message) => message.id)).toEqual(["m1"])
 })
 
 test("a cancelled leave: the page is still here a little later, so the failure counts and shows as Not sent", () => {
