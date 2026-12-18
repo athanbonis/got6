@@ -1,52 +1,55 @@
-// The send animation: the text lifts from the message box and settles into its new bubble.
-// Pure rules and maths; Composer.tsx only measures and plays it (see sendFlight.ts).
+// The send animation, WhatsApp style: the real bubble slides up a short way and fades in; the feed glides down with it.
+// Pure rules here; sendSlide.ts plays it on the bubble that arrives.
 
-export const SEND_MS = 280
+export const SEND_MS = 220
+export const SEND_RISE_PX = 14
+export const SEND_SCALE = 0.96
+export const SEND_EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
+// How long after pressing Send a new own bubble still counts as that send's.
+export const SEND_WINDOW_MS = 4000
 
-export interface Box {
-  left: number
-  top: number
-  width: number
-  height: number
+export interface SlideSpec {
+  keyframes: Keyframe[]
+  options: KeyframeAnimationOptions
 }
 
-// Only the message box's own Send flies. Cards and chips send through other paths and never ask.
-export function shouldFly(input: { reducedMotion: boolean; fromComposer: boolean; from: Box | null; to: Box | null }): boolean {
-  if (input.reducedMotion || !input.fromComposer) return false
-  return usable(input.from) && usable(input.to)
-}
-
-function usable(box: Box | null): box is Box {
-  return box !== null && box.width > 0 && box.height > 0
-}
-
-// A CSS cubic-bezier(x1, y1, x2, y2) as a function of time 0..1.
-export function bezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
-  const at = (a: number, b: number, u: number): number => 3 * a * (1 - u) * (1 - u) * u + 3 * b * (1 - u) * u * u + u * u * u
-  return (t) => {
-    if (t <= 0) return 0
-    if (t >= 1) return 1
-    let lo = 0
-    let hi = 1
-    for (let i = 0; i < 24; i += 1) {
-      const mid = (lo + hi) / 2
-      if (at(x1, x2, mid) < t) lo = mid
-      else hi = mid
-    }
-    return at(y1, y2, (lo + hi) / 2)
+// transform and opacity only. Null with reduced motion: the bubble just appears.
+export function slideSpec(reducedMotion: boolean): SlideSpec | null {
+  if (reducedMotion) return null
+  return {
+    keyframes: [
+      { transform: `translateY(${SEND_RISE_PX}px) scale(${SEND_SCALE})`, opacity: 0 },
+      { transform: "none", opacity: 1 },
+    ],
+    options: { duration: SEND_MS, easing: SEND_EASE },
   }
 }
 
-export const sendEase = bezier(0.2, 0.8, 0.2, 1)
-
-// Where the copy is at progress 0..1 (before easing): from the box's text to the bubble, measured again each frame so it lands on the bubble wherever that has moved.
-export function flightAt(from: Box, to: Box, progress: number): { x: number; y: number; opacity: number } {
-  const e = sendEase(progress)
-  return { x: from.left + (to.left - from.left) * e, y: from.top + (to.top - from.top) * e, opacity: 0.55 + 0.45 * e }
+// How the feed follows a new message at the bottom: gliding for the user's own send, else as before.
+export function followBehavior(sending: boolean, reducedMotion: boolean): ScrollBehavior {
+  return sending && !reducedMotion ? "smooth" : "auto"
 }
 
-// The newest own bubble that was not there before the send.
-export function newestOwn<T>(now: readonly T[], before: ReadonlySet<T>): T | null {
-  for (let i = now.length - 1; i >= 0; i -= 1) if (!before.has(now[i])) return now[i]
-  return null
+// One send's moment: open when Send is pressed, closed by the first own bubble that arrives (it animates once), by a failure, or by time.
+export class SendWindow {
+  private until = 0
+
+  open(now: number): void {
+    this.until = now + SEND_WINDOW_MS
+  }
+
+  close(): void {
+    this.until = 0
+  }
+
+  active(now: number): boolean {
+    return now < this.until
+  }
+
+  // True once for the bubble that answers this send.
+  claim(now: number): boolean {
+    if (!this.active(now)) return false
+    this.until = 0
+    return true
+  }
 }

@@ -39,7 +39,9 @@ import { useAutocomplete } from "./autocompletePref.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useVoice } from "./useVoice.js"
 import { appendTranscript } from "./voiceInsert.js"
-import { flyToBubble, liftOff } from "./sendFlight.js"
+import { beginSend, endSend } from "./sendSlide.js"
+import type { OptimisticSend } from "./usePendingSends.js"
+import { draftForSend, withoutSegment } from "./drafts.js"
 import { ghostKey } from "./autocompleteSuggest.js"
 import { useTypingPresence } from "./useTypingPresence.js"
 import type { LinkItem } from "./autocompleteLinks.js"
@@ -68,6 +70,9 @@ interface ComposerProps {
   onDraft: (spaceId: string, text: string) => void
   // Reports a send's progress so the stored draft follows it even after this box is gone.
   onDraftSend: (spaceId: string, sent: string, phase: SendPhase, stillOpen: boolean) => void
+  // With it, a message to an agent is a bubble in the feed the moment Send is pressed (see pendingSend.ts), and the box clears at once.
+  // The saved draft keeps the text until the server answers.
+  optimistic?: OptimisticSend
   takeFocus: (spaceId: string) => boolean
   // A change asks the open box to take focus again.
   focusRequest: number
@@ -384,6 +389,20 @@ export function Composer(props: ComposerProps) {
     onDraft(spaceId, text)
   }, [onDraft, spaceId, text])
 
+  // Edit on a "Not sent" bubble puts its text back in front of what was typed since.
+  const shownText = useRef(text)
+  shownText.current = text
+  const { optimistic } = props
+  useEffect(
+    () =>
+      optimistic?.listen((event) => {
+        const next = draftForSend(shownText.current, event.entry.typed, "failed")
+        setText(next)
+        onDraft(spaceId, next)
+      }),
+    [optimistic, onDraft, spaceId],
+  )
+
   // Mounting is opening the channel; the caret goes after any kept draft.
   const [opening] = useState(() => () => takeFocus(spaceId))
   useEffect(() => {
@@ -547,14 +566,16 @@ export function Composer(props: ComposerProps) {
     const sent = text
     setSending(true)
     onDraftSend(spaceId, sent, "start", true)
-    const lift = liftOff(input.current)
+    beginSend()
     const failed = await send(full.text)
     onDraftSend(spaceId, sent, failed === null ? "sent" : "failed", open.current)
     setSending(false)
-    if (failed !== null) return setError(failed)
+    if (failed !== null) {
+      endSend()
+      return setError(failed)
+    }
     setError(null)
     setText((current) => textAfterSend(current, sent))
-    flyToBubble(lift)
   }
 
   const submit = async (confirmed = false): Promise<void> => {
@@ -589,18 +610,30 @@ export function Composer(props: ComposerProps) {
     const sent = text
     const sentImages = attachments.items.map((item) => item.key)
     setSending(true)
-    onDraftSend(spaceId, sent, "start", true)
-    const lift = liftOff(input.current)
-    const result = await onSend(target.paneId, full.text, replying?.messageId ?? null, readyIds(attachments.items), full.pastes)
-    onDraftSend(spaceId, sent, result.ok ? "sent" : "failed", open.current)
+    const targetAgent = agents.find((agent) => agent.paneId === target.paneId)
+    const replyId = replying?.messageId ?? null
+    const imageIds = readyIds(attachments.items)
+    beginSend()
+    // A bubble at once: the saved draft keeps the text until the server answers, only the box clears.
+    const pendingKey = optimistic !== undefined && targetAgent !== undefined ? optimistic.begin({ agent: targetAgent, typed: sent, text: full.text, replyTo: replyId, images: imageIds, pastes: full.pastes }) : null
+    if (pendingKey === null) onDraftSend(spaceId, sent, "start", true)
+    else setText((current) => textAfterSend(current, sent))
+    const result = await onSend(target.paneId, full.text, replyId, imageIds, full.pastes)
+    if (pendingKey !== null) optimistic?.done(pendingKey, result)
+    // With a bubble a failure is told there once ("Not sent"), which holds the text: the saved draft lets go of it either way.
+    onDraftSend(spaceId, sent, result.ok || pendingKey !== null ? "sent" : "failed", open.current)
     setSending(false)
+    if (!result.ok && pendingKey !== null) {
+      endSend()
+      return attachments.remove(sentImages)
+    }
     if (!result.ok) {
-      return setError(sendErrorText(result.error, agents.find((agent) => agent.paneId === target.paneId)?.name ?? "The agent"))
+      endSend()
+      return setError(sendErrorText(result.error, targetAgent?.name ?? "The agent"))
     }
     setError(null)
-    setText((current) => textAfterSend(current, sent))
+    if (pendingKey === null) setText((current) => textAfterSend(current, sent))
     attachments.remove(sentImages)
-    flyToBubble(lift)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {

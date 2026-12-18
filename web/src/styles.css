@@ -3562,7 +3562,7 @@ button.step-head:focus-visible {
 }
 
 /* Chat-style ticks under the owner's messages. */
-.msg-ticks { font-size: 12px; line-height: 1; letter-spacing: -0.15em; color: var(--muted); margin-top: 3px }
+.msg-ticks { font-size: 12px; line-height: 1; letter-spacing: -0.15em; color: var(--muted); margin-top: 3px; text-align: right }
 .msg-ticks.read { color: var(--link) }
 
 /* Way back from a full-page view opened from Lead. */
@@ -3729,3 +3729,8 @@ button.step-head:focus-visible {
 .path-link {
   -webkit-touch-callout: none;
 }
+/* A send still going: a small dim clock where the tick comes. Failed: a small line with Retry. */
+.msg-sending { opacity: 0.7; height: 12px }
+.msg-sending svg { display: inline-block; vertical-align: top }
+.msg-notsent { font-size: 12px; line-height: 1.2; color: var(--muted); margin-top: 3px }
+.msg-notsent .link { font-size: inherit }
