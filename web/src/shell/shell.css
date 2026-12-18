@@ -90,7 +90,8 @@
 
 .shell-tail .shell-canvas.tiny {
   flex: none;
-  margin-inline-start: calc(24px + 6px - 6px);
+  margin: calc(var(--tail-pad, 0px) * -1);
+  margin-inline-start: var(--tail-start, 24px);
 }
 
 @media (prefers-reduced-motion: reduce) {

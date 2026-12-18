@@ -68,6 +68,9 @@ export function ShellSpaces(props: ShellSpacesProps) {
   const layer = props.layers.find((item) => item.id === picked)
   const rows = visibleRows(view, layer ? layer.id : null)
   const size = artSize(box)
+  // The full list: the spaces not shown above (quiet ones), after the active ones.
+  const shown = new Set(rows.map((row) => row.id))
+  const rest = spaces.filter((space) => space.id !== deskId && !shown.has(space.id))
   return (
     <div className="ss">
       <header className="ss-head">
@@ -119,6 +122,17 @@ export function ShellSpaces(props: ShellSpacesProps) {
               </li>
             ))}
           </ul>
+          {layer === undefined && rest.length > 0 && (
+            <ul className="ss-rows ss-rest">
+              {rest.map((space) => (
+                <li key={space.id} className="ss-row quiet">
+                  <button type="button" className="ss-open" onClick={() => props.onOpenSpace(space.id)}>
+                    <span className="ss-name">{space.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </div>

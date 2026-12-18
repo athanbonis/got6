@@ -1,7 +1,7 @@
 import type { Decision } from "../../src/shared/leadDesk.js"
 import { NoteDot } from "./NoteDot.js"
 import type { SwitchPreset } from "./agentControls.js"
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { leadChatLines } from "./leadChat.js"
 import { LeadChatContext } from "./leadMention.js"
 import type { AgentSwitches } from "./menuTypes.js"
@@ -180,10 +180,16 @@ function shellPx(): number {
   return typed >= 24 && typed <= 64 ? typed : TINY_SHELL_PX
 }
 
+// The drawing spans about 68% of its canvas, so the canvas is made larger and pulled back with negative margins: the visible shell is `px` across.
+const SHELL_FILL = 0.68
+
 function ShellTail({ state }: { state: ShellState }) {
+  const px = shellPx()
+  const box = Math.round(px / SHELL_FILL)
+  const pad = (box - px) / 2
   return (
-    <li className="shell-tail" aria-hidden="true">
-      <ShellCanvas size="tiny" width={shellPx()} height={shellPx()} state={state} />
+    <li className="shell-tail" aria-hidden="true" style={{ "--tail-pad": `${pad}px`, "--tail-start": `${24 + (TINY_SHELL_PX - px) / 2 - pad}px` } as CSSProperties}>
+      <ShellCanvas size="tiny" width={box} height={box} state={state} lookPx={TINY_SHELL_PX} />
     </li>
   )
 }

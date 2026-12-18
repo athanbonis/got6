@@ -276,3 +276,37 @@
 .spaces-home > .ss {
   padding-top: 8px;
 }
+
+/* The quiet spaces after the active ones: the same rows, name only, dim. */
+.ss-row.quiet {
+  padding: 4px 0;
+}
+
+.ss-row.quiet .ss-name {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+/* The Spaces page scrolls as one: title, shell and list together, nothing pinned or cut. */
+.spaces-home > .ss {
+  display: block;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.spaces-home > .ss > .ss-body {
+  display: block;
+  overflow: visible;
+}
+
+.spaces-home .ss-art {
+  margin-bottom: 12px;
+}
+
+
+/* The page's top edge fades out instead of cutting: the shell and the title leave softly. */
+.spaces-home > .ss {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 72px);
+}

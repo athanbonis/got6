@@ -3,7 +3,7 @@ import { addShell, type LoopShell } from "./shellLoop.js"
 import { approach, backingScale, BIG_SHAPE, blendWeights, FINISHED_S, layerAtY, showsLabels, weightsOf, type ShellState, type Weights } from "./shellGeometry.js"
 import { fpsOf } from "./shellScheduler.js"
 import { drawShell, readShellColors, type ShellColors } from "./shellDraw.js"
-import { shapeAt } from "./shellSizing.js"
+import { shapeAt, snapToDevice } from "./shellSizing.js"
 import { defaultLayers, type ShellLayer } from "./shellLayers.js"
 import { useReducedMotion } from "../useReducedMotion.js"
 
@@ -22,6 +22,8 @@ export interface ShellCanvasProps {
   // Draw the layer names when opened; defaults to on for the big shell.
   labels?: boolean
   className?: string
+  // Mockup: draw with the line look of a shell this many px across, whatever the box (so a roomier box only scales it).
+  lookPx?: number
   label?: string
   // Makes the canvas a button that explodes it.
   onToggle?: () => void
@@ -34,6 +36,16 @@ export interface ShellCanvasProps {
 function pickedIndex(p: ShellCanvasProps): number | null {
   const at = p.selected === undefined || p.selected === null ? -1 : (p.layers ?? []).findIndex((layer) => layer.id === p.selected)
   return at < 0 ? null : at
+}
+
+// Mockup: a tiny shell with a fixed look; on a light page its lines get the big shell's ink so they read at 1x.
+function shapeFor(p: ShellCanvasProps, colors: ShellColors) {
+  const dpr = window.devicePixelRatio
+  if (p.lookPx === undefined) return shapeAt(Math.max(p.width, p.height), dpr)
+  const shape = shapeAt(p.lookPx, dpr)
+  const rgb = colors.text.match(/\d+(\.\d+)?/g)?.slice(0, 3).map(Number) ?? [255, 255, 255]
+  const light = (rgb[0] + rgb[1] + rgb[2]) / 3 < 128
+  return light ? { ...shape, ink: Math.max(shape.ink, 1.5), hair: Math.max(shape.hair, snapToDevice(1, dpr)) } : shape
 }
 
 interface Live {
@@ -105,7 +117,7 @@ export function ShellCanvas(props: ShellCanvasProps) {
           el.width = Math.round(p.width * scale)
           el.height = Math.round(p.height * scale)
         }
-        drawShell({ ctx, scale, w: p.width, h: p.height, shape: shapeAt(Math.max(p.width, p.height), window.devicePixelRatio), layers: p.layers ?? defaultLayers(p.state), weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: showsLabels(p.size, p.labels), colors, finished: state === "finished", selected: pickedIndex(p) })
+        drawShell({ ctx, scale, w: p.width, h: p.height, shape: shapeFor(p, colors), layers: p.layers ?? defaultLayers(p.state), weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: showsLabels(p.size, p.labels), colors, finished: state === "finished", selected: pickedIndex(p) })
       },
     }
     sync.current = () => {
