@@ -223,16 +223,6 @@
   padding-top: 8px;
 }
 
-.ss .ss-all {
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.ss .ss-all:hover {
-  color: var(--text);
-}
-
 @media (max-width: 639px) {
   .spaces-home {
     padding-top: 56px;
@@ -242,4 +232,58 @@
   .spaces-home .ss-body {
     padding-top: 24px;
   }
+}
+
+/* Ways into a space: "All spaces" under the shell in every state, and the picked space's hint. Hairline, no fills. */
+.ss-chev {
+  flex: none;
+  align-self: center;
+}
+
+.ss-pill {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin: 0 auto 14px;
+  padding: 0 18px;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: 400 14px var(--font-ui, inherit);
+  cursor: pointer;
+}
+
+.ss-pill:hover,
+.ss-pill:active {
+  border-color: var(--text);
+}
+
+.ss-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin: 0 0 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 400 14px var(--font-ui, inherit);
+  cursor: pointer;
+}
+
+.ss-hint:hover,
+.ss-hint:active {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+}
+
+.ss-hint:focus-visible,
+.ss-pill:focus-visible {
+  outline: 1px dashed var(--muted);
+  outline-offset: 2px;
 }
