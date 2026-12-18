@@ -266,6 +266,10 @@ The lead's engine is one saved choice (`lead-engine.json`: a kind, a provider id
 - `server/providersStore.test.ts`: "a lead on a chosen provider whose key is gone refuses; it never falls back"; "the lead's choice applies only to the kind it names"; "the lead's fresh run follows the owner's choice, with a model, never its space's provider"
 - `server/deviceScope.test.ts`, `server/phoneAccess.test.ts`: the change is on the PC-only list, 403 for a Full access device
 
+A key the owner pastes for an API entry is kept only in `provider-secrets.json` (mode 600, also on every rewrite), never in `providers.json`, and no reply, error, log or Test result holds it: the pages get "key set" and the last 4 characters of a key of 12 or more. A key is used only for the type and address it was saved for. A pin to an entry that is off or gone refuses, never falls back. Redaction covers every key held and every one replaced or removed since start.
+
+- `server/providersList.test.ts`: "the routes never return a key: create, read, set, error and bad bodies"; "the secrets file is mode 0600, also its rewrites, and the key is in no other file"; "a key does not follow its entry to another address"; "redaction knows every key held, every key replaced or removed since start, and the variables' values"; "a pin to an entry that is off or removed refuses and never falls back"; "Test: refused key, redirect, timeout, no answer, too large, not a list; the reply holds a short line only"; "migration: pins to an old id keep working, also for an entry that was empty"
+
 ## 23. ✓✓ is never a guess where the agent can tell
 
 A prompt whose agent reports taking messages in shows ✓✓ only after that report, or after a reply when nothing was ahead of it; never because the agent is working. The report is stored, so it survives a reload and a restart, and is never undone. Kinds that cannot report keep the status and reply rule (`docs/engines.md`, "Check marks").

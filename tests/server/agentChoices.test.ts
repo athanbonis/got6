@@ -14,8 +14,8 @@ const HOST: SetupKind = { kind: "claude", label: "Claude Code", beta: false, has
 const CODEX: SetupKind = { ...HOST, kind: "codex", label: "Codex", beta: true, honours: ["autoHandover"], command: "codex", checkId: "codex" }
 const GROK: SetupKind = { ...HOST, kind: "grok", label: "Grok", beta: true, readOnly: true, command: "grok", checkId: null }
 
-function view(id: "openrouter" | "custom", config: Partial<ProviderView["config"]>, keyPresent: boolean): ProviderView {
-  return { id, label: id, config: { ...EMPTY_PROVIDER, ...config }, keyPresent }
+function view(id: "openrouter" | "custom", config: Partial<ProviderView["config"]>, keyPresent: boolean, keySet = false): ProviderView {
+  return { id, label: id, shown: id, type: id === "custom" ? "anthropic-compatible" : "openrouter", config: { ...EMPTY_PROVIDER, ...config }, keyPresent, keySet, keyEnding: null, usedBy: { spaces: 0, agents: 0, lead: false } }
 }
 
 // The lead engine's rows for these ids; null leaves the row out (not known).
@@ -184,8 +184,10 @@ test("Grok: missing, not startable, key set by name, or sign-in unknown; it neve
 })
 
 test("what a provider lacks is read from names and addresses only", () => {
-  expect(providerGaps("openrouter", EMPTY_PROVIDER)).toEqual(["key-name"])
-  expect(providerGaps("openrouter", { ...EMPTY_PROVIDER, keyEnv: "K" })).toEqual([])
-  expect(providerGaps("custom", { ...EMPTY_PROVIDER, keyEnv: "K" })).toEqual(["address"])
-  expect(providerGaps("custom", EMPTY_PROVIDER)).toEqual(["address", "key-name"])
+  expect(providerGaps("openrouter", EMPTY_PROVIDER, false)).toEqual(["key"])
+  expect(providerGaps("openrouter", { ...EMPTY_PROVIDER, keyEnv: "K" }, false)).toEqual([])
+  expect(providerGaps("openrouter", EMPTY_PROVIDER, true)).toEqual([])
+  expect(providerGaps("anthropic-compatible", { ...EMPTY_PROVIDER, keyEnv: "K" }, false)).toEqual(["address"])
+  expect(providerGaps("anthropic-compatible", EMPTY_PROVIDER, false)).toEqual(["address", "key"])
 })
+

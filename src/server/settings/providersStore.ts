@@ -1,12 +1,16 @@
+import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
-import { checkModelId, checkProviderConfig, EMPTY_PROVIDER, isProviderId, PROVIDER_IDS, PROVIDER_LABELS, providerStartEnv, type ProviderConfig, type ProviderId } from "../engine/claude/claudeProviders.js"
+import { checkKeyValue, checkLabel, checkModelId, checkProviderConfig, defaultLabel, EMPTY_PROVIDER, isProviderId, isProviderType, keyBinding, keyEnding, LOCAL_DEFAULT_URL, OLD_PROVIDER, OLD_PROVIDER_IDS, providerStartEnv, type ProviderConfig, type ProviderEntry, type ProviderId, type ProviderType } from "../engine/claude/claudeProviders.js"
 import { writeAtomically } from "../core/folders.js"
+import { keepCopy, openProviderSecrets } from "./providerSecrets.js"
+import { probeModels, type ProbeFetch, type ProbeResult } from "./providerProbe.js"
 
-// API providers for the Claude kind (beta). providers.json in the data folder holds names and addresses only: the
-// NAME of the environment variable that has a key, never a key. Off by default; each provider is turned on in Settings.
+// API providers for the Claude kind (beta). providers.json in the data folder is a list of entries (an id, a label, a type and
+// settings): names and addresses only, including the NAME of the environment variable that has a key, never a key. A key the
+// owner pastes is in provider-secrets.json (providerSecrets.ts). Each entry is turned on in Settings.
 
 export interface AgentKey {
   paneId: string
@@ -19,21 +23,43 @@ export interface SpaceKey {
 
 export interface ProviderView {
   id: ProviderId
+  // The owner's name for it.
   label: string
+  // The name to show in lists: the label, with a number after it where two entries share one.
+  shown: string
+  type: ProviderType
   config: ProviderConfig
   // Only whether the named variable has a value now; never the value.
   keyPresent: boolean
+  // Whether a pasted key is saved for this entry, and its last 4 characters (none for a short key). Never the key.
+  keySet: boolean
+  keyEnding: string | null
+  // What would stop working if it were removed.
+  usedBy: { spaces: number; agents: number; lead: boolean }
 }
 
-// provider and modelSet: which provider the run uses and whether a model is set for it (its own or the one chosen for the lead).
-export type RunProvider = { id: ProviderId; modelSet: boolean }
+// provider and modelSet: which entry the run uses and whether a model is set for it (its own or the one chosen for the lead).
+// keepsModelId: an address that may lead to Anthropic itself, so the normal login's model id is kept when no model is set.
+export type RunProvider = { id: ProviderId; modelSet: boolean; keepsModelId?: boolean }
 export type ProviderRun = { ok: true; env: Record<string, string>; secret: string | null; label: string; provider: RunProvider } | { ok: false; note: string }
+
+export type ProviderChange = { keyCleared: boolean }
 
 export interface ProvidersStore {
   view(): ProviderView[]
-  // Saves the fields given; false when one is bad.
-  setConfig(id: ProviderId, patch: unknown): Promise<boolean>
-  // A space's provider; null goes back to the normal login. False when that provider is off.
+  // A new entry from {type, label?, ...config, key?}; null when something is bad (no key is saved then either).
+  create(input: unknown): Promise<{ id: ProviderId } | null>
+  // Saves the fields given (label, type and the config); null when one is bad or the entry is not there. A change of type or
+  // address drops a pasted key (keyCleared): it is never sent to a new address.
+  setConfig(id: ProviderId, patch: unknown): Promise<ProviderChange | null>
+  // Deletes the entry and its key. Pins to it stay, and refuse to start. False when it is not there.
+  remove(id: ProviderId): Promise<boolean>
+  // False when the key is not usable or the entry is not there.
+  setKey(id: ProviderId, key: unknown): Promise<boolean>
+  clearKey(id: ProviderId): Promise<boolean>
+  // Asks the entry's own saved address for its models list; null when the entry is not there or has no address to ask.
+  test(id: ProviderId, fetch: ProbeFetch): Promise<ProbeResult | null>
+  // A space's provider; null goes back to the normal login. False when that provider is off or not there.
   setSpace(space: SpaceKey, id: ProviderId | null): Promise<boolean>
   spaceChoice(space: SpaceKey): ProviderId | null
   // An agent's own choice, only before its first run (false after). The agent beats its space.
@@ -51,12 +77,15 @@ export interface ProvidersStore {
   firstRun(agent: AgentKey, space: SpaceKey): RunProvider | null
   // Whether the provider could start a run now: on, and with what it needs. Never reads or returns a key.
   ready(id: ProviderId): boolean
-  // The key values now in the named variables, so logs and replies can redact them.
+  // Every key value Got6 holds, for logs and replies to redact: pasted keys (also of entries that are off, and ones replaced or
+  // removed since it started) and the values now in the named variables.
   secretValues(): string[]
 }
 
 interface Data {
-  providers: Record<ProviderId, ProviderConfig>
+  providers: ProviderEntry[]
+  // Ids that were once used: never given to a new entry, so an old pin can never land on one.
+  retired: string[]
   spaces: { id: string; label: string; provider: ProviderId }[]
   agents: { paneId: string; name: string; provider: ProviderId | null; started?: true; model?: string }[]
 }
@@ -64,27 +93,79 @@ interface Data {
 const FILE = "providers.json"
 const MAX_BYTES = 256 * 1024
 const MAX_AGENTS = 500
+const MAX_ENTRIES = 40
+const MAX_RETIRED = 500
 
-const emptyData = (): Data => ({ providers: { openrouter: EMPTY_PROVIDER, bedrock: EMPTY_PROVIDER, custom: EMPTY_PROVIDER }, spaces: [], agents: [] })
+const emptyData = (): Data => ({ providers: [], retired: [], spaces: [], agents: [] })
 
-export function parseProvidersFile(raw: string | null): Data {
+export interface ParsedProviders {
+  data: Data
+  // The file had the older shape (three fixed entries) and was converted.
+  migrated: boolean
+  // The file exists but could not be read as it is; a copy is kept before anything writes over it.
+  broken: boolean
+}
+
+function entryOf(value: unknown): ProviderEntry | null {
+  if (!isRecord(value) || !isProviderId(value.id) || !isProviderType(value.type)) return null
+  const label = checkLabel(value.label)
+  const config = checkProviderConfig(value)
+  return label === null || config === null ? null : { id: value.id, label, type: value.type, config }
+}
+
+// Reads both shapes: the list, and the older {providers: {openrouter, bedrock, custom}}. Pins keep any id of the right format,
+// so one whose entry is gone is still a pin (and refuses to start). leadProvider: the entry the lead is set to, which counts as
+// a pin when an older entry is looked at. An older entry that is completely empty and has no pin is left out.
+export function parseProvidersFile(raw: string | null, leadProvider: ProviderId | null = null): ParsedProviders {
   const data = emptyData()
+  if (raw === null) return { data, migrated: false, broken: false }
   try {
-    const parsed: unknown = JSON.parse(raw ?? "")
-    if (!isRecord(parsed)) return data
-    if (isRecord(parsed.providers)) {
-      for (const id of PROVIDER_IDS) {
-        const saved = parsed.providers[id]
-        const config = saved === undefined ? null : checkProviderConfig(id, saved)
-        if (config !== null) data.providers[id] = config
+    const parsed: unknown = JSON.parse(raw)
+    if (!isRecord(parsed)) return { data, migrated: false, broken: true }
+    let broken = false
+    let migrated = false
+    if (Array.isArray(parsed.providers)) {
+      for (const item of parsed.providers) {
+        const entry = entryOf(item)
+        if (entry === null || data.providers.some((one) => one.id === entry.id)) broken = true
+        else data.providers.push(entry)
+      }
+      if (Array.isArray(parsed.retired)) data.retired = parsed.retired.filter(isProviderId).slice(-MAX_RETIRED)
+    } else if (isRecord(parsed.providers)) {
+      migrated = true
+      const saved = parsed.providers
+      const pins = (id: string): boolean => leadProvider === id || [...(Array.isArray(parsed.spaces) ? parsed.spaces : []), ...(Array.isArray(parsed.agents) ? parsed.agents : [])].some((pin) => isRecord(pin) && pin.provider === id)
+      for (const id of OLD_PROVIDER_IDS) {
+        const found = saved[id]
+        const config = found === undefined ? EMPTY_PROVIDER : (checkProviderConfig(found) ?? EMPTY_PROVIDER)
+        const old = OLD_PROVIDER[id]
+        if (old === undefined) continue
+        if (JSON.stringify(config) === JSON.stringify(EMPTY_PROVIDER) && !pins(id)) data.retired.push(id)
+        else data.providers.push({ id, label: old.label, type: old.type, config })
       }
     }
     if (Array.isArray(parsed.spaces)) data.spaces = parsed.spaces.filter((s): s is Data["spaces"][number] => isRecord(s) && typeof s.id === "string" && typeof s.label === "string" && isProviderId(s.provider))
     if (Array.isArray(parsed.agents)) data.agents = parsed.agents.filter((a): a is Data["agents"][number] => isRecord(a) && typeof a.paneId === "string" && typeof a.name === "string" && (a.provider === null || isProviderId(a.provider)) && (a.started === undefined || a.started === true) && (a.model === undefined || checkModelId(a.model) !== null)).slice(-MAX_AGENTS)
-    return data
+    return { data, migrated, broken }
   } catch {
-    return data
+    return { data: emptyData(), migrated: false, broken: true }
   }
+}
+
+// What goes on disk: the entries flat, each with its id, label and type.
+function fileText(data: Data): string {
+  return JSON.stringify({ ...data, providers: data.providers.map(({ id, label, type, config }) => ({ id, label, type, ...config })) })
+}
+
+// The names to show in lists: a label shared by two entries gets a number after it (the first one keeps the plain label).
+export function shownLabels(entries: readonly Pick<ProviderEntry, "id" | "label">[]): Map<ProviderId, string> {
+  const seen = new Map<string, number>()
+  return new Map(entries.map((entry) => {
+    const same = entry.label.toLowerCase()
+    const n = (seen.get(same) ?? 0) + 1
+    seen.set(same, n)
+    return [entry.id, n === 1 ? entry.label : `${entry.label} (${n})`]
+  }))
 }
 
 export interface ProvidersDeps {
@@ -101,43 +182,141 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
   let queue: Promise<unknown> = Promise.resolve()
   const file = path.join(deps.dir, FILE)
   const env = deps.env ?? ((): Readonly<Record<string, string | undefined>> => process.env)
-  const load = (): Data => {
-    if (data !== null) return data
-    let raw: string | null = null
-    try {
-      raw = readFileSync(file, "utf8")
-      if (raw.length > MAX_BYTES) raw = null
-    } catch {
-      raw = null
-    }
-    data = parseProvidersFile(raw)
-    return data
-  }
-  const save = (next: Data): Promise<void> => {
-    data = next
+  const secrets = openProviderSecrets(deps.dir)
+  const write = (next: Data): Promise<void> => {
     const done = queue.then(async () => {
       await mkdir(deps.dir, { recursive: true })
-      await writeAtomically(file, JSON.stringify(next))
+      await writeAtomically(file, fileText(next))
     })
     queue = done.catch(() => undefined)
     return done
   }
+  const load = (): Data => {
+    if (data !== null) return data
+    let raw: string | null = null
+    let tooBig = false
+    try {
+      raw = readFileSync(file, "utf8")
+      if (raw.length > MAX_BYTES) {
+        raw = null
+        tooBig = true
+      }
+    } catch {
+      raw = null
+    }
+    const parsed = parseProvidersFile(raw, deps.leadChoice?.()?.provider ?? null)
+    data = parsed.data
+    if (parsed.broken || tooBig) keepCopy(file, "broken")
+    // Converted in place; the file as it was is kept once, next to it.
+    if (parsed.migrated) {
+      keepCopy(file, "before-list")
+      void write(parsed.data).catch(() => undefined)
+    }
+    return data
+  }
+  // Memory moves at once (a run's pin is read back straight away); the file follows in order.
+  const save = (next: Data): Promise<void> => {
+    data = next
+    return write(next)
+  }
   const same = (a: AgentKey) => (b: AgentKey): boolean => a.paneId === b.paneId && a.name === b.name
   const pinnedOf = (agent: AgentKey) => load().agents.find(same(agent))
-  const isOn = (id: ProviderId): boolean => load().providers[id].enabled
+  const find = (id: ProviderId): ProviderEntry | undefined => load().providers.find((entry) => entry.id === id)
+  const isOn = (id: ProviderId): boolean => find(id)?.config.enabled === true
   const spaceOf = (space: SpaceKey): ProviderId | null => load().spaces.find((s) => s.id === space.id && s.label === space.label)?.provider ?? null
+  const shownOf = (id: ProviderId): string => shownLabels(load().providers).get(id) ?? "An API"
+  // The pasted key, only while it still belongs to this type and address.
+  const pastedFor = (entry: ProviderEntry): string | null => {
+    const saved = secrets.get(entry.id)
+    return saved !== null && saved.bound === keyBinding(entry.type, entry.config) ? saved.key : null
+  }
+  const withEntry = (d: Data, entry: ProviderEntry): Data => ({ ...d, providers: d.providers.map((one) => (one.id === entry.id ? entry : one)) })
+  const newId = (d: Data): ProviderId => {
+    for (;;) {
+      const id = `p-${randomBytes(5).toString("hex")}`
+      if (!d.providers.some((one) => one.id === id) && !d.retired.includes(id)) return id
+    }
+  }
+  const gone = (id: ProviderId): string => `The API this was set to use (${id}) is not in Settings any more. Pick another login for it, or add it again.`
 
   return {
-    view: () => PROVIDER_IDS.map((id) => {
-      const config = load().providers[id]
-      return { id, label: PROVIDER_LABELS[id], config, keyPresent: config.keyEnv !== "" && (env()[config.keyEnv] ?? "").trim() !== "" }
-    }),
+    view: () => {
+      const d = load()
+      const shown = shownLabels(d.providers)
+      const lead = deps.leadChoice?.()?.provider ?? null
+      return d.providers.map((entry) => {
+        const pasted = pastedFor(entry)
+        const { config } = entry
+        return {
+          id: entry.id,
+          label: entry.label,
+          shown: shown.get(entry.id) ?? entry.label,
+          type: entry.type,
+          config,
+          keyPresent: config.keyEnv !== "" && checkKeyValue(env()[config.keyEnv] ?? "") !== null,
+          keySet: pasted !== null,
+          keyEnding: pasted === null ? null : keyEnding(pasted),
+          usedBy: { spaces: d.spaces.filter((s) => s.provider === entry.id).length, agents: d.agents.filter((a) => a.provider === entry.id).length, lead: lead === entry.id },
+        }
+      })
+    },
+    async create(input) {
+      if (!isRecord(input) || !isProviderType(input.type)) return null
+      const d = load()
+      if (d.providers.length >= MAX_ENTRIES) return null
+      const label = input.label === undefined || input.label === "" ? defaultLabel(input.type) : checkLabel(input.label)
+      const config = checkProviderConfig({ enabled: true, ...input }, EMPTY_PROVIDER)
+      const key = input.key === undefined || input.key === "" ? null : checkKeyValue(input.key)
+      if (label === null || config === null || (input.key !== undefined && input.key !== "" && key === null)) return null
+      if (input.type === "local" && config.baseUrl === "") config.baseUrl = LOCAL_DEFAULT_URL
+      const entry: ProviderEntry = { id: newId(d), label, type: input.type, config }
+      await save({ ...d, providers: [...d.providers, entry] })
+      if (key !== null) await secrets.set(entry.id, key, keyBinding(entry.type, entry.config))
+      return { id: entry.id }
+    },
     async setConfig(id, patch) {
       const d = load()
-      const next = checkProviderConfig(id, patch, d.providers[id])
-      if (next === null) return false
-      await save({ ...d, providers: { ...d.providers, [id]: next } })
+      const entry = find(id)
+      if (entry === undefined || !isRecord(patch)) return null
+      const label = patch.label === undefined ? entry.label : checkLabel(patch.label)
+      const type = patch.type === undefined ? entry.type : isProviderType(patch.type) ? patch.type : null
+      const config = checkProviderConfig(patch, entry.config)
+      if (label === null || type === null || config === null) return null
+      if (type === "local" && config.baseUrl === "") config.baseUrl = LOCAL_DEFAULT_URL
+      const next: ProviderEntry = { id, label, type, config }
+      // A key saved for another address does not follow the entry there: it goes first, so a stop in between loses a key, not a secret.
+      const keyCleared = secrets.get(id) !== null && secrets.get(id)?.bound !== keyBinding(type, config)
+      if (keyCleared) await secrets.remove(id)
+      await save(withEntry(d, next))
+      return { keyCleared }
+    },
+    async remove(id) {
+      const d = load()
+      if (find(id) === undefined) return false
+      // The entry first, then its key: a stop in between leaves a key no id will ever use again (ids are not reused).
+      await save({ ...d, providers: d.providers.filter((one) => one.id !== id), retired: [...d.retired.filter((one) => one !== id), id].slice(-MAX_RETIRED) })
+      await secrets.remove(id)
       return true
+    },
+    async setKey(id, value) {
+      const entry = find(id)
+      const key = checkKeyValue(value)
+      if (entry === undefined || key === null) return false
+      await secrets.set(id, key, keyBinding(entry.type, entry.config))
+      return true
+    },
+    async clearKey(id) {
+      if (find(id) === undefined) return false
+      await secrets.remove(id)
+      return true
+    },
+    async test(id, doFetch) {
+      const entry = find(id)
+      if (entry === undefined || entry.type === "bedrock") return null
+      const baseUrl = entry.type === "openrouter" ? "https://openrouter.ai/api" : entry.config.baseUrl
+      if (baseUrl === "") return null
+      const key = pastedFor(entry) ?? (entry.config.keyEnv === "" ? null : checkKeyValue(env()[entry.config.keyEnv] ?? ""))
+      return probeModels({ baseUrl, key }, doFetch)
     },
     async setSpace(space, id) {
       if (id !== null && !isOn(id)) return false
@@ -163,7 +342,8 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
     },
     startedLabel: (agent) => {
       const pinned = pinnedOf(agent)
-      return pinned?.started === true && pinned.provider !== null ? PROVIDER_LABELS[pinned.provider] : undefined
+      if (pinned?.started !== true || pinned.provider === null) return undefined
+      return find(pinned.provider) === undefined ? "API (removed)" : shownOf(pinned.provider)
     },
     startFor(run) {
       const pinned = pinnedOf(run.agent)
@@ -176,11 +356,12 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
       const model = id === null ? null : chosen !== null ? chosen.model : (pinned?.model ?? null)
       let result: ProviderRun | null = null
       if (id !== null) {
-        const config = load().providers[id]
-        const started = providerStartEnv(id, model === null ? config : { ...config, model }, env())
-        // Never a quiet fall back to the owner's login: a provider that cannot start refuses.
+        const entry = find(id)
+        // Never a quiet fall back to the owner's login or to another provider: one that is gone or cannot start refuses.
+        if (entry === undefined) return { ok: false, note: gone(id) }
+        const started = providerStartEnv({ ...entry, label: shownOf(id), config: model === null ? entry.config : { ...entry.config, model } }, env(), pastedFor(entry))
         if (!started.ok) return started
-        result = { ...started, label: PROVIDER_LABELS[id], provider: { id, modelSet: (model ?? config.model) !== "" } }
+        result = { ...started, label: shownOf(id), provider: { id, modelSet: (model ?? entry.config.model) !== "", keepsModelId: entry.type === "anthropic-compatible" } }
       }
       if (run.fresh || pinned?.started !== true) {
         const d = load()
@@ -193,14 +374,20 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
     firstRun(agent, space) {
       const pinned = pinnedOf(agent)
       const id = pinned?.provider ?? spaceOf(space)
-      return id === null ? null : { id, modelSet: (pinned?.model ?? load().providers[id].model) !== "" }
+      const entry = id === null ? undefined : find(id)
+      return id === null ? null : { id, modelSet: (pinned?.model ?? entry?.config.model ?? "") !== "", keepsModelId: entry?.type === "anthropic-compatible" }
     },
-    ready: (id) => isOn(id) && providerStartEnv(id, load().providers[id], env()).ok,
-    secretValues: () => PROVIDER_IDS.flatMap((id) => {
-      const name = load().providers[id].keyEnv
-      const value = name === "" ? "" : (env()[name] ?? "").trim()
-      return value === "" ? [] : [value]
-    }),
-    settled: () => queue.then(() => undefined),
+    ready(id) {
+      const entry = find(id)
+      return entry !== undefined && providerStartEnv({ ...entry, label: shownOf(id) }, env(), pastedFor(entry)).ok
+    },
+    secretValues: () => [
+      ...secrets.values(),
+      ...load().providers.flatMap((entry) => {
+        const value = entry.config.keyEnv === "" ? "" : (env()[entry.config.keyEnv] ?? "").trim()
+        return value === "" ? [] : [value]
+      }),
+    ],
+    settled: () => Promise.all([queue, secrets.settled()]).then(() => undefined),
   }
 }

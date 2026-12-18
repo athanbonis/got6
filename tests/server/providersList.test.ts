@@ -1,0 +1,310 @@
+import { readFile, readdir, stat, writeFile } from "node:fs/promises"
+import path from "node:path"
+import Fastify, { type FastifyInstance } from "fastify"
+import { afterEach, beforeEach, expect, test } from "vitest"
+import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
+import { redactSecrets } from "../../src/server/core/redactText.js"
+import type { EngineSnapshot } from "../../src/server/engine/engine.js"
+import type { ProbeFetch } from "../../src/server/settings/providerProbe.js"
+import { registerProviderRoutes } from "../../src/server/settings/providerRoutes.js"
+import { openProvidersStore, type ProvidersStore } from "../../src/server/settings/providersStore.js"
+import { oldProviders } from "./oldProviders.js"
+import { removeTempDir, tempDir } from "./tempDir.js"
+
+// The list of named entries: moving from the three fixed ones, several of a type, pasted keys, the Test button.
+
+const KEY = "sk-leak-canary-7f3a9c0d1e2b"
+const KEY2 = "sk-second-canary-4d5e6f708192"
+const SPACE = { id: "w1", label: "Garden" }
+const agent = { paneId: "m1", name: "fixer" }
+const run = (patch: Partial<Parameters<ProvidersStore["startFor"]>[0]> = {}) => ({ kind: "claude", agent, space: SPACE, lead: false, fresh: true, ...patch })
+const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "Garden" }], agents: [{ paneId: "m1", tabId: "t1", workspaceId: "w1", name: "fixer", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x" }] }
+
+let dir: string
+let env: Record<string, string | undefined>
+let opened: ReturnType<typeof openProvidersStore>[] = []
+const open = (over: Partial<Parameters<typeof openProvidersStore>[0]> = {}) => {
+  const store = openProvidersStore({ dir, env: () => env, ...over })
+  opened.push(store)
+  return store
+}
+const idOf = (store: ProvidersStore, label: string): string => store.view().find((one) => one.label === label)?.id ?? "missing"
+const files = async (): Promise<Record<string, string>> => {
+  const out: Record<string, string> = {}
+  for (const name of await readdir(dir)) out[name] = await readFile(path.join(dir, name), "utf8").catch(() => "")
+  return out
+}
+
+beforeEach(async () => {
+  dir = await tempDir("got6-providers-list-")
+  env = {}
+})
+afterEach(async () => {
+  const waiting = opened.map((store) => store.settled())
+  opened = []
+  await removeTempDir(dir, waiting)
+})
+
+test("migration: the old three keep their ids, types and settings; an empty unpinned one is dropped and its id kept out of reuse", async () => {
+  await writeFile(path.join(dir, "providers.json"), JSON.stringify({ providers: { openrouter: { enabled: true, keyEnv: "OR_KEY" }, custom: { enabled: true, keyEnv: "GW", baseUrl: "https://gw.example.com", model: "m" } }, spaces: [], agents: [] }))
+  const store = open()
+  expect(store.view().map((one) => [one.id, one.type, one.label, one.config.enabled])).toEqual([["openrouter", "openrouter", "OpenRouter", true], ["custom", "anthropic-compatible", "Your own API", true]])
+  await store.settled()
+  const saved = JSON.parse((await files())["providers.json"] ?? "{}")
+  expect(saved.retired).toContain("bedrock")
+  expect(Object.keys(await files()).some((name) => name.startsWith("providers.json.before-list-"))).toBe(true)
+  const made = await store.create({ type: "bedrock", region: "us-east-1" })
+  expect(made?.id).not.toBe("bedrock")
+})
+
+test("migration: pins to an old id keep working, also for an entry that was empty", async () => {
+  await writeFile(path.join(dir, "providers.json"), JSON.stringify({ providers: { openrouter: { enabled: true, keyEnv: "OR_KEY" }, bedrock: {}, custom: {} }, spaces: [{ ...SPACE, provider: "openrouter" }], agents: [{ ...agent, provider: "bedrock", started: true }] }))
+  env = { OR_KEY: KEY }
+  const store = open()
+  expect(store.view().map((one) => one.id)).toEqual(["openrouter", "bedrock"])
+  expect(store.spaceChoice(SPACE)).toBe("openrouter")
+  expect(store.startFor(run({ agent: { paneId: "m2", name: "other" } }))).toMatchObject({ ok: true, label: "OpenRouter", secret: KEY })
+  expect(store.startFor(run({ fresh: false }))).toMatchObject({ ok: false })
+  expect(store.view().find((one) => one.id === "bedrock")?.usedBy).toEqual({ spaces: 0, agents: 1, lead: false })
+})
+
+test("migration: the lead's choice keeps an empty old entry, and a file read again is unchanged", async () => {
+  await writeFile(path.join(dir, "providers.json"), JSON.stringify({ providers: {}, spaces: [], agents: [] }))
+  const first = open({ leadChoice: () => ({ kind: "claude", provider: "openrouter", model: null }) })
+  expect(first.view().map((one) => one.id)).toEqual(["openrouter"])
+  await first.settled()
+  const text = (await files())["providers.json"]
+  const again = open()
+  expect(again.view().map((one) => ({ ...one, usedBy: null }))).toEqual(first.view().map((one) => ({ ...one, usedBy: null })))
+  await again.settled()
+  expect((await files())["providers.json"]).toBe(text)
+})
+
+test("a file that cannot be read is kept as a copy, and the store starts empty", async () => {
+  await writeFile(path.join(dir, "providers.json"), "{ not json")
+  const store = open()
+  expect(store.view()).toEqual([])
+  expect(Object.keys(await files()).some((name) => name.startsWith("providers.json.broken-"))).toBe(true)
+})
+
+test("several entries of one type, each with its own key, and two of one name are told apart", async () => {
+  const store = open()
+  const a = await store.create({ type: "openrouter", label: "Work", key: KEY })
+  const b = await store.create({ type: "openrouter", label: "Work", key: KEY2 })
+  expect(a?.id).not.toBe(b?.id)
+  expect(store.view().map((one) => one.shown)).toEqual(["Work", "Work (2)"])
+  await store.setSpace(SPACE, b?.id ?? "")
+  expect(store.startFor(run())).toMatchObject({ ok: true, label: "Work (2)", secret: KEY2, env: { ANTHROPIC_AUTH_TOKEN: KEY2 } })
+  await store.setAgent({ paneId: "m3", name: "third" }, a?.id ?? "")
+  expect(store.startFor(run({ agent: { paneId: "m3", name: "third" } }))).toMatchObject({ ok: true, secret: KEY })
+})
+
+test("a pin to an entry that is off or removed refuses and never falls back", async () => {
+  const store = open()
+  const made = await store.create({ type: "openrouter", key: KEY })
+  const id = made?.id ?? ""
+  await store.setSpace(SPACE, id)
+  expect(store.startFor(run())).toMatchObject({ ok: true })
+  await store.setConfig(id, { enabled: false })
+  expect(store.startFor(run({ fresh: false }))).toMatchObject({ ok: false })
+  await store.setConfig(id, { enabled: true })
+  expect(await store.remove(id)).toBe(true)
+  const gone = store.startFor(run({ fresh: false }))
+  expect(gone).toMatchObject({ ok: false })
+  expect(store.startedLabel(agent)).toBe("API (removed)")
+  expect(JSON.stringify(gone)).not.toContain(KEY)
+})
+
+test("a pasted key: seen only as set and its ending; it wins over a variable; removed with the entry", async () => {
+  env = { OR_KEY: "from-the-environment-0000" }
+  const store = open()
+  const id = (await store.create({ type: "openrouter", keyEnv: "OR_KEY" }))?.id ?? ""
+  expect(store.view()[0]).toMatchObject({ keySet: false, keyEnding: null, keyPresent: true })
+  expect(await store.setKey(id, KEY)).toBe(true)
+  expect(store.view()[0]).toMatchObject({ keySet: true, keyEnding: KEY.slice(-4) })
+  expect(store.startFor(run({ lead: false, fresh: true }))).toBeNull()
+  await store.setSpace(SPACE, id)
+  expect(store.startFor(run())).toMatchObject({ secret: KEY })
+  expect(await store.setKey(id, "a b")).toBe(false)
+  expect(await store.clearKey(id)).toBe(true)
+  expect(store.view()[0]?.keySet).toBe(false)
+  await store.setKey(id, KEY)
+  await store.remove(id)
+  expect((await files())["provider-secrets.json"]).not.toContain(KEY)
+})
+
+test("a short key is kept but its ending is not shown", async () => {
+  const store = open()
+  const id = (await store.create({ type: "openrouter" }))?.id ?? ""
+  await store.setKey(id, "short-key-1")
+  expect(store.view()[0]).toMatchObject({ keySet: true, keyEnding: null })
+})
+
+test("a key does not follow its entry to another address", async () => {
+  const store = open()
+  const id = (await store.create({ type: "anthropic-compatible", baseUrl: "https://gw.example.com", key: KEY, model: "m" }))?.id ?? ""
+  expect(await store.setConfig(id, { model: "m2" })).toEqual({ keyCleared: false })
+  expect(store.view()[0]?.keySet).toBe(true)
+  expect(await store.setConfig(id, { baseUrl: "https://other.example.com" })).toEqual({ keyCleared: true })
+  expect(store.view()[0]?.keySet).toBe(false)
+  expect((await files())["provider-secrets.json"]).not.toContain(KEY)
+})
+
+test("the secrets file is mode 0600, also its rewrites, and the key is in no other file", async () => {
+  const store = open()
+  const id = (await store.create({ type: "openrouter", key: KEY }))?.id ?? ""
+  await store.setKey(id, KEY2)
+  await store.settled()
+  expect((await stat(path.join(dir, "provider-secrets.json"))).mode & 0o777).toBe(0o600)
+  for (const [name, text] of Object.entries(await files())) if (name !== "provider-secrets.json") expect(text).not.toContain(KEY)
+  // Reopened, a file with loose rights is tightened.
+  await (await import("node:fs/promises")).chmod(path.join(dir, "provider-secrets.json"), 0o644)
+  open()
+  expect((await stat(path.join(dir, "provider-secrets.json"))).mode & 0o777).toBe(0o600)
+})
+
+test("redaction knows every key held, every key replaced or removed since start, and the variables' values", async () => {
+  env = { NAMED: "named-value-12345" }
+  const store = open()
+  const id = (await store.create({ type: "openrouter", keyEnv: "NAMED" }))?.id ?? ""
+  await store.setKey(id, KEY)
+  await store.setKey(id, KEY2)
+  expect(store.secretValues()).toEqual(expect.arrayContaining([KEY, KEY2, "named-value-12345"]))
+  await store.clearKey(id)
+  expect(store.secretValues()).toEqual(expect.arrayContaining([KEY, KEY2]))
+  expect(redactSecrets(`401 ${KEY} ${KEY2}`, store.secretValues())).toBe("401 [redacted] [redacted]")
+})
+
+test("an entry that is off still has its key redacted", async () => {
+  const store = open()
+  const id = (await store.create({ type: "openrouter", key: KEY }))?.id ?? ""
+  await store.setConfig(id, { enabled: false })
+  expect(store.secretValues()).toContain(KEY)
+})
+
+test("local: Ollama's address by default, a model to start, no key sent unless one is saved", async () => {
+  const store = open()
+  const id = (await store.create({ type: "local", label: "Ollama" }))?.id ?? ""
+  expect(store.view()[0]?.config.baseUrl).toBe("http://127.0.0.1:11434")
+  await store.setSpace(SPACE, id)
+  expect(store.startFor(run())).toMatchObject({ ok: false, note: expect.stringContaining("needs a model") })
+  await store.setConfig(id, { model: "llama3" })
+  const out = store.startFor(run({ agent: { paneId: "m5", name: "x" } }))
+  expect(out).toMatchObject({ ok: true, secret: null, env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:11434", ANTHROPIC_AUTH_TOKEN: "got6-local-no-key" } })
+  expect(store.secretValues()).not.toContain("got6-local-no-key")
+})
+
+test("a bad entry is refused whole, and nothing is saved, key included", async () => {
+  const store = open()
+  expect(await store.create({ type: "nope" })).toBeNull()
+  expect(await store.create({ type: "openrouter", key: "a b c d e f" })).toBeNull()
+  expect(await store.create({ type: "anthropic-compatible", baseUrl: "http://gw.example.com", key: KEY })).toBeNull()
+  expect(store.view()).toEqual([])
+  expect(Object.values(await files()).join("")).not.toContain(KEY)
+})
+
+// ---- over HTTP ----
+
+let app: FastifyInstance
+const answers: { value: Awaited<ReturnType<ProbeFetch>> | Error } = { value: new Error("down") }
+const seen: { url: string; auth: string | undefined }[] = []
+const fakeFetch: ProbeFetch = async (url, init) => {
+  seen.push({ url, auth: init.headers.authorization })
+  if (answers.value instanceof Error) throw answers.value
+  return answers.value
+}
+const reply = (status: number, body: unknown): Awaited<ReturnType<ProbeFetch>> => {
+  const bytes = new TextEncoder().encode(typeof body === "string" ? body : JSON.stringify(body))
+  return { status, body: new ReadableStream({ start: (c) => (c.enqueue(bytes), c.close()) }) }
+}
+const call = (method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: unknown, headers?: Record<string, string>) => app.inject({ method, url, payload: payload as object | undefined, headers })
+
+async function serve(): Promise<ProvidersStore> {
+  const store = open()
+  app = Fastify()
+  registerProviderRoutes(app, { store, supports: () => true, kinds: ["claude"], withFreshSnapshot: (_reply, change) => change(SNAPSHOT), fetch: fakeFetch })
+  await app.ready()
+  return store
+}
+afterEach(async () => {
+  await app?.close()
+})
+
+test("the routes never return a key: create, read, set, error and bad bodies", async () => {
+  await serve()
+  const made = await call("POST", "/api/providers", { type: "openrouter", label: "Mine", key: KEY })
+  expect(made.statusCode).toBe(201)
+  const id = made.json().id
+  const outputs = [made.body, (await call("GET", "/api/providers")).body, (await call("PUT", `/api/providers/${id}/key`, { key: KEY2 })).body, (await call("PUT", `/api/providers/${id}/key`, { key: "a b" })).body]
+  outputs.push((await call("PUT", `/api/providers/${id}/key`, `{"key":"${KEY}`, { "content-type": "application/json" })).body)
+  outputs.push((await call("POST", "/api/providers", `{"type":"openrouter","key":"${KEY2}`, { "content-type": "application/json" })).body)
+  outputs.push((await call("POST", "/api/providers", { type: "anthropic-compatible", baseUrl: "http://gw.example.com", key: KEY })).body)
+  outputs.push((await call("PUT", `/api/providers/${id}`, { keyEnv: KEY })).body)
+  outputs.push((await call("PUT", `/api/providers/${id}/key`, { key: "x".repeat(9000) })).body)
+  for (const body of outputs) {
+    expect(body).not.toContain(KEY)
+    expect(body).not.toContain(KEY2)
+  }
+  expect((await call("GET", "/api/providers")).body).toContain(KEY2.slice(-4))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  for (const [name, text] of Object.entries(await files())) if (name !== "provider-secrets.json") expect(text).not.toContain(KEY2)
+})
+
+test("the lead cannot touch the list or a key", async () => {
+  await serve()
+  const lead = { [LEAD_HEADER]: "1" }
+  expect((await call("POST", "/api/providers", { type: "openrouter" }, lead)).statusCode).toBe(403)
+  expect((await call("PUT", "/api/providers/openrouter/key", { key: KEY }, lead)).statusCode).toBe(403)
+  expect((await call("DELETE", "/api/providers/openrouter", undefined, lead)).statusCode).toBe(403)
+  expect((await call("POST", "/api/providers/openrouter/test", undefined, lead)).statusCode).toBe(403)
+})
+
+test("Test: ok with the models, the key sent as a bearer, and never a body or the key in the reply", async () => {
+  await serve()
+  const id = (await call("POST", "/api/providers", { type: "local", label: "Ollama", key: KEY })).json().id
+  answers.value = reply(200, { data: [{ id: "llama3" }, { id: "qwen" }] })
+  const ok = await call("POST", `/api/providers/${id}/test`)
+  expect(ok.json()).toMatchObject({ ok: true, count: 2, models: ["llama3", "qwen"], text: "Answers: 2 models listed." })
+  expect(seen.at(-1)).toEqual({ url: "http://127.0.0.1:11434/v1/models", auth: `Bearer ${KEY}` })
+  expect(ok.body).not.toContain(KEY)
+})
+
+test("Test: refused key, redirect, timeout, no answer, too large, not a list; the reply holds a short line only", async () => {
+  await serve()
+  const id = (await call("POST", "/api/providers", { type: "local", label: "Ollama", key: KEY })).json().id
+  const cases: [Awaited<ReturnType<ProbeFetch>> | Error, string][] = [
+    [reply(401, `bad key ${KEY}`), "refused_key"],
+    [reply(302, `moved to http://evil.example/${KEY}`), "redirect"],
+    [new Error(`connect failed ${KEY}`), "no_answer"],
+    [reply(200, "x".repeat(300 * 1024)), "too_large"],
+    [reply(200, `<html>${KEY}</html>`), "not_a_list"],
+    [reply(500, `oops ${KEY}`), "status"],
+  ]
+  for (const [value, error] of cases) {
+    answers.value = value
+    const out = await call("POST", `/api/providers/${id}/test`)
+    expect(out.json()).toMatchObject({ ok: false, error })
+    expect(out.body).not.toContain(KEY)
+    expect(out.body).not.toContain("evil.example")
+  }
+})
+
+test("Test: a fetch that never answers ends within the limit", async () => {
+  const store = await serve()
+  const id = (await call("POST", "/api/providers", { type: "local", label: "Ollama" })).json().id
+  const started = Date.now()
+  const result = await store.test(id, () => new Promise(() => undefined))
+  expect(result).toMatchObject({ ok: false, error: "timeout" })
+  expect(Date.now() - started).toBeLessThan(8000)
+}, 15_000)
+
+test("Test: Bedrock has none, and an unknown entry is not found", async () => {
+  await serve()
+  const id = (await call("POST", "/api/providers", { type: "bedrock", region: "us-east-1" })).json().id
+  expect((await call("POST", `/api/providers/${id}/test`)).statusCode).toBe(409)
+  expect((await call("POST", "/api/providers/p-nope/test")).statusCode).toBe(404)
+})
+
+test("the old install's data in a seeded folder still opens through the helper", () => {
+  expect(oldProviders(dir)).toBe(dir)
+})

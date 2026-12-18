@@ -75,7 +75,6 @@ import { miseDeps, shimNotInstalled } from "./settings/miseShim.js"
 import { readLinuxFamily } from "./settings/installCommands.js"
 import { keepStatusFields } from "./usage/accountStatus.js"
 import { isFile, runCheck, type Runnable } from "./settings/setupChecks.js"
-import { PROVIDER_IDS } from "./engine/claude/claudeProviders.js"
 import { createChoices } from "./settings/agentChoices.js"
 import { findInstalled, openRealInstaller } from "./install/installWiring.js"
 import { describeAgy, findAgy } from "./engine/antigravity/antigravityProgram.js"
@@ -482,7 +481,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   // Multiple accounts' browser sign-in and status commands: no window, Got6's secrets left out, stopped when Got6 exits.
   const accountProcesses = createAccountProcesses({ spawn: ownedSpawn(() => [sessionKey, hookToken, ...providers.secretValues()]), cwd: os.homedir() })
   runOnExit(process, [() => accountProcesses.stopAll()])
-  const setup = await setupDeps(dir, accountProcesses, providers, () => leadChoices({ ...leadEngine, label: (kind) => adapterFor(kind)?.label ?? kind, providers: { ids: PROVIDER_IDS, ready: (id) => providers.ready(id), enabled: (id) => providers.view().find((view) => view.id === id)?.config.enabled === true } }))
+  const setup = await setupDeps(dir, accountProcesses, providers, () => leadChoices({ ...leadEngine, label: (kind) => adapterFor(kind)?.label ?? kind, providers: () => providers.view().map((view) => ({ id: view.id, label: view.shown, enabled: view.config.enabled, ready: providers.ready(view.id) })) }))
   // Setup's "Install" for an agent CLI: one install at a time; it ends with Got6 and the next start says so.
   const install = await openRealInstaller(dir, () => [sessionKey, hookToken, ...providers.secretValues()])
   runOnExit(process, [() => install.installer.stopAll()])

@@ -8,6 +8,7 @@ import { createMemoryFirstRun } from "../../src/server/settings/firstRunStore.js
 import { leadFacts } from "../../src/server/settings/leadFacts.js"
 import { openLeadEngineStore, type LeadEngineStore } from "../../src/server/settings/leadEngineStore.js"
 import { openProfile } from "../../src/server/settings/profile.js"
+import { oldProviders } from "./oldProviders.js"
 import { openProvidersStore } from "../../src/server/settings/providersStore.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { runsOnProvider, shownAccounts, usesOwnLogin, type LoginFacts } from "../../src/server/usage/shownAccounts.js"
@@ -134,7 +135,7 @@ async function stateWith(agentTypes: readonly string[]) {
   await poller.tick()
   const leadNow = () => ({ ...leadFacts({ loginWorks: async (kind) => signedIn.includes(kind), providerReady: () => false }), installed: () => true })
   choice = openLeadEngineStore(dir, leadNow)
-  providers = openProvidersStore({ dir, env: () => ({ OR_KEY: "sk-test-0123456789abcdef" }) })
+  providers = openProvidersStore({ dir: oldProviders(dir), env: () => ({ OR_KEY: "sk-test-0123456789abcdef" }) })
   settled = () => [providers.settled(), choice.settled()]
   const usage = createUsageTracker()
   usage.reportPlan({ accountLabel: usageOwner("claude") ?? "", kind: "claude", problem: NOTE, at: 1 })

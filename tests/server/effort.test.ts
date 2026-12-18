@@ -7,6 +7,7 @@ import { createMemoryAgentSettings, openAgentSettings, type AgentSettings } from
 import { buildApp } from "../../src/server/http/app.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createPoller } from "../../src/server/engine/poller.js"
+import { oldProviders } from "./oldProviders.js"
 import { openProvidersStore } from "../../src/server/settings/providersStore.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
@@ -150,7 +151,7 @@ test("an effort survives a reopen and a rename; a new agent in the pane starts w
 // A first start follows the same rule as a resume: on a provider a plain Claude id is left out, the effort and an alias stay.
 async function onProvider(id: "openrouter" | "custom", config: Record<string, string>): Promise<ReturnType<typeof openProvidersStore>> {
   await app.close()
-  const providers = openProvidersStore({ dir, env: () => ({ P_KEY: "sk-test-0123456789abcdef" }) })
+  const providers = openProvidersStore({ dir: oldProviders(dir), env: () => ({ P_KEY: "sk-test-0123456789abcdef" }) })
   await providers.setConfig(id, { enabled: true, keyEnv: "P_KEY", ...config })
   await providers.setSpace({ id: "w1", label: "alpha" }, id)
   engine = fakeEngine(sampleSnapshot())

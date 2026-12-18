@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
+import { oldProviders } from "./oldProviders.js"
 import { openProvidersStore, type ProvidersStore } from "../../src/server/settings/providersStore.js"
 import { removeTempDir, tempDir } from "./tempDir.js"
 
@@ -14,7 +15,7 @@ let env: Record<string, string | undefined>
 // Every store a test opens; afterEach waits for their background writes before removing the folder.
 let opened: ReturnType<typeof openProvidersStore>[] = []
 const open = () => {
-  const store = openProvidersStore({ dir, env: () => env })
+  const store = openProvidersStore({ dir: oldProviders(dir), env: () => env })
   opened.push(store)
   return store
 }
@@ -137,7 +138,7 @@ test("settled waits for the pin a run writes in the background", async () => {
 
 test("the lead's fresh run follows the owner's choice, with a model, never its space's provider", async () => {
   let choice: { kind: string; provider: "openrouter" | null; model: string | null } | null = { kind: "claude", provider: "openrouter", model: "anthropic/claude-sonnet-4.5" }
-  const store = openProvidersStore({ dir, env: () => env, leadChoice: () => choice })
+  const store = openProvidersStore({ dir: oldProviders(dir), env: () => env, leadChoice: () => choice })
   opened.push(store)
   await setUp(store)
   const lead = run({ lead: true })
@@ -154,7 +155,7 @@ test("the lead's fresh run follows the owner's choice, with a model, never its s
 
 test("the lead's choice applies only to the kind it names; another kind's lead keeps what it started on", async () => {
   let choice = { kind: "claude", provider: "openrouter" as "openrouter" | null, model: null as string | null }
-  const store = openProvidersStore({ dir, env: () => env, leadChoice: () => choice })
+  const store = openProvidersStore({ dir: oldProviders(dir), env: () => env, leadChoice: () => choice })
   opened.push(store)
   await setUp(store)
   const lead = run({ lead: true, kind: "claude" })
@@ -172,7 +173,7 @@ test("a lead with no choice on an install from before keeps the normal login, wh
 })
 
 test("a lead on a chosen provider whose key is gone refuses; it never falls back", async () => {
-  const store = openProvidersStore({ dir, env: () => ({}), leadChoice: () => ({ kind: "claude", provider: "openrouter", model: null }) })
+  const store = openProvidersStore({ dir: oldProviders(dir), env: () => ({}), leadChoice: () => ({ kind: "claude", provider: "openrouter", model: null }) })
   opened.push(store)
   await setUp(store)
   expect(store.startFor(run({ lead: true }))).toMatchObject({ ok: false })

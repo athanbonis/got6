@@ -15,6 +15,7 @@ import { createProcessEngine, MAX_RUNNING, tooManyRunning } from "../../src/serv
 import type { PermissionHost } from "../../src/server/engine/headless.js"
 import type { EngineSpace } from "../../src/server/engine/engine.js"
 import type { PermissionMode } from "../../src/shared/permissionMode.js"
+import { oldProviders } from "./oldProviders.js"
 import { openProvidersStore } from "../../src/server/settings/providersStore.js"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
 import { tempDir } from "./tempDir.js"
@@ -1169,7 +1170,7 @@ test("a key an agent's output echoes never reaches a reply, a note or an event",
 test("a lead on a provider: wake keeps it, a fresh handover follows the owner's choice only for its own kind", async () => {
   const dir = await tempDir("got6-lead-provider-run-")
   let choice: { kind: string; provider: "openrouter" | null; model: string | null } = { kind: "claude", provider: "openrouter", model: "anthropic/claude-sonnet-4.5" }
-  const store = openProvidersStore({ dir, env: () => ({ OR_KEY: PROVIDER_KEY }), leadChoice: () => choice })
+  const store = openProvidersStore({ dir: oldProviders(dir), env: () => ({ OR_KEY: PROVIDER_KEY }), leadChoice: () => choice })
   await store.setConfig("openrouter", { enabled: true, keyEnv: "OR_KEY" })
   const spawned: { late: Readonly<Record<string, string>> | undefined; proc: FakeProcess }[] = []
   const events = createMemoryEngineEvents()

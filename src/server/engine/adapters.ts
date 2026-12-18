@@ -669,12 +669,12 @@ export function effortLists(): Record<string, EffortOption[]> {
 // to it. A full model id of the normal login is left out on OpenRouter and Bedrock, which do not know it, and on a custom
 // address when a model is set for it (that one wins); a custom address with no model set may be a gateway to Anthropic, so it
 // keeps the id. The effort always stays. One rule for a first start and a resume.
-export function savedRunArgs(agentType: string, model: string | null, effort: string | null, provider: { id: string; modelSet: boolean } | null = null): string[] {
+export function savedRunArgs(agentType: string, model: string | null, effort: string | null, provider: { id: string; modelSet: boolean; keepsModelId?: boolean } | null = null): string[] {
   const adapter = adapterFor(agentType)
   const chosenModel = model === null ? null : modelOption(agentType, model)
   const chosenEffort = effort === null ? null : effortOption(agentType, effort)
   const isAlias = model !== null && adapter?.models?.aliases !== undefined && Object.hasOwn(adapter.models.aliases, model)
-  const keepsId = provider === null || (provider.id === "custom" && !provider.modelSet)
+  const keepsId = provider === null || (provider.keepsModelId === true && !provider.modelSet)
   const modelArgs = !chosenModel || !adapter?.models ? [] : keepsId ? adapter.models.startArgs(chosenModel.id) : isAlias ? adapter.models.startArgs(model) : []
   return [...modelArgs, ...(chosenEffort && adapter?.efforts ? adapter.efforts.startArgs(chosenEffort.id) : [])]
 }

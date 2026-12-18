@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- API providers (beta): a list of named entries. Add OpenRouter, Bedrock, an Anthropic-compatible address or a local server (Ollama, LM Studio, llama.cpp), several of each. Paste a key in a password box (kept in a private file in the data folder, never shown again, only its last 4 characters), or name an environment variable instead. A Test button asks a local or custom address for its models. Space and new-agent pickers list every entry that is on, by name.
+
+### Changed
+
+- The three fixed providers moved into the list with their ids, so pins keep working. An old, completely empty one that nothing uses is dropped, so Setup shows no provider rows until you add one.
+
 ## v0.12.0
 
 ### New
