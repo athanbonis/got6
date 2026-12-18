@@ -11,6 +11,7 @@ import type { DeniedBy, DeniedCall } from "../deniedNote.js"
 import { helperName, plainLine } from "../helperName.js"
 import { SHELL_HELPER_TYPE } from "../subagents.js"
 import { claudeConfigDir } from "./claudeCommands.js"
+import { claudeProjectKey } from "./transcript.js"
 import { CLAUDE_AUTH_STATUS, CLAUDE_LOGIN, claudeAccountFolderLabel } from "./claudeAuth.js"
 import { prepareClaudeLeadFolder } from "./claudeLeadFolder.js"
 import { refusalEvents, rememberRefusal, withAutoAnswers } from "./refusals.js"
@@ -43,8 +44,40 @@ export function claudePermissionModeArgs(mode: PermissionMode): string[] {
 }
 
 // Claude's own editing tools only; Bash can still change files. https://code.claude.com/docs/en/cli-reference
-export function claudeReadOnlyArgs(): string[] {
-  return ["--disallowedTools", "Edit,Write,NotebookEdit"]
+export function claudeReadOnlyArgs(run?: ReadOnlyRun): string[] {
+  const all = ["--disallowedTools", "Edit,Write,NotebookEdit"]
+  const memory = run?.lead === true ? claudeLeadMemoryArgs(run.cwd, run.configDir) : null
+  return memory ?? all
+}
+
+export type ReadOnlyRun = { lead: boolean; cwd?: string | undefined; configDir?: string | undefined }
+
+const MAX_MEMORY_KEY = 200
+
+// The lead's own auto-memory folder: <config dir>/projects/<its cwd, every other character as "-">/memory
+// (https://code.claude.com/docs/en/memory). null when a path can't be written safely.
+export function claudeLeadMemoryFolder(cwd: string | undefined, configDir: string | undefined): string | null {
+  if (cwd === undefined || configDir === undefined || configDir.trim() === "") return null
+  const key = claudeProjectKey(cwd.replace(/[\\/]+$/, ""))
+  if (key === "" || key.length > MAX_MEMORY_KEY) return null
+  return `${configDir.replace(/[\\/]+$/, "")}/projects/${key}/memory`
+}
+
+// A read-only lead may write only its memory folder. A deny can't be scoped to "everything but" (Edit and Write share
+// Edit(path) rules, and a ! carve-out can't reach an absolute rule), so: NotebookEdit and the desk folder stay denied
+// (deny beats allow), file tools refuse every write outside the working directories (blockWritesOutsideWorkingDirectories),
+// and only the memory folder is added as a working directory with an Edit allow. autoMemoryDirectory pins the folder,
+// so the rule and Claude's own memory cannot disagree. null (the full deny) when a rule can't be written.
+export function claudeLeadMemoryArgs(cwd: string | undefined, configDir: string | undefined): string[] | null {
+  const folder = claudeLeadMemoryFolder(cwd, configDir)
+  const memory = folder === null ? null : claudeReadFolderRule(folder)
+  const desk = cwd === undefined ? null : claudeReadFolderRule(cwd.replace(/[\\/]+$/, ""))
+  if (folder === null || memory === null || desk === null) return null
+  // A memory folder inside the desk would be denied with it.
+  if (`${folder}/`.replace(/\\/g, "/").startsWith(`${cwd!.replace(/[\\/]+$/, "").replace(/\\/g, "/")}/`)) return null
+  const edit = (rule: string): string => `Edit${rule.slice("Read".length)}`
+  const settings = JSON.stringify({ autoMemoryDirectory: folder, permissions: { allow: [edit(memory)], deny: [edit(desk)], blockWritesOutsideWorkingDirectories: true } })
+  return ["--disallowedTools", `NotebookEdit,${edit(desk)}`, "--add-dir", folder, "--settings", settings]
 }
 
 // An untrusted space: only the owner's user settings (Got6's hooks are there), no project or local settings, so none
@@ -179,6 +212,7 @@ export function mergeInlineSettings(values: readonly string[]): string {
   if (values.length === 1) return values[0] ?? ""
   const hooks: Record<string, unknown[]> = {}
   const rest: Record<string, unknown> = {}
+  const permissions: Record<string, unknown> = {}
   for (const value of values) {
     let parsed: unknown
     try {
@@ -188,6 +222,11 @@ export function mergeInlineSettings(values: readonly string[]): string {
     }
     if (!isRecord(parsed)) return values.at(-1) ?? ""
     for (const [key, item] of Object.entries(parsed)) {
+      // permissions: lists (allow, deny, ask) are joined, other keys of the last source win.
+      if (key === "permissions" && isRecord(item)) {
+        for (const [name, entry] of Object.entries(item)) permissions[name] = Array.isArray(entry) ? [...(Array.isArray(permissions[name]) ? (permissions[name] as unknown[]) : []), ...entry] : entry
+        continue
+      }
       if (key !== "hooks" || !isRecord(item)) {
         rest[key] = item
         continue
@@ -195,7 +234,7 @@ export function mergeInlineSettings(values: readonly string[]): string {
       for (const [event, groups] of Object.entries(item)) hooks[event] = [...(hooks[event] ?? []), ...(Array.isArray(groups) ? groups : [])]
     }
   }
-  return JSON.stringify({ ...rest, hooks })
+  return JSON.stringify({ ...rest, ...(Object.keys(permissions).length > 0 ? { permissions } : {}), hooks })
 }
 
 // Token-saving start arguments. --autocompact (claude --help, 2.1.333: auto, or at least 100k tokens) is for agents only;

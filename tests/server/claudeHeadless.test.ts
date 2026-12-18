@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { agentGuidance } from "../../src/shared/agentGuidance.js"
-import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeConnectorCheckLine, claudeConnectorsOffNote, claudeModeLine, claudeMergeArgs, claudeLeadNotesRules, claudeTokenArgs, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
+import { CLAUDE_HEADLESS, claudeAddDirArgs, claudeDraftArgs, readClaudeLine, claudeReadFolderArgs, claudeReadFolderRule, claudeHeadlessArgs, claudePermissionAnswer, claudePermissionArgs, claudePermissionModeArgs, claudePermissionConfig, claudeConnectorCheckLine, claudeConnectorsOffNote, claudeModeLine, claudeMergeArgs, claudeLeadNotesRules, claudeLeadMemoryFolder, claudeReadOnlyArgs, claudeTokenArgs, claudeTokenEnv, claudeTrimmedLeadArgs, claudeUserLine, parseClaudeLine, parseClaudePermission } from "../../src/server/engine/claude/claudeHeadless.js"
 
 const FIXTURE = readFileSync(new URL("../fixtures/claude-stream.jsonl", import.meta.url), "utf8").split("\n").filter((line) => line !== "")
 
@@ -325,4 +325,39 @@ test("a live mode change is one set_permission_mode request; its answer says whe
   expect(answer(10, { subtype: "error", error: "no" })).toEqual([{ kind: "modeAnswer", took: false }])
   // Another control answer is not a mode answer.
   expect(parseClaudeLine(JSON.stringify({ type: "control_response", response: { request_id: "other-1", subtype: "success" } })).some((event) => event.kind === "modeAnswer")).toBe(false)
+})
+
+test("the lead's memory folder is the login folder's projects/<cwd key>/memory; no folder for a path that can't be written safely", () => {
+  expect(claudeLeadMemoryFolder("/home/ann/Got6/lead-desk", "/home/ann/.claude")).toBe("/home/ann/.claude/projects/-home-ann-Got6-lead-desk/memory")
+  expect(claudeLeadMemoryFolder("/home/ann/Got6/lead-desk/", "/home/ann/.claude-work/")).toBe("/home/ann/.claude-work/projects/-home-ann-Got6-lead-desk/memory")
+  expect(claudeLeadMemoryFolder("C:\\Users\\Ann\\desk", "C:\\Users\\Ann\\.claude")).toBe("C:\\Users\\Ann\\.claude/projects/C--Users-Ann-desk/memory")
+  expect(claudeLeadMemoryFolder(undefined, "/home/ann/.claude")).toBeNull()
+  expect(claudeLeadMemoryFolder("/a/b", undefined)).toBeNull()
+  expect(claudeLeadMemoryFolder("/a/" + "x".repeat(250), "/c")).toBeNull()
+})
+
+test("read-only args: the lead gets a memory-only write; everything else keeps the full deny", () => {
+  const full = ["--disallowedTools", "Edit,Write,NotebookEdit"]
+  expect(claudeReadOnlyArgs()).toEqual(full)
+  expect(claudeReadOnlyArgs({ lead: false, cwd: "/h/desk", configDir: "/h/.claude" })).toEqual(full)
+  const args = claudeReadOnlyArgs({ lead: true, cwd: "/h/desk", configDir: "/h/.claude" })
+  expect(args.slice(0, 4)).toEqual(["--disallowedTools", "NotebookEdit,Edit(//h/desk/**)", "--add-dir", "/h/.claude/projects/-h-desk/memory"])
+  // Write is never named in the deny (a bare Write deny would beat the allow), and nothing allows Write elsewhere.
+  expect(args[1]).not.toMatch(/(^|,)Write/)
+  expect(JSON.parse(args[5]!)).toEqual({ autoMemoryDirectory: "/h/.claude/projects/-h-desk/memory", permissions: { allow: ["Edit(//h/.claude/projects/-h-desk/memory/**)"], deny: ["Edit(//h/desk/**)"], blockWritesOutsideWorkingDirectories: true } })
+  // No usable rule (a comma, a relative path, no folder known, a memory folder inside the desk): fail closed.
+  for (const run of [{ cwd: "/h/de,sk", configDir: "/h/.claude" }, { cwd: "desk", configDir: "/h/.claude" }, { cwd: "/h/desk", configDir: "/h/.c,laude" }, { cwd: "/h/desk", configDir: "rel" }, { cwd: "/h/desk" }, { cwd: "/h/desk", configDir: "/h/desk/cfg" }]) {
+    expect(claudeReadOnlyArgs({ lead: true, ...run }), JSON.stringify(run)).toEqual(full)
+  }
+})
+
+test("merged inline settings keep every source's permission lists, so the lead's notes allow and memory rules coexist", () => {
+  const lead = { lead: true, cwd: "/h/desk" }
+  const all = claudeMergeArgs([...claudeReadOnlyArgs({ ...lead, configDir: "/h/.claude" }), ...claudeTokenArgs(lead)])
+  expect(all.filter((arg) => arg === "--settings")).toHaveLength(1)
+  const merged = JSON.parse(all[all.indexOf("--settings") + 1]!) as { idleCompaction: boolean; permissions: { allow: string[]; deny: string[]; blockWritesOutsideWorkingDirectories: boolean } }
+  expect(merged.permissions.allow).toEqual(["Edit(//h/.claude/projects/-h-desk/memory/**)", "Edit(//h/desk/notes/**)", "Write(//h/desk/notes/**)"])
+  expect(merged.permissions.deny).toEqual(["Edit(//h/desk/**)"])
+  expect(merged.permissions.blockWritesOutsideWorkingDirectories).toBe(true)
+  expect(merged.idleCompaction).toBe(false)
 })

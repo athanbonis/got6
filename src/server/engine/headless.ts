@@ -245,7 +245,9 @@ export interface HeadlessAgent {
   // Got6 only runs this kind read-only (no edits, no commands). Setup reads this to say so; lifting the limit removes it.
   readOnly?: true
   // Start arguments that take away the agent's file-editing tools; absent means read-only cannot be asked for.
-  readOnlyArgs?(): string[]
+  // run: for the lead, the one place it may still write (its own memory folder) is allowed by the kind when it can be
+  // held to that; configDir is the login folder the run uses (an account's, else the kind's default).
+  readOnlyArgs?(run?: { lead: boolean; cwd?: string | undefined; configDir?: string | undefined }): string[]
   // Start arguments for a space whose repo isn't trusted: none of the repo's own agent settings or MCP servers, only
   // the user's and Got6's. Absent means the kind ignores trust.
   untrustedArgs?(): string[]
