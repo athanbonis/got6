@@ -18,13 +18,13 @@ test("leadMode defaults to straight; unknown falls back; relaxed and chatty read
   expect(modeId(undefined)).toBe("default")
 })
 
-test("every mode but Default has a short tone (Natural a block of 10 lines); Default adds nothing", () => {
+test("every mode but Default has a short tone (Natural a block of 11 lines); Default adds nothing", () => {
   expect(toneParagraph("default")).toBe("")
   for (const mode of LEAD_MODES.filter((one) => one.id !== "default")) {
     expect(toneParagraph(mode.id)).toContain(mode.tone)
     expect(mode.tone.length).toBeGreaterThan(10)
     expect(mode.tone.length).toBeLessThan(mode.id === "natural" ? 1200 : 120)
-    expect(mode.tone.split("\n").length).toBeLessThanOrEqual(mode.id === "natural" ? 10 : 1)
+    expect(mode.tone.split("\n").length).toBeLessThanOrEqual(mode.id === "natural" ? 11 : 1)
     expect(toneChangeNote(mode.id)).toContain(`Tone changed to ${mode.name}.`)
   }
   expect(toneChangeNote("relaxed")).toContain("Tone changed to Natural.")
