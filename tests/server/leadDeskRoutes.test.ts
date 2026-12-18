@@ -148,7 +148,7 @@ test("only the lead's run lists status, read_reply and decide; decide adds a car
   const other = leadToken("w1:p1")
   const token = leadToken(paneId)
   expect(await toolNames(other)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "show_artifact", "report_steps"])
-  expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "follow_up_job", "set_plan", "write_note", "react", "record_decision", "show_artifact"])
+  expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "follow_up_job", "scheduled_jobs", "set_plan", "write_note", "react", "record_decision", "show_artifact"])
   await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Tests pass.\nDetails.", transcriptPath: "" })
   const status = await callTool(token, "status", {})
   expect(status.content[0].text).toContain("- alpha [w1:p1] (claude, idle) · connectors: not reported yet · last reply")
@@ -1302,9 +1302,35 @@ test("scheduler: the lead sets a follow-up with a tool; it shows in the list and
   expect(engine.prompts).toHaveLength(0)
 })
 
+test("scheduler: the lead lists, pauses, resumes and deletes only its own jobs and follow-ups", async () => {
+  const paneId = await startLead()
+  const token = leadToken(paneId)
+  const owner = (await call("POST", "/api/schedule/jobs", { name: "Owner", message: "m", schedule: { type: "recurring", cron: "0 9 * * *" } })).json().job.id
+  await callTool(token, "schedule_job", { name: "Mine", message: "Check CI.", cron: "0 8 * * *" })
+  await callTool(token, "follow_up_job", { after: { agent: "alpha" }, to: "lead", message: "Check alpha." })
+  const { jobs, followUps } = (await call("GET", "/api/schedule")).json()
+  const mine = jobs.find((job: { by: string }) => job.by === "lead").id
+  const listed = (await callTool(token, "scheduled_jobs", { action: "list" })).content[0].text
+  expect(listed).toContain(`${mine} job "Mine"`)
+  expect(listed).toContain(`${followUps[0].id} follow-up`)
+  expect(listed).not.toContain("Owner")
+  expect((await callTool(token, "scheduled_jobs", { action: "pause", id: mine })).isError).toBeUndefined()
+  expect((await call("GET", "/api/schedule")).json().jobs.find((job: { id: string }) => job.id === mine).paused).toBe(true)
+  expect((await callTool(token, "scheduled_jobs", { action: "resume", id: mine })).isError).toBeUndefined()
+  expect((await callTool(token, "scheduled_jobs", { action: "pause", id: owner })).isError).toBe(true)
+  expect((await callTool(token, "scheduled_jobs", { action: "delete", id: owner })).isError).toBe(true)
+  expect((await callTool(token, "scheduled_jobs", { action: "delete", id: followUps[0].id })).isError).toBeUndefined()
+  expect((await callTool(token, "scheduled_jobs", { action: "delete", id: mine })).isError).toBeUndefined()
+  const after = (await call("GET", "/api/schedule")).json()
+  expect(after.jobs.map((job: { id: string }) => job.id)).toEqual([owner])
+  expect(after.followUps).toEqual([])
+  expect(engine.prompts).toHaveLength(0)
+})
+
 test("scheduler: other agents do not get schedule_job", async () => {
   await startLead()
   expect(await toolNames(leadToken("w1:p1"))).not.toContain("schedule_job")
+  expect(await toolNames(leadToken("w1:p1"))).not.toContain("scheduled_jobs")
 })
 
 test("react puts the lead's emoji on the owner's latest message to it, shown in state; never the owner's 👍", async () => {

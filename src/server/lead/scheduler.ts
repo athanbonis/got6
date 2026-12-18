@@ -159,7 +159,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       const checked = checkJobInput(raw, now)
       if (!checked.ok) return checked
       if (data.jobs.filter(live).length >= MAX_JOBS) return { ok: false, error: `At most ${MAX_JOBS} jobs. Delete one first.` }
-      if (by === "lead" && data.jobs.filter((job) => job.by === "lead" && live(job) && !job.paused).length >= MAX_LEAD_JOBS) return { ok: false, error: `At most ${MAX_LEAD_JOBS} active jobs of yours. Ask the owner to delete one.` }
+      if (by === "lead" && data.jobs.filter((job) => job.by === "lead" && live(job) && !job.paused).length >= MAX_LEAD_JOBS) return { ok: false, error: `At most ${MAX_LEAD_JOBS} active jobs of yours. Pause or delete one first.` }
       const next = firstRun(checked.input.schedule, now)
       if (next === null) return { ok: false, error: "That schedule never runs." }
       const job: Job = { id: newId(), ...checked.input, by, paused: false, createdAt: iso(now), nextRun: iso(next), history: [] }
@@ -171,7 +171,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       const follow = deps.followUps
       if (!follow) return { ok: false, error: "Follow-ups are not available here." }
       if (input.after.kind === "run" && !follow.runView) return { ok: false, error: "GitHub runs can't be checked here (gh is not set up)." }
-      if (data.followUps.filter((one) => one.finishedAt === undefined).length >= MAX_FOLLOW_UPS) return { ok: false, error: `At most ${MAX_FOLLOW_UPS} follow-ups waiting. Ask the owner to cancel one.` }
+      if (data.followUps.filter((one) => one.finishedAt === undefined).length >= MAX_FOLLOW_UPS) return { ok: false, error: `At most ${MAX_FOLLOW_UPS} follow-ups waiting. Delete one first.` }
       const followUp: FollowUp = { id: newId(), ...input, createdAt: iso(deps.now()) }
       data.followUps.push(followUp)
       save()

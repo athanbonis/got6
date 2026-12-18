@@ -692,7 +692,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ...(deps.leadQueue ? { queueStore: deps.leadQueue } : {}),
           plans: leadPlans,
           atLimit: (paneId: string) => limitWaits.has(paneId),
-          ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead"), jobs: () => scheduler.view().jobs }, followUp: { create: (input: FollowUpInput) => scheduler.createFollowUp(input) } } : {}),
+          ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead"), jobs: () => scheduler.view().jobs, manage: { view: () => scheduler.view(), setPaused: (id: string, paused: boolean) => scheduler.setPaused(id, paused), remove: (id: string) => scheduler.remove(id) } }, followUp: { create: (input: FollowUpInput) => scheduler.createFollowUp(input) } } : {}),
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
           ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
           // write_note: only a plain space folder, checked now; `homes` is built further down and used at call time.
