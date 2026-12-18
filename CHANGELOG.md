@@ -29,6 +29,7 @@
 ### Changed
 
 - Visual check: the browser starts inside its throwaway profile, so a deep temp folder no longer stops it, and the profile is removed even when the check throws.
+- Visual check: a slow first browser start (26 s seen on CI) gets its own wait and no longer makes the first check "not checked"; a browser that crashes on start fails at once.
 - The Claude lead can save to its own auto-memory folder (the login folder's `projects/<desk path>/memory/`) and nowhere else: its other file edits stay refused in every mode.
 - The GitHub CLI is optional in Setup: not installed, it shows as "Optional: adds PR and CI status" and Setup is ready without it. Only git is needed.
 - After Skip setup, the note says a tool is missing only when it is not installed. A rate limit, a network error or a slow `gh` no longer reads as a missing or signed-out GitHub CLI: Setup and Settings > Connections say it couldn't be checked, and the note leaves it out.

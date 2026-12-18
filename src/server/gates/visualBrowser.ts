@@ -15,6 +15,9 @@ import { COLLECT_SCRIPT } from "./visualCollector.js"
 
 const NAMES = process.platform === "win32" ? ["chrome.exe", "msedge.exe"] : ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]
 export const CHECK_TIMEOUT_MS = 30_000
+// The browser's start has its own wait: a cold first start can take far longer than a check (26 s seen on CI's Chromium,
+// 0.2 s after), and counting it in the check made the first check of a run "not checked".
+export const START_TIMEOUT_MS = 60_000
 const SETTLE_MS = 700
 const VIEWS = [
   { name: "desktop", width: 1280, height: 800 },
@@ -63,16 +66,18 @@ function connect(url: string, onEvent: Handler) {
   return { open, send, close: () => ws.close() }
 }
 
-async function endpoint(profile: string): Promise<string> {
+// Waits for the browser's DevTools address until the deadline, or until `stopped` says the check is over.
+async function endpoint(profile: string, deadline: number, stopped: () => boolean): Promise<string> {
   const file = path.join(profile, "DevToolsActivePort")
-  for (let i = 0; i < 100; i++) {
+  while (!stopped()) {
     if (existsSync(file)) {
       const [port, route] = readFileSync(file, "utf8").trim().split("\n")
       return `ws://127.0.0.1:${port}${route}`
     }
+    if (Date.now() >= deadline) throw new Error("browser did not start")
     await new Promise((r) => setTimeout(r, 100))
   }
-  throw new Error("browser did not start")
+  throw new Error("check ended")
 }
 
 const isFacts = (value: unknown): value is PageFacts => isRecord(value) && typeof value.vw === "number" && isRecord(value.scope) && Array.isArray(value.frames)
@@ -81,6 +86,7 @@ export interface BrowserRun {
   bin: string
   file: string
   timeoutMs?: number
+  startTimeoutMs?: number
   // Where the throwaway profile goes; absent: the process's temp folder (under tests, the run's own folder).
   tempRoot?: string
 }
@@ -99,12 +105,19 @@ export async function collectFacts(run: BrowserRun): Promise<{ name: string; pag
   const profile = await mkdtemp(path.join(run.tempRoot ?? tmpdir(), "got6-vcheck-"))
   let child: ReturnType<typeof spawn> | undefined
   let timer: NodeJS.Timeout | undefined
-  const failed = new Promise<never>((_, rej) => {
-    timer = setTimeout(() => rej(new Error("timed out")), run.timeoutMs ?? CHECK_TIMEOUT_MS)
-  })
+  let ended = false
+  // The check's own time starts once the browser is up.
+  const timedOut = (): Promise<never> =>
+    new Promise<never>((_, rej) => {
+      timer = setTimeout(() => rej(new Error("timed out")), run.timeoutMs ?? CHECK_TIMEOUT_MS)
+    })
   const work = async (): Promise<{ name: string; page: PageFacts }[]> => {
+    const url = await endpoint(profile, Date.now() + (run.startTimeoutMs ?? START_TIMEOUT_MS), () => ended)
+    return Promise.race([read(url), timedOut()])
+  }
+  const read = async (url: string): Promise<{ name: string; page: PageFacts }[]> => {
     let session: string | undefined
-    const client = connect(await endpoint(profile), (method, params, sessionId) => {
+    const client = connect(url, (method, params, sessionId) => {
       if (method !== "Fetch.requestPaused" || !isRecord(params) || typeof params.requestId !== "string" || typeof params.request !== "object" || params.request === null) return
       const url = "url" in params.request && typeof params.request.url === "string" ? params.request.url : ""
       const requestId = params.requestId
@@ -137,9 +150,16 @@ export async function collectFacts(run: BrowserRun): Promise<{ name: string; pag
   // Everything after the profile exists is inside the try, so a throw anywhere (even from spawn) still removes it.
   try {
     child = spawn(run.bin, ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-extensions", "--no-first-run", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", cwd: profile, env: { ...process.env, TMPDIR: browserTmp(profile), TEMP: profile, TMP: profile } })
-    const spawnFailed = new Promise<never>((_, rej) => child?.once("error", rej))
-    return await Promise.race([work(), failed, spawnFailed])
+    const spawnFailed = new Promise<never>((_, rej) => {
+      child?.once("error", rej)
+      // A launcher that hands off and exits 0 is left to the start wait; a crash fails at once.
+      child?.once("exit", (code, signal) => {
+        if (code !== 0) rej(new Error(`browser exited (${signal ?? code})`))
+      })
+    })
+    return await Promise.race([work(), spawnFailed])
   } finally {
+    ended = true
     if (timer !== undefined) clearTimeout(timer)
     child?.kill("SIGKILL")
     await new Promise((r) => setTimeout(r, 100))
@@ -152,13 +172,13 @@ export interface PageChecker {
 }
 
 // One check at a time: the next waits for the one before. No browser on PATH, a timeout or any failure: "not checked".
-export function createPageChecker(deps: { find?: () => string | null; facts?: typeof collectFacts; tempRoot?: string; timeoutMs?: number } = {}): PageChecker {
+export function createPageChecker(deps: { find?: () => string | null; facts?: typeof collectFacts; tempRoot?: string; timeoutMs?: number; startTimeoutMs?: number } = {}): PageChecker {
   let line: Promise<unknown> = Promise.resolve()
   const run = async (file: string): Promise<CheckOutcome> => {
     const bin = (deps.find ?? findChromium)()
     if (bin === null) return { state: "not_checked", reason: "no browser found" }
     try {
-      const views = await (deps.facts ?? collectFacts)({ bin, file, ...(deps.tempRoot === undefined ? {} : { tempRoot: deps.tempRoot }), ...(deps.timeoutMs === undefined ? {} : { timeoutMs: deps.timeoutMs }) })
+      const views = await (deps.facts ?? collectFacts)({ bin, file, ...(deps.tempRoot === undefined ? {} : { tempRoot: deps.tempRoot }), ...(deps.timeoutMs === undefined ? {} : { timeoutMs: deps.timeoutMs }), ...(deps.startTimeoutMs === undefined ? {} : { startTimeoutMs: deps.startTimeoutMs }) })
       return outcomeOf(views)
     } catch (error) {
       return { state: "not_checked", reason: error instanceof Error ? error.message : "failed" }

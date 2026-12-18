@@ -128,3 +128,38 @@ test("the profile folder is removed when the browser cannot start", async () => 
   await expect(collectFacts({ bin: "", file: fixture("good.html"), tempRoot })).rejects.toThrow()
   expect(await readdir(tempRoot)).toEqual([])
 })
+
+// A stand-in browser that writes its DevTools file after a delay (to a closed port), never, or exits at once.
+const SLOW = `const fs = require("node:fs"), path = require("node:path")
+const dir = process.argv.find((a) => a.startsWith("--user-data-dir=")).slice(16)
+const wait = Number(process.env.FAKE_START_MS)
+if (wait < 0) process.exit(3)
+setTimeout(() => fs.writeFileSync(path.join(dir, "DevToolsActivePort"), "1\\n/devtools/browser/none"), wait)
+setInterval(() => {}, 1000)
+`
+
+async function slowBrowser(): Promise<string> {
+  const tools = await tempDir("vbrowser-bin-")
+  const bin = path.join(tools, "chromium")
+  await writeFile(bin, `#!${process.execPath}\n${SLOW}`)
+  await chmod(bin, 0o755)
+  return bin
+}
+
+posix("a slow browser start has its own wait and does not use up the check's time", async () => {
+  const tempRoot = await tempDir("vbrowser-")
+  const bin = await slowBrowser()
+  vi.stubEnv("FAKE_START_MS", "600")
+  try {
+    // Started after 600 ms with a 200 ms check: it gets as far as connecting, so it was not timed out.
+    await expect(collectFacts({ bin, file: fixture("good.html"), tempRoot, timeoutMs: 200, startTimeoutMs: 5_000 })).rejects.toThrow("no connection")
+    await expect(collectFacts({ bin, file: fixture("good.html"), tempRoot, startTimeoutMs: 200 })).rejects.toThrow("browser did not start")
+    vi.stubEnv("FAKE_START_MS", "-1")
+    const started = Date.now()
+    await expect(collectFacts({ bin, file: fixture("good.html"), tempRoot })).rejects.toThrow("browser exited (3)")
+    expect(Date.now() - started).toBeLessThan(5_000)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+  expect(await readdir(tempRoot)).toEqual([])
+})
