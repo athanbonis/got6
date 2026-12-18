@@ -314,7 +314,15 @@
   .shell > .channel > .channel-head,
   .shell > * > .channel > .channel-head {
     min-height: 52px;
-    padding-right: 104px;
+    padding-right: 152px;
+  }
+
+  /* The title gives way first: it is cut with an ellipsis before the ring, Auto, search or profile move. */
+  :is(.shell > .channel > .channel-head, .shell > * > .channel > .channel-head, .list-page > .list-column > .channel-head) > h1 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .shell > .channel > .pad:first-child {
@@ -353,17 +361,24 @@
     min-width: 0;
   }
 
-  /* The lead's Ask / Auto: a small label left of the progress ring; a tap opens the two choices under it. */
+  /* The fixed place of the progress ring and the lead's Auto: first in the top bar's right zone, on every page. */
+  .topbar-live {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  /* Whatever mounts first, the ring is directly left of Auto; nothing here pushes with auto margins. */
+  .topbar-live .progress-ring {
+    order: 1;
+  }
+
+  /* The lead's Ask / Auto: a small label; a tap opens the two choices under it. */
   .lead-mode-label {
     display: inline-flex;
     flex: none;
-    order: 1;
+    order: 2;
     align-items: center;
-    margin-left: auto;
-  }
-
-  .topbar-rail:has(.lead-mode-label) .progress-ring {
-    margin-left: 0;
   }
 
   .lead-mode-chip {
@@ -432,11 +447,9 @@
     position: relative;
     display: grid;
     flex: none;
-    order: 1;
     place-items: center;
     width: var(--tap);
     height: var(--tap);
-    margin-left: auto;
     padding: 0;
     border: 0;
     background: none;
@@ -494,7 +507,7 @@
   .list-page > .list-column > .channel-head {
     flex: none;
     min-height: 52px;
-    padding: 0 104px 0 20px;
+    padding: 0 152px 0 20px;
   }
 
   .list-page > .list-column > nav {
