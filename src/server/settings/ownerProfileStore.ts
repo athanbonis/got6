@@ -1,8 +1,10 @@
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
-import { applyPatch, checkProfilePatch, EMPTY_OWNER_PROFILE, parseOwnerProfile, type OwnerProfile } from "../../shared/ownerProfile.js"
+import { applyPatch, changedFields, checkProfilePatch, EMPTY_OWNER_PROFILE, parseOwnerProfile, type OwnerProfile } from "../../shared/ownerProfile.js"
+import type { NewDoneEntry } from "../../shared/leadDone.js"
 import { readOptional, writeAtomically } from "../core/folders.js"
+import { LEAD_SET_OWNER_PROFILE_TOOL } from "../engine/toolNames.js"
 
 // The owner profile and whether the first-run greeting was seen: owner-profile.json in the data folder.
 export interface OwnerState {
@@ -10,7 +12,8 @@ export interface OwnerState {
   greetingSeen: boolean
 }
 
-export type ProfileChange = { ok: true; profile: OwnerProfile } | { ok: false; error: string }
+// changed: the names of the fields that differ from before.
+export type ProfileChange = { ok: true; profile: OwnerProfile; changed: string[] } | { ok: false; error: string }
 
 export interface OwnerProfileStore {
   read(): OwnerState
@@ -50,8 +53,9 @@ export function createOwnerProfileStore(persist: (text: string) => Promise<void>
         const checked = checkProfilePatch(raw)
         if (!checked.ok) return checked
         const profile = applyPatch(state.profile, checked.patch)
+        const changed = changedFields(state.profile, profile)
         await save({ ...state, profile })
-        return { ok: true, profile }
+        return { ok: true, profile, changed }
       }),
     markGreetingSeen: () => serial(async () => (state.greetingSeen ? undefined : save({ ...state, greetingSeen: true }))),
   }
@@ -64,7 +68,10 @@ export async function openOwnerProfileStore(dir: string): Promise<OwnerProfileSt
 }
 
 // set_owner_profile: the lead saves what the owner told it; a partial update.
-export async function setOwnerProfile(store: OwnerProfileStore, input: unknown): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+// The Done feed gets the names of the changed fields, not their values; nothing changed, no line.
+export async function setOwnerProfile(store: OwnerProfileStore, input: unknown, record?: (entry: NewDoneEntry) => Promise<void>): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   const done = await store.update(input)
-  return done.ok ? { ok: true, text: "Saved. It shows in your role text from the next session." } : done
+  if (!done.ok) return done
+  if (done.changed.length > 0) await record?.({ tool: LEAD_SET_OWNER_PROFILE_TOOL, targets: [], summary: `Owner profile: ${done.changed.join(", ")}`, result: "changed" })
+  return { ok: true, text: "Saved. It shows in your role text from the next session." }
 }

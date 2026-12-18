@@ -550,7 +550,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       followUpJob: deps.followUp ? followUpFor(paneId, deps.followUp.create) : undefined,
       jobs: deps.schedule?.jobs,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
-      setOwnerProfile: ownerProfile ? (input: unknown) => setOwnerProfile(ownerProfile, input) : undefined,
+      setOwnerProfile: ownerProfile ? (input: unknown) => setOwnerProfile(ownerProfile, input, record) : undefined,
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
       react: deps.addLeadReaction ? (emoji, back) => reactFor(paneId, emoji, back) : undefined,
       writeNote: spaceNotes ? (input, snapshot) => leadWriteNote({ ...spaceNotes, deskWorkspaceId: () => desk.data().workspaceId, done: record }, input, snapshot) : undefined,

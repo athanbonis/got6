@@ -4,6 +4,7 @@ import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { LEAD_SET_OWNER_PROFILE_TOOL, LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
+import { createLeadDone } from "../../src/server/lead/leadDone.js"
 import { LEAD_TOOL_TIERS } from "../../src/server/lead/leadStructural.js"
 import { leadIntroText, leadMcpTools } from "../../src/server/lead/leadTools.js"
 import { createOwnerProfileStore, parseOwnerState, setOwnerProfile, type OwnerProfileStore } from "../../src/server/settings/ownerProfileStore.js"
@@ -134,6 +135,19 @@ describe("set_owner_profile tool", () => {
     expect((await tool?.call({ timezone: "Mars/Base" }))?.isError).toBe(true)
     expect((await tool?.call({}))?.isError).toBe(true)
     expect(store.read().profile.name).toBe("Sam")
+  })
+})
+
+describe("set_owner_profile in the Done feed", () => {
+  test("one line names the changed fields, not their values; no change or a refusal adds none", async () => {
+    const { store } = memoryStore()
+    const done = createLeadDone({ append: async () => undefined })
+    await store.update({ name: "Sam" })
+    await setOwnerProfile(store, { name: "Sam", length: "short", projects: "got6, site" }, done.record)
+    await setOwnerProfile(store, { name: "Sam" }, done.record)
+    await setOwnerProfile(store, { timezone: "Mars/Base" }, done.record)
+    expect(done.recent()).toHaveLength(1)
+    expect(done.recent()[0]).toMatchObject({ tool: LEAD_SET_OWNER_PROFILE_TOOL, targets: [], summary: "Owner profile: reply length, projects", result: "changed" })
   })
 })
 

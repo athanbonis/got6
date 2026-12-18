@@ -95,6 +95,14 @@ export function applyPatch(profile: OwnerProfile, patch: OwnerProfilePatch): Own
   return { ...profile, ...patch }
 }
 
+const FIELD_LABELS: Record<keyof OwnerProfile, string> = { name: "name", length: "reply length", tone: "tone", projects: "projects", timezone: "timezone" }
+
+// The names of the fields that differ, never their values.
+export function changedFields(before: OwnerProfile, after: OwnerProfile): string[] {
+  const keys: readonly (keyof OwnerProfile)[] = ["name", "length", "tone", "projects", "timezone"]
+  return keys.filter((key) => before[key] !== after[key]).map((key) => FIELD_LABELS[key])
+}
+
 export function profileIsEmpty(profile: OwnerProfile): boolean {
   return profile.name === "" && profile.length === "" && profile.tone === "" && profile.projects === "" && profile.timezone === ""
 }
