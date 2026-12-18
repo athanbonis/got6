@@ -1,7 +1,7 @@
 import { realpath, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { runEnv, spawnOwnedProcess } from "../../src/server/engine/ownedProcess.js"
+import { ownedSpawn, runEnv, spawnOwnedProcess } from "../../src/server/engine/ownedProcess.js"
 import { tempDir } from "./tempDir.js"
 
 const SESSION = "s".repeat(64)
@@ -64,3 +64,14 @@ test("killNow ends a running child synchronously; after it exited it does nothin
   await exited
   expect(() => proc.killNow()).not.toThrow()
 }, 15_000)
+
+test("a wrapper decides the command that is run; the process is that one", async () => {
+  const seen: string[] = []
+  const spawn = ownedSpawn(() => [], (command, args) => (seen.push(command), { command: process.execPath, args: ["-e", "process.stdout.write('wrapped')", command, ...args] }))
+  const proc = spawn("claude", ["-p"], process.cwd())
+  let out = ""
+  proc.onOutput((chunk) => (out += chunk))
+  await new Promise<void>((resolve) => proc.onClose?.(resolve))
+  expect(seen).toEqual(["claude"])
+  expect(out).toBe("wrapped")
+})
