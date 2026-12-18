@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react"
 import { fetchProviders, fetchSpaceProvider, setSpaceProvider } from "./providersApi.js"
-import { providerErrorText, type ProvidersList } from "./providersView.js"
+import { pickerOptions, providerErrorText, type ProvidersList } from "./providersView.js"
 
 const DEFAULT = ""
 
@@ -19,7 +19,7 @@ export function SpaceProviderSection({ spaceId, disabled }: { spaceId: string; d
     void load()
   }, [load])
 
-  const options = list === null || list.kinds.length === 0 ? [] : list.providers.filter((item) => item.config.enabled)
+  const options = list !== null && list.kinds.length === 0 && choice === null ? [] : pickerOptions(list, choice)
   if (options.length === 0 && choice === null) return null
 
   const choose = async (value: string): Promise<void> => {
@@ -37,7 +37,7 @@ export function SpaceProviderSection({ spaceId, disabled }: { spaceId: string; d
           <option value={DEFAULT}>Normal login</option>
           {options.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.shown}
+              {item.label}
             </option>
           ))}
         </select>

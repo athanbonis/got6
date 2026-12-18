@@ -8,7 +8,7 @@
 
 ### Changed
 
-- The three fixed providers moved into the list with their ids, so pins keep working. An old, completely empty one that nothing uses is dropped, so Setup shows no provider rows until you add one.
+- The three fixed providers moved into the list with their ids, so pins keep working. OpenRouter and Your own API are always kept, even empty; only an empty Bedrock that nothing uses is dropped. A fresh start begins with those two, off. A removed entry stays removed. A broken file is kept once, not at every start. Removing or adding an entry handles its key first, and a key with no entry is cleaned up.
 
 ## v0.12.0
 

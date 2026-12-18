@@ -1,4 +1,5 @@
-import { chmodSync, copyFileSync, readFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { chmodSync, readFileSync, writeFileSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
@@ -24,19 +25,22 @@ export interface ProviderSecrets {
   get(id: string): SecretKey | null
   set(id: string, key: string, bound: string): Promise<void>
   remove(id: string): Promise<void>
+  // Drops every key whose id is not in the list (an entry that is gone). The keys stay in values().
+  prune(keep: ReadonlySet<string>): Promise<void>
   // Every key now held, and every one held since Got6 started: a replaced or removed key may still be in a running agent's environment.
   values(): string[]
   settled(): Promise<void>
 }
 
-// The file as it is, copied next to it (mode 0600), before anything can write over it.
+// The file as it is, copied next to it (mode 0600) before anything can write over it. One copy per distinct content: the
+// same file seen again at the next start adds nothing.
 export function keepCopy(file: string, suffix: string): void {
   try {
-    const copy = `${file}.${suffix}-${new Date().toISOString().replace(/[:.]/g, "-")}`
-    copyFileSync(file, copy)
-    chmodSync(copy, MODE)
+    const text = readFileSync(file)
+    const copy = `${file}.${suffix}-${createHash("sha256").update(text).digest("hex").slice(0, 12)}`
+    writeFileSync(copy, text, { mode: MODE, flag: "wx" })
   } catch {
-    // Nothing to keep, or no way to keep it; the file itself is untouched.
+    // Already kept, nothing to keep, or no way to keep it; the file itself is untouched.
   }
 }
 
@@ -83,6 +87,7 @@ export function openProviderSecrets(dir: string): ProviderSecrets {
     get: (id) => keys.get(id) ?? null,
     set: (id, key, bound) => change((next) => void next.set(id, { key, bound })),
     remove: (id) => change((next) => void next.delete(id)),
+    prune: (keep) => ([...keys.keys()].every((id) => keep.has(id)) ? Promise.resolve() : change((next) => { for (const id of [...next.keys()]) if (!keep.has(id)) next.delete(id) })),
     values: () => [...new Set([...[...keys.values()].map((one) => one.key), ...past])],
     settled: () => queue.then(() => undefined),
   }

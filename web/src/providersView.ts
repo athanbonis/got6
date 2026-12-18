@@ -70,6 +70,24 @@ export function pickableProviders(list: ProvidersList | null, kind: string): Pro
   return list !== null && list.kinds.includes(kind) ? list.providers.filter((item) => item.config.enabled) : []
 }
 
+export interface PickOption {
+  id: string
+  label: string
+}
+
+// What a space's picker lists: every entry that is on, and the saved choice too when it is off or gone, named as such, so it
+// never looks like the normal login (a start on it will refuse).
+export function pickerOptions(list: ProvidersList | null, chosen: string | null): PickOption[] {
+  if (list === null) return chosen === null ? [] : [{ id: chosen, label: "Removed API" }]
+  const on = list.providers.filter((item) => item.config.enabled).map((item) => ({ id: item.id, label: item.shown }))
+  if (chosen === null || on.some((one) => one.id === chosen)) return on
+  const saved = list.providers.find((item) => item.id === chosen)
+  return [...on, { id: chosen, label: saved === undefined ? "Removed API" : `${saved.shown} (off)` }]
+}
+
+// A key is saved for the address it was entered with; while the address box differs from the saved one, the key waits.
+export const keyWaitsForAddress = (saved: Pick<Draft, "baseUrl">, draft: Pick<Draft, "baseUrl">): boolean => draft.baseUrl.trim() !== saved.baseUrl
+
 const CONFIG_FIELDS = ["keyEnv", "baseUrl", "region", "profile", "model"] as const
 
 // Only what the form holds, trimmed; empty text clears a field.

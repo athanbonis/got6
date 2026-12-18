@@ -52,6 +52,7 @@ export function statusOf(choice: AgentChoice, program: string | null): RowStatus
   if (choice.state === "no-answer") return no(STATUS.noAnswer)
   if (choice.state === "failed") return no(STATUS.failed)
   if (choice.provider === null || (choice.provider.keyEnv === "" && !choice.provider.keySet && choice.provider.type !== "local")) return no(STATUS.needsKey)
+  if (choice.provider.needsModel) return no(STATUS.needsModel)
   return no(choice.provider.keyPresent || choice.provider.keySet || choice.provider.keyEnv === "" ? STATUS.needsAddress : STATUS.keyNotSet)
 }
 

@@ -12,7 +12,7 @@ const choice = (id: string, over: Partial<Omit<AgentChoice, "facts">> & { facts?
 const claude = choice("claude", { label: "Claude Code", facts: { canLead: true } })
 // Stands for an agent that can't lead: only the facts decide.
 const codex = choice("codex", { label: "Codex" })
-const openrouter = choice("openrouter", { label: "OpenRouter", kind: "provider", login: null, facts: { canLead: true }, provider: { enabled: false, keyEnv: "OPENROUTER_API_KEY", keyPresent: true, keySet: false, type: "openrouter" } })
+const openrouter = choice("openrouter", { label: "OpenRouter", kind: "provider", login: null, facts: { canLead: true }, provider: { enabled: false, keyEnv: "OPENROUTER_API_KEY", keyPresent: true, keySet: false, type: "openrouter", needsModel: false } })
 const engine = (over: Partial<LeadEngine> = {}): LeadEngine => ({
   choice: null,
   effective: { kind: "claude", provider: null },
@@ -43,7 +43,7 @@ test("each state has a short status; an unknown sign-in is never called ready", 
   expect(statusOf(choice("antigravity", { login: null }), null)).toEqual({ text: "Installed", ok: true })
   expect(statusOf(choice("codex", { state: "missing" }), null).text).toBe("Not installed")
   expect(statusOf({ ...openrouter, state: "missing" }, "Claude Code").text).toBe("Needs Claude Code")
-  const config = (keyEnv: string, keyPresent: boolean) => statusOf({ ...openrouter, state: "needs-config", provider: { enabled: false, keyEnv, keyPresent, keySet: false, type: "openrouter" } }, null).text
+  const config = (keyEnv: string, keyPresent: boolean) => statusOf({ ...openrouter, state: "needs-config", provider: { enabled: false, keyEnv, keyPresent, keySet: false, type: "openrouter", needsModel: false } }, null).text
   expect([config("", false), config("X", false), config("X", true)]).toEqual(["Needs a key", "Key not set", "Needs an address"])
 })
 
@@ -149,4 +149,10 @@ test("the quiet note asks for one working agent, and says nothing when it can't 
   expect(someAgentWorks([missing, openrouter], ["openrouter"])).toBe(true)
   expect(someAgentWorks([missing, { ...codex, state: "no-answer" }], [])).toBeNull()
   expect(someAgentWorks([], [])).toBeNull()
+})
+
+test("a local entry that only lacks a model says so and points to Settings, not to an address", () => {
+  const local = (needsModel: boolean) => statusOf({ ...openrouter, state: "needs-config", provider: { enabled: true, keyEnv: "", keyPresent: false, keySet: false, type: "local", needsModel } }, null).text
+  expect(local(true)).toBe("Needs a model, in Settings")
+  expect(local(false)).toBe("Needs an address")
 })

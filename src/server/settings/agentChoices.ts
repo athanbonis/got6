@@ -77,7 +77,8 @@ export function createChoices(deps: ChoicesDeps): Choices {
     if (view === undefined) return null
     const label = view.shown
     const facts: ChoiceFacts = { canLead: rowOf(rows, host.kind, id)?.canLead ?? null, hasGot6Tools: host.hasGot6Tools, leadHeld: host.leadHeld, readOnly: host.readOnly, beta: true, honours: host.honours }
-    const provider = { enabled: view.config.enabled, keyEnv: view.config.keyEnv, keyPresent: view.keyPresent, keySet: view.keySet, type: view.type }
+    const gaps = providerGaps(view.type, view.config, view.keySet)
+    const provider = { enabled: view.config.enabled, keyEnv: view.config.keyEnv, keyPresent: view.keyPresent, keySet: view.keySet, type: view.type, needsModel: gaps.includes("model") && !gaps.includes("address") }
     const base = { id, label, kind: "provider" as const, login: null, facts, provider }
     const say = (state: ChoiceState, text: string, more: Partial<Pick<AgentChoice, "fix" | "command" | "link">> = {}): AgentChoice => withLimits({ ...base, state, text, fix: more.fix ?? null, command: more.command ?? null, link: more.link ?? null })
     const program = deps.program(host.command)
@@ -85,7 +86,6 @@ export function createChoices(deps: ChoicesDeps): Choices {
       const help = deps.install(host.kind, deps.platform)
       return say(program === "refused" ? "failed" : "missing", `${label} runs through the ${host.label} program, which ${program === "refused" ? "Got6 cannot start here" : "is not installed"}. You don't need a ${host.label} login.`, { fix: `Install ${host.label}, then check again.`, ...help })
     }
-    const gaps = providerGaps(view.type, view.config, view.keySet)
     if (gaps.length > 0) {
       const needs = gaps.map((gap) => (gap === "address" ? "an address" : gap === "model" ? "a model" : "a key (pasted in Settings, or the name of the environment variable that holds it)"))
       return say("needs-config", `${label} needs ${needs.join(" and ")}.`, { fix: gaps.includes("model") ? "Set it in Settings, where the Test button lists the models it finds." : "Fill it in and save. Got6 saves only the name, never a key typed here; paste a key in Settings." })

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { LOCAL_HINTS, LOCAL_URL, changedFields, draftOf, fieldsFor, isProvidersList, keyLine, mergeDraft, needsSetup, newDraft, pickableProviders, providerErrorText, providerPatch, removeQuestion, takesKey, testAnswerOf, usedByText, type ProviderItem, type ProviderType } from "../../web/src/providersView.js"
+import { keyWaitsForAddress, pickerOptions, LOCAL_HINTS, LOCAL_URL, changedFields, draftOf, fieldsFor, isProvidersList, keyLine, mergeDraft, needsSetup, newDraft, pickableProviders, providerErrorText, providerPatch, removeQuestion, takesKey, testAnswerOf, usedByText, type ProviderItem, type ProviderType } from "../../web/src/providersView.js"
 
 const config = { enabled: true, keyEnv: "K", baseUrl: "", region: "", profile: "", model: "" }
 const used = { spaces: 0, agents: 0, lead: false }
@@ -91,4 +91,18 @@ test("the test answer is read into one line and a few model names, never anythin
   expect(testAnswerOf({ ok: true, text: "Answers: 2 models listed.", count: 2, models: ["a", 5, "b"] })).toEqual({ ok: true, text: "Answers: 2 models listed.", models: ["a", "b"] })
   expect(testAnswerOf({ ok: false, text: "No answer within 5 seconds." })).toEqual({ ok: false, text: "No answer within 5 seconds.", models: [] })
   expect(testAnswerOf({ ok: true })).toBeNull()
+})
+
+test("a picker keeps a saved choice that is off or gone, named as such, never as the normal login", () => {
+  const two = { providers: [item("openrouter", {}, { id: "a", shown: "Work" }), item("openrouter", { enabled: false }, { id: "b", shown: "Side" })], kinds: ["claude"] }
+  expect(pickerOptions(two, null)).toEqual([{ id: "a", label: "Work" }])
+  expect(pickerOptions(two, "a")).toEqual([{ id: "a", label: "Work" }])
+  expect(pickerOptions(two, "b")).toEqual([{ id: "a", label: "Work" }, { id: "b", label: "Side (off)" }])
+  expect(pickerOptions(two, "p-gone")).toEqual([{ id: "a", label: "Work" }, { id: "p-gone", label: "Removed API" }])
+  expect(pickerOptions(null, "p-gone")).toEqual([{ id: "p-gone", label: "Removed API" }])
+})
+
+test("a key waits while the address box differs from the saved address", () => {
+  expect(keyWaitsForAddress({ baseUrl: "http://127.0.0.1:11434" }, { baseUrl: " http://127.0.0.1:11434 " })).toBe(false)
+  expect(keyWaitsForAddress({ baseUrl: "http://127.0.0.1:11434" }, { baseUrl: "http://127.0.0.1:1234" })).toBe(true)
 })

@@ -40,6 +40,8 @@ export interface ChoiceProvider {
   keySet: boolean
   // The entry's type (openrouter, bedrock, anthropic-compatible, local), for the boxes Setup shows.
   type: string
+  // Only a model is missing (a local server needs one; Setup has no box for it, Settings does).
+  needsModel: boolean
 }
 
 export interface AgentChoice {

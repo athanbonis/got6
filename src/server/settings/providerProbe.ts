@@ -12,7 +12,7 @@ export interface ProbeResponse {
 export type ProbeFetch = (url: string, init: { method: "GET"; headers: Record<string, string>; redirect: "manual"; signal: AbortSignal }) => Promise<ProbeResponse>
 
 export type ProbeError = "no_answer" | "timeout" | "redirect" | "refused_key" | "status" | "too_large" | "not_a_list"
-export type ProbeResult = { ok: true; count: number; models: string[] } | { ok: false; error: ProbeError; status?: number }
+export type ProbeResult = { ok: true; count: number; models: string[] } | { ok: false; error: ProbeError; status?: number; keySent?: boolean }
 
 export const PROBE_TIMEOUT_MS = 5000
 export const PROBE_MAX_BYTES = 256 * 1024
@@ -25,7 +25,7 @@ export function probeText(result: ProbeResult): string {
     case "timeout": return "No answer within 5 seconds."
     case "no_answer": return "Could not connect to that address."
     case "redirect": return "That address redirects; Got6 does not follow it."
-    case "refused_key": return `That address refused the key${result.status === undefined ? "" : ` (${result.status})`}.`
+    case "refused_key": return result.keySent === false ? "That address wants a key. Add one and test again." : `That address refused the key${result.status === undefined ? "" : ` (${result.status})`}.`
     case "status": return `That address answered with status ${result.status ?? "?"}.`
     case "too_large": return "The answer was too large to read."
     case "not_a_list": return "It answered, but not with a models list."
@@ -79,7 +79,7 @@ export async function probeModels(target: { baseUrl: string; key: string | null 
       if (target.key !== null) headers.authorization = `Bearer ${target.key}`
       const response = await doFetch(`${target.baseUrl.replace(/\/+$/, "")}/v1/models`, { method: "GET", headers, redirect: "manual", signal: controller.signal })
       if (response.status >= 300 && response.status < 400) return { ok: false, error: "redirect" }
-      if (response.status === 401 || response.status === 403) return { ok: false, error: "refused_key", status: response.status }
+      if (response.status === 401 || response.status === 403) return { ok: false, error: "refused_key", status: response.status, keySent: target.key !== null }
       if (response.status < 200 || response.status >= 300) return { ok: false, error: "status", status: response.status }
       const text = await readCapped(response.body)
       if (text === null) return { ok: false, error: "too_large" }

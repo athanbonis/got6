@@ -1,4 +1,4 @@
-import { readFile, readdir, stat, writeFile } from "node:fs/promises"
+import { readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -38,6 +38,8 @@ const files = async (): Promise<Record<string, string>> => {
 beforeEach(async () => {
   dir = await tempDir("got6-providers-list-")
   env = {}
+  // An empty list, as after the owner removed everything (a folder with no file gets the two first entries).
+  await writeFile(path.join(dir, "providers.json"), JSON.stringify({ providers: [], retired: [], spaces: [], agents: [] }))
 })
 afterEach(async () => {
   const waiting = opened.map((store) => store.settled())
@@ -49,6 +51,7 @@ test("migration: the old three keep their ids, types and settings; an empty unpi
   await writeFile(path.join(dir, "providers.json"), JSON.stringify({ providers: { openrouter: { enabled: true, keyEnv: "OR_KEY" }, custom: { enabled: true, keyEnv: "GW", baseUrl: "https://gw.example.com", model: "m" } }, spaces: [], agents: [] }))
   const store = open()
   expect(store.view().map((one) => [one.id, one.type, one.label, one.config.enabled])).toEqual([["openrouter", "openrouter", "OpenRouter", true], ["custom", "anthropic-compatible", "Your own API", true]])
+  expect(store.view().some((one) => one.id === "bedrock")).toBe(false)
   await store.settled()
   const saved = JSON.parse((await files())["providers.json"] ?? "{}")
   expect(saved.retired).toContain("bedrock")
@@ -61,7 +64,7 @@ test("migration: pins to an old id keep working, also for an entry that was empt
   await writeFile(path.join(dir, "providers.json"), JSON.stringify({ providers: { openrouter: { enabled: true, keyEnv: "OR_KEY" }, bedrock: {}, custom: {} }, spaces: [{ ...SPACE, provider: "openrouter" }], agents: [{ ...agent, provider: "bedrock", started: true }] }))
   env = { OR_KEY: KEY }
   const store = open()
-  expect(store.view().map((one) => one.id)).toEqual(["openrouter", "bedrock"])
+  expect(store.view().map((one) => one.id)).toEqual(["openrouter", "bedrock", "custom"])
   expect(store.spaceChoice(SPACE)).toBe("openrouter")
   expect(store.startFor(run({ agent: { paneId: "m2", name: "other" } }))).toMatchObject({ ok: true, label: "OpenRouter", secret: KEY })
   expect(store.startFor(run({ fresh: false }))).toMatchObject({ ok: false })
@@ -71,7 +74,7 @@ test("migration: pins to an old id keep working, also for an entry that was empt
 test("migration: the lead's choice keeps an empty old entry, and a file read again is unchanged", async () => {
   await writeFile(path.join(dir, "providers.json"), JSON.stringify({ providers: {}, spaces: [], agents: [] }))
   const first = open({ leadChoice: () => ({ kind: "claude", provider: "openrouter", model: null }) })
-  expect(first.view().map((one) => one.id)).toEqual(["openrouter"])
+  expect(first.view().map((one) => one.id)).toEqual(["openrouter", "custom"])
   await first.settled()
   const text = (await files())["providers.json"]
   const again = open()
@@ -307,4 +310,109 @@ test("Test: Bedrock has none, and an unknown entry is not found", async () => {
 
 test("the old install's data in a seeded folder still opens through the helper", () => {
   expect(oldProviders(dir)).toBe(dir)
+})
+
+test("a first start has OpenRouter and Your own API, both off; a removed one stays removed", async () => {
+  const fresh = await tempDir("got6-providers-fresh-")
+  try {
+    const store = openProvidersStore({ dir: fresh, env: () => env })
+    opened.push(store)
+    expect(store.view().map((one) => [one.id, one.type, one.config.enabled])).toEqual([["openrouter", "openrouter", false], ["custom", "anthropic-compatible", false]])
+    expect(await store.setConfig("openrouter", { enabled: true, keyEnv: "OR_KEY" })).toEqual({ keyCleared: false })
+    expect(await store.remove("custom")).toBe(true)
+    await store.settled()
+    const again = openProvidersStore({ dir: fresh, env: () => env })
+    opened.push(again)
+    expect(again.view().map((one) => one.id)).toEqual(["openrouter"])
+  } finally {
+    await removeTempDir(fresh, [])
+  }
+})
+
+test("a pin saved while a key is being cleared is not lost, in memory or in the file", async () => {
+  const store = open()
+  const id = (await store.create({ type: "anthropic-compatible", baseUrl: "https://gw.example.com", key: KEY }))?.id ?? ""
+  await store.setSpace(SPACE, id)
+  const changing = store.setConfig(id, { baseUrl: "https://other.example.com" })
+  expect(store.startFor(run())).toMatchObject({ ok: true })
+  expect(await changing).toEqual({ keyCleared: true })
+  expect(store.startedProvider(agent)).toBe(id)
+  await store.settled()
+  expect(JSON.parse((await files())["providers.json"] ?? "{}").agents).toContainEqual(expect.objectContaining({ paneId: "m1", provider: id, started: true }))
+})
+
+test("removing deletes the key first, and an entry stays when its key cannot be deleted", async () => {
+  const store = open()
+  const id = (await store.create({ type: "openrouter", key: KEY }))?.id ?? ""
+  await store.settled()
+  const { chmod } = await import("node:fs/promises")
+  // Make the folder unwritable: the key file cannot be rewritten.
+  await chmod(dir, 0o500)
+  try {
+    await expect(store.remove(id)).rejects.toBeTruthy()
+  } finally {
+    await chmod(dir, 0o700)
+  }
+  expect(store.view().map((one) => one.id)).toContain(id)
+  expect(await store.remove(id)).toBe(true)
+  expect(store.view().map((one) => one.id)).not.toContain(id)
+})
+
+test("a create that fails leaves no entry and no key, and a retry makes one", async () => {
+  const store = open()
+  const { chmod } = await import("node:fs/promises")
+  await chmod(dir, 0o500)
+  try {
+    await expect(store.create({ type: "openrouter", key: KEY })).rejects.toBeTruthy()
+  } finally {
+    await chmod(dir, 0o700)
+  }
+  expect(store.view()).toEqual([])
+  expect(store.secretValues()).not.toContain(KEY)
+  expect(await store.create({ type: "openrouter", key: KEY })).not.toBeNull()
+  expect(store.view()).toHaveLength(1)
+})
+
+test("a key whose entry is gone is dropped when the list reads cleanly, never when it does not", async () => {
+  const { writeFile: write } = await import("node:fs/promises")
+  const bound = JSON.stringify(["openrouter", "", ""])
+  await write(path.join(dir, "provider-secrets.json"), JSON.stringify({ keys: { "p-gone": { key: KEY, bound }, "p-here": { key: KEY2, bound } } }), { mode: 0o600 })
+  await write(path.join(dir, "providers.json"), JSON.stringify({ providers: [{ id: "p-here", label: "Here", type: "openrouter", enabled: false, keyEnv: "", baseUrl: "", region: "", profile: "", model: "" }], retired: [], spaces: [], agents: [] }))
+  const store = open()
+  store.view()
+  await store.settled()
+  const kept = JSON.parse((await files())["provider-secrets.json"] ?? "{}").keys
+  expect(Object.keys(kept)).toEqual(["p-here"])
+  expect(store.secretValues()).toContain(KEY)
+  // A list that cannot be read drops nothing.
+  await write(path.join(dir, "provider-secrets.json"), JSON.stringify({ keys: { "p-gone": { key: KEY, bound } } }), { mode: 0o600 })
+  await write(path.join(dir, "providers.json"), "{ broken")
+  const other = open()
+  other.view()
+  await other.settled()
+  expect(Object.keys(JSON.parse((await files())["provider-secrets.json"] ?? "{}").keys)).toEqual(["p-gone"])
+})
+
+test("the same unreadable file is kept once, not at every start", async () => {
+  await writeFile(path.join(dir, "providers.json"), "{ not json")
+  open().view()
+  open().view()
+  expect((await readdir(dir)).filter((name) => name.startsWith("providers.json.broken-"))).toHaveLength(1)
+})
+
+test("Test: a refusal with no key sent says it wants a key", async () => {
+  await serve()
+  const id = (await call("POST", "/api/providers", { type: "local", label: "Ollama" })).json().id
+  answers.value = reply(401, "no")
+  expect((await call("POST", `/api/providers/${id}/test`)).json()).toMatchObject({ ok: false, text: "That address wants a key. Add one and test again." })
+})
+
+test("a fresh start lists OpenRouter and Your own API, off, and their fields can be saved by id", async () => {
+  await rm(path.join(dir, "providers.json"))
+  const store = await serve()
+  expect(store.view().map((one) => [one.id, one.label, one.config.enabled])).toEqual([["openrouter", "OpenRouter", false], ["custom", "Your own API", false]])
+  expect((await call("GET", "/api/providers")).statusCode).toBe(200)
+  const saved = await call("PUT", "/api/providers/openrouter", { keyEnv: "OR_KEY", enabled: true })
+  expect(saved.statusCode).toBe(200)
+  expect(store.view().find((one) => one.id === "openrouter")?.config.keyEnv).toBe("OR_KEY")
 })

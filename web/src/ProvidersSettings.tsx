@@ -9,6 +9,7 @@ import {
   draftOf,
   fieldsFor,
   keyLine,
+  keyWaitsForAddress,
   mergeDraft,
   needsSetup,
   newDraft,
@@ -58,7 +59,7 @@ function EnvBox({ draft, onChange, idBase, type }: { draft: Draft; onChange: (fi
   )
 }
 
-function KeyBox({ item, idBase, onDone, onError }: { item: ProviderItem; idBase: string; onDone: () => Promise<void>; onError: (text: string | null) => void }) {
+function KeyBox({ item, idBase, waits, onDone, onError }: { item: ProviderItem; idBase: string; waits: boolean; onDone: () => Promise<void>; onError: (text: string | null) => void }) {
   const [key, setKey] = useState("")
   const [busy, setBusy] = useState(false)
   const act = async (call: () => Promise<{ ok: boolean; error?: string }>): Promise<void> => {
@@ -78,9 +79,10 @@ function KeyBox({ item, idBase, onDone, onError }: { item: ProviderItem; idBase:
       </label>
       <p className="muted small">{keyLine(item)}</p>
       <div className="provider-actions">
-        <button type="button" className="btn" disabled={busy || key === ""} onClick={() => void act(() => saveProviderKey(item.id, key))}>
+        <button type="button" className="btn" disabled={busy || key === "" || waits} onClick={() => void act(() => saveProviderKey(item.id, key))}>
           {item.keySet ? "Replace key" : "Save key"}
         </button>
+        {waits && <span className="muted small">Save the address first.</span>}
         {item.keySet && (
           <button type="button" className="btn" disabled={busy} onClick={() => void act(() => clearProviderKey(item.id))}>
             Remove key
@@ -172,7 +174,7 @@ function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Pro
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="small">Set up</summary>
         <Boxes type={item.type} draft={draft} onChange={change} idBase={id} hints />
-        {takesKey(item.type) && <KeyBox item={item} idBase={id} onDone={onSaved} onError={setError} />}
+        {takesKey(item.type) && <KeyBox item={item} idBase={id} waits={keyWaitsForAddress(saved, draft)} onDone={onSaved} onError={setError} />}
         <EnvBox draft={draft} onChange={change} idBase={id} type={item.type} />
         <div className="provider-actions">
           <button type="button" className="btn" disabled={patch === null} onClick={() => void run(patch ?? {})}>
@@ -209,18 +211,17 @@ function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Pro
 function AddForm({ onAdded, onCancel }: { onAdded: () => Promise<void>; onCancel: () => void }) {
   const id = useId()
   const [type, setType] = useState<ProviderType>("openrouter")
-  const [draft, setDraft] = useState<Draft>(newDraft("openrouter"))
+  // One set of boxes per type: switching away and back loses nothing.
+  const [drafts, setDrafts] = useState<Record<ProviderType, Draft>>({ openrouter: newDraft("openrouter"), bedrock: newDraft("bedrock"), "anthropic-compatible": newDraft("anthropic-compatible"), local: newDraft("local") })
+  const draft = drafts[type]
+  const setDraft = (change: (now: Draft) => Draft): void => setDrafts((all) => ({ ...all, [type]: change(all[type]) }))
   const [key, setKey] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const pick = (next: ProviderType): void => {
-    setType(next)
-    setDraft((now) => ({ ...newDraft(next), label: now.label, keyEnv: now.keyEnv }))
-  }
   const add = async (): Promise<void> => {
     setSaving(true)
     setError(null)
-    const result = await createProvider(type, draft, key)
+    const result = await createProvider(type, draft, takesKey(type) ? key : "")
     setSaving(false)
     if (!result.ok) {
       setError(providerErrorText(result.error))
@@ -236,7 +237,7 @@ function AddForm({ onAdded, onCancel }: { onAdded: () => Promise<void>; onCancel
         <summary className="small">New</summary>
         <label className="small" htmlFor={`${id}-type`}>
           Type{" "}
-          <select id={`${id}-type`} className="field" value={type} onChange={(event) => pick(event.target.value as ProviderType)}>
+          <select id={`${id}-type`} className="field" value={type} onChange={(event) => setType(event.target.value as ProviderType)}>
             {PROVIDER_TYPES.map((one) => (
               <option key={one} value={one}>
                 {TYPE_NAMES[one]}
@@ -273,8 +274,17 @@ function AddForm({ onAdded, onCancel }: { onAdded: () => Promise<void>; onCancel
 // API providers (beta): a list of named entries, off until switched on. A pasted key is kept by Got6 in its own file and is never shown again.
 export function ProvidersSettings() {
   const [list, setList] = useState<ProvidersList | null>(null)
+  const [failed, setFailed] = useState(false)
   const [adding, setAdding] = useState(false)
-  const load = useCallback(async () => setList(await fetchProviders()), [])
+  // A failed refresh keeps the last list on screen (and what is half typed in it).
+  const load = useCallback(async () => {
+    const next = await fetchProviders()
+    if (next === null) setFailed(true)
+    else {
+      setList(next)
+      setFailed(false)
+    }
+  }, [])
   useEffect(() => {
     void load()
   }, [load])
@@ -282,8 +292,16 @@ export function ProvidersSettings() {
     <div className="providers">
       <p className="muted small">Run agents on an API you pay for, or on a model on this computer, instead of your Claude login. Not tried on a real install.</p>
       <p className="muted small">A key you paste is kept in a private file in Got6's folder. It is never shown again, only its last 4 characters.</p>
+      {failed && (
+        <p className="inline-error" role="alert">
+          {list === null ? "Could not load your APIs." : "Could not refresh the list."}{" "}
+          <button type="button" className="btn" onClick={() => void load()}>
+            Try again
+          </button>
+        </p>
+      )}
       {list === null ? (
-        <p className="muted small">Loading...</p>
+        failed ? null : <p className="muted small">Loading...</p>
       ) : (
         <div className="card">
           {list.providers.map((item) => (

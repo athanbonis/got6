@@ -96,6 +96,7 @@ const MAX_AGENTS = 500
 const MAX_ENTRIES = 40
 const MAX_RETIRED = 500
 
+const FIRST_ENTRIES = ["openrouter", "custom"] as const
 const emptyData = (): Data => ({ providers: [], retired: [], spaces: [], agents: [] })
 
 export interface ParsedProviders {
@@ -115,7 +116,7 @@ function entryOf(value: unknown): ProviderEntry | null {
 
 // Reads both shapes: the list, and the older {providers: {openrouter, bedrock, custom}}. Pins keep any id of the right format,
 // so one whose entry is gone is still a pin (and refuses to start). leadProvider: the entry the lead is set to, which counts as
-// a pin when an older entry is looked at. An older entry that is completely empty and has no pin is left out.
+// a pin when an older entry is looked at. OpenRouter and Your own API are always kept (Setup offers them); an empty Bedrock with no pin is left out.
 export function parseProvidersFile(raw: string | null, leadProvider: ProviderId | null = null): ParsedProviders {
   const data = emptyData()
   if (raw === null) return { data, migrated: false, broken: false }
@@ -140,7 +141,7 @@ export function parseProvidersFile(raw: string | null, leadProvider: ProviderId 
         const config = found === undefined ? EMPTY_PROVIDER : (checkProviderConfig(found) ?? EMPTY_PROVIDER)
         const old = OLD_PROVIDER[id]
         if (old === undefined) continue
-        if (JSON.stringify(config) === JSON.stringify(EMPTY_PROVIDER) && !pins(id)) data.retired.push(id)
+        if (id === "bedrock" && JSON.stringify(config) === JSON.stringify(EMPTY_PROVIDER) && !pins(id)) data.retired.push(id)
         else data.providers.push({ id, label: old.label, type: old.type, config })
       }
     }
@@ -206,7 +207,11 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
     }
     const parsed = parseProvidersFile(raw, deps.leadChoice?.()?.provider ?? null)
     data = parsed.data
+    // A first start: the two entries Setup offers, both off. An entry the owner removes later stays removed (the file exists then).
+    if (raw === null && !tooBig) data = { ...data, providers: FIRST_ENTRIES.map((id) => ({ id, label: OLD_PROVIDER[id]?.label ?? id, type: OLD_PROVIDER[id]?.type ?? "openrouter", config: EMPTY_PROVIDER })) }
     if (parsed.broken || tooBig) keepCopy(file, "broken")
+    // A key whose entry is gone is dropped, but only when the list was read cleanly: a file that could not be read says nothing.
+    else if (raw !== null) void secrets.prune(new Set(parsed.data.providers.map((entry) => entry.id))).catch(() => undefined)
     // Converted in place; the file as it was is kept once, next to it.
     if (parsed.migrated) {
       keepCopy(file, "before-list")
@@ -270,32 +275,47 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
       if (label === null || config === null || (input.key !== undefined && input.key !== "" && key === null)) return null
       if (input.type === "local" && config.baseUrl === "") config.baseUrl = LOCAL_DEFAULT_URL
       const entry: ProviderEntry = { id: newId(d), label, type: input.type, config }
-      await save({ ...d, providers: [...d.providers, entry] })
+      // The key first, under the new id: if it cannot be saved nothing exists. If the entry cannot be saved, the key goes again.
       if (key !== null) await secrets.set(entry.id, key, keyBinding(entry.type, entry.config))
+      try {
+        await save({ ...load(), providers: [...load().providers, entry] })
+      } catch (error) {
+        data = { ...load(), providers: load().providers.filter((one) => one.id !== entry.id) }
+        await secrets.remove(entry.id).catch(() => undefined)
+        throw error
+      }
       return { id: entry.id }
     },
     async setConfig(id, patch) {
-      const d = load()
       const entry = find(id)
       if (entry === undefined || !isRecord(patch)) return null
-      const label = patch.label === undefined ? entry.label : checkLabel(patch.label)
-      const type = patch.type === undefined ? entry.type : isProviderType(patch.type) ? patch.type : null
-      const config = checkProviderConfig(patch, entry.config)
-      if (label === null || type === null || config === null) return null
-      if (type === "local" && config.baseUrl === "") config.baseUrl = LOCAL_DEFAULT_URL
-      const next: ProviderEntry = { id, label, type, config }
+      const build = (from: ProviderEntry): ProviderEntry | null => {
+        const label = patch.label === undefined ? from.label : checkLabel(patch.label)
+        const type = patch.type === undefined ? from.type : isProviderType(patch.type) ? patch.type : null
+        const config = checkProviderConfig(patch, from.config)
+        if (label === null || type === null || config === null) return null
+        if (type === "local" && config.baseUrl === "") config.baseUrl = LOCAL_DEFAULT_URL
+        return { id, label, type, config }
+      }
+      const first = build(entry)
+      if (first === null) return null
       // A key saved for another address does not follow the entry there: it goes first, so a stop in between loses a key, not a secret.
-      const keyCleared = secrets.get(id) !== null && secrets.get(id)?.bound !== keyBinding(type, config)
+      const keyCleared = secrets.get(id) !== null && secrets.get(id)?.bound !== keyBinding(first.type, first.config)
       if (keyCleared) await secrets.remove(id)
-      await save(withEntry(d, next))
+      // The list is read again after the wait: a pin or entry saved meanwhile must not be written over.
+      const now = find(id)
+      const next = now === undefined ? null : build(now)
+      if (next === null) return null
+      await save(withEntry(load(), next))
       return { keyCleared }
     },
     async remove(id) {
-      const d = load()
       if (find(id) === undefined) return false
-      // The entry first, then its key: a stop in between leaves a key no id will ever use again (ids are not reused).
-      await save({ ...d, providers: d.providers.filter((one) => one.id !== id), retired: [...d.retired.filter((one) => one !== id), id].slice(-MAX_RETIRED) })
+      // The key first, then the entry from fresh data: if the key cannot be deleted the entry stays, and can be removed again.
       await secrets.remove(id)
+      const d = load()
+      if (!d.providers.some((one) => one.id === id)) return false
+      await save({ ...d, providers: d.providers.filter((one) => one.id !== id), retired: [...d.retired.filter((one) => one !== id), id].slice(-MAX_RETIRED) })
       return true
     },
     async setKey(id, value) {
