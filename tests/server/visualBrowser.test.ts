@@ -64,7 +64,7 @@ browser("the shared kit is served to a page that links /kit/kit.css", async () =
   const tempRoot = await tempDir("vbrowser-")
   const views = await collectFacts({ bin: chromium ?? "", file: fixture("kit.html"), tempRoot })
   const h1 = views[0]?.page.scope.texts.find((t) => t.at === "h1")
-  expect(h1?.size).toBe(36)
+  expect(h1?.size).toBe(22)
   const checked = await createPageChecker({ tempRoot }).check(fixture("kit.html"))
   expect(codes(checked)).toEqual([])
 }, 60_000)

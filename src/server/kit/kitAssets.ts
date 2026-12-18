@@ -32,8 +32,24 @@ export function kitTemplatesDir(): string {
   return `${ASSETS}templates`
 }
 
+// Lato as the app uses it (same stack, bundled, no network): the two weights the kit uses go in as data
+// URLs, so the page gets the same font in the app, the preview server, the check and on a phone.
+const LATO_WEIGHTS = [400, 700] as const
+let latoFaces: Promise<string> | undefined
+
+function latoFontFaces(): Promise<string> {
+  latoFaces ??= Promise.all(
+    LATO_WEIGHTS.map(async (weight) => {
+      const data = (await readFile(`${ASSETS}fonts/lato-latin-${weight}-normal.woff2`)).toString("base64")
+      return `@font-face{font-family:Lato;font-style:normal;font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${data}) format("woff2")}`
+    }),
+  ).then((faces) => `${faces.join("\n")}\n`)
+  return latoFaces
+}
+
 export async function readKitCss(): Promise<string> {
-  return readFile(`${ASSETS}kit.css`, "utf8")
+  const [faces, css] = await Promise.all([latoFontFaces(), readFile(`${ASSETS}kit.css`, "utf8")])
+  return faces + css
 }
 
 export async function readKitTemplate(name: KitTemplate): Promise<string> {

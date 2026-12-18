@@ -62,3 +62,26 @@ test("kit colours are the same as web/src/styles.css", () => {
   const value = (css: string, name: string): string | undefined => new RegExp(`--${name}:\\s*(light-dark\\([^)]*\\))`).exec(css)?.[1]?.replace(/\s+/g, "")
   for (const [k, w] of pairs) expect(value(kit, k), k).toBe(value(web, w))
 })
+
+// One family: the kit's font stack and type scale are the ones the structured artifacts use.
+test("kit font stack and type scale match the app and web/src/artifact.css", async () => {
+  const kit = readFileSync("src/server/kit/assets/kit.css", "utf8")
+  const web = readFileSync("web/src/styles.css", "utf8")
+  const ak = readFileSync("web/src/artifact.css", "utf8")
+  const stack = (css: string, name: string): string | undefined => new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1]?.replace(/\s+/g, "")
+  expect(stack(kit, "font")).toBe(stack(web, "font-ui"))
+  const px = (name: string): string | undefined => new RegExp(`--t-${name}:([0-9.]+px)`).exec(kit)?.[1]
+  const rule = (sel: string): string => new RegExp(`${sel.replace(/[.]/g, "\\.")} \\{([^}]*)\\}`).exec(ak)?.[1] ?? ""
+  expect(rule(".ak")).toContain(`font-size: ${px("md")}`)
+  expect(rule(".ak-title")).toContain(`font-size: ${px("xl")}`)
+  expect(rule(".ak-section h3")).toContain(`font-size: ${px("lg")}`)
+  expect(rule(".ak-note")).toContain(`font-size: ${px("sm")}`)
+  expect(rule(".ak-eyebrow")).toContain(`font-size: ${px("xs")}`)
+  expect(rule(".ak-stat b")).toContain(`${px("2xl")}/1.1`)
+})
+
+test("the served kit carries Lato 400 and 700 inline, so no network is needed", async () => {
+  const css = await readKitCss()
+  for (const weight of [400, 700]) expect(css).toMatch(new RegExp(`@font-face\\{font-family:Lato;font-style:normal;font-weight:${weight};[^}]*url\\(data:font/woff2;base64,[A-Za-z0-9+/=]{1000,}\\)`))
+  expect(css).not.toMatch(/https?:\/\//)
+})
