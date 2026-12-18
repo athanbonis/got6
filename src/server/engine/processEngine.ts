@@ -1,3 +1,4 @@
+import os from "node:os"
 import { randomBytes, randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
 import { stricterMode, type PermissionMode } from "../../shared/permissionMode.js"
@@ -438,7 +439,6 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const mode = modeFor(session)
     const modeArgs = mode !== undefined && headless.modeArgs ? headless.modeArgs(mode) : []
     const ruleArgs = allowRuleArgsFor(session, headless)
-    const readOnlyArgs = job?.readOnly === true && headless.readOnlyArgs ? headless.readOnlyArgs() : []
     const trustArgs = repoTrustArgs(deps.trustedOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? true, headless.untrustedArgs)
     const modelArgsFor = (provider: { id: string; modelSet: boolean } | null): string[] => (saved ? (deps.modelArgsOf?.({ paneId: session.paneId, name: session.name, kind: session.agentType }, provider) ?? []) : [])
     const agent = { paneId: session.paneId, name: session.name }
@@ -501,6 +501,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       const provider = headless.apiProviders ? deps.providerOf?.({ kind: session.agentType, agent, space: { id: session.workspaceId, label: session.spaceLabel }, lead: isLead, fresh: resumeId === null }) : null
       // A provider that cannot start refuses: never a quiet fall back to the owner's login.
       if (provider && !provider.ok) throw new StartRefused(provider.note)
+      // The login folder this run uses: the account's, else CLAUDE_CONFIG_DIR / the kind's default.
+      const configDir = accountFolder ?? headless.defaultAccountFolder?.({ ...process.env, ...deps.env }, os.homedir())
+      const readOnlyArgs = job?.readOnly === true && headless.readOnlyArgs ? headless.readOnlyArgs({ lead: isLead, cwd, configDir }) : []
       const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
       const all = [...modeArgs, ...ruleArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...heldLeadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgsFor(provider?.ok ? provider.provider : null), ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
       const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
