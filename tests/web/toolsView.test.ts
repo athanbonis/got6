@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { setupCheck } from "../../src/shared/firstRun.js"
-import { NEEDED_IDS, toolsView, type ToolStates } from "../../web/src/toolsView.js"
+import { NEEDED_IDS, TOOL_IDS, toolsView, type ToolStates } from "../../web/src/toolsView.js"
 
 const fine = (over: ToolStates = {}): ToolStates => ({
   gh: setupCheck("gh", "ready", "", { account: { name: "sam-example", plan: null } }),
@@ -8,8 +8,9 @@ const fine = (over: ToolStates = {}): ToolStates => ({
   ...over,
 })
 
-test("only git and the GitHub CLI are needed by Got6 itself; no agent is", () => {
-  expect(NEEDED_IDS).toEqual(["gh", "git"])
+test("only git is needed by Got6 itself; gh is shown but optional; no agent is", () => {
+  expect(TOOL_IDS).toEqual(["gh", "git"])
+  expect(NEEDED_IDS).toEqual(["git"])
 })
 
 test("all fine: one line, no cards, and who is signed in", () => {
@@ -22,17 +23,25 @@ test("while checking, each tool shows as busy and nobody is named", () => {
   expect(view.names.every((name) => name.busy)).toBe(true)
 })
 
-test("a tool that needs the owner leaves the line and gets a card", () => {
+test("a gh that needs the owner gets a card, but the line stays Ready", () => {
   const view = toolsView(fine({ gh: setupCheck("gh", "sign-in", "gh is not signed in.", { fix: "Sign in.", command: "gh auth login" }) }))
-  expect(view).toMatchObject({ mark: "needs", say: "1 needs you", signedIn: null })
+  expect(view).toMatchObject({ mark: "ok", say: "Ready", signedIn: null })
   expect(view.names.map((name) => name.id)).toEqual(["git"])
-  expect(view.cards).toEqual([{ id: "gh", tag: "Needs sign-in", text: "Without it, pull requests don't show and private repos may not clone. Run this in a terminal, then check again.", command: "gh auth login", link: null }])
+  expect(view.cards).toEqual([{ id: "gh", tag: "Needs sign-in", text: "Adds PR and CI status. Run this in a terminal, then check again.", command: "gh auth login", link: null, optional: true }])
+  const [missing] = toolsView(fine({ gh: setupCheck("gh", "missing", "", { command: "sudo pacman -S github-cli" }) })).cards
+  expect(missing).toMatchObject({ tag: "Optional", text: "Adds PR and CI status. Run this in a terminal, then check again.", optional: true })
+})
+
+test("git that needs the owner counts", () => {
+  const view = toolsView(fine({ git: setupCheck("git", "missing", "", { command: "sudo pacman -S git" }) }))
+  expect(view).toMatchObject({ mark: "needs", say: "1 needs you" })
+  expect(view.cards[0]).toMatchObject({ id: "git", tag: "Not installed", optional: false })
 })
 
 test("no answer is its own state, never missing", () => {
   const [card] = toolsView(fine({ gh: setupCheck("gh", "no-answer", "gh did not answer.", { command: "gh auth status" }) })).cards
   expect(card).toMatchObject({ tag: "Couldn't check", command: "gh auth status" })
-  expect(card?.text).toContain("did not answer in time")
+  expect(card?.text).toContain("could not be checked just now (no answer in time, or GitHub busy)")
   expect(toolsView(fine({ git: "failed" })).cards[0]).toMatchObject({ tag: "Couldn't check", text: "Got6 did not answer. Check again.", command: null })
 })
 
@@ -43,9 +52,9 @@ test("with no verified command the card gives the install page, and one that can
   expect(toolsView(fine({ gh: setupCheck("gh", "failed", "gh can't run here.", { fix: "Reinstall it." }) })).cards[0]).toMatchObject({ tag: "Can't run", text: "gh can't run here. Reinstall it." })
 })
 
-test("two tools that need the owner are counted", () => {
+test("only the tools that are not optional are counted", () => {
   const view = toolsView(fine({ gh: "failed", git: setupCheck("git", "missing", "") }))
-  expect(view.say).toBe("2 need you")
+  expect(view.say).toBe("1 needs you")
   expect(view.cards.map((card) => card.id)).toEqual(["gh", "git"])
 })
 
