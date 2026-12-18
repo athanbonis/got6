@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { backgroundOf, contrastRatio, evaluatePage, isInlineInText, loadMetrics, outcomeOf, parseColour, readMinutes, sentenceLengths, wordCount, type PageFacts, type ScopeFacts, type TapFact } from "../../src/shared/visualRules.js"
+import { backgroundOf, contrastRatio, directionWords, evaluatePage, isInlineInText, loadMetrics, outcomeOf, parseColour, readMinutes, sentenceLengths, wordCount, type PageFacts, type ScopeFacts, type TapFact } from "../../src/shared/visualRules.js"
 
 const scope = (over: Partial<ScopeFacts> = {}): ScopeFacts => ({ width: 390, scrollWidth: 390, texts: [], edges: [], clipped: [], boxes: [], taps: [], images: [], gaps: [], spacing: [], ...over })
 const page = (over: Partial<PageFacts> = {}): PageFacts => ({ vw: 390, vh: 844, scrollWidth: 390, scrollHeight: 844, board: false, scope: scope(), frames: [], text: "One short line here.", listSizes: [], siblingMax: 0, domDepth: 3, listNesting: 0, colours: [], headings: 1, longestBlock: 4, ...over })
@@ -108,4 +108,15 @@ test("the outcome joins both views, names the phone ones and splits errors from 
   expect(out.errors).toHaveLength(1)
   expect(out.errors[0]?.msg).toMatch(/^phone: /)
   expect(outcomeOf([])).toMatchObject({ state: "not_checked" })
+})
+
+test("place words in the text are one warning, never an error; plain left or right alone are fine", () => {
+  expect(directionWords("Option B is on the right. See the table below, or the Left column above.")).toEqual(["on the right", "below", "left column", "above"])
+  expect(directionWords("Two steps left. You were right. Leftover, belowground.")).toEqual([])
+  const { issues } = evaluatePage(page({ text: "The chart on the right shows it." }))
+  expect(issues.filter((i) => i.code === "direction-words")).toEqual([expect.objectContaining({ sev: "warn", msg: expect.stringContaining('"on the right"') })])
+  expect(evaluatePage(page()).issues.some((i) => i.code === "direction-words")).toBe(false)
+  const both = outcomeOf([{ name: "desktop", page: page({ vw: 1280, text: "See below." }) }, { name: "phone", page: page({ text: "See below." }) }])
+  expect(both.state === "checked" && both.warnings.filter((i) => i.code === "direction-words").length).toBe(1)
+  expect(both.state === "checked" && both.errors.length).toBe(0)
 })

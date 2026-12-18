@@ -25,6 +25,7 @@ import { createMemoryApprovedFolders } from "../../src/server/repos/approvedFold
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
+import { createMemoryArtifactStore, type ArtifactStore } from "../../src/server/agentTools/artifactStore.js"
 import { fakeEngine, sampleSnapshot, type FakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
 import { makeTempDir, removeTempDir } from "./tempDir.js"
@@ -49,6 +50,7 @@ let openLinks: OpenLinks
 let time: number
 let desktopPort: number
 let leadDesk: LeadDesk
+let artifacts: ArtifactStore
 // Removals from the Claude Code settings through the Setup page; never from a device.
 let hooksApplied: number
 
@@ -125,7 +127,9 @@ async function build(options: { allowLoopback: boolean }): Promise<void> {
   pairing = createPairing(() => time)
   openLinks = createOpenLinks()
   leadDesk = createMemoryLeadDesk()
+  artifacts = createMemoryArtifactStore()
   app = buildApp({
+    artifactStore: artifacts,
     engine, store, poller, spaceHomes: homes, profile, sessionKey: KEY, hookToken: "hook-token", webRoot: null, openLinks,
     leadDesk, leadDone: createLeadDone({ append: async () => undefined }), managed: { root: path.join(dir, "Got6"), git: runGit }, approvedFolders: { store: createMemoryApprovedFolders(), dataDir: path.join(dir, "data") }, signIn: { deliver: () => undefined, used: () => undefined },
     permissions: { endpoint: { find: () => null }, requests: createPermissionRequests() },
@@ -485,6 +489,28 @@ test("a phone messages the lead and reads its chat, never another agent's", asyn
   expect(view.lead).toMatchObject({ paneId: lead, running: true })
   expect(view.messages.map((message: { text: string }) => message.text)).toContain("Where do we stand?")
   expect(JSON.stringify(view)).not.toContain("secret elsewhere")
+})
+
+test("a Lead-only phone opens the lead's own artifacts only; a Full access one opens any", async () => {
+  const report = { type: "report", title: "Status", lede: "All good." } as never
+  const mine = await artifacts.save({ spaceId: "lead", paneId: "w9:lead", agent: "lead", lead: true, at: time, artifact: report })
+  const other = await artifacts.save({ spaceId: "w1", paneId: "w1:p1", agent: "alpha", at: time, artifact: report })
+  // An agent named "lead" is still not the lead.
+  const named = await artifacts.save({ spaceId: "w1", paneId: "w1:p2", agent: "lead", at: time, artifact: report })
+  const token = await pair()
+  const opened = await phone("GET", `/api/artifacts/${mine.id}`, withDevice(token))
+  expect(opened.status).toBe(200)
+  expect(opened.json()).toMatchObject({ id: mine.id, agent: "lead" })
+  for (const id of [other.id, named.id, "0123456789ab"]) {
+    const res = await phone("GET", `/api/artifacts/${id}`, withDevice(token))
+    expect(res.status, id).toBe(403)
+    expect(res.body).not.toContain("Status")
+  }
+  const full = await pair("Laptop", "full")
+  for (const id of [mine.id, other.id]) expect((await phone("GET", `/api/artifacts/${id}`, withDevice(full))).status).toBe(200)
+  expect((await phone("GET", "/api/artifacts/0123456789ab", withDevice(full))).status).toBe(404)
+  // The desktop is not a device: every artifact opens there.
+  expect((await desktop("GET", `/api/artifacts/${other.id}`)).statusCode).toBe(200)
 })
 
 function card(title: string, options: string[], extra: Partial<NewDecision> = {}): NewDecision {

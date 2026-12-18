@@ -321,6 +321,21 @@ function loadIssues(m: Metrics): Issue[] {
   return out
 }
 
+// Words that point by place. The layout stacks on a phone, so "on the right" or "the table above" can point at the
+// wrong thing there; name the part instead. Plain "left"/"right" only count in a place phrase ("3 left" is fine).
+const DIRECTION = /\b(?:(?:on|to|at) the (?:left|right)(?:-hand side| side)?|(?:left|right)(?:-hand)? (?:side|column|panel|pane|card|frame|half)|above|below)\b/gi
+
+export function directionWords(text: string): string[] {
+  return [...new Set((text.match(DIRECTION) ?? []).map((w) => w.toLowerCase()))]
+}
+
+function directionIssues(text: string): Issue[] {
+  const words = directionWords(text)
+  if (words.length === 0) return []
+  const shown = words.slice(0, 3).map((w) => `"${w}"`).join(", ")
+  return [{ sev: "warn", code: "direction-words", msg: `${shown}${words.length > 3 ? ` +${words.length - 3}` : ""} in the text: the layout stacks on a phone; name the part instead` }]
+}
+
 function merge(issues: readonly Issue[]): Issue[] {
   const seen = new Map<string, Issue>()
   for (const i of issues) {
@@ -340,6 +355,7 @@ export function evaluatePage(page: PageFacts): { issues: Issue[]; metrics: Metri
   if (page.board) for (const frame of page.frames) issues.push(...scopeIssues(frame.scope, { sideways: true, taps: true, where: frame.at }).map((i) => ({ ...i, msg: `[${frame.width}px frame] ${i.msg}` })))
   // Load limits are for reading on a desktop-size view, as the phone view only reflows the same words.
   if (page.vw > LIMITS.phoneWidth) issues.push(...loadIssues(metrics))
+  issues.push(...directionIssues(page.text))
   return { issues: merge(issues), metrics }
 }
 

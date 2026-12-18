@@ -1,4 +1,5 @@
 import type { Block, Inline } from "./richText.js"
+import { artifactLineId } from "./artifactDraw.js"
 
 export type PageLine = { path: string; label?: string }
 
@@ -28,4 +29,10 @@ export function pageLinePaths(blocks: readonly Block[]): Set<string> {
     if (line !== null) found.add(line.path)
   }
   return found
+}
+
+// A line that is only `artifact:<id>` (show_artifact's answer): the artifact chip in its place.
+export function artifactLine(content: readonly Inline[]): string | null {
+  const rest = content.filter((node) => !(node.kind === "text" && node.text.trim() === ""))
+  return rest.length === 1 && rest[0].kind === "text" ? artifactLineId(rest[0].text) : null
 }

@@ -185,7 +185,7 @@ test("the rate-limit status is read; anything else in it is ignored", () => {
 test("the permission tool: a private config with the run's token, the documented flags and answers", () => {
   const config = JSON.parse(claudePermissionConfig("http://127.0.0.1:4600/api/engine/permission-mcp", "tok", 660000))
   expect(config).toEqual({ mcpServers: { got6: { type: "http", url: "http://127.0.0.1:4600/api/engine/permission-mcp", headers: { Authorization: "Bearer tok" }, timeout: 660000 } } })
-  expect(claudePermissionArgs("C:/data/engine-runs/x.json")).toEqual(["--mcp-config", "C:/data/engine-runs/x.json", "--permission-prompt-tool", "mcp__got6__approve", "--allowedTools", "mcp__got6__ask_owner,mcp__got6__attach_repo,mcp__got6__record_decision,mcp__got6__report_steps"])
+  expect(claudePermissionArgs("C:/data/engine-runs/x.json")).toEqual(["--mcp-config", "C:/data/engine-runs/x.json", "--permission-prompt-tool", "mcp__got6__approve", "--allowedTools", "mcp__got6__ask_owner,mcp__got6__attach_repo,mcp__got6__record_decision,mcp__got6__report_steps,mcp__got6__show_artifact"])
   expect(JSON.parse(claudePermissionAnswer(true, ""))).toEqual({ behavior: "allow" })
   expect(JSON.parse(claudePermissionAnswer(false, "No."))).toEqual({ behavior: "deny", message: "No." })
 })

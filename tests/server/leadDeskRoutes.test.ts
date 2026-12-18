@@ -108,7 +108,7 @@ test("always there, but nothing is made or started until the owner first opens t
   expect((await state()).leadDesk).toEqual(empty)
   expect((await call("GET", "/api/lead-desk")).json()).toEqual({ view: empty })
   expect((await call("PUT", "/api/lead-desk/enabled", { on: false })).statusCode).toBe(404)
-  expect(await toolNames(leadToken("w1:p1"))).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "report_steps"])
+  expect(await toolNames(leadToken("w1:p1"))).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "show_artifact", "report_steps"])
   expect(engine.workspaceCreates).toEqual([])
   expect(engine.starts).toEqual([])
   expect(desk.data().personId).toBeNull()
@@ -118,7 +118,7 @@ test("a run with no prompt tool (Codex) is listed the agent tools only, and can 
   const paneId = await startLead()
   const tokenOf = (pane: string): string => host.open(pane, null, () => undefined)?.token ?? ""
   const agentToken = tokenOf("w1:p1")
-  expect(await toolNames(agentToken)).toEqual(["ask_owner", "attach_repo", "record_decision", "report_steps"])
+  expect(await toolNames(agentToken)).toEqual(["ask_owner", "attach_repo", "record_decision", "show_artifact", "report_steps"])
   for (const tool of ["status", "decide", "start_agent", "approve", "send_task"]) {
     const out = (await mcp(agentToken, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: tool, arguments: {} } })).json()
     expect(out.error?.message).toBe("Unknown tool")
@@ -147,8 +147,8 @@ test("only the lead's run lists status, read_reply and decide; decide adds a car
   const paneId = await startLead()
   const other = leadToken("w1:p1")
   const token = leadToken(paneId)
-  expect(await toolNames(other)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "report_steps"])
-  expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "follow_up_job", "set_plan", "write_note", "react", "record_decision"])
+  expect(await toolNames(other)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "show_artifact", "report_steps"])
+  expect(await toolNames(token)).toEqual(["approve", "status", "read_reply", "read_conversation", "decide", "withdraw", "annotate", "send_task", "ask_review", "cancel_queued", "start_agent", "end_agent", "create_space", "rename", "set_space_about", "group", "agent_setting", "acknowledge", "attach_repo", "detach_repo", "space_link", "delete_space", "schedule_job", "follow_up_job", "set_plan", "write_note", "react", "record_decision", "show_artifact"])
   await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Tests pass.\nDetails.", transcriptPath: "" })
   const status = await callTool(token, "status", {})
   expect(status.content[0].text).toContain("- alpha [w1:p1] (claude, idle) · connectors: not reported yet · last reply")
@@ -1025,7 +1025,7 @@ test("the owner removes a held job by id; one being sent right now is refused, o
 test("an agent asks the owner with ask_owner; the lead hears of it and may annotate", async () => {
   const paneId = await startLead()
   const alpha = leadToken("w1:p1")
-  expect(await toolNames(alpha)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "report_steps"])
+  expect(await toolNames(alpha)).toEqual(["approve", "ask_owner", "attach_repo", "record_decision", "show_artifact", "report_steps"])
   expect((await callTool(alpha, "ask_owner", { title: "x", options: ["one"], priority: "today" })).isError).toBe(true)
   const asked = await callTool(alpha, "ask_owner", { title: "Which database?", options: ["Postgres", "SQLite"], why: "Both fit.", priority: "blocking" })
   expect(asked.isError).toBeUndefined()

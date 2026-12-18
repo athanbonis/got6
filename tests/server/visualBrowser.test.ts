@@ -1,6 +1,8 @@
+import { chmod, readdir, readFile, writeFile } from "node:fs/promises"
+import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { expect, test } from "vitest"
-import { collectFacts, createPageChecker, findChromium } from "../../src/server/gates/visualBrowser.js"
+import { expect, test, vi } from "vitest"
+import { browserTmp, collectFacts, createPageChecker, findChromium } from "../../src/server/gates/visualBrowser.js"
 import { tempDir } from "./tempDir.js"
 
 const fixture = (name: string): string => fileURLToPath(new URL(`../fixtures/visual/${name}`, import.meta.url))
@@ -13,6 +15,12 @@ test("the browser is looked for on PATH by name", () => {
   expect(findChromium("/a:/b:/c", (f) => have.has(f))).toBe("/b/chromium-browser")
   expect(findChromium("/a", () => false)).toBeNull()
   expect(findChromium("/a::/b", (f) => f === "/b/chromium")).toBe("/b/chromium")
+})
+
+test("the browser's temp folder is its profile, by a short path where a socket lives there", () => {
+  expect(browserTmp("/a/very/deep/profile", "linux")).toBe(".")
+  expect(browserTmp("/a/very/deep/profile", "darwin")).toBe(".")
+  expect(browserTmp("C:\\t\\profile", "win32")).toBe("C:\\t\\profile")
 })
 
 test("no browser, or a failing one, is 'not checked', never an error", async () => {
@@ -64,7 +72,7 @@ browser("the shared kit is served to a page that links /kit/kit.css", async () =
   const tempRoot = await tempDir("vbrowser-")
   const views = await collectFacts({ bin: chromium ?? "", file: fixture("kit.html"), tempRoot })
   const h1 = views[0]?.page.scope.texts.find((t) => t.at === "h1")
-  expect(h1?.size).toBe(36)
+  expect(h1?.size).toBe(22)
   const checked = await createPageChecker({ tempRoot }).check(fixture("kit.html"))
   expect(codes(checked)).toEqual([])
 }, 60_000)
@@ -73,6 +81,50 @@ browser("the browser and its profile folder are gone after a check, also on a ti
   const tempRoot = await tempDir("vbrowser-")
   const out = await createPageChecker({ tempRoot, timeoutMs: 50 }).check(fixture("good.html"))
   expect(out.state).toBe("not_checked")
-  const { readdir } = await import("node:fs/promises")
   expect(await readdir(tempRoot)).toEqual([])
 }, 30_000)
+
+// A stand-in browser: notes its pid, fills its profile and points DevTools at a closed port, so the check throws mid-way.
+const posix = process.platform === "win32" ? test.skip : test
+const FAKE = `const fs = require("node:fs"), path = require("node:path")
+const dir = process.argv.find((a) => a.startsWith("--user-data-dir=")).slice(16)
+fs.writeFileSync(process.env.FAKE_PID_FILE, String(process.pid))
+fs.mkdirSync(path.join(dir, "Default"))
+fs.writeFileSync(path.join(dir, "Default", "Cookies"), "x")
+fs.writeFileSync(path.join(dir, "DevToolsActivePort"), "1\\n/devtools/browser/none")
+setInterval(() => {}, 1000)
+`
+
+const gone = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch {
+    return true
+  }
+}
+
+posix("the profile folder is removed and the browser killed when the check throws", async () => {
+  const tempRoot = await tempDir("vbrowser-")
+  const tools = await tempDir("vbrowser-bin-")
+  const bin = path.join(tools, "chromium")
+  await writeFile(bin, `#!${process.execPath}\n${FAKE}`)
+  await chmod(bin, 0o755)
+  vi.stubEnv("FAKE_PID_FILE", path.join(tools, "pid"))
+  try {
+    await expect(collectFacts({ bin, file: fixture("good.html"), tempRoot })).rejects.toThrow("no connection")
+  } finally {
+    vi.unstubAllEnvs()
+  }
+  expect(await readdir(tempRoot)).toEqual([])
+  const pid = Number(await readFile(path.join(tools, "pid"), "utf8"))
+  await vi.waitFor(() => expect(gone(pid)).toBe(true))
+})
+
+test("the profile folder is removed when the browser cannot start", async () => {
+  const tempRoot = await tempDir("vbrowser-")
+  await expect(collectFacts({ bin: path.join(tempRoot, "no-such-browser"), file: fixture("good.html"), tempRoot })).rejects.toThrow()
+  expect(await readdir(tempRoot)).toEqual([])
+  await expect(collectFacts({ bin: "", file: fixture("good.html"), tempRoot })).rejects.toThrow()
+  expect(await readdir(tempRoot)).toEqual([])
+})

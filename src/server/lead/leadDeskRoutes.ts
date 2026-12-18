@@ -7,7 +7,7 @@ import { withoutReplyTemplate } from "../../shared/replyTemplate.js"
 import { isLeadReactionEmoji, isRecord } from "../../shared/guards.js"
 import { leadReactTarget } from "../../shared/leadReact.js"
 import { QUIET_MARKER } from "../../shared/quietReply.js"
-import { answerNoteText, answerText, answerWords, chosenText, cleanAnswerText, dismissText, leadQuestionLine, MAX_ANSWER_TEXT, LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL, MAX_JOB_TEXT, MAX_OPEN_PER_AGENT, sortDecisions, tellsRaiser, toLeadText, waitsForLead, type Decision, type DecisionClosed, type DecisionDelivery, type HeldJob, type LeadDeskView } from "../../shared/leadDesk.js"
+import { answerNoteText, answerText, answerWords, chosenText, cleanAnswerText, dismissText, leadQuestionLine, MAX_ANSWER_TEXT, LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL, ASKS_PER_AGENT, MAX_JOB_TEXT, MAX_OPEN_PER_AGENT, sortDecisions, tellsRaiser, toLeadText, waitsForLead, type Decision, type DecisionClosed, type DecisionDelivery, type HeldJob, type LeadDeskView } from "../../shared/leadDesk.js"
 import { LEAD_REACTION_EMOJIS, type LeadReactionEmoji, type Message, type Note, type NoteHandover, type NoteJob } from "../../shared/types.js"
 import type { Engine, EngineSnapshot, EngineSpace } from "../engine/engine.js"
 import { createSpaceFolder } from "../spaces/folderSpaces.js"
@@ -16,7 +16,7 @@ import type { CloseDecision, LeadDesk } from "./leadDesk.js"
 import type { LeadDone } from "./leadDone.js"
 import { agentTarget, cardTargets, type DoneEntry, type DoneTarget, type NewDoneEntry } from "../../shared/leadDone.js"
 import { attachRepoTool } from "../agentTools/attachRepoTool.js"
-import { askOwnerTool,createAskLimiter, questionCardChanges } from "../agentTools/agentCards.js"
+import { agentCard, askOwnerTool, createAskLimiter, questionCardChanges } from "../agentTools/agentCards.js"
 import { fromLead } from "../core/leadHeader.js"
 import { isLeadCard, phoneMayPick } from "../../shared/phone.js"
 import { applyCardAction, type CardActionSetters } from "../spaces/cardActionApply.js"
@@ -191,6 +191,8 @@ export interface LeadDeskRuntime {
   restartStatus(paneId: string, from: string | null): Promise<string | null>
   // Every other agent's run gets ask_owner.
   agentToolsFor(paneId: string): McpTool[]
+  // A card on the owner's list for an agent (a decision artifact's buttons answer it); the same checks as ask_owner's.
+  raiseAgentCard(paneId: string, card: { title: string; options: string[]; why: string }): Promise<{ ok: true; id: string } | { ok: false; error: string }>
   view(): LeadDeskView
   // Each poll: sends queued messages to agents now idle, and nudges an idle lead when agents it tasked replied.
   check(snapshot: EngineSnapshot): Promise<void>
@@ -637,6 +639,19 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
           attachRepoTool({ paneId, snapshot: deps.current, deskWorkspaceId: () => desk.data().workspaceId, limiter: askLimiter, addDecision: (card, perAgent) => desk.addDecision(card, perAgent), added: agentAdded }),
         ]
 
+  const raiseAgentCard: LeadDeskRuntime["raiseAgentCard"] = async (paneId, card) => {
+    const snapshot = deps.current()
+    const agent = snapshot?.agents.find((candidate) => candidate.paneId === paneId)
+    if (!snapshot || !agent || agent.workspaceId === desk.data().workspaceId) return { ok: false, error: "Got6 can't see you right now. Say it in your reply instead." }
+    if (!askLimiter.check(paneId)) return { ok: false, error: `At most ${ASKS_PER_AGENT} asks per 10 minutes. Wait, or ask in your reply.` }
+    const space = snapshot.spaces.find((candidate) => candidate.id === agent.workspaceId)?.label ?? ""
+    const added = await desk.addDecision(agentCard(agent, space, { ...card, priority: "blocking" }), MAX_OPEN_PER_AGENT)
+    if (!added.ok) return { ok: false, error: added.error === "too_many" ? "The owner's Decisions list is full. Carry on, or ask in your reply." : `You have ${MAX_OPEN_PER_AGENT} open cards already. Wait for the owner to answer one.` }
+    askLimiter.record(paneId)
+    if (!added.bumped) await agentAdded(added.decision).catch(() => undefined)
+    return { ok: true, id: added.decision.id }
+  }
+
   // Questions in replies of agents without Got6's tools go to the lead, and settle once answered in the space.
   const syncQuestions = async (snapshot: EngineSnapshot): Promise<void> => {
     const hasTools = deps.hasTools
@@ -713,6 +728,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       return leadStatusText(leadDepsFor(paneId, memory), memory, snapshot, { restartAt: new Date(now).toISOString(), now }).catch(() => null)
     },
     agentToolsFor,
+    raiseAgentCard,
     view,
     check: async (snapshot) => {
       await syncQuestions(snapshot)
