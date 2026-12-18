@@ -36,6 +36,12 @@ export function stateText(state: AgentState, queued: number, helpers: number): s
   }
 }
 
+// The one rule for "working" in the Spaces view: its own turn or a helper runs, or the lead has coordinated work queued for it.
+// The header, the row notes, the layer labels, the shell's busy state and its screen-reader line all count with this.
+export function isWorkingState(state: AgentState): boolean {
+  return state === "working" || state === "coordinating"
+}
+
 export function agentState(agent: Pick<Agent, "status" | "leadQueued"> & { subagents?: readonly unknown[] }, needsOwner: boolean): AgentState {
   if (needsOwner || agent.status === "blocked") return "waiting"
   if (agent.leadQueued) return "coordinating"
@@ -95,11 +101,12 @@ export interface SpaceRows {
 
 function rowText(agents: readonly AgentFacts[], needs: boolean): string {
   const waiting = agents.filter((agent) => agent.state === "waiting").length
-  const working = agents.filter((agent) => agent.state === "working" || agent.state === "coordinating").length
+  const working = agents.filter((agent) => isWorkingState(agent.state)).length
   const parts: string[] = []
   if (working > 0) parts.push(`${working} working`)
   if (waiting > 0) parts.push(`${waiting} waiting on you`)
-  else if (needs) parts.push("needs you")
+  // Needed with no agent waiting: a decision about the space itself, worded as its layer label is.
+  else if (needs) parts.push("decision waits")
   return parts.length > 0 ? parts.join(" · ") : "all quiet"
 }
 
@@ -129,10 +136,15 @@ export function spaceRows(input: SpacesInput): SpaceRows {
   return { rows: sorted.map(({ row }) => row), needsOwner: open.length + input.asks.length }
 }
 
+// Working agents per space id, by the same rule as the header.
+export function workingBySpace(view: SpaceRows): ReadonlyMap<string, number> {
+  return new Map(view.rows.map((row) => [row.id, row.agents.filter((agent) => isWorkingState(agent.state)).length]))
+}
+
 // The plain line above the rows: "3 working · 1 needs you".
 export function spacesSummary(view: SpaceRows): string {
   const agents = view.rows.flatMap((row) => row.agents)
-  const working = agents.filter((agent) => agent.state === "working" || agent.state === "coordinating").length
+  const working = agents.filter((agent) => isWorkingState(agent.state)).length
   const parts: string[] = []
   if (working > 0) parts.push(`${working} working`)
   if (view.needsOwner > 0) parts.push(`${view.needsOwner} ${view.needsOwner === 1 ? "needs" : "need"} you`)
@@ -142,18 +154,22 @@ export function spacesSummary(view: SpaceRows): string {
 
 // An agent's one line: "scout · working · 2 helpers", with its step when it has a list.
 export function agentLine(agent: AgentFacts): string {
-  return agent.progress === null ? agent.text : `${agent.text} · ${agent.progress.text}`
+  if (agent.progress === null) return agent.text
+  return agent.text === "" ? agent.progress.text : `${agent.text} · ${agent.progress.text}`
 }
 
-// What the list under the drawing shows: the picked space with all its agents; with nothing picked, only what needs the owner (and there, only the agents that wait on them, when some do).
+// What the list under the drawing shows: the picked space with all its agents. With nothing picked, the spaces the header counts
+// (those that need the owner or have work running), each with its waiting agents first, then its working ones; idle ones only when it has neither,
+// and then without the word "idle": the row's note already says what waits.
 export function visibleRows(view: SpaceRows, selectedId: string | null): SpaceRow[] {
   if (selectedId !== null) return view.rows.filter((row) => row.id === selectedId)
-  return view.rows
-    .filter((row) => row.needs)
-    .map((row) => {
-      const waiting = row.agents.filter((agent) => agent.state === "waiting")
-      return waiting.length > 0 ? { ...row, agents: waiting } : row
-    })
+  return view.rows.flatMap((row) => {
+    const waiting = row.agents.filter((agent) => agent.state === "waiting")
+    const working = row.agents.filter((agent) => isWorkingState(agent.state))
+    if (!row.needs && waiting.length + working.length === 0) return []
+    if (waiting.length + working.length > 0) return [{ ...row, agents: [...waiting, ...working] }]
+    return [{ ...row, agents: row.agents.map((agent) => (agent.state === "idle" ? { ...agent, text: "" } : agent)) }]
+  })
 }
 
 // The drawing's canvas. A narrow box (a phone) sizes it from the width alone, so the layers and their labels,

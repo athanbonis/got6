@@ -108,10 +108,10 @@ export function ShellSpaces(props: ShellSpacesProps) {
                 <ul className="ss-agents">
                   {row.agents.map((agent) => (
                     <li key={agent.paneId}>
-                      <button type="button" className={`ss-agent st-${agent.state}`} aria-label={`${agent.name}, ${agentLine(agent)}, in ${row.name}`} onClick={() => props.onOpenSpace(row.id)}>
+                      <button type="button" className={`ss-agent st-${agent.state}`} aria-label={`${[agent.name, agentLine(agent)].filter((part) => part !== "").join(", ")}, in ${row.name}`} onClick={() => props.onOpenSpace(row.id)}>
                         <i aria-hidden="true" />
                         <b>{agent.name}</b>
-                        <span>{agentLine(agent)}</span>
+                        {agentLine(agent) !== "" && <span>{agentLine(agent)}</span>}
                       </button>
                     </li>
                   ))}
