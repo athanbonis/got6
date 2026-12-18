@@ -33,10 +33,13 @@ test("header, layer labels, busy flags and the screen-reader line agree on who i
   expect(total).toBe(3)
   expect(acts.map((a) => a.working)).toEqual([3, 0, 0])
   expect(spacesSummary(view)).toBe(`3 working · 1 needs you`)
-  expect(layers.map((l) => l.sub)).toEqual(["3 of 4 working", "2 agents · idle", "1 agent · idle"])
-  expect(layers.map((l) => l.busy > 0)).toEqual([true, false, false])
-  expect(overallState(acts)).toBe("working")
-  expect(shellSummary(acts)).toBe("3 agents working across 3 spaces")
+  // w2's blocked agent needs the owner, as the header says: its layer is orange, so is the shell.
+  expect(layers.map((l) => l.sub)).toEqual(["3 of 4 working", "permission waits", "1 agent · idle"])
+  expect(layers.map((l) => l.hot)).toEqual([false, true, false])
+  expect(overallState(acts)).toBe("needs")
+  expect(shellSummary(acts)).toBe("1 space needs you")
+  expect(overallState(acts.filter((a) => a.id !== "w2"))).toBe("working")
+  expect(shellSummary(acts.filter((a) => a.id !== "w2"))).toBe("3 agents working across 2 spaces")
   // The lone tiny shell counts helpers and coordinating work too.
   expect(tinyShellState([agents[1]!], false)).toBe("working")
   expect(tinyShellState([agents[2]!], false)).toBe("working")

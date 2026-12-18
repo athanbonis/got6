@@ -59,6 +59,12 @@ export function chooseLayers(spaces: readonly SpaceActivity[]): ShellLayer[] {
   return layers
 }
 
+// An ask no space layer shows (the lead's own Allow/Deny): the whole shell, which is the lead, turns orange.
+export function withAsks(layers: readonly ShellLayer[], asks: number): readonly ShellLayer[] {
+  if (asks === 0 || layers.some((layer) => layer.hot)) return layers
+  return layers.map((layer) => ({ ...layer, hot: true }))
+}
+
 // The layers a shell draws when it has no spaces of its own: the graph's empty stack while idle; while it works, every other layer is busy and one asks.
 const QUIET = chooseLayers([])
 const ACTIVE: readonly ShellLayer[] = QUIET.map((layer, i) => ({ ...layer, faint: i !== 1, busy: i % 2 === 0 ? 1 : 0.5, hot: i === 1 }))
@@ -68,17 +74,18 @@ export function defaultLayers(state: string): readonly ShellLayer[] {
 
 export type Overall = "idle" | "working" | "needs"
 
-// The shell's overall state from the spaces.
-export function overallState(spaces: readonly SpaceActivity[]): Overall {
-  if (spaces.some((space) => space.needs)) return "needs"
+// The shell's overall state from the spaces. asks: every Allow/Deny waiting, the lead's own too, as the Spaces header counts them.
+export function overallState(spaces: readonly SpaceActivity[], asks = 0): Overall {
+  if (asks > 0 || spaces.some((space) => space.needs)) return "needs"
   return spaces.some((space) => space.working > 0) ? "working" : "idle"
 }
 
 // One line for screen readers: what the shell says.
-export function shellSummary(spaces: readonly SpaceActivity[]): string {
+export function shellSummary(spaces: readonly SpaceActivity[], asks = 0): string {
   const needs = spaces.filter((space) => space.needs).length
   const working = spaces.reduce((sum, space) => sum + space.working, 0)
   if (needs > 0) return `${needs} ${needs === 1 ? "space needs" : "spaces need"} you`
+  if (asks > 0) return `${asks} ${asks === 1 ? "ask waits" : "asks wait"} for you`
   if (working > 0) return `${working} ${working === 1 ? "agent" : "agents"} working across ${spaces.length} ${spaces.length === 1 ? "space" : "spaces"}`
   return `${spaces.length} ${spaces.length === 1 ? "space" : "spaces"} · all quiet`
 }
@@ -98,9 +105,12 @@ export interface LineLike {
 }
 
 // One activity row per space line, with its agents counted from the agent list.
-export function spaceActivities(lines: readonly LineLike[], agents: readonly { workspaceId: string; gone: boolean }[], working: ReadonlyMap<string, number>): SpaceActivity[] {
+// A blocked agent needs the owner too, as in the Spaces rows (spaceRows).
+export function spaceActivities(lines: readonly LineLike[], agents: readonly { workspaceId: string; gone: boolean; status?: string; deskLead?: boolean }[], working: ReadonlyMap<string, number>): SpaceActivity[] {
   return lines.map((line) => {
     const mine = agents.filter((agent) => agent.workspaceId === line.id && !agent.gone)
-    return { id: line.id, name: line.name, agents: mine.length, working: working.get(line.id) ?? 0, needs: line.tone === "needs", ask: line.tone === "needs" ? line.state : undefined }
+    const blocked = mine.some((agent) => agent.status === "blocked" && agent.deskLead !== true)
+    const needs = line.tone === "needs" || blocked
+    return { id: line.id, name: line.name, agents: mine.length, working: working.get(line.id) ?? 0, needs, ask: line.tone === "needs" ? line.state : blocked ? "Permission" : undefined }
   })
 }

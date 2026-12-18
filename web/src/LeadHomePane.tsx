@@ -16,7 +16,7 @@ import { useInputVoice } from "./useInputVoice.js"
 import { ProgressStrip } from "./ProgressStrip.js"
 import { ShellBackdrop, ShellLanding } from "./shell/ShellStage.js"
 import { spaceRows, workingBySpace } from "./shell/shellSpaceRows.js"
-import { chooseLayers, overallState, shellSummary, spaceActivities } from "./shell/shellLayers.js"
+import { chooseLayers, overallState, shellSummary, spaceActivities, withAsks } from "./shell/shellLayers.js"
 import { backdropMode } from "./shell/shellIdle.js"
 import { useShellIdle } from "./shell/useShellIdle.js"
 import { useShellState } from "./shell/useShellState.js"
@@ -379,9 +379,9 @@ export function LeadHome(props: LeadHomeProps) {
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
   // The Shell: one layer per space; centred on an empty chat or after idle time, not mounted while the chat is in use (the calm landing has its own).
   const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }))), [projects, props.agents, props.spaces, props.asks, decisions, props.deskId])
-  const shellLayers = useMemo(() => chooseLayers(activities), [activities])
-  const shellState = useShellState(overallState(activities))
-  const shellSays = shellSummary(activities)
+  const shellLayers = useMemo(() => withAsks(chooseLayers(activities), props.asks.length), [activities, props.asks.length])
+  const shellState = useShellState(overallState(activities, props.asks.length))
+  const shellSays = shellSummary(activities, props.asks.length)
   const idle = useShellIdle(!first && !(landing.shown && loaded))
   const shellMode = backdropMode({ empty: props.chatReady && props.leadMessages.length === 0, centred: idle.centred, covered: (landing.shown && loaded) })
   const reveal = (key: string | null, text: string): void => {
