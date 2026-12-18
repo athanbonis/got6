@@ -170,6 +170,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     createFollowUp: (input) => {
       const follow = deps.followUps
       if (!follow) return { ok: false, error: "Follow-ups are not available here." }
+      if (input.after.kind === "pr" && !follow.prFacts) return { ok: false, error: "Pull requests can't be checked here (gh is not set up)." }
       if (input.after.kind === "run" && !follow.runView) return { ok: false, error: "GitHub runs can't be checked here (gh is not set up)." }
       if (data.followUps.filter((one) => one.finishedAt === undefined).length >= MAX_FOLLOW_UPS) return { ok: false, error: `At most ${MAX_FOLLOW_UPS} follow-ups waiting. Delete one first.` }
       const followUp: FollowUp = { id: newId(), ...input, createdAt: iso(deps.now()) }

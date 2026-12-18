@@ -1,4 +1,5 @@
 import { FOLLOW_UP_KEEP_MS, LEAD_PAUSED_REASON, FOLLOW_UP_MAX_WAIT_MS, followUpLeadText, followUpNoticeText, outcomeMatches, type FollowAgent, type FollowOutcome, type FollowResult, type FollowUp } from "../../shared/followUp.js"
+import { prVerdict, type PrBase, type PrEvent, type PrFacts, type PrRef } from "../../shared/prWatch.js"
 import { runOutcome, type RunView } from "./followUpWatch.js"
 import type { FireResult } from "./scheduler.js"
 
@@ -11,6 +12,8 @@ export interface FollowUpDeps {
   agentOutcome: (paneId: string, since: string) => FollowOutcome | null
   // One look at a GitHub run; null when gh can't answer (the follow-up keeps waiting). Without it a run can't be watched.
   runView?: (repo: string, runId: string) => Promise<RunView | null>
+  // One look at a pull request; null when gh can't answer (the follow-up keeps waiting). Without it a PR can't be watched.
+  prFacts?: (ref: PrRef) => Promise<PrFacts | null>
   // Through send_task's path: shared guard, fresh snapshot, same-agent check, held when it can't take it now.
   sendToAgent: (to: FollowAgent, text: string) => Promise<FireResult>
   // A paused lead holds follow-ups: they keep waiting (7-day drop included) and go once it is resumed.
@@ -41,7 +44,7 @@ function hold(host: FollowUpHost, f: FollowUp): void {
   host.save()
 }
 
-async function fireOne(host: FollowUpHost, f: FollowUp, outcome: FollowOutcome): Promise<void> {
+async function fireOne(host: FollowUpHost, f: FollowUp, outcome: FollowOutcome, line?: string): Promise<void> {
   if (!outcomeMatches(f.when, outcome)) {
     settle(host, f, "dropped")
     host.save()
@@ -57,7 +60,7 @@ async function fireOne(host: FollowUpHost, f: FollowUp, outcome: FollowOutcome):
   host.save()
   const sent =
     f.to.kind === "lead"
-      ? await host.fire(followUpLeadText(f, outcome)).catch((): FireResult => ({ ok: false, reason: "failed" }))
+      ? await host.fire(followUpLeadText(f, outcome, line)).catch((): FireResult => ({ ok: false, reason: "failed" }))
       : await host.deps.sendToAgent(f.to, f.message).catch((): FireResult => ({ ok: false, reason: "failed" }))
   if (sent.ok) return
   // Refused before anything went, only because the lead was paused meanwhile: back to waiting, held.
@@ -87,6 +90,19 @@ async function runState(host: FollowUpHost, f: FollowUp, run: { repo: string; ru
   return runOutcome(view)
 }
 
+// A PR's state now: the coded line when a wanted event happened, else null to keep waiting.
+async function prState(host: FollowUpHost, f: FollowUp, pr: { repo: string; pr: number; events: PrEvent[] }): Promise<string | null> {
+  const facts = await host.deps.prFacts?.({ repo: pr.repo, number: pr.pr, inline: pr.events.includes("comments") }).catch(() => null)
+  if (!facts || !host.list().includes(f)) return null
+  // New means after the follow-up was made; it fires once, so a comment never wakes twice. The review requests at the first look are the old ones.
+  if (f.requested === undefined) {
+    f.requested = facts.requested
+    host.save()
+  }
+  const base: PrBase = { since: Date.parse(f.createdAt), requested: f.requested }
+  return prVerdict(facts, pr.events, base)
+}
+
 // Looks at each waiting follow-up once. Never throws.
 export async function checkFollowUps(host: FollowUpHost): Promise<void> {
   const now = host.now()
@@ -106,12 +122,19 @@ export async function checkFollowUps(host: FollowUpHost): Promise<void> {
         await host.fire(followUpNoticeText(f, "It waited more than 7 days.")).catch(() => undefined)
         continue
       }
-      const outcome = f.after.kind === "agent" ? host.deps.agentOutcome(f.after.paneId, f.createdAt) : await runState(host, f, f.after)
+      let line: string | undefined
+      let outcome: FollowOutcome | null
+      if (f.after.kind === "agent") outcome = host.deps.agentOutcome(f.after.paneId, f.createdAt)
+      else if (f.after.kind === "timer") outcome = now - Date.parse(f.createdAt) >= f.after.minutes * 60_000 ? "success" : null
+      else if (f.after.kind === "pr") {
+        line = (await prState(host, f, f.after)) ?? undefined
+        outcome = line === undefined ? null : "success"
+      } else outcome = await runState(host, f, f.after)
       if (outcome === null && f.held !== undefined) {
         delete f.held
         host.save()
       }
-      if (outcome !== null && host.list().includes(f)) await fireOne(host, f, outcome)
+      if (outcome !== null && host.list().includes(f)) await fireOne(host, f, outcome, line)
     } catch {
       // The next check tries again.
     }
