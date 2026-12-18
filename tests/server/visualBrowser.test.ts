@@ -2,7 +2,7 @@ import { chmod, readdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test, vi } from "vitest"
-import { browserTmp, collectFacts, createPageChecker, findChromium } from "../../src/server/gates/visualBrowser.js"
+import { browserCandidates, browserTmp, collectFacts, createPageChecker, findChromium, isKitCssUrl } from "../../src/server/gates/visualBrowser.js"
 import { tempDir } from "./tempDir.js"
 
 const fixture = (name: string): string => fileURLToPath(new URL(`../fixtures/visual/${name}`, import.meta.url))
@@ -12,9 +12,32 @@ const codes = (out: { state: string; errors?: { code: string; msg: string }[] })
 
 test("the browser is looked for on PATH by name", () => {
   const have = new Set(["/b/chromium-browser", "/c/google-chrome"])
-  expect(findChromium("/a:/b:/c", (f) => have.has(f))).toBe("/b/chromium-browser")
-  expect(findChromium("/a", () => false)).toBeNull()
-  expect(findChromium("/a::/b", (f) => f === "/b/chromium")).toBe("/b/chromium")
+  expect(findChromium({ PATH: "/a:/b:/c" }, "linux", (f) => have.has(f))).toBe("/b/chromium-browser")
+  expect(findChromium({ PATH: "/a" }, "linux", () => false)).toBeNull()
+  expect(findChromium({ PATH: "/a::/b" }, "linux", (f) => f === "/b/chromium")).toBe("/b/chromium")
+})
+
+test("on Windows, Path in any case and the usual Chrome and Edge places are looked at", () => {
+  const env = { Path: 'C:\\a;"C:\\b";', LOCALAPPDATA: "C:\\Users\\u\\AppData\\Local", "ProgramFiles(x86)": "C:\\Program Files (x86)" }
+  expect(findChromium(env, "win32", (f) => f === "C:\\b\\msedge.exe")).toBe("C:\\b\\msedge.exe")
+  const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+  expect(findChromium(env, "win32", (f) => f === edge)).toBe(edge)
+  expect(browserCandidates(env, "win32").slice(0, 2)).toEqual(["C:\\a\\chrome.exe", "C:\\a\\msedge.exe"])
+  expect(findChromium({}, "win32", () => true)).toBeNull()
+})
+
+test("on macOS, the Chrome app is found when it is not on PATH", () => {
+  const app = "/Users/u/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  expect(findChromium({ PATH: "/usr/bin", HOME: "/Users/u" }, "darwin", (f) => f === app)).toBe(app)
+  expect(findChromium({ PATH: "/usr/bin" }, "linux", (f) => f.includes(".app/"))).toBeNull()
+})
+
+test("the kit's address is known also for a page on a Windows drive", () => {
+  expect(isKitCssUrl("file:///kit/kit.css")).toBe(true)
+  expect(isKitCssUrl("file:///C:/kit/kit.css")).toBe(true)
+  expect(isKitCssUrl("file:///home/u/kit/kit.css")).toBe(false)
+  expect(isKitCssUrl("file:///C:/kit/kitXcss")).toBe(false)
+  expect(isKitCssUrl("https://x.dev/kit/kit.css")).toBe(false)
 })
 
 test("the browser's temp folder is its profile, by a short path where a socket lives there", () => {

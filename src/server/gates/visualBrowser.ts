@@ -10,10 +10,9 @@ import { outcomeOf, type CheckOutcome } from "../../shared/visualRules.js"
 import { KIT_CSS_PATH, readKitCss } from "../kit/kitAssets.js"
 import { COLLECT_SCRIPT } from "./visualCollector.js"
 
-// Thin driver: finds Chromium on PATH, opens the page over DevTools (Node's WebSocket, no packages), reports facts.
+// Thin driver: finds Chromium, Chrome or Edge (PATH, then usual install places), opens the page over DevTools (Node's WebSocket, no packages), reports facts.
 // Network is off: only the shared kit CSS is answered. The browser is always killed and its profile folder removed.
 
-const NAMES = process.platform === "win32" ? ["chrome.exe", "msedge.exe"] : ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]
 export const CHECK_TIMEOUT_MS = 30_000
 // The browser's start has its own wait: a cold first start can take far longer than a check (26 s seen on CI's Chromium,
 // 0.2 s after), and counting it in the check made the first check of a run "not checked".
@@ -24,15 +23,44 @@ const VIEWS = [
   { name: "phone", width: 390, height: 844 },
 ] as const
 
-export function findChromium(pathEnv: string | undefined = process.env.PATH, exists: (file: string) => boolean = existsSync, names: readonly string[] = NAMES): string | null {
-  for (const dir of (pathEnv ?? "").split(path.delimiter)) {
-    if (dir === "") continue
-    for (const name of names) {
-      const file = path.join(dir, name)
-      if (exists(file)) return file
-    }
+const UNIX_NAMES = ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]
+const WIN_NAMES = ["chrome.exe", "msedge.exe"]
+// Chrome and Edge are rarely on PATH on Windows or macOS, so their usual install places are looked at after PATH.
+const WIN_PLACES = ["Google\\Chrome\\Application\\chrome.exe", "Microsoft\\Edge\\Application\\msedge.exe", "Chromium\\Application\\chrome.exe"]
+const MAC_APPS = ["Google Chrome.app/Contents/MacOS/Google Chrome", "Chromium.app/Contents/MacOS/Chromium", "Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]
+
+// Windows env names are case-insensitive (PATH or Path); a copied env object is not.
+function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const key = Object.keys(env).find((k) => k.toUpperCase() === name)
+  return key === undefined ? undefined : env[key]
+}
+
+// Every place a browser may be, in order: PATH first, then the usual install places. Pure.
+export function browserCandidates(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string[] {
+  const win = platform === "win32"
+  const p = win ? path.win32 : path.posix
+  const dirs = (envValue(env, "PATH") ?? "").split(win ? ";" : ":").map((d) => d.trim().replace(/^"(.*)"$/, "$1")).filter((d) => d !== "")
+  const out = dirs.flatMap((dir) => (win ? WIN_NAMES : UNIX_NAMES).map((name) => p.join(dir, name)))
+  if (win) {
+    const bases = ["LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)"].map((n) => envValue(env, n)).filter((b): b is string => b !== undefined && b !== "")
+    out.push(...bases.flatMap((base) => WIN_PLACES.map((place) => p.join(base, place))))
+  } else if (platform === "darwin") {
+    const home = envValue(env, "HOME")
+    const roots = ["/Applications", ...(home ? [p.join(home, "Applications")] : [])]
+    out.push(...roots.flatMap((root) => MAC_APPS.map((app) => p.join(root, app))))
   }
-  return null
+  return out
+}
+
+// The page's /kit/kit.css: file:///kit/kit.css, or file:///C:/kit/kit.css for a page on a Windows drive.
+export function isKitCssUrl(url: string): boolean {
+  if (!url.startsWith("file://")) return false
+  const at = new URL(url).pathname
+  return at === KIT_CSS_PATH || new RegExp(`^/[A-Za-z]:${KIT_CSS_PATH.replace(/\./g, "\\.")}$`).test(at)
+}
+
+export function findChromium(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, exists: (file: string) => boolean = existsSync): string | null {
+  return browserCandidates(env, platform).find((file) => exists(file)) ?? null
 }
 
 type Pending = { res: (value: unknown) => void; rej: (error: Error) => void }
@@ -117,11 +145,13 @@ export async function collectFacts(run: BrowserRun): Promise<{ name: string; pag
   }
   const read = async (url: string): Promise<{ name: string; page: PageFacts }[]> => {
     let session: string | undefined
+    let loaded: (() => void) | undefined
     const client = connect(url, (method, params, sessionId) => {
+      if (method === "Page.loadEventFired") loaded?.()
       if (method !== "Fetch.requestPaused" || !isRecord(params) || typeof params.requestId !== "string" || typeof params.request !== "object" || params.request === null) return
       const url = "url" in params.request && typeof params.request.url === "string" ? params.request.url : ""
       const requestId = params.requestId
-      if (url.startsWith("file://") && new URL(url).pathname === KIT_CSS_PATH) void client.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "text/css" }], body: Buffer.from(kit).toString("base64") }, sessionId ?? session).catch(() => undefined)
+      if (isKitCssUrl(url)) void client.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "text/css" }], body: Buffer.from(kit).toString("base64") }, sessionId ?? session).catch(() => undefined)
       else void client.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId ?? session).catch(() => undefined)
     })
     await client.open
@@ -132,11 +162,16 @@ export async function collectFacts(run: BrowserRun): Promise<{ name: string; pag
     const S = (method: string, params?: Record<string, unknown>): Promise<unknown> => client.send(method, params, session)
     await S("Page.enable")
     // The kit is answered from here; every other http(s) address and the kit's own file address are the only ones asked about.
-    await S("Fetch.enable", { patterns: [{ urlPattern: "http://*" }, { urlPattern: "https://*" }, { urlPattern: `file://${KIT_CSS_PATH}*` }] })
+    await S("Fetch.enable", { patterns: [{ urlPattern: "http://*" }, { urlPattern: "https://*" }, { urlPattern: `file://${KIT_CSS_PATH}*` }, { urlPattern: `file:///?:${KIT_CSS_PATH}*` }] })
     const out: { name: string; page: PageFacts }[] = []
     for (const view of VIEWS) {
       await S("Emulation.setDeviceMetricsOverride", { width: view.width, height: view.height, deviceScaleFactor: 1, mobile: false })
+      // Read once the page has loaded (its stylesheets with it), then a short settle; a fixed wait read it unstyled under load.
+      const load = new Promise<void>((r) => {
+        loaded = r
+      })
       await S("Page.navigate", { url: pathToFileURL(run.file).href })
+      await load
       await new Promise((r) => setTimeout(r, SETTLE_MS))
       const evaluated = await S("Runtime.evaluate", { expression: COLLECT_SCRIPT, returnByValue: true })
       const value = isRecord(evaluated) && isRecord(evaluated.result) ? evaluated.result.value : undefined

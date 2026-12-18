@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs"
+import { existsSync, realpathSync } from "node:fs"
 import { mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -64,7 +64,8 @@ test("it starts in a fresh empty folder Got6 makes and removes", async () => {
   await search()
   const first = await seen()
   expect(first?.files).toEqual([])
-  expect(path.dirname(first?.cwd ?? "")).toBe(await realpath(tmp))
+  // realpath.native: Windows may give the same folder by its short name (RUNNER~1).
+  expect(realpathSync.native(path.dirname(first?.cwd ?? ""))).toBe(realpathSync.native(tmp))
   expect(first?.params.cwd).toBe(first?.cwd)
   await rm(env.FAKE_CODEX_SEARCH_LOG ?? "")
   await search()
