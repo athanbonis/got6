@@ -44,7 +44,7 @@ import type { PermissionRouteDeps } from "./permissions/permissionRoutes.js"
 import { createPermissionRequests } from "./permissions/permissions.js"
 import { createSubagentTracker, type SubagentTracker } from "./engine/subagents.js"
 import { openEngineSessions, openEngineSpaces } from "./engine/engineSessions.js"
-import { ownedSpawn } from "./engine/ownedProcess.js"
+import { ownedSpawn, realScopeWrap } from "./engine/ownedProcess.js"
 import { createOpenLinks } from "./core/openLinks.js"
 import { openPhoneStore } from "./phone/deviceStore.js"
 import { createSignIn } from "./http/signIn.js"
@@ -53,6 +53,8 @@ import { createConnectionsStore, type ConnectionsStore } from "./settings/connec
 import { createEngineCommandList, type EngineCommandList } from "./engine/engineCommandList.js"
 import { exitWhenClosed } from "./cli/stdinLifetime.js"
 import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "./cli/cli.js"
+import { runService } from "./service/serviceCommand.js"
+import { realServiceDeps } from "./service/serviceWiring.js"
 import { DEFAULT_HOOK_SCRIPTS, claudeSettingsPath, setupItemLabel, type SetupItem } from "./engine/claude/installHook.js"
 import { cookieNameFor } from "./http/sessionGate.js"
 import { installSource, runUpdate, updateCheckout, type UpdateDeps } from "./updates/update.js"
@@ -332,7 +334,7 @@ async function openEngine(dir: string, store: Store, usage: UsageTracker, subage
   activity = log
   const cleanup = createActivityCleanup({ log, merged: ghMergeCheck(runGh) })
   scheduleActivitySweep(cleanup)
-  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()]), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), allowRulesOf: (space) => spaceHomes.allowRules(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: leadLimitsOf(() => leadDesk.data().paneId), modelArgsOf: (agent, provider) => modelArgs(agentSettings, agent, provider), queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, leadDraftsOn: () => got6Settings.value("talkOn") === true, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
+  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()], realScopeWrap((text) => console.log(text))), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), allowRulesOf: (space) => spaceHomes.allowRules(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: leadLimitsOf(() => leadDesk.data().paneId), modelArgsOf: (agent, provider) => modelArgs(agentSettings, agent, provider), queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, leadDraftsOn: () => got6Settings.value("talkOn") === true, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
   // When Got6 exits (signals end in process.exit too): whatever still waits is denied and the agents it started stop.
   runOnExit(process, [() => requests.cancelAll(), () => engine.stopAll()])
   const connect = (poller: Poller): void => {
@@ -714,6 +716,11 @@ async function main(argv: string[]): Promise<number> {
   }
   if (command.kind === "open") return openRunning()
   if (command.kind === "update") return update()
+  if (command.kind === "service") {
+    const result = await runService(command.action, command.force, await realServiceDeps(process.env, process.argv[1] ?? ""))
+    for (const line of result.lines) (result.code === 0 ? console.log : console.error)(line)
+    return result.code
+  }
   const settingsPath = path.resolve(command.settingsPath ?? claudeSettingsPath(claudeFolderNow(resolveDataDir())))
   const dir = resolveDataDir()
   const version = `v${packageVersion(path.resolve(PROJECT_ROOT)).replace(/^v/, "")}`
