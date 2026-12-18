@@ -4,7 +4,7 @@ import type { Agent } from "../../src/shared/types.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { agentRenameErrorText } from "./agentRename.js"
-import { chatWindowRoom, composerHeight } from "./chatLayout.js"
+import { caretScrollTop, chatWindowRoom, composerHeight } from "./chatLayout.js"
 import { layoutMode } from "./layout.js"
 import { useLayoutMode } from "./useLayoutMode.js"
 import { shownHeight } from "./phoneScreen.js"
@@ -112,6 +112,7 @@ interface ComposerProps {
 
 // Measured on a hidden copy, so the real box never collapses and the list above keeps its scroll.
 // Measured again when the box changes width, and in a chat window when the conversation above it changes height.
+// Once full, it ends on a whole line and keeps the caret line in view when the caret is at the end.
 function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: RefObject<HTMLTextAreaElement | null>, text: string, room: RefObject<HTMLElement | null> | undefined, rows: number): void {
   useLayoutEffect(() => {
     const element = input.current
@@ -126,19 +127,33 @@ function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: Ref
         windowHeight: panel === null ? shownHeight() : panel.clientHeight,
         compact: layoutMode(window.innerWidth) === "compact",
         room: feed === null ? undefined : chatWindowRoom({ boxHeight: element.clientHeight, feedHeight: feed.clientHeight }),
+        lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight) || 0,
       })
       const next = `${height}px`
       if (element.style.height !== next) element.style.height = next
       element.style.overflowY = scrolls ? "auto" : "hidden"
+      const top = caretScrollTop({
+        atEnd: element.selectionStart === element.selectionEnd && element.selectionEnd === element.value.length,
+        scrolls,
+        scrollTop: element.scrollTop,
+        scrollHeight: element.scrollHeight,
+        clientHeight: element.clientHeight,
+      })
+      if (top !== null) element.scrollTop = top
     }
     fit()
     window.addEventListener("resize", fit)
+    // The on-screen keyboard resizes only the visual viewport on iPhone.
+    window.visualViewport?.addEventListener("resize", fit)
+    element.addEventListener("focus", fit)
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit)
     // The hidden copy follows the box's width; the feed shrinks when something else takes room in the window.
     observer?.observe(copy)
     if (room?.current) observer?.observe(room.current)
     return () => {
       window.removeEventListener("resize", fit)
+      window.visualViewport?.removeEventListener("resize", fit)
+      element.removeEventListener("focus", fit)
       observer?.disconnect()
     }
   }, [input, mirror, text, room, rows])
