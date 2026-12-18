@@ -71,3 +71,13 @@ test("a live agent wins over an ended one of the same name", () => {
   const both = buildRoster([agent("twin", "s1", { gone: true }), agent("twin", "s2")], [{ agentName: "twin" }])
   expect(both.names.get("twin")?.target).toEqual({ view: "space", id: "s2" })
 })
+
+test("a plain Got6 in a sentence is not linked; Got6's own notes are not in the roster", () => {
+  const withNotes = buildRoster([agent("Atlas", "s3")], [{ agentName: "Got6" }, { agentName: "seen-only" }])
+  expect(withNotes.names.has("got6")).toBe(false)
+  expect(findMentions("Got6 restarted the agents.", withNotes)).toBeNull()
+  expect(findMentions("@Got6 restarted them.", withNotes)).toBeNull()
+  const leadGot6 = buildRoster([agent("Got6", "s9", { deskLead: true })], [])
+  expect(findMentions("Got6 is one shell everywhere.", leadGot6)).toBeNull()
+  expect(findMentions("ask @Got6", leadGot6)).toEqual([{ kind: "text", text: "ask " }, { kind: "mention", name: "Got6", target: { view: "lead" } }])
+})
