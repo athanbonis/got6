@@ -18,7 +18,11 @@ Results: `~/Got6/spaces/lead-desk/token-research/bench/` (`runs/*.json`, `index.
 6. Cost: measure.py's weights over that run's session files (all calls, helpers included): $, calls, in / cache write / cache read / out, tool-result tokens (chars / 4). The review is counted separately and not in the task $.
 7. The worktree is removed.
 
-`--budget` (default 35): no new run starts once tasks + reviews have cost more. `--jobs` is capped at 2.
+`--budget` / `--max-total` (default 35) is a total: what `runs/` already cost (tasks + reviews, void runs too) counts against it at start, and no new run starts once the total is over it. `--jobs` is capped at 2. A finished run is skipped only if it was made with the task's current text version.
+
+## Task text versions
+
+`task-fixes.json` holds `{sha: {"version": 2, "text": ...}}`: the original task text plus a spec of the exact names and shapes the hidden tests check. `task_text` uses the fix; each run JSON records `task_version` (1 without a fix). Runs of another version are kept but shown as "void (old task text)" on the page: out of pass counts, medians and the per-run list's pass/fail, still in the spend total. An entry with `"pending": true` is written but not applied yet; remove the flag to apply it (older runs of that task then go void and are rerun). `BENCH_OUT=<dir>` points the script at another results folder (dry checks).
 
 ## What "baseline" means
 

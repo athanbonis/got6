@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Token-cost bench for Got6. Never part of `pnpm test`; it starts real `claude`, on the orderify account only.
   python3 bench/bench.py run --tasks e019bd7 --runs 1 [--budget 35] [--jobs 2]
-  (run skips task/run pairs that already have a JSON in runs/; lower --budget by what they cost)
+  (--budget / --max-total is the TOTAL: what runs/ already cost counts against it.
+   run skips task/run pairs that already have a JSON in runs/ made with the task's current text version)
   python3 bench/bench.py report          # rebuild the HTML page from the JSON files
 See bench/README.md."""
 import argparse, collections, concurrent.futures as cf, glob, html, json, os, posixpath, re, shutil, statistics, subprocess, sys, threading, time
@@ -9,7 +10,7 @@ import argparse, collections, concurrent.futures as cf, glob, html, json, os, po
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORDERIFY = os.path.expanduser("~/.claude-orderify")
 WORK = os.path.expanduser("~/Got6/bench-work")
-OUT = os.path.expanduser("~/Got6/spaces/lead-desk/token-research/bench")
+OUT = os.environ.get("BENCH_OUT") or os.path.expanduser("~/Got6/spaces/lead-desk/token-research/bench")  # BENCH_OUT: for dry checks
 TASKS = {"e019bd7": "small", "e091142": "small", "884bb87": "small", "979bd62": "medium", "a26fa5d": "medium", "95fa6e4": "large"}
 REVIEW_MODEL = "claude-sonnet-5-5"
 AGENT_MODEL = "claude-opus-5-5"  # pinned; Got6 passes no effort flag unless the owner picks one, so none here
@@ -76,7 +77,22 @@ def test_hints(sha, files):
             "\nThey import these names from the source, so they must exist with these names:\n" + "\n".join(out))
 
 
+def fixes():
+    """bench/task-fixes.json: {sha: {"version": 2, "text": ..., "pending": true?}}. A fix with "pending" is written but not applied yet."""
+    path = os.path.join(REPO, "bench", "task-fixes.json")
+    data = json.load(open(path)) if os.path.exists(path) else {}
+    return {k: v for k, v in data.items() if not v.get("pending")}
+
+
+def task_version(sha):
+    """1 when the task has no fix; else the fix's version. Runs made with another version are void on the page."""
+    return fixes().get(sha, {}).get("version", 1)
+
+
 def task_text(sha):
+    fix = fixes().get(sha)
+    if fix:
+        return fix["text"].strip()
     cache = os.path.join(REPO, "bench", "tasks.json")
     data = json.load(open(cache)) if os.path.exists(cache) else {}
     if sha not in data:
@@ -164,7 +180,7 @@ def run_one(sha, n, budget, env):
             return {"task": sha, "run": n, "skipped": "budget"}
     rid = f"{sha}-baseline-{n}-{int(time.time())}"
     wt = os.path.join(WORK, rid)
-    res = {"task": sha, "run": n, "arm": "baseline", "size": TASKS[sha], "id": rid}
+    res = {"task": sha, "run": n, "arm": "baseline", "size": TASKS[sha], "id": rid, "task_version": task_version(sha)}
     t0 = time.time()
     try:
         task = task_text(sha)
@@ -214,6 +230,33 @@ def run_one(sha, n, budget, env):
     return res
 
 
+def run_files():
+    return sorted(glob.glob(os.path.join(OUT, "runs", "*.json")))
+
+
+def load_runs():
+    out = []
+    for f in run_files():
+        try:
+            out.append(json.load(open(f)))
+        except ValueError:
+            pass
+    return out
+
+
+def is_current(r):
+    return r.get("task_version", 1) == task_version(r["task"])
+
+
+def already_spent(runs):
+    """Money already spent: task + review cost over every run JSON, void ones too."""
+    return sum(r.get("cost", {}).get("usd", 0) + r.get("review_cost", {}).get("usd", 0) for r in runs)
+
+
+def finished(runs, task, n):
+    return any(r["task"] == task and r["run"] == n and is_current(r) for r in runs)
+
+
 # ---- the page ----
 def tok(n):
     return f"{n/1e6:.2f}M" if n >= 1e6 else f"{n/1e3:.0f}k" if n >= 1e3 else str(int(n))
@@ -227,16 +270,20 @@ def score(r):
 
 def page(runs):
     e = html.escape
-    done = [r for r in runs if "cost" in r]
+    all_done = [r for r in runs if "cost" in r]
+    done = [r for r in all_done if is_current(r)]
+    void = [r for r in all_done if not is_current(r)]
     passed = [r for r in done if r.get("pass")]
     med = statistics.median([r["cost"]["usd"] for r in passed]) if passed else None
-    total = sum(r["cost"]["usd"] + r.get("review_cost", {}).get("usd", 0) for r in done)
+    total = already_spent(all_done)  # void runs cost money too
     head = f'<header class="head"><span class="eyebrow">Token bench · baseline · {time.strftime("%d %b %Y")}</span><h1>Median ${med:.2f} per passed task</h1>' if med is not None else '<header class="head"><span class="eyebrow">Token bench · baseline</span><h1>No passed task yet</h1>'
-    head += f'<p class="lede">{len(passed)} of {len(done)} runs passed. Spent ${total:.2f} including reviews.</p></header>'
+    head += f'<p class="lede">{len(passed)} of {len(done)} runs passed. Spent ${total:.2f} including reviews{f" and {len(void)} void runs" if void else ""}.</p></header>'
     rows = ""
-    for r in sorted(done, key=lambda r: (r["task"], r["run"])):
+    for r in sorted(all_done, key=lambda r: (not is_current(r), r["task"], r["run"], r.get("id", ""))):
         c, s = r["cost"], score(r)
         pill = '<span class="pill ok">Pass</span>' if r.get("pass") else '<span class="pill needs">Fail</span>'
+        if not is_current(r):
+            pill = '<span class="pill idle">void (old task text)</span>'
         rows += f'<section class="section"><h2>{e(r["task"])} · run {r["run"]} · {e(r["size"])}</h2><div class="row">{pill}<span class="pill idle">Review {s if s is not None else "n/a"}</span><span class="pill idle">${c["usd"]:.2f}</span></div>'
         rows += '<div class="table-wrap"><table><thead><tr><th>Tokens</th><th class="num">Count</th></tr></thead><tbody>'
         for label, k in (("Input", "in"), ("Cache write", "write"), ("Cache read", "read"), ("Output", "out"), ("Tool results", "tool_result_tokens")):
@@ -246,7 +293,7 @@ def page(runs):
 
 
 def report():
-    runs = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT, "runs", "*.json")))]
+    runs = load_runs()
     open(os.path.join(OUT, "index.html"), "w").write(page(runs))
     print("wrote", os.path.join(OUT, "index.html"))
 
@@ -256,7 +303,7 @@ def main():
     ap.add_argument("cmd", choices=["run", "report"])
     ap.add_argument("--tasks", default=",".join(TASKS))
     ap.add_argument("--runs", type=int, default=3)
-    ap.add_argument("--budget", type=float, default=35.0)
+    ap.add_argument("--budget", "--max-total", type=float, default=35.0, dest="budget", help="total cap in $, counting what runs/ already cost")
     ap.add_argument("--jobs", type=int, default=2)
     a = ap.parse_args()
     if a.cmd == "report":
@@ -264,14 +311,19 @@ def main():
     env = claude_env()
     jobs = [(t, n) for t in a.tasks.split(",") for n in range(1, a.runs + 1)]
     # resume: skip runs that already have a result
-    done = [j for j in jobs if glob.glob(os.path.join(OUT, "runs", f"{j[0]}-baseline-{j[1]}-*.json"))]
+    # (only runs made with the task's current text version count; older ones are void)
+    runs = load_runs()
+    done = [j for j in jobs if finished(runs, *j)]
     jobs = [j for j in jobs if j not in done]
-    print(f"skipping {len(done)} finished runs, {len(jobs)} to go", flush=True)
+    global spent
+    spent = already_spent(runs)
+    print(f"skipping {len(done)} finished runs, {len(jobs)} to go; ${spent:.2f} already spent of ${a.budget:.2f}", flush=True)
     with cf.ThreadPoolExecutor(min(a.jobs, 2)) as ex:
         for r in ex.map(lambda j: run_one(j[0], j[1], a.budget, env), jobs):
             print(json.dumps({k: v for k, v in r.items() if k not in ("agent_tail",)}, default=str)[:900], flush=True)
-    print(f"spent ${spent:.2f}")
+    print(f"spent ${spent:.2f} in total")
     report()
 
 
-main()
+if __name__ == "__main__":
+    main()
