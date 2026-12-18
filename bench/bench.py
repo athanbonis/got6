@@ -53,6 +53,18 @@ def baseline_env(env):
     return e
 
 
+# Arms: the baseline plus one lever each. "guidance" is appended to Got6's guidance, "env" added to the run.
+ARMS = {
+    "baseline": {"guidance": "", "env": {}},
+    "lever2": {  # report.md lever 2: smaller tool output, shorter replies
+        "guidance": "Keep tool output small: find code with grep -n first, then read ranges of 80 lines or fewer. "
+                    "Run git diff --stat before a full diff. Run tests with --reporter=dot and look only at failures. "
+                    "Keep your final reply to 5 short lines.",
+        "env": {"BASH_MAX_OUTPUT_LENGTH": "10000"},
+    },
+}
+
+
 def guidance_text():
     # bench/guidance.txt is generated from Got6's real code by `npx tsx bench/make-guidance.ts` (see README).
     return open(os.path.join(REPO, "bench", "guidance.txt")).read().strip()
@@ -117,6 +129,9 @@ def measure(folders):
                     continue
                 m = d.get("message") or {}
                 if d.get("type") == "assistant":
+                    for b in m.get("content") or []:  # helper launches (Task/Agent tool), forks included
+                        if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") in ("Task", "Agent"):
+                            c["helpers"] += 1
                     rid = d.get("requestId") or m.get("id")
                     u = m.get("usage")
                     if not u or rid in seen:
@@ -132,6 +147,8 @@ def measure(folders):
                         c[n] += v
                     c["calls"] += 1
                     model = m.get("model", "")
+                    if "opus" not in model:
+                        c["non_opus_calls"] += 1
                     base = next((v for kk, v in PRICE.items() if kk in model), None)
                     if base is None:
                         c["unpriced_calls"] += 1
@@ -173,14 +190,14 @@ def review(task, diff, env, rid):
     return score, cost
 
 
-def run_one(sha, n, budget, env):
+def run_one(sha, n, budget, env, arm="baseline"):
     global spent
     with lock:
         if spent >= budget:
             return {"task": sha, "run": n, "skipped": "budget"}
-    rid = f"{sha}-baseline-{n}-{int(time.time())}"
+    rid = f"{sha}-{arm}-{n}-{int(time.time())}"
     wt = os.path.join(WORK, rid)
-    res = {"task": sha, "run": n, "arm": "baseline", "size": TASKS[sha], "id": rid, "task_version": task_version(sha)}
+    res = {"task": sha, "run": n, "arm": arm, "size": TASKS[sha], "id": rid, "task_version": task_version(sha)}
     t0 = time.time()
     try:
         task = task_text(sha)
@@ -194,7 +211,8 @@ def run_one(sha, n, budget, env):
         os.makedirs(os.path.dirname(excl), exist_ok=True)
         open(excl, "a").write("\nnode_modules\n")
         prompt = task + "\n\n" + hints + "\n\n" + open(os.path.join(REPO, "bench", "reply-instruction.txt")).read().strip()
-        p = sh(baseline_args(guidance_text(), wt) + [prompt], cwd=wt, env=baseline_env(env), timeout=AGENT_TIMEOUT)
+        guidance = (guidance_text() + "\n\n" + ARMS[arm]["guidance"]).strip()
+        p = sh(baseline_args(guidance, wt) + [prompt], cwd=wt, env={**baseline_env(env), **ARMS[arm]["env"]}, timeout=AGENT_TIMEOUT)
         res["agent_exit"] = p.returncode
         res["agent_tail"] = (p.stdout[-400:] if p.returncode else "")
         res["agent_seconds"] = round(time.time() - t0)
@@ -253,8 +271,8 @@ def already_spent(runs):
     return sum(r.get("cost", {}).get("usd", 0) + r.get("review_cost", {}).get("usd", 0) for r in runs)
 
 
-def finished(runs, task, n):
-    return any(r["task"] == task and r["run"] == n and is_current(r) for r in runs)
+def finished(runs, task, n, arm="baseline"):
+    return any(r["task"] == task and r["run"] == n and r.get("arm", "baseline") == arm and is_current(r) for r in runs)
 
 
 # ---- the page ----
@@ -268,10 +286,36 @@ def score(r):
     return round(sum(ks) / len(ks), 1) if len(ks) == 3 else None
 
 
-def summary(done):
-    """Per-task table over current runs; medians over passed runs only."""
+def arm_of(r):
+    return r.get("arm", "baseline")
+
+
+def med_usd(rs):
+    ok = [r["cost"]["usd"] for r in rs if r.get("pass")]
+    return statistics.median(ok) if ok else None
+
+
+def arms_table(done):
+    """One row per arm: passes, median $ per passed task, change against the baseline, median review."""
     e = html.escape
-    out = '<section class="section"><h2>Per task</h2><p class="lede">Medians over passed runs. Out is output tokens, Tools is tool-result tokens.</p><div class="table-wrap"><table><thead><tr><th>Task, size</th><th class="num">Pass</th><th class="num">$</th><th class="num">Out</th><th class="num">Tools</th></tr></thead><tbody>'
+    base = med_usd([r for r in done if arm_of(r) == "baseline"])
+    out = '<section class="section"><h2>Arms</h2><div class="table-wrap"><table><thead><tr><th>Arm</th><th class="num">Pass</th><th class="num">$ / pass</th><th class="num">Review</th></tr></thead><tbody>'
+    for arm in ARMS:
+        rs = [r for r in done if arm_of(r) == arm]
+        if not rs:
+            continue
+        m = med_usd(rs)
+        sc = [x for x in (score(r) for r in rs) if x is not None]
+        vs = f"<br>{(m / base - 1) * 100:+.0f}% vs base" if m is not None and base and arm != "baseline" else ""
+        out += f'<tr><td>{e(arm)}</td><td class="num">{sum(1 for r in rs if r.get("pass"))}/{len(rs)}</td><td class="num">{f"${m:.2f}" if m is not None else "n/a"}{vs}</td><td class="num">{statistics.median(sc) if sc else "n/a"}</td></tr>'
+    return out + '</tbody></table></div></section>'
+
+
+def summary(done, arm="baseline"):
+    """Per-task table for one arm over current runs; medians over passed runs only."""
+    e = html.escape
+    done = [r for r in done if arm_of(r) == arm]
+    out = f'<section class="section"><h2>Per task · {e(arm)}</h2><p class="lede">Medians over passed runs. Out is output tokens, Tools is tool-result tokens.</p><div class="table-wrap"><table><thead><tr><th>Task, size</th><th class="num">Pass</th><th class="num">$</th><th class="num">Out</th><th class="num">Tools</th></tr></thead><tbody>'
     for t, size in TASKS.items():
         rs = [r for r in done if r["task"] == t]
         ok = [r for r in rs if r.get("pass")]
@@ -287,22 +331,24 @@ def page(runs):
     all_done = [r for r in runs if "cost" in r]
     done = [r for r in all_done if is_current(r)]
     void = [r for r in all_done if not is_current(r)]
-    passed = [r for r in done if r.get("pass")]
-    med = statistics.median([r["cost"]["usd"] for r in passed]) if passed else None
+    base = [r for r in done if arm_of(r) == "baseline"]
+    passed = [r for r in base if r.get("pass")]
+    med = med_usd(base)
     total = already_spent(all_done)  # void runs cost money too
-    head = f'<header class="head"><span class="eyebrow">Token bench · baseline · {time.strftime("%d %b %Y")}</span><h1>Median ${med:.2f} per passed task</h1>' if med is not None else '<header class="head"><span class="eyebrow">Token bench · baseline</span><h1>No passed task yet</h1>'
-    head += f'<p class="lede">{len(passed)} of {len(done)} runs passed. Spent ${total:.2f} including reviews{f" and {len(void)} void runs" if void else ""}.</p></header>'
-    rows = summary(done)
-    for r in sorted(all_done, key=lambda r: (not is_current(r), r["task"], r["run"], r.get("id", ""))):
+    head = f'<header class="head"><span class="eyebrow">Token bench · {time.strftime("%d %b %Y")}</span><h1>Median ${med:.2f} per passed task</h1>' if med is not None else '<header class="head"><span class="eyebrow">Token bench · baseline</span><h1>No passed task yet</h1>'
+    head += f'<p class="lede">Baseline: {len(passed)} of {len(base)} runs passed. Spent ${total:.2f} including reviews{f" and {len(void)} void runs" if void else ""}.</p></header>'
+    arms = [a for a in ARMS if any(arm_of(r) == a for r in done)]
+    rows = (arms_table(done) if len(arms) > 1 else "") + "".join(summary(done, a) for a in arms)
+    for r in sorted(all_done, key=lambda r: (not is_current(r), list(ARMS).index(arm_of(r)) if arm_of(r) in ARMS else 99, r["task"], r["run"], r.get("id", ""))):
         c, s = r["cost"], score(r)
         pill = '<span class="pill ok">Pass</span>' if r.get("pass") else '<span class="pill needs">Fail</span>'
         if not is_current(r):
             pill = '<span class="pill idle">void (old task text)</span>'
-        rows += f'<section class="section"><h2>{e(r["task"])} · run {r["run"]} · {e(r["size"])}</h2><div class="row">{pill}<span class="pill idle">Review {s if s is not None else "n/a"}</span><span class="pill idle">${c["usd"]:.2f}</span></div>'
+        rows += f'<section class="section"><h2>{e(r["task"])} · {e(arm_of(r))} · run {r["run"]} · {e(r["size"])}</h2><div class="row">{pill}<span class="pill idle">Review {s if s is not None else "n/a"}</span><span class="pill idle">${c["usd"]:.2f}</span></div>'
         rows += '<div class="table-wrap"><table><thead><tr><th>Tokens</th><th class="num">Count</th></tr></thead><tbody>'
         for label, k in (("Input", "in"), ("Cache write", "write"), ("Cache read", "read"), ("Output", "out"), ("Tool results", "tool_result_tokens")):
             rows += f'<tr><td>{label}</td><td class="num">{tok(c.get(k, 0))}</td></tr>'
-        rows += f'<tr><td>Calls</td><td class="num">{c.get("calls", 0)}</td></tr><tr><td>Review cost</td><td class="num">${r.get("review_cost", {}).get("usd", 0):.2f}</td></tr><tr><td>Time</td><td class="num">{r.get("wall_seconds", 0)//60} min</td></tr></tbody></table></div></section>'
+        rows += f'<tr><td>Calls</td><td class="num">{c.get("calls", 0)}</td></tr>{f'<tr><td>Helpers started</td><td class="num">{c["helpers"]}</td></tr>' if "helpers" in c else ""}<tr><td>Review cost</td><td class="num">${r.get("review_cost", {}).get("usd", 0):.2f}</td></tr><tr><td>Time</td><td class="num">{r.get("wall_seconds", 0)//60} min</td></tr></tbody></table></div></section>'
     return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Token bench</title><link rel="stylesheet" href="/kit/kit.css"></head><body><main class="page">{head}<p class="lede">Bench note: agents run with Got6\'s real guidance and Opus 5.5 at default effort, but Got6\'s tools server is not running, so report_steps and attach_repo (named in the guidance) are absent here.</p>{rows}</main></body></html>'
 
 
@@ -319,21 +365,23 @@ def main():
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--budget", "--max-total", type=float, default=35.0, dest="budget", help="total cap in $, counting what runs/ already cost")
     ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--arm", default="baseline", choices=list(ARMS))
     a = ap.parse_args()
     if a.cmd == "report":
         return report()
     env = claude_env()
-    jobs = [(t, n) for t in a.tasks.split(",") for n in range(1, a.runs + 1)]
+    # run 1 of every task first, so a budget stop still leaves every task covered
+    jobs = [(t, n) for n in range(1, a.runs + 1) for t in a.tasks.split(",")]
     # resume: skip runs that already have a result
     # (only runs made with the task's current text version count; older ones are void)
     runs = load_runs()
-    done = [j for j in jobs if finished(runs, *j)]
+    done = [j for j in jobs if finished(runs, *j, a.arm)]
     jobs = [j for j in jobs if j not in done]
     global spent
     spent = already_spent(runs)
     print(f"skipping {len(done)} finished runs, {len(jobs)} to go; ${spent:.2f} already spent of ${a.budget:.2f}", flush=True)
     with cf.ThreadPoolExecutor(min(a.jobs, 2)) as ex:
-        for r in ex.map(lambda j: run_one(j[0], j[1], a.budget, env), jobs):
+        for r in ex.map(lambda j: run_one(j[0], j[1], a.budget, env, a.arm), jobs):
             print(json.dumps({k: v for k, v in r.items() if k not in ("agent_tail",)}, default=str)[:900], flush=True)
     print(f"spent ${spent:.2f} in total")
     report()
