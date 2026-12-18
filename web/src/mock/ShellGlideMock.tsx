@@ -6,14 +6,17 @@ import "./shellGlideMock.css"
 // Mockup only (no Channel.tsx change). ?glidemock=1 plays: the shell breathes centred in the chat column, the reply arrives, the shell glides left and becomes the agent's avatar while the bubble comes in.
 // ?glidephase=breathe|mid|settled freezes one moment. window.__glideSeek(ms) steps the timeline for video: ms < 0 is breathing, 0..GLIDE_MS the glide, beyond is settled.
 
-export const GLIDE_MS = 400
-const EASE = "cubic-bezier(.22,1,.36,1)"
+// The glide is 450 ms in all: the shell travels for TRAVEL_MS (gentle ease-out, so it spreads over the time), swaps for the real avatar mark in a short aligned crossfade, and only then does the bubble come in, so the shell never crosses its text.
+export const GLIDE_MS = 450
+const TRAVEL_MS = 330
+const SWAP_MS = 40
+const EASE = "cubic-bezier(.25,.46,.45,.94)"
 const SHELL_PX = 44
 const FILL = 0.68
 const BOX = Math.round(SHELL_PX / FILL)
 const AVATAR_PX = 22
-// About halfway through the glide in distance (the ease-out is front-loaded, so this is early in time).
-const MID_MS = 40
+// About halfway through the glide in distance (about 100 ms in).
+const MID_MS = 100
 const BREATHE_MS = 2500
 const HOLD_MS = 2000
 
@@ -79,14 +82,16 @@ function GlideShell() {
     if (!t || !el) return
     const dx = geo.ax - geo.cx
     const scale = AVATAR_PX / SHELL_PX
-    const opt = { duration: GLIDE_MS, easing: EASE, fill: "both" as const }
+    const opt = { duration: GLIDE_MS, fill: "both" as const }
+    const k = TRAVEL_MS / GLIDE_MS
+    const k2 = (TRAVEL_MS + SWAP_MS) / GLIDE_MS
     const list: Animation[] = [
-      // The shell: centre → avatar spot, shrinking to avatar size; it hands over to the real avatar in the last part.
-      el.animate([{ transform: "translateX(0) scale(1)" }, { transform: `translateX(${dx}px) scale(${scale})` }], opt),
-      el.animate([{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], { ...opt, easing: "linear" }),
-      t.gutter.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { ...opt, easing: "ease-out" }),
-      // The bubble waits until the shell has cleared its text, then fades in and settles; all three end together.
-      t.col.animate([{ opacity: 0, transform: "translateX(-10px)" }, { opacity: 0, transform: "translateX(-7px)", offset: 0.4 }, { opacity: 1, transform: "none" }], opt),
+      // The shell: centre to the avatar's centre and size; it lands exactly, then the real avatar mark takes over.
+      el.animate([{ transform: "translateX(0) scale(1)", easing: EASE }, { transform: `translateX(${dx}px) scale(${scale})`, offset: k }, { transform: `translateX(${dx}px) scale(${scale})` }], { ...opt, easing: "linear" }),
+      el.animate([{ opacity: 1 }, { opacity: 1, offset: k }, { opacity: 0, offset: k2 }, { opacity: 0 }], { ...opt, easing: "linear" }),
+      t.gutter.animate([{ opacity: 0 }, { opacity: 0, offset: k }, { opacity: 1, offset: k2 }, { opacity: 1 }], { ...opt, easing: "linear" }),
+      // The bubble comes in once the shell is home.
+      t.col.animate([{ opacity: 0, transform: "translateX(-8px)" }, { opacity: 0, transform: "translateX(-8px)", offset: k, easing: "ease-out" }, { opacity: 1, transform: "none" }], { ...opt, easing: "linear" }),
     ]
     anims.current = list
     const seek = (ms: number): void => list.forEach((a) => { a.pause(); a.currentTime = Math.min(Math.max(ms, 0), GLIDE_MS) })
