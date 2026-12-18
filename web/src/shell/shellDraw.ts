@@ -8,14 +8,14 @@ export interface ShellColors {
   text: string
   muted: string
   needs: string
-  // The working tint: the working token mixed into the line colour.
+  // The working token; drawing mixes it into the line colour.
   working: string
   rule: string
   display: string
   ui: string
 }
 
-const TOKENS = { text: "--text", muted: "--muted", needs: "--needs", working: "color-mix(in srgb, var(--working) 70%, var(--text))", rule: "--line-strong" } as const
+const TOKENS = { text: "--text", muted: "--muted", needs: "--needs", working: "--working", rule: "--line-strong" } as const
 
 // The theme tokens are light-dark() values; a probe element lets the browser resolve them to plain colours.
 export function readShellColors(host: HTMLElement): ShellColors {
