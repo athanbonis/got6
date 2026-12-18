@@ -106,6 +106,16 @@
   margin: 0 auto 12px;
 }
 
+/* The canvas spills past the box on a phone, so its focus ring goes on the box, at the list's inset. */
+.ss-art .shell-canvas:focus-visible {
+  outline: none;
+}
+
+.ss-art:has(.shell-canvas:focus-visible) {
+  outline: 1px dashed var(--muted);
+  outline-offset: 2px;
+}
+
 .ss-list {
   width: min(100%, 560px);
   margin: 0 auto;

@@ -156,15 +156,16 @@ export function agentLine(agent: AgentFacts): string {
   return agent.progress === null ? agent.text : `${agent.text} · ${agent.progress.text}`
 }
 
-// What the list under the drawing shows: the picked space with all its agents; with nothing picked, only what needs the owner (and there, only the agents that wait on them, when some do).
+// What the list under the drawing shows: the picked space with all its agents. With nothing picked, the spaces the header counts
+// (those that need the owner or have work running), each with its waiting agents first, then its working ones; idle ones only when it has neither.
 export function visibleRows(view: SpaceRows, selectedId: string | null): SpaceRow[] {
   if (selectedId !== null) return view.rows.filter((row) => row.id === selectedId)
-  return view.rows
-    .filter((row) => row.needs)
-    .map((row) => {
-      const waiting = row.agents.filter((agent) => agent.state === "waiting")
-      return waiting.length > 0 ? { ...row, agents: waiting } : row
-    })
+  return view.rows.flatMap((row) => {
+    const waiting = row.agents.filter((agent) => agent.state === "waiting")
+    const working = row.agents.filter((agent) => isWorkingState(agent.state))
+    if (!row.needs && waiting.length + working.length === 0) return []
+    return waiting.length + working.length > 0 ? [{ ...row, agents: [...waiting, ...working] }] : [row]
+  })
 }
 
 // The drawing's canvas. A narrow box (a phone) sizes it from the width alone, so the layers and their labels,

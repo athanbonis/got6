@@ -71,12 +71,14 @@ test("a topic is one short line, long pieces dropped", () => {
   expect(Array.from(topicLine("x".repeat(60))).length).toBeLessThanOrEqual(26)
 })
 
-test("with nothing picked the list is what needs the owner, with its waiting agents; a picked space shows all its agents", () => {
-  const view = spaceRows({ ...none, spaces: [space("a"), space("b")], agents: [agent("a1", "a"), agent("a2", "a", { status: "blocked" }), agent("b1", "b", { status: "working" })] })
-  expect(visibleRows(view, null).map((row) => [row.id, row.agents.map((one) => one.paneId)])).toEqual([["a", ["a2"]]])
+test("with nothing picked the list holds what the header counts: waiting agents first, then working; idle only when a space has neither", () => {
+  const view = spaceRows({ ...none, spaces: [space("a"), space("b"), space("c")], agents: [agent("a1", "a"), agent("a3", "a", { status: "working" }), agent("a2", "a", { status: "blocked" }), agent("b1", "b", { status: "working" }), agent("c1", "c")] })
+  expect(visibleRows(view, null).map((row) => [row.id, row.agents.map((one) => one.paneId)])).toEqual([["a", ["a2", "a3"]], ["b", ["b1"]]])
   expect(visibleRows(view, "b").map((row) => [row.id, row.agents.length])).toEqual([["b", 1]])
   expect(visibleRows(view, "gone")).toEqual([])
   expect(visibleRows(spaceRows({ ...none, spaces: [space("b")], agents: [agent("b1", "b")] }), null)).toEqual([])
+  const idleNeeds = spaceRows({ ...none, spaces: [space("d")], agents: [agent("d1", "d")], decisions: [decision({ paneId: null, workspaceId: "d" })] })
+  expect(visibleRows(idleNeeds, null).map((row) => [row.id, row.agents.map((one) => one.paneId)])).toEqual([["d", ["d1"]]])
 })
 
 test("a press lands on the nearest open layer, none outside the stack", () => {
