@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.11.0
 
 ### New
 
@@ -9,18 +9,17 @@
 - The Shell: a drawing of fine layers, one per space, replaces the Live graph on Lead. It is tiny (about 32px) at the end of the chat while the lead works, above any cards, where the dots and the "working" text were (screen readers still get the text). It is big in an empty chat and centred on the calm landing, which now has one "↑ Chat · N open · time" line in place of the preview and the Earlier bar. Nothing is drawn behind a chat in use. After 3 minutes without input it comes to the middle, bright; any input sends it away. Click it to open it into one labelled layer per space. Reduced motion shows it still.
 - The top bar's graph button is now a plain shell icon named Spaces, and the old Live graph is gone. It opens the whole shell in place of the chat, with what needs you listed under it in orange. Press the shell to open it into one layer per space, press a layer to see its agents, and press beside it or Back to close it again. Press a space to open it. On Activity the Live tab is gone. The Live background settings are gone.
 - Structured artifacts: an agent sends JSON for a report, comparison, decision or plan with `show_artifact`, and Got6 checks it and draws it with its own components (never agent HTML), in both themes and on the phone. A bad payload comes back with its exact errors (`stats[2].value: required`) for one retry; a second bad one gives up. A decision puts a card on the Decisions list and its buttons answer that card. In chat the `artifact:<id>` line becomes a chip that opens it; `#/artifact/<id>` is a page of its own. A Lead-only phone opens the lead's own artifacts, and no others.
-- Kit: kit.css carries Lato and the same type scale as Got6's artifact pages, so free HTML and JSON artifacts look like one family.
+- Kit: Got6 serves a small style kit for agents' HTML pages (`/kit/kit.css` with Lato, plus page templates), with the same type scale as Got6's artifact pages, so free HTML and JSON artifacts look like one family.
 - Visual check: place words in the text ("on the right", "above", "below") are a warning, since the layout stacks on a phone.
 - Kit: a mockup board (`meta got6-board=mockup`) lays its frames side by side with `.board` and `.frame`, stacked on a phone; the kit rule for agents names it and stays under 95 words.
-- A page an agent links is checked first in a browser (contrast, sideways scroll, overlaps, tap size, reading load). With errors the agent gets one request to fix it and the link shows as "Held: 3 issues · fixing" until a version passes; a page that passes shows "Checked · 0.6 min read". Warnings never hold a link, and with no Chromium or Chrome on PATH the page is "not checked". Mockup boards (`<meta name="got6-board" content="mockup">`) are checked per frame width.
+- A page an agent links is checked first in a browser (contrast, sideways scroll, overlaps, tap size, reading load). A slow first browser start gets its own wait, and the browser's throwaway profile is always removed. With errors the agent gets one request to fix it and the link shows as "Held: 3 issues · fixing" until a version passes; a page that passes shows "Checked · 0.6 min read". Warnings never hold a link, and with no Chromium or Chrome on PATH the page is "not checked". Mockup boards (`<meta name="got6-board" content="mockup">`) are checked per frame width.
 - After a handover or a New session the lead's first message carries a status snapshot (agents, PRs, who needs you, open cards, queued messages, scheduled jobs), marked "status at restart" with the time, so it needs no `status` call before it can answer you. Its next `status` call shows only what changed since. `status` now lists scheduled jobs too.
 - An Ask / Auto switch in the lead's own chat, beside "Where we stand?". It is the same setting as Settings, Lead, and the running lead takes it from its next turn, without a restart (Claude and Codex).
 - On a phone, the same switch is a small Ask / Auto label in the lead's top bar; a tap opens the two choices.
-- The lead in Auto gets the same Allow / Deny card as agents when Claude Code's own check blocks a call (now covered by a test).
+- The lead in Auto gets the same Allow / Deny card as agents when Claude Code's own check blocks a call.
 - When the lead already has the most agents it may start (the cap in Settings, default 6), `start_agent` ends its most idle one that is safe to end (idle 30 minutes, nothing waiting on you or the lead, worktree clean and pushed) and says which. If none is safe it refuses as before, with why each was kept. `status` marks such agents "can be freed".
 - The lead has a `follow_up_job` tool: send a message to an agent or to itself once an agent or a GitHub run finishes, on success, failure or either. An agent counts as finished at its first reply with a done or failed digest after the follow-up was set, also one that came while Got6 was closed; a run is checked about once a minute with `gh`. It fires once; while the lead is paused it is held and goes after the resume; one still waiting after 7 days is dropped and the lead is told. At most 10 waiting. It shows in the Scheduler list with Cancel.
 - Setup's "Your projects" shows one short line per source (herdr, Orca, tmux, Git folders, Agent history): Searching…, Found N, Nothing found, or "herdr is installed but not running. Start it, then Retry". A source that is not installed is left out, except herdr, which says Not installed. Rows appear as each source finishes.
-
 - A Usage page: click the rings in the top bar (on a phone, Usage in the profile menu). It shows your accounts' limits, tokens for Today or 7 days (with the lead's share, an estimated cost and cache reads), tokens and a small chart per space with its agents under it, and memory, CPU and processes per space. Agents of a closed space show under "Closed agents".
 - A setting "Agents the lead may start" (Settings, Lead): 1 to 12, default 6. A line under it says when this computer is low on memory or busy; it only warns.
 - Each agent's activity log now records its space.
@@ -28,9 +27,7 @@
 
 ### Changed
 
-- Visual check: the browser starts inside its throwaway profile, so a deep temp folder no longer stops it, and the profile is removed even when the check throws.
-- Visual check: a slow first browser start (26 s seen on CI) gets its own wait and no longer makes the first check "not checked"; a browser that crashes on start fails at once.
-- The Claude lead can save to its own auto-memory folder (the login folder's `projects/<desk path>/memory/`) and nowhere else: its other file edits stay refused in every mode.
+- The Claude lead can save to its own Claude Code auto-memory folder and nowhere else: its other file edits stay refused in every mode.
 - The GitHub CLI is optional in Setup: not installed, it shows as "Optional: adds PR and CI status" and Setup is ready without it. Only git is needed.
 - After Skip setup, the note says a tool is missing only when it is not installed. A rate limit, a network error or a slow `gh` no longer reads as a missing or signed-out GitHub CLI: Setup and Settings > Connections say it couldn't be checked, and the note leaves it out.
 - The lead's `ask_review` is blind by default: the reviewer gets the code, its diff and the goal, and checks it on its own, without the author's report. `goal` is optional; left out, the reviewer takes it from the PR title and description or the branch's commits and says in one line what it took. The lead can pass the author's report with `author_report`; the reviewer reads it only after its own check and says where it differs.
@@ -44,8 +41,8 @@
 - A bug report's temp folder and the macOS sign-in script are removed also when writing them fails.
 - Got6's own background git (clone fetches every 5 minutes, update checks, updates, the lead's commands) no longer opens Git Credential Manager's "Sign in with your browser" window on Windows: it runs with `GCM_INTERACTIVE=never` as well as `GIT_TERMINAL_PROMPT=0`. A fetch refused for sign-in shows one line in the space's Repos panel, "Couldn't fetch: sign in to GitHub", until a fetch works.
 - Phone message box: once full, it ends on a whole line and scrolls to keep the line you are typing in view, also with the keyboard open.
-- Finding projects in Setup is faster: all sources start at once with a short time limit, herdr's two reads run together, and git is asked about several folders at a time. On one machine it took about 0.9 to 1.9 s before and 0.4 to 0.6 s now, with the first rows after about 0.2 s.
-- The test suite no longer leaves temp folders behind (thousands of them filled /tmp and blocked agents' shells). Each run makes them in a folder of its own, removes them after each test file, and fails if one is left, naming the files. A macOS sign-in script that can't open Terminal is removed too.
+- Finding projects in Setup is faster: all sources start at once with a short time limit, herdr's two reads run together, and git is asked about several folders at a time. It takes about half as long, and the first rows show sooner.
+- The test suite no longer leaves temp folders behind: each run uses a folder of its own, cleans it after each test file, and fails if one is left. A macOS sign-in script that can't open Terminal is removed too.
 
 ## v0.10.0
 
