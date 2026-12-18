@@ -105,7 +105,8 @@ function rowText(agents: readonly AgentFacts[], needs: boolean): string {
   const parts: string[] = []
   if (working > 0) parts.push(`${working} working`)
   if (waiting > 0) parts.push(`${waiting} waiting on you`)
-  else if (needs) parts.push("needs you")
+  // Needed with no agent waiting: a decision about the space itself, worded as its layer label is.
+  else if (needs) parts.push("decision waits")
   return parts.length > 0 ? parts.join(" · ") : "all quiet"
 }
 
@@ -153,18 +154,21 @@ export function spacesSummary(view: SpaceRows): string {
 
 // An agent's one line: "scout · working · 2 helpers", with its step when it has a list.
 export function agentLine(agent: AgentFacts): string {
-  return agent.progress === null ? agent.text : `${agent.text} · ${agent.progress.text}`
+  if (agent.progress === null) return agent.text
+  return agent.text === "" ? agent.progress.text : `${agent.text} · ${agent.progress.text}`
 }
 
 // What the list under the drawing shows: the picked space with all its agents. With nothing picked, the spaces the header counts
-// (those that need the owner or have work running), each with its waiting agents first, then its working ones; idle ones only when it has neither.
+// (those that need the owner or have work running), each with its waiting agents first, then its working ones; idle ones only when it has neither,
+// and then without the word "idle": the row's note already says what waits.
 export function visibleRows(view: SpaceRows, selectedId: string | null): SpaceRow[] {
   if (selectedId !== null) return view.rows.filter((row) => row.id === selectedId)
   return view.rows.flatMap((row) => {
     const waiting = row.agents.filter((agent) => agent.state === "waiting")
     const working = row.agents.filter((agent) => isWorkingState(agent.state))
     if (!row.needs && waiting.length + working.length === 0) return []
-    return waiting.length + working.length > 0 ? [{ ...row, agents: [...waiting, ...working] }] : [row]
+    if (waiting.length + working.length > 0) return [{ ...row, agents: [...waiting, ...working] }]
+    return [{ ...row, agents: row.agents.map((agent) => (agent.state === "idle" ? { ...agent, text: "" } : agent)) }]
   })
 }
 

@@ -52,7 +52,7 @@ test("asks and open decisions count for the owner, also one about a space alone;
   const about = { workspaceId: "b" }
   const input = { ...none, spaces: [space("a"), space("b")], agents: [agent("a1", "a", { status: "working" }), agent("b1", "b")] }
   const view = spaceRows({ ...input, asks: [{ paneId: "a1" } as PendingPermission], decisions: [decision(about)] })
-  expect(view.rows.map((row) => row.text)).toEqual(["1 waiting on you", "needs you"])
+  expect(view.rows.map((row) => row.text)).toEqual(["1 waiting on you", "decision waits"])
   expect(view.needsOwner).toBe(2)
   expect(spacesSummary(view)).toBe("2 need you")
   expect(spaceRows({ ...input, decisions: [decision(about, { answer: { option: 0, at: "x" } })] }).needsOwner).toBe(0)
@@ -79,6 +79,9 @@ test("with nothing picked the list holds what the header counts: waiting agents 
   expect(visibleRows(spaceRows({ ...none, spaces: [space("b")], agents: [agent("b1", "b")] }), null)).toEqual([])
   const idleNeeds = spaceRows({ ...none, spaces: [space("d")], agents: [agent("d1", "d")], decisions: [decision({ paneId: null, workspaceId: "d" })] })
   expect(visibleRows(idleNeeds, null).map((row) => [row.id, row.agents.map((one) => one.paneId)])).toEqual([["d", ["d1"]]])
+  expect(visibleRows(idleNeeds, null)[0].text).toBe("decision waits")
+  expect(agentLine(visibleRows(idleNeeds, null)[0].agents[0])).toBe("")
+  expect(agentLine(visibleRows(idleNeeds, "d")[0].agents[0])).toBe("idle")
 })
 
 test("a press lands on the nearest open layer, none outside the stack", () => {
