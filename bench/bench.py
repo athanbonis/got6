@@ -9,7 +9,7 @@ import argparse, collections, concurrent.futures as cf, glob, html, json, os, po
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORDERIFY = os.path.expanduser("~/.claude-orderify")
-WORK = os.path.expanduser("~/Got6/bench-work")
+WORK = os.environ.get("BENCH_WORK") or os.path.expanduser("~/Got6/bench-work")  # BENCH_WORK: for dry checks
 OUT = os.environ.get("BENCH_OUT") or os.path.expanduser("~/Got6/spaces/lead-desk/token-research/bench")  # BENCH_OUT: for dry checks
 TASKS = {"e019bd7": "small", "e091142": "small", "884bb87": "small", "979bd62": "medium", "a26fa5d": "medium", "95fa6e4": "large"}
 REVIEW_MODEL = "claude-sonnet-5-5"
@@ -291,6 +291,33 @@ def run_one(sha, n, budget, env, arm="baseline"):
     return res
 
 
+def take_lock():
+    """One bench at a time. After a kill (a restart), clean what the killed run left: agent processes still working in
+    WORK and its worktree folders. Finished runs keep their JSON, so a re-run skips them; at most the run in flight is lost."""
+    os.makedirs(WORK, exist_ok=True)
+    lock_file = os.path.join(WORK, "bench.pid")
+    try:
+        old = int(open(lock_file).read().strip())
+        os.kill(old, 0)
+        sys.exit(f"Another bench run is going (pid {old}); stop it first.")
+    except (OSError, ValueError):
+        pass
+    open(lock_file, "w").write(str(os.getpid()))
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.readlink(f"/proc/{pid}/cwd").startswith(WORK + "/"):
+                os.kill(int(pid), 15)
+                print("stopped leftover agent", pid, flush=True)
+        except OSError:
+            pass
+    for d in glob.glob(os.path.join(WORK, "*")):
+        if os.path.isdir(d) and os.path.basename(d) != "reviews":
+            sh(["git", "worktree", "remove", "--force", d], cwd=REPO)
+            shutil.rmtree(d, ignore_errors=True)
+            print("removed leftover worktree", d, flush=True)
+    sh(["git", "worktree", "prune"], cwd=REPO)
+
+
 def run_files():
     return sorted(glob.glob(os.path.join(OUT, "runs", "*.json")))
 
@@ -445,6 +472,7 @@ def main():
     if a.cmd == "report":
         return report()
     env = claude_env()
+    take_lock()
     arms = a.arm.split(",")
     for x in arms:
         if x not in ARMS:
