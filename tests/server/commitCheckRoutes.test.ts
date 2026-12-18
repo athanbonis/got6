@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import os from "node:os"
+import { writeFileSync } from "node:fs"
 import path from "node:path"
 import Fastify from "fastify"
-import { afterAll, beforeAll, expect, test } from "vitest"
+import { beforeAll, expect, test } from "vitest"
+import { tempDir } from "./tempDir.js"
 import { registerCommitCheckRoutes, existingCommits, foldersHolding } from "../../src/server/repos/commitCheckRoutes.js"
 import type { GitRunner } from "../../src/server/core/git.js"
 
@@ -17,8 +17,8 @@ const git: GitRunner = async (cwd, args) => {
 }
 let dir = ""
 let head = ""
-beforeAll(() => {
-  dir = mkdtempSync(path.join(process.env.TMPDIR ?? os.tmpdir(), "commit-check-"))
+beforeAll(async () => {
+  dir = await tempDir("commit-check-")
   const run = (...args: string[]): string => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" })
   run("init", "-q")
   writeFileSync(path.join(dir, "a"), "a")
@@ -27,7 +27,6 @@ beforeAll(() => {
   head = run("rev-parse", "HEAD").trim()
   run("remote", "add", "origin", "git@github.com:Acme/Thing.git")
 })
-afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 test("only hashes that are commits in the folder are found, and answers are kept", async () => {
   const cache = new Map<string, number | true>()
