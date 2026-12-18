@@ -34,6 +34,7 @@ import { MarkUnreadContext, messageUnreadItem } from "./markUnread.js"
 import { MyAvatarContext } from "./myAvatar.js"
 import type { Quote } from "./replies.js"
 import { FormattedText } from "./FormattedText.js"
+import { RefSpaceContext } from "./commitCheck.js"
 import { PasteChip } from "./PasteChip.js"
 import { pastedSegments } from "./pastedText.js"
 import { MessageImages } from "./MessageImages.js"
@@ -401,9 +402,11 @@ function textOf(message: Message): string {
 
 export function MessageItem(props: MessageItemProps) {
   return (
-    <MessageGallery text={textOf(props.message)} fromOwner={props.message.kind === "prompt"}>
-      <MessageRow {...props} />
-    </MessageGallery>
+    <RefSpaceContext.Provider value={props.message.workspaceId}>
+      <MessageGallery text={textOf(props.message)} fromOwner={props.message.kind === "prompt"}>
+        <MessageRow {...props} />
+      </MessageGallery>
+    </RefSpaceContext.Provider>
   )
 }
 
