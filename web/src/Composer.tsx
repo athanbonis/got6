@@ -389,14 +389,14 @@ export function Composer(props: ComposerProps) {
     onDraft(spaceId, text)
   }, [onDraft, spaceId, text])
 
-  // A send that failed puts its text back in front of what was typed since; a retried one takes it out of the box again.
+  // Edit on a "Not sent" bubble puts its text back in front of what was typed since.
   const shownText = useRef(text)
   shownText.current = text
   const { optimistic } = props
   useEffect(
     () =>
       optimistic?.listen((event) => {
-        const next = event.kind === "failed" ? draftForSend(shownText.current, event.entry.typed, "failed") : withoutSegment(shownText.current, event.entry.typed)
+        const next = draftForSend(shownText.current, event.entry.typed, "failed")
         setText(next)
         onDraft(spaceId, next)
       }),
@@ -620,8 +620,13 @@ export function Composer(props: ComposerProps) {
     else setText((current) => textAfterSend(current, sent))
     const result = await onSend(target.paneId, full.text, replyId, imageIds, full.pastes)
     if (pendingKey !== null) optimistic?.done(pendingKey, result)
-    onDraftSend(spaceId, sent, result.ok ? "sent" : "failed", open.current)
+    // With a bubble a failure is told there once ("Not sent"), which holds the text: the saved draft lets go of it either way.
+    onDraftSend(spaceId, sent, result.ok || pendingKey !== null ? "sent" : "failed", open.current)
     setSending(false)
+    if (!result.ok && pendingKey !== null) {
+      endSend()
+      return attachments.remove(sentImages)
+    }
     if (!result.ok) {
       endSend()
       return setError(sendErrorText(result.error, targetAgent?.name ?? "The agent"))

@@ -1,11 +1,14 @@
-import { afterReload, beginPending, confirmPending, failPending, retryPending, type BeginInput, type PendingSend } from "./pendingSend.js"
+import { afterReload, beginPending, confirmPending, editPending, failPending, retryPending, type BeginInput, type PendingSend } from "./pendingSend.js"
 
 // The sends not yet in the feed, shared by every channel box and outliving them. Kept in this tab's sessionStorage,
 // so a reload finds them: the feed then decides which reached the server.
 const STORAGE_KEY = "got6.pendingSends"
 const MAX_ALIASES = 200
+// A cut request lands as the new page commits, and the old page stops at once; one still running after this stayed.
+const STILL_HERE_MS = 3000
 
-export type PendingEvent = { kind: "failed" | "retry"; entry: PendingSend }
+// The box puts the text of an edited "Not sent" bubble back.
+export type PendingEvent = { kind: "edit"; entry: PendingSend }
 
 function storage(): Storage | null {
   try {
@@ -32,9 +35,23 @@ export class PendingStore {
   private readonly listeners = new Set<() => void>()
   private readonly events = new Map<string, Set<(event: PendingEvent) => void>>()
   private counter = 0
+  // The page is going away: a reload cuts the request, and that failure is no answer from the server. The send stays "going",
+  // so the next load treats it as restored and the feed decides (see afterReload).
+  private leaving = false
 
   constructor(private readonly disk: Storage | null = storage()) {
     this.list = afterReload(parsePending(disk?.getItem(STORAGE_KEY) ?? null))
+    if (typeof window !== "undefined") {
+      // beforeunload comes first: the request is cut when the new page commits, and its failure can land before pagehide.
+      window.addEventListener("beforeunload", () => this.markLeaving(true))
+      window.addEventListener("pagehide", () => this.markLeaving(true))
+      // Back from the back/forward cache: the page lives on.
+      window.addEventListener("pageshow", () => this.markLeaving(false))
+    }
+  }
+
+  markLeaving(leaving: boolean): void {
+    this.leaving = leaving
   }
 
   snapshot = (): readonly PendingSend[] => this.list
@@ -51,7 +68,7 @@ export class PendingStore {
     return this.list.find((entry) => entry.key === key)
   }
 
-  // Listen to a box's failures and retries (it puts the text back, or takes it out again).
+  // Listen to a box's edits (it puts the text back).
   on(draftKey: string, listener: (event: PendingEvent) => void): () => void {
     const set = this.events.get(draftKey) ?? new Set()
     set.add(listener)
@@ -71,10 +88,21 @@ export class PendingStore {
   }
 
   fail(key: string, error: string): void {
-    const before = this.find(key)
+    if (this.leaving) {
+      // A leave can be cancelled (a download link, a prompt): if the page is still here a little later, the failure counts.
+      setTimeout(() => this.set(failPending(this.list, key, error)), STILL_HERE_MS)
+      return
+    }
     this.set(failPending(this.list, key, error))
-    const after = this.find(key)
-    if (before !== undefined && after !== undefined && after.status === "failed") this.emit({ kind: "failed", entry: after })
+  }
+
+  // Edit: the bubble goes and the box gets its text back; null if it is not "Not sent".
+  edit(key: string): PendingSend | null {
+    const next = editPending(this.list, key)
+    if (next.entry === null) return null
+    this.set(next.list)
+    this.emit({ kind: "edit", entry: next.entry })
+    return next.entry
   }
 
   // The entry to send again, or null if it is not "Not sent" (so a double press sends nothing).
@@ -82,7 +110,6 @@ export class PendingStore {
     const next = retryPending(this.list, key)
     if (next.entry === null) return null
     this.set(next.list)
-    this.emit({ kind: "retry", entry: next.entry })
     return next.entry
   }
 

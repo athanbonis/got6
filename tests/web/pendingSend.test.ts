@@ -1,4 +1,4 @@
-import { expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { REPLY_INSTRUCTION, type Message } from "../../src/shared/types.js"
 import { draftForSend, joinDraft, withoutSegment } from "../../web/src/drafts.js"
 import { CONFIRMED_GRACE_MS, isPendingMessageId, pendingMessageId, reconcile, savedDraft, shownDraft } from "../../web/src/pendingSend.js"
@@ -93,7 +93,7 @@ test("fail and retry: Not sent keeps the text, Retry sends the same text once un
   const seen: string[] = []
   store.on(BOX, (event) => seen.push(event.kind))
   store.fail(key, "engine")
-  expect(seen).toEqual(["failed"])
+  expect(seen).toEqual([])
   const failed = view(store, [])
   expect(failed.views.get(pendingMessageId(key))?.status).toBe("failed")
   expect(failed.messages.at(-1)?.kind === "prompt" && failed.messages.at(-1)).toMatchObject({ text: "deploy it" })
@@ -104,7 +104,7 @@ test("fail and retry: Not sent keeps the text, Retry sends the same text once un
   const entry = store.retry(key)
   expect(entry?.text).toBe("deploy it")
   expect(store.retry(key)).toBeNull()
-  expect(seen).toEqual(["failed", "retry"])
+  expect(seen).toEqual([])
   expect(view(store, []).views.get(pendingMessageId(key))?.status).toBe("pending")
   // Retried text leaves the box and stays in the saved draft until confirm.
   expect(withoutSegment("deploy it\nlater", "deploy it")).toBe("later")
@@ -238,4 +238,81 @@ test("withoutSegment takes a standing piece out of the draft and leaves text typ
   expect(withoutSegment("ab\na", "a")).toBe("ab")
   expect(joinDraft(["a", "b"], "")).toBe("a\nb")
   expect(joinDraft([], "c")).toBe("c")
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+test("a send cut by a reload is not marked failed by the old page, so the message the slow server stores later takes its bubble", () => {
+  vi.useFakeTimers()
+  const disk = new Disk()
+  const before = new PendingStore(disk)
+  const key = begin(before, "check the tests", [prompt("old", "earlier")])
+  // The reload aborts the request: the old page's send fails with "network" while the page unloads.
+  before.markLeaving(true)
+  before.fail(key, "network")
+  const after = new PendingStore(disk)
+  expect(view(after, [prompt("old", "earlier")]).views.get(pendingMessageId(key))?.status).toBe("failed")
+  const feed = view(after, [prompt("old", "earlier"), prompt("m1", "check the tests")])
+  expect(own(feed.messages).map((message) => message.id)).toEqual(["old", "m1"])
+  expect(after.snapshot()).toEqual([])
+})
+
+test("a cancelled leave: the page is still here a little later, so the failure counts and shows as Not sent", () => {
+  vi.useFakeTimers()
+  const store = new PendingStore(new Disk())
+  const key = begin(store, "go on")
+  store.markLeaving(true)
+  store.fail(key, "network")
+  expect(store.snapshot()[0].status).toBe("pending")
+  vi.advanceTimersByTime(3000)
+  expect(store.snapshot()[0].status).toBe("failed")
+})
+
+test("without the unload guard the cut send is stored as a plain failure and the message shows as a second bubble", () => {
+  const disk = new Disk()
+  const before = new PendingStore(disk)
+  const key = begin(before, "check the tests")
+  before.fail(key, "network")
+  const after = new PendingStore(disk)
+  expect(own(view(after, [prompt("m1", "check the tests")]).messages).map((message) => message.id)).toEqual(["m1", pendingMessageId(key)])
+})
+
+test("failure with a bubble: the box stays empty and the text is kept in the bubble, not in the draft", () => {
+  const store = new PendingStore(new Disk())
+  const key = begin(store, "run it")
+  store.fail(key, "engine")
+  const entry = store.snapshot()[0]
+  expect(entry.typed).toBe("run it")
+  expect(entry.status).toBe("failed")
+  expect(savedDraft(store.snapshot(), BOX, "")).toBe("")
+  expect(shownDraft(store.snapshot(), BOX, "")).toBe("")
+})
+
+test("Edit puts the text back in front of what was typed and drops the bubble", () => {
+  const store = new PendingStore(new Disk())
+  const key = begin(store, "run it")
+  const events: string[] = []
+  store.on(BOX, (event) => events.push(`${event.kind}:${event.entry.typed}`))
+  expect(store.edit(key)).toBeNull()
+  store.fail(key, "engine")
+  const edited = store.edit(key)
+  expect(edited?.typed).toBe("run it")
+  expect(events).toEqual(["edit:run it"])
+  expect(store.snapshot()).toEqual([])
+  expect(draftForSend("more", edited?.typed ?? "", "failed")).toBe("run it\nmore")
+  expect(store.retry(key)).toBeNull()
+})
+
+test("Edit then Send sends once: only the new send is in the list, and the old bubble cannot be retried", () => {
+  const store = new PendingStore(new Disk())
+  const first = begin(store, "run it")
+  store.fail(first, "engine")
+  store.edit(first)
+  const second = begin(store, "run it")
+  expect(store.snapshot().map((entry) => entry.key)).toEqual([second])
+  expect(store.retry(first)).toBeNull()
+  store.confirm(second, "m1")
+  expect(own(view(store, [prompt("m1", "run it")]).messages)).toHaveLength(1)
 })

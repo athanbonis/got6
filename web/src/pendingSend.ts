@@ -125,6 +125,13 @@ export function failPending(list: readonly PendingSend[], key: string, error: st
   return change(list, key, (entry) => (entry.confirmedId === null ? { ...entry, status: "failed", error, restored: false } : entry))
 }
 
+// Edit: the text goes back to the box and the bubble goes, so it cannot be sent twice. Only a "Not sent" bubble can be edited.
+export function editPending(list: readonly PendingSend[], key: string): { list: PendingSend[]; entry: PendingSend | null } {
+  const found = list.find((entry) => entry.key === key)
+  if (found === undefined || found.status !== "failed") return { list: [...list], entry: null }
+  return { list: list.filter((entry) => entry.key !== key), entry: found }
+}
+
 // Retry: the same text, once. Only a "Not sent" bubble can be retried, so a second press does nothing.
 export function retryPending(list: readonly PendingSend[], key: string): { list: PendingSend[]; entry: PendingSend | null } {
   const found = list.find((entry) => entry.key === key)

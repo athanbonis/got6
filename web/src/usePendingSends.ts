@@ -11,7 +11,7 @@ export interface OptimisticSend {
   begin: (input: { agent: Agent; typed: string; text: string; replyTo: string | null; images: readonly string[]; pastes: readonly PastedRange[] }) => string
   // The send's result: ok keeps the bubble until the server's message shows; a failure turns it into "Not sent".
   done: (key: string, result: SendResult) => void
-  // The box puts a failed text back, and takes a retried one out.
+  // The box puts an edited "Not sent" text back.
   listen: (listener: (event: PendingEvent) => void) => () => void
   // What the saved draft holds for what the box shows.
   saved: (shown: string) => string
@@ -20,9 +20,10 @@ export interface OptimisticSend {
 export interface PendingView {
   views: ReadonlyMap<string, { key: string; status: PendingStatus }>
   retry: (key: string) => void
+  edit: (key: string) => void
 }
 
-export const PendingViewContext = createContext<PendingView>({ views: new Map(), retry: () => undefined })
+export const PendingViewContext = createContext<PendingView>({ views: new Map(), retry: () => undefined, edit: () => undefined })
 
 type SendFn = (paneId: string, text: string, replyTo: string | null, images: readonly string[], pastes: readonly PastedRange[]) => Promise<SendResult>
 
@@ -58,12 +59,13 @@ export function usePendingSends(draftKey: string, messages: readonly Message[], 
       if (entry === null) return
       void answer.current.onSend(entry.paneId, entry.text, entry.replyTo, entry.images, entry.pastes).then((result) => {
         finish(key, result)
-        answer.current.onDraftSend(draftKey, entry.typed, result.ok ? "sent" : "failed", true)
+        answer.current.onDraftSend(draftKey, entry.typed, "sent", true)
       })
     },
     [draftKey, finish],
   )
 
-  const view = useMemo<PendingView>(() => ({ views: rec.views, retry }), [rec.views, retry])
+  const edit = useCallback((key: string): void => void pendingStore.edit(key), [])
+  const view = useMemo<PendingView>(() => ({ views: rec.views, retry, edit }), [rec.views, retry, edit])
   return { messages: rec.messages, aliases: rec.aliases, optimistic, view, shown: shownDraft(mine, draftKey, storedDraft) }
 }

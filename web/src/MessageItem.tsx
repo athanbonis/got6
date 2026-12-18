@@ -324,12 +324,15 @@ function TickMark({ receipt }: { receipt: Receipt }) {
   )
 }
 
-// My message while it goes to the agent: a quiet tick. When it failed, the way to send it again.
-function PendingMark({ status, onRetry }: { status: PendingStatus; onRetry: () => void }) {
+// My message while it goes to the agent: a small clock where the tick will be. When it failed, the way to send it again.
+function PendingMark({ status, onRetry, onEdit }: { status: PendingStatus; onRetry: () => void; onEdit: () => void }) {
   if (status === "pending")
     return (
       <div className="msg-ticks msg-sending" role="img" aria-label="Sending" title="Sending">
-        ✓
+        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
+          <circle cx="6" cy="6" r="4.75" fill="none" stroke="currentColor" strokeWidth="1.1" />
+          <path d="M6 3.4V6l1.8 1.1" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
+        </svg>
       </div>
     )
   return (
@@ -337,12 +340,16 @@ function PendingMark({ status, onRetry }: { status: PendingStatus; onRetry: () =
       Not sent ·{" "}
       <button type="button" className="link" onClick={onRetry}>
         Retry
+      </button>{" "}
+      ·{" "}
+      <button type="button" className="link" onClick={onEdit}>
+        Edit
       </button>
     </div>
   )
 }
 
-function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status: PendingStatus; retry: () => void } }) {
+function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status: PendingStatus; retry: () => void; edit: () => void } }) {
   const { message, agent, receipt, standup } = props
   // In the Lead chat the owner only ever talks to the lead: no "@lead" in front.
   const leadName = useContext(LeadChatContext)
@@ -370,7 +377,7 @@ function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status:
             </span>
           )}
           {receipt && <TickMark receipt={receipt} />}
-          {props.pending !== undefined && <PendingMark status={props.pending.status} onRetry={() => props.pending?.retry()} />}
+          {props.pending !== undefined && <PendingMark status={props.pending.status} onRetry={() => props.pending?.retry()} onEdit={() => props.pending?.edit()} />}
         </>
       )
     case "reply":
@@ -410,7 +417,7 @@ function MessageRow(props: MessageItemProps) {
   // Still going to the agent, or not sent: a bubble of my own that nothing can act on yet.
   const pendingView = useContext(PendingViewContext)
   const pendingOf = pendingView.views.get(message.id)
-  const pend = pendingOf === undefined ? undefined : { status: pendingOf.status, retry: () => pendingView.retry(pendingOf.key) }
+  const pend = pendingOf === undefined ? undefined : { status: pendingOf.status, retry: () => pendingView.retry(pendingOf.key), edit: () => pendingView.edit(pendingOf.key) }
   // A prompt the lead sent shows the lead as its author, tagged.
   const leadNameNow = useContext(LeadNameContext)
   const fromLead = shownLeadName(message, leadNameNow)
