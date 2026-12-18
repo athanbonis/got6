@@ -137,6 +137,8 @@ function Decision({ art, card, onPick }: { art: DecisionArtifact; card: Artifact
     setBusy(null)
     setFailed(!ok)
   }
+  // Answered elsewhere meanwhile (the server says 409): the reloaded card shows it, so no error line.
+  const showFailed = failed && live
   return (
     <div className="ak-card ak-decision">
       <span className="ak-eyebrow">{KIND_LABEL.decision}</span>
@@ -158,7 +160,7 @@ function Decision({ art, card, onPick }: { art: DecisionArtifact; card: Artifact
           </div>
         ))}
       </div>
-      {failed && <p className="ak-note ak-needs-text" role="alert">That did not go through. Try again.</p>}
+      {showFailed && <p className="ak-note ak-needs-text" role="alert">That did not go through. Try again.</p>}
       {note !== null && <p className="ak-note">{note}</p>}
     </div>
   )

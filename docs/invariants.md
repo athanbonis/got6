@@ -362,7 +362,7 @@ A page link is held only by a finished visual check that found errors; "not chec
 
 ## 32. An artifact is drawn by Got6 from checked JSON, and a bad one is refused with exact errors, once
 
-`show_artifact` takes text fields only; Got6 draws them with its own components and an agent's text is never rendered as HTML. A payload that fails the check returns each problem as `path: message` and asks for one retry; a second bad one of the same type gives up and says so, so it never loops. Decision buttons answer the card on the Decisions list and are off once it is answered or closed.
+`show_artifact` takes text fields only; Got6 draws them with its own components and an agent's text is never rendered as HTML. A payload that fails the check returns each problem as `path: message` and asks for one retry; a second bad one of the same type gives up and says so, so it never loops. A made-up type counts as one shared type, so it gets no fresh try. Decision buttons answer the card on the Decisions list and are off once it is answered or closed. Artifact pages open on a Full access phone only; a Lead-only phone gets 403.
 
 - `shared/artifactSchema.test.ts`: "each error class names its path"; "the kit's limits"
 - `server/artifactTools.test.ts`: "a bad payload returns the exact errors, once; the second failure gives up and does not loop"; "a decision raises a card on the owner's list and keeps its id"

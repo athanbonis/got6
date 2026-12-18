@@ -1,5 +1,5 @@
 import { isRecord } from "../../shared/guards.js"
-import { artifactTitle, checkArtifact, LIMITS, type Artifact, type DecisionArtifact } from "../../shared/artifactSchema.js"
+import { ARTIFACT_TYPES, artifactTitle, checkArtifact, LIMITS, type Artifact, type DecisionArtifact } from "../../shared/artifactSchema.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import { SHOW_ARTIFACT_TOOL } from "../engine/toolNames.js"
@@ -30,6 +30,7 @@ export function createArtifactBook(now: () => number = Date.now): ArtifactBook {
   const recent = (paneId: string): number[] => (sends.get(paneId) ?? []).filter((at) => now() - at < ARTIFACT_WINDOW_MS)
   return {
     failed(paneId, type) {
+      for (const [old, entry] of fails) if (now() - entry.at >= RETRY_WINDOW_MS) fails.delete(old)
       const key = `${paneId}\n${type}`
       const known = fails.get(key)
       const count = known !== undefined && now() - known.at < RETRY_WINDOW_MS ? known.count + 1 : 1
@@ -108,7 +109,8 @@ export function showArtifactTool(deps: ShowArtifactDeps): McpTool {
     call: async (args) => {
       const blocked = deps.blocked?.() ?? null
       if (blocked !== null) return refuse(blocked)
-      const type = isRecord(args) && typeof args.type === "string" ? args.type : "?"
+      // Only the four types count apart; any other value shares one key, so a made-up type gets no fresh try.
+      const type = isRecord(args) && typeof args.type === "string" && (ARTIFACT_TYPES as readonly string[]).includes(args.type) ? args.type : "?"
       const checked = checkArtifact(args)
       if (!checked.ok) return refuse(errorsText(checked.errors, deps.book.failed(deps.paneId, type)))
       const snapshot = deps.snapshot()
@@ -126,6 +128,8 @@ export function showArtifactTool(deps: ShowArtifactDeps): McpTool {
       try {
         id = (await deps.store.save({ spaceId: me.workspaceId, paneId: me.paneId, agent: deps.role === "lead" ? "lead" : me.name, at: Date.now(), artifact: checked.artifact as Artifact, ...(cardId === undefined ? {} : { cardId }) })).id
       } catch {
+        // The card is already up: a retry would raise a second one.
+        if (cardId !== undefined) return refuse("The decision is on the owner's Decisions list, but its page could not be kept. Don't send it again; the answer comes to you as a message.")
         return refuse("Could not keep it. Try again later.")
       }
       deps.book.succeeded(me.paneId, type)

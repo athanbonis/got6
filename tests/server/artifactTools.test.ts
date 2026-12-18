@@ -62,6 +62,12 @@ test("a bad payload returns the exact errors, once; the second failure gives up 
   expect(third.text).toContain("Could not draw it after 3 tries")
 })
 
+test("a made-up type gets no fresh try", async () => {
+  const { tool } = setup()
+  expect((await tool.call({ type: "a1" })).text).toContain("send it again, once")
+  expect((await tool.call({ type: "a2" })).text).toContain("Don't send it again")
+})
+
 test("another type has its own count, a success clears it, and the window expires", async () => {
   let clock = 0
   const { tool } = setup({ clock: () => clock })

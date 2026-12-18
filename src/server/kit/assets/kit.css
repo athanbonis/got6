@@ -86,8 +86,13 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .step.done .t{color:var(--muted)}
 .step .t{font-weight:700;overflow-wrap:anywhere}.step .d{font-size:var(--t-sm);color:var(--muted)}
 .bar{height:8px;border-radius:99px;background:var(--surface);overflow:hidden}.bar>i{display:block;height:100%;background:var(--ok)}
+/* Mockup board (meta got6-board=mockup): frames side by side, each checked at its data-frame-width. */
+.board{display:flex;gap:var(--s5);overflow-x:auto;padding-bottom:var(--s3)}
+.frame{flex:0 0 390px;max-width:390px;box-sizing:border-box;border:1px solid var(--line);border-radius:var(--r);padding:var(--s4);background:var(--bg)}
+.frame-label{display:block;margin-bottom:var(--s3)}
 @media (max-width:480px){
  .page{padding:var(--s5) var(--s3) var(--s6)}h1{font-size:var(--t-xl)}.lede{font-size:var(--t-md)}
  .step{grid-template-columns:28px 1fr}.step>.pill{grid-column:2;justify-self:start}
  .stat b{font-size:var(--t-lg)}
+ .board{flex-direction:column;overflow-x:visible}.frame{flex-basis:auto;max-width:none}
 }
