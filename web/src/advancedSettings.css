@@ -82,3 +82,34 @@
   max-width: 420px;
   margin-top: 10px;
 }
+
+.settings-page .provider-row .provider-hints,
+.settings-page .provider-row .provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.settings-page .provider-row .provider-hints .btn {
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.settings-page .provider-row .provider-key,
+.settings-page .provider-row .provider-advanced,
+.settings-page .provider-row .provider-test {
+  max-width: 420px;
+  margin-top: 10px;
+}
+
+.settings-page .provider-row .provider-test p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-page .provider-row .btn {
+  min-height: 44px;
+}

@@ -27,7 +27,7 @@ function limitsFrom(value: unknown): ChoiceLimit[] {
 }
 
 function providerFrom(value: unknown): ChoiceProvider | null {
-  return isRecord(value) && typeof value.enabled === "boolean" && typeof value.keyEnv === "string" && typeof value.keyPresent === "boolean" ? { enabled: value.enabled, keyEnv: value.keyEnv, keyPresent: value.keyPresent } : null
+  return isRecord(value) && typeof value.enabled === "boolean" && typeof value.keyEnv === "string" && typeof value.keyPresent === "boolean" && typeof value.keySet === "boolean" && typeof value.type === "string" ? { enabled: value.enabled, keyEnv: value.keyEnv, keyPresent: value.keyPresent, keySet: value.keySet, type: value.type } : null
 }
 
 export function choiceFrom(value: unknown): AgentChoice | null {

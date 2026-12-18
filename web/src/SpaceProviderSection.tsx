@@ -37,7 +37,7 @@ export function SpaceProviderSection({ spaceId, disabled }: { spaceId: string; d
           <option value={DEFAULT}>Normal login</option>
           {options.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.label}
+              {item.shown}
             </option>
           ))}
         </select>
