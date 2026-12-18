@@ -63,7 +63,7 @@ import { ProfileBar } from "./ProfileBar.js"
 import type { ProfileItemId } from "./profileMenu.js"
 import { acknowledgedIds, foldedIds, heldPanes, latestPerPane, reactionChips, replyStripText } from "./replies.js"
 import { leadReactionChips } from "../../src/shared/leadReact.js"
-import { isActivityPage, isOldHomeHash, replaceRoute, routeKey, useRoute, type Route } from "./route.js"
+import { isActivityPage, isOldHomeHash, isSpacesList, isSpacesShell, replaceRoute, routeKey, useRoute, type Route } from "./route.js"
 import { ShellNav, SpacesToggle } from "./ShellNav.js"
 import { Composer } from "./Composer.js"
 import { isFirstRun, leadChatNotes, otherPrefix, projectLines, withoutSystemPrompts } from "./leadChat.js"
@@ -81,7 +81,7 @@ import { GroupDialogs } from "./GroupDialogs.js"
 import { sidebarOrder } from "./spaceGroups.js"
 import { useSpaceGroups } from "./useSpaceGroups.js"
 import { renameOutcome } from "./spaceManage.js"
-import { LeadGraphToggle } from "./LeadGraphToggle.js"
+import { SpacesHome } from "./SpacesHome.js"
 import { useSwipeShut } from "./sideDrawer.js"
 import { ProgressRing } from "./ProgressRing.js"
 import { TopBar } from "./TopBar.js"
@@ -161,8 +161,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   useEffect(() => {
     if (kept !== undefined) keepBox(kept, LEAD_ASK_BOX, jobText)
   }, [kept, jobText])
-  // Lead shows the full graph instead of the chat; per session, not saved.
-  const [leadGraph, setLeadGraph] = useState(false)
   // Bumped when extensions change, so the Lead panels reload.
   const [extensionsVersion, setExtensionsVersion] = useState(0)
   const panels = usePanels(extensionsVersion)
@@ -196,14 +194,25 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const mentions = useMemo(() => ({ roster: buildRoster(agents, messages), open: navigateTo }), [agents, messages, navigateTo])
   const leadOpen = route.view === "lead" || route.view === "none"
   const phone = mode === "compact"
-  // Phones: the list of spaces is a page of its own.
-  const listPage = route.view === "spaces"
+  // The Spaces tab is the shell; the plain list of spaces is a page of its own on phones, reached from it.
+  const spacesShell = isSpacesShell(route)
+  const listPage = isSpacesList(route)
+  const spacesRoute = spacesShell || listPage
   const current: Stop =
     route.view === "space" || route.view === "activity" ? route : spaces.length > 0 ? { view: "space", id: spaces[0].id } : { view: "activity" }
   // On Lead no space is shown, so none is recorded as where Home was left.
-  const { enter, home, listShown, closeList, press } = useSections(route, leadOpen || listPage ? route : current, spaces, mode, navigateTo)
+  const { enter, home, listShown, closeList, press, openHomeList } = useSections(route, leadOpen || spacesRoute ? route : current, spaces, mode, navigateTo)
   // Lead is not a section, so Home from it goes back where Home was left.
-  const pressSection = (pressed: Section): void => (phone && pressed === "home" ? navigateTo({ view: "spaces" }) : leadOpen && pressed === "home" ? enter("home") : press(pressed))
+  const pressSection = (pressed: Section): void => (pressed === "home" ? navigateTo({ view: "spaces" }) : press(pressed))
+  // "All spaces", from the shell: a page on a phone, the list beside the last space elsewhere.
+  const openAllSpaces = (): void => {
+    if (phone) return navigateTo({ view: "spaces", all: true })
+    if (mode === "wide" && spacesCollapsed) {
+      writeSpacesCollapsed(false)
+      setSpacesCollapsed(false)
+    }
+    openHomeList()
+  }
   const tab = tabOf(route)
   const list = shellList({ tab, mode, collapsed: spacesCollapsed })
   const onTab = (pressed: ShellTab): void => {
@@ -218,7 +227,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   }
   const target = activityTarget(route, messages, spaces)
   // The channel the main area shows: the open space in Home, the opened item's space in Activity.
-  const currentSpaceId = leadOpen || listPage ? null : current.view === "space" ? current.id : (target?.spaceId ?? null)
+  const currentSpaceId = leadOpen || spacesRoute ? null : current.view === "space" ? current.id : (target?.spaceId ?? null)
   const openSpace = spaces.find((space) => space.id === currentSpaceId)
   const page = route.view === "space" ? route.page : undefined
   const loaded = state !== null
@@ -226,7 +235,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   useEffect(() => {
     if (phone) return phoneHistory().seed()
     if (!loaded) return
-    if (route.view === "spaces") replaceRoute(home())
+    if (listPage) replaceRoute(home())
     else if (route.view === "space" && page !== undefined) replaceRoute({ view: "space", id: route.id })
   }, [phone, routeKey(route), loaded])
 
@@ -983,12 +992,11 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           onOpenChange={setSearchOpen}
           accounts={state?.accounts ?? NO_ACCOUNTS}
           onOpenUsage={() => navigateTo({ view: "usage" })}
-          start={tab === "spaces" && mode !== "compact" ? <SpacesToggle expanded={mode === "wide" ? !spacesCollapsed : listShown} onToggle={toggleSpaces} /> : mode === "compact" && leadOpen ? <div ref={setRailSlot} className="topbar-rail" /> : null}
+          start={tab === "spaces" && !spacesShell && mode !== "compact" ? <SpacesToggle expanded={mode === "wide" ? !spacesCollapsed : listShown} onToggle={toggleSpaces} /> : mode === "compact" && leadOpen ? <div ref={setRailSlot} className="topbar-rail" /> : null}
           nav={mode === "compact" ? null : tabs("top")}
           live={mode === "compact" ? <span ref={setLiveSlot} className="topbar-live" /> : null}
           end={
             <>
-              {tab === "lead" && <LeadGraphToggle open={leadGraph} onToggle={() => setLeadGraph(!leadGraph)} />}
               {panelsShown(panels.view) && <PanelsButton view={panels.view} open={panelsOpen} onToggle={() => setPanelsOpen(!panelsOpen)} />}
               {devicesPill(state?.presence ?? null) !== null && (
                 <span className="devices-pill small" title={`In use: ${state?.presence?.devices.join(", ") ?? ""}`}>
@@ -1000,7 +1008,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           }
         />
         {phone && <ProgressRing spaces={spaces} agents={agents} messages={messages} deskId={desk?.id ?? null} slot={liveSlot} onOpen={openProgress} onOpenSpaces={() => navigateTo({ view: "spaces" })} />}
-        <div className={`shell${details || whatItDid ? " with-details" : ""}${listShown ? " list-open" : ""}${list === null ? " no-list" : ""}${panelsOpen ? " with-drawer" : ""}${phone && listPage ? " list-page" : ""}`}>
+        <div className={`shell${details || whatItDid ? " with-details" : ""}${listShown ? " list-open" : ""}${list === null || spacesShell ? " no-list" : ""}${panelsOpen ? " with-drawer" : ""}${phone && listPage ? " list-page" : ""}`}>
           <div className="list-column" ref={listColumn} onClick={onListClick} onKeyDown={onListKey}>
             {phone && listPage && (
               <header className="channel-head">
@@ -1008,7 +1016,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               </header>
             )}
             <Sidebar
-                route={leadOpen || listPage ? route : current}
+                route={leadOpen || spacesRoute ? route : current}
                 spaces={spaceGroups.spaces}
                 groups={spaceGroups.groups}
                 groupActions={spaceGroups}
@@ -1045,8 +1053,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onSendLead={onSendLead}
               renderChat={(slot) => (lead && desk ? renderChat(lead, desk, leadFocus, slot) : null)}
               renderAsk={renderAsk}
-              graphOpen={leadGraph}
-              onCloseGraph={() => setLeadGraph(false)}
               railSlot={mode === "compact" ? railSlot : undefined}
               liveSlot={mode === "compact" ? liveSlot : undefined}
               loaded={state !== null}
@@ -1067,6 +1073,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
             <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => pressSection("home")} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} />
           ) : route.view === "usage" ? (
             <UsagePage accounts={state?.accounts ?? NO_ACCOUNTS} spaces={spaces} agents={agents} onBack={() => navigateTo({ view: "lead" })} />
+          ) : spacesShell ? (
+            <SpacesHome spaces={spaces} agents={agents} messages={messages} asks={state?.permissions ?? NO_PERMISSIONS} decisions={leadDeskView?.decisions ?? NO_DECISIONS} cards={cards} deskId={desk?.id ?? null} onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })} onAllSpaces={openAllSpaces} />
           ) : phone && listPage ? null : activityPage ? (
             <ActivityView list={activityList("From agents", selected?.id ?? null)} leadName={lead?.name ?? "Got6"} onOpenAgent={openFromLead} onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })} onOpenUsage={() => navigateTo({ view: "usage" })} onBack={phone ? () => navigateTo({ view: "spaces" }) : undefined} />
           ) : openSpace ? deskWrap(

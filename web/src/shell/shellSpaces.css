@@ -1,51 +1,4 @@
-/* The Shell's spaces view (ShellSpaces.tsx), and the top bar's still shell. Fine lines, the shell's type and colours; no cards. */
-.lead-graph-front {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background: var(--bg);
-}
-
-.lead-main.graph-open > :not(.lead-graph-front) {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.lead-main.graph-fade > :not(.lead-graph-front) {
-  transition:
-    opacity 0.4s ease,
-    visibility 0s;
-}
-
-.lead-main.graph-fade.graph-open > :not(.lead-graph-front) {
-  transition:
-    opacity 0.4s ease,
-    visibility 0s linear 0.4s;
-}
-
-.lead-main.graph-fade > .lead-graph-front {
-  animation: ss-in 0.4s ease both;
-  transition: opacity 0.4s ease;
-}
-
-.lead-main.graph-fade > .lead-graph-front.out {
-  opacity: 0;
-  animation: none;
-  pointer-events: none;
-}
-
-@keyframes ss-in {
-  from {
-    opacity: 0;
-  }
-}
-
-/* Room for the arrow back to the chat, on a phone. */
-.lead-graph-front:has(.ss) > .btn.back-to-chat {
-  top: 4px;
-  left: 8px;
-}
+/* The Spaces tab (SpacesHome.tsx, ShellSpaces.tsx). Fine lines, the shell's type and colours; no cards. */
 
 .ss {
   display: flex;
@@ -253,16 +206,40 @@
   }
 }
 
-/* The top bar's still shell. The tiny shell's drawing is about 80% of its box. */
-.graph-btn .graph-shell {
-  margin: -4px -6px;
-  pointer-events: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .lead-main > *,
-  .lead-graph-front {
+  .ss * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* The Spaces tab's page (SpacesHome.tsx): the whole page is the view; on a phone it starts below the top bar. */
+.spaces-home {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.spaces-home > .ss {
+  padding-top: 8px;
+}
+
+.ss .ss-all {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ss .ss-all:hover {
+  color: var(--text);
+}
+
+@media (max-width: 639px) {
+  .spaces-home {
+    padding-top: 56px;
+  }
+
+  /* Room above the art for the top layer's label to spill into. */
+  .spaces-home .ss-body {
+    padding-top: 24px;
   }
 }

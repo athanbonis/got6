@@ -276,22 +276,10 @@
     background: none;
   }
 
-  .app .btn.graph-btn {
-    min-height: var(--tap);
-    width: var(--tap);
-    padding: 0;
-    border-color: transparent;
-    background: none;
-  }
-
   .app .topbar .profile-bar {
     min-width: var(--tap);
     min-height: var(--tap);
     justify-content: center;
-  }
-
-  .app:has(.settings-page) .graph-btn {
-    display: none;
   }
 
   .app:not(:has(.lead-home)) .topbar {

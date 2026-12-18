@@ -14,11 +14,8 @@ import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
 import { ProgressStrip } from "./ProgressStrip.js"
-import { useLingering } from "./useLingering.js"
-import { BackToChat } from "./BackToChat.js"
 import { ShellBackdrop, ShellLanding } from "./shell/ShellStage.js"
-import { ShellSpaces } from "./shell/ShellSpaces.js"
-import { SPACES_CLOSED, spaceRows, workingBySpace, type SpacesPick } from "./shell/shellSpaceRows.js"
+import { spaceRows, workingBySpace } from "./shell/shellSpaceRows.js"
 import { chooseLayers, overallState, shellSummary, spaceActivities } from "./shell/shellLayers.js"
 import { backdropMode } from "./shell/shellIdle.js"
 import { useShellIdle } from "./shell/useShellIdle.js"
@@ -29,7 +26,6 @@ import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
 import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { useAwayMs } from "./useAwayMs.js"
-import { useBackCloses } from "./useGraphList.js"
 import { LeadModeLabel, LeadModeSwitch } from "./LeadModeSwitch.js"
 import "./chatBubbles.css"
 import "./today.css"
@@ -106,8 +102,6 @@ interface LeadHomeProps {
   // Talk mode's button (nothing unless it is on), on the empty page too, so a first conversation can start by talking.
   talkButton?: ReactNode
   // The top bar's spaces button: the Shell's spaces view in place of the chat.
-  graphOpen?: boolean
-  onCloseGraph?: () => void
   // Phones: the place in the top bar for the Projects button; null until it is mounted. Absent elsewhere: they get their own rail.
   railSlot?: HTMLElement | null
   // Phones: where the Lead's Auto goes, in the top bar's right zone.
@@ -321,15 +315,6 @@ export function LeadHome(props: LeadHomeProps) {
   // Read before useLanding marks Lead seen again.
   const [seenAtOpen] = useState(() => readLeadSeen(storage()))
   const landing = useLanding(useAwayMs())
-  useBackCloses(props.graphOpen === true, props.onCloseGraph)
-  // The spaces view opens whole; Back and Esc close its layers first, then the view.
-  const [spacesPick, setSpacesPick] = useState<SpacesPick>(SPACES_CLOSED)
-  useEffect(() => {
-    if (props.graphOpen !== true) setSpacesPick(SPACES_CLOSED)
-  }, [props.graphOpen])
-  const onCloseGraph = props.onCloseGraph
-  const backFromSpaces = onCloseGraph && (spacesPick.open ? () => setSpacesPick(SPACES_CLOSED) : onCloseGraph)
-  const front = useLingering(props.graphOpen === true, 400)
   const closeLanding = landing.close
   // Text typed on the calm view goes into the chat's box, in front of what is there.
   // Handed over once the box is mounted: a box takes only a prefill that changes after it mounts.
@@ -397,8 +382,8 @@ export function LeadHome(props: LeadHomeProps) {
   const shellLayers = useMemo(() => chooseLayers(activities), [activities])
   const shellState = useShellState(overallState(activities))
   const shellSays = shellSummary(activities)
-  const idle = useShellIdle(!first && !(landing.shown && loaded) && props.graphOpen !== true)
-  const shellMode = backdropMode({ empty: props.chatReady && props.leadMessages.length === 0, centred: idle.centred, covered: (landing.shown && loaded) || props.graphOpen === true })
+  const idle = useShellIdle(!first && !(landing.shown && loaded))
+  const shellMode = backdropMode({ empty: props.chatReady && props.leadMessages.length === 0, centred: idle.centred, covered: (landing.shown && loaded) })
   const reveal = (key: string | null, text: string): void => {
     closeLanding()
     if (key !== null) setStartId(deckIdOfKey(key))
@@ -416,17 +401,11 @@ export function LeadHome(props: LeadHomeProps) {
   return (
     <main className={`channel lead-home${projects.length > 0 && props.railSlot === undefined ? " with-rail" : ""}`} aria-label="Lead">
       {shellMode === "idle" && <ShellBackdrop state={shellState} layers={shellLayers} summary={shellSays} exploded={idle.exploded} moving={idle.moving} onToggle={idle.toggle} />}
-      <div className={`lead-main${props.graphOpen ? " graph-open" : ""} graph-fade${idle.centred ? " shell-centred" : ""}`}>
+      <div className={`lead-main${idle.centred ? " shell-centred" : ""}`}>
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
             The engine is down. Decisions and history show as last seen.
           </p>
-        )}
-        {front && (
-          <div className={`lead-graph-front${props.graphOpen ? "" : " out"}`}>
-            {props.graphOpen && backFromSpaces && <BackToChat onBack={backFromSpaces} />}
-            <ShellSpaces spaces={props.spaces} agents={props.agents} messages={props.messages} asks={props.asks} decisions={decisions} deskId={props.deskId} state={shellState} layers={shellLayers} summary={shellSays} onOpenSpace={props.onOpenSpace} pick={spacesPick} onPick={setSpacesPick} />
-          </div>
         )}
         {landing.shown && loaded ? (
           <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={<ShellLanding state={shellState} layers={shellLayers} summary={shellSays} />} onStand={stand.press} />

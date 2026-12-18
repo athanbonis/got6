@@ -36,3 +36,8 @@ test("Progress sits on the screen it was opened from, in place of another Progre
   expect(levelsFrom(progress, null)).toEqual(["#/lead", "#/space/w1/progress"])
   expect(levelsFrom({ view: "space", id: "w1", page: "links" }, ["#/lead"])).toEqual(levelsOf({ view: "space", id: "w1", page: "links" }))
 })
+
+test("the plain list of spaces sits on the Spaces tab, and Back goes there", () => {
+  expect(levelsOf({ view: "spaces", all: true })).toEqual(["#/spaces", "#/spaces/all"])
+  expect(levelAbove({ view: "spaces", all: true })).toEqual({ view: "spaces" })
+})

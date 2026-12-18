@@ -10,7 +10,7 @@ import type { ShellLayer } from "./shellLayers.js"
 import { agentLine, artSize, pressSpaces, type SpacesPick, spaceRows, spacesSummary, visibleRows } from "./shellSpaceRows.js"
 import "./shellSpaces.css"
 
-// The Shell's spaces view, opened by the top bar's button: the shell opened into one layer per space, then each space with its agents.
+// The Shell's spaces view, the Spaces tab's page: the shell opened into one layer per space, then each space with its agents.
 
 // The newest event, from two polls apart.
 function useLatestEvent(agents: readonly Agent[], messages: readonly Message[], needs: number): LiveEvent | null {
@@ -52,6 +52,8 @@ export interface ShellSpacesProps {
   layers: readonly ShellLayer[]
   summary: string
   onOpenSpace: (spaceId: string) => void
+  // The plain list of spaces.
+  onAllSpaces?: () => void
   // Whole or open into layers; the pane owns it so Back and Esc close the layers first.
   pick: SpacesPick
   onPick: (next: SpacesPick) => void
@@ -74,6 +76,11 @@ export function ShellSpaces(props: ShellSpacesProps) {
         <h2 className="ss-title">Spaces</h2>
         <p className={`ss-sum${view.needsOwner > 0 ? " needs" : ""}`}>{spacesSummary(view)}</p>
         <EventLine event={latest} />
+        {props.onAllSpaces && (
+          <button type="button" className="link small ss-all" onClick={props.onAllSpaces}>
+            All spaces
+          </button>
+        )}
       </header>
       <div className="ss-body">
         <div ref={host} className="ss-art">
