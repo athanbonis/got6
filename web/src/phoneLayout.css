@@ -478,7 +478,7 @@
   }
 
   /* Strips that scroll sideways fade on the side that hides more. */
-  .settings-v2 .side-nav {
+  .settings-page .side-nav {
     --fade-before: 0px;
     --fade-after: 0px;
     overflow-x: auto;
@@ -1197,12 +1197,12 @@
     padding: 4px 12px 40px;
   }
 
-  .settings-v2 .side-nav {
-    margin: 0 -12px 14px;
+  .settings-page .side-nav {
+    margin: 0;
     padding: 0 8px 6px;
   }
 
-  .settings-v2 .side-nav button {
+  .settings-page .side-nav button {
     flex: none;
     min-height: var(--tap);
   }

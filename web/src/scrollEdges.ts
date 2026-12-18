@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from "react"
 import { isHandheld } from "./phoneScreen.js"
+import { nearestScroll } from "./settingsBar.js"
 
 const SLACK_PX = 2
 
@@ -20,8 +21,9 @@ export function centredScroll(tab: { start: number; size: number }, strip: { siz
 }
 
 // Marks a sideways strip with the sides that hide more; phoneLayout.css fades those. Looks again when `key` changes;
-// with `selector`, a phone keeps the open tab in view.
-export function useStripEdges(strip: RefObject<HTMLElement | null>, { key, selector }: { key: string; selector?: string }): void {
+// with `selector`, a phone keeps the open tab in view: in the middle, or with fit "nearest" moved just enough, on any
+// width where the strip scrolls.
+export function useStripEdges(strip: RefObject<HTMLElement | null>, { key, selector, fit = "centre" }: { key: string; selector?: string; fit?: "centre" | "nearest" }): void {
   useEffect(() => {
     const element = strip.current
     if (!element) return
@@ -32,9 +34,12 @@ export function useStripEdges(strip: RefObject<HTMLElement | null>, { key, selec
       element.toggleAttribute("data-more-after", after)
     }
     const place = (): void => {
-      if (tab && isHandheld() && element.scrollWidth > element.clientWidth) {
+      if (tab && (fit === "nearest" || isHandheld()) && element.scrollWidth > element.clientWidth) {
         const start = tab.getBoundingClientRect().left - element.getBoundingClientRect().left + element.scrollLeft
-        element.scrollLeft = centredScroll({ start, size: tab.offsetWidth }, { size: element.clientWidth })
+        element.scrollLeft =
+          fit === "nearest"
+            ? nearestScroll({ start, size: tab.offsetWidth }, { scroll: element.scrollLeft, size: element.clientWidth, full: element.scrollWidth })
+            : centredScroll({ start, size: tab.offsetWidth }, { size: element.clientWidth })
       }
       mark()
     }
@@ -46,5 +51,5 @@ export function useStripEdges(strip: RefObject<HTMLElement | null>, { key, selec
       element.removeEventListener("scroll", mark)
       observer?.disconnect()
     }
-  }, [strip, selector, key])
+  }, [strip, selector, key, fit])
 }

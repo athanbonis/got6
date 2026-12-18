@@ -27,6 +27,7 @@ import { SettingsIcon } from "./SettingsIcons.js"
 import { AdvancedSettings } from "./AdvancedSettings.js"
 import { revealSetting } from "./settingsReveal.js"
 import { SettingsSearch } from "./SettingsSearch.js"
+import { SettingsBar, useStrip } from "./settingsBar.js"
 import { buildSections, resolveSection, rowsNote, searchItems, SECTION_DEFS, type SearchItem } from "./settingsSections.js"
 import { readSettingsSection, writeSettingsSection } from "./settingsSection.js"
 import { ExtensionsSection, NotificationsRow, ProfileSection, type ProfileSettingsProps } from "./ProfileSettings.js"
@@ -245,7 +246,8 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
   useEffect(() => writeSettingsSection(current), [current])
   // Narrow, the section list is a strip: the open section stays in view.
   const nav = useRef<HTMLElement>(null)
-  useStripEdges(nav, { selector: '[aria-current="true"]', key: current })
+  const strip = useStrip()
+  useStripEdges(nav, { selector: '[aria-current="true"]', key: `${current}-${strip}`, fit: "nearest" })
   const [searching, setSearching] = useState(false)
   useEffect(() => {
     if (target === null) return
@@ -276,25 +278,33 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
     revealSetting(`settings-row-${item.key}`, "center", true)
   }
 
+  const sectionNav = (
+    <nav ref={nav} className="side-nav" aria-label="Settings sections">
+      {sections.map((section) => (
+        <button key={section.def.id} type="button" aria-current={section.def.id === active?.def.id} onClick={() => setCurrent(section.def.id)}>
+          <SettingsIcon name={section.def.icon} /> {section.def.title}
+        </button>
+      ))}
+    </nav>
+  )
   const rowView = (row: Row) => (row.kind === "link" ? <LinkRowView key={row.link} row={row} onOpenSpaces={onOpenSpaces} /> : <SettingRowView key={row.id} row={row} state={state} pausedNote={row.id === "leadConnectors" ? connectorsRowNote(row.note, engine) : null} />)
   return (
     <main className="channel settings-page" aria-label="Settings">
-      <header className="channel-head">
-        <BackToChat onBack={onBack} />
-        <h1>Settings</h1>
-        <button type="button" className="reset search-open" onClick={() => setSearching(true)}>
-          Search <kbd>Ctrl K</kbd>
-        </button>
-      </header>
+      <SettingsBar
+        header={
+          <header className="channel-head">
+            <BackToChat onBack={onBack} />
+            <h1>Settings</h1>
+            <button type="button" className="reset search-open" onClick={() => setSearching(true)}>
+              Search <kbd>Ctrl K</kbd>
+            </button>
+          </header>
+        }
+        tabs={strip ? sectionNav : null}
+      />
       {searching && <SettingsSearch items={items} titles={titles} onPick={pick} onClose={() => setSearching(false)} />}
       <div className="settings-v2">
-        <nav ref={nav} className="side-nav" aria-label="Settings sections">
-          {sections.map((section) => (
-            <button key={section.def.id} type="button" aria-current={section.def.id === active?.def.id} onClick={() => setCurrent(section.def.id)}>
-              <SettingsIcon name={section.def.icon} /> {section.def.title}
-            </button>
-          ))}
-        </nav>
+        {!strip && sectionNav}
         <div className="settings-body">
           {state.loadFailed && (
             <div className="banner err" role="alert">
