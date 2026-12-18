@@ -32,14 +32,15 @@ export function blockedOn(paneId: string, { agent, asks, decisions, messages, ac
   return question === null ? null : { kind: "message", id: question.messageId }
 }
 
-// The notices that still hold: the newest message of an agent that is there. Any other was answered since.
+// The notices that still hold: the newest one of an agent that is still blocked. Any other was answered since, even when
+// the agent wrote nothing after it (an ask answered mid-turn).
 export function liveBlockedIds(messages: readonly Message[], agents: ReadonlyMap<string, Agent>): Set<string> {
   const newest = new Map<string, Message>()
   for (const message of messages) {
     const agent = agents.get(message.paneId)
-    if (agent === undefined || agent.gone) continue
+    if (agent === undefined || agent.gone || agent.status !== "blocked") continue
     // Still blocked, whatever was written to it since.
-    if (agent.status === "blocked" && message.kind !== "blocked") continue
+    if (message.kind !== "blocked") continue
     newest.set(message.paneId, message)
   }
   return new Set([...newest.values()].filter((message) => message.kind === "blocked").map((message) => message.id))

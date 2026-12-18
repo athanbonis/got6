@@ -24,8 +24,14 @@ test("then its open question; nothing known gives null", () => {
   expect(blockedOn("w1:p1", { ...none, agent: agent() })).toBeNull()
 })
 
-test("a blocked notice holds while it is the agent's newest message, or while the agent is still blocked", () => {
+test("a blocked notice holds only while the agent is still blocked, and only its newest one", () => {
   const agents = new Map([["w1:p1", agent({ status: "idle" })], ["w1:p2", agent({ paneId: "w1:p2", status: "blocked" })]])
   const messages = [msg("b", "blocked"), msg("rr", "reply"), msg("bb", "blocked", "w1:p2"), msg("ppp", "prompt", "w1:p2")]
   expect([...liveBlockedIds(messages, agents)]).toEqual(["bb"])
+})
+
+test("an ask answered mid-turn: the notice stops holding once the agent works again, with nothing written since", () => {
+  const messages = [msg("b", "blocked")]
+  expect([...liveBlockedIds(messages, new Map([["w1:p1", agent({ status: "working" })]]))]).toEqual([])
+  expect([...liveBlockedIds(messages, new Map([["w1:p1", agent()]]))]).toEqual(["b"])
 })

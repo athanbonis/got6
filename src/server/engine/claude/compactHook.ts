@@ -82,13 +82,20 @@ export function createCompactHook(deps: CompactHookDeps): CompactHook {
   const saved = new Set<string>()
   // Context tokens at PreCompact: the reading that led to the compaction.
   const before = new Map<string, number | null>()
+  // The reading the last compaction note gave. Readings come at turn ends, so a second compaction in the same turn
+  // would repeat it; then the note gives no number.
+  const lastGiven = new Map<string, number>()
+  const fresh = (agent: CompactAgent): number | null => {
+    const tokens = deps.tokens?.(agent) ?? null
+    return tokens !== null && lastGiven.get(agent.paneId) === tokens ? null : tokens
+  }
   return {
     async handle(body) {
       const agent = deps.findAgent(body.paneId)
       if (agent === undefined) return null
       const file = deps.decisionsFileOf(agent)
       if (body.event === "precompact") {
-        before.set(agent.paneId, deps.tokens?.(agent) ?? null)
+        before.set(agent.paneId, fresh(agent))
         return compactInstructions(file, deps.decisionsText(agent))
       }
       if (body.event === "postcompact") {
@@ -96,8 +103,9 @@ export function createCompactHook(deps: CompactHookDeps): CompactHook {
         if (notebook === null) return null
         if (await deps.notebooks.write(agent.paneId, notebook.text).then(() => true, () => false)) {
           saved.add(agent.paneId)
-          const tokens = before.get(agent.paneId) ?? deps.tokens?.(agent) ?? null
+          const tokens = before.has(agent.paneId) ? (before.get(agent.paneId) ?? null) : fresh(agent)
           before.delete(agent.paneId)
+          if (tokens !== null) lastGiven.set(agent.paneId, tokens)
           await deps.addNote(agent, compactedNoteText(agent.name, body.trigger), false, false, { kind: "compact", tokens })
         }
         return null
