@@ -5,12 +5,13 @@ function onTop(route: Route): boolean {
   return route.view === "space" && route.page === "progress"
 }
 
-// Phones: where Back leads. A page sits on its space, a space and Activity sit on the list of spaces.
+// Phones: where Back leads. A page sits on its space, a space and Activity sit on the Spaces tab, and the plain list sits on it too.
 // Progress opened from a link sits on Lead.
 export function levelsOf(route: Route): string[] {
   if (onTop(route)) return [hashFor({ view: "lead" }), hashFor(route)]
   const list = hashFor({ view: "spaces" })
   if (route.view === "activity") return [list, hashFor(route)]
+  if (route.view === "spaces" && route.all) return [list, hashFor(route)]
   if (route.view !== "space") return [hashFor(route)]
   const space = hashFor({ view: "space", id: route.id })
   return route.page === undefined ? [list, space] : [list, space, hashFor(route)]
@@ -27,7 +28,7 @@ export function levelsFrom(route: Route, from: readonly string[] | null): string
 // One step up; null at the top, where Back is the browser's own.
 export function levelAbove(route: Route): Route | null {
   if (route.view === "space") return route.page === undefined ? { view: "spaces" } : { view: "space", id: route.id }
-  return route.view === "activity" ? { view: "spaces" } : null
+  return route.view === "activity" || (route.view === "spaces" && route.all) ? { view: "spaces" } : null
 }
 
 export interface Move {

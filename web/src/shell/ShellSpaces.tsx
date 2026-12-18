@@ -7,10 +7,10 @@ import { ShellCanvas } from "./ShellCanvas.js"
 import { useBox } from "./ShellStage.js"
 import type { ShellState } from "./shellGeometry.js"
 import type { ShellLayer } from "./shellLayers.js"
-import { agentLine, artSize, pressSpaces, type SpacesPick, spaceRows, spacesSummary, visibleRows } from "./shellSpaceRows.js"
+import { agentLine, artSize, openHint, pressSpaces, type SpacesPick, spaceRows, spacesSummary, tapLayer, visibleRows } from "./shellSpaceRows.js"
 import "./shellSpaces.css"
 
-// The Shell's spaces view, opened by the top bar's button: the shell opened into one layer per space, then each space with its agents.
+// The Shell's spaces view, the Spaces tab's page: the shell opened into one layer per space, then each space with its agents.
 
 // The newest event, from two polls apart.
 function useLatestEvent(agents: readonly Agent[], messages: readonly Message[], needs: number): LiveEvent | null {
@@ -41,6 +41,14 @@ function EventLine({ event }: { event: LiveEvent | null }) {
   )
 }
 
+function Chev() {
+  return (
+    <svg className="ss-chev" viewBox="0 0 8 12" width="8" height="12" aria-hidden="true">
+      <path d="M1.5 1.5 6 6l-4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export interface ShellSpacesProps {
   spaces: readonly Space[]
   agents: readonly Agent[]
@@ -52,6 +60,8 @@ export interface ShellSpacesProps {
   layers: readonly ShellLayer[]
   summary: string
   onOpenSpace: (spaceId: string) => void
+  // The plain list of spaces.
+  onAllSpaces?: () => void
   // Whole or open into layers; the pane owns it so Back and Esc close the layers first.
   pick: SpacesPick
   onPick: (next: SpacesPick) => void
@@ -68,6 +78,12 @@ export function ShellSpaces(props: ShellSpacesProps) {
   const layer = props.layers.find((item) => item.id === picked)
   const rows = visibleRows(view, layer ? layer.id : null)
   const size = artSize(box)
+  const hint = openHint(layer, rows.length)
+  const pickLayer = (id: string | null): void => {
+    const tap = tapLayer(pick, id)
+    if (tap.kind === "open") props.onOpenSpace(tap.spaceId)
+    else onPick(tap.next)
+  }
   return (
     <div className="ss">
       <header className="ss-head">
@@ -87,12 +103,22 @@ export function ShellSpaces(props: ShellSpacesProps) {
               exploded={pick.open}
               selected={picked}
               onToggle={pick.open ? undefined : () => onPick(pressSpaces(pick, null))}
-              onPick={pick.open ? (id) => onPick(pressSpaces(pick, id)) : undefined}
-              label={pick.open ? `Shell, open: ${props.summary}. Press a layer to see its agents, or use the up and down arrows. Press outside the layers to close.` : `Shell: ${props.summary}. Press to open its layers.`}
+              onPick={pick.open ? pickLayer : undefined}
+              label={pick.open ? `Shell, open: ${props.summary}. Press a layer to see its agents, press it again to open the space, or use the up and down arrows. Press outside the layers to close.` : `Shell: ${props.summary}. Press to open its layers.`}
             />
           )}
         </div>
+        {props.onAllSpaces && (
+          <button type="button" className="ss-pill" onClick={props.onAllSpaces}>
+            All spaces <Chev />
+          </button>
+        )}
         <div className="ss-list">
+          {hint !== null && layer && (
+            <button type="button" className="ss-hint" onClick={() => props.onOpenSpace(layer.id)}>
+              {hint} <Chev />
+            </button>
+          )}
           {rows.length === 0 && (
             <p className="ss-empty" role="status">
               {layer ? `${layer.label}: ${layer.id === "more" ? layer.sub : "no agents here"}` : view.rows.length === 0 ? "No agents yet. Spaces show up here as the lead starts them." : pick.open ? "Nothing needs you. Press a layer for its agents." : "Nothing needs you. Press the shell to open its layers."}

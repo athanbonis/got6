@@ -197,3 +197,17 @@ export function pressSpaces(now: SpacesPick, layer: string | null): SpacesPick {
   if (layer === null) return SPACES_CLOSED
   return { open: true, picked: layer === now.picked ? null : layer }
 }
+
+// A press on a named layer while the layers are open: the first picks it, a second on the picked one goes into its space. "more" is no space, so it only picks and unpicks.
+export type LayerTap = { kind: "open"; spaceId: string } | { kind: "pick"; next: SpacesPick }
+
+export function tapLayer(now: SpacesPick, layer: string | null): LayerTap {
+  if (now.open && layer !== null && layer === now.picked && layer !== "more") return { kind: "open", spaceId: layer }
+  return { kind: "pick", next: pressSpaces(now, layer) }
+}
+
+// The hint above a picked space's agents: its name, or none for "more" or when it has no rows.
+export function openHint(layer: { id: string; label?: string | null } | undefined, rowCount: number): string | null {
+  if (!layer || layer.id === "more" || rowCount === 0) return null
+  return `Open ${layer.label ?? ""}`.trim()
+}

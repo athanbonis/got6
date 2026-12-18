@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.12.0
+
+### New
+
+- Lead chat: while the lead works, the tiny shell breathes centred at the end of the chat; when a reply arrives live it glides left and becomes that reply's avatar, then the bubble fades in. Only for live replies; with reduced motion it fades instead.
+
+### Changed
+
+- The Spaces tab opens the shell view. The top bar's shell button is gone; the old list is behind "All spaces".
+- Spaces: "All spaces" is a clear pill under the shell in every state. A picked layer shows an "Open <space>" hint, and a second tap on it opens the space.
+- The idle shell and the Spaces shell turn orange when an ask waits, the lead's own Allow / Deny or a blocked agent's too.
+- Lead tone Natural: replies are 2 to 4 short sentences, point first. In every tone the lead names an agent once, when work starts, and does not explain staffing.
+
+### Fixed
+
+- A plain "Got6" in text is never linked as a mention (it is the product name); `@Got6` still links to a live lead. Got6's own notes are left out of the mention roster.
+
 ## v0.11.0
 
 ### New

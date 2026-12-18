@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { chooseLayers, MAX_LAYERS, MIN_LAYERS, overallState, settled, shellSummary, spaceActivities, type SpaceActivity } from "../../web/src/shell/shellLayers.js"
+import { withAsks, chooseLayers, MAX_LAYERS, MIN_LAYERS, overallState, settled, shellSummary, spaceActivities, type SpaceActivity } from "../../web/src/shell/shellLayers.js"
 
 const space = (id: string, agents: number, working: number, needs = false): SpaceActivity => ({ id, name: id, agents, working, needs })
 
@@ -66,4 +66,30 @@ test("activities count each space's live agents, working from the shared count",
     { id: "w1", name: "harbor", agents: 2, working: 1, needs: false, ask: undefined },
     { id: "w2", name: "quarry", agents: 1, working: 0, needs: true, ask: "Permission" },
   ])
+})
+
+test("an Allow/Deny on the lead's own pane turns the shell orange, as in the Spaces header", () => {
+  const quiet = [space("harbor", 2, 1), space("quarry", 1, 0)]
+  expect(overallState(quiet)).toBe("working")
+  expect(overallState(quiet, 1)).toBe("needs")
+  expect(shellSummary(quiet, 1)).toBe("1 ask waits for you")
+  expect(shellSummary([space("harbor", 1, 0, true)], 2)).toBe("1 space needs you")
+})
+
+test("a blocked agent makes its space need the owner; a blocked lead does not mark a space", () => {
+  const lines = [{ id: "w1", name: "harbor", tone: "ok" as const, state: "Working" }]
+  const blocked = [{ workspaceId: "w1", gone: false, status: "blocked" }]
+  expect(spaceActivities(lines, blocked, new Map())[0]).toMatchObject({ needs: true, ask: "Permission" })
+  expect(chooseLayers(spaceActivities(lines, blocked, new Map()))[0].hot).toBe(true)
+  const lead = [{ workspaceId: "w1", gone: false, status: "blocked", deskLead: true }]
+  expect(spaceActivities(lines, lead, new Map())[0].needs).toBe(false)
+  expect(spaceActivities(lines, [{ ...blocked[0], gone: true }], new Map())[0].needs).toBe(false)
+})
+
+test("an ask no space layer shows turns the whole shell orange; a hot layer keeps it to that layer", () => {
+  const quiet = chooseLayers([space("harbor", 2, 1)])
+  expect(withAsks(quiet, 0)).toBe(quiet)
+  expect(withAsks(quiet, 1).every((layer) => layer.hot)).toBe(true)
+  const hot = chooseLayers([space("harbor", 2, 1), space("quarry", 1, 0, true)])
+  expect(withAsks(hot, 1).map((layer) => layer.hot)).toEqual(hot.map((layer) => layer.hot))
 })

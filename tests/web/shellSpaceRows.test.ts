@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Agent, PendingPermission, Space } from "../../src/shared/types.js"
 import { layerAtY } from "../../web/src/shell/shellGeometry.js"
-import { SPACES_CLOSED, artSize, agentLine, pressSpaces, agentState, spaceRows, spacesSummary, stateText, topicLine, visibleRows } from "../../web/src/shell/shellSpaceRows.js"
+import { SPACES_CLOSED, artSize, agentLine, openHint, pressSpaces, tapLayer, agentState, spaceRows, spacesSummary, stateText, topicLine, visibleRows } from "../../web/src/shell/shellSpaceRows.js"
 
 const agent = (paneId: string, workspaceId: string, extra: Partial<Agent> = {}): Agent => ({ paneId, tabId: "t", workspaceId, name: paneId, agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x", managed: true, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null, ...extra })
 const space = (id: string, extra: Partial<Space> = {}): Space => ({ id, label: `Space ${id}`, homeFolder: null, homeLabel: null, topic: "", links: [], ...extra })
@@ -110,4 +110,24 @@ test("pressSpaces: whole opens, a layer picks and unpicks, off the layers closes
   expect(pressSpaces(picked, "w2")).toEqual({ open: true, picked: "w2" })
   expect(pressSpaces(picked, "w1")).toEqual({ open: true, picked: null })
   expect(pressSpaces(picked, null)).toEqual(SPACES_CLOSED)
+})
+
+test("tapLayer: the first press picks, a second on the picked layer opens its space", () => {
+  const open = pressSpaces(SPACES_CLOSED, null)
+  expect(tapLayer(open, "w1")).toEqual({ kind: "pick", next: { open: true, picked: "w1" } })
+  const picked = { open: true, picked: "w1" }
+  expect(tapLayer(picked, "w1")).toEqual({ kind: "open", spaceId: "w1" })
+  expect(tapLayer(picked, "w2")).toEqual({ kind: "pick", next: { open: true, picked: "w2" } })
+  expect(tapLayer(picked, null)).toEqual({ kind: "pick", next: SPACES_CLOSED })
+})
+
+test("tapLayer: more only picks and unpicks", () => {
+  expect(tapLayer({ open: true, picked: "more" }, "more")).toEqual({ kind: "pick", next: { open: true, picked: null } })
+})
+
+test("openHint: names the picked space, none for more or no rows", () => {
+  expect(openHint({ id: "w1", label: "Alpha" }, 2)).toBe("Open Alpha")
+  expect(openHint({ id: "more", label: "More" }, 2)).toBeNull()
+  expect(openHint({ id: "w1", label: "Alpha" }, 0)).toBeNull()
+  expect(openHint(undefined, 2)).toBeNull()
 })
