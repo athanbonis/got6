@@ -61,7 +61,7 @@ An HTML or Markdown preview, or a local picture, answers the same for a path out
 
 ## 6. Agent runs and shell runs die when Got6 stops
 
-Under systemd each agent runs in its own scope outside got6.service, so Got6's handlers are what stop it: a hard kill of Got6 leaves its agents running. SIGINT, SIGTERM, SIGHUP (SIGINT, SIGBREAK, SIGHUP on Windows) end in `process.exit`, whose handlers stop every agent run and every shell run, each with its whole process tree (`taskkill /T /F` on Windows, the process group elsewhere). One failing kill does not stop the rest.
+Under systemd each agent runs in its own scope outside got6.service, bound to it, so when the service stops or dies systemd stops the agents too. SIGINT, SIGTERM, SIGHUP (SIGINT, SIGBREAK, SIGHUP on Windows) end in `process.exit`, whose handlers stop every agent run and every shell run, each with its whole process tree (`taskkill /T /F` on Windows, the process group elsewhere). One failing kill does not stop the rest.
 
 - `server/processEngine.test.ts`: "when Got6 exits every running agent stops at once; waits are denied, sessions stay and a later message resumes"; "stopping on exit goes on when one process throws"
 - `server/ownedProcess.test.ts`: "killNow ends a running child synchronously; after it exited it does nothing"

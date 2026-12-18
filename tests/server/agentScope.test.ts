@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createScopeWrap, scopeArgv, scopeSkipReason, underUserSystemd, type ScopeDeps } from "../../src/server/engine/agentScope.js"
+import { createScopeWrap, ownServiceUnit, scopeArgv, scopeSkipReason, underUserSystemd, type ScopeDeps } from "../../src/server/engine/agentScope.js"
 
 const CGROUP = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/got6.service\n"
 
@@ -72,4 +72,15 @@ test("the opt-out is logged and skips the probe", () => {
   expect(createScopeWrap(d)("codex", []).command).toBe("codex")
   expect(probes).toEqual([])
   expect(logs).toHaveLength(1)
+})
+
+test("the scope is bound to Got6's own service, never to the user manager", () => {
+  expect(ownServiceUnit(CGROUP)).toBe("got6.service")
+  expect(ownServiceUnit("0::/user.slice/user-1000.slice/user@1000.service\n")).toBeNull()
+  expect(ownServiceUnit("0::/user.slice/user-1000.slice/session-2.scope\n")).toBeNull()
+  expect(ownServiceUnit(null)).toBeNull()
+  const { d, probes } = deps()
+  expect(createScopeWrap(d)("claude", ["a"]).args).toContain("--property=BindsTo=got6.service")
+  expect(probes[0]).toContain("--property=BindsTo=got6.service")
+  expect(scopeArgv("u", "x", [], "got6.service").args.indexOf("--property=BindsTo=got6.service")).toBeLessThan(scopeArgv("u", "x", [], "got6.service").args.indexOf("--"))
 })
