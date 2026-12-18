@@ -55,8 +55,9 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-// The space's GitHub repo for links: its first one (attached repos first, then the owner's and Got6's links); null when it has none.
-export function refRepoOf(space: Pick<Space, "attachedRepos" | "links" | "autoLinks">): string | null {
+// The space's GitHub repo for links: its home folder's origin, else its first one (attached repos first, then the owner's and Got6's links); null when it has none.
+export function refRepoOf(space: Pick<Space, "github" | "attachedRepos" | "links" | "autoLinks">): string | null {
+  if (space.github !== undefined) return githubRepoOf(`https://github.com/${space.github}`)
   const first = headerRepoLinks(space)[0]
   return first === undefined ? null : githubRepoOf(first.url)
 }

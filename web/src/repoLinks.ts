@@ -28,7 +28,7 @@ function repoKey(name: string): string {
 }
 
 // The header under the space name: only its GitHub repos, attached ones first, then owner or auto links to a repo; each once.
-export function headerRepoLinks(space: Pick<Space, "attachedRepos" | "links" | "autoLinks">): SpaceLink[] {
+export function headerRepoLinks(space: Pick<Space, "github" | "attachedRepos" | "links" | "autoLinks">): SpaceLink[] {
   const seen = new Set<string>()
   const out: SpaceLink[] = []
   const add = (name: string, label: string): void => {
@@ -44,6 +44,9 @@ export function headerRepoLinks(space: Pick<Space, "attachedRepos" | "links" | "
     const name = githubRepoOf(link.url)
     if (name !== null) add(name, link.label.trim() === "" ? name : link.label)
   }
+  // The home folder's own repo last, so an owner's label for it wins.
+  const home = space.github === undefined ? null : githubRepoOf(`https://github.com/${space.github}`)
+  if (home !== null) add(home, home)
   return out
 }
 

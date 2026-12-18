@@ -59,3 +59,14 @@ test("hash-like words are the candidates, once each, sorted", () => {
   expect(looksLikeCommit("ABC1234")).toBe(false)
   expect(looksLikeCommit("abc123")).toBe(false)
 })
+
+test("the repo for links is the home folder's, else the header's first", async () => {
+  const { refRepoOf } = await import("../../web/src/commitCheck.js")
+  const links = [{ label: "PR", url: "https://github.com/acme/api" }]
+  expect(refRepoOf({ github: "acme/home", links, autoLinks: [] })).toBe("acme/home")
+  expect(refRepoOf({ links, autoLinks: [] })).toBe("acme/api")
+  expect(refRepoOf({ links: [] })).toBeNull()
+  const { headerRepoLinks } = await import("../../web/src/repoLinks.js")
+  expect(headerRepoLinks({ github: "acme/api", links: [{ label: "Our API", url: "https://github.com/acme/api" }] })).toEqual([{ label: "Our API", url: "https://github.com/acme/api" }])
+  expect(headerRepoLinks({ github: "acme/home", links: [] })).toEqual([{ label: "acme/home", url: "https://github.com/acme/home" }])
+})
