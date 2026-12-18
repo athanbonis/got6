@@ -224,7 +224,7 @@ export function useSetupAgents(enabled: boolean): SetupAgents {
     saveFields: async (id) => {
       if (savingFields.has(id)) return
       const all: ProviderFields = { ...savedFields(id), ...typedFields(id) }
-      for (const field of fieldNames(id)) {
+      for (const field of fieldNames(list.find((choice) => choice.id === id)?.provider ?? null)) {
         const problem = fieldProblem(field, all[field])
         if (problem !== null) return refuse(id, field, problem)
       }

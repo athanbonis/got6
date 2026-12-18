@@ -136,7 +136,7 @@ export function leadProblem(view: LeadEngineView): string | null {
   }
   if (effective.automatic) return null
   const picked = view.choices.find((one) => one.kind === effective.kind && one.provider === effective.provider)
-  if (picked === undefined) return null
+  if (picked === undefined) return effective.provider !== null && !view.providers.some((one) => one.id === effective.provider) ? "The lead won't start: the API it was set to use was removed. Pick another choice above." : null
   if (picked.provider === null) {
     if (picked.login === false) return `The lead won't start: ${picked.label} is not signed in. Sign in or pick another choice.`
     return picked.ready ? null : `The lead won't start: ${picked.label} is not installed. Install it or pick another choice.`

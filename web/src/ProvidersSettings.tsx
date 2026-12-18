@@ -1,66 +1,210 @@
-import { useCallback, useEffect, useId, useState } from "react"
-import { fetchProviders, saveProvider } from "./providersApi.js"
-import { needsSetup, providerErrorText, type ProviderConfigView, type ProviderItem, type ProvidersList } from "./providersView.js"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { clearProviderKey, createProvider, fetchProviders, removeProvider, saveProvider, saveProviderKey, testProvider } from "./providersApi.js"
+import {
+  KEY_RULE,
+  LOCAL_HINTS,
+  PROVIDER_TYPES,
+  TYPE_NAMES,
+  changedFields,
+  draftOf,
+  fieldsFor,
+  keyLine,
+  keyWaitsForAddress,
+  plainHttpWarning,
+  mergeDraft,
+  needsSetup,
+  newDraft,
+  providerErrorText,
+  removeQuestion,
+  takesKey,
+  type Draft,
+  type FormField,
+  type ProviderItem,
+  type ProviderType,
+  type ProvidersList,
+} from "./providersView.js"
 
-type ExtraField = "baseUrl" | "region" | "profile" | "model"
-
-const FIELDS: Record<string, readonly { key: ExtraField; label: string; hint: string }[]> = {
-  openrouter: [{ key: "model", label: "Model", hint: "Optional, e.g. anthropic/claude-sonnet-4.6" }],
-  bedrock: [
-    { key: "region", label: "Region", hint: "e.g. us-east-1" },
-    { key: "profile", label: "AWS profile", hint: "Optional" },
-    { key: "model", label: "Model", hint: "Optional model or inference profile id" },
-  ],
-  custom: [
-    { key: "baseUrl", label: "Address", hint: "https://..., or http://localhost:..." },
-    { key: "model", label: "Model", hint: "Optional" },
-  ],
+// The boxes of one entry. The key box is a password box: it is never filled in, and it is emptied once the key is sent.
+function Boxes({ type, draft, onChange, idBase, hints }: { type: ProviderType; draft: Draft; onChange: (field: FormField, value: string) => void; idBase: string; hints: boolean }) {
+  return (
+    <>
+      {fieldsFor(type).map((field) => (
+        <label key={field.key} className="small" htmlFor={`${idBase}-${field.key}`}>
+          {field.label}{" "}
+          <input id={`${idBase}-${field.key}`} className="field" value={draft[field.key]} placeholder={field.hint} autoComplete="off" onChange={(event) => onChange(field.key, event.target.value)} />
+          {hints && type === "local" && field.key === "baseUrl" && (
+            <span className="provider-hints">
+              {LOCAL_HINTS.map((hint) => (
+                <button key={hint.name} type="button" className="btn" onClick={() => onChange("baseUrl", hint.url)}>
+                  {hint.name}
+                </button>
+              ))}
+            </span>
+          )}
+        </label>
+      ))}
+    </>
+  )
 }
 
-function keyNote(config: ProviderConfigView, present: boolean): string {
-  if (config.keyEnv === "") return "No key variable named."
-  return present ? "That variable has a value." : "That variable is empty or missing in Got6's environment."
+function EnvBox({ draft, onChange, idBase, type }: { draft: Draft; onChange: (field: FormField, value: string) => void; idBase: string; type: ProviderType }) {
+  return (
+    <details className="provider-advanced" open={draft.keyEnv !== ""}>
+      <summary className="small">Advanced: use a variable instead</summary>
+      <label className="small" htmlFor={`${idBase}-keyEnv`}>
+        Key variable name{" "}
+        <input id={`${idBase}-keyEnv`} className="field" value={draft.keyEnv} autoComplete="off" placeholder={type === "bedrock" ? "Optional" : "e.g. OPENROUTER_API_KEY"} onChange={(event) => onChange("keyEnv", event.target.value)} />
+      </label>
+      {type !== "bedrock" && <p className="muted small">{KEY_RULE}</p>}
+    </details>
+  )
+}
+
+function KeyBox({ item, idBase, waits, address, keyEnv, onDone, onError }: { item: ProviderItem; idBase: string; waits: boolean; address: string; keyEnv: string; onDone: () => Promise<void>; onError: (text: string | null) => void }) {
+  const [key, setKey] = useState("")
+  const [busy, setBusy] = useState(false)
+  const warning = plainHttpWarning(address, item.keySet || key !== "" || keyEnv.trim() !== "")
+  const act = async (call: () => Promise<{ ok: boolean; error?: string }>): Promise<void> => {
+    setBusy(true)
+    onError(null)
+    const result = await call()
+    setBusy(false)
+    if (result.ok) setKey("")
+    else onError(providerErrorText(result.error ?? "failed"))
+    await onDone()
+  }
+  return (
+    <div className="provider-key">
+      <label className="small" htmlFor={`${idBase}-key`}>
+        {item.keySet ? "Replace the key" : "API key"}
+        <input id={`${idBase}-key`} className="field" type="password" autoComplete="off" spellCheck={false} value={key} placeholder={item.keySet ? "Paste a new key" : "Paste the key"} onChange={(event) => setKey(event.target.value)} />
+      </label>
+      <p className="muted small">{keyLine(item)}</p>
+      {warning !== null && <p className="small provider-warn">{warning}</p>}
+      <div className="provider-actions">
+        <button type="button" className="btn" disabled={busy || key === "" || waits} onClick={() => void act(() => saveProviderKey(item.id, key))}>
+          {item.keySet ? "Replace key" : "Save key"}
+        </button>
+        {waits && <span className="muted small">Save the address first.</span>}
+        {item.keySet && (
+          <button type="button" className="btn" disabled={busy} onClick={() => void act(() => clearProviderKey(item.id))}>
+            Remove key
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function TestBox({ item, dirty, onPick }: { item: ProviderItem; dirty: boolean; onPick: (model: string) => void }) {
+  const [line, setLine] = useState<{ ok: boolean; text: string; models: string[] } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async (): Promise<void> => {
+    setBusy(true)
+    setLine(null)
+    const result = await testProvider(item.id)
+    setBusy(false)
+    setLine(result.ok ? result.answer : { ok: false, text: providerErrorText(result.error), models: [] })
+  }
+  return (
+    <>
+      <button type="button" className="btn" disabled={busy || dirty || item.config.baseUrl === ""} onClick={() => void run()}>
+        {busy ? "Testing..." : "Test"}
+      </button>
+      {dirty && <span className="muted small">Save first.</span>}
+      <div className="provider-test">
+        <p className={line !== null && !line.ok ? "inline-error small" : "muted small"} role="status" aria-live="polite">
+          {line === null ? "" : line.text}
+        </p>
+        {line !== null && line.ok && line.models.length > 0 && (
+          <span className="provider-hints">
+            {line.models.slice(0, 6).map((model) => (
+              <button key={model} type="button" className="btn" onClick={() => onPick(model)}>
+                {model}
+              </button>
+            ))}
+          </span>
+        )}
+      </div>
+    </>
+  )
 }
 
 function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Promise<void> }) {
   const id = useId()
-  const [draft, setDraft] = useState<ProviderConfigView>(item.config)
+  const saved = draftOf(item)
+  const before = useRef(saved)
+  const [draft, setDraft] = useState<Draft>(saved)
   const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [open, setOpen] = useState(needsSetup(item))
-  const run = async (fields: Partial<ProviderConfigView>): Promise<void> => {
+  const [asking, setAsking] = useState(false)
+  const savedText = JSON.stringify(saved)
+  // A refresh moves the boxes nobody has typed in; the ones being typed in stay.
+  useEffect(() => {
+    setDraft((now) => mergeDraft(before.current, now, JSON.parse(savedText) as Draft))
+    before.current = JSON.parse(savedText) as Draft
+  }, [savedText])
+  const patch = changedFields(saved, draft)
+  const run = async (fields: Parameters<typeof saveProvider>[1]): Promise<void> => {
     setSaving(true)
     setError(null)
+    setNote(null)
     const result = await saveProvider(item.id, fields)
     setSaving(false)
     if (!result.ok) {
       setError(providerErrorText(result.error))
       setOpen(true)
-    }
+    } else if (result.keyCleared) setNote("The saved key was removed because the address changed. Paste it again.")
     await onSaved()
   }
+  const remove = async (): Promise<void> => {
+    setSaving(true)
+    const result = await removeProvider(item.id)
+    setSaving(false)
+    if (!result.ok) setError(providerErrorText(result.error))
+    setAsking(false)
+    await onSaved()
+  }
+  const change = (field: FormField, value: string): void => setDraft((now) => ({ ...now, [field]: value }))
   return (
     <fieldset className="row provider-row" aria-labelledby={`${id}-name`} disabled={saving}>
-      <span className="name" id={`${id}-name`}>{item.label}</span>
+      <span className="name" id={`${id}-name`}>
+        {item.shown}
+        <span className="muted small provider-type">{TYPE_NAMES[item.type]}</span>
+      </span>
       <div className="ctl">
         <button type="button" className="sw" role="switch" aria-checked={item.config.enabled} aria-labelledby={`${id}-name`} onClick={() => void run({ enabled: !item.config.enabled })} />
       </div>
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="small">Set up</summary>
-        <label className="small" htmlFor={`${id}-key`}>
-          Key variable name{" "}
-          <input id={`${id}-key`} className="field" value={draft.keyEnv} placeholder={item.id === "bedrock" ? "Optional" : "e.g. OPENROUTER_API_KEY"} onChange={(event) => setDraft({ ...draft, keyEnv: event.target.value })} />
-        </label>
-        {(FIELDS[item.id] ?? []).map((field) => (
-          <label key={field.key} className="small" htmlFor={`${id}-${field.key}`}>
-            {field.label}{" "}
-            <input id={`${id}-${field.key}`} className="field" value={draft[field.key]} placeholder={field.hint} onChange={(event) => setDraft({ ...draft, [field.key]: event.target.value })} />
-          </label>
-        ))}
-        <p className="muted small">{keyNote(item.config, item.keyPresent)}</p>
-        <button type="button" className="btn" onClick={() => void run({ keyEnv: draft.keyEnv, baseUrl: draft.baseUrl, region: draft.region, profile: draft.profile, model: draft.model })}>
-          Save
-        </button>
+        <Boxes type={item.type} draft={draft} onChange={change} idBase={id} hints />
+        {takesKey(item.type) && <KeyBox item={item} idBase={id} waits={keyWaitsForAddress(saved, draft)} address={draft.baseUrl} keyEnv={draft.keyEnv} onDone={onSaved} onError={setError} />}
+        <EnvBox draft={draft} onChange={change} idBase={id} type={item.type} />
+        <div className="provider-actions">
+          <button type="button" className="btn" disabled={patch === null} onClick={() => void run(patch ?? {})}>
+            Save
+          </button>
+          {item.type !== "bedrock" && <TestBox item={item} dirty={patch !== null} onPick={(model) => change("model", model)} />}
+          {!asking && (
+            <button type="button" className="btn" onClick={() => setAsking(true)}>
+              Remove
+            </button>
+          )}
+        </div>
+        {note !== null && <p className="muted small">{note}</p>}
+        {asking && (
+          <div className="provider-actions">
+            <p className="small">{removeQuestion(item)}</p>
+            <button type="button" className="btn" onClick={() => void remove()}>
+              Yes, remove
+            </button>
+            <button type="button" className="btn" onClick={() => setAsking(false)}>
+              Keep it
+            </button>
+          </div>
+        )}
       </details>
       {error !== null && (
         <p className="inline-error" role="alert">
@@ -71,24 +215,120 @@ function ProviderRow({ item, onSaved }: { item: ProviderItem; onSaved: () => Pro
   )
 }
 
-// API providers (beta): off by default. Got6 stores only the variable name, never a key.
+function AddForm({ onAdded, onCancel }: { onAdded: () => Promise<void>; onCancel: () => void }) {
+  const id = useId()
+  const [type, setType] = useState<ProviderType>("openrouter")
+  // One set of boxes per type: switching away and back loses nothing.
+  const [drafts, setDrafts] = useState<Record<ProviderType, Draft>>({ openrouter: newDraft("openrouter"), bedrock: newDraft("bedrock"), "anthropic-compatible": newDraft("anthropic-compatible"), local: newDraft("local") })
+  const draft = drafts[type]
+  const setDraft = (change: (now: Draft) => Draft): void => setDrafts((all) => ({ ...all, [type]: change(all[type]) }))
+  const [key, setKey] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const add = async (): Promise<void> => {
+    setSaving(true)
+    setError(null)
+    const result = await createProvider(type, draft, takesKey(type) ? key : "")
+    setSaving(false)
+    if (!result.ok) {
+      setError(providerErrorText(result.error))
+      return
+    }
+    setKey("")
+    await onAdded()
+  }
+  return (
+    <fieldset className="row provider-row provider-add" disabled={saving}>
+      <span className="name">Add an API</span>
+      <details open>
+        <summary className="small">New</summary>
+        <label className="small" htmlFor={`${id}-type`}>
+          Type{" "}
+          <select id={`${id}-type`} className="field" value={type} onChange={(event) => setType(event.target.value as ProviderType)}>
+            {PROVIDER_TYPES.map((one) => (
+              <option key={one} value={one}>
+                {TYPE_NAMES[one]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Boxes type={type} draft={draft} onChange={(field, value) => setDraft((now) => ({ ...now, [field]: value }))} idBase={id} hints />
+        {takesKey(type) && (
+          <label className="small" htmlFor={`${id}-key`}>
+            API key
+            <input id={`${id}-key`} className="field" type="password" autoComplete="off" spellCheck={false} value={key} placeholder={type === "local" ? "Only if the server wants one" : "Paste the key"} onChange={(event) => setKey(event.target.value)} />
+          </label>
+        )}
+        <EnvBox draft={draft} onChange={(field, value) => setDraft((now) => ({ ...now, [field]: value }))} idBase={id} type={type} />
+        {error !== null && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="provider-actions">
+          <button type="button" className="btn" onClick={() => void add()}>
+            Add
+          </button>
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </details>
+    </fieldset>
+  )
+}
+
+// API providers (beta): a list of named entries, off until switched on. A pasted key is kept by Got6 in its own file and is never shown again.
 export function ProvidersSettings() {
   const [list, setList] = useState<ProvidersList | null>(null)
-  const load = useCallback(async () => setList(await fetchProviders()), [])
+  const [failed, setFailed] = useState(false)
+  const [adding, setAdding] = useState(false)
+  // A failed refresh keeps the last list on screen (and what is half typed in it).
+  const load = useCallback(async () => {
+    const next = await fetchProviders()
+    if (next === null) setFailed(true)
+    else {
+      setList(next)
+      setFailed(false)
+    }
+  }, [])
   useEffect(() => {
     void load()
   }, [load])
   return (
     <div className="providers">
-      <p className="muted small">Run agents on an API you pay for instead of your Claude login. Not tried on a real install.</p>
-      <p className="muted small">Got6 saves only the name of the key's variable, never the key.</p>
+      <p className="muted small">Run agents on an API you pay for, or on a model on this computer, instead of your Claude login. Not tried on a real install.</p>
+      <p className="muted small">A key you paste is kept in a private file in Got6's folder. It is never shown again, only its last 4 characters.</p>
+      {failed && (
+        <p className="inline-error" role="alert">
+          {list === null ? "Could not load your APIs." : "Could not refresh the list."}{" "}
+          <button type="button" className="btn" onClick={() => void load()}>
+            Try again
+          </button>
+        </p>
+      )}
       {list === null ? (
-        <p className="muted small">Loading...</p>
+        failed ? null : <p className="muted small">Loading...</p>
       ) : (
         <div className="card">
           {list.providers.map((item) => (
-            <ProviderRow key={`${item.id}-${JSON.stringify(item.config)}`} item={item} onSaved={load} />
+            <ProviderRow key={item.id} item={item} onSaved={load} />
           ))}
+          {adding ? (
+            <AddForm
+              onAdded={async () => {
+                setAdding(false)
+                await load()
+              }}
+              onCancel={() => setAdding(false)}
+            />
+          ) : (
+            <div className="row provider-row">
+              <button type="button" className="btn" onClick={() => setAdding(true)}>
+                Add an API
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -7,8 +7,8 @@ import { SAVE_FAILED } from "../../web/src/setupAgentsText.js"
 
 const choice = (id: string, over: Partial<AgentChoice> = {}): AgentChoice => ({ id, label: id, kind: "agent", state: "ready", text: "", fix: null, command: null, link: null, login: true, provider: null, limits: [], facts: { canLead: true, hasGot6Tools: true, leadHeld: false, readOnly: false, beta: false, honours: [] }, ...over })
 const claude = choice("claude")
-const router = choice("openrouter", { kind: "provider", login: null, provider: { enabled: false, keyEnv: "", keyPresent: false }, state: "needs-config" })
-const routerReady = { ...router, state: "ready" as const, provider: { enabled: false, keyEnv: "R_KEY", keyPresent: true } }
+const router = choice("openrouter", { kind: "provider", login: null, provider: { enabled: false, keyEnv: "", keyPresent: false, keySet: false, type: "openrouter", needsModel: false }, state: "needs-config" })
+const routerReady = { ...router, state: "ready" as const, provider: { enabled: false, keyEnv: "R_KEY", keyPresent: true, keySet: false, type: "openrouter", needsModel: false } }
 const engine = (choiceNow: LeadEngine["choice"] = null): LeadEngine => ({ choice: choiceNow, effective: null, rows: [] })
 const onRouter = { kind: "claude", provider: "openrouter", label: "OpenRouter" }
 const noLead: LeadPlan = { options: [], selected: null, save: false, saved: false, broken: false }
@@ -79,7 +79,7 @@ test("a chosen lead that stopped working stops it, also while another pick works
 
 test("a lead changed elsewhere is never overwritten; the newer answer comes back", async () => {
   const other = engine({ kind: "claude", provider: null })
-  const { log, calls } = setup({ fetchLeadEngine: async () => other }, { openrouter: { ...routerReady, provider: { enabled: true, keyEnv: "R_KEY", keyPresent: true } } })
+  const { log, calls } = setup({ fetchLeadEngine: async () => other }, { openrouter: { ...routerReady, provider: { enabled: true, keyEnv: "R_KEY", keyPresent: true, keySet: false, type: "openrouter", needsModel: false } } })
   expect(await saveAgents(input({ edits: new Map() }), calls)).toEqual({ ok: false, text: SAVE_FAILED.leadChanged, engine: other })
   expect(log).toEqual([])
 })

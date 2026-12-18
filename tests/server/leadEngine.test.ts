@@ -6,6 +6,7 @@ import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { checkLeadEngineBody, parseLeadEngine, resolveLeadEngine, type LeadFacts } from "../../src/server/settings/leadEngine.js"
 import { registerLeadEngineRoutes } from "../../src/server/settings/leadEngineRoutes.js"
 import { openLeadEngineStore } from "../../src/server/settings/leadEngineStore.js"
+import { oldProviders } from "./oldProviders.js"
 import { openProvidersStore } from "../../src/server/settings/providersStore.js"
 import { removeTempDir, tempDir } from "./tempDir.js"
 
@@ -64,7 +65,7 @@ test("the body: automatic, a kind, a provider with a model; anything else is ref
   expect(checkLeadEngineBody({ kind: "claude", model: "opus" }, facts).ok).toBe(false)
   expect(checkLeadEngineBody({ kind: "codex", provider: "openrouter" }, facts).ok).toBe(false)
   expect(checkLeadEngineBody({ kind: "antigravity" }, facts).ok).toBe(false)
-  expect(checkLeadEngineBody({ kind: "claude", provider: "nope" }, facts).ok).toBe(false)
+  expect(checkLeadEngineBody({ kind: "claude", provider: "No Way!" }, facts).ok).toBe(false)
   expect(checkLeadEngineBody({ kind: "claude", provider: "openrouter", model: "bad model; rm" }, facts).ok).toBe(false)
   expect(checkLeadEngineBody("claude", facts).ok).toBe(false)
 })
@@ -82,12 +83,12 @@ let opened: { settled(): Promise<void> }[] = []
 beforeEach(async () => {
   dir = await tempDir("got6-lead-engine-")
   const facts = machine()
-  const providers = openProvidersStore({ dir, env: () => ({ OR_KEY: KEY }) })
+  const providers = openProvidersStore({ dir: oldProviders(dir), env: () => ({ OR_KEY: KEY }) })
   const store = openLeadEngineStore(dir, () => facts)
   opened = [providers, store]
   await providers.setConfig("openrouter", { enabled: true, keyEnv: "OR_KEY" })
   app = Fastify()
-  registerLeadEngineRoutes(app, { store, facts: () => machine({ providerReady: (id) => providers.ready(id) }), label: (kind) => kind.toUpperCase(), providers: { ids: ["openrouter", "bedrock", "custom"], ready: (id) => providers.ready(id), enabled: (id) => providers.view().find((view) => view.id === id)?.config.enabled === true } })
+  registerLeadEngineRoutes(app, { store, facts: () => machine({ providerReady: (id) => providers.ready(id) }), label: (kind) => kind.toUpperCase(), providers: () => providers.view().map((one) => ({ id: one.id, label: one.shown, enabled: one.config.enabled, ready: providers.ready(one.id) })) })
   await app.ready()
 })
 afterEach(async () => {
@@ -163,7 +164,7 @@ test("the owner sets a choice; it is saved as names only and goes back to automa
 
 test("the lead cannot change it; a bad value or a provider that is off is refused", async () => {
   expect((await app.inject({ method: "PUT", url: "/api/lead-desk/engine", payload: { kind: "claude", provider: "openrouter" }, headers: { [LEAD_HEADER]: "1" } })).statusCode).toBe(403)
-  expect((await app.inject({ method: "PUT", url: "/api/lead-desk/engine", payload: { kind: "claude", provider: "nope" } })).statusCode).toBe(400)
+  expect((await app.inject({ method: "PUT", url: "/api/lead-desk/engine", payload: { kind: "claude", provider: "No Way!" } })).statusCode).toBe(400)
   expect((await app.inject({ method: "PUT", url: "/api/lead-desk/engine", payload: { kind: "claude", provider: "bedrock" } })).statusCode).toBe(409)
   expect((await app.inject({ method: "GET", url: "/api/lead-desk/engine" })).json().choice).toBeNull()
 })

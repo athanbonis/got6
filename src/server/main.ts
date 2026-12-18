@@ -77,7 +77,6 @@ import { miseDeps, shimNotInstalled } from "./settings/miseShim.js"
 import { readLinuxFamily } from "./settings/installCommands.js"
 import { keepStatusFields } from "./usage/accountStatus.js"
 import { isFile, runCheck, type Runnable } from "./settings/setupChecks.js"
-import { PROVIDER_IDS } from "./engine/claude/claudeProviders.js"
 import { createChoices } from "./settings/agentChoices.js"
 import { findInstalled, openRealInstaller } from "./install/installWiring.js"
 import { describeAgy, findAgy } from "./engine/antigravity/antigravityProgram.js"
@@ -423,7 +422,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   let accountsChanged: () => void = () => undefined
   const accounts = openAccountsStore({ dir, enabled: () => got6Settings.value("multiAccounts") === true, readings: (kind, list) => readingsFrom(usage.accounts(), adapterFor(kind)?.label ?? kind, list), defaultFolder: accountDefaultFolder, followsSession: (kind) => adapterFor(kind)?.headless?.accountFollowsSession === true })
   bindAccountFolders((kind, id) => accounts.folderOf(kind, id))
-  // API providers (beta): providers.json holds names only; keys are read from the environment at each run start.
+  // API providers (beta): providers.json holds names and settings only; a pasted key is in provider-secrets.json (mode 600), a named variable is read at each run start.
   // What runs the lead: its choice is names only; automatic picks the first way that works on this computer.
   const leadEngineStore = openLeadEngineStore(dir, () => leadFacts({ loginWorks: async () => null, providerReady: () => false }))
   const providers = openProvidersStore({ dir, leadChoice: () => leadEngineStore.get() })
@@ -486,7 +485,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   // Multiple accounts' browser sign-in and status commands: no window, Got6's secrets left out, stopped when Got6 exits.
   const accountProcesses = createAccountProcesses({ spawn: ownedSpawn(() => [sessionKey, hookToken, ...providers.secretValues()]), cwd: os.homedir() })
   runOnExit(process, [() => accountProcesses.stopAll()])
-  const setup = await setupDeps(dir, accountProcesses, providers, () => leadChoices({ ...leadEngine, label: (kind) => adapterFor(kind)?.label ?? kind, providers: { ids: PROVIDER_IDS, ready: (id) => providers.ready(id), enabled: (id) => providers.view().find((view) => view.id === id)?.config.enabled === true } }))
+  const setup = await setupDeps(dir, accountProcesses, providers, () => leadChoices({ ...leadEngine, label: (kind) => adapterFor(kind)?.label ?? kind, providers: () => providers.view().map((view) => ({ id: view.id, label: view.shown, enabled: view.config.enabled, ready: providers.ready(view.id) })) }))
   // Setup's "Install" for an agent CLI: one install at a time; it ends with Got6 and the next start says so.
   const install = await openRealInstaller(dir, () => [sessionKey, hookToken, ...providers.secretValues()])
   runOnExit(process, [() => install.installer.stopAll()])

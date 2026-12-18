@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify"
 import { fromLead } from "../core/leadHeader.js"
-import { PROVIDER_LABELS, type ProviderId } from "../engine/claude/claudeProviders.js"
+import { type ProviderId } from "../engine/claude/claudeProviders.js"
 import { checkLeadEngineBody, resolveLeadEngine, type LeadEngineChoice, type LeadFacts, type LeadResolved } from "./leadEngine.js"
 import type { LeadEngineStore } from "./leadEngineStore.js"
 
@@ -8,7 +8,7 @@ export interface LeadEngineRouteDeps {
   store: LeadEngineStore
   facts: () => LeadFacts
   // The providers the page may offer; absent when API providers are not wired.
-  providers?: { ids: readonly ProviderId[]; ready: (id: ProviderId) => boolean; enabled: (id: ProviderId) => boolean }
+  providers?: () => { id: ProviderId; label: string; enabled: boolean; ready: boolean }[]
   // For the page: the kind's own name.
   label: (kind: string) => string
   // What "Lead uses my connectors" does for a lead of this kind (on a provider or not); absent or null: nothing to say.
@@ -55,7 +55,7 @@ export async function leadChoices(deps: LeadEngineRouteDeps): Promise<LeadChoice
       return { kind, provider: null, label: deps.label(kind), canLead, ready: canLead && facts.installed(kind) && login !== false, login, ...(canLead && facts.held?.(kind) === true ? { held: true as const } : {}) }
     }),
   )
-  const viaProvider = facts.allKinds.filter((kind) => facts.providerKind(kind)).flatMap((kind) => (deps.providers?.ids ?? []).map((id) => ({ kind, provider: id, label: PROVIDER_LABELS[id], canLead: facts.kinds.includes(kind), ready: facts.kinds.includes(kind) && facts.installed(kind) && deps.providers?.ready(id) === true, ...(facts.kinds.includes(kind) && facts.held?.(kind) === true ? { held: true as const } : {}) })))
+  const viaProvider = facts.allKinds.filter((kind) => facts.providerKind(kind)).flatMap((kind) => (deps.providers?.() ?? []).map((one) => ({ kind, provider: one.id, label: one.label, canLead: facts.kinds.includes(kind), ready: facts.kinds.includes(kind) && facts.installed(kind) && one.ready, ...(facts.kinds.includes(kind) && facts.held?.(kind) === true ? { held: true as const } : {}) })))
   return [...own, ...viaProvider]
 }
 
@@ -69,7 +69,7 @@ export async function leadEngineView(deps: LeadEngineRouteDeps): Promise<LeadEng
     connectors: effective.ok ? (deps.connectorsNote?.(effective.run.kind, effective.run.provider !== null) ?? null) : null,
     kinds: facts.kinds.map((kind) => ({ kind, label: deps.label(kind), providerKind: facts.providerKind(kind) })),
     choices: await leadChoices(deps),
-    providers: (deps.providers?.ids ?? []).map((id) => ({ id, label: PROVIDER_LABELS[id], enabled: deps.providers?.enabled(id) === true, ready: deps.providers?.ready(id) === true })),
+    providers: deps.providers?.() ?? [],
   }
 }
 
@@ -84,7 +84,7 @@ export function registerLeadEngineRoutes(app: FastifyInstance, deps: LeadEngineR
     if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
     const checked = checkLeadEngineBody(request.body, deps.facts())
     if (!checked.ok) return reply.code(400).send({ error: "bad_value" })
-    if (checked.choice?.provider != null && deps.providers?.enabled(checked.choice.provider) !== true) return reply.code(409).send({ error: "off" })
+    if (checked.choice?.provider != null && deps.providers?.().find((one) => one.id === checked.choice?.provider)?.enabled !== true) return reply.code(409).send({ error: "off" })
     try {
       await deps.store.set(checked.choice)
     } catch {

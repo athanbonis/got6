@@ -20,6 +20,7 @@ import { createPoller } from "./engine/poller.js"
 import { openProfile } from "./settings/profile.js"
 import { createOwnerProfileStore } from "./settings/ownerProfileStore.js"
 import { createMemoryFirstRun } from "./settings/firstRunStore.js"
+import { openProvidersStore } from "./settings/providersStore.js"
 import { folderChecker, projectFinder } from "./repos/projectFinder.js"
 import { resolveManagedRoot } from "./repos/managedRepo.js"
 import { defaultRules } from "./repos/outsideFolders.js"
@@ -538,7 +539,9 @@ async function run(): Promise<void> {
     : undefined
   const ownerProfile = createOwnerProfileStore()
   if (process.argv.includes("--owner-filled")) await ownerProfile.update({ name: "Athan", length: "short", tone: "plain, no small talk", projects: "got6, site, billing", timezone: "Europe/Athens" })
-  const app = buildApp({ ownerProfile, artifactStore, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  // API providers: a folder given as GOT6_DEMO_PROVIDERS (the screenshot script seeds one; never a real data folder), else the demo's own temporary folder.
+  const providers = openProvidersStore({ dir: process.env.GOT6_DEMO_PROVIDERS ?? dir })
+  const app = buildApp({ ownerProfile, artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)

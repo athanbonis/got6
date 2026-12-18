@@ -14,8 +14,8 @@ const HOST: SetupKind = { kind: "claude", label: "Claude Code", beta: false, has
 const CODEX: SetupKind = { ...HOST, kind: "codex", label: "Codex", beta: true, honours: ["autoHandover"], command: "codex", checkId: "codex" }
 const GROK: SetupKind = { ...HOST, kind: "grok", label: "Grok", beta: true, readOnly: true, command: "grok", checkId: null }
 
-function view(id: "openrouter" | "custom", config: Partial<ProviderView["config"]>, keyPresent: boolean): ProviderView {
-  return { id, label: id, config: { ...EMPTY_PROVIDER, ...config }, keyPresent }
+function view(id: "openrouter" | "custom", config: Partial<ProviderView["config"]>, keyPresent: boolean, keySet = false): ProviderView {
+  return { id, label: id, shown: id, type: id === "custom" ? "anthropic-compatible" : "openrouter", config: { ...EMPTY_PROVIDER, ...config }, keyPresent, keySet, keyEnding: null, usedBy: { spaces: 0, agents: 0, lead: false } }
 }
 
 // The lead engine's rows for these ids; null leaves the row out (not known).
@@ -48,10 +48,10 @@ function make(all: Partial<Omit<ChoicesDeps, "providers" | "program">> & { canLe
 test("agents and providers are one list, by name; Kimi and Bedrock are not offered", async () => {
   expect(setupKinds().map((kind) => kind.label).sort()).toEqual(["Antigravity", "Claude Code", "Codex", "Grok"])
   const { choices } = make({ kinds: setupKinds })
-  expect(choices.ids()).toEqual(["antigravity", "claude", "codex", "grok", "openrouter", "custom"])
+  expect(choices.ids()).toEqual(["antigravity", "claude", "codex", "custom", "grok", "openrouter"])
   expect(choices.ids()).not.toContain("kimi")
   expect(choices.ids()).not.toContain("bedrock")
-  expect((await choices.all()).map((choice) => choice.kind)).toEqual(["agent", "agent", "agent", "agent", "provider", "provider"])
+  expect((await choices.all()).map((choice) => choice.kind)).toEqual(["agent", "agent", "agent", "provider", "agent", "provider"])
   expect(providerHostKind()?.kind).toBe("claude")
 })
 
@@ -140,8 +140,7 @@ test("a provider needs its program, a complete config and a key with a value; no
   const noAddress = await make({ providers: [view("openrouter", {}, false), view("custom", { keyEnv: "GW_KEY" }, true)] }).choices.one("custom")
   expect(noAddress?.state).toBe("needs-config")
   expect(noAddress?.text).toContain("an address")
-  expect(`${noAddress?.text} ${noAddress?.fix}`).not.toContain("Settings")
-  const noValue = await make({ providers: [view("openrouter", { keyEnv: "OR_KEY" }, false), view("custom", {}, false)] }).choices.one("openrouter")
+    const noValue = await make({ providers: [view("openrouter", { keyEnv: "OR_KEY" }, false), view("custom", {}, false)] }).choices.one("openrouter")
   expect(noValue).toMatchObject({ state: "needs-config", provider: { keyEnv: "OR_KEY", keyPresent: false } })
   expect(noValue?.text).toContain("OR_KEY")
 })
@@ -184,8 +183,10 @@ test("Grok: missing, not startable, key set by name, or sign-in unknown; it neve
 })
 
 test("what a provider lacks is read from names and addresses only", () => {
-  expect(providerGaps("openrouter", EMPTY_PROVIDER)).toEqual(["key-name"])
-  expect(providerGaps("openrouter", { ...EMPTY_PROVIDER, keyEnv: "K" })).toEqual([])
-  expect(providerGaps("custom", { ...EMPTY_PROVIDER, keyEnv: "K" })).toEqual(["address"])
-  expect(providerGaps("custom", EMPTY_PROVIDER)).toEqual(["address", "key-name"])
+  expect(providerGaps("openrouter", EMPTY_PROVIDER, false)).toEqual(["key"])
+  expect(providerGaps("openrouter", { ...EMPTY_PROVIDER, keyEnv: "K" }, false)).toEqual([])
+  expect(providerGaps("openrouter", EMPTY_PROVIDER, true)).toEqual([])
+  expect(providerGaps("anthropic-compatible", { ...EMPTY_PROVIDER, keyEnv: "K" }, false)).toEqual(["address"])
+  expect(providerGaps("anthropic-compatible", EMPTY_PROVIDER, false)).toEqual(["address", "key"])
 })
+
