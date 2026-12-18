@@ -55,7 +55,7 @@ export function registerProviderRoutes(app: FastifyInstance, deps: ProviderRoute
     }
   })
 
-  app.put("/api/providers/:id", { bodyLimit: BODY_LIMIT, errorHandler: badBody }, async (request, reply) => {
+  app.put("/api/providers/:id", { bodyLimit: KEY_BODY_LIMIT, errorHandler: badBody }, async (request, reply) => {
     if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
     const id = known(request)
     if (id === null) return reply.code(404).send({ error: "not_found" })
