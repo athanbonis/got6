@@ -1,5 +1,4 @@
 import { realpath, rm, writeFile } from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { runEnv, spawnOwnedProcess } from "../../src/server/engine/ownedProcess.js"
@@ -49,17 +48,17 @@ test("the child runs in the given folder with no shell; input goes in once and o
 }, 15_000)
 
 test("kill ends a running child; a missing command reports why it could not run", async () => {
-  const proc = spawnOwnedProcess(process.execPath, ["-e", "setInterval(() => {}, 1000)"], os.tmpdir())
+  const proc = spawnOwnedProcess(process.execPath, ["-e", "setInterval(() => {}, 1000)"], await tempDir("got6-owned-cwd-"))
   const exited = new Promise<void>((resolve) => proc.onExit(() => resolve()))
   await proc.kill()
   await exited
-  const missing = spawnOwnedProcess("got6-no-such-command-xyz", [], os.tmpdir())
+  const missing = spawnOwnedProcess("got6-no-such-command-xyz", [], await tempDir("got6-owned-cwd-"))
   expect(await new Promise((resolve) => missing.onExit((_code, error) => resolve(error)))).toBe("ENOENT")
 }, 15_000)
 
 // The child is one this test started (node itself).
 test("killNow ends a running child synchronously; after it exited it does nothing", async () => {
-  const proc = spawnOwnedProcess(process.execPath, ["-e", "setInterval(() => {}, 1000)"], os.tmpdir())
+  const proc = spawnOwnedProcess(process.execPath, ["-e", "setInterval(() => {}, 1000)"], await tempDir("got6-owned-cwd-"))
   const exited = new Promise<void>((resolve) => proc.onExit(() => resolve()))
   proc.killNow()
   await exited

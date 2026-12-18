@@ -325,7 +325,7 @@ test("git commit -F: the file's text goes in as -m, from a notes or approved fol
   const result = await plan("git", ["commit", "-F", good])
   expect(result?.args).toEqual(["commit", "-m", "Fix the thing\n\nIt was wrong.\n"])
   expect((await plan("git", ["commit", `--file=${good}`]))?.args).toEqual(["commit", "--message=Fix the thing\n\nIt was wrong.\n"])
-  const outside = path.join(os.tmpdir(), `got6-out-${process.pid}.md`)
+  const outside = path.join(await tempDir("got6-out-"), "out.md")
   await writeFile(outside, "x\n")
   try {
     await cards("git", [["commit", "-F", outside], ["commit", "-F", "-"], ["commit", "-F", "msg.md"], ["commit", "-F", path.join(notes, "missing.md")], ["commit", "-F", notes]])
@@ -398,7 +398,7 @@ test("gh: a body file is read here and goes in as the text; where it is and what
     await writeFile(file, text)
     return file
   }
-  const outside = path.join(os.tmpdir(), `got6-body-${process.pid}.md`)
+  const outside = path.join(await tempDir("got6-body-"), "body.md")
   await writeFile(outside, "x\n")
   await mkdir(path.join(notes, ".hid"))
   await writeFile(path.join(notes, ".hid", "b.md"), "x\n")

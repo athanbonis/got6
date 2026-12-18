@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, rm } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, expect, test } from "vitest"
 import { checkRun, FOLLOW_UP_MAX_WAIT_MS, LEAD_PAUSED_REASON, followUpLine, followUpState, MAX_FOLLOW_UPS, type FollowAgent, type FollowUpInput } from "../../src/shared/followUp.js"
@@ -9,6 +8,7 @@ import type { GhRunner } from "../../src/server/core/gh.js"
 import { checkFollowUpArgs } from "../../src/server/lead/followUpArgs.js"
 import { agentOutcome, parseRunView, runOutcome, runViewArgs, type RunView } from "../../src/server/lead/followUpWatch.js"
 import { createScheduler, type FireResult, type ScheduleData } from "../../src/server/lead/scheduler.js"
+import { tempDir } from "./tempDir.js"
 import { openSchedule, parseScheduleFile, SCHEDULE_FILE } from "../../src/server/lead/scheduleStore.js"
 
 const MIN = 60_000
@@ -195,7 +195,7 @@ test("an old schedule.json without follow-ups still loads", () => {
 })
 
 test("follow-ups are saved to schedule.json and read back", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "got6-followups-"))
+  const dir = await tempDir("got6-followups-")
   dirs.push(dir)
   const store = await openSchedule(dir)
   const withRuns = createScheduler({ initial: store.initial, save: store.save, now: () => START, fire: async () => ({ ok: true }), followUps: { agentOutcome: () => null, runView: async () => null, sendToAgent: async () => ({ ok: true }) } })

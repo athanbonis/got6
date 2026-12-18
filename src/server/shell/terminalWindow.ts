@@ -67,8 +67,8 @@ export async function openTerminalWindow(run: { command: string; env: Readonly<R
     if (deps.platform === "darwin") {
       const file = path.posix.join(deps.tempDir, `got6-sign-in-${(deps.newName ?? (() => randomBytes(8).toString("hex")))()}.command`)
       const lines = ["#!/bin/sh", 'rm -f "$0"', `cd ${single(cwd)}`, ...Object.entries(run.env).map(([name, value]) => `export ${name}=${single(value)}`), `exec ${run.command}`]
-      await deps.writeScript(file, `${lines.join("\n")}\n`)
       try {
+        await deps.writeScript(file, `${lines.join("\n")}\n`)
         await deps.spawn("/usr/bin/open", ["-a", "Terminal", file], { env, cwd, detached: true })
       } catch (error) {
         await deps.removeScript?.(file).catch(() => undefined)

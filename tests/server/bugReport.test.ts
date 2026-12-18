@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { readFile, writeFile } from "node:fs/promises"
+import { readdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { buildReport, bugRepoOf, createBugReports, createRateLimit, DEFAULT_BUG_REPO, fileIssue, lastLines, LIMIT_MESSAGE, MANAGED_USER_MESSAGE, type TempBody } from "../../src/server/core/bugReport.js"
+import { buildReport, bugRepoOf, createBugReports, createRateLimit, DEFAULT_BUG_REPO, fileIssue, lastLines, writeTempBody, LIMIT_MESSAGE, MANAGED_USER_MESSAGE, type TempBody } from "../../src/server/core/bugReport.js"
 import { logFilePath, readFileEnd } from "../../src/server/core/errorLog.js"
 import type { GhResult, GhRunner } from "../../src/server/core/gh.js"
 import { tempDir } from "./tempDir.js"
@@ -132,6 +132,14 @@ describe("fileIssue", () => {
     expect(await fileIssue(report, "a/b", { run: out.run, temp: memoryTemp([]) })).toMatchObject({ ok: false, error: "not_signed_in" })
     expect(missing.calls).toHaveLength(1)
     expect(out.calls).toHaveLength(1)
+  })
+
+  it("the real temp file holds the body and its folder is gone after remove", async () => {
+    const temp = await writeTempBody("the body")
+    expect(await readFile(temp.path, "utf8")).toBe("the body")
+    await temp.remove()
+    await expect(readFile(temp.path, "utf8")).rejects.toThrow()
+    await expect(readdir(path.dirname(temp.path))).rejects.toThrow()
   })
 
   it("removes the temp file, also after a failure", async () => {

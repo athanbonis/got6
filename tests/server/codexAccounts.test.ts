@@ -1,5 +1,4 @@
 import { rm } from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "vitest"
@@ -79,7 +78,7 @@ const FAKE = fileURLToPath(new URL("../fixtures/fake-codex.mjs", import.meta.url
 
 test("sign-in and status end to end: signed out, the link (not the localhost one), then signed in; a second login waits", async () => {
   const folder = await tempDir("got6-codex-login-")
-  const processes = createAccountProcesses({ spawn: spawnOwnedProcess, cwd: os.tmpdir() })
+  const processes = createAccountProcesses({ spawn: spawnOwnedProcess, cwd: folder })
   try {
     const env = { CODEX_HOME: folder, FAKE_CODEX_LOGIN_MS: "400" }
     const status = () => processes.runOnce({ command: process.execPath, args: [FAKE, "login", "status"], env: { ...process.env, ...env } as Record<string, string>, stderr: true }, parseCodexAuthStatus)
@@ -102,7 +101,7 @@ test("sign-in and status end to end: signed out, the link (not the localhost one
 
 test("a failed login is a failure, and the status stays signed out", async () => {
   const folder = await tempDir("got6-codex-login-")
-  const processes = createAccountProcesses({ spawn: spawnOwnedProcess, cwd: os.tmpdir() })
+  const processes = createAccountProcesses({ spawn: spawnOwnedProcess, cwd: folder })
   try {
     const env = { ...process.env, CODEX_HOME: folder, FAKE_CODEX_LOGIN_MS: "20", FAKE_CODEX_LOGIN_FAIL: "1" } as Record<string, string>
     await processes.startLogin("codex/a", { command: process.execPath, args: [FAKE, "login"], env, hosts: CODEX_LOGIN.hosts })
