@@ -1,0 +1,19 @@
+/* Mockup only: the glide shell floats above the chat; nothing sits behind it. */
+.glide-shell {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  color: var(--text);
+  will-change: transform, opacity;
+  transform-origin: 50% 50%;
+}
+
+.glide-shell .shell-canvas {
+  display: block;
+}
+
+/* The real reply row is held back until the glide shows it; the real tail is replaced by the glide shell. */
+body[data-glidemock]:not([data-glide-ready]) .bubble-chat .feed > li.msg.bubble-theirs:last-of-type,
+body[data-glidemock] .bubble-chat .feed > .shell-tail {
+  visibility: hidden;
+}

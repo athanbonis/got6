@@ -139,6 +139,10 @@ function emptyMainText(loaded: boolean, spaceId: string | null): string {
 // The composition root: wires server state, routing, read state and dialogs into the layout.
 // kept: on a device page, typed text that must outlive this app (a sign-out or a scope change unmounts it).
 export function App({ kept }: { kept?: KeptText } = {}) {
+  // Mockup knob: ?glidemock=1 mounts the shell glide mock over the lead chat.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("glidemock") === "1") void import("./mock/ShellGlideMock.js").then((m) => m.mountGlideMock())
+  }, [])
   const { state, reachable, signedOut, engineUp, spaces, agents, refresh } = useServerState()
   const spaceGroups = useSpaceGroups(state?.groups ?? NO_GROUPS, spaces, refresh)
   const groupDialogOpen = spaceGroups.dialog !== null
