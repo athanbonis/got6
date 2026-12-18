@@ -5,6 +5,7 @@ import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { QueuedTask } from "../../src/server/lead/leadQueue.js"
 import { newStatusMemory } from "../../src/server/lead/statusDigest.js"
 import { leadIntroText, statusText } from "../../src/server/lead/leadTools.js"
+import { ownerProfileLines } from "../../src/shared/ownerProfile.js"
 
 // A fixed desk: 4 spaces x 5 agents, 8 open cards, 4 held messages. Sizes are in characters.
 const spaces = ["alpha", "beta", "gamma", "delta"].map((label, index) => ({ id: `w${index}`, label }))
@@ -23,7 +24,7 @@ test("a second status call with nothing changed is a small fraction of the first
   const input = { snapshot, messages, acknowledged: new Set<string>(), waiting: new Map<string, number>(), deskWorkspaceId: "desk", cards, queued, memory, now: 1_000 }
   const first = statusText(input).length
   const second = statusText({ ...input, now: 2_000 }).length
-  console.log(`status sizes: first ${first}, unchanged second ${second}, intro ${leadIntroText("Got6", "").length}`)
+  console.log(`status sizes: first ${first}, unchanged second ${second}, intro ${leadIntroText("Got6", "").length}, profile lines ${ownerProfileLines({ name: "Sam", length: "short", tone: "plain", projects: "got6, site", timezone: "Europe/Athens" }).length}`)
   expect(second).toBeLessThan(first * 0.15)
 })
 

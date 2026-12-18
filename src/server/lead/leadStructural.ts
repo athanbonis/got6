@@ -47,6 +47,8 @@ export const LEAD_TOOL_TIERS: Readonly<Record<string, LeadTier>> = {
   // Saves a draft theme only; the owner previews and applies it in Settings.
   make_theme: "just_do",
   note_style: "just_do",
+  // The owner's own profile fields, a partial update; the owner can edit them in Settings.
+  set_owner_profile: "just_do",
   // Text files in a plain space's notes and docs folders only; logged on Done.
   write_note: "just_do",
   // An emoji on the owner's own latest message; shown under it, changes nothing else.

@@ -17,7 +17,7 @@ import type { AnnotateDecision, CloseDecision, LeadStarted } from "./leadDesk.js
 import { MAX_QUEUED_PER_AGENT, queuedLines, type QueuedTask } from "./leadQueue.js"
 import { checkAgentTarget, checkAskReviewInput, checkSendTaskInput, MAX_REVIEW_NOTE, MAX_REVIEW_REPORT, MAX_TASK_TEXT, SENDS_PER_AGENT, SENDS_PER_LEAD, type AskReviewInput, type SendTaskInput } from "./leadTasks.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
-import { LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_FOLLOW_UP_TOOL, LEAD_GROUP_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_REACT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_RUN_COMMAND_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_PLAN_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WEB_SEARCH_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL } from "../engine/toolNames.js"
+import { LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_FOLLOW_UP_TOOL, LEAD_GROUP_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_REACT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_LIST_FILES_TOOL, LEAD_READ_FILE_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_RUN_COMMAND_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_OWNER_PROFILE_TOOL, LEAD_SET_PLAN_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WEB_SEARCH_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL } from "../engine/toolNames.js"
 import { checkReplyRange, MAX_LAST_REPLIES, MAX_ONE_REPLY, REPLY_PREVIEW, repliesText, type ReplyTraffic } from "./leadReplies.js"
 import { checkFollowUpArgs } from "./followUpArgs.js"
 import { MAX_PLAN_EST, MAX_PLAN_ITEMS, MAX_PLAN_TEXT, MAX_PLAN_WHY } from "../../shared/leadPlan.js"
@@ -33,6 +33,7 @@ import { describeSchedule, type Job } from "../../shared/schedule.js"
 import { MAX_DIGEST_TEXT, newStatusMemory, startDigest, type StatusMemory } from "./statusDigest.js"
 import { toneParagraph } from "../../shared/leadModes.js"
 import { MAX_NOTE_LENGTH, styleNotesParagraph } from "../../shared/styleNotes.js"
+import { MAX_NAME, MAX_PROJECTS, MAX_TONE, REPLY_LENGTHS } from "../../shared/ownerProfile.js"
 import { QUIET_MARKER } from "../../shared/quietReply.js"
 import { LEAD_REACTION_LABEL, leadReactGuidance } from "../../shared/leadReact.js"
 import { LEAD_REACTION_EMOJIS } from "../../shared/types.js"
@@ -398,6 +399,8 @@ export interface LeadToolDeps {
   makeTheme?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // note_style: adds one line to the owner's style notes; without it the tool is not offered.
   noteStyle?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
+  // set_owner_profile: a partial update of the owner profile; without it the tool is not offered.
+  setOwnerProfile?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // write_note: a checked input; finds the space's folder and writes. Without it the tool is not offered.
   writeNote?: (input: NoteInput, snapshot: EngineSnapshot) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // react: one emoji on the owner's latest message to this lead, or one back messages earlier; without it the tool is not offered.
@@ -864,6 +867,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     ...planTools(deps, guarded),
     ...themeTools(deps, guarded),
     ...styleTools(deps, guarded),
+    ...profileTools(deps, guarded),
     ...noteTools(deps, guarded),
     ...reactTools(deps, guarded),
   ]
@@ -926,6 +930,32 @@ function styleTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot:
       call: guarded(async (args) => {
         const done = await deps.noteStyle?.(args)
         if (!done) return refuse("Style notes are not available here.")
+        return done.ok ? { text: done.text, isError: false } : refuse(done.error)
+      }),
+    },
+  ]
+}
+
+// set_owner_profile: what the owner told you about themselves. A partial update; the owner can edit it in Settings.
+function profileTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: EngineSnapshot) => Promise<ToolOut>) => (args: unknown) => Promise<ToolOut>): McpTool[] {
+  if (!deps.setOwnerProfile) return []
+  return [
+    {
+      name: LEAD_SET_OWNER_PROFILE_TOOL,
+      description: `Saves what the owner told you about themselves: only the fields they gave; the rest stay. Never guess a field, and nothing else (no secrets, no other people). An empty string clears a field. A refusal says what to fix.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string", maxLength: MAX_NAME, description: "What to call them." },
+          length: { type: "string", enum: [...REPLY_LENGTHS], description: "How long they like replies." },
+          tone: { type: "string", maxLength: MAX_TONE, description: "A few words, e.g. plain, no small talk." },
+          projects: { type: "string", description: `Up to ${MAX_PROJECTS} names, comma separated.` },
+          timezone: { type: "string", description: "An IANA name, e.g. Europe/Athens." },
+        },
+      },
+      call: guarded(async (args) => {
+        const done = await deps.setOwnerProfile?.(args)
+        if (!done) return refuse("The owner profile is not available here.")
         return done.ok ? { text: done.text, isError: false } : refuse(done.error)
       }),
     },
@@ -1113,6 +1143,8 @@ export interface LeadIntroRun {
   onProvider?: boolean
   // held and "Lead uses my connectors" on: the owner's own MCP servers stay on, each call asked on a card.
   connectors?: boolean
+  // The owner profile as a few short lines (ownerProfileLines); "" or absent when empty.
+  profile?: string
 }
 
 function missingConnector(run: LeadIntroRun): string {
@@ -1159,6 +1191,8 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
     filesParagraph(run.held === true),
     ...(tone === "" ? [] : [tone]),
     `When the owner corrects how you write, or picks between styles, save one short line with ${LEAD_NOTE_STYLE_TOOL}. Style only: never facts, secrets or other people's data.`,
+    ...(run.profile === undefined || run.profile === "" ? [] : [run.profile]),
+    `When the owner tells you their name, reply length or tone, main projects or timezone, save it with ${LEAD_SET_OWNER_PROFILE_TOOL}.`,
     ...(notes === "" ? [] : [notes]),
     kept === "" ? "Your memory is empty." : `Your memory:\n${kept}`,
     `Remember: ${LEAD_FRAMING_REMINDER}`,
