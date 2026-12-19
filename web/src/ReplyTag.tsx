@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react"
 import { isReplyUsage, type ReplyUsage } from "../../src/shared/replyUsage.js"
 import { fetchReplyUsage } from "./api.js"
 import { BottomSheet } from "./BottomSheet.js"
+import { tap } from "./haptics.js"
 import { receiptRows, tagText } from "./receiptText.js"
 
 // What a reply cost never changes once it is written, so a found value is kept. "Nothing yet" is not kept:
@@ -47,7 +48,7 @@ export function ReplyTag({ messageId }: { messageId: string }) {
   if (usage === null) return null
   return (
     <>
-      <button ref={button} type="button" className="reply-tag" aria-haspopup="dialog" aria-label={`Receipt: ${tagText(usage)}`} onClick={() => setOpen(true)}>
+      <button ref={button} type="button" className="reply-tag" aria-haspopup="dialog" aria-label={`Receipt: ${tagText(usage)}`} onClick={() => { tap(); setOpen(true) }}>
         {tagText(usage)}
       </button>
       {open && <Receipt usage={usage} opener={button} onClose={() => setOpen(false)} />}

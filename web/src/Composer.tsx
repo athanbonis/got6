@@ -36,6 +36,7 @@ import { emojiMatches, emojiPickEdit, emojiQuery, typedConversion, undoneCaret, 
 import { withPrefix } from "./leadChat.js"
 import { useChatAutocomplete, type AutocompleteSource } from "./useChatAutocomplete.js"
 import { useAutocomplete } from "./autocompletePref.js"
+import { tap } from "./haptics.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useVoice } from "./useVoice.js"
 import { appendTranscript } from "./voiceInsert.js"
@@ -1007,7 +1008,7 @@ export function Composer(props: ComposerProps) {
         {props.hint !== undefined && <span className="muted small composer-hint">{props.hint}</span>}
         {props.besideSend}
         {/* Round paper plane at the bottom right; grey and off while the box is empty or a send is under way. */}
-        <button type="button" className="send-round" aria-label="Send" title="Send (Enter)" disabled={disabled || sending || (!text.trim() && !hasImages)} onClick={() => void submit()}>
+        <button type="button" className="send-round" aria-label="Send" title="Send (Enter)" disabled={disabled || sending || (!text.trim() && !hasImages)} onClick={() => { tap(); void submit() }}>
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7z" />
           </svg>
