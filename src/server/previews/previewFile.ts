@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from "node:fs/promises"
 import { STATUS_CODES, type IncomingMessage, type ServerResponse } from "node:http"
 import path from "node:path"
 import { parseByteRange } from "./byteRange.js"
-import { isBelow, isDotName, samePath } from "./htmlPreview.js"
+import { isBelow, isDotName, MAX_PREVIEW_BYTES, samePath } from "./htmlPreview.js"
 
 export const MAX_ASSET_BYTES = 20 * 1024 * 1024
 // Video and audio are streamed, so they may be bigger.
@@ -132,8 +132,9 @@ export async function servePreviewFile(req: IncomingMessage, res: ServerResponse
   if (type === null) return send(res, 404, frameAncestors)
   const info = await stat(real).catch(() => null)
   if (info === null || !info.isFile()) return send(res, 404, frameAncestors)
-  if (info.size > (isMedia(type) ? MAX_MEDIA_BYTES : MAX_ASSET_BYTES)) return send(res, 413, frameAncestors)
   const html = type.startsWith("text/html")
+  // A page may be as big as the preview allows (the script goes in, so it is read once, whole); other files keep their own caps.
+  if (info.size > (isMedia(type) ? MAX_MEDIA_BYTES : html ? Math.max(MAX_ASSET_BYTES, MAX_PREVIEW_BYTES) : MAX_ASSET_BYTES)) return send(res, 413, frameAncestors)
   const headers = { ...previewHeaders(frameAncestors, html), "content-type": type }
   if (html) {
     const body = Buffer.from(injectEscScript(await readFile(real, "utf8")), "utf8")

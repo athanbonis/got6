@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Dialog } from "./Dialog.js"
-import { isPreviewEsc, shortPreviewPath } from "./htmlPreview.js"
+import { isLargePage, isPreviewEsc, largePageText, shortPreviewPath } from "./htmlPreview.js"
 import { isStandalone } from "./homeScreen.js"
 import "./htmlPreview.css"
 
@@ -10,12 +10,16 @@ interface HtmlPreviewModalProps {
   path: string
   // The capability URL with the link's query and hash.
   url: string
+  // The page's size; a large page waits for a tap before it loads.
+  bytes?: number
   onClose: () => void
 }
 
 // The page runs sandboxed on its own loopback origin: scripts only, no access to Got6, no network.
-export function HtmlPreviewModal({ title, path, url, onClose }: HtmlPreviewModalProps) {
+export function HtmlPreviewModal({ title, path, url, bytes = 0, onClose }: HtmlPreviewModalProps) {
   const frame = useRef<HTMLIFrameElement>(null)
+  const [loadLarge, setLoadLarge] = useState(false)
+  const waiting = isLargePage(bytes) && !loadLarge
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -64,7 +68,16 @@ export function HtmlPreviewModal({ title, path, url, onClose }: HtmlPreviewModal
         </div>
       </div>
       <div className="preview-frame">
-        <iframe ref={frame} src={url} title={`Preview of ${title}`} sandbox="allow-scripts" referrerPolicy="no-referrer" />
+        {waiting ? (
+          <div className="preview-large">
+            <p>{largePageText(bytes)}</p>
+            <button type="button" className="preview-btn" onClick={() => setLoadLarge(true)}>
+              Open anyway
+            </button>
+          </div>
+        ) : (
+          <iframe ref={frame} src={url} title={`Preview of ${title}`} sandbox="allow-scripts" referrerPolicy="no-referrer" />
+        )}
       </div>
       <div className="preview-hint" aria-hidden="true">
         <kbd>Esc</kbd> to close

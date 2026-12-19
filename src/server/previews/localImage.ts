@@ -1,11 +1,14 @@
 import { constants } from "node:fs"
 import { open, realpath, stat } from "node:fs/promises"
 import path from "node:path"
-import { IMAGE_MIME, MAX_IMAGE_BYTES, type ImageKind } from "../../shared/imageId.js"
+import { IMAGE_MIME, type ImageKind } from "../../shared/imageId.js"
 import { sniffImage } from "../core/imageType.js"
 import type { PathKind } from "../shell/openPath.js"
 import { checkRootedFile, isDotName, isPlainLocal, pageFolderIn, samePath } from "./htmlPreview.js"
 import { hideOutside, type Allows } from "./missingPath.js"
+
+// A picture named in a reply, read into memory and sent to phones too: kept at 10 MB.
+export const MAX_LOCAL_IMAGE_BYTES = 10 * 1024 * 1024
 
 export type LocalImageError = "not_found" | "not_allowed" | "too_large" | "not_image"
 export type LocalImageResult = { ok: true; bytes: Buffer; mime: string } | { ok: false; error: LocalImageError; size?: number }
@@ -41,7 +44,7 @@ export async function checkLocalImagePath(
   const checked = await hideOutside(await checkRootedFile(value, IMAGE_EXT, roots, kind), value, roots, imageAllowed)
   if (!checked.ok) return checked
   if (hasDotName(checked.folder, checked.file)) return { ok: false, error: "not_allowed" }
-  if (checked.bytes > MAX_IMAGE_BYTES) return { ok: false, error: "too_large", size: checked.bytes }
+  if (checked.bytes > MAX_LOCAL_IMAGE_BYTES) return { ok: false, error: "too_large", size: checked.bytes }
   return { ok: true, image: { file: checked.file, folder: checked.folder, bytes: checked.bytes } }
 }
 
@@ -60,7 +63,7 @@ export async function readLocalImage(image: CheckedImage): Promise<LocalImageRes
   try {
     const info = await handle.stat({ bigint: true })
     if (!info.isFile()) return { ok: false, error: "not_allowed" }
-    if (info.size > BigInt(MAX_IMAGE_BYTES)) return { ok: false, error: "too_large", size: Number(info.size) }
+    if (info.size > BigInt(MAX_LOCAL_IMAGE_BYTES)) return { ok: false, error: "too_large", size: Number(info.size) }
     // The path must still lead to this file: no swap for a link between the check and the open.
     const again = await realpath(image.file).catch(() => null)
     const now = await stat(image.file, { bigint: true }).catch(() => null)

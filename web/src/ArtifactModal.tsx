@@ -36,7 +36,7 @@ function Notice({ label, text, onClose }: { label: string; text: string; onClose
 
 function PageModal({ path, onClose }: { path: string; onClose: () => void }) {
   const state = useHtmlPreview(path)
-  if (state.kind === "ready") return <HtmlPreviewModal title={state.title ?? pageName(path)} path={path} url={pageUrl(state.url, "", "")} onClose={onClose} />
+  if (state.kind === "ready") return <HtmlPreviewModal title={state.title ?? pageName(path)} path={path} url={pageUrl(state.url, "", "")} bytes={state.bytes} onClose={onClose} />
   if (state.kind === "checking") return <Notice label="Opening" text="Opening…" onClose={onClose} />
   return <Notice label="Can't open" text={state.kind === "not_found" ? "Not found" : "Can't open this page"} onClose={onClose} />
 }

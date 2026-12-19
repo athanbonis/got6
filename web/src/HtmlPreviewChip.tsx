@@ -78,7 +78,7 @@ export function HtmlPreviewChip({ link, label, fallback = null }: { link: Pick<H
           </small>
         </span>
       </button>
-      {open && <HtmlPreviewModal title={title} path={`${link.path}${link.query}`} url={url} onClose={() => setOpen(false)} />}
+      {open && <HtmlPreviewModal title={title} path={`${link.path}${link.query}`} url={url} bytes={state.bytes} onClose={() => setOpen(false)} />}
     </>
   )
 }

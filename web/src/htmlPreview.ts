@@ -86,3 +86,14 @@ export function sizeText(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
   return `${Math.round(bytes / (1024 * 1024))} MB`
 }
+
+// A page over this does not load by itself: a big page can stall a phone, so the frame waits for a tap (never a block).
+export const LARGE_PAGE_BYTES = 5 * 1024 * 1024
+
+export function isLargePage(bytes: number): boolean {
+  return Number.isFinite(bytes) && bytes > LARGE_PAGE_BYTES
+}
+
+export function largePageText(bytes: number): string {
+  return `Large page (${sizeText(bytes)}). It may be slow to open.`
+}

@@ -73,3 +73,31 @@ test("a held prompt keeps its pictures", async () => {
   expect(held[0].images).toEqual([file])
   expect(held[0].text).not.toContain(file)
 })
+
+test("a PDF or HTML file reaches Codex as a path in the text, never as a picture input", async () => {
+  for (const name of ["pdf", "html", "csv"]) {
+    const id = `${"b".repeat(32)}.${name}`
+    const { send, agent, calls, file } = setup("codex")
+    const sent = await send.sendPrompt(agent, "Read", undefined, undefined, false, [{ id, path: file }])
+    expect(sent.ok).toBe(true)
+    expect(calls[0].text).toContain(`Read\n${file}`)
+    expect(calls[0].options).toBeUndefined()
+  }
+})
+
+test("a file and a picture in one message split: the picture apart, the file in the text", async () => {
+  const id = `${"c".repeat(32)}.pdf`
+  const { send, agent, calls, file } = setup("codex")
+  await writeFile(file, "x")
+  await send.sendPrompt(agent, "Both", undefined, undefined, false, [{ id: ID, path: file }, { id, path: file }])
+  expect(calls[0].options).toEqual({ images: [file] })
+  expect(calls[0].text).toContain(`Both\n${file}`)
+})
+
+test("a Claude agent gets a PDF path in the text", async () => {
+  const id = `${"d".repeat(32)}.md`
+  const { send, agent, calls, file } = setup("claude")
+  await send.sendPrompt(agent, "Read", undefined, undefined, false, [{ id, path: file }])
+  expect(calls[0].text).toContain(`Read\n${file}`)
+  expect(calls[0].options).toBeUndefined()
+})

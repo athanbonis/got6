@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { uploadImage } from "./api.js"
 import { isHandheld } from "./phoneScreen.js"
 import { asJpeg, needsJpeg } from "./photoUpload.js"
-import { capText, isHtmlFile, markFailed, markReady, precheck, roomFor, UPLOAD_ERRORS, without, type Attachment } from "./attachments.js"
+import { capText, fileKindFor, markFailed, rememberFile, markReady, precheck, roomFor, UPLOAD_ERRORS, without, type Attachment } from "./attachments.js"
 
 export interface Attachments {
   items: Attachment[]
@@ -31,18 +31,19 @@ export function useAttachments(): Attachments {
     const notices: string[] = []
     const added: Attachment[] = []
     for (const file of files.slice(0, room)) {
-      const convert = isHandheld() && needsJpeg(file)
+      const convert = isHandheld() && fileKindFor(file) === null && needsJpeg(file)
       const problem = convert ? null : precheck(file)
       if (problem !== null) {
         notices.push(`${file.name || "That file"}: ${UPLOAD_ERRORS[problem]}`)
         continue
       }
       const key = `image-${nextKey++}`
-      const html = isHtmlFile(file)
-      added.push({ key, name: file.name, preview: html ? "" : URL.createObjectURL(file), status: "uploading" })
+      const as = fileKindFor(file) ?? undefined
+      added.push({ key, name: file.name, preview: as !== undefined ? "" : URL.createObjectURL(file), size: file.size, status: "uploading" })
       void (async () => {
         const photo = convert ? await asJpeg(file) : file
-        const result = photo === null ? { ok: false as const, error: precheck(file) ?? ("failed" as const) } : await uploadImage(photo, html)
+        const result = photo === null ? { ok: false as const, error: precheck(file) ?? ("failed" as const) } : await uploadImage(photo, as)
+        if (result.ok && as !== undefined) rememberFile(result.id, file.name, file.size)
         setItems((list) => (result.ok ? markReady(list, key, result.id) : markFailed(list, key, UPLOAD_ERRORS[result.error])))
       })()
     }

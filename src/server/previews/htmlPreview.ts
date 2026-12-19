@@ -8,7 +8,11 @@ export type PreviewCheck =
   | { ok: false; error: "not_found" | "not_allowed" }
   | { ok: false; error: "too_large"; bytes: number }
 
-export const MAX_PREVIEW_BYTES = 5 * 1024 * 1024
+// A page the preview serves: as big as an attachment (a canvas export). The page is streamed from disk by the preview
+// server, not read whole; only the first 64 KB are read for the title. The web asks before loading a large one (LARGE_PAGE_BYTES).
+export const MAX_PREVIEW_BYTES = 25 * 1024 * 1024
+// The visual gate renders a page in a headless browser, so it keeps the old, smaller limit.
+export const MAX_VISUAL_BYTES = 5 * 1024 * 1024
 const TITLE_SCAN_BYTES = 64 * 1024
 const MAX_TITLE = 120
 const DESIGN = [".superpowers", "design"] as const

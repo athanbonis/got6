@@ -8,8 +8,7 @@ import { FULL_DENIED_ROUTES } from "../../src/server/http/sessionGate.js"
 import { deviceAccess } from "../../src/server/phone/deviceGate.js"
 import { createPhoneStore } from "../../src/server/phone/deviceStore.js"
 import { isFullRoute } from "../../src/server/phone/fullAccess.js"
-import { MAX_IMAGE_BYTES } from "../../src/shared/imageId.js"
-import { checkLocalImagePath } from "../../src/server/previews/localImage.js"
+import { checkLocalImagePath, MAX_LOCAL_IMAGE_BYTES } from "../../src/server/previews/localImage.js"
 import { registerLocalImageRoute } from "../../src/server/previews/localImageRoutes.js"
 import { createPoller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
@@ -149,11 +148,11 @@ describe("POST /api/local-image", () => {
   })
 
   test("refuses a file over 10 MB, with its size", async () => {
-    await writeFile(path.join(root, "shots", "big.png"), Buffer.concat([PNG, Buffer.alloc(MAX_IMAGE_BYTES)]))
+    await writeFile(path.join(root, "shots", "big.png"), Buffer.concat([PNG, Buffer.alloc(MAX_LOCAL_IMAGE_BYTES)]))
     const res = await ask(path.join(root, "shots", "big.png"))
     expect(res.statusCode).toBe(413)
-    expect(res.json()).toEqual({ error: "too_large", bytes: PNG.length + MAX_IMAGE_BYTES })
-    await writeFile(path.join(root, "shots", "edge.png"), Buffer.concat([PNG, Buffer.alloc(MAX_IMAGE_BYTES - PNG.length)]))
+    expect(res.json()).toEqual({ error: "too_large", bytes: PNG.length + MAX_LOCAL_IMAGE_BYTES })
+    await writeFile(path.join(root, "shots", "edge.png"), Buffer.concat([PNG, Buffer.alloc(MAX_LOCAL_IMAGE_BYTES - PNG.length)]))
     expect((await ask(path.join(root, "shots", "edge.png"))).statusCode).toBe(200)
   })
 
