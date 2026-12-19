@@ -1,5 +1,5 @@
 import { isRecord } from "../../shared/guards.js"
-import { checkModelId, isProviderId, PROVIDER_IDS, type ProviderId } from "../engine/claude/claudeProviders.js"
+import { checkModelId, isProviderId, type ProviderId } from "../engine/claude/claudeProviders.js"
 
 export type { ProviderId }
 

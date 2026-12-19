@@ -18,6 +18,7 @@ export const STATUS = {
   needsKey: "Needs a key",
   keyNotSet: "Key not set",
   needsAddress: "Needs an address",
+  needsModel: "Needs a model, in Settings",
   needsProgram: (program: string): string => `Needs ${program}`,
 } as const
 

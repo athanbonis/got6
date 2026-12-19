@@ -183,7 +183,7 @@ export function NewAgentDialog({ space, initialName, members, messages, modelsFo
               <option value="">Space default</option>
               {providers.map((entry) => (
                 <option key={entry.id} value={entry.id}>
-                  {entry.label}
+                  {entry.shown}
                 </option>
               ))}
             </select>

@@ -1,8 +1,9 @@
-import type { FastifyInstance } from "fastify"
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import { isProviderId } from "../engine/claude/claudeProviders.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { fromLead } from "../core/leadHeader.js"
+import { probeText, type ProbeFetch } from "./providerProbe.js"
 import type { ProvidersStore } from "./providersStore.js"
 import { stringParam } from "../core/requestParams.js"
 import type { StartRouteDeps } from "../spaces/startRoutes.js"
@@ -14,25 +15,99 @@ export interface ProviderRouteDeps {
   // The kinds that can, for the pages to know where to offer a provider.
   kinds: readonly string[]
   withFreshSnapshot: WithFreshSnapshot
+  // What the Test button asks with; a fake in tests.
+  fetch?: ProbeFetch
 }
 
 const BODY_LIMIT = 2048
+// A pasted key is up to 4096 characters.
+const KEY_BODY_LIMIT = 8192
 
-// API providers (beta). Owner only, never the lead's calls. Replies hold names and flags, never a key, and never echo a body.
+// A reply for a body that could not be read: a code only. Fastify's own text can quote the start of the body, and a body may be a key.
+function badBody(error: FastifyError, _request: FastifyRequest, reply: FastifyReply): void {
+  const status = error.statusCode !== undefined && error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500
+  void reply.code(status).send({ error: status === 413 ? "too_large" : status < 500 ? "bad_value" : "failed" })
+}
+
+const realFetch: ProbeFetch = (url, init) => fetch(url, init)
+
+// API providers (beta). Owner only, never the lead's calls. Replies hold names and flags, never a key, and never echo a body
+// (every route below that takes a body answers a bad one with a code only).
 export function registerProviderRoutes(app: FastifyInstance, deps: ProviderRouteDeps): void {
   const { store, withFreshSnapshot } = deps
 
   app.get("/api/providers", async () => ({ providers: store.view(), kinds: deps.kinds }))
 
-  app.put("/api/providers/:id", { bodyLimit: BODY_LIMIT }, async (request, reply) => {
-    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+  // The id in the address must be a known entry.
+  const known = (request: FastifyRequest): string | null => {
     const id = stringParam(request, "id")
-    if (!isProviderId(id)) return reply.code(404).send({ error: "not_found" })
+    return isProviderId(id) && store.view().some((one) => one.id === id) ? id : null
+  }
+  const failed = (reply: FastifyReply) => reply.code(500).send({ error: "save_failed" })
+
+  app.post("/api/providers", { bodyLimit: KEY_BODY_LIMIT, errorHandler: badBody }, async (request, reply) => {
+    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
     try {
-      return (await store.setConfig(id, request.body)) ? reply.code(204).send() : reply.code(400).send({ error: "bad_value" })
+      const made = await store.create(request.body)
+      return made === null ? reply.code(400).send({ error: "bad_value" }) : reply.code(201).send(made)
     } catch {
-      return reply.code(500).send({ error: "save_failed" })
+      return failed(reply)
     }
+  })
+
+  app.put("/api/providers/:id", { bodyLimit: BODY_LIMIT, errorHandler: badBody }, async (request, reply) => {
+    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+    const id = known(request)
+    if (id === null) return reply.code(404).send({ error: "not_found" })
+    try {
+      const changed = await store.setConfig(id, request.body)
+      return changed === null ? reply.code(400).send({ error: "bad_value" }) : reply.send(changed)
+    } catch {
+      return failed(reply)
+    }
+  })
+
+  app.delete("/api/providers/:id", async (request, reply) => {
+    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+    const id = known(request)
+    if (id === null) return reply.code(404).send({ error: "not_found" })
+    try {
+      return (await store.remove(id)) ? reply.code(204).send() : reply.code(404).send({ error: "not_found" })
+    } catch {
+      return failed(reply)
+    }
+  })
+
+  app.put("/api/providers/:id/key", { bodyLimit: KEY_BODY_LIMIT, errorHandler: badBody }, async (request, reply) => {
+    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+    const id = known(request)
+    if (id === null) return reply.code(404).send({ error: "not_found" })
+    try {
+      return (await store.setKey(id, isRecord(request.body) ? request.body.key : undefined)) ? reply.code(204).send() : reply.code(400).send({ error: "bad_key" })
+    } catch {
+      return failed(reply)
+    }
+  })
+
+  app.delete("/api/providers/:id/key", async (request, reply) => {
+    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+    const id = known(request)
+    if (id === null) return reply.code(404).send({ error: "not_found" })
+    try {
+      return (await store.clearKey(id)) ? reply.code(204).send() : reply.code(404).send({ error: "not_found" })
+    } catch {
+      return failed(reply)
+    }
+  })
+
+  // Takes an entry's id and nothing else: the address asked is the one saved for it.
+  app.post("/api/providers/:id/test", async (request, reply) => {
+    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+    const id = known(request)
+    if (id === null) return reply.code(404).send({ error: "not_found" })
+    const result = await store.test(id, deps.fetch ?? realFetch).catch(() => null)
+    if (result === null) return reply.code(409).send({ error: "no_test" })
+    return reply.send({ ...result, text: probeText(result) })
   })
 
   // The choice in a body: a provider id, or null for the normal login.
@@ -42,7 +117,7 @@ export function registerProviderRoutes(app: FastifyInstance, deps: ProviderRoute
     return isProviderId(value) ? { ok: true, id: value } : { ok: false }
   }
 
-  app.put("/api/spaces/:workspaceId/provider", { bodyLimit: BODY_LIMIT }, async (request, reply) =>
+  app.put("/api/spaces/:workspaceId/provider", { bodyLimit: BODY_LIMIT, errorHandler: badBody }, async (request, reply) =>
     withFreshSnapshot(reply, async (fresh) => {
       if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
       const choice = chosen(request.body)
@@ -65,7 +140,7 @@ export function registerProviderRoutes(app: FastifyInstance, deps: ProviderRoute
   )
 
   // An agent's own provider, only before its first run: an agent keeps what it started on, for resume.
-  app.put("/api/agents/:paneId/provider", { bodyLimit: BODY_LIMIT }, async (request, reply) =>
+  app.put("/api/agents/:paneId/provider", { bodyLimit: BODY_LIMIT, errorHandler: badBody }, async (request, reply) =>
     withFreshSnapshot(reply, async (fresh) => {
       if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
       const agent = fresh.agents.find((candidate) => candidate.paneId === stringParam(request, "paneId"))
