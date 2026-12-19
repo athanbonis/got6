@@ -629,14 +629,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.commandRunner
-                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), standing: (top) => repoStanding(top, standingFacts()), ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? []), ...(deps.jira?.store.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), standing: (top) => repoStanding(top, standingFacts()), ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.searchRunner && deps.permissions
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.searchRunner
-                return { webSearches: { runner, args: (agent: EngineSnapshot["agents"][number]) => savedRunArgs(agent.agentType, settings.model(agent), settings.effort(agent)), accountFolder: (paneId: string) => (deps.engine.accountFolderOf ? deps.engine.accountFolderOf(paneId) : null), secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { webSearches: { runner, args: (agent: EngineSnapshot["agents"][number]) => savedRunArgs(agent.agentType, settings.model(agent), settings.effort(agent)), accountFolder: (paneId: string) => (deps.engine.accountFolderOf ? deps.engine.accountFolderOf(paneId) : null), secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? []), ...(deps.jira?.store.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),

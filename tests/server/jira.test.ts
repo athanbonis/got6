@@ -10,6 +10,8 @@ import { MY_OPEN_JQL, jiraTools } from "../../src/server/connectors/jira/jiraToo
 import { adfToText } from "../../src/server/connectors/jira/jiraText.js"
 import { AGENT_TOOL_NAMES, JIRA_TOOLS, PRE_ALLOWED_AGENT_TOOLS } from "../../src/server/engine/toolNames.js"
 import { tempDir } from "./tempDir.js"
+import { openActivityLog } from "../../src/server/messages/activityLog.js"
+import { createBugReports } from "../../src/server/core/bugReport.js"
 
 const TOKEN = "ATATT-secret-token-123456"
 const INPUT = { site: "https://team.atlassian.net/", email: "me@example.com", token: TOKEN }
@@ -167,4 +169,26 @@ test("routes: status and delete never show the token; the lead cannot change it;
   expect(store.creds()).not.toBeNull()
   expect((await app.inject({ method: "DELETE", url: "/api/connectors/jira" })).statusCode).toBe(204)
   expect(store.creds()).toBeNull()
+})
+
+test("a pasted token never shows in an activity log line, even after it is cleared", async () => {
+  const store = openJiraStore(dir)
+  await store.set(INPUT)
+  await store.clear()
+  const log = openActivityLog({ dir, placeOf: async () => null, secrets: () => store.secretValues(), newId: () => "turn1" })
+  log.record("pp-1", "C:/w", { kind: "result", toolUseId: "t1", output: `cat connector-secrets.json: ${TOKEN}`, error: false, helper: null })
+  log.endTurn("pp-1", "C:/w")
+  await log.idle()
+  const raw = await readFile(path.join(dir, "activity", "pp-1.jsonl"), "utf8")
+  expect(raw).toContain("connector-secrets.json")
+  expect(raw).not.toContain(TOKEN)
+})
+
+test("a pasted token never shows in a bug-report draft", async () => {
+  const store = openJiraStore(dir)
+  await store.set(INPUT)
+  const reports = createBugReports({ run: async () => ({ code: 0, stdout: "", stderr: "", missing: false }), version: () => "v1", channel: () => "stable", osText: () => "linux", repo: () => "", readLog: async () => `jira call failed with ${TOKEN}`, secrets: () => store.secretValues(), newId: () => "bug-1" })
+  const draft = await reports.draft({ what: `Jira broke, token ${TOKEN}`, expected: `no ${TOKEN}` })
+  expect(draft.report.body).toContain("jira call failed")
+  expect(JSON.stringify(draft)).not.toContain(TOKEN)
 })
