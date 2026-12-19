@@ -1865,6 +1865,54 @@ button.quote-ref:hover {
   cursor: default;
 }
 
+/* Desktop: a small glass bar over selected text, placed by SelectionBar.tsx. Out of the flow, so nothing moves. */
+.selection-bar {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  left: 0;
+  animation: selection-bar-in 120ms ease-out;
+}
+
+.selection-bar .format-bar {
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+}
+
+.selection-bar .format-btn {
+  min-width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+@keyframes selection-bar-in {
+  from {
+    opacity: 0;
+    translate: 0 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selection-bar {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .selection-bar .format-bar {
+    background: var(--panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* Send in every box: an icon-only round button at the bottom right. */
 .send-round {
   display: grid;

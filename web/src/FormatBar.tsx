@@ -40,12 +40,12 @@ const BUTTONS: readonly Button[] = [
   { style: "numbered", label: "Numbered list", keys: "Ctrl+Shift+7", aria: "Control+Shift+7", icon: LIST_ICON(true) },
 ]
 
-// The phone's row over selected text: typing "- " or "1. " starts a list there.
+// The row over selected text (phone and desktop): typing "- " or "1. " starts a list there.
 export const SELECTION_STYLES: readonly FormatStyle[] = ["bold", "italic", "strike", "code", "link"]
 
 const STEP: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 }
 
-export function FormatBar({ active, disabled, onFormat, aside, only }: { active: ReadonlySet<FormatStyle>; disabled: boolean; onFormat: (style: FormatStyle) => void; aside?: ReactNode; only?: readonly FormatStyle[] }) {
+export function FormatBar({ active, disabled, onFormat, only }: { active: ReadonlySet<FormatStyle>; disabled: boolean; onFormat: (style: FormatStyle) => void; only?: readonly FormatStyle[] }) {
   const shown = only === undefined ? BUTTONS : BUTTONS.filter((button) => only.includes(button.style))
   const [current, setCurrent] = useState(0)
   const buttons = useRef<Array<HTMLButtonElement | null>>([])
@@ -61,7 +61,7 @@ export function FormatBar({ active, disabled, onFormat, aside, only }: { active:
     else return
     event.preventDefault()
   }
-  const bar = (
+  return (
     <div className="format-bar" role="toolbar" aria-label="Formatting" onKeyDown={onKeyDown}>
       {shown.map((button, index) => (
         <button
@@ -85,14 +85,6 @@ export function FormatBar({ active, disabled, onFormat, aside, only }: { active:
           {button.icon}
         </button>
       ))}
-    </div>
-  )
-  // An aside (the Lead's "Where we stand?") shares the row at its right, outside the toolbar's arrow keys.
-  if (!aside) return bar
-  return (
-    <div className="format-row">
-      {bar}
-      {aside}
     </div>
   )
 }

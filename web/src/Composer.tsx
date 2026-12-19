@@ -25,6 +25,7 @@ import { Avatar } from "./Avatar.js"
 import { useAttachments } from "./useAttachments.js"
 import { activeStyles, applyEdit, continueList, formatEdit, formatForKey, type FormatStyle, type Selection, type TextEdit } from "./composeFormat.js"
 import { FormatBar, SELECTION_STYLES } from "./FormatBar.js"
+import { SelectionBar } from "./SelectionBar.js"
 import { insideOpenFence } from "./codeFence.js"
 import { expandPastes, isLongPaste, normalizePaste, pasteToken, pasteTokens, tokenDeleteEdit, type PasteToken } from "./pastedText.js"
 import { isKeptPaste, keepPaste, keptPaste } from "./pasteStore.js"
@@ -277,7 +278,7 @@ export function Composer(props: ComposerProps) {
   const pick = (agent: Agent): void => change(`@${agent.name} `)
   const complete = (entry: SlashEntry): void => change(entry.insert)
 
-  // A phone's box starts one line high. Formatting shows only over selected text; on the Lead, "+" holds images and the chart.
+  // Formatting shows only over selected text. A phone's box starts one line high; on the Lead, "+" holds images and the chart.
   const phone = useLayoutMode() === "compact"
   const rows = phone ? 1 : 2
   const [toolsWanted, setToolsOpen] = useState(false)
@@ -298,10 +299,10 @@ export function Composer(props: ComposerProps) {
     if (element) setSelection({ start: element.selectionStart, end: element.selectionEnd })
   }
 
-  // The phone's row over selected text follows the browser's own events: dragging iOS's handles fires no key or mouse event.
+  // The bar over selected text follows the browser's own events: dragging iOS's handles fires no key or mouse event.
   useEffect(() => {
     const element = input.current
-    if (!phone || element === null) return
+    if (element === null) return
     const read = (): void => {
       if (document.activeElement !== element) return
       const { selectionStart: start, selectionEnd: end } = element
@@ -313,7 +314,7 @@ export function Composer(props: ComposerProps) {
       document.removeEventListener("selectionchange", read)
       element.removeEventListener("select", read)
     }
-  }, [phone])
+  }, [])
 
   const edit = (next: TextEdit): void => {
     const element = input.current
@@ -901,7 +902,6 @@ export function Composer(props: ComposerProps) {
           attach([...event.dataTransfer.files])
         }}
       >
-        {!phone && <FormatBar active={activeStyles(text, selection)} disabled={disabled} onFormat={format} aside={props.formatAside} />}
         {phone && !disabled && selection.end > selection.start && (
           <div className="selection-format">
             <FormatBar active={activeStyles(text, selection)} disabled={false} onFormat={format} only={SELECTION_STYLES} />
@@ -977,6 +977,7 @@ export function Composer(props: ComposerProps) {
               edit({ start: element.selectionStart, end: element.selectionEnd, text: token, selectionStart: caret, selectionEnd: caret })
             }}
           />
+          {!phone && <SelectionBar input={input} selection={selection} active={activeStyles(text, selection)} disabled={disabled} onFormat={format} />}
         </div>
         <input
           ref={picker}
@@ -996,6 +997,8 @@ export function Composer(props: ComposerProps) {
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
           </svg>
         </button>}
+        {/* Desktop: the Lead's Ask / Auto and "Where we stand?" sit beside attach. */}
+        {!phone && props.formatAside !== undefined && <span className="composer-aside-row">{props.formatAside}</span>}
         <MicButton voice={voice} disabled={disabled} />
         <VoiceNote voice={voice} />
         {props.beside}
