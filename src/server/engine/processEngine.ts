@@ -102,6 +102,8 @@ export interface ProcessEngineDeps {
   // API providers (beta): what this run starts with. null is the normal login; else the provider's environment (given to
   // this one process only, after secrets are removed) and its key, or a plain note on why the run cannot start. The key is
   // removed from everything the run writes. Read at each start and resume.
+  // Got6's own stored secrets (e.g. a connector token) cut from every agent output line, in case an agent reads one.
+  outputSecrets?: () => readonly string[]
   providerOf?: (run: { kind: string; agent: { paneId: string; name: string }; space: { id: string; label: string }; lead: boolean; fresh: boolean }) => { ok: true; env: Record<string, string>; secret: string | null; label: string; provider: { id: string; modelSet: boolean } } | { ok: false; note: string } | null
   // Added to each run's environment, beside the pane id its hooks report (GOT6_PANE_ID).
   env?: Readonly<Record<string, string>>
@@ -519,7 +521,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: providerSecrets, settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null, oneCall: false, rules: ruleArgs.join("\n") }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: [...providerSecrets, ...(deps.outputSecrets?.() ?? [])], settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null, oneCall: false, rules: ruleArgs.join("\n") }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))

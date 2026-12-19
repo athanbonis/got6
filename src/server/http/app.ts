@@ -216,6 +216,8 @@ import type { PrRef } from "../../shared/prWatch.js"
 import { parsePrFacts, prInlineArgs, prViewArgs } from "../prs/prFacts.js"
 import { createSeenBook } from "../prs/prSeen.js"
 import { prTools } from "../agentTools/prTools.js"
+import { registerJiraRoutes } from "../connectors/jira/jiraRoutes.js"
+import { jiraToolsNow, type JiraFetch, type JiraStore } from "../connectors/jira/index.js"
 import { createStepBook, reportStepsTool } from "../agentTools/stepTools.js"
 import { createArtifactBook, showArtifactTool } from "../agentTools/artifactTools.js"
 import { createMemoryArtifactStore, type ArtifactStore } from "../agentTools/artifactStore.js"
@@ -404,6 +406,8 @@ export interface AppDeps {
   }
   // API providers (beta); without it, those routes do not exist.
   providers?: ProvidersStore
+  // The Jira connector: its sign-in (off until a token is pasted) and the HTTP layer it calls with (a fake in tests).
+  jira?: { store: JiraStore; fetch?: JiraFetch }
   // What runs the lead (Settings); without it the lead runs as before: the first kind that can lead.
   leadEngine?: { store: LeadEngineStore; facts: () => LeadFacts }
   // Report a bug (and the lead's bug-report draft); without it those routes and tools do not exist.
@@ -625,14 +629,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.commandRunner
-                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), standing: (top) => repoStanding(top, standingFacts()), ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? []), ...(deps.jira?.store.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), standing: (top) => repoStanding(top, standingFacts()), ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.searchRunner && deps.permissions
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.searchRunner
-                return { webSearches: { runner, args: (agent: EngineSnapshot["agents"][number]) => savedRunArgs(agent.agentType, settings.model(agent), settings.effort(agent)), accountFolder: (paneId: string) => (deps.engine.accountFolderOf ? deps.engine.accountFolderOf(paneId) : null), secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { webSearches: { runner, args: (agent: EngineSnapshot["agents"][number]) => savedRunArgs(agent.agentType, settings.model(agent), settings.effort(agent)), accountFolder: (paneId: string) => (deps.engine.accountFolderOf ? deps.engine.accountFolderOf(paneId) : null), secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? []), ...(deps.jira?.store.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),
@@ -1225,8 +1229,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ]
     // PR and CI as one line each; wait_for blocks, so the lead (which has follow_up_job) does not get it.
     const prToolList = deps.prStatusGh ? prTools({ gh: deps.prStatusGh, now, owner: paneId, seen: prSeen }, { wait: !lead }) : []
+    const jiraList = deps.jira ? jiraToolsNow(deps.jira.store, deps.jira.fetch ?? ((url, init) => fetch(url, init))) : []
     const saveTool = agent !== undefined && savesBefore(agent) ? [saveNotebookTool({ paneId, snapshot: () => poller.current(), save: (pane, session, text) => compactionSave?.save(findAgent(pane) ?? agent, session, text) ?? Promise.resolve(false) })] : []
-    return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, artifactTool, ...stepsTool, ...gateTool, ...prToolList]
+    return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, artifactTool, ...stepsTool, ...gateTool, ...prToolList, ...jiraList]
   }
   if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor, { withFreshSnapshot, save: (space, rule) => spaceHomes.addAllowRule(space, rule) })
   registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })
@@ -1253,6 +1258,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, kindNote: accountNote, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}), ...(tools ? { tools } : {}) })
   if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: () => (deps.providers?.view() ?? []).map((view) => ({ id: view.id, label: view.shown, enabled: view.config.enabled, ready: deps.providers?.ready(view.id) === true })) } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
+  if (deps.jira) registerJiraRoutes(app, deps.jira.store)
   if (updates) registerUpdateRoutes(app, updates)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })
 

@@ -406,3 +406,9 @@ A `follow_up_job` on a PR (merged, checks green or red, conflicting, new comment
 
 - `server/prWatch.test.ts`: the verdict, the lines, the seen marks, the polling and the three tools
 - `server/followUps.test.ts`: "a new comment wakes the lead once, not for comments from before the follow-up, never twice"; "a timer fires after its minutes, once; a PR can't be watched without gh"
+
+## 36. Jira connector: read only, off without a token, token stays in its file
+
+The Jira tools only make GET calls to the owner's own site (`connectors/jira/jiraClient.ts`); there is no write call. They are not listed on Got6's MCP server until the owner has pasted a site, email and token in Settings, and are gone again after "Remove token". The token is in `connector-secrets.json` (mode 600) and in the Authorization header of those calls: never in a reply, an error text, a URL, a log line or an agent's environment. Like a provider key, the token (and any earlier one) is cut word for word from the activity log, agent output lines, lead command and search output, and bug reports; it is also kept out of every child process environment. The routes are owner only (the lead gets 403 on a change). Got6 adds no block on an engine's own connectors.
+
+- `server/jira.test.ts`: "the tools are listed only while a token is set, and only read"; "the sign-in is saved at mode 600, reloaded, and cleared"; "errors are short, never echo the body, and never hold the token"; "routes: status and delete never show the token..."
