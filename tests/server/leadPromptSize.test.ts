@@ -4,7 +4,7 @@ import type { Message } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { QueuedTask } from "../../src/server/lead/leadQueue.js"
 import { newStatusMemory } from "../../src/server/lead/statusDigest.js"
-import { leadIntroText, statusText } from "../../src/server/lead/leadTools.js"
+import { leadIntroText, leadMcpTools, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
 
 // A fixed desk: 4 spaces x 5 agents, 8 open cards, 4 held messages. Sizes are in characters.
 const spaces = ["alpha", "beta", "gamma", "delta"].map((label, index) => ({ id: `w${index}`, label }))
@@ -47,4 +47,20 @@ test("unchanged cards and queued messages shrink; a new one shows in full", () =
 
 test("the lead is told to mention missing connections in its answer", () => {
   expect(leadIntroText("Got6", "")).toContain("connection that is missing")
+})
+
+test("the lead hands PR, CI and release mechanics to a project agent", () => {
+  const text = leadIntroText("Got6", "")
+  expect(text).toContain("Mechanics go to an agent in the project's space")
+  expect(text).toContain("don't run gh run watch or gh pr create yourself")
+  expect(text).toContain('never "local-run"')
+})
+
+test("scheduled_jobs stays a short tool: description and schema under 400 characters", () => {
+  const deps = { scheduledJobs: async () => ({ ok: true as const, text: "" }) } as unknown as LeadToolDeps
+  const tool = leadMcpTools(deps).find((one) => one.name === "scheduled_jobs")
+  const size = JSON.stringify({ description: tool?.description, inputSchema: tool?.inputSchema }).length
+  console.log(`scheduled_jobs tool size: ${size}`)
+  expect(tool).toBeDefined()
+  expect(size).toBeLessThan(400)
 })
