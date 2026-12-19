@@ -119,6 +119,8 @@ export function ownerLastAt(messages: readonly Message[], leadPaneId: string | n
 
 // What the wake keeps across a restart: the held names and notices, nudge times, and which replies were seen.
 export interface WakeState {
+  // WAKE_VERSION when saved by this code; left out by older Got6, whose since mark never moved.
+  version?: number
   since: string
   seen: string[]
   names: string[]
@@ -135,6 +137,8 @@ export interface WakeState {
 export type HeldReply = { id: string; told: boolean }
 
 const MAX_SEEN = 1000
+// 2: the since mark moves on as Got6 runs. A state without it is from before, once.
+export const WAKE_VERSION = 2
 // Replies older than this before the last save are past the since mark: never looked at again, so seen only keeps newer
 // ones and its cap can't drop a reply that would then come back on a restart. Wide enough for a reply stored late.
 export const SEEN_WINDOW_MS = 60 * 60_000
@@ -157,7 +161,7 @@ export function parseWakeState(raw: unknown): WakeState | null {
       if (typeof one === "object" && one !== null && typeof (one as { id?: unknown }).id === "string") held[name] = { id: (one as { id: string }).id, told: (one as { told?: unknown }).told === true }
     }
   }
-  return { since: value.since, seen: strings(value.seen), names: strings(value.names), notices: strings(value.notices), sent, ...(Array.isArray(value.noted) ? { noted: strings(value.noted) } : {}), ...(Object.keys(replies).length > 0 ? { replies } : {}), ...(Object.keys(held).length > 0 ? { held } : {}) }
+  return { ...(typeof value.version === "number" ? { version: value.version } : {}), since: value.since, seen: strings(value.seen), names: strings(value.names), notices: strings(value.notices), sent, ...(Array.isArray(value.noted) ? { noted: strings(value.noted) } : {}), ...(Object.keys(replies).length > 0 ? { replies } : {}), ...(Object.keys(held).length > 0 ? { held } : {}) }
 }
 
 export interface LeadWakeDeps {
@@ -203,6 +207,12 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
   // Kept from the last run, replies stored while Got6 was down still count.
   // Moves on as Got6 runs (SEEN_WINDOW_MS behind), so seen stays small.
   let since = loaded?.since ?? new Date(deps.now()).toISOString()
+  // Once, for a state saved before the mark moved on: its seen list was cut, so replies past an hour ago are taken as
+  // seen. A versioned state keeps its mark, so replies stored while Got6 was down still count after any downtime.
+  if (loaded !== null && (loaded.version ?? 1) < WAKE_VERSION) {
+    const mark = new Date(deps.now() - SEEN_WINDOW_MS).toISOString()
+    if (mark > since) since = mark
+  }
   // Each seen reply's time, once looked at in this run; ids kept from the last run have none until then.
   const seen = new Map<string, string | null>((loaded?.seen ?? []).map((id) => [id, null]))
   const noted = new Set<string>(loaded?.noted ?? [])
@@ -222,7 +232,7 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
       for (const [id, at] of seen) if (at === null || at <= since) seen.delete(id)
     }
     const kept = [...seen.keys()].slice(-MAX_SEEN)
-    deps.state?.save({ since, seen: kept, names: [...names], notices: [...notices], sent: [...sent], noted: [...noted].slice(-MAX_SEEN), replies: Object.fromEntries(latest), ...(held.size > 0 ? { held: Object.fromEntries(held) } : {}) })
+    deps.state?.save({ version: WAKE_VERSION, since, seen: kept, names: [...names], notices: [...notices], sent: [...sent], noted: [...noted].slice(-MAX_SEEN), replies: Object.fromEntries(latest), ...(held.size > 0 ? { held: Object.fromEntries(held) } : {}) })
   }
 
   const take = (snapshot: EngineSnapshot): void => {

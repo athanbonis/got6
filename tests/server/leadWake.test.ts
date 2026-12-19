@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { AgentStatus, Message } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { Guarded, RunFresh } from "../../src/server/engine/freshGuard.js"
-import { createLeadWake, EXCERPT_CHARS, HELD_STALL_MS, SEEN_WINDOW_MS, heldLine, INLINE_REPLIES, NUDGE_GAP_MS, NUDGES_PER_HOUR, nudgeAllowed, nudgeText, ownerLastAt, QUIET_LINE, parseWakeState, repliesForLead, replyExcerpt, type LeadWakeDeps, type WakeState } from "../../src/server/lead/leadWake.js"
+import { createLeadWake, EXCERPT_CHARS, HELD_STALL_MS, SEEN_WINDOW_MS, WAKE_VERSION, heldLine, INLINE_REPLIES, NUDGE_GAP_MS, NUDGES_PER_HOUR, nudgeAllowed, nudgeText, ownerLastAt, QUIET_LINE, parseWakeState, repliesForLead, replyExcerpt, type LeadWakeDeps, type WakeState } from "../../src/server/lead/leadWake.js"
 import type { SendOutcome } from "../../src/server/engine/sendPath.js"
 import { notebookAsk, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
 import { retryPrompt } from "../../src/server/gates/gatePrompt.js"
@@ -776,4 +776,39 @@ test("a reply from an agent not in the snapshot yet still counts once it shows u
   snap = SNAP
   await wake.check(snap)
   expect(sends).toEqual([woke("alpha")])
+})
+
+// Got6 comes back at 12:00 with a lead task to alpha at 08:00, an old reply at 08:01 and one at 11:30 while it was down.
+function downtime(version: number | undefined) {
+  const saves: WakeState[] = []
+  const initial: WakeState = { ...(version === undefined ? {} : { version }), since: "2026-12-19T07:00:00Z", seen: [], names: [], notices: [], sent: [] }
+  const run = setup({ state: { initial, save: (next) => void saves.push(structuredClone(next)) } })
+  run.later(Date.parse("2026-12-19T12:00:00Z"))
+  run.messages.push(prompt("p1", "2026-12-19T08:00:00Z", { lead: "Boss" }), reply("p1", "alpha", "2026-12-19T08:01:00Z", { text: "Old." }), reply("p1", "alpha", "2026-12-19T11:30:00Z", { text: "Stored while down." }))
+  return { ...run, saves }
+}
+
+test("a state saved by older Got6 takes replies past an hour ago as seen, once", async () => {
+  const { sends, saves, tick } = downtime(undefined)
+  await tick()
+  expect(sends).toEqual([{ paneId: "lead", text: `alpha replied:\nStored while down.\nread_reply only if you need a full reply.\n${QUIET_LINE}` }])
+  expect(saves.at(-1)?.version).toBe(WAKE_VERSION)
+  expect(sends[0]?.text).not.toContain("Old.")
+})
+
+test("a versioned state keeps its mark: replies stored while Got6 was down long still wake the lead", async () => {
+  const { sends, tick } = downtime(WAKE_VERSION)
+  await tick()
+  expect(sends).toHaveLength(1)
+  // Both are new to it; the nudge shows alpha's latest.
+  expect(sends[0]?.text).toContain("Stored while down.")
+  const second = downtime(WAKE_VERSION)
+  second.messages.splice(2, 1)
+  await second.tick()
+  expect(second.sends[0]?.text).toContain("Old.")
+})
+
+test("saved state keeps its version", () => {
+  expect(parseWakeState({ version: 2, since: "x" })?.version).toBe(2)
+  expect(parseWakeState({ since: "x" })?.version).toBeUndefined()
 })
