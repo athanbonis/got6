@@ -3,6 +3,7 @@ import { chooseModel, deleteVoiceCache, type VoiceModel } from "./voiceModel.js"
 import { VOICE_MODELS } from "../../src/shared/voiceManifest.js"
 import { deleteDownload, fetchDownloadStatus } from "./voiceDownload.js"
 import { parseReply, type WorkerRequest } from "./voiceProtocol.js"
+import { TOUCH_QUERY } from "./phoneScreen.js"
 import type { VoicePrefs } from "./voicePrefs.js"
 
 // The page side of the voice worker: one worker, one model at a time, and a status the UI can show.
@@ -45,6 +46,11 @@ export async function hasWebGpu(): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+// A touch screen as the main pointer: a phone or tablet, where the larger model can use up the page's memory.
+export function onPhone(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(TOUCH_QUERY).matches
 }
 
 function startWorker(): Worker {
@@ -130,7 +136,7 @@ export function ensureVoiceModel(prefs: VoicePrefs): Promise<boolean> {
   if (loading !== null) return loading
   const mine = epoch
   const attempt = (async (): Promise<boolean> => {
-    const model = chooseModel(prefs.model, await hasWebGpu())
+    const model = chooseModel(prefs.model, await hasWebGpu(), onPhone())
     if (status.phase === "ready" && status.model?.id === model.id && status.model.device === model.device) return true
     if ((await fetchDownloadStatus(model.manifestId))?.phase !== "ready") return false
     if (mine !== epoch) return false

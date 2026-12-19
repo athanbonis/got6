@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { autoDownload, talkSaves, talkSetupPhase, talkStatusText, talkSwitchOn } from "./talkSetupView.js"
 import { fetchDownloadStatus, percentOf, runDownload, serverApi, type DownloadStatus } from "./voiceDownload.js"
-import { ensureVoiceModel, hasWebGpu, stopVoice } from "./voiceEngine.js"
+import { ensureVoiceModel, hasWebGpu, onPhone, stopVoice } from "./voiceEngine.js"
 import { chooseModel } from "./voiceModel.js"
 import { useVoicePrefs } from "./voicePrefs.js"
 import { saveVoiceServer, useVoiceServer } from "./voiceServer.js"
@@ -16,7 +16,7 @@ export function TalkSetup() {
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const alive = useRef(true)
-  const model = gpu === null ? null : chooseModel(prefs.model, gpu)
+  const model = gpu === null ? null : chooseModel(prefs.model, gpu, onPhone())
   const phase = talkSetupPhase(server, download)
   const on = talkSwitchOn(server)
 
