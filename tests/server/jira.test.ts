@@ -131,7 +131,8 @@ test("the tools are listed only while a token is set, and only read", async () =
   expect(jira.calls).toHaveLength(0)
 })
 
-test("the sign-in is saved at mode 600, reloaded, and cleared", async () => {
+// Windows has no Unix file modes, so 0600 cannot be checked there.
+test.skipIf(process.platform === "win32")("the sign-in is saved at mode 600, reloaded, and cleared", async () => {
   const store = openJiraStore(dir)
   await store.set(INPUT)
   const file = path.join(dir, "connector-secrets.json")
