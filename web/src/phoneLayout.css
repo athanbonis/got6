@@ -306,7 +306,7 @@
   }
 
   /* The title gives way first: it is cut with an ellipsis before the ring, Auto, search or profile move. */
-  :is(.shell > .channel > .channel-head, .shell > * > .channel > .channel-head, .list-page > .list-column > .channel-head) > h1 {
+  :is(.shell > .channel > .channel-head, .shell > * > .channel > .channel-head) > h1 {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -483,26 +483,6 @@
     --fade-after: 36px !important;
   }
 
-  /* Spaces, level 1: the list is a page of its own (historyLevels.ts). */
-  .app .shell.list-page > .list-column {
-    display: flex;
-    flex-direction: column;
-    width: auto;
-    min-height: 0;
-    border-right: 0;
-  }
-
-  .list-page > .list-column > .channel-head {
-    flex: none;
-    min-height: 52px;
-    padding: 0 152px 0 20px;
-  }
-
-  .list-page > .list-column > nav {
-    flex: 1 1 0;
-    min-height: 0;
-  }
-
   .space-status {
     display: block;
     overflow: hidden;
@@ -525,11 +505,11 @@
     background: var(--needs);
   }
 
-  .list-page .nav-item:has(.space-status) {
+  .projects-drawer .nav-item:has(.space-status) {
     min-height: 56px;
   }
 
-  .list-page .nav-item:has(.space-status) > .truncate {
+  .projects-drawer .nav-item:has(.space-status) > .truncate {
     flex: 1 1 0;
   }
 
@@ -701,77 +681,42 @@
     background: light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.6));
   }
 
-  .list-column .side-scroll,
+  /* The space sidebar in the drawer: it scrolls on its own, with room to breathe. */
   .projects-drawer {
-    padding: 10px 12px 20px;
+    display: flex;
+    flex-direction: column;
   }
 
-  .projects-drawer {
-    overflow-y: auto;
+  .projects-drawer > .sidebar {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  :is(.list-column, .projects-drawer) .side-scroll {
+    padding: 10px 12px 20px;
     overscroll-behavior: contain;
   }
 
-  .projects-drawer ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .projects-drawer :is(.nav-item, .link) {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: var(--tap);
-    font-size: 16px;
-    text-align: left;
-  }
-
-  .projects-drawer .link {
-    padding: 0 8px;
-  }
-
-  .projects-name {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-
-  .projects-state {
-    color: var(--muted);
-    font-size: 13px;
-  }
-
-  .projects-state.needs {
-    color: var(--needs-text);
-  }
-
-  .projects-drawer .side-heading {
-    margin: 18px 8px 6px;
-    font-size: 12px;
-  }
-
-  .list-column :is(.nav-item, .member, .link) {
+  :is(.list-column, .projects-drawer) :is(.nav-item, .member, .link) {
     min-height: var(--tap);
   }
 
-  .list-column :is(.nav-item, .link, .member-name-button) {
+  :is(.list-column, .projects-drawer) :is(.nav-item, .link, .member-name-button) {
     font-size: 16px;
   }
 
-  .list-column .member {
+  :is(.list-column, .projects-drawer) .member {
     display: flex;
     flex-direction: column;
     justify-content: center;
   }
 
-  .list-column .side-heading {
+  :is(.list-column, .projects-drawer) .side-heading {
     margin-top: 18px;
     font-size: 12px;
   }
 
-  .list-column .group-head .side-heading {
+  :is(.list-column, .projects-drawer) .group-head .side-heading {
     margin-top: 0;
   }
 

@@ -60,8 +60,6 @@ export interface ShellSpacesProps {
   layers: readonly ShellLayer[]
   summary: string
   onOpenSpace: (spaceId: string) => void
-  // The plain list of spaces.
-  onAllSpaces?: () => void
   // Whole or open into layers; the pane owns it so Back and Esc close the layers first.
   pick: SpacesPick
   onPick: (next: SpacesPick) => void
@@ -108,11 +106,6 @@ export function ShellSpaces(props: ShellSpacesProps) {
             />
           )}
         </div>
-        {props.onAllSpaces && (
-          <button type="button" className="ss-pill" onClick={props.onAllSpaces}>
-            All spaces <Chev />
-          </button>
-        )}
         <div className="ss-list">
           {hint !== null && layer && (
             <button type="button" className="ss-hint" onClick={() => props.onOpenSpace(layer.id)}>

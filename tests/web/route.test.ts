@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { hashFor, isActivityPage, isOldHomeHash, isSpacesList, isSpacesShell, parseHash, routeKey, type Route } from "../../web/src/route.js"
+import { hashFor, isActivityPage, isOldHomeHash, isOldSpacesHash, parseHash, routeKey, type Route } from "../../web/src/route.js"
 
 test("Activity, an opened Activity item and a space each have their own hash", () => {
   expect(hashFor({ view: "activity" })).toBe("#/activity")
@@ -45,13 +45,10 @@ test("Lead has its own hash, and old Today and Brief links open Lead", () => {
   expect(parseHash("#/brief")).toEqual({ view: "lead" })
 })
 
-test("Spaces is the shell; #/spaces/all is the plain list, and both read back", () => {
+test("Spaces reads back, and the old #/spaces/all list opens it", () => {
   expect(hashFor({ view: "spaces" })).toBe("#/spaces")
-  expect(hashFor({ view: "spaces", all: true })).toBe("#/spaces/all")
   expect(parseHash("#/spaces")).toEqual({ view: "spaces" })
-  expect(parseHash("#/spaces/all")).toEqual({ view: "spaces", all: true })
-  expect(isSpacesShell({ view: "spaces" })).toBe(true)
-  expect(isSpacesShell({ view: "spaces", all: true })).toBe(false)
-  expect(isSpacesList({ view: "spaces", all: true })).toBe(true)
-  expect(isSpacesList({ view: "lead" })).toBe(false)
+  expect(parseHash("#/spaces/all")).toEqual({ view: "spaces" })
+  expect(isOldSpacesHash("#/spaces/all")).toBe(true)
+  expect(isOldSpacesHash("#/spaces")).toBe(false)
 })
