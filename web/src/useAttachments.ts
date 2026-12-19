@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { uploadImage } from "./api.js"
 import { isHandheld } from "./phoneScreen.js"
 import { asJpeg, needsJpeg } from "./photoUpload.js"
-import { capText, fileKindFor, markFailed, markReady, precheck, roomFor, UPLOAD_ERRORS, without, type Attachment } from "./attachments.js"
+import { capText, fileKindFor, markFailed, rememberFile, markReady, precheck, roomFor, UPLOAD_ERRORS, without, type Attachment } from "./attachments.js"
 
 export interface Attachments {
   items: Attachment[]
@@ -43,6 +43,7 @@ export function useAttachments(): Attachments {
       void (async () => {
         const photo = convert ? await asJpeg(file) : file
         const result = photo === null ? { ok: false as const, error: precheck(file) ?? ("failed" as const) } : await uploadImage(photo, as)
+        if (result.ok && as !== undefined) rememberFile(result.id, file.name, file.size)
         setItems((list) => (result.ok ? markReady(list, key, result.id) : markFailed(list, key, UPLOAD_ERRORS[result.error])))
       })()
     }

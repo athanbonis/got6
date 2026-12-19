@@ -56,6 +56,30 @@ export function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+// A long name cut in the middle so the end (its extension) stays: "quarterly-plan…final.pdf". max counts characters.
+export function middleTruncate(name: string, max = 28): string {
+  const chars = [...name]
+  if (chars.length <= max || max < 5) return name
+  const dot = name.lastIndexOf(".")
+  const tail = dot > 0 && [...name.slice(dot)].length <= 8 ? [...name.slice(dot)].length + 3 : Math.floor((max - 1) / 2)
+  const end = Math.min(tail, max - 2)
+  return `${chars.slice(0, max - 1 - end).join("")}…${chars.slice(chars.length - end).join("")}`
+}
+
+// One line for a file's chip: "canvas.pdf · 3.2 MB"; the kind alone when the name is not known (older messages).
+export function fileChipText(kind: FileKind, file: { name: string; size: number } | undefined): string {
+  return file === undefined ? FILE_LABELS[kind] : `${middleTruncate(file.name)} · ${formatSize(file.size)}`
+}
+
+// Names of the files attached in this tab, by id, so the send can carry them and a bubble can show them before the server's copy arrives.
+const known = new Map<string, { name: string; size: number }>()
+export function rememberFile(id: string, name: string, size: number): void {
+  known.set(id, { name, size })
+}
+export function knownFile(id: string): { name: string; size: number } | undefined {
+  return known.get(id)
+}
+
 export const FILE_LABELS: Record<FileKind, string> = { html: "HTML file", pdf: "PDF", txt: "Text file", md: "Markdown file", json: "JSON file", csv: "CSV file" }
 
 // A paste with text in it stays a text paste; only an image-only clipboard attaches.

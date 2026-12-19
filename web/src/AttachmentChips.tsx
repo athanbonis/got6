@@ -1,4 +1,4 @@
-import { formatSize, type Attachment } from "./attachments.js"
+import { formatSize, middleTruncate, type Attachment } from "./attachments.js"
 
 export function AttachmentChips({ items, onRemove }: { items: readonly Attachment[]; onRemove: (key: string) => void }) {
   if (items.length === 0) return null
@@ -8,7 +8,7 @@ export function AttachmentChips({ items, onRemove }: { items: readonly Attachmen
         <li key={item.key} className={`attachment ${item.status}`}>
           {item.preview === "" ? (
             <span className="msg-image placeholder small" title={item.name}>
-              {item.name || "File"} · {formatSize(item.size)}
+              {middleTruncate(item.name || "File")} · {formatSize(item.size)}
             </span>
           ) : (
             <img src={item.preview} alt={`Attached image ${index + 1}`} />

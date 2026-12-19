@@ -22,7 +22,8 @@ const allThere = async (files: readonly string[]): Promise<boolean> => (await Pr
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
-export type AttachedImage = { id: string; path: string }
+// name and size: set for an attached file (display only, kept with the message).
+export type AttachedImage = { id: string; path: string; name?: string; size?: number }
 
 // Agents the app started that have not had a prompt from it yet; the first prompt carries the space's context
 // (spaces/spaceContext.ts makes it).
@@ -207,6 +208,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     const talking = talk && !command
     const extra = command ? [] : [firstPrompt ? spaceContextOf(agent) : null, status, reminded, restored, inline ? instructionOf(agent) : null, talking ? TALK_NOTE : null].filter((part) => part !== null)
     const promptText = command ? text : toPromptText(context === undefined ? typed : `${context}\n\n${typed}`, extra.length > 0 ? extra.join("\n\n") : null)
+    const storedFiles = images.flatMap((image) => (image.name !== undefined && image.size !== undefined ? [{ id: image.id, name: image.name, size: image.size }] : []))
     const held = deps.hold?.on() === true
     if (held) {
       try {
@@ -247,6 +249,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
       ...(replyTo === undefined ? {} : { replyTo }),
       ...(standup ? { standup } : {}),
       ...(images.length > 0 ? { images: images.map((image) => image.id) } : {}),
+      ...(storedFiles.length > 0 ? { files: storedFiles } : {}),
       ...(command ? { command } : {}),
       ...(lead === undefined ? {} : { lead }),
       ...(pastes.length > 0 ? { pastes: [...pastes] } : {}),

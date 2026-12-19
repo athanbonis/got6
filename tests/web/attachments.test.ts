@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { ACCEPT_ATTRIBUTE, attachmentBlock, fileKindFor, formatSize, markFailed, markReady, pastedImages, precheck, readyIds, roomFor, tooLargeText, UPLOAD_ERRORS, without, type Attachment } from "../../web/src/attachments.js"
+import { ACCEPT_ATTRIBUTE, attachmentBlock, fileChipText, fileKindFor, formatSize, knownFile, middleTruncate, rememberFile, markFailed, markReady, pastedImages, precheck, readyIds, roomFor, tooLargeText, UPLOAD_ERRORS, without, type Attachment } from "../../web/src/attachments.js"
 import { sendErrorFrom, uploadErrorFrom } from "../../web/src/api.js"
 import { imageSourceFor } from "../../web/src/imageUrls.js"
 
@@ -97,4 +97,30 @@ test("sizes read plainly", () => {
   expect(formatSize(2.3 * 1024 * 1024)).toBe("2.3 MB")
   expect(formatSize(25 * 1024 * 1024)).toBe("25.0 MB")
   expect(formatSize(-1)).toBe("")
+})
+
+test("a long name is cut in the middle and keeps its extension", () => {
+  expect(middleTruncate("canvas.pdf")).toBe("canvas.pdf")
+  const cut = middleTruncate("quarterly-planning-review-final-version-3.pdf", 24)
+  expect(cut.length).toBe(24)
+  expect(cut.endsWith("-3.pdf")).toBe(true)
+  expect(cut).toContain("…")
+  expect(cut.startsWith("quarterly")).toBe(true)
+  const noExtension = middleTruncate("a".repeat(60), 20)
+  expect(noExtension.length).toBe(20)
+  expect(noExtension).toContain("…")
+  expect(middleTruncate("x".repeat(30) + ".markdown-extra-long", 12).length).toBeLessThanOrEqual(12)
+})
+
+test("a file chip reads 'name · size', or the kind for an older message", () => {
+  expect(fileChipText("pdf", { name: "canvas.pdf", size: 3.2 * 1024 * 1024 })).toBe("canvas.pdf · 3.2 MB")
+  expect(fileChipText("csv", { name: "a".repeat(80) + ".csv", size: 2048 })).toMatch(/^a+….*\.csv · 2 KB$/)
+  expect(fileChipText("pdf", undefined)).toBe("PDF")
+  expect(fileChipText("txt", undefined)).toBe("Text file")
+})
+
+test("names kept in this tab are found by id", () => {
+  rememberFile("x.pdf", "plan.pdf", 10)
+  expect(knownFile("x.pdf")).toEqual({ name: "plan.pdf", size: 10 })
+  expect(knownFile("nope")).toBeUndefined()
 })

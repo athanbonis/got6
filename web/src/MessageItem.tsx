@@ -380,7 +380,7 @@ function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status:
               <PromptText id={message.id} text={message.pastes === undefined ? withoutLeadMention(shownLeadText(message), leadName) : message.text} pastes={message.pastes} lead={null} />
             )}
           </div>
-          {message.images !== undefined && message.images.length > 0 && <MessageImages ids={message.images} />}
+          {message.images !== undefined && message.images.length > 0 && <MessageImages ids={message.images} files={message.files} />}
           {message.talk === true && (
             <span className="muted small talk-mark" title="Said in Talk mode">
               Talk

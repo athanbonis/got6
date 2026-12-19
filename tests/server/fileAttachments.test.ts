@@ -8,9 +8,9 @@ import { createImageStore, type ImageStore } from "../../src/server/messages/ima
 import { createPoller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
 import { openSpaceHomes } from "../../src/server/spaces/spaceHomes.js"
-import { openStore } from "../../src/server/messages/store.js"
+import { openStore, type Store } from "../../src/server/messages/store.js"
 import { fileKindOf, imageKindOf, isFileId, isImageId, MAX_ATTACHMENT_BYTES, parseImageIds } from "../../src/shared/imageId.js"
-import { fakeEngine } from "./fakes.js"
+import { fakeEngine, type FakeEngine } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
 import { tempDir } from "./tempDir.js"
 
@@ -51,14 +51,16 @@ describe("pdf and text attachments", () => {
   let cwd: string
   let images: ImageStore
   let app: FastifyInstance
+  let store: Store
+  let engine: FakeEngine
 
   beforeEach(async () => {
     dir = await tempDir("standup-files-")
     cwd = path.join(dir, "work")
     await mkdir(cwd)
     images = createImageStore(path.join(dir, "images"))
-    const store = await openStore(dir)
-    const engine = fakeEngine()
+    store = await openStore(dir)
+    engine = fakeEngine()
     const poller = createPoller(engine, store)
     await poller.tick()
     app = buildApp({
@@ -147,5 +149,49 @@ describe("pdf and text attachments", () => {
     await utimes(path.join(dir, "images", id), old, old)
     expect(await images.sweep(30 * 24 * 60 * 60_000)).toBe(2)
     await writeFile(path.join(dir, "keep"), "x")
+  })
+
+  const send = (payload: Record<string, unknown>) => app.inject({ method: "POST", url: "/api/messages", headers: sessionHeaders(KEY), payload: { paneId: "w1:p1", text: "see", ...payload } })
+
+  test("a sent file keeps its clean name and the stored size, and it survives a reload", async () => {
+    const id: string = (await upload(PDF, "pdf")).json().id
+    const res = await send({ images: [id], files: [{ id, name: "../../tmp/canvas.pdf", size: 7 }] })
+    expect(res.statusCode).toBe(200)
+    const saved = store.all()[0]
+    // The size is the stored file's, not the client's word for it.
+    expect(saved.kind === "prompt" && saved.files).toEqual([{ id, name: "canvas.pdf", size: PDF.length }])
+    // The agent still gets the random-id path, never the name.
+    expect(engine.prompts[0][1]).toContain(id)
+    expect(engine.prompts[0][1]).not.toContain("canvas")
+    const again = await openStore(dir)
+    const loaded = again.all()[0]
+    expect(loaded.kind === "prompt" && loaded.files).toEqual([{ id, name: "canvas.pdf", size: PDF.length }])
+  })
+
+  test("a message without file names still sends, and shows no files", async () => {
+    const id: string = (await upload(PDF, "pdf")).json().id
+    expect((await send({ images: [id] })).statusCode).toBe(200)
+    const saved = store.all()[0]
+    expect(saved.kind === "prompt" && saved.files).toBeUndefined()
+  })
+
+  test("bad names, sizes, ids not among the images and picture ids are refused", async () => {
+    const id: string = (await upload(PDF, "pdf")).json().id
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
+    const pictureId: string = (await app.inject({ method: "POST", url: "/api/images", headers: UPLOAD, payload: png })).json().id
+    const other: string = (await upload(Buffer.from("hello"), "txt")).json().id
+    const bad: Record<string, unknown>[] = [
+      { images: [id], files: [{ id, name: "..", size: 1 }] },
+      { images: [id], files: [{ id, name: 5, size: 1 }] },
+      { images: [id], files: [{ id, name: "a.pdf", size: MAX_ATTACHMENT_BYTES + 1 }] },
+      { images: [id], files: [{ id, name: "a.pdf", size: -3 }] },
+      { images: [id], files: [{ id: other, name: "a.txt", size: 5 }] },
+      { images: [pictureId], files: [{ id: pictureId, name: "a.png", size: 5 }] },
+      { images: [id], files: "x" },
+      { files: [{ id, name: "a.pdf", size: 1 }] },
+    ]
+    for (const body of bad) expect((await send(body)).statusCode).toBe(400)
+    expect(engine.prompts).toHaveLength(0)
+    expect(store.all()).toHaveLength(0)
   })
 })

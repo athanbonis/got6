@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { imageKindOf, isFileId, type FileKind } from "../../src/shared/imageId.js"
-import { FILE_LABELS } from "./attachments.js"
+import { fileChipText, knownFile } from "./attachments.js"
+import type { AttachedFile } from "../../src/shared/attachedFiles.js"
 import { Dialog } from "./Dialog.js"
 import { loadImage, openAttachment, type ImageSource } from "./imageUrls.js"
 import { ZoomImage } from "./ZoomImage.js"
@@ -19,17 +20,17 @@ function useImage(id: string): ImageSource | "loading" {
   return source
 }
 
-function Thumbnail({ id, index, onOpen }: { id: string; index: number; onOpen: (source: string, label: string) => void }) {
-  if (isFileId(id)) return <FileChip id={id} />
+function Thumbnail({ id, index, file, onOpen }: { id: string; index: number; file?: { name: string; size: number }; onOpen: (source: string, label: string) => void }) {
+  if (isFileId(id)) return <FileChip id={id} file={file} />
   return <ImageThumbnail id={id} index={index} onOpen={onOpen} />
 }
 
 // A sent file: its kind (the name is not kept); a PDF or text file opens in a new tab, an HTML page only in the preview.
-function FileChip({ id }: { id: string }) {
-  const label = FILE_LABELS[imageKindOf(id) as FileKind]
-  if (id.endsWith(".html")) return <span className="msg-image placeholder muted small">{label}</span>
+function FileChip({ id, file }: { id: string; file?: { name: string; size: number } }) {
+  const label = fileChipText(imageKindOf(id) as FileKind, file)
+  if (id.endsWith(".html")) return <span className="msg-image placeholder muted small" title={file?.name}>{label}</span>
   return (
-    <button type="button" className="msg-image placeholder muted small" title="Open in a new tab" onClick={() => void openAttachment(id)}>
+    <button type="button" className="msg-image placeholder muted small" title={file === undefined ? "Open in a new tab" : `${file.name}: open in a new tab`} onClick={() => void openAttachment(id)}>
       {label}
     </button>
   )
@@ -80,13 +81,13 @@ export function ImageViewer({ open, onClose }: { open: OpenImage | null; onClose
   )
 }
 
-export function MessageImages({ ids }: { ids: readonly string[] }) {
+export function MessageImages({ ids, files = [] }: { ids: readonly string[]; files?: readonly AttachedFile[] }) {
   const [open, setOpen] = useState<OpenImage | null>(null)
   return (
     <>
       <div className="msg-images">
         {ids.map((id, index) => (
-          <Thumbnail key={id} id={id} index={index} onOpen={(source, label) => setOpen({ source, label })} />
+          <Thumbnail key={id} id={id} index={index} file={files.find((item) => item.id === id) ?? knownFile(id)} onOpen={(source, label) => setOpen({ source, label })} />
         ))}
       </div>
       <ImageViewer open={open} onClose={() => setOpen(null)} />
