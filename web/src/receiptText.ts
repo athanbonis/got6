@@ -15,7 +15,7 @@ export function compactTokens(tokens: number): string {
 }
 
 export function tagText(usage: ReplyUsage): string {
-  return `spent ${compactTokens(spentTokens(usage))} · saved ${NO_SAVED}`
+  return `spent ${compactTokens(spentTokens(usage))} tok · saved ${NO_SAVED}`
 }
 
 export interface ReceiptRow {
@@ -34,7 +34,7 @@ export function receiptRows(usage: ReplyUsage): ReceiptRow[] {
     { label: "In", value: tokens(usage.input) },
     { label: "Out", value: tokens(usage.output) },
     { label: "Cache read", value: tokens(usage.cacheRead), ...(usage.hitPercent === null ? {} : { note: `(${usage.hitPercent}% hit)` }) },
-    { label: "Spent", value: compactTokens(spentTokens(usage)), strong: true, ...(usage.costUsd === null ? {} : { note: `$${usage.costUsd.toFixed(2)}` }) },
+    { label: "Spent", value: `${compactTokens(spentTokens(usage))} tok`, strong: true, ...(usage.costUsd === null ? {} : { note: `$${usage.costUsd.toFixed(2)}` }) },
     { label: "Baseline", value: "not measured yet", muted: true },
     { label: "Saved", value: NO_SAVED },
   ]
