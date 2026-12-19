@@ -84,6 +84,14 @@ test("place: repo and branch for any checkout, worktrees marked, else the folder
   expect(placeLabel("", { repo: "shop", branch: "main", isWorktree: false })).toBeNull()
 })
 
+test("card shows the branch and PR only when the space has a repo", () => {
+  const folder = { repo: "shop", branch: "feat", isWorktree: true }
+  const pr = { number: 3, title: "T", url: "https://github.com/acme/shop/pull/3", isDraft: false }
+  const noRepo: Space = { ...SPACE, homeFolder: null, homeLabel: null, folderSpace: true }
+  expect(agentCardFields(input({ agent: agent({ folder, pr }) })).branch).toMatchObject({ branch: "feat" })
+  expect(agentCardFields(input({ space: noRepo, agent: agent({ folder, pr }) })).branch).toBeNull()
+})
+
 test("card shows the place, full path and space", () => {
   const folder = { repo: "shop", branch: "main", isWorktree: false }
   expect(agentCardFields(input({ agent: agent({ folder }) }))).toMatchObject({ place: "shop · main", path: "C:/work/shop", space: "shop" })
