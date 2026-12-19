@@ -142,7 +142,45 @@ test("the hook asks Got6 and prints a deny when the queue refuses; a release pri
   expect(out.status).toBe(0)
   expect(JSON.parse(out.stdout).hookSpecificOutput).toMatchObject({ hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "Got6 queue: test" })
   expect(seen[0]).toMatchObject({ event: "acquire", paneId: "p1", callId: "toolu_1", command: "pnpm test", shell: "bash" })
+  expect(seen[0]).toMatchObject({ runInBackground: false })
+  await runHook({ ...PRE, tool_input: { command: "pnpm test", run_in_background: true } }, env)
+  expect(seen[1]).toMatchObject({ event: "acquire", runInBackground: true })
+  seen.splice(1, 1)
   const done = await runHook({ ...PRE, hook_event_name: "PostToolUse" }, env)
   expect(done.stdout).toBe("")
   expect(seen[1]).toMatchObject({ event: "release", paneId: "p1", callId: "toolu_1" })
+})
+
+function leadServer(on = true, queueOn = false) {
+  const queue = createCommandQueue({ slots: () => 1, now: Date.now })
+  const app = Fastify()
+  registerQueueHookRoutes(app, { hookToken: "tok", queue, enabled: () => queueOn, lead: { isDeskLead: (paneId) => paneId === "lead", on: () => on } })
+  cleanups.push(() => app.close())
+  return { app, queue }
+}
+
+test("the desk lead's foreground chore is refused, with the queue switch off", async () => {
+  const { app, queue } = leadServer()
+  const reply = await post(app, acquire("lead", "1", "gh pr merge 5"))
+  expect(reply.statusCode).toBe(200)
+  expect(JSON.parse(reply.body).deny).toContain("keeps its shell free")
+  expect(queue.snapshot().running).toBe(0)
+})
+
+test("the desk lead may run reads, local git and a background chore", async () => {
+  const { app } = leadServer()
+  expect((await post(app, acquire("lead", "1", "gh pr view 5"))).statusCode).toBe(204)
+  expect((await post(app, acquire("lead", "2", "git fetch origin"))).statusCode).toBe(204)
+  expect((await post(app, { ...acquire("lead", "3", "gh pr merge 5"), runInBackground: true })).statusCode).toBe(204)
+})
+
+test("other agents, and the lead with the switch off, are not checked for chores", async () => {
+  expect((await post(leadServer().app, acquire("worker", "1", "gh pr merge 5"))).statusCode).toBe(204)
+  expect((await post(leadServer(false).app, acquire("lead", "1", "gh pr merge 5"))).statusCode).toBe(204)
+})
+
+test("the lead's heavy command still takes a queue slot when the queue is on and it runs in the background", async () => {
+  const { app, queue } = leadServer(true, true)
+  expect((await post(app, { ...acquire("lead", "1", "pnpm test"), runInBackground: true })).statusCode).toBe(204)
+  expect(queue.snapshot().running).toBe(1)
 })

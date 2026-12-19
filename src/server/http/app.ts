@@ -1136,7 +1136,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       },
       now,
     })
-  registerQueueHookRoutes(app, { hookToken, queue: commandQueue, enabled: () => deps.got6Settings?.value("commandQueue") === true })
+  registerQueueHookRoutes(app, { hookToken, queue: commandQueue, enabled: () => deps.got6Settings?.value("commandQueue") === true, lead: { isDeskLead: (paneId) => deps.leadDesk?.data().paneId === paneId, on: () => deps.got6Settings?.value("leadChoresOff") !== false } })
   registerQueueCancelRoute(app, { queue: commandQueue })
   // An agent that is not working holds no slot (it stopped, was interrupted or died); a changed slot count takes effect.
   poller.onTick?.(async (snapshot) => {

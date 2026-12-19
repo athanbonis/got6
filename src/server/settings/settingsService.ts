@@ -18,6 +18,8 @@ const LABELS: Readonly<Record<SettingId, string>> = {
   commandQueueSlots: "heavy command slots",
   leadPermissionMode: "lead permissions",
   leadMaxAgents: "agents the lead may start",
+  leadChoresOff: "lead keeps chores off its shell",
+  leadBusySeconds: "lead busy wait",
   leadNotesWithoutAsking: "lead notes without asking",
   leadMessagesAutoAgents: "lead messages auto agents",
   repoTrustDefault: "trust all repos by default",

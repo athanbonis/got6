@@ -749,6 +749,24 @@ test("the queue hook is added to a run only while the queue switch is on at its 
   expect(seen[1]).toContain("--settings")
 })
 
+test("the lead's run always gets the queue hook, whatever the queue switch says", async () => {
+  const seen: (readonly string[])[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? { ...PLAIN_CLAUDE, queueHookArgs: () => ["--settings", '{"hooks":{"PreToolUse":[]}}'] } : null),
+    queueHookOn: () => false,
+    leadOf: () => true,
+  })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(seen[0]).toContain("--settings")
+})
+
 test("a read-only limited run (the lead's) that starts in the main checkout gets both its limits and the worktree hooks, on start and resume", async () => {
   const seen: (readonly string[])[] = []
   const engine = createProcessEngine({

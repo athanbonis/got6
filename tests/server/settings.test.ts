@@ -104,7 +104,7 @@ test("GET shows the view; PUT checks the value, saves and answers the new view; 
   const policy = service({ user: {}, policy: { cacheTtl: "5m" } }).service
   const app = await build(policy)
   try {
-    expect((await app.inject({ method: "GET", url: "/api/settings" })).json().settings).toHaveLength(36)
+    expect((await app.inject({ method: "GET", url: "/api/settings" })).json().settings).toHaveLength(38)
     const put = (payload: unknown, headers: Record<string, string> = {}) => app.inject({ method: "PUT", url: "/api/settings", payload: payload as object, headers })
     const done = await put({ id: "helperCap", value: 6 })
     expect(done.statusCode).toBe(200)
@@ -188,13 +188,18 @@ test("sleep when idle: on by default, 60 minutes (the 1h cache), minutes within 
 })
 
 test("agents the lead may start: 6 by default, within 1 to 12", async () => {
-  const { SETTING_DEFAULTS, checkSettingValue } = await import("../../src/shared/got6Settings.js")
+  const { LEAD_BUSY_SECONDS_DEFAULT, SETTING_DEFAULTS, checkSettingValue } = await import("../../src/shared/got6Settings.js")
   const { LEAD_AGENT_CAP_DEFAULT } = await import("../../src/server/lead/leadAgents.js")
   expect(SETTING_DEFAULTS.leadMaxAgents).toBe(LEAD_AGENT_CAP_DEFAULT)
   expect(checkSettingValue("leadMaxAgents", 0)).toBeNull()
   expect(checkSettingValue("leadMaxAgents", 13)).toBeNull()
   expect(checkSettingValue("leadMaxAgents", 1)).toBe(1)
   expect(checkSettingValue("leadMaxAgents", 12)).toBe(12)
+  expect(SETTING_DEFAULTS.leadChoresOff).toBe(true)
+  expect(SETTING_DEFAULTS.leadBusySeconds).toBe(LEAD_BUSY_SECONDS_DEFAULT)
+  expect(LEAD_BUSY_SECONDS_DEFAULT).toBe(30)
+  for (const ok of [15, 30, 45, 90]) expect(checkSettingValue("leadBusySeconds", ok)).toBe(ok)
+  for (const bad of [0, 14, 91, 30.5, "30"]) expect(checkSettingValue("leadBusySeconds", bad)).toBeNull()
 })
 
 test("heavy command queue: off by default, slots 0 (automatic) to 64", async () => {
