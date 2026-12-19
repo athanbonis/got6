@@ -12,6 +12,8 @@ export interface SpendCapDeps {
   setLimit: (space: EngineSpace, kind: "agent" | "space", tokens: number) => Promise<void>
   // Ends the agent's process, keeping its session (Engine.stopRun).
   stop: (paneId: string) => Promise<void>
+  // The lead: its tokens count, but it is never paused (it answers the cards).
+  exempt?: (paneId: string) => boolean
   now?: () => number
 }
 
@@ -70,6 +72,10 @@ export function createSpendCap(deps: SpendCapDeps): SpendCap {
   const fresh = (agent: EngineAgent, hit: CapHit): Entry => ({ id: `cap-${agent.paneId}-${++seq}`, paneId: agent.paneId, name: agent.name, sessionId: agent.sessionId, space: spaceOf(agent.workspaceId), phase: "paused", hit, usedAtPass: 0, passedAt: 0 })
 
   const look = (agent: EngineAgent): Entry | null => {
+    if (deps.exempt?.(agent.paneId) === true) {
+      entries.delete(agent.paneId)
+      return null
+    }
     let entry = entries.get(agent.paneId)
     // The pane now holds another session: the old answer does not carry over.
     if (entry !== undefined && entry.sessionId !== agent.sessionId) {

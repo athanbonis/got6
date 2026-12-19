@@ -414,7 +414,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   // A settings change goes to the lead's Activity; nowhere when there is no lead yet.
   let logSetting: (text: string) => void = () => undefined
   const spending = createSpending()
-  const spendCap = createSpendCap({ used: (paneId, now) => spending.agentToday(paneId, now), limitsOf: (space) => spaceHomes.spendCap(space), setLimit: (space, kind, tokens) => spaceHomes.setSpendCap(space, { ...spaceHomes.spendCap(space), [kind]: tokens }), stop: (paneId) => engine.stopRun(paneId) })
+  const spendCap = createSpendCap({ used: (paneId, now) => spending.agentToday(paneId, now), limitsOf: (space) => spaceHomes.spendCap(space), setLimit: (space, kind, tokens) => spaceHomes.setSpendCap(space, { ...spaceHomes.spendCap(space), [kind]: tokens }), stop: (paneId) => engine.stopRun(paneId), exempt: (paneId) => leadDesk.data().paneId === paneId })
   const got6Settings = createSettingsService({
     tokensToday: () => spending.today(Date.now()),
     store: await openSettingsStore(dir),

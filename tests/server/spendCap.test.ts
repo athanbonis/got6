@@ -71,6 +71,19 @@ test("at its cap an agent is paused: one card, and no send passes", () => {
   expect(cap.pass(snap.agents[1])).not.toBeNull()
 })
 
+test("the lead is never paused and gets no card, though its tokens count in the space total", () => {
+  const snap = sampleSnapshot()
+  const lead = createSpendCap({ used: (paneId) => used.get(paneId) ?? 0, limitsOf: () => ({ agent: 1000, space: 1500 }), setLimit: async () => undefined, stop: async () => undefined, exempt: (paneId) => paneId === "w1:p1" })
+  used.set("w1:p1", 5000)
+  used.set("w1:p2", 100)
+  lead.sync(snap)
+  // The space is over its cap with the lead's tokens in it: the other agent that spent is paused, the lead is not.
+  expect(lead.cards().map((card) => card.paneId)).toEqual(["w1:p2"])
+  expect(lead.pass(snap.agents[0])).not.toBeNull()
+  expect(lead.pass(snap.agents[0])).not.toBeNull()
+  expect(lead.pass(snap.agents[1])).toBeNull()
+})
+
 test("a space cap pauses only the agents that spent, each with a card", () => {
   const snap = sampleSnapshot()
   limits = { agent: null, space: 1500 }
