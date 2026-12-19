@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { DecisionsPanel } from "./DecisionsPanel.js"
 import { deskSpace, jobSentText, leadAgent, leadDeskErrorText, leadPauseLabel, leadStateText, openCount } from "./leadDesk.js"
 import type { Decision } from "../../src/shared/leadDesk.js"
-import { pauseLead, sendJob, startLead } from "./leadDeskApi.js"
+import { answerCap, pauseLead, sendJob, startLead } from "./leadDeskApi.js"
 import { LeadPauseContext, type LeadPause } from "./LeadPauseSection.js"
 import { HandoverOffContext } from "./UsageMeters.js"
 import { LeadDeskView, type LogRequest } from "./LeadDeskView.js"
@@ -937,6 +937,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       <DecisionDeck
         decisions={leadDeskView?.decisions ?? []}
         asks={deckAsks(sections.blocking)}
+        {...(state?.spendCaps === undefined ? {} : { caps: state.spendCaps })}
+        onCap={answerCap}
         folded={leadTypingLong}
         context={{ leadName: lead?.name ?? "Got6", engineUp, now: Date.now(), agents, messages, onChanged: () => void refresh(), onOpenConversation: openConversation, onOther: (title) => setDeskPrefill((current) => ({ text: otherPrefix(title), n: (current?.n ?? 0) + 1 })) }}
       />
@@ -1049,6 +1051,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               agents={agents}
               spaces={spaces}
               asks={state?.permissions ?? NO_PERMISSIONS}
+              caps={state?.spendCaps}
               messages={messages}
               leadMessages={leadMessages}
               talkButton={<TalkButton talk={talk} />}

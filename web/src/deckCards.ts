@@ -1,5 +1,6 @@
 import { isOpenDecision, questionOf, type Decision, type DecisionPriority } from "../../src/shared/leadDesk.js"
 import type { PanelChip } from "../../src/shared/panelFields.js"
+import { CAP_STEP, type SpendCapCard } from "../../src/shared/spendCap.js"
 import { compactTokens } from "./receiptText.js"
 import { cardTime, type HomeCard } from "./leadHome.js"
 
@@ -146,23 +147,16 @@ export function askChoice(option: number): "allow" | "deny" | "always" {
 
 export type DeckAsk = Extract<HomeCard, { kind: "ask" }>
 
-// A task that reached its token cap and waits for Continue or Stop. Nothing in Got6 stops an agent at a cap yet
-// (src/server/usage/spending.ts only warns), so no server source makes these today; the deck only draws them.
-export interface SpendCap {
-  id: string
-  task: string
-  // The cap it reached, in tokens.
-  capTokens: number
-  space: string | null
-  // One line of where it paused.
-  note: string | null
-}
+// An agent paused at its daily token cap (src/server/usage/spendCap.ts), waiting for Raise, Allow once or Stop.
+export type SpendCap = SpendCapCard
 
-// How much more tokens "Continue" gives.
-export const CAP_STEP = 100_000
+export { CAP_STEP }
 
-export function capLines(cap: Pick<SpendCap, "task" | "capTokens" | "note">): { question: string; context: string | null; more: string; stop: string } {
-  return { question: `${cap.task} reached its ${compactTokens(cap.capTokens)} cap.`, context: cap.note, more: `Continue +${compactTokens(CAP_STEP)}`, stop: "Stop" }
+// The buttons, in order: the choices carry the same index as CAP_CHOICES.
+export const CAP_CHOICES = ["raise", "once", "stop"] as const
+
+export function capLines(cap: Pick<SpendCap, "task" | "capTokens" | "note">): { question: string; context: string | null; more: string; once: string; stop: string } {
+  return { question: `${cap.task} reached its ${compactTokens(cap.capTokens)} cap.`, context: cap.note, more: `Raise +${compactTokens(CAP_STEP)}`, once: "Allow once", stop: "Stop" }
 }
 
 // One deck card: a permission ask, a decision or a spend cap. The id is the card's key.

@@ -143,6 +143,11 @@
   white-space: nowrap;
 }
 
+/* No menu button after it (a spend-cap card): keep the label off the card edge, like the left side. */
+.deck-about:last-child {
+  padding-right: 9px;
+}
+
 .deck-menu {
   position: relative;
 }

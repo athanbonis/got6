@@ -193,6 +193,36 @@ export async function fetchSpendLimit(workspaceId: string): Promise<SpendLimitVi
   }
 }
 
+// The space's daily token caps that pause an agent (null = off).
+export interface SpendCapView {
+  agent: number | null
+  space: number | null
+}
+
+export async function fetchSpendCap(workspaceId: string): Promise<SpendCapView | null> {
+  try {
+    const response = await apiFetch(`/api/spaces/${encodeURIComponent(workspaceId)}/spend-cap`, { cache: "no-store" })
+    if (!response.ok) return null
+    const body: unknown = await response.json()
+    const one = (value: unknown): number | null | undefined => (value === null ? null : typeof value === "number" ? value : undefined)
+    if (!isRecord(body)) return null
+    const agent = one(body.agent)
+    const space = one(body.space)
+    return agent === undefined || space === undefined ? null : { agent, space }
+  } catch {
+    return null
+  }
+}
+
+export async function saveSpendCap(workspaceId: string, cap: SpendCapView): Promise<boolean> {
+  try {
+    const response = await apiFetch(`/api/spaces/${encodeURIComponent(workspaceId)}/spend-cap`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(cap) })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
 export async function saveSpendLimit(workspaceId: string, tokens: number | null): Promise<boolean> {
   try {
     const response = await apiFetch(`/api/spaces/${encodeURIComponent(workspaceId)}/spend-limit`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ tokens }) })

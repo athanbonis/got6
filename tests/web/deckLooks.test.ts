@@ -31,11 +31,11 @@ test("proof checks read as label and text; only ok ones are ticked", () => {
   expect(proofChecks(undefined)).toEqual([])
 })
 
-const cap: SpendCap = { id: "cap-1", task: "2.11 build", capTokens: 150_000, space: "2.11", note: "Paused in slice 1 of 2." }
+const cap: SpendCap = { id: "cap-1", paneId: "w1:p1", task: "2.11 build", capTokens: 150_000, space: "2.11", note: "Paused in slice 1 of 2." }
 
-test("a cap card says what reached its cap, with Continue +100k and Stop", () => {
+test("a cap card says what reached its cap, with Raise +100k, Allow once and Stop", () => {
   expect(CAP_STEP).toBe(100_000)
-  expect(capLines(cap)).toEqual({ question: "2.11 build reached its 150k cap.", context: "Paused in slice 1 of 2.", more: "Continue +100k", stop: "Stop" })
+  expect(capLines(cap)).toEqual({ question: "2.11 build reached its 150k cap.", context: "Paused in slice 1 of 2.", more: "Raise +100k", once: "Allow once", stop: "Stop" })
 })
 
 test("caps come before asks and decisions, are blocking, and drop while leaving", () => {

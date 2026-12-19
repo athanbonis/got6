@@ -25,7 +25,7 @@ import { isDuplicatesView, type DuplicatesView } from "./sharedClones.js"
 import { isCloneHealth, type CloneHealth } from "../../src/shared/cloneHealth.js"
 import { attachErrorFrom, type AttachResult, type RepoActionError } from "./spaceRepos.js"
 
-export type SendError = "start_refused" | "invalid" | "setting_up" | "image_missing" | "images_unsupported" | "reply_missing" | "not_latest" | "agent_changed" | "switch_pending" | "handover_pending" | "got6_command" | "hold_failed" | "gone" | "blocked" | "unsupported" | "engine" | "network" | AccessError
+export type SendError = "start_refused" | "invalid" | "setting_up" | "image_missing" | "images_unsupported" | "reply_missing" | "not_latest" | "agent_changed" | "switch_pending" | "handover_pending" | "spend_cap" | "got6_command" | "hold_failed" | "gone" | "blocked" | "unsupported" | "engine" | "network" | AccessError
 // id: the stored message's id; missing when the server kept the message to type later.
 export type SendResult = { ok: true; id?: string } | { ok: false; error: SendError }
 
@@ -116,6 +116,7 @@ export function sendErrorFrom(status: number, body: unknown): SendError {
   if (code === "agent_changed") return "agent_changed"
   if (code === "switch_pending") return "switch_pending"
   if (code === "handover_pending") return "handover_pending"
+  if (code === "spend_cap") return "spend_cap"
   if (code === "got6_command") return "got6_command"
   if (code === "setting_up") return "setting_up"
   if (code === "hold_failed") return "hold_failed"

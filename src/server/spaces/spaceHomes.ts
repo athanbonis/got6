@@ -75,6 +75,9 @@ export interface SpaceHomes {
   // The space's own daily token limit for the spending warning; null uses the global one.
   spendLimit(space: EngineSpace): number | null
   setSpendLimit(space: EngineSpace, tokens: number | null): Promise<void>
+  // The space's daily spend caps in tokens, per agent and for the whole space: an agent at one is paused. null is off.
+  spendCap(space: EngineSpace): { agent: number | null; space: number | null }
+  setSpendCap(space: EngineSpace, cap: { agent: number | null; space: number | null }): Promise<void>
   // New agents start in the repo's main checkout and make their worktree before their first edit; off when unset.
   startInMain(space: EngineSpace): boolean
   setStartInMain(space: EngineSpace, on: boolean): Promise<void>
@@ -127,7 +130,7 @@ export interface TopicInfo {
 }
 
 // path is null for a space the app knows only a topic, links or an emoji for. mode is stored only when not the default, main only when on.
-type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; allowRules?: string[]; repos?: string[]; limits?: SpaceLimits; spend?: number; main?: true; lead?: boolean; handover?: false; untrusted?: true; outside?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true; roles?: RoleModels }
+type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; allowRules?: string[]; repos?: string[]; limits?: SpaceLimits; spend?: number; cap?: { agent?: number; space?: number }; main?: true; lead?: boolean; handover?: false; untrusted?: true; outside?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true; roles?: RoleModels }
 type FolderAgent = { workspaceId: string; cwd: string }
 // github: "org/repo" when the folder's origin is a GitHub remote.
 type HomeInfo = { exists: boolean; label: string; isRepo: boolean; github?: string }
@@ -147,7 +150,7 @@ function toEntry(value: unknown): Entry | null {
   const checkedRepos = checkExtraRepos({ repos: value.repos ?? [] })
   const repos = checkedRepos.ok && checkedRepos.repos.every((repo) => checkExtraRepoPath(repo) !== null) ? checkedRepos : { ok: false as const }
   const allowRules = Array.isArray(value.allowRules) ? value.allowRules.filter(isAllowRuleText) : []
-  const base = withAllowRules(withTrusted(withAutoHandover(withLead(withSpend(withLimits(withMain(withRepos(withMode(withSetup(withEmoji({ workspaceId: value.workspaceId, label: value.label, path: value.path }, emoji.ok ? emoji.emoji : ""), setup), mode), repos.ok ? repos.repos : []), value.main === true), parseSpaceLimits(value.limits)), checkSpendOverride(value.spend) ?? null), typeof value.lead === "boolean" ? value.lead : undefined), value.handover !== false), value.untrusted !== true), allowRules)
+  const base = withCap(withAllowRules(withTrusted(withAutoHandover(withLead(withSpend(withLimits(withMain(withRepos(withMode(withSetup(withEmoji({ workspaceId: value.workspaceId, label: value.label, path: value.path }, emoji.ok ? emoji.emoji : ""), setup), mode), repos.ok ? repos.repos : []), value.main === true), parseSpaceLimits(value.limits)), checkSpendOverride(value.spend) ?? null), typeof value.lead === "boolean" ? value.lead : undefined), value.handover !== false), value.untrusted !== true), allowRules), parseCap(value.cap))
   const source = typeof value.source === "string" && value.path !== null ? parseRepoSpec(value.source) : null
   const withSource: Entry = source === null ? base : { ...base, source: `${source.org}/${source.repo}` }
   const roles = parseRoleModels(value.roles)
@@ -320,6 +323,17 @@ function withLimits(entry: Entry, limits: SpaceLimits | null): Entry {
   return limits === null ? rest : { ...rest, limits: { ...limits, args: [...limits.args] } }
 }
 
+function withCap(entry: Entry, cap: { agent: number | null; space: number | null }): Entry {
+  const { cap: _old, ...rest } = entry
+  if (cap.agent === null && cap.space === null) return rest
+  return { ...rest, cap: { ...(cap.agent === null ? {} : { agent: cap.agent }), ...(cap.space === null ? {} : { space: cap.space }) } }
+}
+
+function parseCap(value: unknown): { agent: number | null; space: number | null } {
+  const one = (x: unknown): number | null => checkSpendOverride(x) ?? null
+  return isRecord(value) ? { agent: one(value.agent), space: one(value.space) } : { agent: null, space: null }
+}
+
 function withSpend(entry: Entry, tokens: number | null): Entry {
   const { spend: _old, ...rest } = entry
   return tokens === null ? rest : { ...rest, spend: tokens }
@@ -353,7 +367,7 @@ function withLead(entry: Entry, on: boolean | undefined): Entry {
 }
 
 function isBare(entry: Entry): boolean {
-  return entry.path === null && entry.emoji === undefined && entry.setup === undefined && entry.mode === undefined && entry.allowRules === undefined && entry.repos === undefined && entry.main === undefined && entry.lead === undefined && entry.handover === undefined && entry.untrusted === undefined && entry.limits === undefined && entry.spend === undefined && isEmptyAbout(aboutOf(entry)) && entry.autoLinks === undefined && entry.moreLinks === undefined && entry.linksRemoved === undefined && entry.topicHistory === undefined && entry.autoText === undefined && entry.workflow === undefined && entry.roles === undefined
+  return entry.path === null && entry.emoji === undefined && entry.setup === undefined && entry.mode === undefined && entry.allowRules === undefined && entry.repos === undefined && entry.main === undefined && entry.lead === undefined && entry.handover === undefined && entry.untrusted === undefined && entry.limits === undefined && entry.spend === undefined && entry.cap === undefined && isEmptyAbout(aboutOf(entry)) && entry.autoLinks === undefined && entry.moreLinks === undefined && entry.linksRemoved === undefined && entry.topicHistory === undefined && entry.autoText === undefined && entry.workflow === undefined && entry.roles === undefined
 }
 
 function aboutOf(entry: Entry | undefined): SpaceAbout {
@@ -430,6 +444,7 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
           ...(source !== null ? { source } : found?.source !== undefined && found.path === folder ? { source: found.source } : {}),
           ...(found?.limits === undefined ? {} : { limits: found.limits }),
           ...(found?.spend === undefined ? {} : { spend: found.spend }),
+          ...(found?.cap === undefined ? {} : { cap: found.cap }),
           ...(found?.topicBy === undefined ? {} : { topicBy: found.topicBy }),
           ...(found?.topicHistory === undefined ? {} : { topicHistory: found.topicHistory }),
           ...(found?.autoText === undefined ? {} : { autoText: found.autoText }),
@@ -596,6 +611,13 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
     },
     setSpendLimit(space, tokens) {
       return change(space, (entry) => withSpend(entry, tokens))
+    },
+    spendCap(space) {
+      const found = find(entries, space)?.cap
+      return { agent: found?.agent ?? null, space: found?.space ?? null }
+    },
+    setSpendCap(space, cap) {
+      return change(space, (entry) => withCap(entry, cap))
     },
     startInMain(space) {
       return find(entries, space)?.main === true

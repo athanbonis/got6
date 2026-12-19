@@ -1,3 +1,4 @@
+import type { SpendCapCard } from "./spendCap.js"
 import type { AvatarChoice } from "./avatars.js"
 import type { PresenceView } from "./presence.js"
 import type { Got6NoteKind } from "./got6Notes.js"
@@ -390,6 +391,8 @@ export interface AppState {
   prsNeedSignIn?: boolean
   // Tool calls waiting for the owner's Allow or Deny; only an engine that asks Got6 sends them.
   permissions?: PendingPermission[]
+  // Agents paused at their daily token cap, waiting for the owner on the deck; left out by older servers.
+  spendCaps?: SpendCapCard[]
   // Lead desk: the desk, its lead and the Decision cards; left out by older servers.
   leadDesk?: LeadDeskView
   // The update notice; left out by older servers and in tests.
