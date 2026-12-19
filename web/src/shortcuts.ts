@@ -6,7 +6,6 @@ export type Step = 1 | -1
 export type Section = "home" | "activity"
 
 export type ShortcutAction =
-  | { type: "focusSearch" }
   | { type: "goTab"; tab: ShellTab }
   | { type: "openActivity" }
   | { type: "stepTab"; step: Step }
@@ -89,7 +88,6 @@ function altKeyAction(input: KeyInput, context: ShortcutContext): ShortcutAction
 export function shortcutFor(input: KeyInput, context: ShortcutContext): ShortcutAction | null {
   const { key, ctrlKey, metaKey, altKey, shiftKey } = input
   if (key === "Escape") return { type: "escape" }
-  if ((ctrlKey || metaKey) && !altKey && !shiftKey && key.toLowerCase() === "k") return { type: "focusSearch" }
   if (ctrlKey || metaKey) return null
   if (altKey) return altKeyAction(input, context)
   if (context.focus === "text") return null

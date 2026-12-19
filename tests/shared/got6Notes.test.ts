@@ -1,6 +1,5 @@
 import { expect, test } from "vitest"
 import { got6Fields, got6Notes, isGot6Note, noteLabel, ownerMessages } from "../../src/shared/got6Notes.js"
-import { createMessageSearch } from "../../src/server/messages/messageSearch.js"
 import { isMessage } from "../../src/shared/guards.js"
 import type { Message } from "../../src/shared/types.js"
 
@@ -39,11 +38,6 @@ test("stored marks pass the guard; anything else does not", () => {
   expect(isMessage({ ...prompt("1", "x"), source: "agent" })).toBe(false)
   expect(isMessage({ ...prompt("1", "x"), noteKind: "other" })).toBe(false)
   expect(isMessage({ ...prompt("1", "x"), ownerText: 3 })).toBe(false)
-})
-
-test("search never finds Got6's notes", () => {
-  const found = createMessageSearch().find([prompt("1", "release notes"), prompt("2", "release notes", { source: "got6", noteKind: "held_job", ownerText: "release notes" })], ["release"], 10)
-  expect(found.map((message) => message.id)).toEqual(["1"])
 })
 
 test("the muted row names the kind", () => {

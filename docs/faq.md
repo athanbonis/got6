@@ -20,7 +20,7 @@ Choices that need you, shown as a deck of cards, one at a time. Pick an option o
 
 ### What is the panel drawer?
 
-A drawer on the right that opens beside the current view, one tab per panel (such as changes, decisions and search). Chat for a space can open there too.
+A drawer on the right that opens beside the current view, one tab per panel (such as changes and decisions). Chat for a space can open there too.
 
 ### Can I preview a design page?
 

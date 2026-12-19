@@ -31,13 +31,11 @@ describe("shortcutFor", () => {
     expect(shortcutFor(key("ArrowDown"), context())).toEqual({ type: "moveSelection", step: 1 })
   })
 
-  test("Ctrl+K and Cmd+K focus the search field, even while typing", () => {
+  test("Ctrl+K and Cmd+K are not Got6 shortcuts any more", () => {
     for (const focus of everyFocus) {
-      expect(shortcutFor(key("k", { ctrlKey: true }), context({ focus }))).toEqual({ type: "focusSearch" })
-      expect(shortcutFor(key("k", { metaKey: true }), context({ focus }))).toEqual({ type: "focusSearch" })
+      expect(shortcutFor(key("k", { ctrlKey: true }), context({ focus }))).toBeNull()
+      expect(shortcutFor(key("k", { metaKey: true }), context({ focus }))).toBeNull()
     }
-    expect(shortcutFor(key("K", { ctrlKey: true }), context())).toEqual({ type: "focusSearch" })
-    expect(shortcutFor(key("k", { ctrlKey: true }), context({ dialogOpen: true }))).toEqual({ type: "focusSearch" })
   })
 
   test("Alt+1/2 go to Lead and Spaces in tab order, Alt+A opens Activity, by the keys' position, even while typing", () => {
@@ -149,7 +147,7 @@ describe("shortcutFor", () => {
     }
   })
 
-  test("an open dialog leaves only Ctrl+K, Esc and ? active", () => {
+  test("an open dialog leaves only Esc and ? active", () => {
     const open = context({ dialogOpen: true, hasSelection: true })
     expect(shortcutFor(key("ArrowDown"), open)).toBeNull()
     expect(shortcutFor(key("j"), open)).toBeNull()

@@ -11,7 +11,6 @@ export interface PhoneSpace {
   openPage: (page: SpacePage) => void
   // One level up: from a page to the space, from the space to the list.
   onBack: () => void
-  onSearch: () => void
   // Open Decision cards, for the Lead desk's menu.
   decisions: number
   // The space's agents; onPicked closes what holds them.
@@ -118,7 +117,6 @@ export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, ab
           ))}
           <hr className="sheet-rule" />
           <SheetRow icon="newAgent" label="Agents" hint={String(liveCount)} onClick={() => setOpen("agents")} />
-          <SheetRow icon="search" label="Search" onClick={then(phone.onSearch)} />
           <SheetRow icon="rename" label="Rename space" disabled={disabled} onClick={then(onRename)} />
           <SheetRow icon="close" label="Close space" danger disabled={disabled} onClick={then(onClose)} />
         </BottomSheet>

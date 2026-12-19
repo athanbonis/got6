@@ -37,7 +37,7 @@ test("Natural replaces Relaxed and Chatty, and old saved values still load", () 
   expect(modeId("nonsense")).toBe("default")
 })
 
-test("the agents section is Agents & providers, and Ctrl+K still finds it by the old name", () => {
+test("the agents section is Agents & providers, and the settings search still finds it by the old name", () => {
   const sections = buildSections(buildGroups(null))
   expect(sections.find((section) => section.def.id === "agents")?.def.title).toBe("Agents & providers")
   const hit = searchSettings(searchItems(sections), "agents and models")

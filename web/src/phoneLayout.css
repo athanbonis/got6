@@ -238,7 +238,7 @@
     display: none;
   }
 
-  /* One row on top: on Lead the projects, elsewhere the page's own title, with search and the profile at its right. */
+  /* One row on top: on Lead the projects, elsewhere the page's own title, with the profile at its right. */
   .app[data-layout="compact"] .topbar {
     gap: 0;
     min-height: 52px;
@@ -256,26 +256,9 @@
     margin-left: 0;
   }
 
-  .app .topbar .search:not(:focus-within, :has(.search-panel, .search-input:not(:placeholder-shown))) {
-    flex: 0 0 var(--tap);
-    width: var(--tap);
-    height: var(--tap);
-    border-color: transparent;
-    background: none;
-  }
-
-  .app .topbar .search:not(:focus-within, :has(.search-panel, .search-input:not(:placeholder-shown))) .search-input {
-    height: var(--tap);
-  }
-
   .app .topbar-rail:empty,
   .app .topbar-start:empty {
     display: block;
-  }
-
-  .app .topbar .search:not(:focus-within) .search-input:placeholder-shown {
-    border-color: transparent;
-    background: none;
   }
 
   .app .topbar .profile-bar {
@@ -296,8 +279,7 @@
     z-index: 8;
   }
 
-  .app:not(:has(.lead-home)) .topbar > * > *,
-  .app:not(:has(.lead-home)) .topbar > .search {
+  .app:not(:has(.lead-home)) .topbar > * > * {
     pointer-events: auto;
   }
 
@@ -307,7 +289,7 @@
     padding-right: 152px;
   }
 
-  /* The title gives way first: it is cut with an ellipsis before the ring, Auto, search or profile move. */
+  /* The title gives way first: it is cut with an ellipsis before the ring, Auto or profile move. */
   :is(.shell > .channel > .channel-head, .shell > * > .channel > .channel-head) > h1 {
     min-width: 0;
     overflow: hidden;
@@ -344,7 +326,7 @@
     right: 7px;
   }
 
-  /* Progress of the running jobs, at the far end beside the search: one fixed size, so nothing moves as it changes. */
+  /* Progress of the running jobs, at the far end: one fixed size, so nothing moves as it changes. */
   .topbar-rail {
     display: flex;
     flex: 1;
@@ -612,17 +594,13 @@
     content: "";
   }
 
-  .app:has(.level-back) .topbar:not(:focus-within, :has(.search-panel)) {
+  .app:has(.level-back) .topbar {
     opacity: 0;
   }
 
-  .app:has(.level-back) .topbar:not(:focus-within, :has(.search-panel)) > *,
-  .app:has(.level-back) .topbar:not(:focus-within, :has(.search-panel)) > * > * {
+  .app:has(.level-back) .topbar > *,
+  .app:has(.level-back) .topbar > * > * {
     pointer-events: none;
-  }
-
-  .app:has(.level-back) .topbar:is(:focus-within, :has(.search-panel)) {
-    background: var(--bg);
   }
 
   .level-page {

@@ -67,18 +67,6 @@ export async function fetchMessagePage(spaceId: string | null, before: string, l
   }
 }
 
-// Stored messages matching every word, newest first; null when the search failed.
-export async function searchMessages(query: string, limit: number, signal?: AbortSignal): Promise<Message[] | null> {
-  try {
-    const response = await apiFetch(`/api/search?${new URLSearchParams({ q: query, limit: String(limit) }).toString()}`, { cache: "no-store", signal })
-    if (!response.ok) return null
-    const body = await readJson(response)
-    return isRecord(body) && Array.isArray(body.messages) && body.messages.every(isMessage) ? body.messages : null
-  } catch {
-    return null
-  }
-}
-
 // Tells the server which spaces were seen; it keeps only moves forward.
 export async function saveReadState(seen: Readonly<Record<string, string>>): Promise<boolean> {
   try {

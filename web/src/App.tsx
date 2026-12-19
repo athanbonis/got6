@@ -69,7 +69,6 @@ import { LeadReturn, SpacesToggle } from "./ShellNav.js"
 import { Composer } from "./Composer.js"
 import { isFirstRun, leadChatNotes, otherPrefix, projectLines, withoutSystemPrompts } from "./leadChat.js"
 import { neighbourTab, readSpacesCollapsed, shellList, tabOf, writeSpacesCollapsed, type ShellTab } from "./shellTabs.js"
-import type { SearchItem } from "./search.js"
 import { sendErrorText } from "./sendErrors.js"
 import { ShortcutHelp } from "./ShortcutHelp.js"
 import { moveSelection, nextUnreadStop, shortcutFor, stepStop, type Section, type ShortcutAction, type Stop } from "./shortcuts.js"
@@ -165,8 +164,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const [settingsTarget, setSettingsTarget] = useState<{ section: string; n: number } | null>(null)
   const [mention, setMention] = useState<PendingMention | null>(null)
   const [focusRequest, setFocusRequest] = useState(0)
-  const [searchFocus, setSearchFocus] = useState(0)
-  const [searchOpen, setSearchOpen] = useState(false)
   // The Activity item opened last; marked in the list.
   const [recentItemId, setRecentItemId] = useState<string | null>(null)
   const [jobText, setJobText] = useState(() => kept?.boxes.get(LEAD_ASK_BOX) ?? "")
@@ -483,7 +480,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const [leadStarting, setLeadStarting] = useState(false)
   // Bumped to focus the lead's box on the Lead tab.
   const [leadFocus, setLeadFocus] = useState(0)
-  // Asks the Lead desk to show the decision log (Ctrl+K or its button).
+  // Asks the Lead desk to show the decision log (its button).
   const [logRequest, setLogRequest] = useState<LogRequest | null>(null)
   // The owner writes a long message to the lead: the Decisions deck folds to one line.
   const [leadTypingLong, setLeadTypingLong] = useState(false)
@@ -569,7 +566,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           openPage: (next) => (next === "log" ? showLog(null) : navigateTo({ view: "space", id: openSpace.id, page: next })),
           // Progress goes back to where it was opened from; with no history, to Lead.
           onBack: () => (route.view === "space" && route.page === "progress" ? phoneHistory().back({ view: "lead" }) : navigateTo(levelAbove(route) ?? { view: "spaces" })),
-          onSearch: () => setSearchFocus((count) => count + 1),
           decisions: leadDeskView ? openCount(leadDeskView) : 0,
           agents: (onPicked) => (
             <SpaceAgents
@@ -677,11 +673,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const run = (action: ShortcutAction): boolean => {
     if (manage && action.type !== "escape") return false
     switch (action.type) {
-      case "focusSearch":
-        closeProfile()
-        setHelpOpen(false)
-        setSearchFocus((count) => count + 1)
-        return true
       case "openActivity":
         navigateTo({ view: "activity" })
         return true
@@ -731,43 +722,11 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   }
 
   useKeydown((event) => {
-    const popupOpen = searchOpen || anyMenuOpen()
+    const popupOpen = anyMenuOpen()
     const context = { focus: focusKind(event.target), dialogOpen: popupOpen || helpOpen || profileOpen || manage !== null || groupDialogOpen || contextMenu !== null, hasSelection: selected !== undefined, mac: /Mac|iPhone|iPad/.test(navigator.platform) }
     const action = shortcutFor(keyInput(event), context)
     return action !== null && run(action)
   })
-
-  const pick = (item: SearchItem): void => {
-    switch (item.kind) {
-      case "home":
-        if (phone) return pressSection("home")
-        enter("home")
-        setFocusRequest((count) => count + 1)
-        return
-      case "activity":
-        navigateTo({ view: "activity" })
-        return
-      case "decisions":
-        showLog(item.spaceId)
-        return
-      case "space":
-        navigateTo({ view: "space", id: item.id })
-        setFocusRequest((count) => count + 1)
-        return
-      case "agent":
-        replyTo(item.spaceId, item.name)
-        return
-      case "message": {
-        const { message } = item.hit
-        jumpTo({ spaceId: message.workspaceId, messageId: message.id })
-        navigateTo({ view: "space", id: message.workspaceId })
-        setFocusRequest((count) => count + 1)
-        return
-      }
-      default:
-        item satisfies never
-    }
-  }
 
   // The Lead tab's own chat: the lead's messages in its space, with its cards and lines.
   const renderChat = (agent: Agent, space: Space, asks: number, lead: LeadChatSlot) => {
@@ -1005,11 +964,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
         <UpdateNotice update={state?.update} refresh={refresh} onWhatsNew={() => setManage({ kind: "whatsNew" })} />
         <SetupNote text={setupNote} onOpenSetup={() => setManage({ kind: "setup" })} />
         <TopBar
-          spaces={spaces}
-          agents={agents}
-          focusRequest={searchFocus}
-          onPick={pick}
-          onOpenChange={setSearchOpen}
           accounts={state?.accounts ?? NO_ACCOUNTS}
           onOpenUsage={() => navigateTo({ view: "usage" })}
           start={tab === "spaces" && mode !== "compact" ? <SpacesToggle expanded={mode === "wide" ? !spacesCollapsed : listShown} onToggle={toggleSpaces} /> : mode === "compact" && leadOpen ? <div ref={setRailSlot} className="topbar-rail" /> : null}

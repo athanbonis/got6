@@ -117,7 +117,6 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/schedule/jobs/:id/paused": ["PUT"],
   "/api/schedule/jobs/:id/run": ["POST"],
   "/api/schedule/missed": ["POST"],
-  "/api/search": ["GET"],
   "/api/settings": ["GET", "PUT"],
   "/api/setup": ["GET"],
   "/api/setup/checks": ["GET"],

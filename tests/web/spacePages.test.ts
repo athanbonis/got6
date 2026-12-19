@@ -29,7 +29,7 @@ test("pages have addresses; an unknown one is the chat", () => {
 
 test("the phone's menu has everything the desktop head has", () => {
   const head = read("PhoneSpace.tsx")
-  for (const part of ["pagesOf(space)", 'label="Agents"', 'label="Search"', 'label="Rename space"', 'label="Close space"', "cloningLine(space)"]) expect(head).toContain(part)
+  for (const part of ["pagesOf(space)", 'label="Agents"', 'label="Rename space"', 'label="Close space"', "cloningLine(space)"]) expect(head).toContain(part)
   const desktop = read("SpaceHeader.tsx")
   expect(desktop).toMatch(/about=\{[\s\S]*<SpaceAbout[\s\S]*<SpaceRepoChips/)
 })

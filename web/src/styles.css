@@ -198,14 +198,14 @@ textarea {
   overflow: hidden;
 }
 
-/* Spaces toggle, tabs, search, usage, profile. Above the shell so its menus cover it. */
-/* Wide: three zones, search centred. Narrow and compact fall back to one row (below). */
+/* Spaces toggle, tabs, usage, profile. Above the shell so its menus cover it. */
+/* Wide: two zones, the start and the end. Narrow and compact fall back to one row (below). */
 .topbar {
   position: relative;
   z-index: 8;
   flex: none;
   display: grid;
-  grid-template-columns: 1fr minmax(240px, 460px) 1fr;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: 16px;
   min-height: 60px;
@@ -223,116 +223,18 @@ textarea {
   display: none;
 }
 
-/* Empty on desktop (no tabs): it still holds the grid's first column, so the search stays centred. */
+/* Empty on desktop (no tabs): it still holds the grid's first column. */
 .app:not([data-layout="compact"]) .topbar-start:empty {
   display: block;
 }
 
-/* May shrink: the usage clips before the search does. */
+/* May shrink: the usage clips first. */
 .topbar-end {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
   min-width: 0;
-}
-
-.search {
-  position: relative;
-  min-width: 0;
-}
-
-.search-icon {
-  position: absolute;
-  top: 50%;
-  left: 14px;
-  transform: translateY(-50%);
-  color: var(--muted);
-  pointer-events: none;
-}
-
-.search-input {
-  width: 100%;
-  padding: 7px 56px 7px 36px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-}
-
-.search-input::placeholder {
-  color: var(--muted);
-}
-
-.search-kbd,
-.search-clear {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  transform: translateY(-50%);
-}
-
-.search-kbd {
-  color: var(--muted);
-  pointer-events: none;
-}
-
-/* Phones have no keyboard shortcut to show. */
-.app[data-layout="compact"] .search-kbd {
-  display: none;
-}
-
-.search-panel {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 9;
-  max-height: min(70vh, 520px);
-  overflow-y: auto;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
-  box-shadow: 0 8px 24px var(--bar-shadow);
-}
-
-.search-group {
-  margin: 8px 8px 2px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.search-option {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  padding: 4px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.search-option.active {
-  background: var(--side-active);
-}
-
-.search-snippet {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.search-snippet mark {
-  background: var(--highlight);
-  color: inherit;
-  font-weight: 600;
-}
-
-.search-empty {
-  margin: 6px 8px;
 }
 
 /* The top bar's Lead button (LeadReturn) */
@@ -582,11 +484,6 @@ textarea {
   display: flex;
 }
 
-.app:not([data-layout="wide"]) .search {
-  flex: 1 1 260px;
-  max-width: 420px;
-}
-
 .app:not([data-layout="wide"]) .topbar-end {
   flex: 0 1 auto;
   margin-left: auto;
@@ -623,7 +520,7 @@ textarea {
   box-shadow: 0 6px 20px var(--bar-shadow);
 }
 
-/* Compact: the tabs become a bar along the bottom; the top bar keeps search and the profile. */
+/* Compact: the tabs become a bar along the bottom; the top bar keeps the profile. */
 .app[data-layout="compact"] .shell,
 .app[data-layout="compact"] .shell.with-details {
   grid-template-columns: minmax(0, 1fr);
@@ -633,12 +530,6 @@ textarea {
   gap: 8px;
   min-height: 48px;
   padding: 0 8px;
-}
-
-.app[data-layout="compact"] .search {
-  flex: 1 1 auto;
-  max-width: none;
-  min-width: 0;
 }
 
 .app[data-layout="compact"] .topbar-usage {
@@ -666,31 +557,7 @@ textarea {
   }
 
   /* Search folds to its icon; in use, or holding text, it opens across the bar. */
-  .topbar .search:not(:focus-within):not(:has(.search-input:not(:placeholder-shown))) {
-    flex: 0 0 40px;
-    width: 40px;
-  }
-
-  .topbar .search:not(:focus-within):not(:has(.search-input:not(:placeholder-shown))) .search-input {
-    height: 40px;
-    padding: 0;
-    cursor: pointer;
-  }
-
-  .topbar .search:not(:focus-within) .search-input::placeholder {
-    color: transparent;
-  }
-
-  .topbar .search:is(:focus-within, :has(.search-input:not(:placeholder-shown))) {
-    position: absolute;
-    top: 50%;
-    right: 8px;
-    left: 8px;
-    z-index: 2;
-    max-width: none;
-    transform: translateY(-50%);
-    background: var(--bg);
-  }
+  
 }
 
 /* Sidebar */

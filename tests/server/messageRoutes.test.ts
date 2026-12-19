@@ -143,18 +143,3 @@ test("the page route is validated and needs the session", async () => {
   expect((await get("/api/messages?space=w1", pageHeaders())).statusCode).toBe(403)
   expect((await get("/api/messages?limit=2")).json()).toEqual({ messages: [stored(COUNT - 2), stored(COUNT - 1)], more: true })
 })
-
-test("search finds an old message that is not in the state", async () => {
-  const res = await get(`/api/search?q=${encodeURIComponent("QUARTZ plan")}`)
-  expect(res.statusCode).toBe(200)
-  expect(res.json()).toEqual({ messages: [stored(1)] })
-  const capped = (await get("/api/search?q=reply&limit=5")).json()
-  expect(capped.messages.map((message: Message) => message.id)).toEqual(["m259", "m258", "m257", "m256", "m255"])
-})
-
-test("the search route is validated and needs the session", async () => {
-  for (const query of ["", "q=", "q=%20%20", `q=${"a".repeat(501)}`, "q=x&limit=101", `q=${Array.from({ length: 21 }, (_, i) => `w${i}`).join("+")}`]) {
-    expect((await get(`/api/search?${query}`)).statusCode).toBe(400)
-  }
-  expect((await get("/api/search?q=reply", pageHeaders())).statusCode).toBe(403)
-})

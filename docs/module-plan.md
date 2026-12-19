@@ -55,7 +55,7 @@ Plan for issue #19. No files move in this PR. `src/server/` has 292 flat files t
 - **engine/antigravity/**: antigravityHeadless, antigravityProgram
 - **engine/kimi/**: kimiAcp
 - **engine/grok/**: grokAcp
-- **messages/**: store, messageWindow, messageSearch, readState, formerNames, images, activityLog, activityRetention, agentScreen
+- **messages/**: store, messageWindow, readState, formerNames, images, activityLog, activityRetention, agentScreen
 - **handover/**: handover, handoverText, autoHandover, compactHook, notebooks, freshStart
 - **lead/**: leadDesk, leadTools, leadSend, leadTasks, leadAgents, leadWake, leadWakeStore, leadQueue, leadJobs, leadAnswers, leadDone, leadRelay, leadStructural, leadSpaces, leadSettings, leadConversation, leadNotes, leadReminder, leadReplies, leadTone, replyTraffic, unfinishedTasks, statusDigest, standup, scheduler, scheduleStore
 - **agentTools/**: agentCards, attachRepoTool, decisionTools, stepTools, stepStore, stepNudge, stallWatch
@@ -182,7 +182,7 @@ Files touched per step = moved + server importers + test/web/script files, plus 
 | 14 | `agentTools/` | 7 | 23 | |
 | 15 | `handover/` | 6 | 22 | |
 | 16 | `settings/` | 9 | 82 | `tests/shared/leadModes.test.ts` imports `settingsStore`. |
-| 17 | `messages/` | 9 | 87 | `tests/shared/got6Notes.test.ts` imports `messageSearch`. |
+| 17 | `messages/` | 9 | 87 | |
 | 18 | `repos/` | 14 | 58 | |
 | 19 | `worktrees/` | 16 | 69 | |
 | 20 | `spaces/` | 12 | 107 | |
