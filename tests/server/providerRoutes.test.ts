@@ -1,4 +1,4 @@
-import { readFile, readdir, rm } from "node:fs/promises"
+import { readFile, readdir } from "node:fs/promises"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -7,23 +7,26 @@ import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { registerProviderRoutes, startProvider } from "../../src/server/settings/providerRoutes.js"
 import { oldProviders } from "./oldProviders.js"
 import { openProvidersStore } from "../../src/server/settings/providersStore.js"
-import { tempDir } from "./tempDir.js"
+import { removeTempDir, tempDir } from "./tempDir.js"
 
 const KEY = "sk-test-0123456789abcdef"
 const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "Garden" }], agents: [{ paneId: "m1", tabId: "t1", workspaceId: "w1", name: "fixer", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x" }, { paneId: "m2", tabId: "t2", workspaceId: "w1", name: "other", agentType: "codex", status: "idle", sessionId: null, cwd: "C:/x" }] }
 
 let dir: string
 let app: FastifyInstance
+let store: ReturnType<typeof openProvidersStore>
 
 beforeEach(async () => {
   dir = await tempDir("got6-provider-routes-")
   app = Fastify()
-  registerProviderRoutes(app, { store: openProvidersStore({ dir: oldProviders(dir), env: () => ({ OR_KEY: KEY }) }), supports: (kind) => kind === "claude", kinds: ["claude"], withFreshSnapshot: (_reply, change) => change(SNAPSHOT) })
+  store = openProvidersStore({ dir: oldProviders(dir), env: () => ({ OR_KEY: KEY }) })
+  registerProviderRoutes(app, { store, supports: (kind) => kind === "claude", kinds: ["claude"], withFreshSnapshot: (_reply, change) => change(SNAPSHOT) })
   await app.ready()
 })
 afterEach(async () => {
   await app.close()
-  await rm(dir, { recursive: true, force: true })
+  // A GET can start the first save of the list in the background; wait for it before removing the folder.
+  await removeTempDir(dir, [store.settled()])
 })
 
 const call = (method: "GET" | "PUT", url: string, payload?: object, headers?: Record<string, string>) => app.inject({ method, url, payload, headers })

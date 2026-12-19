@@ -1,4 +1,4 @@
-import { readFile, rm, stat } from "node:fs/promises"
+import { readFile, stat } from "node:fs/promises"
 import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
@@ -9,7 +9,7 @@ import { registerJiraRoutes } from "../../src/server/connectors/jira/jiraRoutes.
 import { MY_OPEN_JQL, jiraTools } from "../../src/server/connectors/jira/jiraTools.js"
 import { adfToText } from "../../src/server/connectors/jira/jiraText.js"
 import { AGENT_TOOL_NAMES, JIRA_TOOLS, PRE_ALLOWED_AGENT_TOOLS } from "../../src/server/engine/toolNames.js"
-import { tempDir } from "./tempDir.js"
+import { removeTempDir, tempDir } from "./tempDir.js"
 import { openActivityLog } from "../../src/server/messages/activityLog.js"
 import { createBugReports } from "../../src/server/core/bugReport.js"
 
@@ -23,7 +23,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await app?.close()
-  await rm(dir, { recursive: true, force: true })
+  await removeTempDir(dir)
 })
 
 type Call = { url: string; headers: Record<string, string> }

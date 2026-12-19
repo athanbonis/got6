@@ -1,4 +1,3 @@
-import { rm } from "node:fs/promises"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { createMemoryAgentSettings, type AgentSettings } from "../../src/server/engine/agentSettings.js"
@@ -10,7 +9,7 @@ import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHo
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { sessionHeaders } from "./session.js"
 import { fakeEngine, sampleSnapshot, type FakeEngine } from "./fakes.js"
-import { tempDir } from "./tempDir.js"
+import { removeTempDir, tempDir } from "./tempDir.js"
 
 const KEY = "session-key-123"
 const COOKIE = sessionHeaders(KEY)
@@ -70,7 +69,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await app.close()
-  await rm(dir, { recursive: true, force: true })
+  await removeTempDir(dir)
 })
 
 const putRole = (payload: unknown) => app.inject({ method: "PUT", url: "/api/spaces/w1/role-models", headers: { ...COOKIE, "content-type": "application/json" }, payload: JSON.stringify(payload) })
