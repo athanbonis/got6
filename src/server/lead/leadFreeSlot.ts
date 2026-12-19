@@ -1,5 +1,5 @@
 // Lead desk: which agent the lead started may be ended to free a slot when start_agent hits the cap. Pure; agent-neutral.
-// The worktree check needs git, so it is asked only for agents that pass every other check, most idle first.
+// A worktree no longer keeps an agent: ending saves it to a kept ref and removes it (worktrees/worktreeCleanup.ts).
 
 import { isOpenDecision, type Decision } from "../../shared/leadDesk.js"
 import { latestByPane, ownerWait } from "../../shared/needsYou.js"
@@ -22,6 +22,8 @@ export interface FreeFacts {
   queued: boolean
   // Its last message or its start, whichever is newer; null when not known.
   idleSince: number | null
+  // It finished its last task: nothing more is expected of it, so it needs no idle wait. Treated as false when left out.
+  finished?: boolean
 }
 
 // Why it is kept, or null when it may be freed (still subject to the worktree check).
@@ -32,12 +34,13 @@ export function keepReason(facts: FreeFacts, now: number): string | null {
   if (facts.needsOwner !== null) return `needs the owner (${facts.needsOwner})`
   if (facts.card) return "has an open Decision card"
   if (facts.queued) return "has a queued message"
+  if (facts.finished === true) return null
   if (facts.idleSince === null) return "idle time not known"
   if (now - facts.idleSince < FREE_MIN_IDLE_MS) return `idle only since ${clock(facts.idleSince)}`
   return null
 }
 
-// Most idle first; the rest keep their reasons.
+// Finished agents first, then the most idle; the rest keep their reasons.
 export function freeOrder<T extends FreeFacts>(all: readonly T[], now: number): { candidates: T[]; kept: { facts: T; reason: string }[] } {
   const candidates: T[] = []
   const kept: { facts: T; reason: string }[] = []
@@ -46,7 +49,7 @@ export function freeOrder<T extends FreeFacts>(all: readonly T[], now: number): 
     if (reason === null) candidates.push(facts)
     else kept.push({ facts, reason })
   }
-  candidates.sort((a, b) => (a.idleSince ?? 0) - (b.idleSince ?? 0))
+  candidates.sort((a, b) => Number(b.finished === true) - Number(a.finished === true) || (a.idleSince ?? 0) - (b.idleSince ?? 0))
   return { candidates, kept }
 }
 

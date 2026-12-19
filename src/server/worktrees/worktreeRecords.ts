@@ -40,6 +40,8 @@ export interface WorktreeRecords {
   started(paneId: string, record: WorktreeRecord | null): Promise<void>
   renamed(agent: { paneId: string; name: string }, oldName: string): Promise<void>
   forget(paneIds: readonly string[]): Promise<void>
+  // Every record, for the startup sweep.
+  all(): WorktreeRecord[]
 }
 
 export const MAX_WORKTREE_RECORDS = 500
@@ -99,6 +101,7 @@ export function createMemoryWorktreeRecords(persist: (text: string) => Promise<v
     renamed: (agent, oldName) =>
       update((current) => current.map((record) => (record.paneId === agent.paneId && sameName(record.name, oldName) ? { ...record, name: agent.name } : record))),
     forget: (paneIds) => update((current) => current.filter((record) => !paneIds.includes(record.paneId))),
+    all: () => [...records],
   }
 }
 

@@ -231,7 +231,7 @@ test("detach with a live worktree needs a confirm; ending the agent removes its 
   expect((await app.inject({ method: "DELETE", url: "/api/agents/w1:p9", headers: COOKIE, payload: {} })).statusCode).toBe(204)
   expect(existsSync(own)).toBe(false)
   expect(agents.find({ paneId: "w1:p9", name: "fixer" })).toBeNull()
-  expect(store.notes().some((note) => note.text.includes("Removed its worktree"))).toBe(true)
+  expect(store.notes().some((note) => note.text.includes("Saved its worktree to refs/got6/kept/fixer-"))).toBe(true)
 })
 
 test("a rename whose record write fails is said in chat, and the agent stays guarded", async () => {
@@ -244,7 +244,7 @@ test("a rename whose record write fails is said in chat, and the agent stays gua
   expect((await guard({ kind: "edit", path: path.join(managedRepo, "a.ts") })).json().deny).toBeDefined()
 })
 
-test("a dirty worktree is kept at the end, with a note", async () => {
+test("a dirty worktree is saved to a kept ref and removed at the end, with a note", async () => {
   await startedFixer()
   const record = repos.attached("w1")[0]
   if (record === undefined) throw new Error("not attached")
@@ -253,8 +253,13 @@ test("a dirty worktree is kept at the end, with a note", async () => {
   await writeFile(path.join(own, "work.txt"), "unsaved")
   await agents.addWorktree({ paneId: "w1:p9", name: "fixer" }, { repoId: record.id, repo: managedRepo, folder: own, branch: "feat/y", base: "main" })
   expect((await app.inject({ method: "DELETE", url: "/api/agents/w1:p9", headers: COOKIE, payload: {} })).statusCode).toBe(204)
-  expect(existsSync(own)).toBe(true)
-  expect(store.notes().some((note) => note.text.includes("uncommitted changes"))).toBe(true)
+  expect(existsSync(own)).toBe(false)
+  const kept = store.notes().find((note) => note.text.includes("Saved its worktree to refs/got6/kept/fixer-"))
+  expect(kept).toBeDefined()
+  const ref = /refs\/got6\/kept\/[^ ]+/.exec(kept?.text ?? "")?.[0] ?? ""
+  expect(await git(managedRepo, "show", `${ref}:work.txt`)).toBe("unsaved")
+  // The branch stays.
+  expect((await git(managedRepo, "rev-parse", "--verify", "refs/heads/feat/y")).trim()).not.toBe("")
 })
 
 test("per-repo settings: setup command and files to copy, kept in the repo record and its .worktreeinclude", async () => {

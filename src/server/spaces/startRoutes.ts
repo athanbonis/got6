@@ -15,6 +15,7 @@ import type { ApprovedFolders } from "../repos/approvedFolders.js"
 import { outsideFolderForSpace, outsideStillSame, type OutsideRules } from "../repos/outsideFolders.js"
 import { isReallyInsideAnyRoot, usesWorktree, type ManagedWorkspace } from "../repos/managedRepo.js"
 import { makesWorktreeFirst } from "../worktrees/worktreeStart.js"
+import { parseKeptRef } from "../worktrees/keptRef.js"
 import { removeProjectFolder } from "../core/projectFolder.js"
 import { createSpaceFolder, isSpaceFolderPath } from "./folderSpaces.js"
 import { fromLead } from "../core/leadHeader.js"
@@ -35,8 +36,8 @@ import { newSpaceTrusted } from "../repos/repoTrust.js"
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
 // Leading with helpers is on unless the caller turns it off.
-function parseStartBody(body: unknown): { name: string; kind: string; cwd: unknown; worktree: boolean; model: unknown; effort: unknown; role: unknown; lead: boolean; grant: unknown; resume: unknown } {
-  if (!isRecord(body)) return { name: "", kind: "", cwd: undefined, worktree: false, model: undefined, effort: undefined, role: undefined, lead: true, grant: undefined, resume: undefined }
+function parseStartBody(body: unknown): { name: string; kind: string; cwd: unknown; worktree: boolean; model: unknown; effort: unknown; role: unknown; lead: boolean; grant: unknown; resume: unknown; fromKept: string | null } {
+  if (!isRecord(body)) return { name: "", kind: "", cwd: undefined, worktree: false, model: undefined, effort: undefined, role: undefined, lead: true, grant: undefined, resume: undefined, fromKept: null }
   return {
     name: typeof body.name === "string" ? body.name : "",
     kind: typeof body.kind === "string" ? body.kind : "",
@@ -48,6 +49,7 @@ function parseStartBody(body: unknown): { name: string; kind: string; cwd: unkno
     lead: body.lead !== false,
     grant: body.grant,
     resume: body.resume,
+    fromKept: typeof body.fromKept === "string" && body.fromKept !== "" ? body.fromKept : null,
   }
 }
 
@@ -304,8 +306,15 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       if (worktreeArgs && !(await isGitCheckout(cwd))) return reply.code(400).send({ error: "not_a_repo" })
       const branch = worktreeArgs ? adapter.worktreeBranch?.(checked.name) : undefined
       const command = branch !== undefined && setup ? setup.commandOf(space) : ""
+      // From a kept ref: Got6 makes the worktree itself, from the saved state, so it needs a repo, a worktree kind and the setup wiring.
+      const keptRef = body.fromKept === null ? null : parseKeptRef(body.fromKept)
+      if (body.fromKept !== null && keptRef === null) return reply.code(400).send({ error: "bad_kept" })
+      if (keptRef !== null) {
+        if (!worktreeArgs || branch === undefined || !setup || !adapter.worktreeFolder) return reply.code(422).send({ error: "no_worktree_support" })
+        if ((await setup.git(cwd, ["rev-parse", "--verify", "--quiet", `${keptRef}^{commit}`])).code !== 0) return reply.code(404).send({ error: "no_kept" })
+      }
       // The space may start new agents in the main checkout; they make this same worktree before their first edit.
-      const later = branch !== undefined && !isOutside ? await deferredRecord(space, body.kind, checked.name, cwd, branch) : null
+      const later = branch !== undefined && !isOutside && keptRef === null ? await deferredRecord(space, body.kind, checked.name, cwd, branch) : null
       if (later !== null) return await startDeferred(reply, { space, kind: body.kind, name: checked.name, cwd, record: later, model: roleRun.model, effort: roleRun.effort, lead: body.lead, extraArgs: granted?.args ?? [], provider: providerChoice, ...(resumeId === undefined ? {} : { resumeId }) })
       // The setup runs after the worktree exists and before the first message. An engine that returns before the
       // agent is up (Got6's own) may not have it yet, so there Got6 makes the worktree itself, as the agent would.
@@ -315,20 +324,20 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       // Asked once: if Got6 cannot make the folder, the agent makes its own and this answer is reused.
       let asked: { record: WorktreeRecord | null } | null = null
       // Every kind that can: the worktree is the agent's cwd, so the repo's own project settings and plugins load from it.
-      if (setup && makesWorktreeFirst({ hasSetup: true, branch, hasFolderRule: adapter.worktreeFolder !== undefined }) && branch !== undefined && adapter.worktreeFolder) {
+      if (setup && (keptRef !== null || makesWorktreeFirst({ hasSetup: true, branch, hasFolderRule: adapter.worktreeFolder !== undefined })) && branch !== undefined && adapter.worktreeFolder) {
         const fresh = await worktreeCleaner.prepare({ paneId: "", name: checked.name }, cwd, branch).catch(() => null)
         asked = { record: fresh }
         const top = fresh === null ? null : await mainCheckout(cwd, setup.git)
         if (fresh !== null && top !== null) {
           const folder = adapter.worktreeFolder(top, checked.name)
-          if (!(await addWorktree(cwd, folder, branch, setup.git))) return reply.code(502).send({ error: "worktree_failed" })
+          if (!(await addWorktree(cwd, folder, branch, setup.git, keptRef ?? undefined))) return reply.code(502).send({ error: "worktree_failed" })
           const include = adapter.worktreeIncludeFile
           const files = include ? await includedFiles(top, include, setup.git).catch(() => []) : []
           const copy = await copyIntoWorktree(top, folder, files).catch(() => ({ copied: 0, skipped: files }))
           made = { folder, record: fresh, ...copy }
         }
       }
-      if (got6Makes && made === null) return reply.code(502).send({ error: "worktree_failed" })
+      if ((got6Makes || keptRef !== null) && made === null) return reply.code(502).send({ error: "worktree_failed" })
       const tab = await engine.createTab(workspaceId, made?.folder ?? cwd, checked.name)
       if (!tab.ok) {
         // A worktree Got6 made for a tab that never came is removed again, with its branch: nothing is in either yet but copied files.

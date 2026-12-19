@@ -113,6 +113,8 @@ import { spaceLimitArgs } from "./extensions/integrationGrants.js"
 import { resolveManagedRoot } from "./repos/managedRepo.js"
 import { folderChecker, projectFinder } from "./repos/projectFinder.js"
 import { createUsageTracker, reportEngineUsage, type UsageTracker } from "./usage/usage.js"
+import { createWorktreeCleaner } from "./worktrees/worktreeCleanup.js"
+import { sweepWorktrees } from "./worktrees/startupSweep.js"
 import { openWorktreeRecords, type WorktreeRecords } from "./worktrees/worktreeRecords.js"
 import { extraFolders } from "./worktrees/extraWorktrees.js"
 import { leadLimitsOf } from "./lead/leadLimits.js"
@@ -178,6 +180,9 @@ async function listenOnFreePort(app: FastifyInstance, preferred: number | null =
   }
   throw new Error(`No free port between ${FIRST_PORT} and ${FIRST_PORT + PORT_ATTEMPTS - 1}.`)
 }
+
+// Long enough for the first poll to list every agent.
+const SWEEP_DELAY_MS = 20_000
 
 function pollForever(poller: Poller): void {
   const tick = async (): Promise<void> => {
@@ -526,6 +531,19 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   if (exitWithStdin) exitWhenClosed(process.stdin, () => process.exit(0))
 
   pollForever(poller)
+  // Once the first look at the agents is in: worktrees no live agent owns are saved to a kept ref and removed.
+  setTimeout(() => {
+    void sweepWorktrees({
+      records: worktrees,
+      folders: folderAgents,
+      cleaner: createWorktreeCleaner(runGit),
+      live: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, cwd: agent.cwd, name: agent.name })) ?? null,
+      note: async (source, text) => {
+        console.log(`Worktree sweep, ${source.name}: ${text}`)
+        if (source.workspaceId !== null) await store.addNote({ workspaceId: source.workspaceId, paneId: source.paneId, agentName: source.name, text }, Date.now()).catch(() => undefined)
+      },
+    }).catch((error: unknown) => console.error(`Worktree sweep failed: ${error instanceof Error ? error.message : String(error)}`))
+  }, SWEEP_DELAY_MS).unref()
   setInterval(() => void leftovers.check().catch(() => undefined), CHECK_MS).unref()
   const planDeps = { fetch: globalThis.fetch, env: process.env, homedir: os.homedir(), platform: process.platform, now: Date.now, readFile: readBoundedFile }
   // A kind's own login is read only while the owner uses it (the same rule as what the page shows); added accounts are read below.

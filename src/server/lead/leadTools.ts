@@ -754,13 +754,14 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_SEND_TASK_TOOL,
-      description: `Sends one message to one agent in the owner's spaces, once. It shows in that chat as from you. A working agent gets it in its own input when its kind takes that; one waiting on an Allow / Deny, or a kind that can't, gets it held and sent once it can, in order (up to ${MAX_QUEUED_PER_AGENT} per agent; ${LEAD_CANCEL_QUEUED_TOOL} cancels). Not to agents the owner marked "mine", nor to agents in Auto mode unless their space lets you. At most ${SENDS_PER_AGENT} sends per agent per 10 minutes, counted when sent; ${SENDS_PER_LEAD} in all pauses you until the owner resumes you.`,
+      description: `Sends one message to one agent in the owner's spaces, once. It shows in that chat as from you. A working agent gets it in its own input when its kind takes that; one waiting on an Allow / Deny, or a kind that can't, gets it held and sent once it can, in order (up to ${MAX_QUEUED_PER_AGENT} per agent; ${LEAD_CANCEL_QUEUED_TOOL} cancels). Not to agents the owner marked "mine", nor to agents in Auto mode unless their space lets you. An agent that finished its task is refused: start a fresh agent for new work (${LEAD_START_AGENT_TOOL}), or pass follow_up: true for a real follow-up to that task; each use is logged. At most ${SENDS_PER_AGENT} sends per agent per 10 minutes, counted when sent; ${SENDS_PER_LEAD} in all pauses you until the owner resumes you.`,
       inputSchema: {
         type: "object",
         properties: {
           agent: { type: "string", description: "The agent's pane id from status (or its name)." },
           space: { type: "string", description: "The space's name, when names repeat." },
           text: { type: "string", description: `The message, up to ${MAX_TASK_TEXT} characters.` },
+          follow_up: { type: "boolean", description: "True only for a follow-up to the task the agent just finished; new work goes to a fresh agent." },
         },
         required: ["agent", "text"],
       },
@@ -823,13 +824,15 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_START_AGENT_TOOL,
-      description: `Starts a new agent in one of the owner's spaces, as the owner's $new does: its own worktree when the space is a repo. With task, that goes as its first message, like send_task. At most ${deps.agentCap?.() ?? LEAD_AGENT_CAP_DEFAULT} agents you started at once (the owner sets it in Settings); at that cap Got6 ends your most idle one that is safe to end (idle 30 min, nothing unpushed, nothing waiting; status marks it "can be freed") and says which, else refuses with why each was kept. Each start counts against the send limits.`,
+      description: `Starts a new agent in one of the owner's spaces, as the owner's $new does: its own worktree when the space is a repo. With task, that goes as its first message, like send_task. At most ${deps.agentCap?.() ?? LEAD_AGENT_CAP_DEFAULT} agents you started at once (the owner sets it in Settings); at that cap Got6 ends one that is safe to end and says which: one that finished its task goes at once, another only after 30 min idle; never one waiting, queued or marked mine. Ending saves its worktree to a kept ref and removes it (see ${LEAD_END_AGENT_TOOL}); from_kept starts from such a ref. If none can go it refuses with why each was kept. A fresh agent that takes a freed one's slot is pointed to its notes. Each start counts against the send limits.`,
       inputSchema: {
         type: "object",
         properties: {
           space: { type: "string", description: "The space's name, from status." },
           task: { type: "string", description: `Its first message, up to ${MAX_TASK_TEXT} characters.` },
-          name: { type: "string", description: "Optional; made from the task when not given." },
+          name: { type: "string", description: "Optional; made from the title or the task when not given. A name you give stays; otherwise the shown name follows the title." },
+          title: { type: "string", description: "Optional: the plan step's title. The agent's shown name follows it unless you gave a name." },
+          from_kept: { type: "string", description: "Optional: a kept worktree ref (the agent name it was kept for, from an earlier end); the new agent starts from its saved files." },
           kind: { type: "string", description: "Optional agent kind, like claude; else the space's usual one." },
           model: { type: "string", description: "Optional model for this task, like haiku or sonnet for small work; else the kind's default. Pick it here: switching later loses the prompt cache." },
           effort: { type: "string", description: "Optional effort level, like low or high; else the kind's default." },
@@ -848,7 +851,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_END_AGENT_TOOL,
-      description: `Ends an idle agent, as the owner's $end does. A clean worktree is removed; one with changes or unpushed commits is always kept. Never agents the owner marked "mine", nor one sharing its tab with another.`,
+      description: `Ends an idle agent, as the owner's $end does. Its worktree is always removed: first its full state (HEAD, with uncommitted and untracked work as a commit on top) is saved to refs/got6/kept/<name>; the branch stays. Only a failed save keeps the folder, and the space says so. Never agents the owner marked "mine", nor one sharing its tab with another.`,
       inputSchema: {
         type: "object",
         properties: { agent: { type: "string", description: "The agent's pane id from status (or its name)." }, space: { type: "string", description: "The space's name, when names repeat." } },

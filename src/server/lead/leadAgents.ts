@@ -11,6 +11,7 @@ import type { LeadStarted } from "./leadDesk.js"
 import type { CleanupChoice } from "../worktrees/worktreeDecision.js"
 import { MAX_TASK_TEXT, mineText, type SendLimiter, type SendTaskInput } from "./leadTasks.js"
 import { clock, freeOrder, keptLines, type FreeFacts } from "./leadFreeSlot.js"
+import { keptRefFor } from "../worktrees/keptRef.js"
 
 // Lead desk, rollout step 4: the lead's start_agent and end_agent. A start calls the page's own start route ($new); an end runs
 // $end's own steps under the shared guard, after its checks on the same fresh snapshot. Agent-neutral.
@@ -31,9 +32,10 @@ export interface ManageApi {
   endAgent: (fresh: EngineSnapshot, input: EndInput) => Promise<EndOutcome>
   // The same rename as the owner's, for a caller under the shared guard that already checked the name.
   renameAgent: (agent: SnapshotAgent, name: string) => Promise<{ ok: true } | { ok: false; error: string }>
-  // Read-only: what ending it would keep in a worktree Got6 made for it ("has 2 commits not pushed"), or null when nothing.
-  workLeft: (agent: SnapshotAgent) => Promise<string | null>
 }
+
+// The lead never decides what happens to a worktree: ending saves it and removes it (agents marked mine are never ended by the lead).
+const RETIRE_CHOICE: CleanupChoice = { remove: true, anyway: false }
 
 // Live agents the lead started, at most, at once: the "leadMaxAgents" setting, read at each call.
 export const LEAD_AGENT_CAP_DEFAULT: number = 6
@@ -55,6 +57,10 @@ export interface StartAgentInput {
   effort?: string | null
   // The role it starts in; the space's model and effort for that role apply when none is named. builder when absent.
   role?: Role
+  // The plan step's title: the shown name follows it unless a name was given.
+  title?: string | null
+  // A kept worktree ref (an agent name or refs/got6/kept/<name>): the worktree starts from that saved state.
+  fromKept?: string | null
 }
 
 type Check<T> = { ok: true; input: T } | { ok: false; error: string }
@@ -82,7 +88,11 @@ export function checkStartAgentInput(args: unknown): Check<StartAgentInput> {
   if (effort === undefined) return { ok: false, error: "effort: an effort level, like medium." }
   const role = shortName(args.role)
   if (role === undefined || (role !== null && !isRole(role))) return { ok: false, error: `role: one of ${ROLES.join(", ")}.` }
-  return { ok: true, input: { space, task, name, kind, model, effort, ...(role === null ? {} : { role: role as Role }) } }
+  const title = shortName(args.title)
+  if (title === undefined) return { ok: false, error: `title: at most ${MAX_NAME_ARG} characters.` }
+  const fromKept = shortName(args.from_kept)
+  if (fromKept === undefined) return { ok: false, error: "from_kept: a kept ref, like an agent name from an earlier end." }
+  return { ok: true, input: { space, task, name, kind, model, effort, ...(role === null ? {} : { role: role as Role }), ...(title === null ? {} : { title }), ...(fromKept === null ? {} : { fromKept }) } }
 }
 
 // The model and effort asked for, as the kind's own ids; refused with the kind's choices when it doesn't have them.
@@ -154,6 +164,11 @@ function runLabel(kind: string, run: { model: string | null; effort: string | nu
   return [kind, ...(run.model === null ? [] : [run.model]), ...(run.effort === null ? [] : [`effort ${run.effort}`])].join(", ")
 }
 
+// The line a fresh agent gets about the agent whose slot it took.
+export function handoffPointer(oldName: string, notes: string): string {
+  return `${oldName} had this slot before you and left handoff notes at ${notes}. Read them if they help.`
+}
+
 export type RouteCall = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body: unknown) => Promise<{ status: number; body: unknown }>
 
 function errorReason(body: unknown): string | undefined {
@@ -194,11 +209,13 @@ export interface LeadAgentsDeps {
   now: () => number
   // The Done feed; awaited in the same step as the start or end.
   done?: (entry: NewDoneEntry) => Promise<void>
-  // For freeing a slot at the cap; without both, start_agent refuses at the cap.
+  // For freeing a slot at the cap; without it, start_agent refuses at the cap.
   // What keeps an agent for the owner or the lead, and when its last message was (ms).
   waitFacts?: (agent: SnapshotAgent) => { needsOwner: string | null; card: boolean; queued: boolean; lastAt: number | null }
-  // What ending it would leave behind in its worktrees ("has 2 commits not pushed"), or null when nothing.
-  workLeft?: (agent: SnapshotAgent) => Promise<string | null>
+  // It finished its last task: it may be freed at once, without the idle wait.
+  finished?: (agent: SnapshotAgent) => boolean
+  // Where the ended agent's handoff notes are, or null when it left none; a fresh agent that takes its slot is told.
+  handoffNotes?: (agent: { paneId: string; name: string }) => Promise<string | null>
 }
 
 export interface LeadAgents {
@@ -206,7 +223,7 @@ export interface LeadAgents {
   end(target: { agent: string; space: string | null }): Promise<LeadAgentResult>
   // Drops records whose agent is gone.
   prune(snapshot: EngineSnapshot): Promise<void>
-  // Pane ids of agents the lead started that a start at the cap would end now; empty below the cap or without waitFacts and workLeft.
+  // Pane ids of agents the lead started that a start at the cap would end now; empty below the cap or without waitFacts.
   freeable(snapshot: EngineSnapshot): Promise<ReadonlySet<string>>
 }
 
@@ -230,11 +247,13 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     // Just started but not in this snapshot yet: still counts, so the cap can't be passed between polls.
     const fresh = deps.started().filter((entry) => !live.some((seen) => seen.paneId === entry.paneId && seen.workspaceId === entry.workspaceId) && deps.now() - Date.parse(entry.at) < RECENT_START_MS).length
     let freedLine = ""
+    let freedAgent: { paneId: string; name: string } | null = null
     const cap = capNow()
     if (live.length + fresh + starting >= cap) {
       const freed = await freeSlot()
       if (!freed.ok) return { ok: false, error: `${capRefusal(live, cap)}${freed.kept === "" ? "" : ` None could be freed:\n${freed.kept}`}` }
       freedLine = `${freed.line} `
+      freedAgent = freed.agent
       live = liveStarted(deps.started(), snapshot)
       if (live.length + fresh + starting >= cap) return { ok: false, error: `${freed.line} ${capRefusal(live, cap)}` }
     }
@@ -246,8 +265,10 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     const run = pickRun(kind.kind, input.model ?? null, input.effort ?? null)
     if (!run.ok) return run
     // Only what was asked for: the start route keeps the kind's defaults otherwise.
-    const runBody = { ...(input.role === undefined ? {} : { role: input.role }), ...(run.model === null ? {} : { model: run.model }), ...(run.effort === null ? {} : { effort: run.effort }) }
-    const name = input.name ?? dispatchName(input.task === "" ? "job" : input.task, inSpace.map((agent) => agent.name))
+    const runBody = { ...(input.fromKept === undefined || input.fromKept === null ? {} : { fromKept: input.fromKept }), ...(input.role === undefined ? {} : { role: input.role }), ...(run.model === null ? {} : { model: run.model }), ...(run.effort === null ? {} : { effort: run.effort }) }
+    // A name given stays; else the shown name follows the plan step's title, then the task.
+    const nameFrom = input.title ?? input.task
+    const name = input.name ?? dispatchName(nameFrom === "" ? "job" : nameFrom, inSpace.map((agent) => agent.name))
     const url = `/api/spaces/${encodeURIComponent(space.id)}/agents`
     // Counted until it is recorded as started, so a second start can't slip in between.
     starting++
@@ -271,7 +292,10 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     const head = `${freedLine}Started ${name} [${paneId}] in ${space.label} (${runLabel(kind.kind, run)}). ${live.length + 1} of ${cap} agents you started.`
     if (input.task === "") return { ok: true, text: `${head} Give it a task with send_task.` }
     if (!deps.sendTask) return { ok: true, text: `${head} The task was not sent; sending is not available here.` }
-    const sent = await deps.sendTask({ agent: paneId, space: null, text: input.task })
+    // A fresh agent that takes a freed one's slot is pointed to that agent's handoff notes in its first message.
+    const notes = freedAgent === null ? null : await deps.handoffNotes?.(freedAgent).catch(() => null)
+    const first = freedAgent === null || notes === null || notes === undefined ? input.task : `${input.task}\n\n${handoffPointer(freedAgent.name, notes)}`
+    const sent = await deps.sendTask({ agent: paneId, space: null, text: first })
     return { ok: true, text: sent.ok ? `${head} ${sent.text}` : `${head} The task was not sent: ${sent.error}` }
   }
 
@@ -286,9 +310,9 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     return null
   }
 
-  // $end's own steps and the records after; worktrees: a clean one is removed, one with work is kept with a note in its space.
+  // $end's own steps and the records after; a worktree is saved to refs/got6/kept/<name> and removed, a failed save keeps it with a note in its space.
   const endNow = async (fresh: EngineSnapshot, agent: SnapshotAgent, space: string, why: string | null): Promise<LeadAgentResult> => {
-    const ended = await deps.endAgent(fresh, { paneId: agent.paneId, expectName: agent.name, choice: { remove: true, anyway: false } })
+    const ended = await deps.endAgent(fresh, { paneId: agent.paneId, expectName: agent.name, choice: RETIRE_CHOICE })
     if (!ended.ok && ended.status === 404) {
       await deps.forgetStarted([agent.paneId]).catch(() => undefined)
       return { ok: false, error: `${agent.name} is already gone.` }
@@ -296,10 +320,10 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     if (!ended.ok) return { ok: false, error: `${agent.name} was not ended (${ended.error}). Tell the owner.` }
     await deps.forgetStarted([agent.paneId]).catch(() => undefined)
     deps.limiter.record(agent.paneId)
-    const summary = why === null ? `Ended ${agent.name} in ${space}. A worktree with work is kept.` : `Ended ${agent.name} in ${space} to free a slot: ${why}.`
+    const summary = why === null ? `Ended ${agent.name} in ${space}.` : `Ended ${agent.name} in ${space} to free a slot: ${why}.`
     await deps.done?.({ tool: "end_agent", targets: [agentTarget(agent)], summary, result: "ended" })
     await deskNote(fresh, why === null ? `Ended ${agent.name} in ${space}.` : `Ended ${agent.name} in ${space} to free a slot (${why}).`)
-    return { ok: true, text: `Ended ${agent.name} in ${space}. A clean worktree is removed; one with work is kept, with a note in its space.` }
+    return { ok: true, text: `Ended ${agent.name} in ${space}. Its worktree state is saved to ${keptRefFor(agent.name)} and the folder removed; the branch stays. Only a failed save keeps the folder, and its space says so. Start from it with start_agent from_kept.` }
   }
 
   // Every check and the end itself on one fresh snapshot under the shared guard, so a "mine" mark or a new turn is never missed.
@@ -320,7 +344,7 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
   // The live agents the lead started, with what keeps each; null without waitFacts and workLeft.
   const factsOn = (snapshot: EngineSnapshot): Facts[] | null => {
     const waitFacts = deps.waitFacts
-    if (!waitFacts || !deps.workLeft) return null
+    if (!waitFacts) return null
     const facts: Facts[] = []
     for (const entry of liveStarted(deps.started(), snapshot)) {
       const agent = snapshot.agents.find((candidate) => candidate.paneId === entry.paneId)
@@ -328,32 +352,27 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
       const wait = waitFacts(agent)
       const startedAt = Date.parse(entry.at)
       const known = [wait.lastAt, Number.isFinite(startedAt) ? startedAt : null].filter((at): at is number => at !== null)
-      facts.push({ agent, name: agent.name, mine: deps.isMine(agent), sharesTab: sharesTab(snapshot, agent), idle: deps.isIdle(agent), needsOwner: wait.needsOwner, card: wait.card, queued: wait.queued, idleSince: known.length === 0 ? null : Math.max(...known) })
+      facts.push({ agent, name: agent.name, mine: deps.isMine(agent), sharesTab: sharesTab(snapshot, agent), idle: deps.isIdle(agent), finished: deps.finished?.(agent) === true, needsOwner: wait.needsOwner, card: wait.card, queued: wait.queued, idleSince: known.length === 0 ? null : Math.max(...known) })
     }
     return facts
   }
 
   // The most idle agent the lead started that is safe to end, ended under the shared guard; else why each was kept.
-  type Freed = { ok: true; line: string } | { ok: false; kept: string }
+  type Freed = { ok: true; line: string; agent: { paneId: string; name: string } } | { ok: false; kept: string }
   const freeOn = async (fresh: EngineSnapshot): Promise<Freed> => {
     if (deps.active() !== null) return { ok: false, kept: "" }
     const all = factsOn(fresh)
     if (all === null) return { ok: false, kept: "" }
     const { candidates, kept } = freeOrder(all, deps.now())
     for (const facts of candidates) {
-      const left = await deps.workLeft!(facts.agent).catch(() => "could not be checked")
-      if (left !== null) {
-        kept.push({ facts, reason: `its worktree ${left}` })
-        continue
-      }
       if (!deps.limiter.check(facts.agent.paneId).ok) {
         kept.push({ facts, reason: "sent to too often just now" })
         continue
       }
       const space = fresh.spaces.find((candidate) => candidate.id === facts.agent.workspaceId)?.label ?? ""
-      const why = `idle since ${clock(facts.idleSince ?? 0)}, nothing unpushed`
+      const why = facts.finished === true ? "finished its task" : `idle since ${clock(facts.idleSince ?? 0)}`
       const ended = await endNow(fresh, facts.agent, space, why)
-      if (ended.ok) return { ok: true, line: `Ended ${facts.agent.name} in ${space} to free a slot (${why}).` }
+      if (ended.ok) return { ok: true, line: `Ended ${facts.agent.name} in ${space} to free a slot (${why}).`, agent: { paneId: facts.agent.paneId, name: facts.agent.name } }
       kept.push({ facts, reason: ended.error })
     }
     return { ok: false, kept: keptLines(kept) }
@@ -378,15 +397,12 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
       if (live.length !== all.length) await deps.forgetStarted(all.filter((entry) => !live.includes(entry)).map((entry) => entry.paneId)).catch(() => undefined)
     },
     // Read-only, for status: the same checks without the guard, so it may differ from what a start finds a moment later.
-    // Below the cap nothing would be freed, so no git runs.
     freeable: async (snapshot) => {
       const free = new Set<string>()
       if (liveStarted(deps.started(), snapshot).length < capNow()) return free
       const all = factsOn(snapshot)
       if (all === null) return free
-      for (const facts of freeOrder(all, deps.now()).candidates) {
-        if ((await deps.workLeft!(facts.agent).catch(() => "could not be checked")) === null) free.add(facts.agent.paneId)
-      }
+      for (const facts of freeOrder(all, deps.now()).candidates) free.add(facts.agent.paneId)
       return free
     },
   }

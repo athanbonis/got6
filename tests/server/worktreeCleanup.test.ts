@@ -207,3 +207,82 @@ test("only a linked worktree on the branch matches, never the main checkout", ()
   expect(linkedWorktreePath(list, BRANCH)).toBeNull()
   expect(linkedWorktreePath(`${list}\nworktree /r/wt\nHEAD 3\nbranch refs/heads/${BRANCH}\n`, BRANCH)).toBe("/r/wt")
 })
+
+// Retiring: save the full state to refs/got6/kept/<agent>, then always remove the folder; the branch stays.
+const KEPT = "refs/got6/kept/fixer"
+
+test("retire saves HEAD plus uncommitted and untracked work to the kept ref, removes the folder and keeps the branch", async () => {
+  const { record, worktree } = await agentWorktree()
+  await commit(worktree, "committed.txt")
+  await writeFile(path.join(worktree, "readme.txt"), "edited")
+  await writeFile(path.join(worktree, "new.txt"), "untracked")
+  const head = (await git(worktree, "rev-parse", "HEAD")).trim()
+  const stashBefore = await git(repo, "stash", "list")
+  const result = await cleaner.retire(record, [])
+  expect(result).toEqual({ kept: false, note: expect.stringContaining(`Saved its worktree to ${KEPT} and removed`) })
+  expect(existsSync(worktree)).toBe(false)
+  expect(await hasBranch(BRANCH)).toBe(true)
+  // The branch itself is untouched; the kept commit sits on top of it.
+  expect((await git(repo, "rev-parse", `refs/heads/${BRANCH}`)).trim()).toBe(head)
+  expect((await git(repo, "rev-parse", `${KEPT}^`)).trim()).toBe(head)
+  expect(await git(repo, "show", `${KEPT}:new.txt`)).toBe("untracked")
+  expect(await git(repo, "show", `${KEPT}:readme.txt`)).toBe("edited")
+  expect(await git(repo, "show", `${KEPT}:committed.txt`)).toBe("committed.txt")
+  expect(await git(repo, "stash", "list")).toBe(stashBefore)
+  // No stale worktree entry is left behind.
+  expect(await git(repo, "worktree", "list", "--porcelain")).not.toContain("fixer")
+})
+
+test("retire of a clean worktree points the kept ref at HEAD itself", async () => {
+  const { record, worktree } = await agentWorktree()
+  await commit(worktree, "work.txt")
+  const head = (await git(worktree, "rev-parse", "HEAD")).trim()
+  expect((await cleaner.retire(record, [])).kept).toBe(false)
+  expect((await git(repo, "rev-parse", KEPT)).trim()).toBe(head)
+})
+
+test("retire hands the folder to the dispose step and never waits for the delete", async () => {
+  const folders: string[] = []
+  const slow = createWorktreeCleaner(runGit, async () => undefined, async (folder) => void folders.push(folder))
+  const { record, worktree } = await agentWorktree()
+  await slow.retire(record, [])
+  expect(folders).toEqual([path.resolve(worktree)])
+})
+
+test("retire: a failed save keeps the folder and says so, nothing is removed", async () => {
+  const { record, worktree } = await agentWorktree()
+  await writeFile(path.join(worktree, "new.txt"), "untracked")
+  const failing: GitRunner = async (cwd, args) => (args[0] === "write-tree" ? { code: 128, stdout: "", stderr: "fatal: no space left on device" } : runGit(cwd, args))
+  const disposed: string[] = []
+  const result = await createWorktreeCleaner(failing, async () => undefined, async (folder) => void disposed.push(folder)).retire(record, [])
+  expect(result.kept).toBe(true)
+  expect(result.note).toContain("Could not save its worktree")
+  expect(result.note).toContain("no space left on device")
+  expect(existsSync(worktree)).toBe(true)
+  expect(disposed).toEqual([])
+  expect((await runGit(repo, ["rev-parse", "--verify", "--quiet", KEPT])).code).not.toBe(0)
+})
+
+test("retire: a failed update of the ref also keeps the folder", async () => {
+  const { record, worktree } = await agentWorktree()
+  const failing: GitRunner = async (cwd, args) => (args[0] === "update-ref" ? { code: 1, stdout: "", stderr: "cannot lock ref" } : runGit(cwd, args))
+  const result = await createWorktreeCleaner(failing, async () => undefined).retire(record, [])
+  expect(result.kept).toBe(true)
+  expect(existsSync(worktree)).toBe(true)
+})
+
+test("retire keeps a worktree another agent is working in, and one that is already gone needs nothing", async () => {
+  const { record, worktree } = await agentWorktree()
+  const busy = await cleaner.retire(record, [{ paneId: "w1:p2", cwd: path.join(worktree, "sub") }])
+  expect(busy).toEqual({ kept: true, note: expect.stringContaining("another agent is working in it") })
+  expect(existsSync(worktree)).toBe(true)
+  await cleaner.retire(record, [])
+  expect(await cleaner.retire(record, [])).toMatchObject({ kept: false, gone: true })
+})
+
+test("a second worktree of the same agent saves under its own ref", async () => {
+  const { record, worktree } = await agentWorktree()
+  await cleaner.retire(record, [], "api")
+  expect(existsSync(worktree)).toBe(false)
+  expect((await runGit(repo, ["rev-parse", "--verify", "--quiet", "refs/got6/kept/fixer-api"])).code).toBe(0)
+})

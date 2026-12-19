@@ -1,3 +1,4 @@
+import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { checkAgentName } from "../../shared/agentName.js"
 import { checkEmoji } from "../../shared/emoji.js"
@@ -14,8 +15,8 @@ import { stringField, stringParam } from "../core/requestParams.js"
 import { fromLead, MINE_BODY } from "../core/leadHeader.js"
 import type { SpaceGroups } from "./spaceGroups.js"
 import type { SpaceHomes } from "./spaceHomes.js"
-import type { LiveAgent, WorktreeCleaner } from "../worktrees/worktreeCleanup.js"
-import { workKept, type CleanupChoice } from "../worktrees/worktreeDecision.js"
+import type { LiveAgent, Retired, WorktreeCleaner } from "../worktrees/worktreeCleanup.js"
+import type { CleanupChoice } from "../worktrees/worktreeDecision.js"
 import type { EndInput, EndOutcome, ManageApi } from "../lead/leadAgents.js"
 import type { WorktreeRecord, WorktreeRecords } from "../worktrees/worktreeRecords.js"
 import type { WorktreeInfo } from "../../shared/types.js"
@@ -76,14 +77,15 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
   const liveAgents = (): LiveAgent[] => (poller.current()?.agents ?? []).map((agent) => ({ paneId: agent.paneId, cwd: agent.cwd }))
 
   // Read-only: what ending these agents would do with the worktrees Got6 made for them.
-  const worktreeInfos = async (ending: readonly EndedAgent[]) => {
+  const worktreeInfos = async (ending: readonly SnapshotAgent[]) => {
     const endingIds = new Set(ending.map((agent) => agent.paneId))
     const live = liveAgents().filter((agent) => !endingIds.has(agent.paneId))
+    const retiring = retiringOf(ending, poller.current()?.agents ?? [])
     const infos = []
     for (const agent of ending) {
       const record = worktrees.find(agent)
       const info = record ? await worktreeCleaner.inspect(record, live).catch(() => null) : null
-      if (record && info && !neverMade(record, info)) infos.push(info)
+      if (record && info && !neverMade(record, info)) infos.push(retiring.has(agent.paneId) && info.path !== null ? { ...info, retire: true } : info)
     }
     return infos
   }
@@ -93,40 +95,39 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
   const nothingMade = async (record: WorktreeRecord, live: readonly LiveAgent[]): Promise<boolean> =>
     record.deferred !== undefined && (await worktreeCleaner.inspect(record, live).then((info) => neverMade(record, info), () => false))
 
+  // Retired on end: not marked "mine", and alone in its tab. Mine and shared tabs keep today's rules.
+  const retiringOf = (ended: readonly SnapshotAgent[], all: readonly SnapshotAgent[]): Set<string> =>
+    new Set(ended.filter((agent) => !settings.mine(agent) && all.filter((other) => other.tabId === agent.tabId).length === 1).map((agent) => agent.paneId))
+
   // After the panes are gone: a pane still listed counts as in use, so nothing is removed under a running agent.
-  const cleanUpWorktrees = async (ended: readonly EndedAgent[], choiceOf: (paneId: string) => CleanupChoice): Promise<void> => {
+  const cleanUpWorktrees = async (ended: readonly EndedAgent[], choiceOf: (paneId: string) => CleanupChoice, retiring: ReadonlySet<string>): Promise<void> => {
     const live = liveAgents()
+    // A retire that kept the folder keeps its record, so the startup sweep tries again.
+    const stays = new Set<string>()
+    const noted = (agent: EndedAgent) => (done: Retired): string => {
+      if (done.kept) stays.add(agent.paneId)
+      return done.note
+    }
     for (const agent of ended) {
       const folder = deps.folderAgents?.find(agent) ?? null
+      const retire = retiring.has(agent.paneId)
       for (const made of folder === null ? [] : cleanupRecords(folder)) {
-        const note = await worktreeCleaner.cleanUp(made, FOLDER_CHOICE, live).catch(() => `Could not clean up its worktree in ${made.repo}. Nothing was removed.`)
+        const note = await (retire ? worktreeCleaner.retire(made, live, path.basename(made.repo)).then(noted(agent)) : worktreeCleaner.cleanUp(made, FOLDER_CHOICE, live)).catch(() => `Could not clean up its worktree in ${made.repo}. Nothing was removed.`)
         await addNote(agent, note)
       }
       const record = worktrees.find(agent)
       if (!record || (await nothingMade(record, live))) continue
       const choice = choiceOf(agent.paneId)
-      const note = await worktreeCleaner.cleanUp(record, choice, live).catch(() => "Could not clean up its worktree. Nothing was removed.")
+      const note = await (retire ? worktreeCleaner.retire(record, live).then(noted(agent)) : worktreeCleaner.cleanUp(record, choice, live)).catch(() => "Could not clean up its worktree. Nothing was removed.")
       await addNote(agent, note)
       for (const extra of extraRecords(record)) {
-        const extraNote = await worktreeCleaner.cleanUp(extra, extraChoice(choice), live).catch(() => `Could not clean up its worktree in ${extra.repo}. Nothing was removed.`)
+        const extraNote = await (retire ? worktreeCleaner.retire(extra, live, path.basename(extra.repo)).then(noted(agent)) : worktreeCleaner.cleanUp(extra, extraChoice(choice), live)).catch(() => `Could not clean up its worktree in ${extra.repo}. Nothing was removed.`)
         await addNote(agent, extraNote)
       }
     }
-    await worktrees.forget(ended.map((agent) => agent.paneId)).catch(() => undefined)
-    await deps.folderAgents?.forget(ended.map((agent) => agent.paneId)).catch(() => undefined)
-  }
-
-  // Every worktree Got6 made for it, judged as if it had ended: the first one that would be kept, and why.
-  const workLeft = async (agent: SnapshotAgent): Promise<string | null> => {
-    const live = liveAgents().filter((other) => other.paneId !== agent.paneId)
-    const record = worktrees.find(agent)
-    const folder = deps.folderAgents?.find(agent) ?? null
-    const records = [...(record && !(await nothingMade(record, live)) ? [record, ...extraRecords(record)] : []), ...(folder === null ? [] : cleanupRecords(folder))]
-    for (const made of records) {
-      const kept = workKept(await worktreeCleaner.inspect(made, live).catch(() => null))
-      if (kept !== null) return kept
-    }
-    return null
+    const forgetIds = ended.map((agent) => agent.paneId).filter((paneId) => !stays.has(paneId))
+    await worktrees.forget(forgetIds).catch(() => undefined)
+    await deps.folderAgents?.forget(forgetIds).catch(() => undefined)
   }
 
   app.get("/api/agents/:paneId/worktree", async (request, reply) => {
@@ -240,12 +241,14 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
       await updateHome(async () => deps.repoRecords?.forgetSpace(space.id))
       await updateHome(() => groups.prune(fresh.spaces.filter((other) => other.id !== space.id)))
       const ended = fresh.agents.filter((agent) => agent.workspaceId === space.id)
+      // Decided before the settings are forgotten: "mine" is read from them.
+      const retiring = retiringOf(ended, fresh.agents)
       await forgetAgents(ended)
       await refreshSnapshot()
       const remove = stringList(request.body, "removeWorktrees")
       const anyway = stringList(request.body, "removeAnyway")
       // The lead: a clean worktree goes, one with unpushed or uncommitted work is kept (never "anyway").
-      await cleanUpWorktrees(ended, (paneId) => (lead ? { remove: true, anyway: false } : { remove: remove.includes(paneId), anyway: anyway.includes(paneId) }))
+      await cleanUpWorktrees(ended, (paneId) => (lead ? { remove: true, anyway: false } : { remove: remove.includes(paneId), anyway: anyway.includes(paneId) }), retiring)
       return reply.code(204).send()
     }),
   )
@@ -290,10 +293,12 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
     const result = await engine.closeTab(agent.tabId)
     if (!result.ok) return result.error === "not_found" ? { ok: false, status: 404, error: "not_found" } : { ok: false, status: 502, error: "engine_failed" }
     const ended = fresh.agents.filter((other) => other.tabId === agent.tabId)
+    // Decided before the settings are forgotten: "mine" is read from them.
+    const retiring = ended.length === 1 ? retiringOf(ended, fresh.agents) : new Set<string>()
     await forgetAgents(ended)
     await refreshSnapshot()
     // Only the agent chosen about; others in the tab keep theirs.
-    await cleanUpWorktrees(ended, (paneId) => (paneId === agent.paneId ? input.choice : KEEP))
+    await cleanUpWorktrees(ended, (paneId) => (paneId === agent.paneId ? input.choice : KEEP), retiring)
     return { ok: true }
   }
 
@@ -305,5 +310,5 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
     }),
   )
 
-  return { endAgent, renameAgent, workLeft }
+  return { endAgent, renameAgent }
 }

@@ -90,6 +90,9 @@ describe("a space on a folder outside the managed root", () => {
     async cleanUp() {
       throw new Error("not used")
     },
+    async retire() {
+      throw new Error("not used")
+    },
   }
 
   beforeEach(async () => {
