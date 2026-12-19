@@ -166,7 +166,8 @@ test("one save takes the fields and a pasted key: the key is bound to the new ad
   expect(store.view()[0]?.keyEnding).toBe(KEY.slice(-4))
 })
 
-test("a save whose key cannot be written changes nothing: the key goes first", async () => {
+// Windows ignores chmod on a folder, so a write cannot be made to fail this way there.
+test.skipIf(process.platform === "win32")("a save whose key cannot be written changes nothing: the key goes first", async () => {
   const store = open()
   const id = (await store.create({ type: "anthropic-compatible", baseUrl: "https://gw.example.com", key: KEY }))?.id ?? ""
   await store.settled()
@@ -180,7 +181,8 @@ test("a save whose key cannot be written changes nothing: the key goes first", a
   expect(store.view()[0]).toMatchObject({ keySet: true, keyEnding: KEY.slice(-4), config: { baseUrl: "https://gw.example.com" } })
 })
 
-test("the secrets file is mode 0600, also its rewrites, and the key is in no other file", async () => {
+// Windows has no Unix file modes, so 0600 cannot be checked there.
+test.skipIf(process.platform === "win32")("the secrets file is mode 0600, also its rewrites, and the key is in no other file", async () => {
   const store = open()
   const id = (await store.create({ type: "openrouter", key: KEY }))?.id ?? ""
   await store.setKey(id, KEY2)
@@ -369,7 +371,8 @@ test("a pin saved while a key is being cleared is not lost, in memory or in the 
   expect(JSON.parse((await files())["providers.json"] ?? "{}").agents).toContainEqual(expect.objectContaining({ paneId: "m1", provider: id, started: true }))
 })
 
-test("removing deletes the key first, and an entry stays when its key cannot be deleted", async () => {
+// Windows ignores chmod on a folder, so a write cannot be made to fail this way there.
+test.skipIf(process.platform === "win32")("removing deletes the key first, and an entry stays when its key cannot be deleted", async () => {
   const store = open()
   const id = (await store.create({ type: "openrouter", key: KEY }))?.id ?? ""
   await store.settled()
@@ -386,7 +389,8 @@ test("removing deletes the key first, and an entry stays when its key cannot be 
   expect(store.view().map((one) => one.id)).not.toContain(id)
 })
 
-test("a create that fails leaves no entry and no key, and a retry makes one", async () => {
+// Windows ignores chmod on a folder, so a write cannot be made to fail this way there.
+test.skipIf(process.platform === "win32")("a create that fails leaves no entry and no key, and a retry makes one", async () => {
   const store = open()
   const { chmod } = await import("node:fs/promises")
   await chmod(dir, 0o500)
