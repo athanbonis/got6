@@ -224,6 +224,11 @@ textarea {
   display: none;
 }
 
+/* Empty on desktop (no tabs): it still holds the grid's first column, so the search stays centred. */
+.app:not([data-layout="compact"]) .topbar-start:empty {
+  display: block;
+}
+
 /* May shrink: the usage clips before the search does. */
 .topbar-end {
   display: flex;

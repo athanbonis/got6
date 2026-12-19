@@ -65,7 +65,7 @@ import type { ProfileItemId } from "./profileMenu.js"
 import { acknowledgedIds, foldedIds, heldPanes, latestPerPane, reactionChips, replyStripText } from "./replies.js"
 import { leadReactionChips } from "../../src/shared/leadReact.js"
 import { isActivityPage, isOldHomeHash, isOldSpacesHash, replaceRoute, routeKey, useRoute, type Route } from "./route.js"
-import { ShellNav, SpacesToggle } from "./ShellNav.js"
+import { LeadReturn, ShellNav, SpacesToggle } from "./ShellNav.js"
 import { Composer } from "./Composer.js"
 import { isFirstRun, leadChatNotes, otherPrefix, projectLines, withoutSystemPrompts } from "./leadChat.js"
 import { neighbourTab, readSpacesCollapsed, shellList, tabOf, writeSpacesCollapsed, type ShellTab } from "./shellTabs.js"
@@ -75,6 +75,8 @@ import { ShortcutHelp } from "./ShortcutHelp.js"
 import { moveSelection, nextUnreadStop, shortcutFor, stepStop, type Section, type ShortcutAction, type Stop } from "./shortcuts.js"
 import { Sidebar, SpaceAgents, type AgentRenames } from "./Sidebar.js"
 import { BackButton, type PhoneSpace } from "./PhoneSpace.js"
+import { leadReturnShown, spacesLanding, topNavShown } from "./leadShell/leadShellRoute.js"
+import { useLeadShell } from "./leadShellPref.js"
 import { levelAbove } from "./historyLevels.js"
 import { phoneHistory } from "./phoneHistory.js"
 import { spaceStatuses } from "./spaceStatus.js"
@@ -150,6 +152,18 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     else if (isOldSpacesHash(window.location.hash)) replaceRoute({ view: "spaces" })
   }, [routeKey(route)])
   const visible = useVisible()
+  const mode = useLayoutMode()
+  // With the new lead shell on a desktop window the Spaces view is gone: a link or Back onto it lands on Lead with the rings open.
+  const shellPref = useLeadShell()
+  const where = { pref: shellPref, mode }
+  const [ringsWanted, setRingsWanted] = useState(false)
+  const ringsShown = useCallback(() => setRingsWanted(false), [])
+  useEffect(() => {
+    const landing = spacesLanding(where, route)
+    if (landing === null) return
+    setRingsWanted(true)
+    replaceRoute(landing)
+  }, [routeKey(route), shellPref, mode])
   const [selection, setSelection] = useState<Selection | null>(null)
   // Which Settings section to open; n changes on every request so the same one can be asked twice.
   const [settingsTarget, setSettingsTarget] = useState<{ section: string; n: number } | null>(null)
@@ -170,7 +184,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   // Open only while there is something to show.
   const panelsOpen = panelsOpenState && panelsShown(panels.view)
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>(readActivityFilter)
-  const mode = useLayoutMode()
   const [railSlot, setRailSlot] = useState<HTMLDivElement | null>(null)
   // One place for the phone's progress ring and the Lead's Auto, in every page and state.
   const [liveSlot, setLiveSlot] = useState<HTMLSpanElement | null>(null)
@@ -1007,7 +1020,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           accounts={state?.accounts ?? NO_ACCOUNTS}
           onOpenUsage={() => navigateTo({ view: "usage" })}
           start={tab === "spaces" && !spacesShell && mode !== "compact" ? <SpacesToggle expanded={mode === "wide" ? !spacesCollapsed : listShown} onToggle={toggleSpaces} /> : mode === "compact" && leadOpen ? <div ref={setRailSlot} className="topbar-rail" /> : null}
-          nav={mode === "compact" ? null : tabs("top")}
+          nav={mode === "compact" ? null : topNavShown(where) ? tabs("top") : leadReturnShown(where, route.view === "none" ? { view: "lead" } : route) ? <LeadReturn onPress={() => onTab("lead")} /> : null}
           live={mode === "compact" ? <span ref={setLiveSlot} className="topbar-live" /> : null}
           end={
             <>
@@ -1049,6 +1062,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               renderChat={(slot) => (lead && desk ? renderChat(lead, desk, leadFocus, slot) : null)}
               renderAsk={renderAsk}
               railSlot={mode === "compact" ? railSlot : undefined}
+              showRings={ringsWanted}
+              onRingsShown={ringsShown}
               sidebar={phone ? sidebar : undefined}
               liveSlot={mode === "compact" ? liveSlot : undefined}
               loaded={state !== null}

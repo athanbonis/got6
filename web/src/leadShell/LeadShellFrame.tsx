@@ -7,6 +7,8 @@ import type { ShellLayer } from "../shell/shellLayers.js"
 import { LeadShellContext, type LeadShellValue } from "./leadShellContext.js"
 import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW } from "./leadShellMachine.js"
 import { opensSpace, ringGap, ringRows, sceneSize } from "./leadShellRings.js"
+import { detailRoom, panelHeight, PANEL_LIFT, ringDetail, tapRing } from "./leadShellDetail.js"
+import { spacesSummary, type SpaceRows } from "../shell/shellSpaceRows.js"
 import "./leadShell.css"
 
 // How long the "reply arrives" mark stays on the frame; the new bubble grows in place meanwhile.
@@ -22,6 +24,11 @@ interface Props {
   headSlot: HTMLElement | null
   onOpenSpace: (spaceId: string) => void
   onOpenSpaces: () => void
+  // Every space's agents, for the panel a pressed ring row opens.
+  spaceView: SpaceRows
+  // True once, when a link or Back asks for the rings; onRingsShown says they are open.
+  showRings: boolean
+  onRingsShown: () => void
   children: ReactNode
 }
 
@@ -63,14 +70,50 @@ export function LeadShellFrame(props: Props) {
   const rows = ringRows(props.layers, size.w, size.h)
   const tap = canvasTap(view)
   const open = ringsOpen(view)
-  const openRow = useCallback(
-    (id: string): void => {
+  const [picked, setPicked] = useState<string | null>(null)
+  const { showRings, onRingsShown } = props
+  useEffect(() => {
+    if (!showRings) return
+    send("showRings")
+    onRingsShown()
+  }, [showRings, onRingsShown])
+  useEffect(() => {
+    if (!open) setPicked(null)
+  }, [open])
+  useEffect(() => {
+    if (picked !== null) host.current?.querySelector(".ls-row.picked")?.scrollIntoView({ block: "nearest" })
+  }, [picked])
+  const goTo = useCallback(
+    (spaceId: string): void => {
       send("openSpace")
-      if (opensSpace(id) === "list") props.onOpenSpaces()
-      else props.onOpenSpace(id)
+      props.onOpenSpace(spaceId)
     },
-    [props.onOpenSpace, props.onOpenSpaces],
+    [props.onOpenSpace],
   )
+  const phone = props.headSlot !== null
+  const pressRow = (id: string): void => {
+    // Phones keep a press that goes straight in; their bottom bar holds the Spaces list.
+    if (phone) {
+      if (opensSpace(id) === "list") {
+        send("openSpace")
+        props.onOpenSpaces()
+      } else goTo(id)
+      return
+    }
+    const tap = tapRing(picked, id)
+    if (tap.kind === "open") goTo(tap.spaceId)
+    else setPicked(tap.picked)
+  }
+  const pickedLayer = picked === null ? undefined : props.layers.find((layer) => layer.id === picked)
+  const detail =
+    !phone && open && picked !== null && pickedLayer !== undefined
+      ? ringDetail(
+          props.spaceView,
+          picked,
+          props.layers.map((layer) => layer.id).filter((id) => opensSpace(id) === "space"),
+          pickedLayer.label ?? "",
+        )
+      : null
   const head = (
     <div className={`ls-head${props.headSlot === null ? " inline" : ""}`}>
       <button type="button" className="ls-shellbtn" aria-pressed={shellForward(view)} aria-label={headerButtonLabel(view)} onClick={() => send("headerButton")}>
@@ -86,9 +129,9 @@ export function LeadShellFrame(props: Props) {
   )
   return (
     <LeadShellContext.Provider value={value}>
-      <div ref={host} className="ls" data-view={view} data-working={working ? "1" : undefined} data-arrive={arrive ? "1" : undefined} data-needs={props.needs ? "1" : undefined}>
+      <div ref={host} className="ls" data-view={view} data-detail={detail !== null ? "1" : undefined} data-working={working ? "1" : undefined} data-arrive={arrive ? "1" : undefined} data-needs={props.needs ? "1" : undefined}>
         {props.headSlot === null && head}
-        <div className="ls-bg" aria-hidden={shellForward(view) ? undefined : true}>
+        <div className="ls-bg" style={detail === null ? undefined : { bottom: detailRoom(box.h) }} aria-hidden={shellForward(view) ? undefined : true}>
           {size.w > 0 && (
             <div className="ls-art" style={{ width: size.w, height: size.h }}>
               <ShellCanvas
@@ -107,7 +150,7 @@ export function LeadShellFrame(props: Props) {
               <ul className="ls-rows" data-open={open ? "1" : undefined} aria-label="Spaces">
                 {rows.map((row) => (
                   <li key={row.id} style={{ left: row.x, top: row.y, width: row.w }}>
-                    <button type="button" className={`ls-row${row.hot ? " needs" : row.working ? " working" : ""}${row.faint ? " faint" : ""}`} tabIndex={open ? 0 : -1} onClick={() => openRow(row.id)}>
+                    <button type="button" className={`ls-row${picked === row.id ? " picked" : ""}${row.hot ? " needs" : row.working ? " working" : ""}${row.faint ? " faint" : ""}`} tabIndex={open ? 0 : -1} aria-pressed={phone ? undefined : picked === row.id} onClick={() => pressRow(row.id)}>
                       <span className="ls-row-name">{row.name}</span>
                       <span className="ls-row-status">{row.status}</span>
                     </button>
@@ -117,6 +160,39 @@ export function LeadShellFrame(props: Props) {
             </div>
           )}
         </div>
+        <p className="ls-sum" hidden={phone} data-open={open ? "1" : undefined} aria-live="polite">
+          {spacesSummary(props.spaceView)}
+        </p>
+        {detail !== null && (
+          <section className="ls-detail" style={{ height: panelHeight(box.h), bottom: PANEL_LIFT }} aria-label={`${detail.title}: agents`}>
+            <h3>{detail.title}</h3>
+            <ul>
+              {detail.kind === "space"
+                ? detail.agents.map((agent) => (
+                    <li key={agent.paneId}>
+                      <button type="button" className={`ls-item${agent.state === "waiting" ? " needs" : ""}`} onClick={() => goTo(detail.spaceId)}>
+                        <span className="ls-item-name">{agent.name}</span>
+                        <span className="ls-item-line">{agent.line}</span>
+                      </button>
+                    </li>
+                  ))
+                : detail.spaces.map((space) => (
+                    <li key={space.id}>
+                      <button type="button" className={`ls-item${space.needs ? " needs" : ""}`} onClick={() => goTo(space.id)}>
+                        <span className="ls-item-name">{space.name}</span>
+                        <span className="ls-item-line">{space.text}</span>
+                      </button>
+                    </li>
+                  ))}
+            </ul>
+            {(detail.kind === "space" ? detail.agents.length === 0 : detail.spaces.length === 0) && <p className="ls-empty">{detail.empty}</p>}
+            {detail.kind === "space" && detail.openLabel !== null && (
+              <button type="button" className="ls-open" onClick={() => goTo(detail.spaceId)}>
+                {detail.openLabel}
+              </button>
+            )}
+          </section>
+        )}
         <div className="ls-chat" inert={!chatReachable(view)}>
           {props.children}
         </div>

@@ -444,3 +444,126 @@
   flex: none;
   padding: 8px var(--lead-pad, 16px);
 }
+
+/* Desktop: the summary, and the panel a pressed ring row opens. */
+.ls-sum {
+  position: absolute;
+  top: 64px;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+.ls-sum[data-open="1"] {
+  opacity: 1;
+}
+
+.ls-row.picked {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.ls-detail {
+  position: absolute;
+  bottom: 74px;
+  left: 50%;
+  z-index: 6;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100% - 32px));
+  padding: 12px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  box-shadow: 0 8px 24px var(--bar-shadow, rgb(0 0 0 / 0.14));
+  transform: translateX(-50%);
+}
+
+.ls-detail h3 {
+  margin: 0 8px 6px;
+  font: 16px/1.2 var(--font-display);
+}
+
+.ls-detail ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ls-item,
+.ls-open {
+  box-sizing: border-box;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+}
+
+.ls-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0 8px;
+  background: none;
+  text-align: left;
+}
+
+.ls-item:hover,
+.ls-item:focus-visible {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.ls-item-name {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-item-line {
+  flex: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ls-item.needs .ls-item-line {
+  color: var(--needs-text);
+}
+
+.ls-empty {
+  margin: 4px 8px 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ls-open {
+  margin-top: 6px;
+  padding: 0 14px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 14px;
+}
+
+/* A panel is open: the rings give up the bottom of the pane and scroll above it, so the panel covers no row. */
+.ls[data-detail="1"] .ls-bg {
+  top: 92px;
+  display: flex;
+  overflow-y: auto;
+}
+
+.ls[data-detail="1"] .ls-art {
+  margin: auto;
+}

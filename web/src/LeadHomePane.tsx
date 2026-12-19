@@ -67,6 +67,8 @@ export interface LeadChatSlot {
   onStatus: () => Promise<{ ok: boolean } | null>
 }
 
+function ignore(): void {}
+
 interface LeadHomeProps {
   view: LeadDeskView | undefined
   lead: Agent | undefined
@@ -116,6 +118,9 @@ interface LeadHomeProps {
   talkButton?: ReactNode
   // Phones: the place in the top bar for the spaces button; null until it is mounted. Absent elsewhere: they get their own rail.
   railSlot?: HTMLElement | null
+  // A link or Back asked for the shell's rings (desktop, new shell); onRingsShown clears the request.
+  showRings?: boolean
+  onRingsShown?: () => void
   // Phones: the space sidebar, shown in the drawer that button opens.
   sidebar?: ReactNode
   // Phones: where the Lead's Auto goes, in the top bar's right zone.
@@ -398,7 +403,8 @@ export function LeadHome(props: LeadHomeProps) {
   const greeting = hello.show ? <OwnerGreeting onSettings={props.onOpenSettings} onDismiss={hello.dismiss} /> : null
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
   // The Shell: one layer per space; centred on an empty chat or after idle time, not mounted while the chat is in use (the calm landing has its own).
-  const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }))), [projects, props.agents, props.spaces, props.asks, decisions, props.deskId])
+  const spaceView = useMemo(() => spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }), [props.spaces, props.agents, props.asks, decisions, props.deskId])
+  const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceView)), [projects, props.agents, spaceView])
   const shellLayers = useMemo(() => withAsks(chooseLayers(activities), props.asks.length), [activities, props.asks.length])
   const shellState = useShellState(overallState(activities, props.asks.length))
   const shellSays = shellSummary(activities, props.asks.length)
@@ -464,7 +470,7 @@ export function LeadHome(props: LeadHomeProps) {
         ) : (
           <>
         {newShell ? (
-          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length)} needs={props.asks.length > 0} headSlot={props.railSlot ?? null} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces}>
+          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length)} needs={props.asks.length > 0} headSlot={props.railSlot ?? null} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore}>
             {chat}
           </LeadShellFrame>
         ) : (
