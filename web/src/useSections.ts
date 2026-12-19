@@ -15,8 +15,6 @@ export interface Sections {
   // backToRail: focus returns to the tab that opened the list.
   closeList: (backToRail: boolean) => void
   press: (pressed: Section) => void
-  // Home with its list showing: where the Spaces tab's "All spaces" goes on a window that has no page for the list.
-  openHomeList: () => void
 }
 
 function tabButton(section: Section): HTMLElement | null {
@@ -59,11 +57,5 @@ export function useSections(route: Route, shown: Route, spaces: Space[], mode: L
     setListOpenFor(outcome.listOpen ? { key: routeKey(next), by: pressed } : null)
   }
 
-  const openHomeList = (): void => {
-    const next = enterSection("home", lastSpaceId.current, spaces)
-    navigate(next)
-    setListOpenFor(mode === "narrow" ? { key: routeKey(next), by: "home" } : null)
-  }
-
-  return { openHomeList, section, recentItemId: openedItemId ?? lastItemId.current, enter, home, listShown, closeList, press }
+  return { section, recentItemId: openedItemId ?? lastItemId.current, enter, home, listShown, closeList, press }
 }

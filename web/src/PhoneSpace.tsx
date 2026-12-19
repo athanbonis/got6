@@ -80,7 +80,7 @@ export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, ab
   const cloning = cloningLine(space)
   return (
     <header className="level-head">
-      <BackButton label="Back to all spaces" onClick={phone.onBack} />
+      <BackButton label="Back to spaces" onClick={phone.onBack} />
       {renaming ?? (
         <div className="level-text">
           <h1>

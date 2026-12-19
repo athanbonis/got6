@@ -110,9 +110,10 @@ interface LeadHomeProps {
   renderAsk: (prefill: { text: string; n: number } | null) => ReactNode
   // Talk mode's button (nothing unless it is on), on the empty page too, so a first conversation can start by talking.
   talkButton?: ReactNode
-  // The top bar's spaces button: the Shell's spaces view in place of the chat.
-  // Phones: the place in the top bar for the Projects button; null until it is mounted. Absent elsewhere: they get their own rail.
+  // Phones: the place in the top bar for the spaces button; null until it is mounted. Absent elsewhere: they get their own rail.
   railSlot?: HTMLElement | null
+  // Phones: the space sidebar, shown in the drawer that button opens.
+  sidebar?: ReactNode
   // Phones: where the Lead's Auto goes, in the top bar's right zone.
   liveSlot?: HTMLElement | null
 }
@@ -405,10 +406,16 @@ export function LeadHome(props: LeadHomeProps) {
     if (text.trim() !== "") carried.current = text
     if (key !== null) window.setTimeout(() => document.getElementById(cardDomId(key))?.scrollIntoView({ block: "center" }), 120)
   }
+  const drawer = props.railSlot === undefined ? null : (
+    <ProjectsDrawer lines={projects} slot={props.railSlot}>
+      {props.sidebar}
+    </ProjectsDrawer>
+  )
   if (first)
     return (
       <main className="channel lead-home first" aria-label="Lead">
         <FirstRun props={props} onSent={() => setSent(true)} greeting={greeting} />
+        {drawer}
       </main>
     )
   const sentence = leadSentence(props.counts)
@@ -450,11 +457,7 @@ export function LeadHome(props: LeadHomeProps) {
           </>
         )}
       </div>
-      {props.railSlot === undefined ? (
-        <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} onAdd={addProject} />
-      ) : (
-        <ProjectsDrawer lines={projects} slot={props.railSlot} tile={(line) => <ProjectTile line={line} folded={false} />} onOpenSpace={props.onOpenSpace} onAdd={addProject} />
-      )}
+      {drawer ?? <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} onAdd={addProject} />}
       {props.railSlot !== undefined && props.liveSlot !== undefined && <LeadModeLabel slot={props.liveSlot} />}
     </main>
   )

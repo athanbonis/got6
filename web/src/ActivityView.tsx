@@ -46,7 +46,7 @@ export function ActivityView({ list, leadName, onOpenAgent, onOpenSpace, onOpenU
   return (
     <main className="channel activity-page" aria-label="Activity">
       <header className="channel-head">
-        {onBack && <BackButton label="Back to all spaces" onClick={onBack} />}
+        {onBack && <BackButton label="Back to spaces" onClick={onBack} />}
         <h1>Activity</h1>
         <div className="segmented activity-mode" role="radiogroup" aria-label="View">
           {ACTIVITY_TABS.map(([option, label]) => (

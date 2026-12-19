@@ -17,7 +17,6 @@ interface SpacesHomeProps {
   cards: Parameters<typeof projectLines>[0]["cards"]
   deskId: string | null
   onOpenSpace: (spaceId: string) => void
-  onAllSpaces: () => void
 }
 
 // The Spaces tab: the shell with what needs you under it; a press opens its layers, a layer lists that space's agents.
@@ -32,7 +31,7 @@ export function SpacesHome(props: SpacesHomeProps) {
   const state = useShellState(overallState(activities, asks.length))
   return (
     <main className="channel spaces-home" aria-label="Spaces">
-      <ShellSpaces spaces={spaces} agents={agents} messages={props.messages} asks={asks} decisions={decisions} deskId={deskId} state={state} layers={layers} summary={shellSummary(activities, asks.length)} onOpenSpace={props.onOpenSpace} pick={pick} onPick={setPick} onAllSpaces={props.onAllSpaces} />
+      <ShellSpaces spaces={spaces} agents={agents} messages={props.messages} asks={asks} decisions={decisions} deskId={deskId} state={state} layers={layers} summary={shellSummary(activities, asks.length)} onOpenSpace={props.onOpenSpace} pick={pick} onPick={setPick} />
     </main>
   )
 }
