@@ -451,7 +451,7 @@ const demoGh = async (args: string[]): Promise<{ code: number; stdout: string; s
   return { code: known ? 0 : 1, stdout: known ? stdout : "", stderr: "", missing: false }
 }
 
-// Two measured turns of the lead, for the "spent · saved" tag; every other reply has none.
+// Two measured turns of the lead, for the "spent" tag; every other reply has none.
 function demoLeadActivity(now: number, proofCardId?: string): Pick<ActivityLog, "read" | "lines" | "summaries"> {
   const usage = (inputTokens: number, outputTokens: number, cacheReadTokens: number, cacheWriteTokens: number) => ({ at: new Date(now).toISOString(), step: { kind: "usage" as const, ok: true, costUsd: null, durationMs: null, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } })
   const turns: Record<string, ReturnType<typeof usage>> = { "turn-measured": usage(2840, 560, 11900, 1300), "turn-small": usage(700, 120, 2400, 300) }
