@@ -191,7 +191,6 @@ textarea {
 
 /* Top bar, then list column | main area | details. data-layout comes from layoutMode(). */
 .app {
-  --tabbar-height: 56px;
   /* Grows on large screens so agent names and model tags fit. */
   --list-width: clamp(240px, 20vw, 300px);
   /* Kept free above the bottom edge for the message box. */
@@ -336,7 +335,7 @@ textarea {
   margin: 6px 8px;
 }
 
-/* View tabs */
+/* The top bar's Lead button (LeadReturn) */
 
 .shell-nav {
   display: flex;
@@ -652,7 +651,7 @@ textarea {
   top: 54px;
   right: 8px;
   width: min(300px, calc(100vw - 16px));
-  max-height: calc(100dvh - 54px - var(--tabbar-height) - 8px);
+  max-height: calc(100dvh - 54px - 8px);
 }
 
 .app[data-layout="compact"] .list-open .list-column {
@@ -692,58 +691,6 @@ textarea {
     transform: translateY(-50%);
     background: var(--bg);
   }
-}
-
-/* No slab: no fill, no top rule. */
-.shell-nav-bottom {
-  flex: none;
-  justify-content: space-around;
-  height: var(--tabbar-height);
-  padding: 0 6px;
-}
-
-/* Icons only; the current one is ink with a small dot under it, the others are idle. Same height, nothing moves. */
-.shell-nav-bottom .shell-tab {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 44px;
-  flex-direction: column;
-  justify-content: center;
-  padding: 4px 0;
-  color: var(--idle);
-}
-
-.shell-nav-bottom .shell-tab.current {
-  color: var(--text);
-}
-
-.shell-nav-bottom .shell-tab:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: -6px;
-  border-radius: 12px;
-}
-
-.shell-nav-bottom .tab-icon {
-  width: 24px;
-  height: 24px;
-  margin-top: -6px;
-}
-
-.shell-nav-bottom .shell-tab.current::after {
-  content: "";
-  position: absolute;
-  bottom: 7px;
-  left: calc(50% - 2px);
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--text);
-}
-
-.shell-nav-bottom .tab-dot {
-  position: absolute;
-  top: 9px;
-  left: calc(50% + 8px);
 }
 
 /* Sidebar */
@@ -3573,10 +3520,6 @@ button.step-head:focus-visible {
   overflow-wrap: anywhere;
   max-height: 60vh;
   overflow: auto;
-}
-
-.shell-nav-bottom .shell-tab.current {
-  box-shadow: none;
 }
 
 /* No slides or fades for those who ask for less motion. */

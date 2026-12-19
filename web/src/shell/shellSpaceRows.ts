@@ -2,7 +2,6 @@ import type { Decision } from "../../../src/shared/leadDesk.js"
 import type { Agent, AgentHelper, PendingPermission, Space } from "../../../src/shared/types.js"
 import { isWorking } from "../agentActivity.js"
 import { ringOf } from "../progress.js"
-import { bigSize } from "./shellGeometry.js"
 
 // What the Shell's spaces view says besides its layers: per space, its agents and who needs the owner. Pure.
 
@@ -156,54 +155,6 @@ export function spacesSummary(view: SpaceRows): string {
 export function agentLine(agent: AgentFacts): string {
   if (agent.progress === null) return agent.text
   return agent.text === "" ? agent.progress.text : `${agent.text} · ${agent.progress.text}`
-}
-
-// What the list under the drawing shows: the picked space with all its agents. With nothing picked, the spaces the header counts
-// (those that need the owner or have work running), each with its waiting agents first, then its working ones; idle ones only when it has neither,
-// and then without the word "idle": the row's note already says what waits.
-export function visibleRows(view: SpaceRows, selectedId: string | null): SpaceRow[] {
-  if (selectedId !== null) return view.rows.filter((row) => row.id === selectedId)
-  return view.rows.flatMap((row) => {
-    const waiting = row.agents.filter((agent) => agent.state === "waiting")
-    const working = row.agents.filter((agent) => isWorkingState(agent.state))
-    if (!row.needs && waiting.length + working.length === 0) return []
-    if (waiting.length + working.length > 0) return [{ ...row, agents: [...waiting, ...working] }]
-    return [{ ...row, agents: row.agents.map((agent) => (agent.state === "idle" ? { ...agent, text: "" } : agent)) }]
-  })
-}
-
-// The drawing's canvas. A narrow box (a phone) sizes it from the width alone, so the layers and their labels,
-// about 54% of the canvas, fill about 70% of the box; the canvas's empty edges may spill past it. Wider boxes fit it inside.
-export function artSize(box: { w: number; h: number }): { w: number; h: number } {
-  if (box.w <= 0) return { w: 0, h: 0 }
-  if (box.w < 600) {
-    const w = Math.round(Math.min(640, box.w * 1.3))
-    return { w, h: Math.round(w * 0.7) }
-  }
-  return bigSize(Math.min(box.w - 24, box.h / 0.7), 640)
-}
-
-// The spaces view's drawing: whole, or open into its layers with maybe one picked.
-export interface SpacesPick {
-  open: boolean
-  picked: string | null
-}
-
-export const SPACES_CLOSED: SpacesPick = { open: false, picked: null }
-
-// A press on the drawing. Whole, it opens into layers. Open, a layer picks it (pressed again, unpicks) and a press off the layers closes it.
-export function pressSpaces(now: SpacesPick, layer: string | null): SpacesPick {
-  if (!now.open) return { open: true, picked: null }
-  if (layer === null) return SPACES_CLOSED
-  return { open: true, picked: layer === now.picked ? null : layer }
-}
-
-// A press on a named layer while the layers are open: the first picks it, a second on the picked one goes into its space. "more" is no space, so it only picks and unpicks.
-export type LayerTap = { kind: "open"; spaceId: string } | { kind: "pick"; next: SpacesPick }
-
-export function tapLayer(now: SpacesPick, layer: string | null): LayerTap {
-  if (now.open && layer !== null && layer === now.picked && layer !== "more") return { kind: "open", spaceId: layer }
-  return { kind: "pick", next: pressSpaces(now, layer) }
 }
 
 // The hint above a picked space's agents: its name, or none for "more" or when it has no rows.

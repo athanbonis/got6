@@ -126,7 +126,6 @@
     position: relative;
     top: var(--screen-top, 0);
     height: var(--screen-h, 100dvh);
-    --tabbar-height: calc(50px + var(--safe-bottom));
   }
 
   /* iOS zooms in on a field with smaller text. */
@@ -214,17 +213,8 @@
     padding-block: 11px;
   }
 
-  /* Bottom bar. */
-  .shell-nav-bottom {
-    padding: 0 6px var(--safe-bottom);
-  }
-
-  /* New lead shell: no bottom bar. The page sits on the safe area; no empty strip stays where the bar was. */
-  .app[data-tabless] {
-    --tabbar-height: 0px;
-  }
-
-  .app[data-tabless] .shell {
+  /* No bottom bar: the page sits on the safe area. */
+  .app .shell {
     box-sizing: border-box;
     padding-bottom: var(--safe-bottom);
   }
@@ -237,14 +227,6 @@
     position: absolute;
     top: 8px;
     right: 8px;
-  }
-
-  :root[data-keyboard] .app {
-    --tabbar-height: 0px;
-  }
-
-  :root[data-keyboard] .shell-nav-bottom {
-    display: none;
   }
 
   /* While typing in the message box, cards step aside for the conversation. */
@@ -339,7 +321,7 @@
 
   .app .topbar .profile-menu {
     top: calc(env(safe-area-inset-top) + 54px);
-    max-height: calc(var(--screen-h, 100dvh) - env(safe-area-inset-top) - 54px - var(--tabbar-height) - 8px);
+    max-height: calc(var(--screen-h, 100dvh) - env(safe-area-inset-top) - 54px - 8px);
   }
 
   /* Projects: an icon-only button in the top bar (the tab bar says where you are); the list is a drawer. */
@@ -685,7 +667,7 @@
   .projects-drawer {
     position: fixed;
     top: calc(var(--screen-top, 0px) + env(safe-area-inset-top));
-    bottom: var(--tabbar-height);
+    bottom: 0;
     left: 0;
     z-index: 10;
     width: min(340px, calc(100% - 56px));
@@ -696,7 +678,7 @@
 
   .list-backdrop {
     position: fixed;
-    bottom: var(--tabbar-height);
+    bottom: 0;
     z-index: 9;
     background: light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.6));
   }

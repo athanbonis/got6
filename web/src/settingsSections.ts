@@ -14,7 +14,7 @@ export interface SectionDef {
 
 export const SECTION_DEFS: readonly SectionDef[] = [
   { id: "profile", title: "Profile", lede: "Your name, avatar and what your lead should know.", icon: "accounts", rows: [] },
-  { id: "general", title: "General", lede: "Updates and chat basics.", icon: "general", rows: ["updateChannel", "autoUpdate", "autocomplete", "awayMinutes", "leadShell"] },
+  { id: "general", title: "General", lede: "Updates and chat basics.", icon: "general", rows: ["updateChannel", "autoUpdate", "autocomplete", "awayMinutes"] },
   { id: "lead", title: "Lead", lede: "How your lead talks to you and what it may do.", icon: "lead", rows: ["leadPermissionMode", "leadMode", "leadMaxAgents"], advanced: ["leadChoresOff", "leadBusySeconds", "leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadTrimmed", "leadConnectors"] },
   { id: "agents", title: "Agents & providers", lede: "What agents may do on their own, and the providers that can run them.", icon: "agents", rows: ["agentModel", "permissionMode", "autoHandover", "hibernate"], advanced: ["handoverTokens", "handoverPercent", "hibernateMinutes", "resumeAfterLimit", "commandQueue", "commandQueueSlots", "repoTrustDefault"] },
   { id: "accounts", title: "Accounts", lede: "Which sign-ins agents can use.", icon: "accounts", rows: ["multiAccounts"] },
@@ -95,7 +95,6 @@ export interface SearchItem {
 const SYNONYMS: Readonly<Record<string, string>> = {
   theme: "switch system dark light color colour mode night catppuccin tokyo contrast",
   leadSound: "chime audio bell ding volume",
-  leadShell: "lead chat shell rings spaces background glass bubble",
   haptics: "vibrate vibration tap feedback phone touch",
   leadMode: "how your lead sounds wingman natural relaxed tone personality",
   autoUpdate: "upgrade install",

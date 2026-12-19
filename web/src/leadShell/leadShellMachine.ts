@@ -60,7 +60,3 @@ export function canvasTap(view: ShellView): ShellEvent | null {
   return view === "shell" ? "tapShell" : view === "exploded" ? "tapRings" : null
 }
 
-// Whether the lead page wears the new shell: the switch is on, and not on the first-run or landing screens.
-export function newShellActive(f: { pref: boolean; first: boolean; landing: boolean }): boolean {
-  return f.pref && !f.first && !f.landing
-}

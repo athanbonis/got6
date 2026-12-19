@@ -24,10 +24,7 @@ import { chatRows, dayLabel, localDay, type ChatRow } from "./chatRows.js"
 import { Composer } from "./Composer.js"
 import { ShellCanvas } from "./shell/ShellCanvas.js"
 import type { ShellState } from "./shell/shellGeometry.js"
-import { tinyShellState } from "./shell/shellState.js"
-import { ShellGlideTail } from "./shell/ShellGlideTail.js"
 import { useLeadShellValue, useReportWorking } from "./leadShell/leadShellContext.js"
-import { useShellGlide } from "./shell/useShellGlide.js"
 import { receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
 import { PendingViewContext, usePendingSends } from "./usePendingSends.js"
@@ -551,7 +548,6 @@ export function Channel(props: ChannelProps) {
   const workText = workingLineText(members, messages)
   const leadShell = useLeadShellValue()
   useReportWorking(leadShell, inLeadChat && workText !== null)
-  const shellGlide = useShellGlide({ feed, spaceId: space.id, pending: inLeadChat && leadShell === null && workText !== null, messages, state: tinyShellState(members, (props.permissions ?? []).length > 0) })
   // A 👍 on a lead message was sent as a prompt; the chat shows the 👍 on that message instead.
   // The reactions map is new each render, so the set is kept by its ids.
   const goAheads = goAheadPromptIds(messages, (id) => reactions.get(id)?.includes("👍") === true)
@@ -754,8 +750,7 @@ export function Channel(props: ChannelProps) {
             if (line.kind === "shell") return <ShellRunBlock key={line.run.id} run={line.run} agents={members} onChanged={() => void shell.refresh()} />
             return <UsageAlertLine key={line.alert.id} alert={line.alert} />
           })}
-          {inLeadChat && leadShell === null && <ShellGlideTail view={shellGlide} />}
-          {inLeadChat && leadShell !== null && workText !== null && (
+          {inLeadChat && workText !== null && (
             <li className="ls-dots-row" aria-hidden="true">
               <div className="ls-dots">
                 <i />

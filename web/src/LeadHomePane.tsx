@@ -17,10 +17,9 @@ import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
 import { ProgressStrip } from "./ProgressStrip.js"
-import { ShellBackdrop, ShellLanding } from "./shell/ShellStage.js"
+import { ShellLanding } from "./shell/ShellStage.js"
 import { spaceRows, workingBySpace } from "./shell/shellSpaceRows.js"
 import { chooseLayers, overallState, shellSummary, spaceActivities, withAsks } from "./shell/shellLayers.js"
-import { backdropMode } from "./shell/shellIdle.js"
 import { useShellIdle } from "./shell/useShellIdle.js"
 import { useShellState } from "./shell/useShellState.js"
 import { LeadLanding, type SendOutcome } from "./LeadLanding.js"
@@ -31,9 +30,7 @@ import { createStandAsk } from "./standAsk.js"
 import { useAwayMs } from "./useAwayMs.js"
 import { LeadModeLabel, LeadModeSwitch } from "./LeadModeSwitch.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
-import { newShellActive } from "./leadShell/leadShellMachine.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
-import { useLeadShell } from "./leadShellPref.js"
 import "./chatBubbles.css"
 import "./today.css"
 import "./leadHome.css"
@@ -402,17 +399,13 @@ export function LeadHome(props: LeadHomeProps) {
   const hello = useOwnerGreeting(props.engineUp, props.leadMessages.length, sent)
   const greeting = hello.show ? <OwnerGreeting onSettings={props.onOpenSettings} onDismiss={hello.dismiss} /> : null
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
-  // The Shell: one layer per space; centred on an empty chat or after idle time, not mounted while the chat is in use (the calm landing has its own).
+  // The Shell: one layer per space, behind the chat (the calm landing has its own); after idle time the chat steps back.
   const spaceView = useMemo(() => spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }), [props.spaces, props.agents, props.asks, decisions, props.deskId])
   const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceView)), [projects, props.agents, spaceView])
   const shellLayers = useMemo(() => withAsks(chooseLayers(activities), props.asks.length), [activities, props.asks.length])
   const shellState = useShellState(overallState(activities, props.asks.length))
   const shellSays = shellSummary(activities, props.asks.length)
   const idle = useShellIdle(!first && !(landing.shown && loaded))
-  const leadShellOn = useLeadShell()
-  // The new lead shell: on a phone its button sits in the top bar, on desktop in a row of its own; it carries its own shell, so the old backdrop and empty art stay off.
-  const newShell = newShellActive({ pref: leadShellOn, first, landing: landing.shown && loaded })
-  const shellMode = newShell ? "none" : backdropMode({ empty: props.chatReady && props.leadMessages.length === 0, centred: idle.centred, covered: (landing.shown && loaded) })
   const reveal = (key: string | null, text: string): void => {
     closeLanding()
     if (key !== null) setStartId(deckIdOfKey(key))
@@ -437,7 +430,7 @@ export function LeadHome(props: LeadHomeProps) {
           {props.railSlot === undefined && <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
-              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: greeting !== null ? greeting : shellMode === "empty" ? <ShellLanding place="empty" state={shellState} layers={shellLayers} summary={shellSays} /> : null, ...(greeting !== null ? { emptyText: "" } : {}), newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
+              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: greeting, ...(greeting !== null ? { emptyText: "" } : {}), newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
             </LeadChatContext.Provider>
           ) : (
             <>
@@ -458,7 +451,6 @@ export function LeadHome(props: LeadHomeProps) {
   const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
   return (
     <main className={`channel lead-home${projects.length > 0 && props.railSlot === undefined ? " with-rail" : ""}`} aria-label="Lead">
-      {shellMode === "idle" && <ShellBackdrop state={shellState} layers={shellLayers} summary={shellSays} exploded={idle.exploded} moving={idle.moving} onToggle={idle.toggle} />}
       <div className={`lead-main${idle.centred ? " shell-centred" : ""}`}>
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
@@ -468,15 +460,9 @@ export function LeadHome(props: LeadHomeProps) {
         {landing.shown && loaded ? (
           <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={<ShellLanding state={shellState} layers={shellLayers} summary={shellSays} />} onStand={stand.press} />
         ) : (
-          <>
-        {newShell ? (
           <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length)} needs={props.asks.length > 0} headSlot={props.railSlot ?? null} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore}>
             {chat}
           </LeadShellFrame>
-        ) : (
-          chat
-        )}
-          </>
         )}
       </div>
       {drawer ?? <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} onAdd={addProject} />}

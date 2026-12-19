@@ -27,7 +27,6 @@ const LABELS: Readonly<Record<SettingId, string>> = {
   awayMinutes: "away time",
   leadSound: "lead message sound",
   haptics: "haptics",
-  leadShell: "new lead shell",
   leadMode: "lead character mode",
   leadTrimmed: "trimmed lead",
   leadConnectors: "lead uses my connectors",

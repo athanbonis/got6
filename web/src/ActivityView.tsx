@@ -1,79 +1,18 @@
-import { useEffect, useState, type ReactNode } from "react"
-import { ACTIVITY_TABS, tabName } from "./activityTabs.js"
-import { fetchSchedule } from "./schedulerApi.js"
-import { useVisible } from "./useVisible.js"
+import type { ReactNode } from "react"
 import { doneBursts } from "./leadChat.js"
 import { EventRow, useDone } from "./LeadEvents.js"
-import { RunningList } from "./RunningList.js"
 import { BackButton } from "./PhoneSpace.js"
-import { SchedulerPanel } from "./SchedulerPanel.js"
-import "./activityTabs.css"
-import { readActivityMode, writeActivityMode, type ActivityMode } from "./activityMode.js"
 
-const MISSED_REFRESH_MS = 15_000
-
-// Missed scheduled runs, for the dot on the Jobs tab; checked while the page shows.
-function useMissedRuns(): number {
-  const visible = useVisible()
-  const [missed, setMissed] = useState(0)
-  useEffect(() => {
-    if (!visible) return
-    let alive = true
-    const load = (): void => {
-      void fetchSchedule().then((view) => alive && view !== null && setMissed(view.missed.length))
-    }
-    load()
-    const timer = window.setInterval(load, MISSED_REFRESH_MS)
-    return () => {
-      alive = false
-      window.clearInterval(timer)
-    }
-  }, [visible])
-  return missed
-}
-
-// Tabs: List (the default; what agents said, and beside it what the lead did), Usage (a link to the Usage page) and Jobs (scheduled jobs and what agents left running).
-export function ActivityView({ list, leadName, onOpenAgent, onOpenSpace, onOpenUsage, onBack }: { list: ReactNode; leadName: string; onOpenAgent: (paneId: string) => void; onOpenSpace: (workspaceId: string) => void; onOpenUsage: () => void; onBack?: () => void }) {
-  const [mode, setMode] = useState<ActivityMode>(() => readActivityMode())
-  const show = mode
-  const choose = (next: ActivityMode): void => {
-    writeActivityMode(next)
-    setMode(next)
-  }
-  const missed = useMissedRuns()
+// What agents said, and beside it what the lead did. Scheduled jobs are in the sidebar; usage has its own page.
+export function ActivityView({ list, leadName, onOpenAgent, onOpenSpace, onBack }: { list: ReactNode; leadName: string; onOpenAgent: (paneId: string) => void; onOpenSpace: (workspaceId: string) => void; onBack?: () => void }) {
   const entries = useDone()
   const bursts = doneBursts(entries)
   return (
     <main className="channel activity-page" aria-label="Activity">
       <header className="channel-head">
-        {onBack && <BackButton label="Back to spaces" onClick={onBack} />}
+        {onBack && <BackButton label="Back to Lead" onClick={onBack} />}
         <h1>Activity</h1>
-        <div className="segmented activity-mode" role="radiogroup" aria-label="View">
-          {ACTIVITY_TABS.map(([option, label]) => (
-            <button key={option} type="button" role="radio" aria-checked={show === option} aria-label={tabName(option, label, missed)} onClick={() => choose(option)}>
-              {label}
-              {option === "jobs" && missed > 0 && <i className="activity-tab-dot" aria-hidden="true" />}
-            </button>
-          ))}
-        </div>
       </header>
-      {show === "usage" && (
-        <div className="activity-tab activity-usage">
-          <p className="muted">
-            Tokens, limits and resources now have a page of their own.{" "}
-            <button type="button" className="link-button" onClick={onOpenUsage}>
-              Open Usage
-            </button>
-          </p>
-        </div>
-      )}
-      {show === "jobs" && (
-        <div className="activity-tab activity-jobs">
-          <SchedulerPanel />
-          <RunningList />
-        </div>
-      )}
-      {show === "list" && (
       <div className="activity-page-body">
         {list}
         <section className="activity-lead" aria-label={`What ${leadName} did`}>
@@ -100,7 +39,6 @@ export function ActivityView({ list, leadName, onOpenAgent, onOpenSpace, onOpenU
           )}
         </section>
       </div>
-      )}
     </main>
   )
 }

@@ -1,52 +1,4 @@
-import type { ReactNode } from "react"
-import { LeadIcon, SpacesIcon } from "./TabIcons.js"
-import { SHELL_TABS, tabName, type ShellTab } from "./shellTabs.js"
-
-const ICONS: Record<ShellTab, ReactNode> = {
-  spaces: <SpacesIcon className="tab-icon" />,
-  lead: <LeadIcon className="tab-icon" />,
-}
-
-interface ShellNavProps {
-  tab: ShellTab
-  // Whether the current tab's folded list is shown; null when the list never folds.
-  listOpen: boolean | null
-  onTab: (tab: ShellTab) => void
-  // Top bar on wide and narrow windows, bottom bar on phones.
-  place: "top" | "bottom"
-  // A dot on Lead while cards wait; needs: one blocks an agent.
-  leadBadge?: { needs: boolean; label: string } | null
-}
-
-export function ShellNav({ tab, listOpen, onTab, place, leadBadge }: ShellNavProps) {
-  return (
-    <nav className={`shell-nav shell-nav-${place}`} aria-label="Views">
-      {SHELL_TABS.map((entry) => {
-        const current = entry.tab === tab
-        const badge = entry.tab === "lead" ? (leadBadge ?? null) : null
-        return (
-          <button
-            key={entry.tab}
-            type="button"
-            data-section={entry.section ?? undefined}
-            className={`shell-tab${current ? " current" : ""}`}
-            aria-current={current ? "page" : undefined}
-            aria-expanded={current && entry.section !== null && listOpen !== null ? listOpen : undefined}
-            aria-label={tabName(entry.label, badge, place)}
-            title={place === "bottom" ? entry.label : undefined}
-            onClick={() => onTab(entry.tab)}
-          >
-            {ICONS[entry.tab]}
-            {place === "top" && <span className="tab-label">{entry.label}</span>}
-            {badge !== null && (
-              <span className={`tab-dot${badge.needs ? " needs" : ""}`} aria-hidden="true" />
-            )}
-          </button>
-        )
-      })}
-    </nav>
-  )
-}
+import { LeadIcon } from "./TabIcons.js"
 
 // Shown on the Spaces tab: hides or shows the spaces list.
 export function SpacesToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
@@ -60,7 +12,7 @@ export function SpacesToggle({ expanded, onToggle }: { expanded: boolean; onTogg
   )
 }
 
-// With the new lead shell on a desktop window the tabs are gone; off Lead, this one button goes back to it.
+// Off Lead on a desktop window, this one button goes back to it.
 export function LeadReturn({ onPress }: { onPress: () => void }) {
   return (
     <nav className="shell-nav shell-nav-top" aria-label="Views">

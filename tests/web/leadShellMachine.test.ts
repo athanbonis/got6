@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, newShellActive, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW, WORKING_SPEED, type ShellEvent, type ShellView } from "../../web/src/leadShell/leadShellMachine.js"
+import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW, WORKING_SPEED, type ShellEvent, type ShellView } from "../../web/src/leadShell/leadShellMachine.js"
 
 const run = (events: ShellEvent[], from: ShellView = START_VIEW): ShellView => events.reduce(nextView, from)
 
@@ -57,14 +57,6 @@ test("lead shell: the background shell is a little quicker while the lead works"
   expect(shellSpeed(true)).toBe(WORKING_SPEED)
   expect(WORKING_SPEED).toBeGreaterThan(1)
   expect(WORKING_SPEED).toBeLessThan(2)
-})
-
-test("lead shell: worn only with the switch on (phone or desktop), past first run and the landing", () => {
-  const base = { pref: true, first: false, landing: false }
-  expect(newShellActive(base)).toBe(true)
-  expect(newShellActive({ ...base, pref: false })).toBe(false)
-  expect(newShellActive({ ...base, first: true })).toBe(false)
-  expect(newShellActive({ ...base, landing: true })).toBe(false)
 })
 
 test("lead shell: a request to show the rings opens them from any view", () => {

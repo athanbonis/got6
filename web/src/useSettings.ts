@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react"
 import { checkSettingValue, type SettingId, type SettingsView, type SettingValue } from "../../src/shared/got6Settings.js"
 import { useAutocomplete } from "./autocompletePref.js"
 import { useHaptics, writeHaptics } from "./haptics.js"
-import { useLeadShell, writeLeadShell } from "./leadShellPref.js"
 import { useLeadSound, writeLeadSound } from "./leadChime.js"
 import { fetchSettings, saveSetting } from "./settingsApi.js"
 import { saveFailureText, withBrowserPrefs } from "./settingsRows.js"
@@ -35,7 +34,6 @@ export function useSettings(): SettingsState {
   const [autocomplete, setAutocomplete] = useAutocomplete()
   const leadSound = useLeadSound()
   const haptics = useHaptics()
-  const leadShell = useLeadShell()
 
   const reload = useCallback(async () => {
     const next = await fetchSettings()
@@ -55,7 +53,6 @@ export function useSettings(): SettingsState {
       // Applied in this browser at once; the server keeps a copy for the page.
       if (id === "autocomplete" && typeof value === "boolean") setAutocomplete(value)
       if (id === "leadSound" && typeof value === "boolean") writeLeadSound(value)
-      if (id === "leadShell" && typeof value === "boolean") writeLeadShell(value)
       if (id === "haptics" && typeof value === "boolean") writeHaptics(value)
       setSaving(id)
       setFailed(null)
@@ -70,5 +67,5 @@ export function useSettings(): SettingsState {
     [saving, setAutocomplete],
   )
 
-  return { view: withBrowserPrefs(view, { autocomplete, leadSound, haptics, leadShell }), loadFailed, saving, failed, save, reload }
+  return { view: withBrowserPrefs(view, { autocomplete, leadSound, haptics }), loadFailed, saving, failed, save, reload }
 }

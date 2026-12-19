@@ -34,7 +34,6 @@ export type SettingId =
   | "awayMinutes"
   | "leadSound"
   | "haptics"
-  | "leadShell"
   | "leadMode"
   | "claudeInChrome"
   | "prSlopCheck"
@@ -106,8 +105,6 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   leadSound: true,
   // A light tap on a phone for Allow/Deny, a card's button and Send. Read per browser; off where there is no touch.
   haptics: true,
-  // The lead chat over its living shell (chat, shell, space rings). Read per browser. Off by default.
-  leadShell: false,
   // Straight shooter (owner, 14 Dec). Only a never-picked mode follows this; a saved pick, "default" too, stays.
   leadMode: "straight",
   claudeInChrome: false,

@@ -3,10 +3,10 @@ import { expect, test } from "vitest"
 
 const read = (path: string): string => readFileSync(new URL(`../../web/src/${path}`, import.meta.url), "utf8")
 
-test("lead shell on: the same chat, with the real composer, goes inside the frame", () => {
+test("the lead shell: the chat, with the real composer, goes inside the frame", () => {
   const home = read("LeadHomePane.tsx")
-  expect(home).toMatch(/\{newShell \? \(\s*<LeadShellFrame[\s\S]*?>\s*\{chat\}\s*<\/LeadShellFrame>\s*\) : \(\s*chat\s*\)\}/)
-  // One chat node for both branches, so the box, "+", mic, Talk and Send are the same components either way.
+  expect(home).toMatch(/<LeadShellFrame[\s\S]*?>\s*\{chat\}\s*<\/LeadShellFrame>/)
+  // One chat node, so the box, "+", mic, Talk and Send are the usual components.
   expect(home).toContain("props.renderChat(")
   expect(home.match(/props\.renderChat\(/g)).toHaveLength(1)
 })
@@ -25,14 +25,11 @@ test("lead shell on: Read aloud is the existing button, under a lead reply, at a
   expect(read("leadShell/leadShell.css")).toMatch(/\.ls-speak \.act \{[^}]*min-height: 44px/)
 })
 
-test("lead shell on desktop: the frame wraps the chat with its own header row; off leaves the chat as is", () => {
+test("the lead shell on desktop: the frame wraps the chat with its own header row", () => {
   const home = read("LeadHomePane.tsx")
-  expect(home).toContain("newShellActive({ pref: leadShellOn, first,")
-  expect(home).not.toMatch(/newShellActive\([^)]*railSlot/)
+  expect(home).not.toContain("newShellActive")
   expect(home).toContain("headSlot={props.railSlot ?? null}")
   const frame = read("leadShell/LeadShellFrame.tsx")
   expect(frame).toContain("{props.headSlot === null && head}")
   expect(frame).toContain("ls-shellbtn")
-  // Off: the chat node is rendered bare.
-  expect(home).toMatch(/\) : \(\s*chat\s*\)\}/)
 })

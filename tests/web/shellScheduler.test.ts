@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { BIG_FPS, drawDue, fpsOf, frameStep, loopNeeded, MAX_DT, TINY_FPS, type Drawable } from "../../web/src/shell/shellScheduler.js"
-import { backdropMode, idleLeft, inputEffect, movedEnough } from "../../web/src/shell/shellIdle.js"
+import { idleLeft, inputEffect, movedEnough } from "../../web/src/shell/shellIdle.js"
 import { BACK_AFTER_MS } from "../../web/src/liveCalm.js"
 
 const item = (over: Partial<Drawable> = {}): Drawable => ({ visible: true, fps: 30, waited: 0, dirty: false, animated: true, ...over })
@@ -63,20 +63,11 @@ test("pointer jitter is not input", () => {
   expect(movedEnough({ x: 10, y: 10 }, { x: 20, y: 10 })).toBe(true)
 })
 
-test("the big shell is mounted only on an empty chat or when idle", () => {
-  expect(backdropMode({ empty: false, centred: false, covered: false })).toBe(null)
-  expect(backdropMode({ empty: true, centred: false, covered: false })).toBe("empty")
-  expect(backdropMode({ empty: false, centred: true, covered: false })).toBe("idle")
-  expect(backdropMode({ empty: true, centred: true, covered: false })).toBe("idle")
-  expect(backdropMode({ empty: true, centred: true, covered: true })).toBe(null)
-})
-
-test("the lead's tiny shell is the feed's last line while it works, and its working text stays for screen readers", () => {
+test("the lead's working dots are the feed's last line while it works, and its working text stays for screen readers", () => {
   const channel = readFileSync(new URL("../../web/src/Channel.tsx", import.meta.url), "utf8")
   const line = channel.slice(channel.indexOf("function WorkingLine"), channel.indexOf("type ChannelLine"))
   expect(line).toMatch(/quiet \? \(\s*<span className="visually-hidden">\{text\}<\/span>/)
   expect(line).toContain('aria-live="polite"')
   // Inside the feed, right before it closes: after the last message, above the cards and the box; none when no one works.
-  expect(channel).toMatch(/\{inLeadChat && leadShell === null && <ShellGlideTail view=\{shellGlide\} \/>\}[\s\S]*?<\/ol>/)
-  expect(channel).toContain("pending: inLeadChat && leadShell === null && workText !== null")
+  expect(channel).toMatch(/\{inLeadChat && workText !== null && \([\s\S]*?ls-dots[\s\S]*?<\/ol>/)
 })

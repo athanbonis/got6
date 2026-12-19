@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { ringDash, SHELL_TABS, shellList, tabName, tabOf } from "../../web/src/shellTabs.js"
+import { ringDash, SHELL_TABS, shellList, tabOf } from "../../web/src/shellTabs.js"
 
 describe("tabOf", () => {
   test("each route lights one tab; the start page is Lead", () => {
@@ -45,11 +45,3 @@ describe("ringDash", () => {
   })
 })
 
-describe("tabName", () => {
-  test("the icons-only bottom bar always has a spoken name; the top bar's words name it unless a dot adds to it", () => {
-    expect(tabName("Lead", null, "bottom")).toBe("Lead")
-    expect(tabName("Lead", null, "top")).toBeUndefined()
-    expect(tabName("Lead", { label: "2 cards waiting" }, "bottom")).toBe("Lead, 2 cards waiting")
-    expect(tabName("Lead", { label: "2 cards waiting" }, "top")).toBe("Lead, 2 cards waiting")
-  })
-})
