@@ -72,9 +72,14 @@ export function parseProofFacts(stdout: string): ProofFacts {
   return { ...(changed !== null && additions !== null && deletions !== null ? { files: { count: changed, additions, deletions } } : {}), ...(ci === null ? {} : { ci }) }
 }
 
-// A card the lead raised: the activity step that says so. decide's answer starts "Card <id> added" (or "was already open").
+// How the lead's decide tool answers when it puts a card up. The tool and raisedCardIn share these, so the
+// "Spent" link cannot drift from the text the log keeps.
+export const cardAddedText = (id: string): string => `Card ${id} added.`
+export const cardBumpedText = (id: string): string => `Card ${id} was already open;`
+
+// A card the lead raised: the decide answer in that turn's log.
 export function raisedCardIn(entries: readonly ActivityEntry[], cardId: string): boolean {
-  return entries.some(({ step }) => step.kind === "result" && !step.error && step.output.startsWith(`Card ${cardId} `) && /^Card \S+ (added|was already open)/.test(step.output))
+  return entries.some(({ step }) => step.kind === "result" && !step.error && (step.output.startsWith(cardAddedText(cardId)) || step.output.startsWith(cardBumpedText(cardId))))
 }
 
 const SHOT = /^(before|after)\.(png|jpe?g|webp)$/i
