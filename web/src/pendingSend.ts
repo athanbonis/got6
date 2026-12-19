@@ -140,7 +140,7 @@ export function dismissPending(list: readonly PendingSend[], key: string): { lis
 }
 
 // A text that is an agent command ("/clear"): Retry asks first, since it may change the agent (a new context).
-export function retryCommand(text: string): string | null {
+export function commandWord(text: string): string | null {
   const match = /^\/([A-Za-z][\w:-]*)(?:\s|$)/.exec(text.trim())
   return match === null ? null : `/${match[1]}`
 }

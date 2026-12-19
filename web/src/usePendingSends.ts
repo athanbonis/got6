@@ -3,7 +3,7 @@ import type { Agent, Message } from "../../src/shared/types.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
 import type { SendResult } from "./api.js"
 import type { SendPhase } from "./drafts.js"
-import { reconcile, retryCommand, retryCommandAsk, savedDraft, shownDraft, type PendingStatus } from "./pendingSend.js"
+import { commandWord, reconcile, retryCommandAsk, savedDraft, shownDraft, type PendingStatus } from "./pendingSend.js"
 import { pendingStore, type PendingEvent } from "./pendingStore.js"
 
 // What the message box needs to make its send a bubble at once.
@@ -59,7 +59,7 @@ export function usePendingSends(draftKey: string, messages: readonly Message[], 
       const failed = pendingStore.find(key)
       if (failed === undefined || failed.status !== "failed") return
       // A command such as /clear changes the agent: replay it only when the owner says so.
-      const command = retryCommand(failed.text)
+      const command = commandWord(failed.text)
       if (command !== null && !window.confirm(retryCommandAsk(command, failed.agentName))) return
       const entry = pendingStore.retry(key)
       if (entry === null) return

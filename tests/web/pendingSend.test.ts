@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest"
 import { REPLY_INSTRUCTION, type Message } from "../../src/shared/types.js"
 import { draftForSend, joinDraft, withoutSegment } from "../../web/src/drafts.js"
-import { CONFIRMED_GRACE_MS, RESTORED_GRACE_MS, isPendingMessageId, pendingMessageId, reconcile, retryCommand, retryCommandAsk, savedDraft, shownDraft } from "../../web/src/pendingSend.js"
+import { CONFIRMED_GRACE_MS, RESTORED_GRACE_MS, isPendingMessageId, pendingMessageId, reconcile, commandWord, retryCommandAsk, savedDraft, shownDraft } from "../../web/src/pendingSend.js"
 import { PendingStore } from "../../web/src/pendingStore.js"
 
 const AGENT = { paneId: "w1:p1", workspaceId: "w1", name: "alpha", agentType: "claude" }
@@ -387,10 +387,10 @@ test("order: a send still going stays last, whatever the clocks say", () => {
 })
 
 test("retry of a command asks first", () => {
-  expect(retryCommand("/clear")).toBe("/clear")
-  expect(retryCommand("  /compact keep the plan")).toBe("/compact")
-  expect(retryCommand("It's very nice!")).toBeNull()
-  expect(retryCommand("see /tmp/x")).toBeNull()
-  expect(retryCommand("/")).toBeNull()
+  expect(commandWord("/clear")).toBe("/clear")
+  expect(commandWord("  /compact keep the plan")).toBe("/compact")
+  expect(commandWord("It's very nice!")).toBeNull()
+  expect(commandWord("see /tmp/x")).toBeNull()
+  expect(commandWord("/")).toBeNull()
   expect(retryCommandAsk("/clear", "Lead")).toBe("/clear is a command, not a message. Send it to Lead again?")
 })

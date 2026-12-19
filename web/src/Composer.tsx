@@ -12,7 +12,8 @@ import { briefDispatch, hintKeyAction, oldCommandNote, parseBriefCommand, parseC
 import { commandWarning, got6Action, got6Entries, groupStarts, LEAD_OWN_COMMANDS, ownCommandOf, slashMenu, slashQuery, type SlashEntry } from "./slashMenu.js"
 import { ArtifactsReply } from "./ArtifactsReply.js"
 import { IDLE_REASON, kindLabel, switchBusy, type SwitchPreset } from "./agentControls.js"
-import { useAgentCommands } from "./useAgentCommands.js"
+import { loadAgentCommands, useAgentCommands } from "./useAgentCommands.js"
+import { commandWord } from "./pendingSend.js"
 import type { AgentCommand } from "../../src/shared/agentCommand.js"
 import { composerHint, resolveTarget, textAfterSend, withMention, type TargetError } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
@@ -580,6 +581,19 @@ export function Composer(props: ComposerProps) {
     setText((current) => textAfterSend(current, sent))
   }
 
+  // The target's commands for a "/word" text: loaded first when the list is not here yet (a fast send, a slow phone), so a
+  // "/clear" is never typed to the agent as a plain message. null when the text changed while loading: nothing is sent.
+  const commandsFor = async (paneId: string, body: string): Promise<readonly AgentCommand[] | null> => {
+    if (paneId === commandPane && agentCommands.length > 0) return agentCommands
+    const agent = agents.find((candidate) => candidate.paneId === paneId)
+    if (agent === undefined || commandWord(body) === null) return paneId === commandPane ? agentCommands : []
+    const before = text
+    setSending(true)
+    const list = await loadAgentCommands(agent)
+    setSending(false)
+    return shownText.current === before ? list : null
+  }
+
   const submit = async (confirmed = false): Promise<void> => {
     if (disabled || sending || (!text.trim() && !hasImages)) return
     setToolsOpen(false)
@@ -599,10 +613,12 @@ export function Composer(props: ComposerProps) {
     const target = resolveTarget(text, agents)
     if ("error" in target) return setError(ERRORS[target.error])
     if (!target.body && !hasImages) return setError(ERRORS.empty)
-    const own = target.paneId === commandPane ? got6Action(target.body, agentCommands) : null
+    const commands = await commandsFor(target.paneId, target.body)
+    if (commands === null) return
+    const own = got6Action(target.body, commands)
     const ownAgent = own === null ? undefined : agents.find((agent) => agent.paneId === target.paneId)
     if (own !== null && ownAgent !== undefined) return runGot6Action(own, ownAgent, confirmed)
-    const risky = target.paneId === commandPane ? commandWarning(target.body, agentCommands) : null
+    const risky = commandWarning(target.body, commands)
     if (risky !== null && !(confirmed && confirming?.sent === text)) return setConfirming({ sent: text, command: risky })
     setConfirming(null)
     const block = attachmentBlock(attachments.items)
