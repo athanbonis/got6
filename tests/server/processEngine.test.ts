@@ -334,11 +334,22 @@ test("a crash leaves a note and the agent listed as not running; a message resum
   expect(env.spawned[1].args).toContain("sess-0001")
 })
 
-test("a crash before the session started leaves nothing to resume", async () => {
+test("a crash before the session started: the next message starts a fresh session, never a dead end", async () => {
   const env = setup()
   const { paneId } = await startOne(env)
   env.spawned[0].end(1, null)
-  expect(await env.engine.prompt(paneId, "hello?")).toMatchObject({ ok: false, error: "not_found" })
+  expect(await env.engine.prompt(paneId, "hello?")).toMatchObject({ ok: true })
+  expect(env.spawned).toHaveLength(2)
+  expect(env.spawned[1].args).not.toContain("--resume")
+})
+
+test("a fresh start cut off by a restart (no session id yet): the next message starts a fresh session once", async () => {
+  const env = setup([{ ...SESSION, sessionId: null, shifts: [{ sessionId: "s0", endedAt: 1 }] }])
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(await env.engine.prompt("m1", "again")).toMatchObject({ ok: true })
+  expect(env.spawned).toHaveLength(1)
+  expect(env.spawned[0].args).not.toContain("--resume")
+  expect(env.spawned[0].written).toHaveLength(2)
 })
 
 test("a start that fails with ENOENT says which folder is missing", async () => {
@@ -432,14 +443,16 @@ test("each agent's stream goes to its own pane", async () => {
   expect(env.pushed.filter((event) => event.kind === "reply").map((event) => event.paneId)).toEqual([tab.paneId])
 })
 
-test("after a restart a message resumes the stored session; one with no session id is not found", async () => {
+test("after a restart a message resumes the stored session; one with no session id starts a fresh session", async () => {
   const env = setup([SESSION, OTHER])
   expect((await env.engine.snapshot())?.agents.map((agent) => agent.status)).toEqual(["unknown", "unknown"])
-  expect(await env.engine.prompt("m2", "hi")).toMatchObject({ ok: false, error: "not_found" })
-  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
-  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1"])
-  expect(env.spawned[0].cwd).toBe("C:/work/garden")
+  expect(await env.engine.prompt("m2", "hi")).toMatchObject({ ok: true })
+  expect(env.spawned[0].args).not.toContain("--resume")
   expect(env.spawned[0].written).toHaveLength(1)
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(env.spawned[1].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1"])
+  expect(env.spawned[1].cwd).toBe("C:/work/garden")
+  expect(env.spawned[1].written).toHaveLength(1)
 })
 
 test("a resume passes the agent's chosen model again; a first start keeps its own start arguments", async () => {

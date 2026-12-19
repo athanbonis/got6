@@ -1,5 +1,5 @@
 import type { PastedRange } from "../../shared/pastedText.js"
-import type { AgentHandover, HandoverIssue, Message, NoteHandover } from "../../shared/types.js"
+import type { AgentHandover, HandoverIssue, Message, Note, NoteHandover } from "../../shared/types.js"
 import type { ChangeResult, EngineSnapshot } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
 import {
@@ -19,6 +19,7 @@ import {
   shiftNoteText,
   type ReplyNotebook,
 } from "./handoverText.js"
+import { cutOffHandover } from "./cutOff.js"
 import type { Notebooks } from "./notebooks.js"
 import type { AttachedImage, SendOutcome } from "../engine/sendPath.js"
 
@@ -48,6 +49,8 @@ export interface HandoverDeps {
   freshStarted: (agent: SnapshotAgent) => void
   send: (agent: SnapshotAgent, text: string, options: SendOptions) => Promise<SendOutcome>
   messages: () => readonly Message[]
+  // The chat's notes (kept apart from messages); read at start to find a handover a restart cut off. Absent: none is found.
+  notes?: () => readonly Note[]
   notebooks: Notebooks
   addNote: (source: NoteSource, text: string, shift?: boolean, leadAction?: boolean, handover?: NoteHandover) => Promise<void>
   // The agent's context tokens now, from its latest reading; null when unknown. Shown on the handover line.
@@ -125,6 +128,9 @@ export interface Handovers {
   hold(agent: SnapshotAgent, message: HeldMessage): Promise<boolean>
   // What a handover under way has of its own: the session it ends and the messages the chat folds away; none when no handover is on.
   underway(paneId: string): { sessionId: string | null; folded: readonly string[]; held: boolean } | undefined
+  // At start, before sends are taken: a pane whose handover a restart cut off (its notebook came, its new session never got
+  // the first message) is claimed again and finishes on the next check. Sends meanwhile are held, as in any handover.
+  adopt(snapshot: EngineSnapshot): void
   // Each poll: picks up the notebook reply, times out, finishes or cancels when the guard is free, and applies the 85% rule.
   check(snapshot?: EngineSnapshot): Promise<void>
   view(paneId: string): AgentHandover | undefined
@@ -377,6 +383,17 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     }
   }
 
+  const adopt: Handovers["adopt"] = (snapshot) => {
+    for (const agent of snapshot.agents) {
+      if (agent.sessionId !== null || items.has(agent.paneId) || !deps.canStartFresh(agent)) continue
+      const cut = cutOffHandover(deps.messages(), deps.notes?.() ?? [], agent.paneId, agent.name)
+      const notebook = cut === null ? null : notebookFromReply(cut.replyText)
+      if (cut === null || notebook === null) continue
+      // The old session is gone already, so any session is "the same"; the notebook is on disk, saved when the reply came.
+      items.set(agent.paneId, { paneId: agent.paneId, workspaceId: agent.workspaceId, name: agent.name, sessionId: null, askedAt: cut.askedAt, deadline: deps.now() + waitMs, auto: false, lead: deps.isLead?.(agent) === true, phase: "starting", notebook, tokens: null, foldIds: notebook.odd && deps.isLead?.(agent) === true ? [] : [cut.replyId], held: [] })
+    }
+  }
+
   const hold: Handovers["hold"] = async (agent, message) => {
     const handover = items.get(agent.paneId)
     if (!handover) return false
@@ -396,6 +413,7 @@ export function createHandovers(deps: HandoverDeps): Handovers {
       return phase === "asking" || phase === "choose"
     },
     hold,
+    adopt,
     underway(paneId) {
       const handover = items.get(paneId)
       return handover === undefined ? undefined : { sessionId: handover.sessionId, folded: [...handover.foldIds], held: handover.held.length > 0 }
