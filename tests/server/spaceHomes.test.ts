@@ -542,3 +542,21 @@ test("workflow seed: once, only spaces with a .superpowers folder (home, repo or
   expect(reopened.workflow(sp("w1"))).toBe("owner")
   expect(reopened.workflowSource(sp("w1"))).toBe("detected")
 })
+
+test("a space gets github from its folder's origin only when that is a GitHub remote", async () => {
+  const gh = await folder("gh")
+  const other = await folder("other")
+  const plain = await folder("plain")
+  for (const [dir, url] of [[gh, "git@github.com:Acme/Thing.git"], [other, "https://gitlab.com/acme/thing.git"]] as const) {
+    await mkdir(path.join(dir, ".git"), { recursive: true })
+    await writeFile(path.join(dir, ".git", "config"), `[remote "origin"]\n\turl = ${url}\n`)
+  }
+  const homes = await openSpaceHomes(dataDir)
+  await homes.set(sp("w1"), gh)
+  await homes.set(sp("w2"), other)
+  await homes.set(sp("w3"), plain)
+  const resolver = createHomeResolver(homes, { describe: async (folderPath) => ({ path: folderPath, repo: path.basename(folderPath), branch: "main", isRepo: folderPath !== plain }) })
+  const spaces = await resolver.spaces({ spaces: [sp("w1"), sp("w2"), sp("w3")], agents: [] })
+  expect(spaces.map((space) => space.github)).toEqual(["Acme/Thing", undefined, undefined])
+  expect("github" in spaces[1]).toBe(false)
+})

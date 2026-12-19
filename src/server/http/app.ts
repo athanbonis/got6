@@ -148,6 +148,7 @@ import { createRepoFacts } from "../lead/leadRepoFacts.js"
 import { createMemoryRepoRecords, repoLabel, type RepoRecords } from "../repos/repoRecords.js"
 import { registerSpaceRepoRoutes } from "../repos/spaceRepoRoutes.js"
 import { registerRepoNamesRoutes } from "../repos/repoNamesRoutes.js"
+import { foldersHolding, registerCommitCheckRoutes } from "../repos/commitCheckRoutes.js"
 import { registerDesignPageRoute } from "../previews/designPageRoutes.js"
 import type { GuardAction } from "../worktrees/writeGuard.js"
 import { createShellFolders, onlyWorktree } from "../shell/shellFolders.js"
@@ -1211,6 +1212,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   }
   if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor, { withFreshSnapshot, save: (space, rule) => spaceHomes.addAllowRule(space, rule) })
   registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })
+  registerCommitCheckRoutes(app, { poller, git, foldersOf: (space, repo) => foldersHolding(repo, repoRecords.attached(space.id), spaceHomes.get(space), git) })
   registerDesignPageRoute(app, { poller, foldersOf: (space) => [...(spaceHomes.get(space) === null ? [] : [spaceHomes.get(space) ?? ""]), ...repoRecords.attached(space.id).map((repo) => repo.path)] })
   registerSpaceRepoRoutes(app, { fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, managedRoot: deps.managed?.root, clone, fetcher: cloneFetcher, untrust: (space) => spaceHomes.setTrusted(space, false), includeFile: worktreeIncludeFile() })
   registerSharedCloneRoutes(app, { poller, withFreshSnapshot, homes, repos: repoRecords, agents: folderAgents, git, slowGit: deps.git ?? runGitClone, fetch: async (folder) => (deps.fetchClone === undefined ? false : (await deps.fetchClone(folder)) === "ok"), copyIncluded: async (from, to) => void (worktreeIncludeFile() === null ? undefined : await copyIntoWorktree(from, to, await includedFiles(from, worktreeIncludeFile() ?? "", git))), managedRoot: deps.managed?.root, now })

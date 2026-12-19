@@ -131,6 +131,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/spaces/:workspaceId/account": ["GET", "PUT"],
   "/api/spaces/:workspaceId/agent-guidance": ["GET"],
   "/api/spaces/:workspaceId/agents": ["POST"],
+  "/api/spaces/:workspaceId/commits": ["GET"],
   "/api/spaces/:workspaceId/auto-handover": ["GET", "PUT"],
   "/api/spaces/:workspaceId/branch-prefix": ["PUT"],
   "/api/spaces/:workspaceId/design-pages": ["GET"],

@@ -33,6 +33,8 @@ export interface Space {
   homeFolder: string | null
   // "repo · branch" or "repo" for homeFolder.
   homeLabel: string | null
+  // "org/repo" when homeFolder's origin is a GitHub remote; left out otherwise.
+  github?: string
   // A short line the owner wrote; "" when none.
   topic: string
   links: SpaceLink[]

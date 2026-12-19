@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { withAsks, chooseLayers, MAX_LAYERS, MIN_LAYERS, overallState, settled, shellSummary, spaceActivities, type SpaceActivity } from "../../web/src/shell/shellLayers.js"
+import { defaultLayers, withAsks, chooseLayers, MAX_LAYERS, MIN_LAYERS, overallState, settled, shellSummary, spaceActivities, type SpaceActivity } from "../../web/src/shell/shellLayers.js"
 
 const space = (id: string, agents: number, working: number, needs = false): SpaceActivity => ({ id, name: id, agents, working, needs })
 
@@ -92,4 +92,29 @@ test("an ask no space layer shows turns the whole shell orange; a hot layer keep
   expect(withAsks(quiet, 1).every((layer) => layer.hot)).toBe(true)
   const hot = chooseLayers([space("harbor", 2, 1), space("quarry", 1, 0, true)])
   expect(withAsks(hot, 1).map((layer) => layer.hot)).toEqual(hot.map((layer) => layer.hot))
+})
+
+test("a layer is working when its space has working agents and nothing waits", () => {
+  const [busy, idle, empty] = chooseLayers([space("a", 2, 1), space("b", 2, 0), space("c", 0, 0)])
+  expect(busy.working).toBe(true)
+  expect(idle.working).toBe(false)
+  expect(empty.working).toBe(false)
+})
+
+test("hot wins: a space that works and waits is orange, not tinted", () => {
+  const [layer] = chooseLayers([space("a", 2, 2, true)])
+  expect(layer).toMatchObject({ hot: true, working: false })
+  expect(withAsks(chooseLayers([space("a", 2, 2)]), 1).some((l) => l.working)).toBe(false)
+})
+
+test("quiet fillers and the more layer are never tinted", () => {
+  const spaces = Array.from({ length: 11 }, (_, i) => space(`s${i}`, 1, 1))
+  expect(chooseLayers(spaces).filter((l) => l.faint).every((l) => !l.working)).toBe(true)
+  expect(chooseLayers([]).some((l) => l.working)).toBe(false)
+})
+
+test("the placeholder stack tints its busy layers while working and none when idle", () => {
+  expect(defaultLayers("idle").some((l) => l.working)).toBe(false)
+  expect(defaultLayers("working").some((l) => l.working && l.hot)).toBe(false)
+  expect(defaultLayers("working").filter((l) => l.working)).not.toHaveLength(0)
 })

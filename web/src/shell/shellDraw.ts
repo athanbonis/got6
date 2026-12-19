@@ -1,5 +1,6 @@
 import { ease, explodeLook, finishedFlash, lineLook, shellPoint, type ShellShape, type Weights } from "./shellGeometry.js"
 import type { ShellLayer } from "./shellLayers.js"
+import { mixColors, workingTint } from "./shellTint.js"
 
 // The canvas side of the shell: reads the theme's colours and strokes the layers. Thin; the math is in shellGeometry.ts.
 
@@ -7,12 +8,14 @@ export interface ShellColors {
   text: string
   muted: string
   needs: string
+  // The working token; drawing mixes it into the line colour.
+  working: string
   rule: string
   display: string
   ui: string
 }
 
-const TOKENS = { text: "--text", muted: "--muted", needs: "--needs", rule: "--line-strong" } as const
+const TOKENS = { text: "--text", muted: "--muted", needs: "--needs", working: "--working", rule: "--line-strong" } as const
 
 // The theme tokens are light-dark() values; a probe element lets the browser resolve them to plain colours.
 export function readShellColors(host: HTMLElement): ShellColors {
@@ -26,7 +29,7 @@ export function readShellColors(host: HTMLElement): ShellColors {
   }
   const style = getComputedStyle(host)
   host.removeChild(probe)
-  return { text: out.text, muted: out.muted, needs: out.needs, rule: out.rule, display: style.getPropertyValue("--font-display").trim() || "serif", ui: style.getPropertyValue("--font-ui").trim() || "sans-serif" }
+  return { text: out.text, muted: out.muted, needs: out.needs, working: out.working, rule: out.rule, display: style.getPropertyValue("--font-display").trim() || "serif", ui: style.getPropertyValue("--font-ui").trim() || "sans-serif" }
 }
 
 export interface DrawInput {
@@ -84,7 +87,8 @@ export function drawShell(d: DrawInput): void {
     const bob = d.reduce ? 0 : ex * 2.5 * Math.sin(d.t * 0.7 + i * 1.3)
     const oy = cy + sc * ((i - mid) * look.gap + bob)
     const picked = d.selected === undefined || d.selected === null ? 1 : d.selected === i ? 1.5 : 0.28
-    ctx.strokeStyle = hotNow > 0.02 ? colors.needs : colors.text
+    const tint = layer.working ? workingTint(weights[2] + weights[3], d.reduce ? 0 : Math.sin(d.t * 1.2)) : 0
+    ctx.strokeStyle = hotNow > 0.02 ? colors.needs : tint > 0.01 ? mixColors(colors.text, colors.working, tint) : colors.text
     for (let j = 0; j < shape.lines; j++) {
       const q = shape.lines > 1 ? j / (shape.lines - 1) - 0.5 : 0
       const st = lineLook({ hair: shape.hair, weights, busy, hot: hotNow, q, layer: i, faint: layer.faint, reduce: d.reduce, flash })

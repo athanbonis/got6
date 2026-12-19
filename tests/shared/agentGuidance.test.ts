@@ -12,7 +12,7 @@ const BEFORE =
   "For any task with 3+ steps, report them with the report_steps tool (send the step list once, then call it again only when a step is done). Report only real steps, each naming the concrete thing it changes, never a generic one such as Implement changes. " +
   "When you work for the lead, message it only at a milestone: done, blocked, decision or failed. Keep progress and raw reports in your own chat, and write no report files. " +
   "End each milestone message with a block of five lines: Digest: then status (done, blocked, decision or failed), PR (link or none), tests (result), changed (files) and open question (text or none), each as key: value. " +
-  "Write every PR, issue, commit, run or anything else that has a URL as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number. " +
+  "Write a PR or issue as #177 and a commit by its hash, and Got6 links them; give anything else with a URL as the full URL. " +
   "Write a file as its full absolute path on its own, with no wildcard (not final/*.png), and a folder as its path ending in /. " +
   "If a reply only says your work is still running (a CI run, a long test), put (running) alone on its last line; never with a question, a failure, a request or a digest. " +
   "After a Got6 handover, if nothing is open and nothing is new, reply with just (quiet). " +
@@ -75,9 +75,9 @@ test("the running marker counts only alone on the last line", () => {
   expect(isRunningReply("(running)\nThen it failed.")).toBe(false)
 })
 
-test("agents write links as markdown, and a digest with a markdown PR link still parses", () => {
+test("agents write #N and hashes for Got6 to link, and a digest with a markdown PR link still parses", () => {
   const { text } = agentGuidance({ lead: false, pack: false, tools: [] })
-  expect(text).toContain("as a markdown link, like [#177](https://github.com/owner/repo/pull/177), never a bare number.")
+  expect(text).toContain("as #177 and a commit by its hash, and Got6 links them; give anything else with a URL as the full URL.")
   const digest = parseDigest("Done.\nDigest:\nstatus: done\nPR: [#177](https://github.com/owner/repo/pull/177)\ntests: pass\nchanged: a.ts\nopen question: none")
   expect(digest?.pr).toBe("[#177](https://github.com/owner/repo/pull/177)")
 })
