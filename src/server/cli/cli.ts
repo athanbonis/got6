@@ -10,12 +10,13 @@ export type Command =
   | { kind: "status"; settingsPath: string | null; json?: true }
   | { kind: "open" }
   | { kind: "update" }
+  | { kind: "service"; action: "on" | "off" | "status"; force: boolean }
   | { kind: "help" }
   | { kind: "version" }
   | { kind: "usage" }
 
 export const USAGE =
-  "Usage: got6 [start] [--no-open] [--no-setup] [--exit-with-stdin] | open | update | setup [--yes] [settingsPath] | uninstall [settingsPath] | status [--json] [settingsPath] | --version | --help"
+  "Usage: got6 [start] [--no-open] [--no-setup] [--exit-with-stdin] | open | update | service on|off|status [--force] | setup [--yes] [settingsPath] | uninstall [settingsPath] | status [--json] [settingsPath] | --version | --help"
 
 const START_FLAGS: readonly string[] = ["--no-open", "--no-setup", "--exit-with-stdin"]
 const ALIASES: Record<string, "setup" | "uninstall" | "status"> = {
@@ -33,6 +34,12 @@ export function parseCommand(argv: readonly string[]): Command {
   const [name = "start", ...rest] = argv
   if (name === "open") {
     return rest.length === 0 ? { kind: "open" } : { kind: "usage" }
+  }
+  if (name === "service") {
+    const [action, ...flags] = rest
+    if (action !== "on" && action !== "off" && action !== "status") return { kind: "usage" }
+    if (flags.some((arg) => arg !== "--force") || flags.length > 1 || (flags.length === 1 && action !== "on")) return { kind: "usage" }
+    return { kind: "service", action, force: flags.length === 1 }
   }
   if (name === "update") return rest.length === 0 ? { kind: "update" } : { kind: "usage" }
   if (name === "start" || name.startsWith("-")) {

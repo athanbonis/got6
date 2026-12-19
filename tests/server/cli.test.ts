@@ -232,3 +232,10 @@ test("status starts with the version when it is given", async () => {
   const lines = await statusLines(settingsPath, dataDir, scripts, async () => null, "v0.5.2")
   expect(lines.slice(0, 2)).toEqual(["Version: v0.5.2", "Server: not running"])
 })
+
+test("service parses its action and --force only with on", () => {
+  expect(parseCommand(["service", "on"])).toEqual({ kind: "service", action: "on", force: false })
+  expect(parseCommand(["service", "on", "--force"])).toEqual({ kind: "service", action: "on", force: true })
+  expect(parseCommand(["service", "status"])).toEqual({ kind: "service", action: "status", force: false })
+  for (const argv of [["service"], ["service", "bogus"], ["service", "off", "--force"], ["service", "on", "--x"], ["service", "on", "--force", "--force"]]) expect(parseCommand(argv)).toEqual({ kind: "usage" })
+})

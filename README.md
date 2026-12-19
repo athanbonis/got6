@@ -46,7 +46,7 @@ Got6 starts on `127.0.0.1` and opens your browser with a sign-in link. The link 
 
 The first time, a short setup opens on the Lead page. It asks which agents you use (one that works is enough), says what each still needs, checks git and `gh`, lists the projects you already worked in so you can make them spaces in one go, and lets you set your name and look. It is one page, and "Not now" closes it with the defaults; it is also under the profile menu, "Setup...".
 
-Other commands: `got6 open` (a fresh sign-in link for the running app), `got6 status` (`--json` for scripts and agents), `got6 setup`, `got6 uninstall`, `got6 update`.
+Other commands: `got6 open` (a fresh sign-in link for the running app), `got6 status` (`--json` for scripts and agents), `got6 setup`, `got6 uninstall`, `got6 update`, `got6 service on|off|status` (Linux with systemd: start Got6 on login as a user service).
 
 For a window of its own, use the browser's install icon in the address bar. After a restart it asks you to sign in again: run `got6 open` and reload.
 

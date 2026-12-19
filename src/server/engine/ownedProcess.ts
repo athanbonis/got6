@@ -1,6 +1,10 @@
 import { execFile, spawn } from "node:child_process"
 import { shellEnv } from "../shell/shellCommand.js"
 import { killTreeSync } from "../processes/treeKill.js"
+import { createScopeWrap, type Wrap } from "./agentScope.js"
+import { spawnSync } from "node:child_process"
+import { existsSync, readFileSync } from "node:fs"
+import path from "node:path"
 
 // A child process Got6 started and owns. Tests pass a fake.
 export interface OwnedProcess {
@@ -32,8 +36,37 @@ export function runEnv(parent: NodeJS.ProcessEnv, added: Readonly<Record<string,
 }
 
 // secrets: keys an agent's process must never inherit (Got6's own, and API provider keys).
-export function ownedSpawn(secrets: () => readonly string[]): SpawnProcess {
-  return (command, args, cwd, env = {}, late = {}) => startOwned(command, args, cwd, runEnv(process.env, env, secrets(), late))
+// wrap: optionally runs the command through another (see agentScope.ts); the process is still the one it started.
+export function ownedSpawn(secrets: () => readonly string[], wrap?: Wrap): SpawnProcess {
+  return (command, args, cwd, env = {}, late = {}) => {
+    const run = wrap === undefined ? { command, args } : wrap(command, args)
+    return startOwned(run.command, run.args, cwd, runEnv(process.env, env, secrets(), late))
+  }
+}
+
+// The real machine for agentScope.ts: this process's cgroup, PATH, and one probe run.
+export function realScopeWrap(log: (message: string) => void): Wrap {
+  return createScopeWrap({
+    platform: process.platform,
+    env: process.env,
+    cgroup: ((): string | null => {
+      try {
+        return readFileSync("/proc/self/cgroup", "utf8")
+      } catch {
+        return null
+      }
+    })(),
+    hasSystemdRun: (process.env.PATH ?? "").split(path.delimiter).some((dir) => dir !== "" && existsSync(path.join(dir, "systemd-run"))),
+    probe: (command, args) => {
+      try {
+        return spawnSync(command, [...args], { shell: false, stdio: "ignore", timeout: 10000 }).status === 0
+      } catch {
+        return false
+      }
+    },
+    log,
+    pid: process.pid,
+  })
 }
 
 // No shell: the command and each argument go to the process as given. The environment is inherited, plus env.
