@@ -66,3 +66,7 @@ test("lead shell: worn only with the switch on (phone or desktop), past first ru
   expect(newShellActive({ ...base, first: true })).toBe(false)
   expect(newShellActive({ ...base, landing: true })).toBe(false)
 })
+
+test("lead shell: a request to show the rings opens them from any view", () => {
+  for (const from of ["chat", "shell", "exploded"] as const) expect(nextView(from, "showRings")).toBe("exploded")
+})

@@ -1,0 +1,41 @@
+import { expect, test } from "vitest"
+import { leadReturnShown, spacesLanding, topNavShown } from "../../web/src/leadShell/leadShellRoute.js"
+import type { LayoutMode } from "../../web/src/layout.js"
+import type { Route } from "../../web/src/route.js"
+
+const on = (mode: LayoutMode) => ({ pref: true, mode })
+const off = (mode: LayoutMode) => ({ pref: false, mode })
+
+test("top tabs: hidden on desktop with the switch on", () => {
+  expect(topNavShown(on("wide"))).toBe(false)
+  expect(topNavShown(on("narrow"))).toBe(false)
+})
+
+test("top tabs: kept with the switch off, and on phones (their bar is at the bottom)", () => {
+  expect(topNavShown(off("wide"))).toBe(true)
+  expect(topNavShown(off("narrow"))).toBe(true)
+  expect(topNavShown(off("compact"))).toBe(true)
+  expect(topNavShown(on("compact"))).toBe(true)
+})
+
+test("spaces link or Back: lands on Lead when the tabs are gone", () => {
+  expect(spacesLanding(on("wide"), { view: "spaces" })).toEqual({ view: "lead" })
+  expect(spacesLanding(on("narrow"), { view: "spaces" })).toEqual({ view: "lead" })
+})
+
+test("spaces link: untouched with the switch off or on a phone", () => {
+  expect(spacesLanding(off("wide"), { view: "spaces" })).toBeNull()
+  expect(spacesLanding(on("compact"), { view: "spaces" })).toBeNull()
+})
+
+test("other routes are never redirected", () => {
+  const routes: Route[] = [{ view: "lead" }, { view: "space", id: "a" }, { view: "activity" }, { view: "settings" }, { view: "usage" }]
+  for (const route of routes) expect(spacesLanding(on("wide"), route)).toBeNull()
+})
+
+test("a way back to Lead shows off Lead only when the tabs are gone", () => {
+  expect(leadReturnShown(on("wide"), { view: "space", id: "a" })).toBe(true)
+  expect(leadReturnShown(on("wide"), { view: "lead" })).toBe(false)
+  expect(leadReturnShown(off("wide"), { view: "space", id: "a" })).toBe(false)
+  expect(leadReturnShown(on("compact"), { view: "space", id: "a" })).toBe(false)
+})

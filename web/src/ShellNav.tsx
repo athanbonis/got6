@@ -59,3 +59,15 @@ export function SpacesToggle({ expanded, onToggle }: { expanded: boolean; onTogg
     </button>
   )
 }
+
+// With the new lead shell on a desktop window the tabs are gone; off Lead, this one button goes back to it.
+export function LeadReturn({ onPress }: { onPress: () => void }) {
+  return (
+    <nav className="shell-nav shell-nav-top" aria-label="Views">
+      <button type="button" className="shell-tab" aria-label="Back to Lead" onClick={onPress}>
+        <LeadIcon className="tab-icon" />
+        <span className="tab-label">Lead</span>
+      </button>
+    </nav>
+  )
+}

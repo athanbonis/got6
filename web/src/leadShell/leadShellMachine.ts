@@ -2,7 +2,7 @@
 
 export type ShellView = "chat" | "shell" | "exploded"
 
-export type ShellEvent = "headerButton" | "tapShell" | "tapRings" | "back" | "escape" | "openSpace"
+export type ShellEvent = "headerButton" | "tapShell" | "tapRings" | "back" | "escape" | "openSpace" | "showRings"
 
 export const START_VIEW: ShellView = "chat"
 
@@ -12,6 +12,8 @@ export function nextView(view: ShellView, event: ShellEvent): ShellView {
       return view === "chat" ? "shell" : "chat"
     case "tapShell":
       return view === "shell" ? "exploded" : view
+    case "showRings":
+      return "exploded"
     case "tapRings":
       return view === "exploded" ? "shell" : view
     case "back":
