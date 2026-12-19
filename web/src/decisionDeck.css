@@ -364,7 +364,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  min-height: 20px;
+  min-height: 16px;
+  line-height: 16px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -374,7 +375,7 @@
 }
 
 .deck-card.look-proof > .deck-meta + .deck-meta {
-  margin-top: -6px;
+  margin-top: -8px;
 }
 
 .deck-acts .link.sec2 {
@@ -443,4 +444,33 @@
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 12.5px;
+}
+
+/* A proof card's real facts: failed checks in the warn colour; before/after shots as two tiny buttons on the same row. */
+.deck-meta .bad {
+  color: var(--warn-text);
+}
+
+.deck-thumbs {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.deck-thumb {
+  width: 26px;
+  height: 16px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.deck-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }

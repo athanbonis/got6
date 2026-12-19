@@ -56,6 +56,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/images/:id": ["GET"],
   "/api/lead-desk": ["GET"],
   "/api/lead-desk/decisions-log": ["GET"],
+  "/api/lead-desk/decisions/:id/proof": ["GET"],
   "/api/lead-desk/decisions/:id/retry": ["POST"],
   "/api/lead-desk/done": ["GET"],
   "/api/lead-desk/engine": ["GET"],
