@@ -62,9 +62,9 @@ test("the page leaves room for the notch and the home bar, and follows the keybo
 test("Allow is off in both places until the whole command was on screen; Deny never waits", () => {
   for (const file of ["DecisionDeck.tsx", "PermissionAsks.tsx"]) expect(read(file)).toContain("<AskCall ask={ask}")
   expect(read("DecisionDeck.tsx")).toContain('(askChoice(option) !== "deny" && unread)')
-  expect(read("PermissionAsks.tsx")).toContain('disabled={done || unread} onClick={() => onAnswer("always")}')
-  expect(read("PermissionAsks.tsx")).toContain('disabled={done || unread} onClick={() => onAnswer("allow")}')
-  expect(read("PermissionAsks.tsx")).toContain('disabled={done} onClick={() => onAnswer("deny")}')
+  expect(read("PermissionAsks.tsx")).toContain('disabled={done || unread} onClick={() => { tap(); onAnswer("always") }}')
+  expect(read("PermissionAsks.tsx")).toContain('disabled={done || unread} onClick={() => { tap(); onAnswer("allow") }}')
+  expect(read("PermissionAsks.tsx")).toContain('disabled={done} onClick={() => { tap(); onAnswer("deny") }}')
 })
 
 // WebKit's rule (LocalFrameView::fixedContainerEdges): a real fixed element, not a ::before, over 10px high, with a background colour.

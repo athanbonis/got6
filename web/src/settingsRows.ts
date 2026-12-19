@@ -63,6 +63,7 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
     rows: [
       { id: "autocomplete", name: "Autocomplete", note: "Suggest the rest of your message as you type.", kind: "switch" },
       { id: "leadSound", name: "Lead message sound", note: "A soft chime when the lead writes and Got6 is in the background.", kind: "switch" },
+      { id: "haptics", name: "Haptics", note: "A light tap on your phone when you allow, deny, answer a card or send.", kind: "switch" },
       { id: "awayMinutes", name: "After I've been away", note: "How long before Lead opens on the calm view.", kind: "segment" },
     ],
   },
@@ -203,8 +204,8 @@ export function buildGroups(view: SettingsView | null): Group[] {
   }))
 }
 
-// Autocomplete and the lead chime are read per browser, so the page shows this browser's choice, not the stored one.
-export const BROWSER_PREF_IDS = ["autocomplete", "leadSound"] as const
+// Autocomplete, the lead chime and haptics are read per browser, so the page shows this browser's choice, not the stored one.
+export const BROWSER_PREF_IDS = ["autocomplete", "leadSound", "haptics"] as const
 export type BrowserPrefs = Partial<Record<(typeof BROWSER_PREF_IDS)[number], boolean>>
 
 export function withBrowserPrefs(view: SettingsView | null, prefs: BrowserPrefs): SettingsView | null {

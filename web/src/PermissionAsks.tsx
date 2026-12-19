@@ -2,6 +2,7 @@ import { useState } from "react"
 import type { Agent, PendingPermission } from "../../src/shared/types.js"
 import { answerPermission } from "./api.js"
 import { askDomId } from "./blockedOn.js"
+import { tap } from "./haptics.js"
 import { AskCall } from "./AskCall.js"
 import { dontAskAgainText } from "./deckCards.js"
 import { permissionAnsweredText, permissionAskText, permissionBlockedText, type PermissionDecision } from "./permissionText.js"
@@ -17,14 +18,14 @@ function Ask({ ask, name, decision, onAnswer }: { ask: PendingPermission; name: 
       <AskCall ask={ask} className="permission-call" onUnread={setUnread} />
       <div className="permission-ask-actions">
         {/* Equal and neutral, as on Lead: the owner decides. */}
-        <button type="button" className="btn" disabled={done || unread} onClick={() => onAnswer("allow")}>
+        <button type="button" className="btn" disabled={done || unread} onClick={() => { tap(); onAnswer("allow") }}>
           Allow
         </button>
-        <button type="button" className="btn" disabled={done} onClick={() => onAnswer("deny")}>
+        <button type="button" className="btn" disabled={done} onClick={() => { tap(); onAnswer("deny") }}>
           Deny
         </button>
         {ask.rule !== undefined && (
-          <button type="button" className="btn" disabled={done || unread} onClick={() => onAnswer("always")}>
+          <button type="button" className="btn" disabled={done || unread} onClick={() => { tap(); onAnswer("always") }}>
             {dontAskAgainText(ask.rule)}
           </button>
         )}
