@@ -4,7 +4,7 @@
 
 ### New
 
-- Settings: "New lead shell" (off by default, phone layout). The Lead chat floats over a blurred, living Shell; the small shell button in the top bar brings it forward, a tap opens it into one ring per space with its name and status, and a tap on a name opens that space. Back to chat, Esc and the button return. Lead replies sit in a light glass bubble, and while the lead works a bubble of three breathing dots shows and the Shell speeds up a little. Talk, voice input and Read aloud keep working. Off: the chat as before.
+- Settings: "New lead shell" (off by default; phone and desktop). The Lead chat floats over a blurred, living Shell; the small shell button in the top bar brings it forward, a tap opens it into one ring per space with its name and status, and a tap on a name opens that space. Back to chat, Esc and the button return. Lead replies sit in a light glass bubble, and while the lead works a bubble of three breathing dots shows and the Shell speeds up a little. Talk, voice input and Read aloud keep working. Off: the chat as before.
 - The lead stays free to answer: its foreground chores (heavy commands, gh writes, gh or push loops, long sleeps) are refused with a hint to run them in the background or hand them to a helper (Settings: "Lead keeps chores off its shell", on by default). If the owner waits more than 30 s (Settings: "Ask a busy lead to answer after"), Got6 asks the lead once to hand off and answer. Nothing new shows on screen.
 
 ### Changed

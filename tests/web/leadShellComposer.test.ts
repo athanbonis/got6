@@ -24,3 +24,15 @@ test("lead shell on: Read aloud is the existing button, under a lead reply, at a
   expect(read("MessageItem.tsx")).toMatch(/inNewShell && !mine && message\.kind === "reply" && \(\s*<div className="ls-speak">\s*<SpeakButton/)
   expect(read("leadShell/leadShell.css")).toMatch(/\.ls-speak \.act \{[^}]*min-height: 44px/)
 })
+
+test("lead shell on desktop: the frame wraps the chat with its own header row; off leaves the chat as is", () => {
+  const home = read("LeadHomePane.tsx")
+  expect(home).toContain("newShellActive({ pref: leadShellOn, first,")
+  expect(home).not.toMatch(/newShellActive\([^)]*railSlot/)
+  expect(home).toContain("headSlot={props.railSlot ?? null}")
+  const frame = read("leadShell/LeadShellFrame.tsx")
+  expect(frame).toContain("{props.headSlot === null && head}")
+  expect(frame).toContain("ls-shellbtn")
+  // Off: the chat node is rendered bare.
+  expect(home).toMatch(/\) : \(\s*chat\s*\)\}/)
+})

@@ -435,3 +435,12 @@
   color: var(--muted);
   font-size: 12.5px;
 }
+
+/* Desktop: the head is a row of its own at the top of the pane, above the shell and the chat. */
+.ls-head.inline {
+  order: 0;
+  position: relative;
+  z-index: 6;
+  flex: none;
+  padding: 8px var(--lead-pad, 16px);
+}
