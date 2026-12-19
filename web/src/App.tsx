@@ -474,7 +474,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     await refresh()
   }
   const handoverOff = useMemo(() => new Set(spaces.filter((space) => space.autoHandoverOff === true).map((space) => space.id)), [spaces])
-  const leadPause: LeadPause | null = leadDeskView ? { label: leadPauseLabel(leadDeskView, lead), state: leadStateText(leadDeskView, lead), error: leadError, onToggle: () => void toggleLeadPause() } : null
+  const leadPause: LeadPause | null = leadDeskView ? { label: leadPauseLabel(leadDeskView, lead), paused: leadDeskView.paused, state: leadStateText(leadDeskView, lead), error: leadError, onToggle: () => void toggleLeadPause() } : null
   // The agents of the open space, below the list or in the phone's sheet.
   const agentsProps = {
     members,

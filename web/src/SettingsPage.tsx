@@ -21,6 +21,7 @@ import { OwnerProfileSection } from "./OwnerProfileSection.js"
 import { StyleNotesPanel } from "./StyleNotesPanel.js"
 import { LowResourcesNote } from "./LowResourcesNote.js"
 import { LeadEngineChoice } from "./LeadEngineChoice.js"
+import { LeadPauseRow } from "./LeadPauseSection.js"
 import { fetchLeadEngine } from "./leadEngineApi.js"
 import { connectorsRowNote, type LeadEngineView } from "./leadEngineRow.js"
 import { ProvidersSettings } from "./ProvidersSettings.js"
@@ -332,6 +333,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
                 <div className="card">
                   {active.def.id === "notify" && <NotificationsRow on={profile.notifications} note={profile.notificationsNote} onToggle={profile.onToggleNotifications} />}
                   {active.def.id === "lead" && <LeadEngineChoice onChanged={() => void loadEngine()} />}
+                  {active.def.id === "lead" && <LeadPauseRow />}
                   {active.rows.filter((row) => row.kind === "link" || row.id !== "leadMode").map(rowView)}
                   {active.def.id === "accounts" && <AccountsSection usage={usage} />}
                   {active.def.id === "general" && (
