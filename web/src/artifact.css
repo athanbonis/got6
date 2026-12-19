@@ -479,3 +479,8 @@
     font-size: 22px;
   }
 }
+
+/* The lead chat's busy strip (LeadBusyStrip.tsx), above the message box. */
+.ak.lead-busy {
+  margin: 8px 12px;
+}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { BUSY_HANDED_OFF, clockText, leadBusyStrip } from "../../web/src/leadBusyStrip.js"
+import { BUSY_HANDED_OFF, clockText, leadBusyStrip } from "../../web/src/leadBusyView.js"
 
 const since = "2026-12-19T10:00:00.000Z"
 const at = (seconds: number): number => Date.parse(since) + seconds * 1000

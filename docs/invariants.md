@@ -127,6 +127,14 @@ The cap is the setting "Agents the lead may start" (default 6, 1 to 12), read at
 
 - `server/leadFreeSlot.test.ts`: "needs-owner and mine agents are kept; the next most idle goes"; "none safe: refused as before, one line per agent on why it was kept"; "a finished agent is freed at once, before a longer idle one, even idle for a minute"; "an agent that has not finished its task still waits out the idle time"; "a finished agent that needs the owner, is mine or has a queued message is still kept"
 
+## 10b. The lead's shell stays free, and a busy lead is asked once
+
+With "Lead keeps chores off its shell" on, the desk lead's foreground chores (heavy commands, gh writes, gh or push loops, long sleeps) are refused with one line; the same call with `run_in_background` goes through. Only the desk lead's pane is checked. A lead that kept the owner waiting past the wait setting gets one system line mid-turn, once per owner message, decided on a fresh snapshot under the shared guard for the same agent.
+
+- `server/leadChore.test.ts`: the chore rules, reads and background calls allowed
+- `server/queueHook.test.ts`: the lead guard refuses a foreground chore only for the desk lead pane, with the switch on
+- `server/leadBusy.test.ts`: the nudge goes once per owner message, only for the same agent and message
+
 ## 11. The Claude Code settings file is only cleaned, never added to
 
 Only `got6 setup`, `got6 uninstall` and the Setup page's confirmed "Yes, remove" change it, and they only remove entries older versions added, with a backup. Start and status only read it. Per-run hooks go in on the command line (`--settings`), never into the file. Reading is limited to the code named in `CLAUDE.md`. The one other file Got6 merges into is the Lead desk folder's own `.claude/settings.json` (the notes permission, `engine/claude/claudeLeadFolder.ts`): the desk's project settings, not the user's.

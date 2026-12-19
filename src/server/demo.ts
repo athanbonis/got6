@@ -281,6 +281,7 @@ const LEAD_PANE = "w9:p1"
 // --no-lead (with --lead-desk): the desk is saved but its lead is not in the snapshot, as right after a restart.
 // --lead-empty (with --lead-desk): spaces and agents as usual, but the lead chat is empty.
 // --owner-filled: the owner profile is filled in; without it the profile is empty (and the lead chat shows the greeting when it is empty).
+// --lead-busy (with --lead-desk): the lead is working and an owner message has waited over a minute.
 // --no-asks: no waiting Allow / Deny asks, so the calm landing stays up.
 async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstRun: boolean): Promise<{ leadDesk: LeadDesk; messages: Message[]; leadDone: LeadDone; reacted?: string; proofCardId?: string }> {
   if (firstRun && snapshot) {
@@ -289,7 +290,7 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
   }
   snapshot?.spaces.push({ id: DESK_ID, label: LEAD_SPACE_LABEL })
   // --no-lead: the desk is saved but its lead's pane isn't in the snapshot, as right after a restart.
-  if (!process.argv.includes("--no-lead")) snapshot?.agents.push({ paneId: LEAD_PANE, tabId: "w9:t1", workspaceId: DESK_ID, name: LEAD_DEFAULT_NAME, agentType: "claude", status: "idle", sessionId: "s-9", cwd: PREVIEW_ROOT ?? "C:/Got6/spaces/lead-desk" })
+  if (!process.argv.includes("--no-lead")) snapshot?.agents.push({ paneId: LEAD_PANE, tabId: "w9:t1", workspaceId: DESK_ID, name: LEAD_DEFAULT_NAME, agentType: "claude", status: process.argv.includes("--lead-busy") ? "working" : "idle", sessionId: "s-9", cwd: PREVIEW_ROOT ?? "C:/Got6/spaces/lead-desk" })
   // Cards are made at this clock, so they land in the Lead chat at their own times.
   let clock = now
   const leadDesk = createMemoryLeadDesk(undefined, undefined, undefined, () => clock)
@@ -328,6 +329,7 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
     { ...from, id: randomUUID(), at: at(39), kind: "reply", transcriptPath: "", text: "(quiet)", quiet: true },
     { ...from, id: randomUUID(), at: at(29), kind: "reply", transcriptPath: "", text: "PR #128 is ready for your call, and ui-polish has a question on the date picker.", activity: "turn-measured" },
   ]
+  if (process.argv.includes("--lead-busy")) messages.push({ ...from, id: randomUUID(), at: new Date(now - 70_000).toISOString(), kind: "prompt", text: "Can you check where the refund PR stands?", queued: false })
   // GOT6_DEMO_PREVIEW_ROOT: a folder with .superpowers/design/test.html, linked from the Lead chat.
   if (PREVIEW_ROOT !== undefined) {
     const page = path.join(PREVIEW_ROOT, ".superpowers", "design", "test.html")
