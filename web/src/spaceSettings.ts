@@ -12,6 +12,7 @@ export type SettingId =
   | "attachedRepos"
   | "repoTrust"
   | "spendLimit"
+  | "spendCap"
   | "spaceLimits"
   | "leadMessages"
   | "leadPause"
@@ -36,7 +37,7 @@ export function spaceSettingsLayout(space: { folderSpace?: boolean; leadDesk?: b
     advanced: [
       { title: "Agents", settings: ["roleModels", "autoHandover", "workflowPack"] },
       ...(folder ? [] : [{ title: "Worktrees", settings: ["startInMain" as const, "worktreeSetup" as const, "extraRepos" as const] }]),
-      { title: "Limits and lead", settings: ["spendLimit", "spaceLimits", ...(desk ? [] : ["leadMessages" as const])] },
+      { title: "Limits and lead", settings: ["spendLimit", "spendCap", "spaceLimits", ...(desk ? [] : ["leadMessages" as const])] },
     ],
   }
 }

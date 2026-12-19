@@ -2,7 +2,7 @@ import { stepOfLine } from "../messages/activityLog.js"
 
 // Spending warning: tokens used today per agent and per space, and one heads-up for the lead at 80% and at 100% of a limit.
 // Counted in memory, started at app start from today's activity logs (seed), so a restart neither resets the
-// count nor repeats a heads-up. No hard stop. Agent-neutral.
+// count nor repeats a heads-up. This only warns; the cap that pauses is spendCap.ts. Agent-neutral.
 export const NEAR_PERCENT = 80
 
 export interface SpendingLimits {
@@ -25,6 +25,8 @@ export interface Spending {
   seed(used: ReadonlyMap<string, number>, now: number): void
   // Every agent's tokens today; shown on the Settings page.
   today(now: number): number
+  // One agent's tokens today; the spend cap reads this.
+  agentToday(paneId: string, now: number): number
   // New heads-up lines for the lead, each given once per agent or space per day.
   check(agents: readonly SpendingAgent[], limits: SpendingLimits, now: number): string[]
 }
@@ -85,6 +87,10 @@ export function createSpending(): Spending {
       let total = 0
       for (const tokens of used.values()) total += tokens
       return total
+    },
+    agentToday(paneId, now) {
+      roll(now)
+      return used.get(paneId) ?? 0
     },
     check(agents, limits, now) {
       roll(now)

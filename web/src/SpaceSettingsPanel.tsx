@@ -10,6 +10,7 @@ import { LeadPauseSection } from "./LeadPauseSection.js"
 import { AutoHandoverSection } from "./AutoHandoverSection.js"
 import { RoleModelsSection } from "./RoleModelsSection.js"
 import { WorkflowPackSection } from "./WorkflowPackSection.js"
+import { SpendCapSection } from "./SpendCapSection.js"
 import { SpendLimitSection } from "./SpendLimitSection.js"
 import { PermissionModeSection } from "./PermissionModeSection.js"
 import { SpaceAccountSection } from "./SpaceAccountSection.js"
@@ -53,6 +54,8 @@ function Setting({ id, space, disabled, onSaved }: SpaceSettingsPanelProps & { i
       return <RepoTrustSection spaceId={spaceId} disabled={disabled} />
     case "spendLimit":
       return <SpendLimitSection spaceId={spaceId} disabled={disabled} />
+    case "spendCap":
+      return <SpendCapSection spaceId={spaceId} disabled={disabled} />
     case "spaceLimits":
       return <SpaceLimitsSection spaceId={spaceId} limitedBy={space.limitedBy} disabled={disabled} onSaved={onSaved} />
     case "leadMessages":
