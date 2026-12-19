@@ -8,6 +8,7 @@ import { sentenceFeed, type SentenceFeed } from "./sentenceFeed.js"
 import { parseTtsReply, type TtsRequest } from "./ttsProtocol.js"
 import { fetchDownloadStatus } from "./voiceDownload.js"
 import { readVoiceServer, runtimeAllowed, voiceServerNow } from "./voiceServer.js"
+import { speakWatched, unlockInTap } from "./speechUnlock.js"
 
 // Reads the lead's replies aloud: the browser's voice (speechSynthesis), or Kokoro in a worker (ttsWorker.ts) played
 // through Web Audio. Nothing here runs until a Read aloud button (or the Settings sample) is clicked; the worker
@@ -185,19 +186,24 @@ export function stopKokoro(): void {
 
 let audio: AudioContext | null = null
 let source: AudioBufferSourceNode | null = null
+
+function audioContext(): AudioContext {
+  audio ??= new AudioContext({ sampleRate: SAMPLE_RATE })
+  return audio
+}
 // Bumped by every new reply and by stop: a reading that is no longer current ends quietly.
 let reading = 0
 
 function playSamples(samples: Float32Array, mine: number): Promise<void> {
   return new Promise((resolve) => {
     if (mine !== reading) return resolve()
-    audio ??= new AudioContext({ sampleRate: SAMPLE_RATE })
-    void audio.resume().catch(() => undefined)
-    const buffer = audio.createBuffer(1, samples.length, SAMPLE_RATE)
+    const context = audioContext()
+    void context.resume().catch(() => undefined)
+    const buffer = context.createBuffer(1, samples.length, SAMPLE_RATE)
     buffer.copyToChannel(new Float32Array(samples), 0)
-    const node = audio.createBufferSource()
+    const node = context.createBufferSource()
     node.buffer = buffer
-    node.connect(audio.destination)
+    node.connect(context.destination)
     node.onended = () => {
       if (source === node) source = null
       resolve()
@@ -289,19 +295,18 @@ async function readWithBrowser(feed: SentenceFeed, language: string, mine: numbe
   for (;;) {
     const sentence = await feed.next()
     if (sentence === null || mine !== reading) return true
-    await new Promise<void>((resolve) => {
-      const utterance = new SpeechSynthesisUtterance(sentence)
-      utterance.voice = voice
-      utterance.lang = voice.lang
-      utterance.onstart = () => started()
-      utterance.onend = () => resolve()
-      utterance.onerror = () => resolve()
-      speechSynthesis.speak(utterance)
-    })
+    const utterance = new SpeechSynthesisUtterance(sentence)
+    utterance.voice = voice
+    utterance.lang = voice.lang
+    if ((await speakWatched(speechSynthesis, utterance, started)) === "dropped") {
+      if (mine === reading) setStatus({ problem: DROPPED })
+      return true
+    }
   }
 }
 
 const NO_VOICE = "No voice on this computer reads this language. Allow online voices in Settings > Voice, or install one."
+const DROPPED = "The browser did not start reading. Tap Read aloud again."
 
 // The feed being read now; stopping speech ends it, so a reader waiting for more lets go.
 let activeFeed: SentenceFeed | null = null
@@ -311,6 +316,8 @@ export interface SpeakOptions {
   language?: string | null
   // Called once, when the first sound plays.
   onAudio?: () => void
+  // Called from a tap (Read aloud): start speech and audio in it, as iOS refuses them after an await.
+  inTap?: boolean
 }
 
 // Reads sentences aloud as the feed gives them, stopping whatever was being read. Resolves when the feed is done and
@@ -327,6 +334,13 @@ export async function speakFeed(messageId: string, feed: SentenceFeed, options: 
     options.onAudio?.()
   }
   setStatus({ speakingId: messageId, problem: null })
+  // Before any await: iOS allows speech and Web Audio only inside the tap.
+  if (options.inTap === true)
+    unlockInTap({
+      synth: typeof speechSynthesis === "undefined" ? null : speechSynthesis,
+      makeUtterance: typeof SpeechSynthesisUtterance === "undefined" ? null : (text: string) => new SpeechSynthesisUtterance(text),
+      audio: readVoiceServer().speakEngine === "kokoro" && typeof AudioContext !== "undefined" ? audioContext : null,
+    })
   try {
     // The page usually knows the chosen voice already; if not, it asks now, on the click.
     await voiceServerNow()
@@ -352,14 +366,14 @@ export async function speakFeed(messageId: string, feed: SentenceFeed, options: 
   }
 }
 
-// Reads one reply aloud, stopping whatever was being read. Resolves when it is done or stopped.
+// Reads one reply aloud, stopping whatever was being read. Resolves when it is done or stopped. Call it from the tap.
 export async function speakReply(messageId: string, text: string): Promise<void> {
   const sentences = replySentences(text)
   if (sentences.length === 0) {
     stopSpeech()
     return
   }
-  await speakFeed(messageId, sentenceFeed(sentences, true), { language: scriptLanguage(text) })
+  await speakFeed(messageId, sentenceFeed(sentences, true), { language: scriptLanguage(text), inTap: true })
 }
 
 // Stops speech only: never the lead's turn.
