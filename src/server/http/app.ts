@@ -82,6 +82,7 @@ import type { EngineEvents } from "../engine/engineEvents.js"
 import { storeEngineReplies } from "../engine/engineReplies.js"
 import { createOpenSteps, trackEngineTodos } from "../agentTools/stallWatch.js"
 import { createStepNudger, STEPS_NUDGE_TEXT } from "../engine/stepNudge.js"
+import { createBusyCheck, createBusyGuard } from "../engine/leadBusy.js"
 import type { StepStore } from "../agentTools/stepStore.js"
 import { createSpaceAutoLinks } from "../spaces/spaceAutoLinks.js"
 import { createReposOf } from "../repos/spaceRepos.js"
@@ -129,7 +130,7 @@ import { registerSpendCapRoutes } from "../usage/spendCapRoutes.js"
 import { registerSpendLimitRoutes } from "../usage/spendLimitRoutes.js"
 import { registerLimitsHistoryRoutes } from "../usage/limitsHistoryRoutes.js"
 import type { LimitsHistory } from "../usage/limitsHistory.js"
-import { SETTING_DEFAULTS, speechRuntimeOn } from "../../shared/got6Settings.js"
+import { checkSettingValue, LEAD_BUSY_SECONDS_DEFAULT, SETTING_DEFAULTS, speechRuntimeOn } from "../../shared/got6Settings.js"
 import { registerExtraReposRoutes } from "../repos/extraReposRoutes.js"
 import { attachExtraRepo, createExtraAttacher, type AttachDeps } from "../repos/attachExtraRepo.js"
 import { extraWorktreesText } from "../worktrees/extraWorktrees.js"
@@ -448,6 +449,7 @@ type SnapshotAgent = EngineSnapshot["agents"][number]
 // The composition root: builds the shared pieces and registers every route module.
 // How often the scheduler looks for due jobs.
 const SCHEDULE_CHECK_MS = 60_000
+const BUSY_CHECK_MS = 2000
 
 const defaultLeadFacts = (): LeadFacts => leadFacts({ loginWorks: async () => null, providerReady: () => false })
 
@@ -954,6 +956,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // 👍 reactions the engine took but the store could not save; shown for this process.
   const unsavedReactions: Reaction[] = []
   let visualGate: VisualGate | null = null
+  // The busy guard: an owner message waits on a working lead (see engine/leadBusy.ts).
+  const busyGuard = createBusyGuard()
+  const leadBusyMs = (): number => {
+    const checked = checkSettingValue("leadBusySeconds", deps.got6Settings?.value("leadBusySeconds"))
+    return (typeof checked === "number" ? checked : LEAD_BUSY_SECONDS_DEFAULT) * 1000
+  }
   if (deps.replies) {
     // One nudge a session to an agent that has made about 8 tool calls without a step list.
     const stepNudger = createStepNudger()
@@ -968,6 +976,21 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         await send.sendSystem(agent, STEPS_NUDGE_TEXT)
       })
     })
+    // A timer, not tool-call events: a long step makes no events. Decides again on a fresh snapshot, for the same agent.
+    const checkBusy = createBusyCheck({
+      guard: busyGuard,
+      leadPaneId: () => deps.leadDesk?.data().paneId ?? null,
+      current: (paneId) => poller.current()?.agents.find((agent) => agent.paneId === paneId),
+      messages: () => store.all(),
+      runFresh: runFreshUnderGuard(guard, poller),
+      takesMidTurn: (agent) => adapterFor(agent.agentType)?.takesMidTurn === true,
+      send: (agent, text) => send.sendSystem(agent, text),
+      waitMs: leadBusyMs,
+      now: () => Date.now(),
+    })
+    const busyTimer = setInterval(() => void checkBusy().catch(() => undefined), BUSY_CHECK_MS)
+    busyTimer.unref()
+    app.addHook("onClose", async () => clearInterval(busyTimer))
     const interim =(agent: SnapshotAgent, sessionId: string | null): boolean => subagents.running(agent.paneId, sessionId, Date.now()).length > 0
     const autoLinks = createSpaceAutoLinks({
       spaceHomes,
@@ -1136,7 +1159,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       },
       now,
     })
-  registerQueueHookRoutes(app, { hookToken, queue: commandQueue, enabled: () => deps.got6Settings?.value("commandQueue") === true })
+  registerQueueHookRoutes(app, { hookToken, queue: commandQueue, enabled: () => deps.got6Settings?.value("commandQueue") === true, lead: { isDeskLead: (paneId) => deps.leadDesk?.data().paneId === paneId, on: () => deps.got6Settings?.value("leadChoresOff") !== false } })
   registerQueueCancelRoute(app, { queue: commandQueue })
   // An agent that is not working holds no slot (it stopped, was interrupted or died); a changed slot count takes effect.
   poller.onTick?.(async (snapshot) => {

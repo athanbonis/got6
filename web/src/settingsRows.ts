@@ -48,6 +48,8 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
       { id: "multiAccounts", name: "Multiple accounts", note: "Several logins per agent kind, each in its own folder under Got6's data folder. Off: one account per kind, as before. Using several accounts may be against a provider's terms.", kind: "switch", beta: true },
       { id: "leadPermissionMode", name: "Lead permission mode", note: "Ask: the lead asks before each action. Auto: it acts alone and you review after; faster, with less control. A stricter space still wins.", kind: "segment" },
       { id: "leadMaxAgents", name: "Agents the lead may start", note: "At most this many at once.", kind: "number", unit: { divisor: 1, suffix: "" } },
+      { id: "leadChoresOff", name: "Lead keeps chores off its shell", note: "A Claude lead started from now on may run tests, builds, gh changes, loops and long sleeps only in the background or through a helper, so it stays free to answer you.", kind: "switch" },
+      { id: "leadBusySeconds", name: "Ask a busy lead to answer after", note: "Seconds your message waits on a working lead before Got6 asks it to hand off and answer.", kind: "number", unit: { divisor: 1, suffix: " s" } },
       { id: "leadTrimmed", name: "Trimmed lead", note: "From its next start, the lead skips your skills, commands and project settings, so each turn costs less.", kind: "switch" },
       { id: "leadConnectors", name: "Lead uses my connectors", note: "From its next start, the lead keeps your connectors and MCP servers; off, agents do that work.", kind: "switch" },
       { id: "leadNotesWithoutAsking", name: LEAD_NOTES_NAME, note: LEAD_NOTES_NOTE, kind: "switch" },

@@ -454,7 +454,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const hookArgs = headless.worktreeHookArgs && (folder !== null || deps.worktreeHooksFor?.(agent) === true) ? headless.worktreeHookArgs() : []
     // Every run of a kind with a compaction hook: a compaction saves the notebook.
     const compactArgs = headless.compactHookArgs ? headless.compactHookArgs() : []
-    const queueArgs = headless.queueHookArgs && deps.queueHookOn?.() === true ? headless.queueHookArgs() : []
+    // The lead always has the hook: it carries the lead's chore check; the queue's own waiting follows the Settings switch on Got6's side.
+    const queueArgs = headless.queueHookArgs && (isLead || deps.queueHookOn?.() === true) ? headless.queueHookArgs() : []
     // A read-only job gets no worktree tool: it may not edit anywhere.
     const folderArgs = folder !== null && job?.readOnly !== true ? (headless.folderSpaceArgs?.() ?? []) : []
     // Without a prompt tool, an agent reaches Got6's MCP endpoint only for the worktree tool; its token goes in the environment.

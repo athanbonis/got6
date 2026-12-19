@@ -17,7 +17,7 @@ const JS_TOOLS = new Set(["vitest", "jest", "mocha", "ava", "webpack", "rollup",
 const WRAPPERS = new Set(["time", "env", "nice", "cross-env", "call", "exec", "command", "start"])
 const SHELLS = new Set(["bash", "sh", "zsh", "cmd", "powershell", "pwsh"])
 
-function splitParts(command: string): string[] {
+export function splitParts(command: string): string[] {
   const parts: string[] = []
   let current = ""
   let quote: string | null = null
@@ -38,16 +38,16 @@ function splitParts(command: string): string[] {
   return parts.map((part) => part.trim()).filter((part) => part !== "")
 }
 
-function words(text: string): string[] {
+export function words(text: string): string[] {
   return text.match(/"[^"]*"|'[^']*'|\S+/g) ?? []
 }
 
-function programName(word: string): string {
+export function programName(word: string): string {
   const base = word.replace(/^["'(]+|["')]+$/g, "").split(/[\\/]/).pop() ?? ""
   return base.toLowerCase().replace(/\.(cmd|exe|bat|ps1)$/, "")
 }
 
-function withoutWrappers(list: string[]): string[] {
+export function withoutWrappers(list: string[]): string[] {
   let at = 0
   while (at < list.length) {
     const word = list[at] ?? ""

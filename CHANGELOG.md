@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New
+
+- The lead stays free to answer: its foreground chores (heavy commands, gh writes, gh or push loops, long sleeps) are refused with a hint to run them in the background or hand them to a helper (Settings: "Lead keeps chores off its shell", on by default). If the owner waits more than 30 s (Settings: "Ask a busy lead to answer after"), Got6 asks the lead once to hand off and answer. Nothing new shows on screen.
+
 ### Changed
 
 - A picture, video or page a reply names outside the space and agent folders (for example under ~/.cache) now shows a chip that says "Not in a space folder". Before, its chip showed "Checking…" and then vanished.
