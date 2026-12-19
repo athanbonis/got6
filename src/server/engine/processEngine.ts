@@ -371,6 +371,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const settleRun = (run: Run): void => {
     if (run.settled) return
     run.channel?.close()
+    // Closing denied what it had waiting without a change event; with no run left, nothing waits on the owner.
+    if (!runs.has(run.paneId) && events.status(run.paneId) === "blocked") events.push({ kind: "status", paneId: run.paneId, status: "idle" })
     if (run.connectorTimer !== null) clearTimeout(run.connectorTimer)
     run.connectorTimer = null
     step(run, { kind: "exited" })
