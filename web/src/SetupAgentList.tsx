@@ -119,7 +119,7 @@ function Fields({ choice, agents }: RowProps) {
     >
       <p>{program === null ? choice.text : providerNeeds(program)}</p>
       <div className="ag-fields">
-        {fieldNames(choice.id).map((field) => {
+        {fieldNames(choice.provider).map((field) => {
           const bad = issue?.field === field
           return (
             <div key={field} className="ag-field">
@@ -230,7 +230,7 @@ function Row({ choice, agents, dark }: RowProps & { dark: boolean }) {
   const ui = agents.installUi(choice)
   const busy = agents.checking.has(choice.id)
   const status = busy ? { text: STATUS.checking, ok: false } : statusOf(choice, nameOf(choice, agents))
-  const mark = markOf(choice.id)
+  const mark = markOf(choice)
   const open = picked || ui.kind === "running"
   return (
     <li className={picked ? "ag on" : "ag"}>

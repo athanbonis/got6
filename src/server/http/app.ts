@@ -110,7 +110,6 @@ import { signInShell } from "../../shared/accounts.js"
 import type { TerminalResult } from "../shell/terminalWindow.js"
 import type { AccountsStore } from "../usage/accountsStore.js"
 import { agentAccount, type AgentAccountView } from "../usage/agentAccounts.js"
-import { PROVIDER_IDS } from "../engine/claude/claudeProviders.js"
 import { ownLoginFacts } from "./ownLoginFacts.js"
 import { shownAccounts } from "../usage/shownAccounts.js"
 import { resolveLeadEngine, type LeadFacts } from "../settings/leadEngine.js"
@@ -178,6 +177,8 @@ import type { CustomThemes } from "../settings/customThemes.js"
 import { registerVoiceRoutes } from "../settings/voiceRoutes.js"
 import type { VoiceModels } from "../settings/voiceModels.js"
 import { registerThemeRoutes } from "../settings/themeRoutes.js"
+import { registerOwnerProfileRoutes } from "../settings/ownerProfileRoutes.js"
+import type { OwnerProfileStore } from "../settings/ownerProfileStore.js"
 import { registerStyleNotesRoutes } from "../settings/styleNotesRoutes.js"
 import type { StyleNotes } from "../settings/styleNotes.js"
 import { inGot6Turn, takesLeadMessage } from "../../shared/agentIdle.js"
@@ -362,6 +363,8 @@ export interface AppDeps {
   customThemes?: CustomThemes
   voiceModels?: VoiceModels
   styleNotes?: StyleNotes
+  // The owner profile and the first-run greeting mark; without it no routes and no set_owner_profile tool.
+  ownerProfile?: OwnerProfileStore
   // Each agent's notebook for a handover to a fresh session; kept in memory only when not given.
   notebooks?: Notebooks
   // How long a handover waits for the notebook reply; about 5 minutes when not given.
@@ -696,6 +699,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead"), jobs: () => scheduler.view().jobs, manage: { view: () => scheduler.view(), setPaused: (id: string, paused: boolean) => scheduler.setPaused(id, paused), remove: (id: string) => scheduler.remove(id) } }, followUp: { create: (input: FollowUpInput) => scheduler.createFollowUp(input) } } : {}),
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
           ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
+          ...(deps.ownerProfile ? { ownerProfile: deps.ownerProfile } : {}),
           // write_note: only a plain space folder, checked now; `homes` is built further down and used at call time.
           spaceNotes: {
             on: () => deps.got6Settings?.value("leadNotesWithoutAsking") === true,
@@ -1233,7 +1237,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     found: async (kind, taken) => pickFoundFolders(await accountTools.homeEntries(), { platform: accountTools.platform, homedir: accountTools.homedir, defaultFolder: accountDefaultFolder(kind), dataDir: accountTools.dataDir, taken, labelOf: (name) => accountFolderLabel(kind, name) }),
   }
   if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, kindNote: accountNote, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}), ...(tools ? { tools } : {}) })
-  if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: { ids: PROVIDER_IDS, ready: (id) => deps.providers?.ready(id) === true, enabled: (id) => deps.providers?.view().find((view) => view.id === id)?.config.enabled === true } } : {}) })
+  if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: () => (deps.providers?.view() ?? []).map((view) => ({ id: view.id, label: view.shown, enabled: view.config.enabled, ready: deps.providers?.ready(view.id) === true })) } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
   if (updates) registerUpdateRoutes(app, updates)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })
@@ -1434,6 +1438,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.customThemes) registerThemeRoutes(app, deps.customThemes)
   if (deps.voiceModels) registerVoiceRoutes(app, deps.voiceModels)
   if (deps.styleNotes) registerStyleNotesRoutes(app, deps.styleNotes)
+  if (deps.ownerProfile) registerOwnerProfileRoutes(app, deps.ownerProfile)
   if (scheduler) {
     registerScheduleRoutes(app, { scheduler })
     // Checked at start (what is due, what was missed) and then every minute.

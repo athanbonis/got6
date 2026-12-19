@@ -1,6 +1,6 @@
 import { choiceLimits, type AgentChoice, type ChoiceFacts, type ChoiceState } from "../../shared/agentChoices.js"
 import type { ToolAnswer } from "../../shared/toolAnswer.js"
-import { PROVIDER_LABELS, providerGaps, SETUP_PROVIDER_IDS, type ProviderId } from "../engine/claude/claudeProviders.js"
+import { providerGaps, type ProviderId } from "../engine/claude/claudeProviders.js"
 import type { SetupKind } from "../engine/adapters.js"
 import type { ProviderView } from "./providersStore.js"
 import type { Runnable } from "./setupChecks.js"
@@ -48,9 +48,11 @@ function withLimits(base: Omit<AgentChoice, "limits">): AgentChoice {
 
 export function createChoices(deps: ChoicesDeps): Choices {
   // By name: no choice comes before another for any other reason.
+  // Every entry but Amazon Bedrock, which signs in with AWS and not with a key.
+  const setupProviders = (): ProviderView[] => deps.providers().filter((view) => view.type !== "bedrock")
   const ids = (): string[] => {
     const kinds = deps.kinds().map((kind) => ({ id: kind.kind, label: kind.label }))
-    const providers = deps.providerHost() === null ? [] : SETUP_PROVIDER_IDS.map((id) => ({ id: String(id), label: PROVIDER_LABELS[id] }))
+    const providers = deps.providerHost() === null ? [] : setupProviders().map((view) => ({ id: view.id, label: view.shown }))
     return [...kinds, ...providers].sort((a, b) => a.label.localeCompare(b.label, "en")).map((choice) => choice.id)
   }
 
@@ -71,11 +73,12 @@ export function createChoices(deps: ChoicesDeps): Choices {
   }
 
   const providerChoice = async (id: ProviderId, host: SetupKind, rows: readonly LeadRow[]): Promise<AgentChoice | null> => {
-    const view = deps.providers().find((candidate) => candidate.id === id)
+    const view = setupProviders().find((candidate) => candidate.id === id)
     if (view === undefined) return null
-    const label = PROVIDER_LABELS[id]
+    const label = view.shown
     const facts: ChoiceFacts = { canLead: rowOf(rows, host.kind, id)?.canLead ?? null, hasGot6Tools: host.hasGot6Tools, leadHeld: host.leadHeld, readOnly: host.readOnly, beta: true, honours: host.honours }
-    const provider = { enabled: view.config.enabled, keyEnv: view.config.keyEnv, keyPresent: view.keyPresent }
+    const gaps = providerGaps(view.type, view.config, view.keySet)
+    const provider = { enabled: view.config.enabled, keyEnv: view.config.keyEnv, keyPresent: view.keyPresent, keySet: view.keySet, type: view.type, needsModel: gaps.includes("model") && !gaps.includes("address") }
     const base = { id, label, kind: "provider" as const, login: null, facts, provider }
     const say = (state: ChoiceState, text: string, more: Partial<Pick<AgentChoice, "fix" | "command" | "link">> = {}): AgentChoice => withLimits({ ...base, state, text, fix: more.fix ?? null, command: more.command ?? null, link: more.link ?? null })
     const program = deps.program(host.command)
@@ -83,20 +86,21 @@ export function createChoices(deps: ChoicesDeps): Choices {
       const help = deps.install(host.kind, deps.platform)
       return say(program === "refused" ? "failed" : "missing", `${label} runs through the ${host.label} program, which ${program === "refused" ? "Got6 cannot start here" : "is not installed"}. You don't need a ${host.label} login.`, { fix: `Install ${host.label}, then check again.`, ...help })
     }
-    const gaps = providerGaps(id, view.config)
-    const where = id === "custom" ? "an address and the name of the environment variable that holds your key" : "the name of the environment variable that holds your key"
-    if (gaps.length > 0) return say("needs-config", `${label} needs ${where}.`, { fix: "Fill it in and save. Got6 saves only the name, never the key." })
-    if (!view.keyPresent) return say("needs-config", `${view.config.keyEnv} has no value where Got6 started.`, { fix: `Set ${view.config.keyEnv} in the environment you start Got6 from, then restart it.` })
+    if (gaps.length > 0) {
+      const needs = gaps.map((gap) => (gap === "address" ? "an address" : gap === "model" ? "a model" : "a key (pasted in Settings, or the name of the environment variable that holds it)"))
+      return say("needs-config", `${label} needs ${needs.join(" and ")}.`, { fix: gaps.includes("model") ? "Set it in Settings, where the Test button lists the models it finds." : "Fill it in and save. Got6 saves only the name, never a key typed here; paste a key in Settings." })
+    }
+    if (!view.keySet && view.config.keyEnv !== "" && !view.keyPresent) return say("needs-config", `${view.config.keyEnv} has no value where Got6 started.`, { fix: `Set ${view.config.keyEnv} in the environment you start Got6 from, then restart it.` })
     const off = view.config.enabled ? "" : " It is off in Settings."
-    return say("ready", `${label} is set up: ${view.config.keyEnv} has a value. Got6 has not tried the key.${off}`)
+    const keyLine = view.keySet ? "a key is saved" : view.config.keyEnv === "" ? "it needs no key" : `${view.config.keyEnv} has a value`
+    return say("ready", `${label} is set up: ${keyLine}. Got6 has not tried it.${off}`)
   }
 
   const pick = async (id: string, rows: readonly LeadRow[]): Promise<AgentChoice | null> => {
     const kind = deps.kinds().find((candidate) => candidate.kind === id)
     if (kind !== undefined) return kindChoice(kind, rows)
     const host = deps.providerHost()
-    const provider = SETUP_PROVIDER_IDS.find((candidate) => candidate === id)
-    return host === null || provider === undefined ? null : providerChoice(provider, host, rows)
+    return host === null ? null : providerChoice(id, host, rows)
   }
 
   return {

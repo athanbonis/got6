@@ -54,7 +54,7 @@ test("an old alias a saved agent holds gives the model that replaced it", () => 
 })
 
 const OPENROUTER = { id: "openrouter", modelSet: false }
-const CUSTOM = { id: "custom", modelSet: false }
+const CUSTOM = { id: "custom", modelSet: false, keepsModelId: true }
 
 test("on a provider the effort stays, an alias stays, and a plain Claude id is left out", () => {
   expect(savedRunArgs("claude", "claude-opus-5-5", "high", OPENROUTER)).toEqual(["--effort", "high"])

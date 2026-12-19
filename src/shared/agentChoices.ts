@@ -36,6 +36,12 @@ export interface ChoiceProvider {
   keyEnv: string
   // Whether that variable has a value now. Not that the key was ever tried.
   keyPresent: boolean
+  // Whether a key was pasted in Settings for it (never the key).
+  keySet: boolean
+  // The entry's type (openrouter, bedrock, anthropic-compatible, local), for the boxes Setup shows.
+  type: string
+  // Only a model is missing (a local server needs one; Setup has no box for it, Settings does).
+  needsModel: boolean
 }
 
 export interface AgentChoice {

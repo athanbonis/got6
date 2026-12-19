@@ -8,10 +8,11 @@ import type { MarkId } from "./toolMarks.js"
 // Every agent is an equal; what one can do comes from the server's facts.
 
 // Where a choice's mark or installer goes by another name than the choice.
-const MARKS: Readonly<Record<string, MarkId>> = { antigravity: "agy", claude: "claude", codex: "codex", grok: "grok", openrouter: "openrouter", custom: "custom" }
+const MARKS: Readonly<Record<string, MarkId>> = { antigravity: "agy", claude: "claude", codex: "codex", grok: "grok" }
+const PROVIDER_MARKS: Readonly<Record<string, MarkId>> = { openrouter: "openrouter", "anthropic-compatible": "custom", local: "custom" }
 const TOOLS: Readonly<Record<string, InstallTool>> = { antigravity: "agy", claude: "claude", codex: "codex" }
 
-export const markOf = (id: string): MarkId | null => MARKS[id] ?? null
+export const markOf = (choice: Pick<AgentChoice, "id" | "provider">): MarkId | null => (choice.provider === null ? (MARKS[choice.id] ?? null) : (PROVIDER_MARKS[choice.provider.type] ?? null))
 
 // The program a choice runs on: its own, or for a provider the agent kind that runs it. Null while that is not known.
 export function programOf(choice: AgentChoice, engine: LeadEngine | null): string | null {
@@ -50,8 +51,9 @@ export function statusOf(choice: AgentChoice, program: string | null): RowStatus
   if (choice.state === "sign-in") return no(STATUS.signIn)
   if (choice.state === "no-answer") return no(STATUS.noAnswer)
   if (choice.state === "failed") return no(STATUS.failed)
-  if (choice.provider === null || choice.provider.keyEnv === "") return no(STATUS.needsKey)
-  return no(choice.provider.keyPresent ? STATUS.needsAddress : STATUS.keyNotSet)
+  if (choice.provider === null || (choice.provider.keyEnv === "" && !choice.provider.keySet && choice.provider.type !== "local")) return no(STATUS.needsKey)
+  if (choice.provider.needsModel) return no(STATUS.needsModel)
+  return no(choice.provider.keyPresent || choice.provider.keySet || choice.provider.keyEnv === "" ? STATUS.needsAddress : STATUS.keyNotSet)
 }
 
 // The plain lines under a picked agent: a sign-in that can't be told, and what it can't do yet, also as the lead.
@@ -66,8 +68,13 @@ export interface ProviderFields {
   baseUrl: string
 }
 
-// The boxes a provider has, in the order they show. Only "Your own API" has an address of its own.
-export const fieldNames = (id: string): (keyof ProviderFields)[] => (id === "custom" ? ["baseUrl", "keyEnv"] : ["keyEnv"])
+// The boxes a provider has, in the order they show. Only an address of its own has an address box; a key pasted in Settings, or a
+// local server, needs no variable name.
+export function fieldNames(provider: Pick<NonNullable<AgentChoice["provider"]>, "type" | "keySet"> | null): (keyof ProviderFields)[] {
+  const address = provider?.type === "anthropic-compatible" || provider?.type === "local"
+  const key = provider?.keySet !== true && provider?.type !== "local"
+  return [...(address ? (["baseUrl"] as const) : []), ...(key ? (["keyEnv"] as const) : [])]
+}
 
 // A key pasted where its variable's name belongs. Caught here, so it is never sent or kept.
 function looksLikeKey(name: string): boolean {

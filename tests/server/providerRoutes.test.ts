@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { registerProviderRoutes, startProvider } from "../../src/server/settings/providerRoutes.js"
+import { oldProviders } from "./oldProviders.js"
 import { openProvidersStore } from "../../src/server/settings/providersStore.js"
 import { tempDir } from "./tempDir.js"
 
@@ -17,7 +18,7 @@ let app: FastifyInstance
 beforeEach(async () => {
   dir = await tempDir("got6-provider-routes-")
   app = Fastify()
-  registerProviderRoutes(app, { store: openProvidersStore({ dir, env: () => ({ OR_KEY: KEY }) }), supports: (kind) => kind === "claude", kinds: ["claude"], withFreshSnapshot: (_reply, change) => change(SNAPSHOT) })
+  registerProviderRoutes(app, { store: openProvidersStore({ dir: oldProviders(dir), env: () => ({ OR_KEY: KEY }) }), supports: (kind) => kind === "claude", kinds: ["claude"], withFreshSnapshot: (_reply, change) => change(SNAPSHOT) })
   await app.ready()
 })
 afterEach(async () => {
@@ -30,11 +31,11 @@ const call = (method: "GET" | "PUT", url: string, payload?: object, headers?: Re
 test("all off by default, with the beta and cost notes", async () => {
   const body = (await call("GET", "/api/providers")).json()
   expect(body.providers.map((p: { id: string; config: { enabled: boolean } }) => [p.id, p.config.enabled])).toEqual([["openrouter", false], ["bedrock", false], ["custom", false]])
-  expect(body.providers[0]).toMatchObject({ label: "OpenRouter", keyPresent: false })
+  expect(body.providers[0]).toMatchObject({ label: "OpenRouter", keyPresent: true, type: "openrouter", keySet: false })
 })
 
 test("setting a provider up shows only the variable name and whether it has a value, never the key", async () => {
-  expect((await call("PUT", "/api/providers/openrouter", { enabled: true, keyEnv: "OR_KEY" })).statusCode).toBe(204)
+  expect((await call("PUT", "/api/providers/openrouter", { enabled: true, keyEnv: "OR_KEY" })).json()).toEqual({ keyCleared: false })
   const text = (await call("GET", "/api/providers")).body
   expect(text).toContain("OR_KEY")
   expect(text).toContain('"keyPresent":true')
@@ -61,7 +62,7 @@ test("space and agent choices need the provider on, a claude agent, and an agent
   expect((await call("PUT", "/api/spaces/w9/provider", { provider: "openrouter" })).statusCode).toBe(404)
   expect((await call("PUT", "/api/agents/m1/provider", { provider: "openrouter" })).statusCode).toBe(204)
   expect((await call("PUT", "/api/agents/m2/provider", { provider: "openrouter" })).statusCode).toBe(409)
-  expect((await call("PUT", "/api/spaces/w1/provider", { provider: "bogus" })).statusCode).toBe(400)
+  expect((await call("PUT", "/api/spaces/w1/provider", { provider: "No Way!" })).statusCode).toBe(400)
   expect((await call("PUT", "/api/spaces/w1/provider", { provider: null })).statusCode).toBe(204)
 })
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- About you: a small profile (name, reply length and tone, main projects, timezone) in Settings > Profile. Your lead reads it at its next start and can save it when you tell it in chat.
+- First run: an empty Lead chat opens with a short greeting from Got6 that asks for those few facts. It costs no tokens and goes away once you write or dismiss it.
+- API providers (beta): a list of named entries. Add OpenRouter, Bedrock, an Anthropic-compatible address or a local server (Ollama, LM Studio, llama.cpp), several of each. Paste a key in a password box (kept in a private file in the data folder, never shown again, only its last 4 characters), or name an environment variable instead. One Save per entry saves its fields and a pasted key together. A Test button asks a local or custom address for its models. Plain http works for this computer and home networks (private ranges, Tailscale, .local), with a one-line warning when a key would go over it to another machine. Space and new-agent pickers list every entry that is on, by name.
+
+### Changed
+
+- The three fixed providers moved into the list with their ids, so pins keep working. OpenRouter and Your own API are always kept, even empty; only an empty Bedrock that nothing uses is dropped. A fresh start begins with those two, off. A removed entry stays removed. A broken file is kept once, not at every start. Removing or adding an entry handles its key first, and a key with no entry is cleaned up.
+
 ## v0.12.0
 
 ### New
