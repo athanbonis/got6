@@ -114,8 +114,12 @@ export function pickRun(kind: string, model: string | null, effort: string | nul
 // A start recorded this recently counts toward the cap even before a poll shows it.
 const RECENT_START_MS = 2 * 60_000
 
+// The name is the agent's current one from the snapshot (matched by pane), not the name it had at start: a rename shows at once.
 export function liveStarted(started: readonly LeadStarted[], snapshot: EngineSnapshot): LeadStarted[] {
-  return started.filter((entry) => snapshot.agents.some((agent) => agent.paneId === entry.paneId && agent.workspaceId === entry.workspaceId))
+  return started.flatMap((entry) => {
+    const agent = snapshot.agents.find((candidate) => candidate.paneId === entry.paneId && candidate.workspaceId === entry.workspaceId)
+    return agent === undefined ? [] : [{ ...entry, name: agent.name }]
+  })
 }
 
 // The kind asked for, else the space's newest agent's, else the first that can start here.
@@ -323,7 +327,7 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     const summary = why === null ? `Ended ${agent.name} in ${space}.` : `Ended ${agent.name} in ${space} to free a slot: ${why}.`
     await deps.done?.({ tool: "end_agent", targets: [agentTarget(agent)], summary, result: "ended" })
     await deskNote(fresh, why === null ? `Ended ${agent.name} in ${space}.` : `Ended ${agent.name} in ${space} to free a slot (${why}).`)
-    return { ok: true, text: `Ended ${agent.name} in ${space}. Its worktree state is saved to ${keptRefFor(agent.name)} and the folder removed; the branch stays. Only a failed save keeps the folder, and its space says so. Start from it with start_agent from_kept.` }
+    return { ok: true, text: `Ended ${agent.name} in ${space}. Its worktree state is saved to ${keptRefFor(agent.name)} (or -2, -3... if taken) and the folder removed; the branch stays. Only a failed save keeps the folder, and its space says so. Start from it with start_agent from_kept.` }
   }
 
   // Every check and the end itself on one fresh snapshot under the shared guard, so a "mine" mark or a new turn is never missed.

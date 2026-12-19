@@ -83,3 +83,22 @@ test("from_kept: a name that is not a kept ref is refused, and a kept ref that d
   expect(missing.json()).toEqual({ error: "no_kept" })
   expect(engine.starts).toEqual([])
 })
+
+test("from_kept with a bare name starts from the newest save; a suffixed name is exact", async () => {
+  for (const [ref, content] of [["first", "one"], ["first-2", "two"]] as const) {
+    const old = path.join(dir, `old-${ref}`)
+    await git(repo, "worktree", "add", "-b", `worktree-${ref}`, old, "main")
+    await writeFile(path.join(old, "note.txt"), content)
+    await git(old, "add", "-A")
+    await git(old, "commit", "-m", "saved")
+    await git(repo, "update-ref", `refs/got6/kept/${ref}`, (await git(old, "rev-parse", "HEAD")).trim())
+  }
+  const folder = path.join(repo, ".claude", "worktrees", "second")
+  expect((await start("first")).statusCode).toBe(201)
+  expect(await readFile(path.join(folder, "note.txt"), "utf8")).toBe("two")
+  await git(repo, "worktree", "remove", "--force", folder)
+  await git(repo, "branch", "-D", "worktree-second")
+  expect((await start("first-1")).statusCode).toBe(404)
+  expect((await start("first-2")).statusCode).toBe(201)
+  expect(await readFile(path.join(folder, "note.txt"), "utf8")).toBe("two")
+})

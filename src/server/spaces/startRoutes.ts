@@ -15,7 +15,7 @@ import type { ApprovedFolders } from "../repos/approvedFolders.js"
 import { outsideFolderForSpace, outsideStillSame, type OutsideRules } from "../repos/outsideFolders.js"
 import { isReallyInsideAnyRoot, usesWorktree, type ManagedWorkspace } from "../repos/managedRepo.js"
 import { makesWorktreeFirst } from "../worktrees/worktreeStart.js"
-import { parseKeptRef } from "../worktrees/keptRef.js"
+import { newestKeptRef, parseKeptRef } from "../worktrees/keptRef.js"
 import { removeProjectFolder } from "../core/projectFolder.js"
 import { createSpaceFolder, isSpaceFolderPath } from "./folderSpaces.js"
 import { fromLead } from "../core/leadHeader.js"
@@ -307,8 +307,10 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       const branch = worktreeArgs ? adapter.worktreeBranch?.(checked.name) : undefined
       const command = branch !== undefined && setup ? setup.commandOf(space) : ""
       // From a kept ref: Got6 makes the worktree itself, from the saved state, so it needs a repo, a worktree kind and the setup wiring.
-      const keptRef = body.fromKept === null ? null : parseKeptRef(body.fromKept)
-      if (body.fromKept !== null && keptRef === null) return reply.code(400).send({ error: "bad_kept" })
+      const parsedKept = body.fromKept === null ? null : parseKeptRef(body.fromKept)
+      if (body.fromKept !== null && parsedKept === null) return reply.code(400).send({ error: "bad_kept" })
+      // A bare name takes the newest save of that name (highest suffix); a suffixed name or full ref is exact.
+      const keptRef = parsedKept === null || body.fromKept === null || !setup ? parsedKept : await newestKeptRef(setup.git, cwd, body.fromKept, parsedKept)
       if (keptRef !== null) {
         if (!worktreeArgs || branch === undefined || !setup || !adapter.worktreeFolder) return reply.code(422).send({ error: "no_worktree_support" })
         if ((await setup.git(cwd, ["rev-parse", "--verify", "--quiet", `${keptRef}^{commit}`])).code !== 0) return reply.code(404).send({ error: "no_kept" })

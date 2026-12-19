@@ -3,6 +3,7 @@ import { rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { runGit, type GitRunner } from "../../src/server/core/git.js"
+import { newestKeptRef } from "../../src/server/worktrees/keptRef.js"
 import { createWorktreeCleaner, linkedWorktreePath } from "../../src/server/worktrees/worktreeCleanup.js"
 import type { WorktreeRecord } from "../../src/server/worktrees/worktreeRecords.js"
 import { makeTempDir } from "./tempDir.js"
@@ -285,4 +286,46 @@ test("a second worktree of the same agent saves under its own ref", async () => 
   await cleaner.retire(record, [], "api")
   expect(existsSync(worktree)).toBe(false)
   expect((await runGit(repo, ["rev-parse", "--verify", "--quiet", "refs/got6/kept/fixer-api"])).code).toBe(0)
+})
+
+test("retire never overwrites an earlier kept ref: the next save of the same name goes to -2, then -3", async () => {
+  const first = await agentWorktree()
+  await commit(first.worktree, "one.txt")
+  await cleaner.retire(first.record, [])
+  const oneSha = (await git(repo, "rev-parse", KEPT)).trim()
+  // Another agent with the same name, on a fresh branch.
+  await git(repo, "branch", "-D", BRANCH).catch(() => undefined)
+  const second = await agentWorktree()
+  await commit(second.worktree, "two.txt")
+  const result = await cleaner.retire(second.record, [])
+  expect(result.note).toContain(`${KEPT}-2`)
+  expect((await git(repo, "rev-parse", KEPT)).trim()).toBe(oneSha)
+  expect(await git(repo, "show", `${KEPT}-2:two.txt`)).toBe("two.txt")
+  await git(repo, "branch", "-D", BRANCH)
+  const third = await agentWorktree()
+  await commit(third.worktree, "three.txt")
+  expect((await cleaner.retire(third.record, [])).note).toContain(`${KEPT}-3`)
+})
+
+test("a save that lands on the same commit as the existing kept ref reuses it", async () => {
+  const first = await agentWorktree()
+  await commit(first.worktree, "one.txt")
+  await cleaner.retire(first.record, [])
+  // The branch is at the same commit, nothing changed: the new save is that commit again.
+  const again = await agentWorktree().catch(async () => {
+    await git(repo, "worktree", "add", path.join(repo, ".claude", "worktrees", "fixer"), BRANCH)
+    return { record: first.record, worktree: path.join(repo, ".claude", "worktrees", "fixer") }
+  })
+  const result = await cleaner.retire(again.record, [])
+  expect(result.note).toContain(`${KEPT} `)
+  expect((await runGit(repo, ["rev-parse", "--verify", "--quiet", `${KEPT}-2`])).code).not.toBe(0)
+})
+
+test("a bare name in from_kept takes the newest save (highest suffix); a suffixed name or full ref is exact", async () => {
+  const head = (await git(repo, "rev-parse", "HEAD")).trim()
+  for (const ref of ["refs/got6/kept/fixer", "refs/got6/kept/fixer-2", "refs/got6/kept/fixer-10", "refs/got6/kept/fixer-api", "refs/got6/kept/fixers-3"]) await git(repo, "update-ref", ref, head)
+  expect(await newestKeptRef(runGit, repo, "fixer", "refs/got6/kept/fixer")).toBe("refs/got6/kept/fixer-10")
+  expect(await newestKeptRef(runGit, repo, "fixer-2", "refs/got6/kept/fixer-2")).toBe("refs/got6/kept/fixer-2")
+  expect(await newestKeptRef(runGit, repo, "refs/got6/kept/fixer", "refs/got6/kept/fixer")).toBe("refs/got6/kept/fixer")
+  expect(await newestKeptRef(runGit, repo, "other", "refs/got6/kept/other")).toBe("refs/got6/kept/other")
 })

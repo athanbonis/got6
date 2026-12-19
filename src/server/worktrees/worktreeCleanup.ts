@@ -2,7 +2,7 @@ import { realpath, rename, rm } from "node:fs/promises"
 import path from "node:path"
 import type { WorktreeInfo } from "../../shared/types.js"
 import type { GitRunner } from "../core/git.js"
-import { keptRefFor } from "./keptRef.js"
+import { freeKeptRef, keptRefFor } from "./keptRef.js"
 import { inspectNested, nestedPhrase, parseStatus, untrackedFolders } from "./nestedRepos.js"
 import { judgeWorktree, planCleanup, type CleanupChoice, type WorktreeCheck } from "./worktreeDecision.js"
 import type { WorktreeRecord } from "./worktreeRecords.js"
@@ -134,27 +134,32 @@ export function createWorktreeCleaner(
   }
 
   // HEAD, plus uncommitted and untracked work as one commit on top, under the agent's kept ref. Null when saved, else why not.
-  const save = async (record: WorktreeRecord, worktree: string, ref: string): Promise<string | null> => {
+  const save = async (record: WorktreeRecord, worktree: string, base: string): Promise<{ ok: true; ref: string } | { ok: false; why: string }> => {
     const step = async (cwd: string, args: string[]): Promise<{ ok: true; out: string } | { ok: false; why: string }> => {
       const result = await git(cwd, args)
       return result.code === 0 ? { ok: true, out: result.stdout.trim() } : { ok: false, why: firstLine(result.stderr) }
     }
     const head = await step(worktree, ["rev-parse", "--verify", "HEAD"])
-    if (!head.ok) return head.why
+    if (!head.ok) return head
     const added = await step(worktree, ["add", "-A"])
-    if (!added.ok) return added.why
+    if (!added.ok) return added
     const tree = await step(worktree, ["write-tree"])
-    if (!tree.ok) return tree.why
+    if (!tree.ok) return tree
     const headTree = await step(worktree, ["rev-parse", "--verify", "HEAD^{tree}"])
-    if (!headTree.ok) return headTree.why
+    if (!headTree.ok) return headTree
     let target = head.out
     if (tree.out !== headTree.out) {
       const made = await step(worktree, [...IDENTITY, "commit-tree", tree.out, "-p", head.out, "-m", `Got6: saved state of ${record.name}`])
-      if (!made.ok) return made.why
+      if (!made.ok) return made
       target = made.out
     }
-    const updated = await step(record.repo, ["update-ref", ref, target])
-    return updated.ok ? null : updated.why
+    const free = await freeKeptRef(git, record.repo, base, target)
+    if (free === null) return { ok: false, why: "no free kept ref" }
+    const ref = free.ref
+    if (free.reuse) return { ok: true, ref }
+    // An empty old value: only create it, so a ref made meanwhile is never overwritten.
+    const updated = await step(record.repo, ["update-ref", ref, target, ""])
+    return updated.ok ? { ok: true, ref } : { ok: false, why: updated.why }
   }
 
   return {
@@ -203,9 +208,9 @@ export function createWorktreeCleaner(
       if (state.inUse) return { kept: true, note: `Kept its worktree at ${worktree}: another agent is working in it.` }
       const clones = state.clones ?? []
       if (clones.length > 0) return { kept: true, note: `Kept its worktree at ${worktree}: it holds ${clones.join(", ")} that cannot be saved.` }
-      const ref = keptRefFor(extra === undefined ? record.name : `${record.name}-${extra}`)
-      const failed = await save(record, worktree, ref)
-      if (failed !== null) return { kept: true, note: `Could not save its worktree at ${worktree}, so it was kept: ${failed}` }
+      const saved = await save(record, worktree, keptRefFor(extra === undefined ? record.name : `${record.name}-${extra}`))
+      if (!saved.ok) return { kept: true, note: `Could not save its worktree at ${worktree}, so it was kept: ${saved.why}` }
+      const ref = saved.ref
       try {
         await dispose(worktree)
       } catch {

@@ -832,7 +832,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
           task: { type: "string", description: `Its first message, up to ${MAX_TASK_TEXT} characters.` },
           name: { type: "string", description: "Optional; made from the title or the task when not given. A name you give stays; otherwise the shown name follows the title." },
           title: { type: "string", description: "Optional: the plan step's title. The agent's shown name follows it unless you gave a name." },
-          from_kept: { type: "string", description: "Optional: a kept worktree ref (the agent name it was kept for, from an earlier end); the new agent starts from its saved files." },
+          from_kept: { type: "string", description: "Optional: a kept worktree ref (the agent name it was kept for, from an earlier end); the new agent starts from its saved files. A bare name takes the newest save (name, name-2, name-3...); a suffixed name is exact." },
           kind: { type: "string", description: "Optional agent kind, like claude; else the space's usual one." },
           model: { type: "string", description: "Optional model for this task, like haiku or sonnet for small work; else the kind's default. Pick it here: switching later loses the prompt cache." },
           effort: { type: "string", description: "Optional effort level, like low or high; else the kind's default." },
@@ -851,7 +851,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     },
     {
       name: LEAD_END_AGENT_TOOL,
-      description: `Ends an idle agent, as the owner's $end does. Its worktree is always removed: first its full state (HEAD, with uncommitted and untracked work as a commit on top) is saved to refs/got6/kept/<name>; the branch stays. Only a failed save keeps the folder, and the space says so. Never agents the owner marked "mine", nor one sharing its tab with another.`,
+      description: `Ends an idle agent, as the owner's $end does. Its worktree is always removed: first its full state (HEAD, with uncommitted and untracked work as a commit on top) is saved to refs/got6/kept/<name> (name-2, name-3... if that is taken, never overwritten); the branch stays. Only a failed save keeps the folder, and the space says so. Never agents the owner marked "mine", nor one sharing its tab with another.`,
       inputSchema: {
         type: "object",
         properties: { agent: { type: "string", description: "The agent's pane id from status (or its name)." }, space: { type: "string", description: "The space's name, when names repeat." } },
