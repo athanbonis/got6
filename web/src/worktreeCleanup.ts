@@ -20,7 +20,8 @@ export function isWorktreeInfo(value: unknown): value is WorktreeInfo {
     (value.path === null || typeof value.path === "string") &&
     typeof value.removable === "boolean" &&
     (value.reason === null || typeof value.reason === "string") &&
-    typeof value.canForce === "boolean"
+    typeof value.canForce === "boolean" &&
+    (value.retire === undefined || typeof value.retire === "boolean")
   )
 }
 
@@ -28,18 +29,20 @@ export function isWorktreeInfo(value: unknown): value is WorktreeInfo {
 export function worktreeOption(info: WorktreeInfo, named: boolean): WorktreeOption | null {
   const whose = named ? `${info.agentName}'s` : "Its"
   const lower = named ? whose : "its"
+  // Always saved and removed: nothing to choose, only said.
+  if (info.retire === true) return info.path === null ? null : { paneId: info.paneId, label: null, note: `${whose} worktree is saved to a kept ref and removed. Branch ${info.branch} stays.`, checkedByDefault: false }
   if (info.removable) return { paneId: info.paneId, label: `Remove ${lower} worktree and branch ${info.branch}`, note: null, checkedByDefault: true }
   if (info.reason === null) return null
   return { paneId: info.paneId, label: info.canForce ? "Remove anyway" : null, note: `${whose} worktree stays: it ${info.reason}.`, checkedByDefault: false }
 }
 
 export function defaultChecked(infos: readonly WorktreeInfo[]): Set<string> {
-  return new Set(infos.filter((info) => info.removable).map((info) => info.paneId))
+  return new Set(infos.filter((info) => info.removable && info.retire !== true).map((info) => info.paneId))
 }
 
 // A ticked box on a worktree that is not clean is the explicit "remove anyway".
 export function worktreeRequest(infos: readonly WorktreeInfo[], checked: ReadonlySet<string>): { remove: string[]; anyway: string[] } {
-  const ticked = infos.filter((info) => checked.has(info.paneId) && (info.removable || info.canForce))
+  const ticked = infos.filter((info) => checked.has(info.paneId) && info.retire !== true && (info.removable || info.canForce))
   return {
     remove: ticked.map((info) => info.paneId),
     anyway: ticked.filter((info) => !info.removable).map((info) => info.paneId),

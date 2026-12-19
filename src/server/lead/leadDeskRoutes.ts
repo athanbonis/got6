@@ -26,6 +26,7 @@ import type { LeadPlans } from "./leadPlans.js"
 import { isPlanAction, planActionLine } from "./planActions.js"
 import { createLeadQueue, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
 import { createLeadSender, type LeadSender } from "./leadSend.js"
+import { taskFinished } from "./unfinishedTasks.js"
 import { createLeadWake, type WakeState } from "./leadWake.js"
 import { createLeadReminder, toneReminder } from "./leadReminder.js"
 import { createToneWatch } from "./leadTone.js"
@@ -130,8 +131,8 @@ export interface LeadDeskRuntimeDeps {
   }
   // For start_agent and end_agent: the page's own start and end routes, and the kinds that can start here.
   // $end's own steps; read when called, as the manage routes are registered after this.
-  // workLeft: what ending an agent would keep in its worktrees, for freeing a slot at the cap; without it no slot is freed.
-  agents?: { cap?: () => number; route: RouteCall; startable: () => readonly string[]; endAgent: () => ManageApi["endAgent"]; workLeft?: () => ManageApi["workLeft"] }
+  // handoffNotes: where an ended agent's notebook is, for the fresh agent that takes its slot.
+  agents?: { cap?: () => number; route: RouteCall; startable: () => readonly string[]; endAgent: () => ManageApi["endAgent"]; handoffNotes?: (agent: { paneId: string; name: string }) => Promise<string | null> }
   // For the space and group tools: the sidebar groups and a space's About. Without it (or agents) those tools refuse.
   // clones: the owner's one-time card permissions to clone a GitHub repo; without it the lead clones nothing.
   spaces?: { groups: (snapshot: EngineSnapshot) => readonly SpaceGroup[]; about: (space: EngineSpace) => SpaceAbout; attached: (workspaceId: string) => readonly AttachedRepo[]; clones?: Pick<CloneApprovals, "allowed" | "take">; deletes?: Pick<CloneApprovals, "allowed" | "take" | "allow">; repoSpace?: LeadSpacesDeps["repoSpace"]; background?: Omit<NonNullable<LeadSpacesDeps["background"]>, "notice">; accounts?: LeadSpacesDeps["accounts"] }
@@ -339,7 +340,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   const activeFor = (paneId: string) => (): "ok" | "paused" | "off" => (!isLead(paneId) ? "off" : desk.data().paused ? "paused" : "ok")
   const senderFor = (paneId: string): LeadSender | null =>
     sends
-      ? createLeadSender({ leadPaneId: paneId, active: activeFor(paneId), run: sends.run, deskWorkspaceId: () => desk.data().workspaceId, isMine: sends.isMine, isIdle: takesMessage, takesNow: sends.leadTakes ?? takesMessage, permissionModeOf: sends.permissionModeOf, leadMessagesIn: sends.leadMessagesIn, limiter, send: sends.send, deskNote: leadNote, workFolder: sends.workFolder, tasked: wake?.tasked, queue, notice: wake?.notice, answerWaiting: answers?.waiting, done: record })
+      ? createLeadSender({ leadPaneId: paneId, active: activeFor(paneId), run: sends.run, deskWorkspaceId: () => desk.data().workspaceId, isMine: sends.isMine, isIdle: takesMessage, takesNow: sends.leadTakes ?? takesMessage, permissionModeOf: sends.permissionModeOf, leadMessagesIn: sends.leadMessagesIn, finished: (agent) => taskFinished(deps.messages(), agent.paneId), limiter, send: sends.send, deskNote: leadNote, workFolder: sends.workFolder, tasked: wake?.tasked, queue, notice: wake?.notice, answerWaiting: answers?.waiting, done: record })
       : null
   const agentRoutes = deps.agents
   const leadAgents = agentRoutes && sends
@@ -368,12 +369,9 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         note: leadNote,
         now: sends?.now ?? Date.now,
         done: record,
-        ...(agentRoutes.workLeft === undefined
-          ? {}
-          : {
-              workLeft: (agent) => agentRoutes.workLeft!()(agent),
-              waitFacts: (agent) => waitFacts(agent, { messages: deps.messages(), acknowledged: deps.acknowledged(), decisions: desk.data().decisions, pending: deps.pending(), queuedAt: queue.get(agent.paneId)?.at ?? null, answerWaiting: answers?.waiting(agent.paneId) === true }),
-            }),
+        waitFacts: (agent) => waitFacts(agent, { messages: deps.messages(), acknowledged: deps.acknowledged(), decisions: desk.data().decisions, pending: deps.pending(), queuedAt: queue.get(agent.paneId)?.at ?? null, answerWaiting: answers?.waiting(agent.paneId) === true }),
+        finished: (agent) => taskFinished(deps.messages(), agent.paneId),
+        ...(agentRoutes.handoffNotes === undefined ? {} : { handoffNotes: agentRoutes.handoffNotes }),
       })
     : null
 
@@ -775,7 +773,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       const paneId = desk.data().paneId
       const sender = paneId === null ? null : senderFor(paneId)
       if (!sender) return { ok: false, reason: "the lead is not running" }
-      const sent = await sender.sendTask({ agent: to.paneId, space: null, text, workspaceId: to.workspaceId })
+      const sent = await sender.sendTask({ agent: to.paneId, space: null, text, workspaceId: to.workspaceId, followUp: true })
       if (sent.ok) return { ok: true }
       // Paused meanwhile: nothing went; the follow-up waits for the resume.
       return { ok: false, reason: sent.error === PAUSED_TEXT ? LEAD_PAUSED_REASON : sent.error }

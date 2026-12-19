@@ -5,6 +5,7 @@ import path from "node:path"
 import { parseRepoSpec } from "../../shared/repoSpec.js"
 import type { GhRunner } from "./gh.js"
 import { redactReportText } from "./reportRedact.js"
+import { redactSecrets } from "./redactText.js"
 
 // In-app bug reports: built and redacted here, filed with the reporter's own gh login. Agent-neutral.
 
@@ -25,6 +26,8 @@ export interface ReportFacts {
   channel: string
   os: string
   logTail: string
+  // Stored secrets (provider keys, connector tokens) cut out word for word, before the shape rules.
+  secrets?: readonly string[]
 }
 
 export interface Report {
@@ -38,8 +41,8 @@ export function bugRepoOf(value: unknown): string {
   return spec === null ? DEFAULT_BUG_REPO : `${spec.org}/${spec.repo}`
 }
 
-function clean(text: string, max: number): string {
-  const trimmed = text.replace(/\r\n?/g, "\n").trim()
+function clean(text: string, max: number, secrets: readonly string[]): string {
+  const trimmed = redactSecrets(text, secrets).replace(/\r\n?/g, "\n").trim()
   return redactReportText(trimmed.length > max ? `${trimmed.slice(0, max)}\n[cut]` : trimmed)
 }
 
@@ -66,9 +69,10 @@ function titleOf(what: string): string {
 
 // Everything in the report is redacted here, whoever wrote it.
 export function buildReport(input: ReportInput, facts: ReportFacts): Report {
-  const what = clean(input.what, MAX_FIELD)
-  const expected = clean(input.expected, MAX_FIELD)
-  const log = redactReportText(lastLines(facts.logTail))
+  const secrets = facts.secrets ?? []
+  const what = clean(input.what, MAX_FIELD, secrets)
+  const expected = clean(input.expected, MAX_FIELD, secrets)
+  const log = redactReportText(lastLines(redactSecrets(facts.logTail, secrets)))
   const fence = fenceFor(log)
   const details = [`- Got6: ${facts.version}`, `- Update channel: ${facts.channel}`, `- OS: ${facts.os}`].map((line) => redactReportText(line)).join("\n")
   const logPart = log === "" ? "(no log found)" : `${fence}\n${log}\n${fence}`
@@ -168,6 +172,7 @@ export interface BugReportsDeps {
   repo: () => string
   // The raw end of Got6's own log; "" when there is none.
   readLog: () => Promise<string>
+  secrets?: () => readonly string[]
   limit?: RateLimit
   temp?: (body: string) => Promise<TempBody>
   // A draft id must not repeat across restarts: an old card may still name one.
@@ -202,7 +207,7 @@ export function createBugReports(deps: BugReportsDeps): BugReports {
   const newId = deps.newId ?? (() => `bug-${randomBytes(4).toString("hex")}`)
   const build = async (input: ReportInput): Promise<Report> => {
     const log = await deps.readLog().catch(() => "")
-    return buildReport(input, { version: deps.version(), channel: deps.channel(), os: deps.osText(), logTail: log })
+    return buildReport(input, { version: deps.version(), channel: deps.channel(), os: deps.osText(), logTail: log, secrets: deps.secrets?.() ?? [] })
   }
   const send = async (report: Report): Promise<FileResult> => {
     if (!limit.take()) return { ok: false, error: "limit", message: LIMIT_MESSAGE }

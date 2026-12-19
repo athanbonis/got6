@@ -3,7 +3,7 @@ import type { Message } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { Guarded, RunFresh } from "../../src/server/engine/freshGuard.js"
 import { createLeadWake, QUIET_LINE, type WakeState } from "../../src/server/lead/leadWake.js"
-import { clockTime, restartNoteText, unfinishedTasks } from "../../src/server/lead/unfinishedTasks.js"
+import { clockTime, restartNoteText, taskFinished, unfinishedTasks } from "../../src/server/lead/unfinishedTasks.js"
 
 const prompt = (id: string, paneId: string, at: string, extra: Partial<Message> = {}): Message => ({ kind: "prompt", id, workspaceId: "w1", paneId, agentName: "x", agentType: "claude", at, text: "Go.", queued: false, ...extra }) as Message
 const reply = (id: string, paneId: string, at: string, extra: Partial<Message> = {}): Message => ({ kind: "reply", id, workspaceId: "w1", paneId, agentName: "x", agentType: "claude", at, text: "ok", transcriptPath: "", ...extra }) as Message
@@ -82,4 +82,19 @@ test("no lead, no note", async () => {
   const { wake, sends } = wakeWith([prompt("a", "p1", "2026-12-01T10:00:00Z")], null)
   await wake.check(SNAP)
   expect(sends).toEqual([])
+})
+
+test("an agent finished its task when a real task has a later final reply", () => {
+  expect(taskFinished([], "p1")).toBe(false)
+  // Never tasked: a reply alone is not a finished task.
+  expect(taskFinished([reply("r", "p1", "2026-12-01T10:00:00Z")], "p1")).toBe(false)
+  const tasked = [prompt("a", "p1", "2026-12-01T10:00:00Z", { lead: "Boss" })]
+  expect(taskFinished(tasked, "p1")).toBe(false)
+  expect(taskFinished([...tasked, reply("r", "p1", "2026-12-01T10:01:00Z", { interim: true })], "p1")).toBe(false)
+  const done = [...tasked, reply("r", "p1", "2026-12-01T10:02:00Z")]
+  expect(taskFinished(done, "p1")).toBe(true)
+  expect(taskFinished(done, "p2")).toBe(false)
+  // A new task reopens it; commands and queued prompts are not tasks.
+  expect(taskFinished([...done, prompt("b", "p1", "2026-12-01T10:03:00Z")], "p1")).toBe(false)
+  expect(taskFinished([...done, prompt("c", "p1", "2026-12-01T10:03:00Z", { command: true }), prompt("d", "p1", "2026-12-01T10:04:00Z", { queued: true })], "p1")).toBe(true)
 })

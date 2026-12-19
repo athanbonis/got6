@@ -63,7 +63,7 @@ const SNAP: EngineSnapshot = {
 
 type Wait = ReturnType<NonNullable<LeadAgentsDeps["waitFacts"]>>
 
-function setup(options: { wait?: (paneId: string) => Partial<Wait>; left?: (paneId: string) => string | null; mine?: string[]; checked?: string[] } = {}) {
+function setup(options: { wait?: (paneId: string) => Partial<Wait>; finished?: string[]; notes?: (paneId: string) => string | null; mine?: string[]; firsts?: string[]; names?: string[] } = {}) {
   // Started 10 hours ago; last messages one hour apart, p1 the oldest.
   let started: LeadStarted[] = NAMES.map((name, index) => ({ paneId: `p${index + 1}`, workspaceId: "w1", name, at: new Date(NOW - 10 * HOUR).toISOString() }))
   const ends: EndInput[] = []
@@ -78,7 +78,14 @@ function setup(options: { wait?: (paneId: string) => Partial<Wait>; left?: (pane
     isIdle: () => true,
     limiter: createSendLimiter(() => NOW),
     startable: () => ["claude"],
-    route: async () => ({ status: 201, body: { paneId: "new1" } }),
+    route: async (_method, _url, body) => {
+      options.names?.push(String((body as { name?: string }).name))
+      return { status: 201, body: { paneId: "new1" } }
+    },
+    sendTask: async (input) => {
+      options.firsts?.push(input.text)
+      return { ok: true, text: "Sent." }
+    },
     run: async (go) => ({ ok: true, value: await go(SNAP) }),
     endAgent: async (_fresh, input) => {
       ends.push(input)
@@ -93,10 +100,8 @@ function setup(options: { wait?: (paneId: string) => Partial<Wait>; left?: (pane
       const index = Number(agent.paneId.slice(1))
       return { needsOwner: null, card: false, queued: false, lastAt: NOW - (8 - index) * HOUR, ...options.wait?.(agent.paneId) }
     },
-    workLeft: async (agent) => {
-      options.checked?.push(agent.paneId)
-      return options.left?.(agent.paneId) ?? null
-    },
+    finished: (agent) => options.finished?.includes(agent.paneId) === true,
+    handoffNotes: async (agent) => options.notes?.(agent.paneId) ?? null,
   })
   return { agents, ends, done, started: () => started }
 }
@@ -107,35 +112,34 @@ test("at the cap the most idle safe agent is ended, then the new one starts", as
   const { agents, ends, done, started } = setup()
   expect(started()).toHaveLength(LEAD_AGENT_CAP_DEFAULT)
   const result = await agents.start(START, SNAP)
-  expect(result).toEqual({ ok: true, text: expect.stringMatching(/^Ended a1 in payments to free a slot \(idle since 05:00, nothing unpushed\)\. Started next \[new1\]/) })
+  expect(result).toEqual({ ok: true, text: expect.stringMatching(/^Ended a1 in payments to free a slot \(idle since 05:00\)\. Started next \[new1\]/) })
   expect(ends).toEqual([{ paneId: "p1", expectName: "a1", choice: { remove: true, anyway: false } }])
-  expect(done[0]).toBe("Ended a1 in payments to free a slot: idle since 05:00, nothing unpushed.")
+  expect(done[0]).toBe("Ended a1 in payments to free a slot: idle since 05:00.")
   expect(started().map((entry) => entry.paneId)).toEqual(["p2", "p3", "p4", "p5", "p6", "new1"])
 })
 
-test("needs-owner, unpushed and mine agents are kept; the next most idle goes", async () => {
-  const { agents, ends } = setup({ wait: (paneId) => (paneId === "p1" ? { needsOwner: "blocked" } : {}), left: (paneId) => (paneId === "p2" ? "has 1 commit not pushed" : null), mine: ["p3"] })
+test("needs-owner and mine agents are kept; the next most idle goes", async () => {
+  const { agents, ends } = setup({ wait: (paneId) => (paneId === "p1" ? { needsOwner: "blocked" } : {}), mine: ["p2"] })
   expect((await agents.start(START, SNAP)).ok).toBe(true)
-  expect(ends.map((end) => end.paneId)).toEqual(["p4"])
+  expect(ends.map((end) => end.paneId)).toEqual(["p3"])
 })
 
 test("none safe: refused as before, one line per agent on why it was kept", async () => {
   const { agents, ends } = setup({
     wait: (paneId) => (paneId === "p1" ? { needsOwner: "blocked" } : paneId === "p4" ? { card: true } : paneId === "p5" ? { queued: true } : paneId === "p6" ? { lastAt: NOW - 60_000 } : {}),
-    left: (paneId) => (paneId === "p2" ? "has 1 commit not pushed" : null),
-    mine: ["p3"],
+    mine: ["p2", "p3"],
   })
   const result = await agents.start(START, SNAP)
   expect(result.ok).toBe(false)
   if (result.ok) return
   expect(result.error).toContain(`You already have ${LEAD_AGENT_CAP_DEFAULT} agents you started`)
   expect(result.error).toContain("None could be freed:")
-  for (const line of ["- a1: needs the owner (blocked)", "- a2: its worktree has 1 commit not pushed", "- a3: marked mine", "- a4: has an open Decision card", "- a5: has a queued message", "- a6: idle only since 11:59"]) expect(result.error).toContain(line)
+  for (const line of ["- a1: needs the owner (blocked)", "- a2: marked mine", "- a3: marked mine", "- a4: has an open Decision card", "- a5: has a queued message", "- a6: idle only since 11:59"]) expect(result.error).toContain(line)
   expect(ends).toEqual([])
 })
 
 test("status marks the agents a start would free", async () => {
-  const { agents, started } = setup({ left: (paneId) => (paneId === "p2" ? "has uncommitted changes" : null), mine: ["p3"] })
+  const { agents, started } = setup({ mine: ["p2", "p3"] })
   const free = await agents.freeable(SNAP)
   expect([...free].sort()).toEqual(["p1", "p4", "p5", "p6"])
   const text = statusText({ snapshot: SNAP, messages: [], acknowledged: new Set(), waiting: new Map(), deskWorkspaceId: "desk", cards: [], started: started(), freeable: free })
@@ -143,13 +147,47 @@ test("status marks the agents a start would free", async () => {
   expect(text).toContain("- a2 [p2] (claude, idle) · started by you\n")
 })
 
-test("below the cap status checks no worktrees", async () => {
-  const checked: string[] = []
-  const { agents, started } = setup({ checked })
-  const fewer = { ...SNAP, agents: SNAP.agents.filter((agent) => agent.paneId !== "p6") }
-  expect(started()).toHaveLength(LEAD_AGENT_CAP_DEFAULT)
-  expect((await agents.freeable(fewer)).size).toBe(0)
-  expect(checked).toEqual([])
-  expect((await agents.freeable(SNAP)).size).toBeGreaterThan(0)
-  expect(checked.length).toBeGreaterThan(0)
+test("a finished agent is freed at once, before a longer idle one, even idle for a minute", async () => {
+  const { agents, ends, done } = setup({ finished: ["p5"], wait: (paneId) => (paneId === "p5" ? { lastAt: NOW - 60_000 } : {}) })
+  const result = await agents.start(START, SNAP)
+  expect(result).toEqual({ ok: true, text: expect.stringMatching(/^Ended a5 in payments to free a slot \(finished its task\)\. Started next/) })
+  expect(ends.map((end) => end.paneId)).toEqual(["p5"])
+  expect(done[0]).toBe("Ended a5 in payments to free a slot: finished its task.")
+})
+
+test("an agent that has not finished its task still waits out the idle time", async () => {
+  const { agents, ends } = setup({ wait: () => ({ lastAt: NOW - 60_000 }) })
+  const result = await agents.start(START, SNAP)
+  expect(result.ok).toBe(false)
+  expect(ends).toEqual([])
+})
+
+test("a finished agent that needs the owner, is mine or has a queued message is still kept", async () => {
+  const { agents, ends } = setup({ finished: ["p1", "p2", "p3", "p4", "p5", "p6"], mine: ["p1"], wait: (paneId) => (paneId === "p2" ? { needsOwner: "blocked" } : paneId === "p3" ? { queued: true } : {}) })
+  await agents.start(START, SNAP)
+  expect(ends.map((end) => end.paneId)).toEqual(["p4"])
+})
+
+test("the agent that replaces a freed one gets a pointer to its handoff notes in the first message", async () => {
+  const firsts: string[] = []
+  const { agents } = setup({ finished: ["p5"], notes: (paneId) => (paneId === "p5" ? "/data/notebooks/p5.md" : null), firsts })
+  await agents.start({ ...START, task: "Fix the cart" }, SNAP)
+  expect(firsts[0]).toBe("Fix the cart\n\na5 had this slot before you and left handoff notes at /data/notebooks/p5.md. Read them if they help.")
+})
+
+test("no notes, no pointer", async () => {
+  const firsts: string[] = []
+  const { agents } = setup({ finished: ["p5"], firsts })
+  await agents.start({ ...START, task: "Fix the cart" }, SNAP)
+  expect(firsts[0]).toBe("Fix the cart")
+})
+
+test("the shown name follows the plan title unless named explicitly", async () => {
+  const names: string[] = []
+  const { agents } = setup({ finished: ["p1"], names })
+  await agents.start({ space: "payments", task: "Wire up the checkout page and then the tests", title: "Checkout page", name: null, kind: null }, SNAP)
+  expect(names[0]).toMatch(/^checkout/i)
+  const again = setup({ finished: ["p1"], names })
+  await again.agents.start({ space: "payments", task: "Wire up the checkout page", title: "Checkout page", name: "mine-explicit", kind: null }, SNAP)
+  expect(names[1]).toBe("mine-explicit")
 })

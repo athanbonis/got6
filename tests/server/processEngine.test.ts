@@ -539,7 +539,7 @@ test("with a permission host each run loads its own config and prompt tool; a wa
   const { host, opened } = fakePermissionHost()
   const env = setup([], host)
   const { paneId, tabId } = await startOne(env)
-  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--mcp-config", `C:/data/engine-runs/${paneId}.json`, "--permission-prompt-tool", "mcp__got6__approve", "--allowedTools", "mcp__got6__ask_owner,mcp__got6__attach_repo,mcp__got6__record_decision,mcp__got6__report_steps,mcp__got6__show_artifact,mcp__got6__pr_brief,mcp__got6__ci_status,mcp__got6__wait_for", "--model", "sonnet"])
+  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--mcp-config", `C:/data/engine-runs/${paneId}.json`, "--permission-prompt-tool", "mcp__got6__approve", "--allowedTools", "mcp__got6__ask_owner,mcp__got6__attach_repo,mcp__got6__record_decision,mcp__got6__report_steps,mcp__got6__show_artifact,mcp__got6__pr_brief,mcp__got6__ci_status,mcp__got6__wait_for,mcp__got6__jira_search,mcp__got6__jira_issue,mcp__got6__jira_my_issues,mcp__got6__jira_comments", "--model", "sonnet"])
   await env.engine.prompt(paneId, "go")
   opened[0].change(1)
   expect(env.events.status(paneId)).toBe("blocked")

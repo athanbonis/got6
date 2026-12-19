@@ -31,6 +31,7 @@ export type SettingId =
   | "autocomplete"
   | "awayMinutes"
   | "leadSound"
+  | "haptics"
   | "leadMode"
   | "claudeInChrome"
   | "prSlopCheck"
@@ -93,6 +94,8 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   autocomplete: true,
   awayMinutes: "30",
   leadSound: true,
+  // A light tap on a phone for Allow/Deny, a card's button and Send. Read per browser; off where there is no touch.
+  haptics: true,
   // Straight shooter (owner, 14 Dec). Only a never-picked mode follows this; a saved pick, "default" too, stays.
   leadMode: "straight",
   claudeInChrome: false,

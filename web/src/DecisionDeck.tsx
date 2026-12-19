@@ -1,10 +1,11 @@
 import { useContext, useEffect, useRef, useState, type FormEvent, type RefObject } from "react"
+import type { CapChoice } from "../../src/shared/spendCap.js"
 import { confirmText } from "../../src/shared/cardActions.js"
 import { MAX_ANSWER_TEXT, questionOf, type Decision } from "../../src/shared/leadDesk.js"
 import { answerPermission } from "./api.js"
 import { BugDraftPreview } from "./BugDraftPreview.js"
 import { AskCall } from "./AskCall.js"
-import { aboutText, askChoice, askOptions, canRetry, capLines, decisionLook, deckItems, deckKeyTarget, deckPlace, deliveryFailed, failureText, isTypingTarget, itemAbout, itemBlocking, itemFailed, MOTION, nextAfter, proofChecks, readDeckHidden, showAbout, type DeckAsk, type DeckItem, type SpendCap, writeDeckHidden } from "./deckCards.js"
+import { aboutText, askChoice, askOptions, canRetry, CAP_CHOICES, capLines, decisionLook, deckItems, deckKeyTarget, deckPlace, deliveryFailed, failureText, isTypingTarget, itemAbout, itemBlocking, itemFailed, MOTION, nextAfter, proofChecks, readDeckHidden, showAbout, type DeckAsk, type DeckItem, type SpendCap, writeDeckHidden } from "./deckCards.js"
 import { cardBox, keepBox } from "./keptText.js"
 import { Menu } from "./Menu.js"
 import type { CardContext, ConversationTarget } from "./LeadCards.js"
@@ -13,9 +14,13 @@ import { answerDecision, answerToLead, answerTyped, dismissDecision, retryDelive
 import { cardQuestion, optionButtons, whyLines } from "./leadHome.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { useReplyUsage } from "./ReplyTag.js"
+import { ProofThumbs } from "./ProofThumbs.js"
+import { proofParts } from "./proofText.js"
+import { useProofSources } from "./proofSources.js"
 import { compactTokens, NO_SAVED } from "./receiptText.js"
 import { spentTokens } from "../../src/shared/replyUsage.js"
 import { permissionAskText, permissionBlockedText } from "./permissionText.js"
+import { tap } from "./haptics.js"
 import { KeptTextContext, useKeptBox } from "./useKeptBox.js"
 import "./decisionDeck.css"
 
@@ -51,10 +56,10 @@ interface DeckProps {
   folded: boolean
   // The card to show first, and again when it changes ("Open" on a row).
   startId?: string | null
-  // Tasks stopped at their token cap; nothing makes these yet (see SpendCap).
+  // Agents paused at their token cap (see SpendCap).
   caps?: readonly SpendCap[]
-  // Continue or Stop on a cap card; without it the two buttons stay off.
-  onCap?: (id: string, choice: "continue" | "stop") => Promise<LeadDeskResult>
+  // Raise, Allow once or Stop on a cap card; without it the buttons stay off.
+  onCap?: (id: string, choice: CapChoice) => Promise<LeadDeskResult>
 }
 
 export function DecisionDeck({ decisions, asks, context, folded, startId = null, caps, onCap }: DeckProps) {
@@ -216,7 +221,7 @@ export function DecisionDeck({ decisions, asks, context, folded, startId = null,
           onStep={(id) => setCurrentId(id)}
           onAnswer={(option) => {
             // The same answer path as before: the server decides on its own fresh state.
-            if (card.kind === "cap") return answer(card, option, async () => (onCap === undefined ? { ok: false, error: "ask_gone" } : onCap(card.id, option === 0 ? "continue" : "stop")))
+            if (card.kind === "cap") return answer(card, option, async () => (onCap === undefined ? { ok: false, error: "ask_gone" } : onCap(card.id, CAP_CHOICES[option] ?? "stop")))
             if (card.kind === "ask") return answer(card, option, async () => ((await answerPermission(card.card.ask.id, askChoice(option))) ? { ok: true } : { ok: false, error: "ask_gone" }))
             answer(card, option, () => answerDecision(card.id, option, card.decision.options[option] ?? ""))
           }}
@@ -262,7 +267,7 @@ interface CardProps {
 
 interface ItemProps extends Omit<CardProps, "decision"> {
   item: DeckItem
-  // Something can answer a cap card (Continue / Stop).
+  // Something can answer a cap card (Raise / Allow once / Stop).
   capReady?: boolean
 }
 
@@ -378,7 +383,7 @@ function AskCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
         {askOptions(ask).map((label, option) => {
           const chosen = picked === option
           return (
-            <button key={label} type="button" className={`btn${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || (askChoice(option) !== "deny" && unread)} aria-pressed={chosen || undefined} onClick={() => picked === null && props.onAnswer(option)}>
+            <button key={label} type="button" className={`btn${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || (askChoice(option) !== "deny" && unread)} aria-pressed={chosen || undefined} onClick={() => { if (picked !== null) return; tap(); props.onAnswer(option) }}>
               {chosen && <LeadIcon name="check" />}
               {label}
             </button>
@@ -394,7 +399,7 @@ function AskCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
   )
 }
 
-// A task at its token cap: the Blocking look, Continue as the one main button, Stop beside it.
+// An agent at its token cap: the Blocking look, Raise as the one main button, Allow once and Stop beside it.
 function CapCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item: Extract<DeckItem, { kind: "cap" }> }) {
   const { cards, index, total, context, picked, busy } = props
   const { cap } = item
@@ -412,10 +417,10 @@ function CapCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
       <p className="deck-q">{lines.question}</p>
       {lines.context !== null && <p className="deck-ctx">{lines.context}</p>}
       <div className="deck-acts" role="group" aria-label={lines.question}>
-        {[lines.more, lines.stop].map((label, option) => {
+        {[lines.more, lines.once, lines.stop].map((label, option) => {
           const chosen = picked === option
           return (
-            <button key={label} type="button" className={`btn${option === 0 ? " primary" : ""}${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || props.capReady !== true} aria-pressed={chosen || undefined} onClick={() => picked === null && props.onAnswer(option)}>
+            <button key={label} type="button" className={`btn${option === 0 ? " primary" : ""}${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || props.capReady !== true} aria-pressed={chosen || undefined} onClick={() => { if (picked !== null) return; tap(); props.onAnswer(option) }}>
               {chosen && <LeadIcon name="check" />}
               {label}
             </button>
@@ -432,8 +437,8 @@ function CapCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
 }
 
 // A proof card's "Spent X · saved —": what the reply that raised the card cost, when it was measured.
-function SpentLine({ sourceId }: { sourceId: string | undefined }) {
-  const usage = useReplyUsage(sourceId)
+function SpentLine({ replyId }: { replyId: string | undefined }) {
+  const usage = useReplyUsage(replyId)
   if (usage === null) return null
   return <div className="deck-meta">Spent {compactTokens(spentTokens(usage))} tok · saved {NO_SAVED}</div>
 }
@@ -447,7 +452,10 @@ function DeckCard(props: CardProps) {
   const { question, context: said } = cardQuestion(decision, context.messages)
   const { why, agentWhy } = whyLines(decision)
   const look = decisionLook(decision)
-  const checks = look === "proof" ? proofChecks(decision.chips) : []
+  const proof = useProofSources(decision.id, look === "proof")
+  // The PR's real facts when they are known; else the lead's evidence chips.
+  const facts = proofParts(proof)
+  const checks = look === "proof" && facts.length === 0 ? proofChecks(decision.chips) : []
   // A proof card's one line is the why, unless the card already says what happened.
   const line = said ?? agentWhy ?? (look === "proof" ? why : null)
   const buttons = optionButtons(decision)
@@ -474,17 +482,23 @@ function DeckCard(props: CardProps) {
       </div>
       <p className="deck-q">{question}</p>
       {line !== null && <p className="deck-ctx">{line}</p>}
-      {look === "proof" && (
+      {look === "proof" && (facts.length > 0 || checks.length > 0 || proof?.shots !== undefined) && (
         <div className="deck-meta" aria-label="Checks">
+          {facts.map((part) => (
+            <span key={part.text} className={part.tone === "ok" ? "ok" : part.tone === "bad" ? "bad" : undefined}>
+              {part.text}
+            </span>
+          ))}
           {checks.map((check) => (
             <span key={check.text} className={check.ok ? "ok" : undefined}>
               {check.ok ? "✓ " : ""}
               {check.text}
             </span>
           ))}
+          {proof?.shots !== undefined && <ProofThumbs before={proof.shots.before} after={proof.shots.after} />}
         </div>
       )}
-      {look === "proof" && <SpentLine sourceId={decision.sourceId} />}
+      {look === "proof" && <SpentLine replyId={proof?.replyId ?? decision.sourceId} />}
       {picked === null && <BugDraftPreview actions={decision.actions} />}
       {decision.options.length === 0 ? (
         failed ? (
@@ -506,7 +520,7 @@ function DeckCard(props: CardProps) {
                 title={button.primary ? `${context.leadName}'s pick` : undefined}
                 disabled={picked !== null ? !chosen : busy || !context.engineUp}
                 aria-pressed={chosen || undefined}
-                onClick={() => picked === null && choose(button.index)}
+                onClick={() => { if (picked !== null) return; tap(); choose(button.index) }}
               >
                 {chosen ? <LeadIcon name="check" /> : button.primary && <LeadIcon name="spark" className="lead-spark" />}
                 {button.label}
@@ -529,6 +543,7 @@ function DeckCard(props: CardProps) {
             autoFocus
             disabled={busy || !context.engineUp}
             onClick={() => {
+              tap()
               setConfirming(null)
               props.onAnswer(confirming)
             }}

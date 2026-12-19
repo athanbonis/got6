@@ -114,3 +114,10 @@ test("a new turn writes the agent's space once; the last space line wins; old lo
   expect((await log.read("pp-1", "turn1", 0))?.entries.map((entry) => entry.step.kind)).toEqual(["tool"])
   expect(spaceOfLines([JSON.stringify({ t: "space", at: "x", space: 5 }), "not json"])).toBeNull()
 })
+
+test("a read right after a turn ends sees that turn's steps, with no wait for the disk", async () => {
+  log.record("pp-1", "C:/w", { kind: "usage", ok: true, costUsd: null, inputTokens: 10, outputTokens: 2, durationMs: null, cacheReadTokens: 0, cacheWriteTokens: 0 })
+  const turn = log.endTurn("pp-1", "C:/w")
+  // No idle(): the reply can be shown, and its usage asked for, before the writes reach the file.
+  expect((await log.read("pp-1", turn, 0))?.entries.map((entry) => entry.step.kind)).toEqual(["usage"])
+})

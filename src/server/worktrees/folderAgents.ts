@@ -38,6 +38,8 @@ export interface FolderAgents {
   addWorktree(agent: { paneId: string; name: string }, worktree: FolderWorktree): Promise<boolean>
   renamed(agent: { paneId: string; name: string }, oldName: string): Promise<void>
   forget(paneIds: readonly string[]): Promise<void>
+  // Every record, for the startup sweep.
+  all(): FolderAgentRecord[]
   // A duplicate clone merged into the kept one: worktrees of repo `fromId` now belong to `toId`; those whose folder moved
   // (one of `moves`) point at the new folder and clone `toPath`, the rest keep their old folder.
   moved(fromId: string, toId: string, toPath: string, moves: readonly Move[], win: boolean): Promise<void>
@@ -83,6 +85,7 @@ export function createMemoryFolderAgents(persist: (text: string) => Promise<void
   }
   return {
     find: (agent) => copy(records.find((record) => matches(record, agent))),
+    all: () => records.map((record) => copy(record) as FolderAgentRecord),
     ofPane: (paneId) => copy(records.find((record) => record.paneId === paneId)),
     started: async (paneId, record) => {
       await update((current) => {

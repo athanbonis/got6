@@ -1,4 +1,5 @@
 import { isRecord } from "../../src/shared/guards.js"
+import type { CapChoice } from "../../src/shared/spendCap.js"
 import { apiFetch } from "./apiFetch.js"
 import { parseDoneEntry, type DoneEntry } from "../../src/shared/leadDone.js"
 
@@ -16,6 +17,11 @@ async function call<T>(url: string, method: string, body: unknown, read: (body: 
   } catch {
     return { ok: false, error: "network" }
   }
+}
+
+// The owner's choice on a spend-cap card; the server decides on a fresh snapshot and acts once, on the same agent.
+export function answerCap(id: string, choice: CapChoice): Promise<LeadDeskResult> {
+  return call(`/api/spend-caps/${encodeURIComponent(id)}`, "POST", { choice }, nothing)
 }
 
 const nothing = (): object => ({})

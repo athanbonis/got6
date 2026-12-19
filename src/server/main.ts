@@ -20,10 +20,12 @@ import { openAccountsStore, type AccountsStore } from "./usage/accountsStore.js"
 import { openLeadEngineStore } from "./settings/leadEngineStore.js"
 import { leadFacts } from "./settings/leadFacts.js"
 import { leadChoices, type LeadChoice } from "./settings/leadEngineRoutes.js"
+import { openJiraStore } from "./connectors/jira/index.js"
 import { openProvidersStore, type ProvidersStore } from "./settings/providersStore.js"
 import { createAccountUsage, readingsFrom } from "./usage/accountUsage.js"
 import { createAccountProcesses, type AccountProcesses } from "./usage/accountLogin.js"
 import { listHomeEntries } from "./usage/foundFolders.js"
+import { createSpendCap } from "./usage/spendCap.js"
 import { createSpending, spendingAgents, spentTodayFromLogs } from "./usage/spending.js"
 import { createSettingsService, type SettingsService } from "./settings/settingsService.js"
 import { buildApp, type AppDeps } from "./http/app.js"
@@ -112,6 +114,8 @@ import { spaceLimitArgs } from "./extensions/integrationGrants.js"
 import { resolveManagedRoot } from "./repos/managedRepo.js"
 import { folderChecker, projectFinder } from "./repos/projectFinder.js"
 import { createUsageTracker, reportEngineUsage, type UsageTracker } from "./usage/usage.js"
+import { createWorktreeCleaner } from "./worktrees/worktreeCleanup.js"
+import { sweepWorktrees } from "./worktrees/startupSweep.js"
 import { openWorktreeRecords, type WorktreeRecords } from "./worktrees/worktreeRecords.js"
 import { extraFolders } from "./worktrees/extraWorktrees.js"
 import { leadLimitsOf } from "./lead/leadLimits.js"
@@ -177,6 +181,9 @@ async function listenOnFreePort(app: FastifyInstance, preferred: number | null =
   }
   throw new Error(`No free port between ${FIRST_PORT} and ${FIRST_PORT + PORT_ATTEMPTS - 1}.`)
 }
+
+// Long enough for the first poll to list every agent.
+const SWEEP_DELAY_MS = 20_000
 
 function pollForever(poller: Poller): void {
   const tick = async (): Promise<void> => {
@@ -305,7 +312,7 @@ function makeFolder(folder: string): void {
   }
 }
 
-async function openEngine(dir: string, store: Store, usage: UsageTracker, subagents: SubagentTracker, ownSecrets: readonly string[], spaceHomes: SpaceHomes, worktrees: WorktreeRecords, agentSettings: AgentSettings, folder: FolderSpaceStores, leadDesk: LeadDesk, got6Settings: SettingsService, accounts: AccountsStore, providers: ProvidersStore, engineCommands: EngineCommandList, connections: ConnectionsStore, memory: { of: (paneId: string) => Promise<number | null> }): Promise<OpenedEngine> {
+async function openEngine(dir: string, store: Store, usage: UsageTracker, subagents: SubagentTracker, ownSecrets: readonly string[], spaceHomes: SpaceHomes, worktrees: WorktreeRecords, agentSettings: AgentSettings, folder: FolderSpaceStores, leadDesk: LeadDesk, got6Settings: SettingsService, accounts: AccountsStore, providers: ProvidersStore, engineCommands: EngineCommandList, connections: ConnectionsStore, memory: { of: (paneId: string) => Promise<number | null> }, connectorSecrets: () => readonly string[]): Promise<OpenedEngine> {
   const sessions = await openEngineSessions(dir)
   const spaces = await openEngineSpaces(dir)
   const events = createMemoryEngineEvents((error) => console.error(`Engine event failed: ${error instanceof Error ? error.message : String(error)}`))
@@ -330,11 +337,11 @@ async function openEngine(dir: string, store: Store, usage: UsageTracker, subage
     },
     answered: (paneId, ask, outcome) => activity?.record(paneId, "", { kind: "permission", toolName: ask.toolName, description: ask.description, allowed: outcome.allow, reason: outcome.reason }),
   })
-  const log = openActivityLog({ dir, placeOf: (cwd) => checkoutPlace(cwd), secrets: () => [...ownSecrets, ...host.tokens(), ...providers.secretValues()] })
+  const log = openActivityLog({ dir, placeOf: (cwd) => checkoutPlace(cwd), secrets: () => [...ownSecrets, ...host.tokens(), ...providers.secretValues(), ...connectorSecrets()] })
   activity = log
   const cleanup = createActivityCleanup({ log, merged: ghMergeCheck(runGh) })
   scheduleActivitySweep(cleanup)
-  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues()], realScopeWrap((text) => console.log(text))), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), allowRulesOf: (space) => spaceHomes.allowRules(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: leadLimitsOf(() => leadDesk.data().paneId), modelArgsOf: (agent, provider) => modelArgs(agentSettings, agent, provider), queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, leadDraftsOn: () => got6Settings.value("talkOn") === true, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
+  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues(), ...connectorSecrets()], realScopeWrap((text) => console.log(text))), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), allowRulesOf: (space) => spaceHomes.allowRules(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: leadLimitsOf(() => leadDesk.data().paneId), modelArgsOf: (agent, provider) => modelArgs(agentSettings, agent, provider), queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, leadDraftsOn: () => got6Settings.value("talkOn") === true, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), outputSecrets: () => connectorSecrets(), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
   // When Got6 exits (signals end in process.exit too): whatever still waits is denied and the agents it started stop.
   runOnExit(process, [() => requests.cancelAll(), () => engine.stopAll()])
   const connect = (poller: Poller): void => {
@@ -412,6 +419,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   // A settings change goes to the lead's Activity; nowhere when there is no lead yet.
   let logSetting: (text: string) => void = () => undefined
   const spending = createSpending()
+  const spendCap = createSpendCap({ used: (paneId, now) => spending.agentToday(paneId, now), limitsOf: (space) => spaceHomes.spendCap(space), setLimit: (space, kind, tokens) => spaceHomes.setSpendCap(space, { ...spaceHomes.spendCap(space), [kind]: tokens }), stop: (paneId) => engine.stopRun(paneId), exempt: (paneId) => leadDesk.data().paneId === paneId })
   const got6Settings = createSettingsService({
     tokensToday: () => spending.today(Date.now()),
     store: await openSettingsStore(dir),
@@ -425,6 +433,8 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   // API providers (beta): providers.json holds names and settings only; a pasted key is in provider-secrets.json (mode 600), a named variable is read at each run start.
   // What runs the lead: its choice is names only; automatic picks the first way that works on this computer.
   const leadEngineStore = openLeadEngineStore(dir, () => leadFacts({ loginWorks: async () => null, providerReady: () => false }))
+  // Jira (read-only tools): the sign-in is in connector-secrets.json (mode 600); its tools are listed only once a token is pasted.
+  const jira = openJiraStore(dir)
   const providers = openProvidersStore({ dir, leadChoice: () => leadEngineStore.get() })
   const leadEngine = {
     store: leadEngineStore,
@@ -450,7 +460,7 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   const engineCommands = createEngineCommandList()
   const connections = createConnectionsStore()
   const memory: { of: (paneId: string) => Promise<number | null> } = { of: async () => null }
-  const { engine, runPids, guidanceSentOf, connect, permissions, listening, activity, replies } = await openEngine(dir, store, usage, subagents, [sessionKey, hookToken], spaceHomes, worktrees, agentSettings, { repos: repoRecords, agents: folderAgents }, leadDesk, got6Settings, accounts, providers, engineCommands, connections, memory)
+  const { engine, runPids, guidanceSentOf, connect, permissions, listening, activity, replies } = await openEngine(dir, store, usage, subagents, [sessionKey, hookToken], spaceHomes, worktrees, agentSettings, { repos: repoRecords, agents: folderAgents }, leadDesk, got6Settings, accounts, providers, engineCommands, connections, memory, () => jira.secretValues())
   // Once: spaces whose home, repos or agents' folders have a .superpowers folder start with the workflow pack on (owner, 2026-12-10).
   const known = await engine.snapshot().catch(() => null)
   await spaceHomes
@@ -480,14 +490,14 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   const leadCommands = createCommandRunner()
   runOnExit(process, [() => leadCommands.killAll()])
   // Its web searches too: each a run of the lead's kind, with the lead's own login.
-  const leadSearches = createSearchRunner({ headlessFor: (kind) => adapterFor(kind)?.headless ?? null, env: () => shellEnv(process.env, [sessionKey, hookToken, ...providers.secretValues()]), tmp: () => os.tmpdir() })
+  const leadSearches = createSearchRunner({ headlessFor: (kind) => adapterFor(kind)?.headless ?? null, env: () => shellEnv(process.env, [sessionKey, hookToken, ...providers.secretValues(), ...jira.secretValues()]), tmp: () => os.tmpdir() })
   runOnExit(process, [() => leadSearches.killAll()])
   // Multiple accounts' browser sign-in and status commands: no window, Got6's secrets left out, stopped when Got6 exits.
-  const accountProcesses = createAccountProcesses({ spawn: ownedSpawn(() => [sessionKey, hookToken, ...providers.secretValues()]), cwd: os.homedir() })
+  const accountProcesses = createAccountProcesses({ spawn: ownedSpawn(() => [sessionKey, hookToken, ...providers.secretValues(), ...jira.secretValues()]), cwd: os.homedir() })
   runOnExit(process, [() => accountProcesses.stopAll()])
   const setup = await setupDeps(dir, accountProcesses, providers, () => leadChoices({ ...leadEngine, label: (kind) => adapterFor(kind)?.label ?? kind, providers: () => providers.view().map((view) => ({ id: view.id, label: view.shown, enabled: view.config.enabled, ready: providers.ready(view.id) })) }))
   // Setup's "Install" for an agent CLI: one install at a time; it ends with Got6 and the next start says so.
-  const install = await openRealInstaller(dir, () => [sessionKey, hookToken, ...providers.secretValues()])
+  const install = await openRealInstaller(dir, () => [sessionKey, hookToken, ...providers.secretValues(), ...jira.secretValues()])
   runOnExit(process, [() => install.installer.stopAll()])
   const leftovers = createLeftovers({ dir, tools: realProcessTools(), runs: runPids, agents: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, name: agent.name, status: agent.status, cwd: agent.cwd })) ?? null, kill: killTree })
   await leftovers.open()
@@ -505,10 +515,11 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
     osText: () => `${process.platform} ${os.release()} (${process.arch})`,
     repo: () => String(got6Settings.value("bugReportRepo")),
     readLog: async () => { const file = logFilePath(process.env); return file === null ? "" : readFileEnd(file) },
+    secrets: () => [...providers.secretValues(), ...jira.secretValues()],
   })
   // Phone access (opt-in): its setting, paired devices (token hashes only) and log.
   const phoneStore = await openPhoneStore(dir, (line) => console.log(`Phone access: ${line}`))
-  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, limitsHistory, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => fetchOutcome(await runUpdateStep("git", ["fetch", "origin"], folder)), agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), visualCheck: { store: await openVisualStore(dir), checker: createPageChecker() }, subagents, permissions, commandRunner: leadCommands, searchRunner: leadSearches, setup, activity, replies, install, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, leadMemory: (id) => readLeadMemory(dir, id), got6Settings, trustedOrgs, approvedFolders: { store: approvedFolders, dataDir: dir, keep: [claudeFolderNow(dir)] }, accounts, providers, leadEngine, accountsChanged: () => accountsChanged(), openTerminal: (run) => openTerminalWindow(run, realTerminalDeps(shellEnv(process.env, [sessionKey, hookToken]))), accountTools: { processes: accountProcesses, usageSignedIn: async (kind, env) => (await adapterFor(kind)?.planUsage?.signedIn?.({ env: { ...process.env, ...env }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? false, homeEntries: () => listHomeEntries(os.homedir()), dataDir: dir, homedir: os.homedir(), platform: process.platform }, leadDone, leadWakeState, leadQueue, leadPlans, limitWaits, stepStore, artifactStore: await openArtifactStore(dir), schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, ownerProfile, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true, kokoroOn: () => kokoroChosen((id) => got6Settings.value(id)) }) })
+  const app = buildApp({ phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendCap, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, limitsHistory, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => fetchOutcome(await runUpdateStep("git", ["fetch", "origin"], folder)), agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), visualCheck: { store: await openVisualStore(dir), checker: createPageChecker() }, subagents, permissions, commandRunner: leadCommands, searchRunner: leadSearches, setup, activity, replies, install, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, leadMemory: (id) => readLeadMemory(dir, id), got6Settings, trustedOrgs, approvedFolders: { store: approvedFolders, dataDir: dir, keep: [claudeFolderNow(dir)] }, accounts, providers, jira: { store: jira }, leadEngine, accountsChanged: () => accountsChanged(), openTerminal: (run) => openTerminalWindow(run, realTerminalDeps(shellEnv(process.env, [sessionKey, hookToken]))), accountTools: { processes: accountProcesses, usageSignedIn: async (kind, env) => (await adapterFor(kind)?.planUsage?.signedIn?.({ env: { ...process.env, ...env }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? false, homeEntries: () => listHomeEntries(os.homedir()), dataDir: dir, homedir: os.homedir(), platform: process.platform }, leadDone, leadWakeState, leadQueue, leadPlans, limitWaits, stepStore, artifactStore: await openArtifactStore(dir), schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, ownerProfile, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true, kokoroOn: () => kokoroChosen((id) => got6Settings.value(id)) }) })
   const port = await listenOnFreePort(app, hello?.port ?? null)
   tell(process.send?.bind(process), { kind: "listening", port })
   listening(port)
@@ -522,6 +533,19 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   if (exitWithStdin) exitWhenClosed(process.stdin, () => process.exit(0))
 
   pollForever(poller)
+  // Once the first look at the agents is in: worktrees no live agent owns are saved to a kept ref and removed.
+  setTimeout(() => {
+    void sweepWorktrees({
+      records: worktrees,
+      folders: folderAgents,
+      cleaner: createWorktreeCleaner(runGit),
+      live: () => poller.current()?.agents.map((agent) => ({ paneId: agent.paneId, cwd: agent.cwd, name: agent.name })) ?? null,
+      note: async (source, text) => {
+        console.log(`Worktree sweep, ${source.name}: ${text}`)
+        if (source.workspaceId !== null) await store.addNote({ workspaceId: source.workspaceId, paneId: source.paneId, agentName: source.name, text }, Date.now()).catch(() => undefined)
+      },
+    }).catch((error: unknown) => console.error(`Worktree sweep failed: ${error instanceof Error ? error.message : String(error)}`))
+  }, SWEEP_DELAY_MS).unref()
   setInterval(() => void leftovers.check().catch(() => undefined), CHECK_MS).unref()
   const planDeps = { fetch: globalThis.fetch, env: process.env, homedir: os.homedir(), platform: process.platform, now: Date.now, readFile: readBoundedFile }
   // A kind's own login is read only while the owner uses it (the same rule as what the page shows); added accounts are read below.

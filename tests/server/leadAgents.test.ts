@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
-import { checkStartAgentInput, createLeadAgents, LEAD_AGENT_CAP_DEFAULT, leadAgentCap, liveStarted, pickKind, pickRun, type LeadAgentsDeps, type RouteCall, type EndInput } from "../../src/server/lead/leadAgents.js"
+import { capRefusal, checkStartAgentInput, createLeadAgents, LEAD_AGENT_CAP_DEFAULT, leadAgentCap, liveStarted, pickKind, pickRun, type LeadAgentsDeps, type RouteCall, type EndInput } from "../../src/server/lead/leadAgents.js"
 import type { LeadStarted } from "../../src/server/lead/leadDesk.js"
 import { createSendLimiter, SENDS_PER_LEAD } from "../../src/server/lead/leadTasks.js"
 
@@ -40,6 +40,15 @@ test("only records whose pane is still in the same space count", () => {
     { paneId: "gone", workspaceId: "w1", name: "gone", at: "t" },
   ]
   expect(liveStarted(started, SNAP).map((entry) => entry.name)).toEqual(["athena"])
+})
+
+test("a renamed agent shows its current name, matched by pane, and still counts once", () => {
+  const started: LeadStarted[] = [{ paneId: "p1", workspaceId: "w1", name: "shell-identity", at: "t" }]
+  const renamed: EngineSnapshot = { ...SNAP, agents: SNAP.agents.map((agent) => (agent.paneId === "p1" ? { ...agent, name: "phone-haptics" } : agent)) }
+  const live = liveStarted(started, renamed)
+  expect(live.map((entry) => entry.name)).toEqual(["phone-haptics"])
+  expect(live).toHaveLength(1)
+  expect(capRefusal(live, 1)).toContain("(phone-haptics)")
 })
 
 function setup(route: RouteCall, change: Partial<LeadAgentsDeps> = {}) {

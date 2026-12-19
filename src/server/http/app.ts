@@ -123,6 +123,9 @@ import { createSelfUpdate, type SelfUpdate, type SelfUpdateDeps } from "../updat
 import { registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
 import { registerSpaceLimitsRoutes } from "../spaces/spaceLimitsRoutes.js"
+import { registerRoleModelRoutes } from "../spaces/roleModelRoutes.js"
+import type { SpendCap } from "../usage/spendCap.js"
+import { registerSpendCapRoutes } from "../usage/spendCapRoutes.js"
 import { registerSpendLimitRoutes } from "../usage/spendLimitRoutes.js"
 import { registerLimitsHistoryRoutes } from "../usage/limitsHistoryRoutes.js"
 import type { LimitsHistory } from "../usage/limitsHistory.js"
@@ -183,6 +186,7 @@ import { registerStyleNotesRoutes } from "../settings/styleNotesRoutes.js"
 import type { StyleNotes } from "../settings/styleNotes.js"
 import { inGot6Turn, takesLeadMessage } from "../../shared/agentIdle.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
+import { registerProofRoute } from "../lead/proofRoute.js"
 import { registerDecisionLogRoutes } from "../spaces/decisionLogRoutes.js"
 import { leadAgentCap, type ManageApi, type RouteCall } from "../lead/leadAgents.js"
 import { accountDefaultFolder, accountNote, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools } from "../engine/adapters.js"
@@ -216,6 +220,8 @@ import type { PrRef } from "../../shared/prWatch.js"
 import { parsePrFacts, prInlineArgs, prViewArgs } from "../prs/prFacts.js"
 import { createSeenBook } from "../prs/prSeen.js"
 import { prTools } from "../agentTools/prTools.js"
+import { registerJiraRoutes } from "../connectors/jira/jiraRoutes.js"
+import { jiraToolsNow, type JiraFetch, type JiraStore } from "../connectors/jira/index.js"
 import { createStepBook, reportStepsTool } from "../agentTools/stepTools.js"
 import { createArtifactBook, showArtifactTool } from "../agentTools/artifactTools.js"
 import { createMemoryArtifactStore, type ArtifactStore } from "../agentTools/artifactStore.js"
@@ -385,6 +391,8 @@ export interface AppDeps {
   commandQueue?: CommandQueue
   // Spending warning: new heads-ups for the lead from each poll.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
+  // The spend cap: pauses an agent at its daily token cap and raises a card on the deck.
+  spendCap?: SpendCap
   // Multiple accounts (beta); without it, those routes do not exist.
   accounts?: AccountsStore
   accountsChanged?: () => void
@@ -404,6 +412,8 @@ export interface AppDeps {
   }
   // API providers (beta); without it, those routes do not exist.
   providers?: ProvidersStore
+  // The Jira connector: its sign-in (off until a token is pasted) and the HTTP layer it calls with (a fake in tests).
+  jira?: { store: JiraStore; fetch?: JiraFetch }
   // What runs the lead (Settings); without it the lead runs as before: the first kind that can lead.
   leadEngine?: { store: LeadEngineStore; facts: () => LeadFacts }
   // Report a bug (and the lead's bug-report draft); without it those routes and tools do not exist.
@@ -625,14 +635,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.commandRunner
-                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), standing: (top) => repoStanding(top, standingFacts()), ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { runCommands: { runner, program: () => ({ env: process.env, platform: process.platform, execPath: process.execPath }), env: () => process.env, secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? []), ...(deps.jira?.store.secretValues() ?? [])], mode: (space) => (space === null ? "ask" : stricterMode(deps.got6Settings?.value("leadPermissionMode") === "auto" ? "auto" : "ask", spaceHomes.permissionMode(space))), standing: (top) => repoStanding(top, standingFacts()), ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.searchRunner && deps.permissions
             ? (() => {
                 const { requests } = deps.permissions
                 const runner = deps.searchRunner
-                return { webSearches: { runner, args: (agent: EngineSnapshot["agents"][number]) => savedRunArgs(agent.agentType, settings.model(agent), settings.effort(agent)), accountFolder: (paneId: string) => (deps.engine.accountFolderOf ? deps.engine.accountFolderOf(paneId) : null), secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
+                return { webSearches: { runner, args: (agent: EngineSnapshot["agents"][number]) => savedRunArgs(agent.agentType, settings.model(agent), settings.effort(agent)), accountFolder: (paneId: string) => (deps.engine.accountFolderOf ? deps.engine.accountFolderOf(paneId) : null), secrets: () => [sessionKey, hookToken, ...(deps.providers?.secretValues() ?? []), ...(deps.jira?.store.secretValues() ?? [])], ask: (paneId: string, ask: PermissionAsk, options: PermissionAskOptions) => requests.ask(paneId, ask, options) } }
               })()
             : {}),
           ...(deps.spendingNotices ? { spendingNotices: deps.spendingNotices } : {}),
@@ -694,7 +704,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             accounts: () => accountsLine(leadAccountKinds()),
             connectors: () => connectorsLine({ lead: { off: deps.connections?.leadOff() ?? null, found: (() => { const lead = deps.leadDesk?.data().paneId ?? null; return lead === null ? null : (deps.connections?.of(lead) ?? null) })() }, kinds: connectionAdapters().map((adapter) => ({ facts: adapter.facts })) }),
           },
-          agents: { cap: () => leadAgentCap(deps.got6Settings?.value("leadMaxAgents")), route: ownRoute, startable: () => SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false), endAgent: () => manage?.endAgent ?? notReady, workLeft: () => manage?.workLeft ?? (async () => "could not be checked") },
+          agents: { cap: () => leadAgentCap(deps.got6Settings?.value("leadMaxAgents")), route: ownRoute, startable: () => SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false), endAgent: () => manage?.endAgent ?? notReady, handoffNotes: async (agent) => (await notebooks.where?.(agent.paneId)) ?? null },
           hasTools: (agent) => hasGot6Tools(agent.agentType),
           done: deps.leadDone,
           ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
@@ -738,7 +748,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   let compactionSave: CompactionSave | undefined
   // The lead's status after the owner's New session, built when its first message goes.
   const freshStatus = createFreshStatus((paneId, from) => leadRuntime?.restartStatus(paneId, from) ?? Promise.resolve(null))
-  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, restore: { take: (agent) => compactionSave?.takeRestore(agent) ?? null, giveBack: (agent, text) => compactionSave?.giveBackRestore(agent, text) }, startStatus: freshStatus, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups })
+  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, restore: { take: (agent) => compactionSave?.takeRestore(agent) ?? null, giveBack: (agent, text) => compactionSave?.giveBackRestore(agent, text) }, startStatus: freshStatus, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups, capPass: deps.spendCap ? (agent) => deps.spendCap?.pass(agent) ?? null : undefined })
   const { sendPrompt, sendSystem, paneBusy } = send
   // The share of the window at which the agent hands over: its kind's compaction point (Claude) or the token mark.
   const handoverThresholdFor = (agent: SnapshotAgent, windowSize: number | null): number => {
@@ -1008,7 +1018,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const talkOn = (): boolean => deps.got6Settings?.value("talkOn") === true
   const viewChanged = createChangeCheck()
   poller.onTick?.(async (snapshot) => {
-    if (viewChanged(JSON.stringify([snapshot, deps.permissions?.requests.pending().map((ask) => ask.id) ?? []]))) stateEvents.changed()
+    deps.spendCap?.sync(snapshot)
+    if (viewChanged(JSON.stringify([snapshot, deps.permissions?.requests.pending().map((ask) => ask.id) ?? [], deps.spendCap?.cards().map((card) => card.id) ?? []]))) stateEvents.changed()
   })
   // A kind's own login (its plan usage and sign-in note) shows only while the owner uses it.
   const leadEngine = deps.leadEngine
@@ -1016,7 +1027,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const sources = { picks: () => deps.setup?.firstRun.progress().picks ?? [], leadEngine, ...(deps.providers ? { providers: deps.providers } : {}), past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })) }
     return shownAccounts(accounts, planAccounts(), ownLoginFacts(sources, snapshot))
   })
-  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), limitWaitOf: limitWaits.view, queuedOf: (paneId) => {
+  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, spendCaps: deps.spendCap ? () => deps.spendCap?.cards() ?? [] : undefined, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), limitWaitOf: limitWaits.view, queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
@@ -1071,7 +1082,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const outside = deps.approvedFolders && deps.managed ? { store: deps.approvedFolders.store, rules: defaultRules(deps.approvedFolders.dataDir, deps.managed.root, deps.approvedFolders.keep), isOutside: (space: { id: string; label: string }) => spaceHomes.outside(space), homeOf: (space: { id: string; label: string }) => spaceHomes.get(space) } : undefined
   registerStartRoutes(app, { outside, fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
       if (grant.action !== undefined) await deps.extensions?.started(grant.action.extension, grant.action.id, agent)
-    }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, accountFolder: deps.accounts ? (kind, name, space) => deps.accounts?.folderPreview({ kind, agent: { paneId: "", name }, space }) ?? null : undefined, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
+    }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, roleModels: (space) => spaceHomes.roleModels(space), accountFolder: deps.accounts ? (kind, name, space) => deps.accounts?.folderPreview({ kind, agent: { paneId: "", name }, space }) ?? null : undefined, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
   const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
   registerStartInMainRoutes(app, { poller, withFreshSnapshot, spaceHomes, ready: anyKindReady })
   registerLeadMessagesRoutes(app, { poller, withFreshSnapshot, spaceHomes })
@@ -1225,8 +1236,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ]
     // PR and CI as one line each; wait_for blocks, so the lead (which has follow_up_job) does not get it.
     const prToolList = deps.prStatusGh ? prTools({ gh: deps.prStatusGh, now, owner: paneId, seen: prSeen }, { wait: !lead }) : []
+    const jiraList = deps.jira ? jiraToolsNow(deps.jira.store, deps.jira.fetch ?? ((url, init) => fetch(url, init))) : []
     const saveTool = agent !== undefined && savesBefore(agent) ? [saveNotebookTool({ paneId, snapshot: () => poller.current(), save: (pane, session, text) => compactionSave?.save(findAgent(pane) ?? agent, session, text) ?? Promise.resolve(false) })] : []
-    return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, artifactTool, ...stepsTool, ...gateTool, ...prToolList]
+    return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, artifactTool, ...stepsTool, ...gateTool, ...prToolList, ...jiraList]
   }
   if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor, { withFreshSnapshot, save: (space, rule) => spaceHomes.addAllowRule(space, rule) })
   registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })
@@ -1253,8 +1265,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, kindNote: accountNote, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}), ...(tools ? { tools } : {}) })
   if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: () => (deps.providers?.view() ?? []).map((view) => ({ id: view.id, label: view.shown, enabled: view.config.enabled, ready: deps.providers?.ready(view.id) === true })) } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
+  if (deps.jira) registerJiraRoutes(app, deps.jira.store)
   if (updates) registerUpdateRoutes(app, updates)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })
+  registerRoleModelRoutes(app, { poller, withFreshSnapshot, spaceHomes })
 
   if (deps.images) registerImageRoutes(app, deps.images)
   // The same cloner as the clone route, so one repo is never cloned twice at once.
@@ -1337,6 +1351,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     ...(deps.guidanceSent ? { sent: deps.guidanceSent } : {}),
   })
   if (deps.limitsHistory) registerLimitsHistoryRoutes(app, { history: deps.limitsHistory })
+  if (deps.spendCap) registerSpendCapRoutes(app, { poller, withFreshSnapshot, spaceHomes, spendCap: deps.spendCap })
   registerSpendLimitRoutes(app, { poller, withFreshSnapshot, spaceHomes, globalTokens: () => Number(deps.got6Settings?.value("spendingSpaceTokens") ?? SETTING_DEFAULTS.spendingSpaceTokens) })
   if (deps.shellRuns) {
     const shellRuns = deps.shellRuns
@@ -1380,6 +1395,21 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       decisions,
       spaces: () => (poller.current()?.spaces ?? []).filter((space) => space.id !== deskWorkspaceId()).map((space) => ({ id: space.id, label: space.label, home: spaceHomes.get(space) })),
       cardOf: (id) => desk.data().decisions.find((card) => card.id === id),
+    })
+  }
+  if (deps.leadDesk && leadRuntime && deps.activity) {
+    const desk = deps.leadDesk
+    registerProofRoute(app, {
+      card: (id) => desk.data().decisions.find((card) => card.id === id),
+      agent: (paneId) => {
+        const agent = (poller.current()?.agents ?? []).find((one) => one.paneId === paneId)
+        return agent === undefined ? null : { cwd: agent.cwd, branch: agent.folder?.branch ?? null }
+      },
+      leadPaneId: () => desk.data().paneId,
+      messages: () => store.all(),
+      log: deps.activity,
+      gh: deps.prStatusGh ?? null,
+      now,
     })
   }
   if (deps.leadDesk && leadRuntime) {
