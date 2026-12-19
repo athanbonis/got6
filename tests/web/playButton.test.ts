@@ -30,6 +30,8 @@ function stubBrowser(speakEngine: "browser" | "kokoro" = "browser") {
   const speech = {
     speak: vi.fn((utterance: { text: string; onend: (() => void) | null }) => void spoken.push(utterance)),
     cancel: vi.fn(),
+    speaking: false,
+    pending: false,
     getVoices: vi.fn(() => [{ name: "Local", lang: "en-US", voiceURI: "local", localService: true, default: true }]),
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
@@ -77,18 +79,20 @@ test("clicking play reads with the chosen voice (browser by default), and Esc st
   const { readVoiceServer } = await import("../../web/src/voiceServer.js")
   expect(readVoiceServer().known).toBe(false)
   const reading = speakReply("m1", "The tests pass. I opened the PR.")
+  // Still inside the click, before any await: an empty utterance, so iOS lets the page speak after the fetch.
+  expect(browser.spoken.map((said) => said.text)).toEqual([""])
   // The click asks for the settings once, as the page did not know them yet, then speaks locally.
-  await vi.waitFor(() => expect(browser.spoken).toHaveLength(1))
+  await vi.waitFor(() => expect(browser.spoken).toHaveLength(2))
   expect(browser.fetches).toHaveBeenCalledTimes(1)
   expect(readVoiceServer().speakEngine).toBe("browser")
-  expect(browser.spoken[0].text).toBe("The tests pass.")
+  expect(browser.spoken[1].text).toBe("The tests pass.")
   // Esc stops the speech only.
   const escape = Object.assign(new Event("keydown"), { key: "Escape" })
   browser.page.dispatchEvent(escape)
   expect(browser.speech.cancel).toHaveBeenCalled()
-  browser.spoken[0].onend?.()
+  browser.spoken[1].onend?.()
   await reading
-  expect(browser.spoken).toHaveLength(1)
+  expect(browser.spoken).toHaveLength(2)
   expect(browser.workers).not.toHaveBeenCalled()
   expect(browser.audio).not.toHaveBeenCalled()
 })
