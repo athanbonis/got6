@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { agentDeliveryText, answerNoteText, answerText, answerWords, checkDecisionInput, tellsRaiser, ownerAnswerText, toLeadText, checkWithdrawInput, dismissText, MAX_HELD_JOBS, MAX_REASON, openDecisions, questionOf, sortDecisions, waitsForLead, type Decision, type NewDecision } from "../../src/shared/leadDesk.js"
+import { aboutCardPrefix, discussedCard, agentDeliveryText, answerNoteText, answerText, answerWords, checkDecisionInput, tellsRaiser, ownerAnswerText, toLeadText, checkWithdrawInput, dismissText, MAX_HELD_JOBS, MAX_REASON, openDecisions, questionOf, sortDecisions, waitsForLead, type Decision, type NewDecision } from "../../src/shared/leadDesk.js"
 import { createMemoryLeadDesk, MAX_ANSWERED_DECISIONS, MAX_CLOSED_DECISIONS, MAX_OPEN_DECISIONS, parseLeadDesk } from "../../src/server/lead/leadDesk.js"
 
 const GOOD = { question: "Merge PR #64 into main?", options: ["Merge myself", "Ask for changes"], pick: "Merge myself", why: "Checks green, merlin approved.", assumed: ["Retries stay capped at 3."], priority: "blocking", space: "payments", agent: "athena", pr: "#64" }
@@ -375,4 +375,15 @@ test("on load, an open card without options closes and waits for the lead; answe
 test("an old lead-desk.json keeps the lead's saved id and pane after an update", () => {
   const old = JSON.stringify({ workspaceId: "w9", personId: "abc123abc123", paneId: "w9:p1", paused: true, decisions: [], started: [], held: [] })
   expect(parseLeadDesk(old)).toMatchObject({ workspaceId: "w9", personId: "abc123abc123", paneId: "w9:p1", paused: true })
+})
+
+test("discussedCard finds the open card an Other… message is about, only with words after the prefix", () => {
+  const card = (id: string, title: string, more: Partial<Decision> = {}) => ({ id, title, answer: null, ...more }) as Pick<Decision, "id" | "title" | "question" | "answer" | "closed">
+  const cards = [card("a", "Push?"), card("b", "Push? Now"), card("c", "Done?", { answer: { option: 0, at: "t" } })]
+  expect(aboutCardPrefix("Run  the\ntest?")).toBe("About Run the test?: ")
+  expect(discussedCard(cards, "About Push?: hold on")?.id).toBe("a")
+  expect(discussedCard(cards, "About Push? Now: hold on")?.id).toBe("b")
+  expect(discussedCard(cards, "About Push?:   ")).toBeNull()
+  expect(discussedCard(cards, "About Done?: yes")).toBeNull()
+  expect(discussedCard(cards, "Push? hold on")).toBeNull()
 })

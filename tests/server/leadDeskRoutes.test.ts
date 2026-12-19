@@ -1143,6 +1143,33 @@ test("the decision log lists every space's decisions with the outcome from the c
   expect((await call("POST", "/api/lead-desk/decisions-log", {})).statusCode).toBe(404)
 })
 
+test("a message to the lead that starts with a card's Other… prefix closes that card as sent to the lead, once", async () => {
+  const paneId = await startLead()
+  await callTool(leadToken(paneId), "decide", { question: "Run the 2.11 test on the sandbox?", options: [{ label: "Yes, now", reply: "Run it now." }, "No"], pick: 0, why: "w", priority: "today", agent: "alpha" })
+  await callTool(leadToken(paneId), "decide", { title: "Push the fix?", options: ["Push", "Hold"], pick: 0, why: "w", priority: "today" })
+  const [sandbox, push] = desk.data().decisions
+  // Only the prefix: nothing typed yet, the card stays.
+  expect((await call("POST", "/api/messages", { paneId, text: "About Run the 2.11 test on the sandbox?: " })).statusCode).toBe(200)
+  expect(desk.data().decisions.every((decision) => decision.closed === undefined)).toBe(true)
+  expect((await call("POST", "/api/messages", { paneId, text: "About Run the 2.11 test on the sandbox?: Hmm, aren't there only 3 parts?" })).statusCode).toBe(200)
+  const closed = desk.data().decisions.find((decision) => decision.id === sandbox?.id)
+  expect(closed).toMatchObject({ answer: null, closed: { how: "to_lead" } })
+  expect(closed?.leadTold).toBeDefined()
+  // Off the owner's list; the other card stays; the agent the card is about is told nothing.
+  expect((await call("GET", "/api/lead-desk")).json().view.decisions.map((decision: { id: string }) => decision.id)).toEqual([push?.id])
+  expect(engine.prompts.every(([pane]) => pane === paneId)).toBe(true)
+  // A plain message closes nothing.
+  expect((await call("POST", "/api/messages", { paneId, text: "Where are we?" })).statusCode).toBe(200)
+  expect(desk.data().decisions.find((decision) => decision.id === push?.id)?.closed).toBeUndefined()
+})
+
+test("a job for the lead written after Other… closes that card too", async () => {
+  await desk.addDecision({ title: "Push the fix?", options: ["Push", "Hold"], pick: 0, why: "w", assumed: [], priority: "today", about: { workspaceId: null, space: null, paneId: null, agent: null, sessionId: null, pr: null } })
+  listLead()
+  expect((await call("POST", "/api/lead-desk/job", { text: "About Push the fix?: wait for CI first" })).statusCode).toBe(200)
+  expect(desk.data().decisions[0]?.closed?.how).toBe("to_lead")
+})
+
 test("the owner's messages to the lead lose a trailing reply template and Got6 adds none; other agents keep both", async () => {
   const paneId = await startLead()
   const typed = `Fix the flaky tests.\n\n${REPLY_INSTRUCTION}`

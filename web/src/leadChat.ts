@@ -1,4 +1,4 @@
-import type { Decision } from "../../src/shared/leadDesk.js"
+import { aboutCardPrefix, type Decision } from "../../src/shared/leadDesk.js"
 import type { DoneEntry } from "../../src/shared/leadDone.js"
 import type { Message, Note, NoteHandover, PendingPermission, Space } from "../../src/shared/types.js"
 import { isGoodRestart } from "../../src/shared/handoverLine.js"
@@ -171,9 +171,8 @@ export function withPrefix(text: string, prefix: string): string {
   return text.trim() === "" ? prefix : `${prefix}${text}`
 }
 
-export function otherPrefix(title: string): string {
-  return `About ${title.replace(/\s+/g, " ").trim()}: `
-}
+// The same prefix the server looks for to close the card once the message is sent.
+export const otherPrefix = aboutCardPrefix
 
 export type ProjectTone = "needs" | "ok" | "idle"
 

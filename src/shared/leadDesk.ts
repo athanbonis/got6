@@ -140,6 +140,21 @@ export function isOpenDecision(decision: Pick<Decision, "answer" | "closed">): b
   return decision.answer === null && decision.closed === undefined
 }
 
+// What "Other…" on a card puts in front of the owner's message to the lead.
+export function aboutCardPrefix(question: string): string {
+  return `About ${question.replace(/\s+/g, " ").trim()}: `
+}
+
+// The open card a message to the lead is about: one "Other…" started, the prefix kept and something typed after it.
+export function discussedCard<T extends Pick<Decision, "question" | "title" | "answer" | "closed">>(decisions: readonly T[], text: string): T | null {
+  const said = text.trimStart()
+  const found = decisions.filter((decision) => {
+    const prefix = aboutCardPrefix(questionOf(decision))
+    return isOpenDecision(decision) && said.startsWith(prefix) && said.slice(prefix.length).trim() !== ""
+  })
+  return found.sort((a, b) => questionOf(b).length - questionOf(a).length)[0] ?? null
+}
+
 // A question with no options, sent to the lead and not typed into it yet.
 export function waitsForLead(decision: Pick<Decision, "closed" | "leadTold">): boolean {
   return decision.closed?.how === "to_lead" && decision.leadTold === undefined

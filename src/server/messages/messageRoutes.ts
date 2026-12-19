@@ -80,6 +80,8 @@ export interface MessageRouteDeps {
   talkOn?: () => boolean
   // A talk message went to the lead: the turn that answers it, for Talk's poll.
   talkSent?: (messageId: string, paneId: string, turn: TurnTicket | null) => void
+  // The owner's message to the lead went, or waits for a handover: a card it is about ("Other…") closes.
+  leadSent?: (text: string) => Promise<void>
   // The paired device a request came from: its name, kept on the message; undefined on this computer.
   deviceName?: (request: FastifyRequest) => string | undefined
 }
@@ -133,11 +135,16 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
       }
     }
     // Typed during a handover: it waits and goes to the new session after the first message.
-    if (await deps.holdForHandover?.(agent, { text, replyTo, ...(context === undefined ? {} : { context }), images, pastes })) return reply.code(202).send({ held: true })
+    const lead = deps.isLead?.(agent) === true
+    if (await deps.holdForHandover?.(agent, { text, replyTo, ...(context === undefined ? {} : { context }), images, pastes })) {
+      if (lead) await deps.leadSent?.(text).catch(() => undefined)
+      return reply.code(202).send({ held: true })
+    }
     // Talk mode: only to the lead and only while the switch is on; otherwise it is a plain message.
     const talk = body.talk && deps.isLead?.(agent) === true && deps.talkOn?.() === true
     const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes, undefined, false, talk, context, deps.deviceName?.(request))
     if (sent.ok && talk) deps.talkSent?.(sent.message.id, agent.paneId, sent.turn ?? null)
+    if (sent.ok && lead) await deps.leadSent?.(text).catch(() => undefined)
     return sent.ok ? sent.message : reply.code(sent.status).send({ error: sent.error })
   })
 
