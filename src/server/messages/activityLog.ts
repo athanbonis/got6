@@ -43,7 +43,7 @@ export interface ActivityRecorder {
 export interface ActivityLog extends Omit<ActivityRecorder, "ended"> {
   // The turn became this reply message.
   link(paneId: string, turnId: string, messageId: string): void
-  // null when the agent has no log.
+  // null when the agent has no log. Sees every write queued before it.
   read(paneId: string, turnId: string, from: number): Promise<ActivityPage | null>
   // Every whole line of the agent's log, oldest first, secrets taken out; empty when it has none.
   lines(paneId: string): Promise<string[]>
@@ -243,6 +243,8 @@ export function openActivityLog(deps: ActivityLogDeps): ActivityLog {
     },
     async read(paneId, turnId, from) {
       if (!isActivityId(paneId) || !isActivityId(turnId)) return null
+      // A reply can be shown before its turn's last lines are on disk: wait for the writes queued so far.
+      await queue
       try {
         await stat(fileOf(paneId))
       } catch {
