@@ -54,17 +54,23 @@ test("token counts are compact", () => {
 
 const usage: ReplyUsage = { input: 2840, output: 560, cacheRead: 11900, cacheWrite: 0, hitPercent: 81, costUsd: null }
 
-test("the tag says spent and saved with a dash; the receipt lists the figures", () => {
-  expect(tagText(usage)).toBe("spent 3.4k tok · saved —")
+test("the tag says spent only; no saved and no stray separator until one is measured", () => {
+  expect(tagText(usage)).toBe("spent 3.4k tok")
+  expect(tagText(usage, "Spent")).toBe("Spent 3.4k tok")
   expect(receiptRows(usage)).toEqual([
     { label: "In", value: "2,840 tok" },
     { label: "Out", value: "560 tok" },
     { label: "Cache read", value: "11,900 tok", note: "(81% hit)" },
     { label: "Spent", value: "3.4k tok", strong: true },
-    { label: "Baseline", value: "not measured yet", muted: true },
-    { label: "Saved", value: "—" },
   ])
   const rows = receiptRows({ ...usage, hitPercent: null, costUsd: 0.1234 })
   expect(rows[2]).toEqual({ label: "Cache read", value: "11,900 tok" })
   expect(rows[3]?.note).toBe("$0.12")
+})
+
+test("a measured saved figure shows in the tag and the receipt", () => {
+  const measured = { ...usage, saved: 1200 }
+  expect(tagText(measured)).toBe("spent 3.4k tok · saved 1.2k tok")
+  expect(tagText({ ...usage, saved: 0 })).toBe("spent 3.4k tok · saved 0 tok")
+  expect(receiptRows(measured).at(-1)).toEqual({ label: "Saved", value: "1.2k tok" })
 })

@@ -393,7 +393,7 @@
   color: var(--text);
 }
 
-/* The quiet "spent · saved" tag under a lead reply (ReplyTag.tsx) and its receipt sheet. */
+/* The quiet "spent" tag (saved only when measured) under a lead reply (ReplyTag.tsx) and its receipt sheet. */
 .reply-tag {
   display: inline-flex;
   gap: 4px;

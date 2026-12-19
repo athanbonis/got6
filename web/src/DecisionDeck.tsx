@@ -17,8 +17,7 @@ import { useReplyUsage } from "./ReplyTag.js"
 import { ProofThumbs } from "./ProofThumbs.js"
 import { proofParts } from "./proofText.js"
 import { useProofSources } from "./proofSources.js"
-import { compactTokens, NO_SAVED } from "./receiptText.js"
-import { spentTokens } from "../../src/shared/replyUsage.js"
+import { tagText } from "./receiptText.js"
 import { permissionAskText, permissionBlockedText } from "./permissionText.js"
 import { tap } from "./haptics.js"
 import { KeptTextContext, useKeptBox } from "./useKeptBox.js"
@@ -436,11 +435,11 @@ function CapCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
   )
 }
 
-// A proof card's "Spent X · saved —": what the reply that raised the card cost, when it was measured.
+// A proof card's "Spent X", with "· saved Y" only when a baseline was measured: what the reply that raised the card cost.
 function SpentLine({ replyId }: { replyId: string | undefined }) {
   const usage = useReplyUsage(replyId)
   if (usage === null) return null
-  return <div className="deck-meta">Spent {compactTokens(spentTokens(usage))} tok · saved {NO_SAVED}</div>
+  return <div className="deck-meta">{tagText(usage, "Spent")}</div>
 }
 
 function DeckCard(props: CardProps) {

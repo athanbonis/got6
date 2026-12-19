@@ -11,6 +11,8 @@ export interface ReplyUsage {
   hitPercent: number | null
   // Dollars the engine reported, when it did.
   costUsd: number | null
+  // Tokens saved against a measured baseline run of the same turn; absent until one is measured.
+  saved?: number
 }
 
 export function spentTokens(usage: Pick<ReplyUsage, "input" | "output">): number {
@@ -27,6 +29,7 @@ export function isReplyUsage(value: unknown): value is ReplyUsage {
     isCount(value.cacheRead) &&
     isCount(value.cacheWrite) &&
     (value.hitPercent === null || isCount(value.hitPercent)) &&
-    (value.costUsd === null || (typeof value.costUsd === "number" && Number.isFinite(value.costUsd) && value.costUsd >= 0))
+    (value.costUsd === null || (typeof value.costUsd === "number" && Number.isFinite(value.costUsd) && value.costUsd >= 0)) &&
+    (value.saved === undefined || isCount(value.saved))
   )
 }
