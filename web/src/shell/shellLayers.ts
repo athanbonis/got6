@@ -22,6 +22,8 @@ export interface ShellLayer {
   // 0..1, how busy.
   busy: number
   hot: boolean
+  // Agents are working here and nothing waits on the owner: the layer takes the working tint. Hot wins, so never both.
+  working: boolean
   faint: boolean
 }
 
@@ -37,7 +39,7 @@ function subOf(space: SpaceActivity): string {
 
 export function layerOf(space: SpaceActivity): ShellLayer {
   const busy = space.agents === 0 ? 0 : Math.min(1, space.working / space.agents)
-  return { id: space.id, label: space.name, sub: subOf(space), busy: space.needs ? Math.max(busy, 0.6) : busy, hot: space.needs, faint: false }
+  return { id: space.id, label: space.name, sub: subOf(space), busy: space.needs ? Math.max(busy, 0.6) : busy, hot: space.needs, working: !space.needs && space.working > 0, faint: false }
 }
 
 // At most MAX_LAYERS spaces get a layer each (the most active, kept in their own order); the others merge into one faint layer.
@@ -53,21 +55,21 @@ export function chooseLayers(spaces: readonly SpaceActivity[]): ShellLayer[] {
   const layers = chosen.map(layerOf)
   if (rest.length > 0) {
     const shown = rest.slice(0, 3).map((space) => space.name).join(", ")
-    layers.push({ id: "more", label: `${rest.length} more`, sub: rest.length > 3 ? `${shown} …` : shown, busy: 0, hot: false, faint: true })
+    layers.push({ id: "more", label: `${rest.length} more`, sub: rest.length > 3 ? `${shown} …` : shown, busy: 0, hot: false, working: false, faint: true })
   }
-  for (let i = layers.length; i < MIN_LAYERS; i++) layers.push({ id: `quiet-${i}`, label: null, sub: "", busy: 0, hot: false, faint: true })
+  for (let i = layers.length; i < MIN_LAYERS; i++) layers.push({ id: `quiet-${i}`, label: null, sub: "", busy: 0, hot: false, working: false, faint: true })
   return layers
 }
 
 // An ask no space layer shows (the lead's own Allow/Deny): the whole shell, which is the lead, turns orange.
 export function withAsks(layers: readonly ShellLayer[], asks: number): readonly ShellLayer[] {
   if (asks === 0 || layers.some((layer) => layer.hot)) return layers
-  return layers.map((layer) => ({ ...layer, hot: true }))
+  return layers.map((layer) => ({ ...layer, hot: true, working: false }))
 }
 
-// The layers a shell draws when it has no spaces of its own: the graph's empty stack while idle; while it works, every other layer is busy and one asks.
+// The layers a shell draws when it has no spaces of its own: the graph's empty stack while idle; while it works, every other layer is busy (and takes the working tint, though faint) and one asks.
 const QUIET = chooseLayers([])
-const ACTIVE: readonly ShellLayer[] = QUIET.map((layer, i) => ({ ...layer, faint: i !== 1, busy: i % 2 === 0 ? 1 : 0.5, hot: i === 1 }))
+const ACTIVE: readonly ShellLayer[] = QUIET.map((layer, i) => ({ ...layer, faint: i !== 1, busy: i % 2 === 0 ? 1 : 0.5, hot: i === 1, working: i % 2 === 0 }))
 export function defaultLayers(state: string): readonly ShellLayer[] {
   return state === "idle" ? QUIET : ACTIVE
 }
