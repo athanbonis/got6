@@ -135,6 +135,11 @@ export interface WakeState {
 export type HeldReply = { id: string; told: boolean }
 
 const MAX_SEEN = 1000
+// Replies older than this before the last save are past the since mark: never looked at again, so seen only keeps newer
+// ones and its cap can't drop a reply that would then come back on a restart. Wide enough for a reply stored late.
+export const SEEN_WINDOW_MS = 60 * 60_000
+// With nothing new, the mark still moves on this often.
+const MARK_STEP_MS = 5 * 60_000
 
 export function parseWakeState(raw: unknown): WakeState | null {
   if (typeof raw !== "object" || raw === null) return null
@@ -196,8 +201,10 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
   // Replies from before start were seen, so a restart doesn't nudge for old ones; later ones by id. A time mark would
   // drop a reply stored late with an earlier time than one already seen.
   // Kept from the last run, replies stored while Got6 was down still count.
-  const since = loaded?.since ?? new Date(deps.now()).toISOString()
-  const seen = new Set<string>(loaded?.seen ?? [])
+  // Moves on as Got6 runs (SEEN_WINDOW_MS behind), so seen stays small.
+  let since = loaded?.since ?? new Date(deps.now()).toISOString()
+  // Each seen reply's time, once looked at in this run; ids kept from the last run have none until then.
+  const seen = new Map<string, string | null>((loaded?.seen ?? []).map((id) => [id, null]))
   const noted = new Set<string>(loaded?.noted ?? [])
   const latest = new Map<string, string>(Object.entries(loaded?.replies ?? {}))
   const held = new Map<string, HeldReply>(Object.entries(loaded?.held ?? {}))
@@ -207,16 +214,29 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
   let checking = false
 
   const save = (): void => {
-    const kept = [...seen].slice(-MAX_SEEN)
+    const mark = new Date(deps.now() - SEEN_WINDOW_MS).toISOString()
+    if (mark > since) {
+      since = mark
+      // At or before the mark, a reply is never looked at again; an id kept from the last run but not found past the
+      // old mark is gone too.
+      for (const [id, at] of seen) if (at === null || at <= since) seen.delete(id)
+    }
+    const kept = [...seen.keys()].slice(-MAX_SEEN)
     deps.state?.save({ since, seen: kept, names: [...names], notices: [...notices], sent: [...sent], noted: [...noted].slice(-MAX_SEEN), replies: Object.fromEntries(latest), ...(held.size > 0 ? { held: Object.fromEntries(held) } : {}) })
   }
 
   const take = (snapshot: EngineSnapshot): void => {
     const before = seen.size
     const desk = deps.lead()
+    const live = new Set(snapshot.agents.map((agent) => agent.paneId))
     for (const { reply, answersLead } of leadReplies(deps.messages(), since, tasked, deps.answered?.() ?? [])) {
-      if (seen.has(reply.id)) continue
-      seen.add(reply.id)
+      if (seen.has(reply.id)) {
+        seen.set(reply.id, reply.at)
+        continue
+      }
+      // An ended agent's reply never wakes the lead. Not marked seen: an agent not in this snapshot yet still counts later.
+      if (!live.has(reply.paneId)) continue
+      seen.set(reply.id, reply.at)
       // Paused, the reply is not held for later; the lead's own replies never count. See wakesLeadReply for which wake it.
       // A quiet reply (nothing open, nothing new) never wakes it. A reply that doesn't wake leaves a held one's stall
       // watch on, told or not; the wait starts again from it.
@@ -236,11 +256,13 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
       if (!names.includes(reply.agentName)) names.push(reply.agentName)
       latest.set(reply.agentName, reply.id)
     }
-    if (seen.size !== before) save()
+    // Saved when something was seen, or when the since mark is due to move on (it moves on in save).
+    const due = new Date(deps.now() - SEEN_WINDOW_MS - MARK_STEP_MS).toISOString() > since
+    if (seen.size !== before || due) save()
   }
 
-  // A held reply whose agent sat idle, with no background work, for HELD_STALL_MS (or is gone) wakes the lead as any
-  // reply does, so a stalled agent is never hidden.
+  // A held reply whose agent sat idle, with no background work, for HELD_STALL_MS wakes the lead as any reply does, so a
+  // stalled agent is never hidden. One whose agent ended is dropped: an ended agent's reply is never delivered.
   const watchHeld = (snapshot: EngineSnapshot): void => {
     if (held.size === 0) return
     const byId = new Map(deps.messages().map((message) => [message.id, message]))
@@ -249,14 +271,20 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
     for (const [name, one] of [...held]) {
       const reply = byId.get(one.id)
       const agent = reply === undefined ? undefined : snapshot.agents.find((candidate) => candidate.paneId === reply.paneId)
-      const still = agent !== undefined && takesMessage(agent) && deps.background?.(agent) !== true
-      if (agent !== undefined && !still) {
+      if (agent === undefined) {
+        held.delete(name)
+        stillSince.delete(name)
+        changed = true
+        continue
+      }
+      const still = takesMessage(agent) && deps.background?.(agent) !== true
+      if (!still) {
         stillSince.delete(name)
         continue
       }
       const from = stillSince.get(name) ?? now
       stillSince.set(name, from)
-      if (agent !== undefined && now - from < HELD_STALL_MS) continue
+      if (now - from < HELD_STALL_MS) continue
       held.delete(name)
       stillSince.delete(name)
       if (!names.includes(name)) names.push(name)
@@ -287,10 +315,28 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
     return snapshot.agents.find((agent) => agent.paneId === desk.paneId && agent.workspaceId === desk.workspaceId)
   }
 
+  // Names whose reply's agent ended are dropped, so a restart never replays them.
+  const dropEnded = (snapshot: EngineSnapshot): void => {
+    const live = new Set(snapshot.agents.map((agent) => agent.paneId))
+    const byId = new Map(deps.messages().map((message) => [message.id, message]))
+    const ended = names.filter((name) => {
+      const id = latest.get(name)
+      const found = id === undefined ? undefined : byId.get(id)
+      return found !== undefined && !live.has(found.paneId)
+    })
+    if (ended.length === 0) return
+    for (const name of ended) {
+      names.splice(names.indexOf(name), 1)
+      latest.delete(name)
+    }
+    save()
+  }
+
   const nudge = async (): Promise<void> => {
     await deps.run(async (fresh) => {
       const lead = leadIn(fresh)
       if (!lead || !deps.isIdle(lead)) return
+      dropEnded(fresh)
       const nameCount = names.length
       const noticeCount = notices.length
       const questions = (deps.questions?.waiting() ?? []).slice(0, QUESTIONS_PER_NOTE)
@@ -362,6 +408,7 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
           return
         }
         watchHeld(snapshot)
+        dropEnded(snapshot)
         if (names.length === 0 && notices.length === 0 && (deps.questions?.waiting().length ?? 0) === 0) return
         const now = deps.now()
         while (sent[0] !== undefined && now - sent[0] >= HOUR_MS) sent.shift()
