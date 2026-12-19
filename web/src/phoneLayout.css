@@ -1328,3 +1328,12 @@
     white-space: normal;
   }
 }
+
+/* Proof and decision cards: the other choices stay small links beside the one main button. */
+@media (max-width: 559px) {
+  .deck-acts .link.sec2 {
+    flex: none;
+    min-height: 36px;
+    font-size: 15px;
+  }
+}
