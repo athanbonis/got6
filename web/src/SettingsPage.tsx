@@ -17,6 +17,7 @@ import { VoiceSettings } from "./VoiceSettings.js"
 import { SpeakSettings } from "./SpeakSettings.js"
 import { TalkSettings } from "./TalkSettings.js"
 import { TalkSetup } from "./TalkSetup.js"
+import { OwnerProfileSection } from "./OwnerProfileSection.js"
 import { StyleNotesPanel } from "./StyleNotesPanel.js"
 import { LowResourcesNote } from "./LowResourcesNote.js"
 import { LeadEngineChoice } from "./LeadEngineChoice.js"
@@ -345,6 +346,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
                 </div>
               )}
               {active.def.id === "profile" && <ProfileSection name={profile.name} avatar={profile.avatar} onSaveName={profile.onSaveName} onChangeAvatar={profile.onChangeAvatar} />}
+              {active.def.id === "profile" && <OwnerProfileSection />}
               {active.def.id === "extensions" && <ExtensionsSection onOpen={profile.onOpenExtensions} />}
               {active.def.id === "gate" && <GateSettings />}
               {active.def.id === "voice" && <TalkSetup />}

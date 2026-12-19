@@ -43,6 +43,8 @@ import { followUpLine, LEAD_PAUSED_REASON, type FollowAgent, type FollowUp, type
 import { describeSchedule, type Job } from "../../shared/schedule.js"
 import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
+import { setOwnerProfile, type OwnerProfileStore } from "../settings/ownerProfileStore.js"
+import { ownerProfileLines } from "../../shared/ownerProfile.js"
 import { leadListFilesTool, leadSearchFilesTool } from "./leadFindFiles.js"
 import { leadReadFileTool } from "./leadReadFile.js"
 import type { Standing } from "./repoStanding.js"
@@ -150,6 +152,8 @@ export interface LeadDeskRuntimeDeps {
   themes?: CustomThemes
   // The lead's note_style tool and the style notes in its role text; without it neither is used.
   styleNotes?: StyleNotes
+  // The lead's set_owner_profile tool and the profile lines in its role text; without it neither is used.
+  ownerProfile?: OwnerProfileStore
   // The lead's write_note tool: the Settings switch and a space's plain folder; without it the tool is not offered.
   spaceNotes?: Pick<LeadNoteDeps, "on" | "plainHome">
   // Agents whose runs have Got6's tools ask with ask_owner; for the rest an open question in a reply becomes a card.
@@ -178,6 +182,8 @@ export interface LeadDeskRuntime {
   modeForStart(): string
   // The owner's style notes for a lead that starts now; "" when there are none.
   styleNotesForStart(): Promise<string>
+  // The owner profile as the lead's lines, at a start; "" when empty or not kept.
+  profileForStart(): string
   // The mode reminder for a lead that resumed, once per Got6 run; null for any other agent or once given.
   takeReminder(paneId: string): string | null
   // The spaces this pane's tool calls touched since its last reply; empties them. For the chips on the reply.
@@ -488,6 +494,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
 
   const themeStore = deps.themes
   const styleNotes = deps.styleNotes
+  const ownerProfile = deps.ownerProfile
   const spaceNotes = deps.spaceNotes
   const noteLimiter = createNoteLimiter(sends?.now)
   const commandSlot = createCommandSlot()
@@ -553,6 +560,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       jobs: deps.schedule?.jobs,
       scheduledJobs: deps.schedule?.manage ? scheduledJobsFor(deps.schedule.manage) : undefined,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
+      setOwnerProfile: ownerProfile ? (input: unknown) => setOwnerProfile(ownerProfile, input, record) : undefined,
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
       react: deps.addLeadReaction ? (emoji, back) => reactFor(paneId, emoji, back) : undefined,
       writeNote: spaceNotes ? (input, snapshot) => leadWriteNote({ ...spaceNotes, deskWorkspaceId: () => desk.data().workspaceId, done: record }, input, snapshot) : undefined,
@@ -707,6 +715,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
 
   return {
     modeForStart: () => tone.forStart(deps.leadMode?.()),
+    profileForStart: () => (ownerProfile === undefined ? "" : ownerProfileLines(ownerProfile.read().profile)),
     styleNotesForStart: async () => (await deps.styleNotes?.read().catch(() => "")) ?? "",
     takeSpaces: (paneId) => turnSpaces.take(paneId),
     takeReminder: (paneId) => {
@@ -938,7 +947,8 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     // Saved before the start: each run reads whether it is the lead, which is always read-only and asking first.
     await desk.setDesk({ paneId: tab.paneId })
     const [memory, styleNotes, mode] = [await deps.memoryOf(personId), await runtime.styleNotesForStart(), runtime.modeForStart()]
-    runtime.setIntro(tab.paneId, (onProvider) => leadIntroText(name.name, memory, mode, styleNotes, { held: deps.leadHeld(kind), onProvider, connectors: deps.leadConnectors?.() !== false }))
+    const profileText = runtime.profileForStart()
+    runtime.setIntro(tab.paneId, (onProvider) => leadIntroText(name.name, memory, mode, styleNotes, { held: deps.leadHeld(kind), onProvider, connectors: deps.leadConnectors?.() !== false, profile: profileText }))
     const started = await engine.startAgent(name.name, kind, tab.paneId)
     if (!started.ok) {
       runtime.setIntro(tab.paneId, null)
