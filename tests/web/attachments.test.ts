@@ -1,10 +1,10 @@
 import { expect, test } from "vitest"
-import { attachmentBlock, markFailed, markReady, pastedImages, precheck, readyIds, roomFor, tooLargeText, UPLOAD_ERRORS, without, type Attachment } from "../../web/src/attachments.js"
+import { ACCEPT_ATTRIBUTE, attachmentBlock, fileKindFor, formatSize, markFailed, markReady, pastedImages, precheck, readyIds, roomFor, tooLargeText, UPLOAD_ERRORS, without, type Attachment } from "../../web/src/attachments.js"
 import { sendErrorFrom, uploadErrorFrom } from "../../web/src/api.js"
 import { imageSourceFor } from "../../web/src/imageUrls.js"
 
 const ID_A = `${"a".repeat(32)}.png`
-const uploading = (key: string): Attachment => ({ key, name: `${key}.png`, preview: `blob:${key}`, status: "uploading" })
+const uploading = (key: string): Attachment => ({ key, name: `${key}.png`, preview: `blob:${key}`, size: 1, status: "uploading" })
 
 test("only the four image types up to 25 MB pass the quick check", () => {
   expect(precheck({ type: "image/png", size: 1000 })).toBeNull()
@@ -68,4 +68,33 @@ test("upload and send errors map to what the owner reads", () => {
 test("a missing image shows as expired, other failures retry", () => {
   expect(imageSourceFor(404)).toBe("expired")
   expect(imageSourceFor(500)).toBeNull()
+})
+
+test("the file kind is decided by name first, then by type; pictures have none", () => {
+  expect(fileKindFor({ type: "", name: "Report.PDF" })).toBe("pdf")
+  expect(fileKindFor({ type: "application/vnd.ms-excel", name: "data.csv" })).toBe("csv")
+  expect(fileKindFor({ type: "text/plain", name: "notes.md" })).toBe("md")
+  expect(fileKindFor({ type: "application/json", name: "blob" })).toBe("json")
+  expect(fileKindFor({ type: "", name: "a.txt" })).toBe("txt")
+  expect(fileKindFor({ type: "", name: "page.htm" })).toBe("html")
+  expect(fileKindFor({ type: "image/png", name: "a.png" })).toBeNull()
+  expect(fileKindFor({ type: "application/zip", name: "a.zip" })).toBeNull()
+})
+
+test("PDF and text files pass the quick check up to 25 MB", () => {
+  expect(precheck({ type: "application/pdf", size: 25 * 1024 * 1024, name: "a.pdf" })).toBeNull()
+  expect(precheck({ type: "", size: 10, name: "a.csv" })).toBeNull()
+  expect(precheck({ type: "text/plain", size: 25 * 1024 * 1024 + 1, name: "a.txt" })).toBe("too_large")
+  expect(precheck({ type: "application/zip", size: 10, name: "a.zip" })).toBe("not_an_image")
+  expect(ACCEPT_ATTRIBUTE).toContain(".pdf")
+  expect(ACCEPT_ATTRIBUTE).toContain(".csv")
+})
+
+test("sizes read plainly", () => {
+  expect(formatSize(0)).toBe("0 B")
+  expect(formatSize(900)).toBe("900 B")
+  expect(formatSize(2048)).toBe("2 KB")
+  expect(formatSize(2.3 * 1024 * 1024)).toBe("2.3 MB")
+  expect(formatSize(25 * 1024 * 1024)).toBe("25.0 MB")
+  expect(formatSize(-1)).toBe("")
 })

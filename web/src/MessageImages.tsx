@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react"
-import { isHtmlId } from "../../src/shared/imageId.js"
+import { imageKindOf, isFileId, type FileKind } from "../../src/shared/imageId.js"
+import { FILE_LABELS } from "./attachments.js"
 import { Dialog } from "./Dialog.js"
-import { loadImage, type ImageSource } from "./imageUrls.js"
+import { loadImage, openAttachment, type ImageSource } from "./imageUrls.js"
 import { ZoomImage } from "./ZoomImage.js"
 
 function useImage(id: string): ImageSource | "loading" {
@@ -19,8 +20,19 @@ function useImage(id: string): ImageSource | "loading" {
 }
 
 function Thumbnail({ id, index, onOpen }: { id: string; index: number; onOpen: (source: string, label: string) => void }) {
-  if (isHtmlId(id)) return <span className="msg-image placeholder muted small">HTML file</span>
+  if (isFileId(id)) return <FileChip id={id} />
   return <ImageThumbnail id={id} index={index} onOpen={onOpen} />
+}
+
+// A sent file: its kind (the name is not kept); a PDF or text file opens in a new tab, an HTML page only in the preview.
+function FileChip({ id }: { id: string }) {
+  const label = FILE_LABELS[imageKindOf(id) as FileKind]
+  if (id.endsWith(".html")) return <span className="msg-image placeholder muted small">{label}</span>
+  return (
+    <button type="button" className="msg-image placeholder muted small" title="Open in a new tab" onClick={() => void openAttachment(id)}>
+      {label}
+    </button>
+  )
 }
 
 // A picture as a button that opens it large.

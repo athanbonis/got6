@@ -31,7 +31,7 @@ describe("html attachment checks", () => {
     expect(isHtmlFile({ type: "text/html", name: "x" })).toBe(true)
     expect(precheck({ type: "text/html", size: 10, name: "a.html" })).toBeNull()
     expect(precheck({ type: "", size: MAX_HTML_BYTES + 1, name: "a.html" })).toBe("too_large")
-    expect(precheck({ type: "text/plain", size: 10, name: "a.txt" })).toBe("not_an_image")
+    expect(precheck({ type: "application/zip", size: 10, name: "a.zip" })).toBe("not_an_image")
   })
   test("only tag-bearing UTF-8 text counts as HTML", () => {
     expect(looksLikeHtml(PAGE)).toBe(true)

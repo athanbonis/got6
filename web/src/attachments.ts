@@ -1,11 +1,12 @@
 import { ACCESS_TEXT, type AccessError } from "./access.js"
-import { MAX_ATTACHMENT_BYTES, MAX_HTML_BYTES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE } from "../../src/shared/imageId.js"
+import { MAX_ATTACHMENT_BYTES, MAX_IMAGES_PER_MESSAGE, type FileKind } from "../../src/shared/imageId.js"
 
-// One image or HTML page in the composer (an HTML page has no preview: it is empty), from pick or paste until the message is sent.
+// One image or file (HTML, PDF, text: no preview, so it is empty) in the composer, from pick or paste until the message is sent.
+// size is the file's bytes, for its chip.
 export type Attachment =
-  | { key: string; name: string; preview: string; status: "uploading" }
-  | { key: string; name: string; preview: string; status: "ready"; id: string }
-  | { key: string; name: string; preview: string; status: "failed"; error: string }
+  | { key: string; name: string; preview: string; size: number; status: "uploading" }
+  | { key: string; name: string; preview: string; size: number; status: "ready"; id: string }
+  | { key: string; name: string; preview: string; size: number; status: "failed"; error: string }
 
 export type UploadError = "not_an_image" | "too_large" | "network" | AccessError | "failed"
 
@@ -15,7 +16,7 @@ export function tooLargeText(limit: number = MAX_ATTACHMENT_BYTES): string {
 }
 
 export const UPLOAD_ERRORS: Record<UploadError, string> = {
-  not_an_image: "Not a PNG, JPEG, GIF or WebP image, or an HTML file.",
+  not_an_image: "Not a picture (PNG, JPEG, GIF, WebP), HTML, PDF or text file (.txt, .md, .json, .csv), or the file is not what its name says.",
   too_large: tooLargeText(),
   network: "Could not reach Got6.",
   ...ACCESS_TEXT,
@@ -23,20 +24,39 @@ export const UPLOAD_ERRORS: Record<UploadError, string> = {
 }
 
 const ACCEPTED_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"]
-export const ACCEPT_ATTRIBUTE = [...ACCEPTED_TYPES, "text/html", ".html", ".htm"].join(",")
+const FILE_TYPES: Record<string, FileKind> = { "text/html": "html", "application/pdf": "pdf", "text/plain": "txt", "text/markdown": "md", "application/json": "json", "text/csv": "csv" }
+const FILE_EXTENSIONS: Record<string, FileKind> = { html: "html", htm: "html", pdf: "pdf", txt: "txt", md: "md", markdown: "md", json: "json", csv: "csv" }
+export const ACCEPT_ATTRIBUTE = [...ACCEPTED_TYPES, ...Object.keys(FILE_TYPES), ".html", ".htm", ".pdf", ".txt", ".md", ".json", ".csv"].join(",")
 
-// An HTML page by its name or declared type (the browser often leaves the type empty).
+// The file kind to ask the server for, by name first (browsers often leave the type empty or odd, e.g. a .csv as Excel's), then by type.
+// null for a picture or anything else; the server checks the bytes against it.
+export function fileKindFor(file: { type: string; name?: string }): FileKind | null {
+  const extension = /\.([a-z0-9]+)$/i.exec(file.name ?? "")?.[1]?.toLowerCase()
+  if (extension !== undefined && FILE_EXTENSIONS[extension] !== undefined) return FILE_EXTENSIONS[extension]
+  return FILE_TYPES[file.type] ?? null
+}
+
+// An HTML page by its name or declared type.
 export function isHtmlFile(file: { type: string; name?: string }): boolean {
-  return file.type === "text/html" || /\.html?$/i.test(file.name ?? "")
+  return fileKindFor(file) === "html"
 }
 
 // A quick check before uploading; the server decides by the file's bytes.
 export function precheck(file: { type: string; size: number; name?: string }): UploadError | null {
-  if (isHtmlFile(file)) return file.size > MAX_HTML_BYTES ? "too_large" : null
-  if (!ACCEPTED_TYPES.includes(file.type)) return "not_an_image"
-  if (file.size > MAX_IMAGE_BYTES) return "too_large"
+  if (fileKindFor(file) === null && !ACCEPTED_TYPES.includes(file.type)) return "not_an_image"
+  if (file.size > MAX_ATTACHMENT_BYTES) return "too_large"
   return null
 }
+
+// "2.3 MB", "640 KB", "12 B": one decimal above 1 MB, none below.
+export function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return ""
+  if (bytes < 1024) return `${Math.round(bytes)} B`
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+export const FILE_LABELS: Record<FileKind, string> = { html: "HTML file", pdf: "PDF", txt: "Text file", md: "Markdown file", json: "JSON file", csv: "CSV file" }
 
 // A paste with text in it stays a text paste; only an image-only clipboard attaches.
 export function pastedImages<T extends { type: string }>(types: readonly string[], files: readonly T[]): T[] {
@@ -50,11 +70,11 @@ export function roomFor(current: readonly Attachment[], offered: number): number
 }
 
 export function markReady(list: readonly Attachment[], key: string, id: string): Attachment[] {
-  return list.map((item) => (item.key === key ? { key, name: item.name, preview: item.preview, status: "ready", id } : item))
+  return list.map((item) => (item.key === key ? { key, name: item.name, preview: item.preview, size: item.size, status: "ready", id } : item))
 }
 
 export function markFailed(list: readonly Attachment[], key: string, error: string): Attachment[] {
-  return list.map((item) => (item.key === key ? { key, name: item.name, preview: item.preview, status: "failed", error } : item))
+  return list.map((item) => (item.key === key ? { key, name: item.name, preview: item.preview, size: item.size, status: "failed", error } : item))
 }
 
 export function without(list: readonly Attachment[], keys: readonly string[]): Attachment[] {
@@ -73,10 +93,10 @@ export function readyIds(list: readonly Attachment[]): string[] {
 }
 
 export const BLOCK_TEXT: Record<"uploading" | "failed", string> = {
-  uploading: "Wait for the images to finish uploading.",
-  failed: "Remove the image that failed to upload first.",
+  uploading: "Wait for the files to finish uploading.",
+  failed: "Remove the file that failed to upload first.",
 }
 
 export function capText(): string {
-  return `Up to ${MAX_IMAGES_PER_MESSAGE} images per message.`
+  return `Up to ${MAX_IMAGES_PER_MESSAGE} files per message.`
 }

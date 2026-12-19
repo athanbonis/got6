@@ -172,3 +172,13 @@ test("the route answers with the page's state", async () => {
   expect((await app.inject({ method: "POST", url: "/api/visual-check", payload: {} })).statusCode).toBe(400)
   await app.close()
 })
+
+test("the gate keeps its 5 MB limit though the preview now opens bigger pages", async () => {
+  const r = await rig([])
+  await writeFile(r.file, Buffer.alloc(6 * 1024 * 1024, 32))
+  await r.gate.replyStored(r.reply(r.file))
+  expect(r.checks).toEqual([])
+  await writeFile(r.file, Buffer.alloc(4 * 1024 * 1024, 32))
+  await r.gate.replyStored(r.reply(r.file))
+  expect(r.checks).toEqual([r.file])
+})

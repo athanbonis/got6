@@ -991,7 +991,7 @@ export function Composer(props: ComposerProps) {
             event.target.value = ""
           }}
         />
-        {(!hasTools || toolsOpen) && <button type="button" className="icon-btn attach" aria-label="Attach images" title="Attach images (or paste or drop them)" disabled={disabled} onClick={() => picker.current?.click()}>
+        {(!hasTools || toolsOpen) && <button type="button" className="icon-btn attach" aria-label="Attach files" title="Attach pictures, HTML, PDF or text files (or paste or drop them)" disabled={disabled} onClick={() => picker.current?.click()}>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
           </svg>

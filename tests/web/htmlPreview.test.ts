@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest"
-import { fileNameOf, isPreviewEsc, MAX_PREVIEW_CHIPS, pageName, pageUrl, PREVIEW_ESC_MESSAGE, previewLinks, previewStateFrom, shortPreviewPath, sizeText, type PreviewState } from "../../web/src/htmlPreview.js"
+import { fileNameOf, isLargePage, LARGE_PAGE_BYTES, largePageText, isPreviewEsc, MAX_PREVIEW_CHIPS, pageName, pageUrl, PREVIEW_ESC_MESSAGE, previewLinks, previewStateFrom, shortPreviewPath, sizeText, type PreviewState } from "../../web/src/htmlPreview.js"
 import { createPreviewCache, NOT_FOUND_CACHE_MS, PREVIEW_CACHE_MS } from "../../web/src/previewCache.js"
 import { findHtmlLinks } from "../../web/src/localPaths.js"
 
@@ -156,4 +156,13 @@ describe("createPreviewCache", () => {
     await cache.load("p", ask)
     expect(ask).toHaveBeenCalledTimes(2)
   })
+})
+
+test("a page over 5 MB waits for a tap; smaller ones load at once", () => {
+  expect(LARGE_PAGE_BYTES).toBe(5 * 1024 * 1024)
+  expect(isLargePage(LARGE_PAGE_BYTES)).toBe(false)
+  expect(isLargePage(LARGE_PAGE_BYTES + 1)).toBe(true)
+  expect(isLargePage(0)).toBe(false)
+  expect(isLargePage(Number.NaN)).toBe(false)
+  expect(largePageText(12 * 1024 * 1024)).toBe("Large page (12 MB). It may be slow to open.")
 })

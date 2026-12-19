@@ -3,21 +3,21 @@ import type { Dirent } from "node:fs"
 import { constants } from "node:fs"
 import { copyFile, lstat, mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { IMAGE_EXTENSIONS, MAX_HTML_BYTES, MAX_IMAGE_BYTES, imageKindOf, isImageId } from "../../shared/imageId.js"
+import { IMAGE_EXTENSIONS, MAX_ATTACHMENT_BYTES, imageKindOf, isImageId, isTextKind, type FileKind } from "../../shared/imageId.js"
 import type { GitRunner } from "../core/git.js"
-import { looksLikeHtml, sniffImage } from "../core/imageType.js"
+import { looksLikeHtml, looksLikePdf, looksLikeText, sniffImage } from "../core/imageType.js"
 import { excludeLocally } from "../core/localExclude.js"
 
 export type SaveResult = { ok: true; id: string } | { ok: false; error: "not_an_image" | "too_large" }
 
 export interface ImageStore {
-  // as "html": an HTML page, stored under an id of its own with no run or serve path in the app.
-  save(bytes: Buffer, as?: "html"): Promise<SaveResult>
+  // as: a file kind the client says it is (html, pdf, txt, md, json, csv); the bytes must really be that. Without it, a picture.
+  save(bytes: Buffer, as?: FileKind): Promise<SaveResult>
   // Absolute path of a saved image; null for a bad id or a missing file.
   pathOf(id: string): Promise<string | null>
   // The image copied into the agent's own folder (images/agents/<key>/), which only that agent (and the lead) may read
   // without asking; its absolute path there. null for a bad id or pane id, a missing image or a failed copy.
-  // An HTML page goes instead to <cwd>/.superpowers/design/<id>, where the preview opens it (null without a cwd or on a link).
+  // A PDF or text file goes to the agent's folder like a picture. An HTML page goes instead to <cwd>/.superpowers/design/<id>, where the preview opens it (null without a cwd or on a link).
   forAgent(id: string, paneId: string, cwd?: string | null): Promise<string | null>
   read(id: string): Promise<Buffer | null>
   // Deletes saved images older than maxAgeMs; returns how many went.
@@ -86,6 +86,13 @@ async function sweepFolder(folder: string, maxAgeMs: number, now: number): Promi
   return removed
 }
 
+// The bytes really are the kind asked for.
+function fileMatches(bytes: Uint8Array, kind: FileKind): boolean {
+  if (kind === "html") return looksLikeHtml(bytes)
+  if (kind === "pdf") return looksLikePdf(bytes)
+  return isTextKind(kind) && looksLikeText(bytes, kind)
+}
+
 // git: when given, a design folder made in a repo goes into that clone's .git/info/exclude.
 export function createImageStore(dir: string, options: { git?: GitRunner } = {}): ImageStore {
   const root = path.resolve(dir)
@@ -106,9 +113,8 @@ export function createImageStore(dir: string, options: { git?: GitRunner } = {})
   }
   return {
     async save(bytes, as) {
-      const html = as === "html"
-      if (bytes.length > (html ? MAX_HTML_BYTES : MAX_IMAGE_BYTES)) return { ok: false, error: "too_large" }
-      const kind = html ? (looksLikeHtml(bytes) ? "html" : null) : sniffImage(bytes)
+      if (bytes.length > MAX_ATTACHMENT_BYTES) return { ok: false, error: "too_large" }
+      const kind = as === undefined ? sniffImage(bytes) : fileMatches(bytes, as) ? as : null
       if (kind === null) return { ok: false, error: "not_an_image" }
       await mkdir(root, { recursive: true })
       const id = `${randomBytes(16).toString("hex")}.${IMAGE_EXTENSIONS[kind]}`

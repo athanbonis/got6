@@ -8,7 +8,7 @@ import { isWorktreeInfo } from "./worktreeCleanup.js"
 import { isStandupBusy } from "./standup.js"
 import { accessErrorOf, type AccessError } from "./access.js"
 import type { AboutError, SpaceAbout } from "../../src/shared/spaceAbout.js"
-import { isImageId } from "../../src/shared/imageId.js"
+import { isImageId, type FileKind } from "../../src/shared/imageId.js"
 import { isSeenTime } from "../../src/shared/unread.js"
 import type { UploadError } from "./attachments.js"
 import { isOnHost, onHostFrom, setOnHost } from "./onHost.js"
@@ -153,9 +153,10 @@ export function uploadErrorFrom(status: number): UploadError {
 }
 
 // The raw bytes; the server checks the type itself and picks the file name.
-export async function uploadImage(file: Blob, html = false): Promise<UploadResult> {
+// as: the file kind asked for (html, pdf, txt, ...); none for a picture.
+export async function uploadImage(file: Blob, as?: FileKind): Promise<UploadResult> {
   try {
-    const response = await apiFetch(html ? "/api/images?as=html" : "/api/images", { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file })
+    const response = await apiFetch(as === undefined ? "/api/images" : `/api/images?as=${as}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file })
     if (!response.ok) return { ok: false, error: uploadErrorFrom(response.status) }
     const body = await readJson(response)
     const id = isRecord(body) ? body.id : undefined
