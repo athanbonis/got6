@@ -23,6 +23,11 @@ export function hiddenImageCount(links: readonly { path: string }[], fromOwner: 
 // not be written yet), shown as nothing and asked again next time.
 export type LocalImageAnswer = "show" | "none" | "retry"
 
+// Only 403 means the picture is outside the folders Got6 shows; its thumbnail becomes an off chip that says so.
+export function isOutsideFolders(status: number): boolean {
+  return status === 403
+}
+
 export function localImageAnswer(status: number, contentType: string | null): LocalImageAnswer {
   if (status === 200) return contentType !== null && /^image\/(png|jpeg|gif|webp)$/.test(contentType.split(";")[0].trim().toLowerCase()) ? "show" : "none"
   // Not allowed, too large or not an image.

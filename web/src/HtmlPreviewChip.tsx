@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { pageName, pageUrl, sizeText } from "./htmlPreview.js"
+import { fileNameOf, NOT_ALLOWED_LINE, pageName, pageUrl, sizeText } from "./htmlPreview.js"
 import type { HtmlLink } from "./localPaths.js"
 import { HtmlPreviewModal } from "./HtmlPreviewModal.js"
 import { useHtmlPreview } from "./useHtmlPreview.js"
@@ -52,15 +52,21 @@ export function HtmlPreviewChip({ link, label, fallback = null }: { link: Pick<H
     )
   }
   if (state.kind !== "ready") {
-    const line = state.kind === "checking" ? "Checking…" : state.kind === "not_found" ? "Not found" : state.kind === "on_pc" ? "Previews open on the PC" : `Too large to preview${state.bytes === null ? "" : ` · ${sizeText(state.bytes)}`}`
+    // A page line keeps its path text above the chip, so the path can still be copied.
+    const keep = state.kind === "not_allowed" ? fallback : null
+    const line = state.kind === "checking" ? "Checking…" : state.kind === "not_found" ? "Not found" : state.kind === "not_allowed" ? NOT_ALLOWED_LINE : state.kind === "on_pc" ? "Previews open on the PC" : `Too large to preview${state.bytes === null ? "" : ` · ${sizeText(state.bytes)}`}`
     return (
-      <div className="preview-chip off">
-        <ChipIcon state={state.kind === "checking" ? "checking" : state.kind === "not_found" ? "gone" : "large"} />
-        <span className="preview-chip-text">
-          <b>{name}</b>
-          <small>{line}</small>
-        </span>
-      </div>
+      <>
+        {keep}
+        <div className="preview-chip off" title={link.path}>
+          <ChipIcon state={state.kind === "checking" ? "checking" : state.kind === "not_found" || state.kind === "not_allowed" ? "gone" : "large"} />
+          <span className="preview-chip-text">
+            {/* Refused: the file name, since a tidy name like ".cache" for .cache/index.html says little. */}
+            <b>{state.kind === "not_allowed" && !label?.trim() ? fileNameOf(link.path) : name}</b>
+            <small>{line}</small>
+          </span>
+        </div>
+      </>
     )
   }
 
