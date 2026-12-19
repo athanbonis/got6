@@ -9,10 +9,10 @@ import { spaceStatuses } from "../../web/src/spaceStatus.js"
 
 const read = (file: string): string => readFileSync(path.resolve("web/src", file), "utf8")
 
-test("on a phone every tab of a space is a page, and the desk has Decisions and Log too", () => {
+test("on a phone every tab of a space is a page, the desk's too, with no Decisions or Log", () => {
   const tabs = SPACE_TABS.map((tab) => tab.id).filter((id) => id !== "messages")
   expect(pagesOf({}).map((page) => page.id)).toEqual(tabs)
-  expect(pagesOf({ leadDesk: true }).map((page) => page.id)).toEqual(["decisions", "log", ...tabs])
+  expect(pagesOf({ leadDesk: true }).map((page) => page.id)).toEqual(tabs)
 })
 
 test("pages have addresses; an unknown one is the chat", () => {
@@ -22,9 +22,10 @@ test("pages have addresses; an unknown one is the chat", () => {
   }
   expect(parseHash("#/space/w1/nothing")).toEqual({ view: "space", id: "w1" })
   expect(parseHash("#/spaces")).toEqual({ view: "spaces" })
-  expect(pageFor("decisions", {})).toBeNull()
+  expect(parseHash("#/space/w1/log")).toEqual({ view: "space", id: "w1" })
+  expect(pageFor("links", {})?.id).toBe("links")
   expect(tabOfPage("links")).toBe("links")
-  expect(tabOfPage("log")).toBe("messages")
+  expect(tabOfPage(undefined)).toBe("messages")
 })
 
 test("the phone's menu has everything the desktop head has", () => {

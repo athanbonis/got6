@@ -75,7 +75,6 @@ Source updates use plain git and your own git sign-in. Nothing goes through anot
 - **Lead**: chat with one agent that manages the rest. It creates and renames spaces, attaches repos, starts and ends agents (up to 6 at once), and wakes when they reply. Changes it makes are logged with an undo hint.
 - **Decisions**: questions and permission asks show as a deck of cards over the message box. Pick an option, or Allow / Deny. Your answer goes straight to the agent that asked.
 - **Spaces**: one per project, each with its agents. Every agent gets its own git worktree and branch. Use `@name` to send work (not needed with one agent).
-- **Activity**: a live graph of agents, messages and queues, with a list view.
 - **Panels**: a drawer with changes, decisions and extension panels. A red dot shows only when one needs you.
 - **Settings**: theme, autocomplete, lead notes, update channel and tokens used today.
 - **Extras**: usage and context meters, notifications, `!command` to run one terminal command, and design previews that open safely offline.

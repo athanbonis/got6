@@ -2,8 +2,6 @@ import { expect, test } from "vitest"
 import type { Agent, Message } from "../../src/shared/types.js"
 import {
   composerHint,
-  activity,
-  activityUnreadCount,
   canEnd,
   keepMention,
   collapsedText,
@@ -11,7 +9,6 @@ import {
   newAgentNameError,
   withMention,
   hasDetails,
-  isUnreadRow,
   needsYou,
   receipt,
   resolveTarget,
@@ -109,41 +106,6 @@ test("unreadCount ignores my own prompts and older messages", () => {
   expect(unreadCount("w1", messages, "2026-11-25T09:30:00Z")).toBe(2)
   expect(unreadCount("w1", messages, null)).toBe(3)
   expect(unreadCount("w1", messages, "2026-11-25T12:00:00Z")).toBe(0)
-})
-
-test("activity is newest first and has no prompts", () => {
-  const messages = [
-    reply("1", "w1:p1", "2026-11-25T09:00:00Z"),
-    prompt("2", "w1:p1", "2026-11-25T10:00:00Z"),
-    reply("3", "w2:p1", "2026-11-25T11:00:00Z"),
-    blocked("4", "w1:p2", "2026-11-25T12:00:00Z"),
-  ]
-  expect(activity(messages).map((m) => m.id)).toEqual(["4", "3", "1"])
-})
-
-test("isUnreadRow follows the last-seen time of the row's space", () => {
-  const seen = new Map([["w1", "2026-11-25T10:00:00Z"]])
-  expect(isUnreadRow(reply("1", "w1:p1", "2026-11-25T09:00:00Z"), seen)).toBe(false)
-  expect(isUnreadRow(reply("2", "w1:p1", "2026-11-25T10:00:00Z"), seen)).toBe(false)
-  expect(isUnreadRow(reply("3", "w1:p1", "2026-11-25T11:00:00Z"), seen)).toBe(true)
-  expect(isUnreadRow(reply("4", "w2:p1", "2026-11-25T08:00:00Z"), seen)).toBe(true)
-})
-
-test("activityUnreadCount counts unread Activity rows across spaces and skips my prompts", () => {
-  const messages = [
-    reply("1", "w1:p1", "2026-11-25T09:00:00Z"),
-    prompt("2", "w1:p1", "2026-11-25T10:30:00Z"),
-    reply("3", "w1:p1", "2026-11-25T11:00:00Z"),
-    blocked("4", "w2:p1", "2026-11-25T12:00:00Z"),
-    reply("5", "w2:p1", "2026-11-25T08:00:00Z"),
-  ]
-  expect(activityUnreadCount(messages, new Map())).toBe(4)
-  expect(activityUnreadCount(messages, new Map([["w1", "2026-11-25T10:00:00Z"]]))).toBe(3)
-  const allSeen = new Map([
-    ["w1", "2026-11-25T11:00:00Z"],
-    ["w2", "2026-11-25T12:00:00Z"],
-  ])
-  expect(activityUnreadCount(messages, allSeen)).toBe(0)
 })
 
 test("resolveTarget strips the mention", () => {
@@ -523,17 +485,12 @@ test("the box hint: one live agent needs no @name; several do", () => {
   expect(composerHint("api", [one], true)).toBe("Message alpha")
 })
 
-test("the lead's quiet turn shows on Activity but is never an unread row", () => {
+test("the lead's quiet turn is never unread", () => {
   const quiet = { ...reply("q", "w1:lead", "2026-11-25T11:00:00Z", "(quiet)"), quiet: true }
-  expect(activity([quiet]).map((m) => m.id)).toEqual(["q"])
-  expect(isUnreadRow(quiet, new Map())).toBe(false)
-  expect(activityUnreadCount([quiet], new Map())).toBe(0)
   expect(unreadCount("w1", [quiet], null)).toBe(0)
-})
   const unflagged = reply("u", "w1:lead", "2026-11-25T11:01:00Z", " (Quiet)\n")
-  expect(isUnreadRow(unflagged, new Map())).toBe(false)
   expect(unreadCount("w1", [unflagged], null)).toBe(0)
-
+})
 
 test("an idle agent whose last reply ends in (running) still counts as working, in its dot and the working line", () => {
   const ada = agent("w1:p1", "Ada")

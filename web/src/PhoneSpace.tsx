@@ -11,8 +11,6 @@ export interface PhoneSpace {
   openPage: (page: SpacePage) => void
   // One level up: from a page to the space, from the space to the list.
   onBack: () => void
-  // Open Decision cards, for the Lead desk's menu.
-  decisions: number
   // The space's agents; onPicked closes what holds them.
   agents: (onPicked: () => void) => ReactNode
 }
@@ -113,7 +111,7 @@ export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, ab
         <BottomSheet label={`Menu for ${space.label}`} title={space.label} opener={moreButton} onClose={shut}>
           <div className="sheet-about">{about(then(() => phone.openPage("links")))}</div>
           {pagesOf(space).map(({ id, label, icon }) => (
-            <SheetRow key={id} icon={icon} label={label} hint={id === "decisions" && phone.decisions > 0 ? `${phone.decisions} open` : undefined} onClick={then(() => phone.openPage(id))} />
+            <SheetRow key={id} icon={icon} label={label} onClick={then(() => phone.openPage(id))} />
           ))}
           <hr className="sheet-rule" />
           <SheetRow icon="newAgent" label="Agents" hint={String(liveCount)} onClick={() => setOpen("agents")} />

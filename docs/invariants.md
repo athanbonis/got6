@@ -216,7 +216,7 @@ Setup's agent choices (`/api/setup/choices`) carry no account name at all (a log
 
 ## 18. The lead's quiet turns are kept, never pushed at the owner
 
-A lead reply that is the marker `(quiet)` alone (any case, any whitespace around it), whatever it answers, is stored marked quiet; a stored reply with that text and the flag unset counts as quiet too. It is never shown in the Lead chat or on the phone, never unread, notified, chimed, counted in a badge or read aloud; the Activity page shows it muted and opens it in place to what the lead heard (`heard`). It never makes the owner's last shown reply stale for a 👍. The lead reacts (`react`) to the owner's message when it goes quiet, so that message does not look unanswered; a 👀 only says it is on it, so a message with 👀 alone still counts as unanswered. The lead's reactions are their own line kind and never count as the owner's 👍 or ✅.
+A lead reply that is the marker `(quiet)` alone (any case, any whitespace around it), whatever it answers, is stored marked quiet; a stored reply with that text and the flag unset counts as quiet too. It is never shown in the Lead chat or on the phone, never unread, notified, chimed, counted in a badge or read aloud. It never makes the owner's last shown reply stale for a 👍. The lead reacts (`react`) to the owner's message when it goes quiet, so that message does not look unanswered; a 👀 only says it is on it, so a message with 👀 alone still counts as unanswered. The lead's reactions are their own line kind and never count as the owner's 👍 or ✅.
 
 The lead's notebook reply during a handover is kept quiet the same way, but only a full reply with at least one of the notebook's headings: an error or an answer stays visible. A lead restart that went well shows no line in its chat; nor does one whose notebook was cut (the note keeps that); one that failed, or whose notebook was missing, old or odd, always does. An owner message that had no answer before the handover is in the new session's first message, and one typed during it goes once, after that message.
 
@@ -240,7 +240,7 @@ A reply wakes the lead once: a restart never announces again one it already took
 - `shared/leadReact.test.ts`: "chips per message in a fixed order; 👀 alone is not an answer"; "a message still waiting for its turn is not the one the lead means"
 - `web/notify.test.ts`: "shouldNotify: never for the lead's quiet turn, even on Lead"
 - `web/leadChime.test.ts`: "chime: never for the lead's quiet turn"
-- `web/derive.test.ts`: "the lead's quiet turn shows on Activity but is never an unread row"
+- `web/derive.test.ts`: "the lead's quiet turn is never unread"
 
 The lead is always read-only and asks first, decided by "is this the lead" and nothing saved per agent. Got6 reads one file of the old People data, `people/<lead id>/memory.md`, for the lead's first message (newest 12,000 characters, a missing or odd file is nothing); it never reads `people.json` and never writes under `people/`.
 

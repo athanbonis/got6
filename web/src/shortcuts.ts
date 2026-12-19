@@ -7,7 +7,6 @@ export type Section = "home" | "activity"
 
 export type ShortcutAction =
   | { type: "goTab"; tab: ShellTab }
-  | { type: "openActivity" }
   | { type: "stepTab"; step: Step }
   | { type: "stepSpace"; step: Step }
   | { type: "stepUnreadSpace"; step: Step }
@@ -47,7 +46,6 @@ export type Stop = { view: "activity" } | { view: "space"; id: string }
 // Alt+1/2 follow the tabs; Alt+A opens Activity.
 const POSITION_KEYS: ReadonlyArray<{ char: string; code: string; action: ShortcutAction }> = [
   ...SHELL_TABS.map(({ tab }, index) => ({ char: String(index + 1), code: `Digit${index + 1}`, action: { type: "goTab", tab } satisfies ShortcutAction })),
-  { char: "a", code: "KeyA", action: { type: "openActivity" } },
 ]
 const SPACE_STEP: Readonly<Record<string, Step>> = { ArrowUp: -1, ArrowDown: 1 }
 const TAB_STEP: Readonly<Record<string, Step>> = { ArrowLeft: -1, ArrowRight: 1 }

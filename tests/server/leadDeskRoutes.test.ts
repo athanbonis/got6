@@ -1124,25 +1124,6 @@ test("answered cards and record_decision calls go to the space's decisions file;
   expect(lines[1]).toMatch(/ · Which DB\? → Postgres · - · alpha · #\/space\/w1$/)
 })
 
-test("the decision log lists every space's decisions with the outcome from the card; it needs the session and has no write route", async () => {
-  const paneId = await startLead()
-  const lead = leadToken(paneId)
-  await callTool(lead, "decide", { title: "Merge alpha's PR?", options: ["Merge", "Wait"], pick: "Merge", why: "Green.", priority: "today", space: "alpha" })
-  const [merge] = desk.data().decisions
-  await call("POST", `/api/lead-desk/decisions/${merge?.id}/answer`, { option: 1, text: "Wait" })
-  await callTool(leadToken("w1:p1"), "record_decision", { question: "Which DB?", answer: "Postgres" })
-  expect((await app.inject({ method: "GET", url: "/api/lead-desk/decisions-log" })).statusCode).not.toBe(200)
-  const response = await call("GET", "/api/lead-desk/decisions-log")
-  expect(response.statusCode).toBe(200)
-  const { rows, warnings } = response.json()
-  expect(warnings).toEqual([])
-  expect(rows.map((row: { question: string; outcome: string; archived: boolean; edited: boolean; space: string }) => [row.question, row.outcome, row.archived, row.edited, row.space])).toEqual([
-    ["Merge alpha's PR?", "changed", false, false, "alpha"],
-    ["Which DB?", "chat", false, false, "alpha"],
-  ])
-  expect((await call("POST", "/api/lead-desk/decisions-log", {})).statusCode).toBe(404)
-})
-
 test("a message to the lead that starts with a card's Other… prefix closes that card as sent to the lead, once", async () => {
   const paneId = await startLead()
   await callTool(leadToken(paneId), "decide", { question: "Run the 2.11 test on the sandbox?", options: [{ label: "Yes, now", reply: "Run it now." }, "No"], pick: 0, why: "w", priority: "today", agent: "alpha" })

@@ -188,7 +188,6 @@ import type { StyleNotes } from "../settings/styleNotes.js"
 import { inGot6Turn, takesLeadMessage } from "../../shared/agentIdle.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
 import { registerProofRoute } from "../lead/proofRoute.js"
-import { registerDecisionLogRoutes } from "../spaces/decisionLogRoutes.js"
 import { leadAgentCap, type ManageApi, type RouteCall } from "../lead/leadAgents.js"
 import { accountDefaultFolder, accountNote, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools } from "../engine/adapters.js"
 import { acknowledgedIds } from "../../shared/needsYou.js"
@@ -1411,15 +1410,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     registerExtensionRoutes(app, deps.extensions, actions)
     // An extension turned off, removed or changed keeps no folder it prepared ready to open.
     deps.extensions.onStop((name) => grants.revokeWhere((grant) => name === null || grant.source.startsWith(`${name} `)))
-  }
-  if (deps.leadDesk) {
-    const desk = deps.leadDesk
-    // The Decisions tab's log: read-only, every space's decisions file.
-    registerDecisionLogRoutes(app, {
-      decisions,
-      spaces: () => (poller.current()?.spaces ?? []).filter((space) => space.id !== deskWorkspaceId()).map((space) => ({ id: space.id, label: space.label, home: spaceHomes.get(space) })),
-      cardOf: (id) => desk.data().decisions.find((card) => card.id === id),
-    })
   }
   if (deps.leadDesk && leadRuntime && deps.activity) {
     const desk = deps.leadDesk

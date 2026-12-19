@@ -38,12 +38,12 @@ describe("shortcutFor", () => {
     }
   })
 
-  test("Alt+1/2 go to Lead and Spaces in tab order, Alt+A opens Activity, by the keys' position, even while typing", () => {
+  test("Alt+1/2 go to Lead and Spaces in tab order, Alt+A is not ours, by the keys' position, even while typing", () => {
     for (const focus of everyFocus) {
       expect(shortcutFor(key("1", { altKey: true, code: "Digit1" }), context({ focus }))).toEqual({ type: "goTab", tab: "lead" })
       expect(shortcutFor(key("2", { altKey: true, code: "Digit2" }), context({ focus }))).toEqual({ type: "goTab", tab: "spaces" })
       expect(shortcutFor(key("3", { altKey: true, code: "Digit3" }), context({ focus }))).toBeNull()
-      expect(shortcutFor(key("a", { altKey: true, code: "KeyA" }), context({ focus }))).toEqual({ type: "openActivity" })
+      expect(shortcutFor(key("a", { altKey: true, code: "KeyA" }), context({ focus }))).toBeNull()
     }
   })
 
