@@ -1,18 +1,19 @@
 import { spawnSync } from "node:child_process"
 import Fastify from "fastify"
 import { expect, test } from "vitest"
+import { compactionThrash } from "../../src/shared/compactionThrash.js"
 import { autoHandoverPercent, shouldAutoHandover, type AutoHandoverFacts } from "../../src/server/handover/autoHandover.js"
 import { claudeCompactionPoint, claudeMergeArgs, claudeCompactHookArgs, claudeWorktreeHookArgs, mergeInlineSettings } from "../../src/server/engine/claude/claudeHeadless.js"
 import { compactContext, compactInstructions, createCompactHook, MAX_COMPACT_INSTRUCTIONS, parseCompactBody } from "../../src/server/engine/claude/compactHook.js"
 import { registerCompactHookRoutes } from "../../src/server/engine/claude/compactHookRoutes.js"
 import { compactHookSettings, COMPACT_HOOK_SCRIPT } from "../../src/server/engine/claude/installHook.js"
-import { NOTEBOOK_ASK, notebookFromReply } from "../../src/server/handover/handoverText.js"
+import { autoAskedNoteText, NOTEBOOK_ASK, notebookFromReply } from "../../src/server/handover/handoverText.js"
 import { NOTEBOOK_LIMIT_TEXT } from "../../src/shared/notebook.js"
 import { memoryNotebooks } from "../../src/server/handover/notebooks.js"
 
 const AGENT = { workspaceId: "w1", paneId: "w1:p1", name: "Ada" }
 
-function hook(file: string | null = null, text: string | null = null) {
+function hook(file: string | null = null, text: string | null = null, now: () => number = () => 0) {
   const notebooks = memoryNotebooks()
   const notes: string[] = []
   const handed: unknown[] = []
@@ -22,7 +23,7 @@ function hook(file: string | null = null, text: string | null = null) {
     notebookFromReply,
     decisionsFileOf: () => file,
     decisionsText: () => text,
-    tokens: () => 167_000,
+    now,
     addNote: async (_source, note, _shift, _lead, handover) => {
       notes.push(note)
       handed.push(handover)
@@ -57,7 +58,8 @@ test("PreCompact answers instructions; PostCompact saves the summary as the note
   expect(await compact.handle(parseCompactBody(body("postcompact", { summary: "## Goal\nShip it" }))!)).toBeNull()
   expect(notebooks.files.get(AGENT.paneId)).toBe("## Goal\nShip it")
   expect(notes).toHaveLength(1)
-  expect(handed).toEqual([{ kind: "compact", tokens: 167_000 }])
+  // No stale reading: the note shows no size.
+  expect(handed).toEqual([{ kind: "compact", tokens: null }])
   const first = await compact.handle(parseCompactBody(body("sessionstart"))!)
   expect(first).not.toContain("Ship it")
   // A later session start (no new summary) hands back the saved notebook itself.
@@ -146,4 +148,40 @@ test("the hook script prints the notebook headings when Got6 cannot be reached, 
   const none = run({ GOT6_PANE_ID: "" })
   expect(none.status).toBe(0)
   expect(none.stdout).toBe("")
+})
+
+test("two compactions of one session within ten minutes are thrashing; older ones, other sessions and a handover's new session are not", async () => {
+  let at = 0
+  const { compact } = hook(null, null, () => at)
+  const done = (session: string) => compact.handle(parseCompactBody(body("postcompact", { sessionId: session, summary: "## Goal\nx" }))!)
+  expect(compact.thrashing(AGENT.paneId, "s1")).toBe(false)
+  await done("s1")
+  expect(compact.thrashing(AGENT.paneId, "s1")).toBe(false)
+  at = 4 * 60_000
+  await done("s1")
+  expect(compact.thrashing(AGENT.paneId, "s1")).toBe(true)
+  expect(compact.thrashing(AGENT.paneId, "s2")).toBe(false)
+  // Ten minutes after the first, only one is recent.
+  at = 10 * 60_000 + 1
+  expect(compact.thrashing(AGENT.paneId, "s1")).toBe(false)
+})
+
+test("compactionThrash counts compactions within ten minutes", () => {
+  expect(compactionThrash([], 0)).toBe(false)
+  expect(compactionThrash([1_000, 2_000], 60_000)).toBe(true)
+  expect(compactionThrash([0, 2_000], 10 * 60_000 + 1)).toBe(false)
+})
+
+test("a thrashing session hands over at the turn end whatever the reading, even mid-task; never mid-turn or twice", () => {
+  const base = { switchOn: true, canStartFresh: true, sessionId: "s1", percent: null, readingAt: null, idle: true, lastPromptAt: null, tried: false, handingOver: false, openSteps: 3 }
+  expect(shouldAutoHandover({ ...base, thrashing: true })).toBe(true)
+  expect(shouldAutoHandover(base)).toBe(false)
+  expect(shouldAutoHandover({ ...base, thrashing: true, idle: false })).toBe(false)
+  expect(shouldAutoHandover({ ...base, thrashing: true, tried: true })).toBe(false)
+  expect(shouldAutoHandover({ ...base, thrashing: true, switchOn: false })).toBe(false)
+})
+
+test("the thrash handover's note says it keeps compacting, not a percent", () => {
+  expect(autoAskedNoteText("Ada", 0)).toMatch(/compacted twice in ten minutes.*instead of compacting again/)
+  expect(autoAskedNoteText("Ada", 72.4)).toContain("72% full")
 })

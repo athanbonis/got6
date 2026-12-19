@@ -1,5 +1,6 @@
 import type { NoteHandover } from "../../../shared/types.js"
 import { isRecord } from "../../../shared/guards.js"
+import { COMPACT_THRASH_COUNT, compactionThrash } from "../../../shared/compactionThrash.js"
 import { NOTEBOOK_HEADINGS, NOTEBOOK_LIMIT_TEXT } from "../../../shared/notebook.js"
 
 // Claude Code compacts on its own; Got6 turns that into a safe handover. PreCompact steers the summary to be a notebook,
@@ -68,11 +69,12 @@ export interface CompactHookDeps {
   decisionsFileOf: (agent: CompactAgent) => string | null
   decisionsText: (agent: CompactAgent) => string | null
   addNote: (source: { workspaceId: string; paneId: string; name: string }, text: string, shift?: boolean, leadAction?: boolean, handover?: NoteHandover) => Promise<void>
-  // The agent's context tokens now; null when unknown.
-  tokens?: (agent: CompactAgent) => number | null
+  now?: () => number
 }
 
 export interface CompactHook {
+  // True when this session has compacted twice within COMPACT_THRASH_MS: hand over by code at the turn end instead.
+  thrashing(paneId: string, sessionId: string | null): boolean
   // The text for the hook to print; null when there is nothing to add.
   handle(body: CompactBody): Promise<string | null>
 }
@@ -80,25 +82,29 @@ export interface CompactHook {
 export function createCompactHook(deps: CompactHookDeps): CompactHook {
   // Panes whose summary was just saved as the notebook (until the next session start reads it).
   const saved = new Set<string>()
-  // Context tokens at PreCompact: the reading that led to the compaction.
-  const before = new Map<string, number | null>()
+  // When each session compacted (epoch ms), newest few.
+  const compactedAt = new Map<string, number[]>()
+  const now = deps.now ?? Date.now
+  const key = (paneId: string, sessionId: string | null): string => `${paneId}\n${sessionId ?? ""}`
   return {
+    thrashing: (paneId, sessionId) => compactionThrash(compactedAt.get(key(paneId, sessionId)) ?? [], now()),
     async handle(body) {
       const agent = deps.findAgent(body.paneId)
       if (agent === undefined) return null
       const file = deps.decisionsFileOf(agent)
       if (body.event === "precompact") {
-        before.set(agent.paneId, deps.tokens?.(agent) ?? null)
         return compactInstructions(file, deps.decisionsText(agent))
       }
       if (body.event === "postcompact") {
+        const k = key(agent.paneId, body.sessionId)
+        compactedAt.set(k, [...(compactedAt.get(k) ?? []), now()].slice(-COMPACT_THRASH_COUNT))
         const notebook = body.summary === null ? null : deps.notebookFromReply(body.summary)
         if (notebook === null) return null
         if (await deps.notebooks.write(agent.paneId, notebook.text).then(() => true, () => false)) {
           saved.add(agent.paneId)
-          const tokens = before.get(agent.paneId) ?? deps.tokens?.(agent) ?? null
-          before.delete(agent.paneId)
-          await deps.addNote(agent, compactedNoteText(agent.name, body.trigger), false, false, { kind: "compact", tokens })
+          // PostCompact carries no token count, and the usage reading only moves at a turn's end (two compactions in one
+          // turn would print the same figure), so the note shows no size.
+          await deps.addNote(agent, compactedNoteText(agent.name, body.trigger), false, false, { kind: "compact", tokens: null })
         }
         return null
       }
