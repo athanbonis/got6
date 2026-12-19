@@ -3,7 +3,7 @@ import type { Selection, TextEdit } from "./composeFormat.js"
 import { insertTranscript } from "./voiceInsert.js"
 import { languageName, useVoicePrefs } from "./voicePrefs.js"
 import { IDLE_PRESS, pressStep, type PressAction, type PressEvent, type PressState } from "./voicePress.js"
-import { ensureVoiceModel, transcribe, useVoiceStatus } from "./voiceEngine.js"
+import { ensureVoiceModel, transcribe, useVoiceStatus, voiceModelProblem } from "./voiceEngine.js"
 import { RecordingError, startRecording, type Recorder } from "./voiceRecorder.js"
 import { micState, type MicState, type VoicePhase, type VoiceProblem } from "./voiceText.js"
 
@@ -54,7 +54,7 @@ export function useVoice(options: { getField: () => VoiceField | null; apply: (e
       const audio = await (await pending).stop()
       const current = latest.current
       if (!(await ensureVoiceModel(current.prefs))) {
-        setProblem("download")
+        setProblem(voiceModelProblem())
         return
       }
       const text = await transcribe(audio, languageName(current.prefs.language))

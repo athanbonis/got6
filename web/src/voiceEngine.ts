@@ -84,6 +84,42 @@ function request(build: (id: number) => WorkerRequest, transfer: Transferable[],
   })
 }
 
+// A load that has not answered by then failed: the runtime can hang instead of failing (a refused file, a browser that
+// cannot start it), and the page must not stay on "Getting the voice model: 100%".
+export const LOAD_TIMEOUT_MS = 60_000
+
+export function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      onTimeout()
+      reject(new Error("timed out"))
+    }, ms)
+    work.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error instanceof Error ? error : new Error("failed"))
+      },
+    )
+  })
+}
+
+// Why ensureVoiceModel said no: the files are not downloaded, or they are and the model would not start here.
+export function voiceModelProblem(): "download" | "load" {
+  return status.phase === "failed" ? "load" : "download"
+}
+
+// Drops a worker that hung, failing what waits on it; the next use makes a new one.
+function dropWorker(): void {
+  worker?.terminate()
+  worker = null
+  for (const entry of waiting.values()) entry.fail()
+  waiting.clear()
+}
+
 // A model is loaded and can write down speech now (Talk's live words skip their pass until then).
 export function voiceReady(): boolean {
   return status.phase === "ready"
@@ -100,7 +136,7 @@ export function ensureVoiceModel(prefs: VoicePrefs): Promise<boolean> {
     if (mine !== epoch) return false
     setStatus({ phase: "loading", percent: 100, model })
     try {
-      await request((id) => ({ type: "load", id, model: model.id, device: model.device }), [])
+      await withTimeout(request((id) => ({ type: "load", id, model: model.id, device: model.device }), []), LOAD_TIMEOUT_MS, dropWorker)
       if (mine !== epoch) return false
       setStatus({ phase: "ready", percent: 100, model })
       return true
@@ -123,11 +159,8 @@ export function transcribe(audio: Float32Array, language: string | null): Promis
 
 // Stops the worker and forgets the loaded model, so a turned-off voice costs nothing.
 export function stopVoice(): void {
-  worker?.terminate()
-  worker = null
+  dropWorker()
   epoch++
-  for (const entry of waiting.values()) entry.fail()
-  waiting.clear()
   loading = null
   setStatus(IDLE)
 }
