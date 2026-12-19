@@ -24,11 +24,9 @@ import {
   linkInLine,
   otherPrefix,
   projectLines,
-  readRailFolded,
   streamItems,
   doneBursts,
   withPrefix,
-  writeRailFolded,
   type ChatCard,
   type StreamItem,
 } from "../../web/src/leadChat.js"
@@ -221,17 +219,6 @@ test("first run: only the desk, no lead messages, nothing sent yet", () => {
   expect(isFirstRun([{ id: "desk" }], "desk", 1, false)).toBe(false)
   expect(isFirstRun([{ id: "desk" }], "desk", 0, true)).toBe(false)
   expect(isFirstRun([{ id: "desk" }], "desk", 0, false, false)).toBe(false)
-})
-
-test("the rail's fold is kept locally", () => {
-  const map = new Map<string, string>()
-  const store = { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value) }
-  expect(readRailFolded(store)).toBe(false)
-  writeRailFolded(store, true)
-  expect(readRailFolded(store)).toBe(true)
-  const throwing = { getItem: () => { throw new Error("blocked") }, setItem: () => { throw new Error("blocked") } }
-  expect(readRailFolded(throwing)).toBe(false)
-  expect(() => writeRailFolded(throwing, true)).not.toThrow()
 })
 
 describe("landing", () => {

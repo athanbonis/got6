@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from "react"
-import { layoutMode } from "./layout.js"
 import { phoneHistory } from "./phoneHistory.js"
 import { isSpacePage, type SpacePage } from "./spacePages.js"
 
 export type ActivityItem = { spaceId: string; messageId: string }
-export type Route = { view: "activity"; item?: ActivityItem } | { view: "space"; id: string; page?: SpacePage } | { view: "spaces"; all?: true } | { view: "lead" } | { view: "settings" } | { view: "usage" } | { view: "none" }
+export type Route = { view: "activity"; item?: ActivityItem } | { view: "space"; id: string; page?: SpacePage } | { view: "spaces" } | { view: "lead" } | { view: "settings" } | { view: "usage" } | { view: "none" }
 
 const SPACE_PREFIX = "#/space/"
-// The Spaces tab: the shell with its layers. #/spaces/all is the plain list of spaces, a page of its own on phones.
+// The Spaces tab: the shell with its layers. #/spaces/all was a plain list of spaces; old links open the tab.
 const SPACES = "#/spaces"
-const SPACES_ALL = "#/spaces/all"
+const OLD_SPACES_ALL = "#/spaces/all"
 const ACTIVITY = "#/activity"
 const ACTIVITY_PREFIX = `${ACTIVITY}/`
 // Lead is the home page; old Today, Brief and Board links open it.
@@ -49,10 +48,14 @@ export function isOldHomeHash(hash: string): boolean {
   return hash === TODAY || hash === OLD_BRIEF || hash === OLD_BOARD
 }
 
+// The old plain list of spaces, rewritten to the Spaces tab.
+export function isOldSpacesHash(hash: string): boolean {
+  return hash === OLD_SPACES_ALL
+}
+
 export function parseHash(hash: string): Route {
   if (hash === ACTIVITY) return { view: "activity" }
-  if (hash === SPACES) return { view: "spaces" }
-  if (hash === SPACES_ALL) return { view: "spaces", all: true }
+  if (hash === SPACES || hash === OLD_SPACES_ALL) return { view: "spaces" }
   if (hash === SETTINGS) return { view: "settings" }
   if (hash === USAGE) return { view: "usage" }
   if (hash === LEAD || isOldHomeHash(hash)) return { view: "lead" }
@@ -68,7 +71,7 @@ export function hashFor(route: Route): string {
     return route.item ? `${ACTIVITY_PREFIX}${encodeURIComponent(route.item.spaceId)}/${encodeURIComponent(route.item.messageId)}` : ACTIVITY
   }
   if (route.view === "space") return SPACE_PREFIX + encodeURIComponent(route.id) + (route.page === undefined ? "" : `/${route.page}`)
-  if (route.view === "spaces") return route.all ? SPACES_ALL : SPACES
+  if (route.view === "spaces") return SPACES
   if (route.view === "lead") return LEAD
   if (route.view === "settings") return SETTINGS
   if (route.view === "usage") return USAGE
@@ -84,16 +87,9 @@ export function routeKey(route: Route): string {
   return hashFor(route)
 }
 
-// Phones move in levels (historyLevels.ts); wider windows just change the address.
-function onPhone(): boolean {
-  return layoutMode(window.innerWidth) === "compact"
-}
-
 // Replaces the address without a new history entry, so Back skips a redirect.
 export function replaceRoute(next: Route): void {
-  if (onPhone()) return phoneHistory().go(next, true)
-  const { pathname, search } = window.location
-  window.location.replace(`${pathname}${search}${hashFor(next) || "#"}`)
+  phoneHistory().go(next, true)
 }
 
 export function useRoute(): [Route, (route: Route) => void] {
@@ -103,21 +99,6 @@ export function useRoute(): [Route, (route: Route) => void] {
     window.addEventListener("hashchange", onChange)
     return () => window.removeEventListener("hashchange", onChange)
   }, [])
-  const navigate = useCallback((next: Route) => {
-    if (onPhone()) return phoneHistory().go(next)
-    // An open sheet (a tablet's message menu) gives its entry back first.
-    phoneHistory().settled(() => {
-      window.location.hash = hashFor(next)
-    })
-  }, [])
+  const navigate = useCallback((next: Route) => phoneHistory().go(next), [])
   return [route, navigate]
-}
-
-// The Spaces tab shows the shell; only #/spaces/all shows the plain list.
-export function isSpacesList(route: Route): boolean {
-  return route.view === "spaces" && route.all === true
-}
-
-export function isSpacesShell(route: Route): boolean {
-  return route.view === "spaces" && route.all !== true
 }

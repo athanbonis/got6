@@ -18,6 +18,6 @@ test("Settings finds the moved items, also by their old menu names", () => {
   expect(first("extensions")).toMatchObject({ key: "extensions", section: "extensions" })
 })
 
-test("Usage is in the menu on phones only", () => {
-  expect(PROFILE_ITEMS_BEFORE_USAGE.filter((item) => item.phoneOnly === true).map((item) => item.id)).toEqual(["usage"])
+test("Usage is in the menu: the top bar has no readout", () => {
+  expect(PROFILE_ITEMS_BEFORE_USAGE.map((item) => item.id)).toContain("usage")
 })

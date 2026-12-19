@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { Agent, PendingPermission, Space } from "../../src/shared/types.js"
 import { layerAtY } from "../../web/src/shell/shellGeometry.js"
-import { SPACES_CLOSED, artSize, agentLine, openHint, pressSpaces, tapLayer, agentState, spaceRows, spacesSummary, stateText, topicLine, visibleRows } from "../../web/src/shell/shellSpaceRows.js"
+import { agentLine, openHint, agentState, spaceRows, spacesSummary, stateText, topicLine } from "../../web/src/shell/shellSpaceRows.js"
 
 const agent = (paneId: string, workspaceId: string, extra: Partial<Agent> = {}): Agent => ({ paneId, tabId: "t", workspaceId, name: paneId, agentType: "claude", status: "idle", sessionId: null, cwd: "C:/x", managed: true, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null, ...extra })
 const space = (id: string, extra: Partial<Space> = {}): Space => ({ id, label: `Space ${id}`, homeFolder: null, homeLabel: null, topic: "", links: [], ...extra })
@@ -71,19 +71,6 @@ test("a topic is one short line, long pieces dropped", () => {
   expect(Array.from(topicLine("x".repeat(60))).length).toBeLessThanOrEqual(26)
 })
 
-test("with nothing picked the list holds what the header counts: waiting agents first, then working; idle only when a space has neither", () => {
-  const view = spaceRows({ ...none, spaces: [space("a"), space("b"), space("c")], agents: [agent("a1", "a"), agent("a3", "a", { status: "working" }), agent("a2", "a", { status: "blocked" }), agent("b1", "b", { status: "working" }), agent("c1", "c")] })
-  expect(visibleRows(view, null).map((row) => [row.id, row.agents.map((one) => one.paneId)])).toEqual([["a", ["a2", "a3"]], ["b", ["b1"]]])
-  expect(visibleRows(view, "b").map((row) => [row.id, row.agents.length])).toEqual([["b", 1]])
-  expect(visibleRows(view, "gone")).toEqual([])
-  expect(visibleRows(spaceRows({ ...none, spaces: [space("b")], agents: [agent("b1", "b")] }), null)).toEqual([])
-  const idleNeeds = spaceRows({ ...none, spaces: [space("d")], agents: [agent("d1", "d")], decisions: [decision({ paneId: null, workspaceId: "d" })] })
-  expect(visibleRows(idleNeeds, null).map((row) => [row.id, row.agents.map((one) => one.paneId)])).toEqual([["d", ["d1"]]])
-  expect(visibleRows(idleNeeds, null)[0].text).toBe("decision waits")
-  expect(agentLine(visibleRows(idleNeeds, null)[0].agents[0])).toBe("")
-  expect(agentLine(visibleRows(idleNeeds, "d")[0].agents[0])).toBe("idle")
-})
-
 test("a press lands on the nearest open layer, none outside the stack", () => {
   // 400x280: scale 0.5, step 28; five layers centred at y 140.
   expect([84, 112, 140, 168, 196].map((y) => layerAtY(y, 400, 280, 5))).toEqual([0, 1, 2, 3, 4])
@@ -94,35 +81,6 @@ test("a press lands on the nearest open layer, none outside the stack", () => {
   expect(layerAtY(140, 400, 280, 5, undefined, 200)).toBe(2)
   expect(layerAtY(140, 400, 280, 5, undefined, 20)).toBeNull()
   expect(layerAtY(140, 400, 280, 5, undefined, 390)).toBeNull()
-})
-
-test("artSize: a phone box sizes the drawing from its width, a wide box fits it inside", () => {
-  expect(artSize({ w: 0, h: 0 })).toEqual({ w: 0, h: 0 })
-  expect(artSize({ w: 350, h: 120 })).toEqual({ w: 455, h: 319 })
-  expect(artSize({ w: 640, h: 360 })).toEqual({ w: 514, h: 360 })
-})
-
-test("pressSpaces: whole opens, a layer picks and unpicks, off the layers closes", () => {
-  const open = pressSpaces(SPACES_CLOSED, "w1")
-  expect(open).toEqual({ open: true, picked: null })
-  const picked = pressSpaces(open, "w1")
-  expect(picked).toEqual({ open: true, picked: "w1" })
-  expect(pressSpaces(picked, "w2")).toEqual({ open: true, picked: "w2" })
-  expect(pressSpaces(picked, "w1")).toEqual({ open: true, picked: null })
-  expect(pressSpaces(picked, null)).toEqual(SPACES_CLOSED)
-})
-
-test("tapLayer: the first press picks, a second on the picked layer opens its space", () => {
-  const open = pressSpaces(SPACES_CLOSED, null)
-  expect(tapLayer(open, "w1")).toEqual({ kind: "pick", next: { open: true, picked: "w1" } })
-  const picked = { open: true, picked: "w1" }
-  expect(tapLayer(picked, "w1")).toEqual({ kind: "open", spaceId: "w1" })
-  expect(tapLayer(picked, "w2")).toEqual({ kind: "pick", next: { open: true, picked: "w2" } })
-  expect(tapLayer(picked, null)).toEqual({ kind: "pick", next: SPACES_CLOSED })
-})
-
-test("tapLayer: more only picks and unpicks", () => {
-  expect(tapLayer({ open: true, picked: "more" }, "more")).toEqual({ kind: "pick", next: { open: true, picked: null } })
 })
 
 test("openHint: names the picked space, none for more or no rows", () => {

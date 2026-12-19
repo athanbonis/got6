@@ -1,10 +1,7 @@
 import { Dialog } from "./Dialog.js"
 
 const ROWS: ReadonlyArray<readonly [string, string]> = [
-  ["Ctrl+K (Cmd+K)", "Search; in the message box, a link"],
-  ["Alt+1 / Alt+2", "Go to Lead / Spaces"],
-  ["Alt+← / Alt+→", "Previous / next tab (Lead, Spaces)"],
-  ["Alt+A", "Open Activity"],
+  ["Ctrl+K (Cmd+K)", "A link, in the message box"],
   ["Alt+↑ / Alt+↓", "Previous / next space"],
   ["Alt+Shift+↑ / Alt+Shift+↓", "Previous / next unread space"],
   ["↑ / ↓ or k / j", "Select a message"],

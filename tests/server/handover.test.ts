@@ -329,3 +329,58 @@ test("a message typed during a handover shows on the agent as held, and the new 
   await poller.tick()
   expect(shift()?.toSessionId).toBe("s-new")
 })
+
+// A restart between the notebook reply and the new session's first message.
+async function restartWithoutSession(): Promise<void> {
+  await app.close()
+  const snap = sampleSnapshot()
+  snap.agents[0] = { ...snap.agents[0], sessionId: null }
+  await setup({ snap })
+}
+
+test("a restart that cut a handover off: the new session starts from the saved notebook, typed text waits and goes after, once", async () => {
+  expect((await handover()).statusCode).toBe(202)
+  await pushReply(events, "w1:p1", NOTEBOOK, "s-1")
+  await restartWithoutSession()
+
+  // Claimed at start: a message typed now is held, not refused and not sent into a session without the notebook.
+  const held = await send("Also check the docs.")
+  expect([held.statusCode, held.json()]).toEqual([202, { held: true }])
+  expect(sentTexts()).toEqual([])
+
+  await poller.tick()
+  expect(engine.fresh).toEqual([["w1:p1", null]])
+  const [first, after] = sentTexts()
+  expect(first.startsWith(TAKEOVER_LINE)).toBe(true)
+  expect(first).toContain(NOTEBOOK)
+  expect(after).toContain("Also check the docs.")
+  expect(store.notes().filter((note) => note.shift === true)).toHaveLength(1)
+
+  await poller.tick()
+  expect(sentTexts()).toHaveLength(2)
+  expect(engine.fresh).toHaveLength(1)
+
+  // The shift line closes it: another restart claims nothing.
+  await restartWithoutSession()
+  await poller.tick()
+  expect(sentTexts()).toEqual([])
+  expect(engine.fresh).toEqual([])
+})
+
+test("a restart before the notebook came, or an owner's own New session, claims nothing", async () => {
+  expect((await handover()).statusCode).toBe(202)
+  await restartWithoutSession()
+  await poller.tick()
+  expect(sentTexts()).toEqual([])
+  expect(engine.fresh).toEqual([])
+  expect((await send("hello")).statusCode).toBe(200)
+})
+
+test("an agent with no session id takes the owner's New session and a message; neither is refused", async () => {
+  await restartWithoutSession()
+  const fresh = await app.inject({ method: "POST", url: "/api/agents/w1:p1/fresh", headers: json, payload: JSON.stringify({ expectName: "alpha" }) })
+  expect(fresh.statusCode).toBe(204)
+  expect(engine.fresh).toEqual([["w1:p1", null]])
+  expect((await send("hello")).statusCode).toBe(200)
+  expect(sentTexts()).toEqual(["hello"].map((text) => expect.stringContaining(text)))
+})

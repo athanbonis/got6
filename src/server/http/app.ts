@@ -82,6 +82,7 @@ import type { EngineEvents } from "../engine/engineEvents.js"
 import { storeEngineReplies } from "../engine/engineReplies.js"
 import { createOpenSteps, trackEngineTodos } from "../agentTools/stallWatch.js"
 import { createStepNudger, STEPS_NUDGE_TEXT } from "../engine/stepNudge.js"
+import { createBusyCheck, createBusyGuard } from "../engine/leadBusy.js"
 import type { StepStore } from "../agentTools/stepStore.js"
 import { createSpaceAutoLinks } from "../spaces/spaceAutoLinks.js"
 import { createReposOf } from "../repos/spaceRepos.js"
@@ -129,7 +130,7 @@ import { registerSpendCapRoutes } from "../usage/spendCapRoutes.js"
 import { registerSpendLimitRoutes } from "../usage/spendLimitRoutes.js"
 import { registerLimitsHistoryRoutes } from "../usage/limitsHistoryRoutes.js"
 import type { LimitsHistory } from "../usage/limitsHistory.js"
-import { SETTING_DEFAULTS, speechRuntimeOn } from "../../shared/got6Settings.js"
+import { checkSettingValue, LEAD_BUSY_SECONDS_DEFAULT, SETTING_DEFAULTS, speechRuntimeOn } from "../../shared/got6Settings.js"
 import { registerExtraReposRoutes } from "../repos/extraReposRoutes.js"
 import { attachExtraRepo, createExtraAttacher, type AttachDeps } from "../repos/attachExtraRepo.js"
 import { extraWorktreesText } from "../worktrees/extraWorktrees.js"
@@ -187,7 +188,6 @@ import type { StyleNotes } from "../settings/styleNotes.js"
 import { inGot6Turn, takesLeadMessage } from "../../shared/agentIdle.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
 import { registerProofRoute } from "../lead/proofRoute.js"
-import { registerDecisionLogRoutes } from "../spaces/decisionLogRoutes.js"
 import { leadAgentCap, type ManageApi, type RouteCall } from "../lead/leadAgents.js"
 import { accountDefaultFolder, accountNote, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools } from "../engine/adapters.js"
 import { acknowledgedIds } from "../../shared/needsYou.js"
@@ -448,6 +448,7 @@ type SnapshotAgent = EngineSnapshot["agents"][number]
 // The composition root: builds the shared pieces and registers every route module.
 // How often the scheduler looks for due jobs.
 const SCHEDULE_CHECK_MS = 60_000
+const BUSY_CHECK_MS = 2000
 
 const defaultLeadFacts = (): LeadFacts => leadFacts({ loginWorks: async () => null, providerReady: () => false })
 
@@ -515,7 +516,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return { ...config, frameAncestor: config.frameAncestor ?? deviceListener?.expected()?.origin ?? null }
   }
   const deviceListener = phoneStore ? createDeviceListener(() => app.routing, { allowAddress: deps.phone?.allowAddress }) : null
-  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES, frameSources: () => ["'self'", ...deviceFrameSources(devicePreviews())] }) : undefined
+  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES, frameSources: () => ["'self'", ...deviceFrameSources(devicePreviews())], voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)) }) : undefined
 
   const startContext = createStartContext(now)
   const notebooks = deps.notebooks ?? memoryNotebooks()
@@ -774,6 +775,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     },
     send: (agent, text, options) => (options.system === true ? sendSystem(agent, text, options) : sendPrompt(agent, text, options.replyTo, undefined, false, options.images ?? [], options.bare ?? false, undefined, options.pastes, undefined, false, false, options.context)),
     messages: () => store.all(),
+    notes: () => store.notes(),
     notebooks,
     addNote,
     tokens: (agent) => readingTokens(usage.usage(agent.paneId, agent.sessionId)),
@@ -954,6 +956,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // 👍 reactions the engine took but the store could not save; shown for this process.
   const unsavedReactions: Reaction[] = []
   let visualGate: VisualGate | null = null
+  // The busy guard: an owner message waits on a working lead (see engine/leadBusy.ts).
+  const busyGuard = createBusyGuard()
+  const leadBusyMs = (): number => {
+    const checked = checkSettingValue("leadBusySeconds", deps.got6Settings?.value("leadBusySeconds"))
+    return (typeof checked === "number" ? checked : LEAD_BUSY_SECONDS_DEFAULT) * 1000
+  }
   if (deps.replies) {
     // One nudge a session to an agent that has made about 8 tool calls without a step list.
     const stepNudger = createStepNudger()
@@ -968,6 +976,21 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         await send.sendSystem(agent, STEPS_NUDGE_TEXT)
       })
     })
+    // A timer, not tool-call events: a long step makes no events. Decides again on a fresh snapshot, for the same agent.
+    const checkBusy = createBusyCheck({
+      guard: busyGuard,
+      leadPaneId: () => deps.leadDesk?.data().paneId ?? null,
+      current: (paneId) => poller.current()?.agents.find((agent) => agent.paneId === paneId),
+      messages: () => store.all(),
+      runFresh: runFreshUnderGuard(guard, poller),
+      takesMidTurn: (agent) => adapterFor(agent.agentType)?.takesMidTurn === true,
+      send: (agent, text) => send.sendSystem(agent, text),
+      waitMs: leadBusyMs,
+      now: () => Date.now(),
+    })
+    const busyTimer = setInterval(() => void checkBusy().catch(() => undefined), BUSY_CHECK_MS)
+    busyTimer.unref()
+    app.addHook("onClose", async () => clearInterval(busyTimer))
     const interim =(agent: SnapshotAgent, sessionId: string | null): boolean => subagents.running(agent.paneId, sessionId, Date.now()).length > 0
     const autoLinks = createSpaceAutoLinks({
       spaceHomes,
@@ -1057,7 +1080,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })
   registerConnectionsRoutes(app, { store: deps.connections ?? createConnectionsStore(), gh: deps.prStatusGh ?? null, adapters: connectionAdapters })
   const talkWaits = createTalkWaits()
-  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, handoverUnderway: handovers.underway, isLead: isDeskLead, doneEntries: leadRuntime ? () => leadRuntime.done() : undefined, leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined, talkOn, talkSent: talkWaits.add, deviceName: deviceGate ? (request) => deviceGate.deviceOf(request)?.name : undefined })
+  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, handoverUnderway: handovers.underway, isLead: isDeskLead, doneEntries: leadRuntime ? () => leadRuntime.done() : undefined, leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined, talkOn, talkSent: talkWaits.add, leadSent: leadRuntime ? (text) => leadRuntime.discussed(text) : undefined, deviceName: deviceGate ? (request) => deviceGate.deviceOf(request)?.name : undefined })
   const setup = {
     gate: setupGate,
     run: deps.runSetup ?? createSetupRunner(),
@@ -1136,7 +1159,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       },
       now,
     })
-  registerQueueHookRoutes(app, { hookToken, queue: commandQueue, enabled: () => deps.got6Settings?.value("commandQueue") === true })
+  registerQueueHookRoutes(app, { hookToken, queue: commandQueue, enabled: () => deps.got6Settings?.value("commandQueue") === true, lead: { isDeskLead: (paneId) => deps.leadDesk?.data().paneId === paneId, on: () => deps.got6Settings?.value("leadChoresOff") !== false } })
   registerQueueCancelRoute(app, { queue: commandQueue })
   // An agent that is not working holds no slot (it stopped, was interrupted or died); a changed slot count takes effect.
   poller.onTick?.(async (snapshot) => {
@@ -1388,15 +1411,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     // An extension turned off, removed or changed keeps no folder it prepared ready to open.
     deps.extensions.onStop((name) => grants.revokeWhere((grant) => name === null || grant.source.startsWith(`${name} `)))
   }
-  if (deps.leadDesk) {
-    const desk = deps.leadDesk
-    // The Decisions tab's log: read-only, every space's decisions file.
-    registerDecisionLogRoutes(app, {
-      decisions,
-      spaces: () => (poller.current()?.spaces ?? []).filter((space) => space.id !== deskWorkspaceId()).map((space) => ({ id: space.id, label: space.label, home: spaceHomes.get(space) })),
-      cardOf: (id) => desk.data().decisions.find((card) => card.id === id),
-    })
-  }
   if (deps.leadDesk && leadRuntime && deps.activity) {
     const desk = deps.leadDesk
     registerProofRoute(app, {
@@ -1496,6 +1510,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       if (timer) clearInterval(timer)
     })
   }
+
+  // Before the first request: a handover the last run was cut off in is claimed again, so no message slips in before its
+  // notebook and the new session's first message go.
+  app.addHook("onReady", async () => {
+    const snapshot = poller.current() ?? (await poller.tick().catch(() => null))
+    if (snapshot) handovers.adopt(snapshot)
+  })
 
   return app
 }

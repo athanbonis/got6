@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.14.0
+
+### New
+
+- New lead shell, on phone and desktop. The Lead chat floats over a blurred, living Shell; the small shell button in the top bar brings it forward, a tap opens it into one ring per space with its name and status, and a tap on a name shows that space's agents, with an Open button. There are no Lead/Spaces tabs and no bottom bar: off Lead, the Back buttons go to Lead and carry its waiting dot. Back to chat, Esc and the button return. Lead replies sit in a light glass bubble, and while the lead works a bubble of three breathing dots shows and the Shell speeds up a little. Talk, voice input and Read aloud keep working.
+- Sidebar: a "Scheduled" section under the spaces lists your scheduled jobs, one row each with its next run; "+" adds one, and a row's menu runs, pauses, skips, cancels or deletes it. What agents left running shows under it.
+- The lead stays free to answer: its foreground chores (heavy commands, gh writes, gh or push loops, long sleeps) are refused with a hint to run them in the background or hand them to a helper (Settings: "Lead keeps chores off its shell", on by default). If the owner waits more than 30 s (Settings: "Ask a busy lead to answer after"), Got6 asks the lead once to hand off and answer. Nothing new shows on screen.
+
+### Changed
+
+- Desktop now has the phone's design: one structure at every width, with the same Lead page, sidebar drawer and controls, only centred on a wide screen. The list column, the Spaces toggle, the projects rail, the Progress strip, the top-bar usage rings and devices pill, the selection bar and the Alt+1/Alt+2 and Alt+Left/Right shortcuts are removed.
+- A restart in the middle of a handover no longer leaves the agent stuck: at start Got6 finishes a handover it was cut off in (the notebook came, the new session never began) and starts the fresh session from the saved notebook; a message to an agent that has no session yet now starts a fresh one instead of showing "Not sent".
+- The new lead shell is the only one. The old Lead/Spaces tabs, the Spaces page and the shell glide into a reply's avatar are removed.
+- Sidebar: no Lead desk or Activity rows. Usage is in Settings and scheduled jobs are in the sidebar.
+- The Activity page (agent feed, unread filter, mark all read, what the lead did) and its Alt+A shortcut are gone. So are the Lead desk's Decisions tab, the decision log page (with the phone Decisions and Log pages), the desk's done feed and the `/api/lead-desk/decisions-log` route. Open cards stay in the Lead deck; agents still record decisions in each space's decisions file.
+- Search is gone: no search box in the top bar, no Ctrl+K, no search API.
+- Lead no longer dims the chat after 3 minutes without input.
+- Settings › Lead has a "Paused" switch to pause or resume the lead.
+- Desktop message box: no formatting bar at rest. A small bar (bold, italic, strikethrough, code, link) floats over selected text, like on the phone; Tab reaches it and Esc goes back to the box. The shortcuts work as before. On the Lead, Ask / Auto and "Where we stand?" sit beside the attach button.
+- A picture, video or page a reply names outside the space and agent folders (for example under ~/.cache) now shows a chip that says "Not in a space folder". Before, its chip showed "Checking…" and then vanished.
+- Attachments can be up to 25 MB each (images were 10 MB, HTML pages 5 MB). You can also attach PDF and text files (.txt, .md, .json, .csv); the type is checked by the file's content, and a tap on the file chip opens it in a new tab. A sent file shows as "name · size" on one line (long names cut in the middle). The file stays on disk and the agent gets its path. A file that is still too big says the limit in one line. The HTML preview opens pages up to 25 MB; a page over 5 MB asks "Open anyway" first so it cannot stall a phone.
+
 ## v0.13.0
 
 ### New

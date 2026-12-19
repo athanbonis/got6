@@ -41,22 +41,6 @@ export function unreadCount(workspaceId: string, messages: Message[], lastSeen: 
   return messages.filter((message) => message.workspaceId === workspaceId && isUnreadMessage(message, lastSeen)).length
 }
 
-export function activity(messages: Message[]): Message[] {
-  return messages
-    .filter((message) => message.kind !== "prompt")
-    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
-}
-
-export function isUnreadRow(message: Message, lastSeen: ReadonlyMap<string, string>): boolean {
-  if (isQuietReply(message)) return false
-  const seen = lastSeen.get(message.workspaceId)
-  return seen === undefined || message.at > seen
-}
-
-export function activityUnreadCount(messages: Message[], lastSeen: ReadonlyMap<string, string>): number {
-  return messages.filter((message) => message.kind !== "prompt" && isUnreadRow(message, lastSeen)).length
-}
-
 function targetOf(agent: Agent, body: string): Target {
   if (agent.gone) return { error: "agent_gone" }
   if (!SUPPORTED_AGENT_TYPES.includes(agent.agentType)) return { error: "unsupported_agent" }

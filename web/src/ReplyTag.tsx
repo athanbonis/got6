@@ -73,7 +73,6 @@ function Receipt({ usage, opener, onClose }: { usage: ReplyUsage; opener: RefObj
             ))}
           </tbody>
         </table>
-        <p className="note">Saved needs a baseline run of the same turn; none is measured yet.</p>
       </div>
     </BottomSheet>
   )

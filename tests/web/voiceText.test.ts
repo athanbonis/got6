@@ -8,7 +8,7 @@ test("mic errors map to a problem", () => {
 })
 
 test("every problem has a short plain message", () => {
-  const problems: VoiceProblem[] = ["denied", "no-mic", "download", "unsupported", "transcribe", "too-long"]
+  const problems: VoiceProblem[] = ["denied", "no-mic", "download", "load", "unsupported", "transcribe", "too-long"]
   for (const problem of problems) {
     const text = voiceProblemText(problem)
     expect(text.length).toBeGreaterThan(10)
@@ -24,4 +24,9 @@ test("a permission, download or support problem switches the mic off; a bad clip
   expect(micState({ phase: "idle", problem: null })).toBe("ready")
   expect(micState({ phase: "recording", problem: null })).toBe("recording")
   expect(micState({ phase: "working", problem: null })).toBe("working")
+})
+
+test("a model that would not start leaves the mic on to try again", () => {
+  expect(micState({ phase: "idle", problem: "load" })).toBe("ready")
+  expect(voiceProblemText("load")).not.toBe(voiceProblemText("download"))
 })

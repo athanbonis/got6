@@ -16,7 +16,6 @@ import "./voice.css"
 import "./avatars.css"
 import "./setup.css"
 import "./leadDesk.css"
-import "./decisionLog.css"
 import "./phone.css"
 import "./gatePanel.css"
 import "./bottomSheet.css"
@@ -29,6 +28,13 @@ import { withoutKey } from "./url.js"
 
 // The server marks the page it serves on the phone listener; the desktop app never loads there.
 const phoneMode = document.documentElement.dataset.got6Mode === "phone"
+
+// The old "New lead shell" switch saved this per browser; the shell is the only look now.
+try {
+  window.localStorage.removeItem("got6:leadShell")
+} catch {
+  // Storage blocked: nothing was saved.
+}
 
 const cleanUrl = withoutKey(window.location.href)
 if (cleanUrl !== null) window.history.replaceState(window.history.state, "", cleanUrl)

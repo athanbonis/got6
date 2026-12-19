@@ -15,7 +15,7 @@ export interface SpaceDecisions {
   append(file: string, entry: DecisionEntry): Promise<void>
   // Sync, for the first prompt that is decided before its first await; "" when there is no file.
   readNow(file: string): string
-  // The whole file for the log view; null when there is none; throws when it can't be read.
+  // The whole file; null when there is none; throws when it can't be read.
   readAll(file: string): Promise<string | null>
   // The decisions files in the data folder (a plain space's own file is found through its space).
   list(): Promise<string[]>

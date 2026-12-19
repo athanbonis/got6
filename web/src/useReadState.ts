@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import type { AppState, Message, Space } from "../../src/shared/types.js"
 import { saveReadState, markSpaceUnread } from "./api.js"
-import { seenUpdatesForAll } from "./activityFilter.js"
 import { newDividerId } from "./chatRows.js"
 import { shouldMarkSeen } from "./derive.js"
 import { spaceMessages as shownInSpace, type History } from "./history.js"
 import { readLastSeen, writeLastSeen } from "./lastSeen.js"
 import { holdAfterMark, holdOnOpen, localSeenAfterUnread, mayMarkSeen } from "./markUnread.js"
-import { readUpdates, seenMap, totalUnread, unreadCounts } from "./unread.js"
+import { readUpdates, seenMap, unreadCounts } from "./unread.js"
 
 const NO_COUNTS: Readonly<Record<string, number>> = {}
 const NO_READ_STATE: Readonly<Record<string, string>> = {}
@@ -21,7 +20,6 @@ export interface ReadStateInput {
   messages: Message[]
   history: History
   // Everything loaded, for Unread and Mark all read.
-  loadedActivity: Message[]
   currentSpaceId: string | null
   // The channel shown now, if any.
   openId: string | null
@@ -35,10 +33,8 @@ export interface ReadStateInput {
 export interface ReadState {
   lastSeen: Map<string, string>
   unreadBySpace: Map<string, number>
-  activityUnread: number
   newMarker: NewMarker | null
   markUnread: (spaceId: string, beforeMessageId?: string) => Promise<void>
-  markAllRead: () => void
 }
 
 function newest(ats: string[]): string | null {
@@ -47,7 +43,7 @@ function newest(ats: string[]): string | null {
 
 // What this browser has seen, what the server says was seen, and the unread counts from both.
 export function useReadState(input: ReadStateInput): ReadState {
-  const { state, spaces, messages, history, loadedActivity, currentSpaceId, openId, openSpaceId, spaceMessages, visible, refresh } = input
+  const { state, spaces, messages, history, currentSpaceId, openId, openSpaceId, spaceMessages, visible, refresh } = input
   const [seen, setSeen] = useState<Record<string, string>>({})
   const [newMarker, setNewMarker] = useState<NewMarker | null>(null)
   // The open space the user marked unread; not marked seen again until it is left.
@@ -59,7 +55,6 @@ export function useReadState(input: ReadStateInput): ReadState {
   const spaceIds = new Set([...spaces.map((space) => space.id), ...messages.map((message) => message.workspaceId), ...Object.keys(serverUnread), ...Object.keys(serverSeen)])
   const lastSeen = seenMap(spaceIds, localSeen, serverSeen, state?.readCutoff ?? null)
   const unreadBySpace = unreadCounts(serverUnread, serverSeen, state?.readCutoff ?? null, localSeen, messages)
-  const activityUnread = totalUnread(unreadBySpace)
   const seenUpTo = newest(spaceMessages.map((message) => message.at))
 
   // Fixed when the channel opens, before it is marked seen, so arriving messages do not move it.
@@ -103,11 +98,5 @@ export function useReadState(input: ReadStateInput): ReadState {
     await refresh()
   }
 
-  const markAllRead = () => {
-    const updates = seenUpdatesForAll(loadedActivity, lastSeen)
-    for (const [spaceId, at] of Object.entries(updates)) writeLastSeen(spaceId, at)
-    setSeen((prev) => ({ ...prev, ...updates }))
-  }
-
-  return { lastSeen, unreadBySpace, activityUnread, newMarker, markUnread, markAllRead }
+  return { lastSeen, unreadBySpace, newMarker, markUnread }
 }

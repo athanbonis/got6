@@ -476,21 +476,6 @@
   box-shadow: -6px 0 20px var(--bar-shadow);
 }
 
-@media (min-width: 1180px) {
-  .app[data-layout="wide"] .shell.with-drawer {
-    padding-right: 620px;
-  }
-
-  .app[data-layout="wide"] .panels-drawer {
-    box-shadow: none;
-  }
-}
-
-/* The rail gives way to the drawer, so the chat keeps its width. */
-.shell.with-drawer .lead-rail {
-  display: none;
-}
-
 .panels-tabs-row {
   flex: none;
   display: flex;

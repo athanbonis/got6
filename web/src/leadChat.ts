@@ -1,4 +1,4 @@
-import type { Decision } from "../../src/shared/leadDesk.js"
+import { aboutCardPrefix, type Decision } from "../../src/shared/leadDesk.js"
 import type { DoneEntry } from "../../src/shared/leadDone.js"
 import type { Message, Note, NoteHandover, PendingPermission, Space } from "../../src/shared/types.js"
 import { isGoodRestart } from "../../src/shared/handoverLine.js"
@@ -171,9 +171,8 @@ export function withPrefix(text: string, prefix: string): string {
   return text.trim() === "" ? prefix : `${prefix}${text}`
 }
 
-export function otherPrefix(title: string): string {
-  return `About ${title.replace(/\s+/g, " ").trim()}: `
-}
+// The same prefix the server looks for to close the card once the message is sent.
+export const otherPrefix = aboutCardPrefix
 
 export type ProjectTone = "needs" | "ok" | "idle"
 
@@ -233,26 +232,6 @@ export const FIRST_RUN_EXAMPLES: readonly string[] = [
   "Bump dependencies in org/web, one PR",
 ]
 
-const RAIL_KEY = "got6:leadRail"
-
-type RailStore = Pick<Storage, "getItem" | "setItem">
-
-export function readRailFolded(store: RailStore | null): boolean {
-  try {
-    return store?.getItem(RAIL_KEY) === "folded"
-  } catch {
-    return false
-  }
-}
-
-export function writeRailFolded(store: RailStore | null, folded: boolean): void {
-  try {
-    store?.setItem(RAIL_KEY, folded ? "folded" : "open")
-  } catch {
-    // Not kept; the rail opens next time.
-  }
-}
-
 // Landing: back on Lead after this long away, the calm view opens at the bottom of the chat.
 export const LANDING_AWAY_MS = 30 * 60_000
 
@@ -267,7 +246,7 @@ export function landingAskKey(cards: readonly ChatCard[]): string | null {
 
 const SEEN_KEY = "got6:leadSeen"
 
-export function readLeadSeen(store: RailStore | null): number | null {
+export function readLeadSeen(store: Pick<Storage, "getItem" | "setItem"> | null): number | null {
   try {
     const value = Number(store?.getItem(SEEN_KEY) ?? "")
     return Number.isFinite(value) && value > 0 ? value : null
@@ -283,7 +262,7 @@ export function leadNewId(messages: readonly Pick<Message, "id" | "kind" | "at">
   return messages.find((message) => message.kind !== "prompt" && message.at > seen)?.id ?? null
 }
 
-export function writeLeadSeen(store: RailStore | null, at: number): void {
+export function writeLeadSeen(store: Pick<Storage, "getItem" | "setItem"> | null, at: number): void {
   try {
     store?.setItem(SEEN_KEY, String(at))
   } catch {

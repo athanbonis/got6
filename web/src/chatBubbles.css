@@ -498,7 +498,6 @@
   white-space: nowrap;
 }
 
-
 /* Stays in the tree for aria-live; takes no space when empty. */
 .bubble-chat .working-line:empty,
 .bubble-chat .agent-notice:empty {
@@ -630,91 +629,49 @@
   outline-offset: 1px;
 }
 
-/* "Where we stand?" at the right end of the box's formatting row. A container, so a narrow box drops the text
-   and keeps the icon (its title is the label). */
-.format-row {
-  container-type: inline-size;
-  display: flex;
-  flex-basis: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: -2px 0 2px -4px;
+/* Desktop: the Lead's Ask / Auto and "Where we stand?" in the box's bottom row, beside attach. The box is a container,
+   so a narrow box drops the text and keeps the icon (its title is the label). */
+.composer-box:has(> .composer-aside-row) {
+  container: composer-box / inline-size;
 }
 
-.format-row > .format-bar {
+.composer-aside-row {
+  display: inline-flex;
   flex: none;
-  margin: 0;
+  align-self: center;
+  align-items: center;
 }
 
-.format-row .stand-btn {
+.composer-aside-row .stand-btn {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 5px;
+  min-height: 32px;
   color: var(--muted);
   white-space: nowrap;
 }
 
-.format-row .stand-btn:hover {
+.composer-aside-row .stand-btn:hover {
   color: var(--focus);
 }
 
-.format-row .stand-btn:hover .stand-label {
+.composer-aside-row .stand-btn:hover .stand-label {
   text-decoration: underline;
 }
 
-@container (max-width: 330px) {
+@container composer-box (max-width: 400px) {
   .stand-label {
     display: none;
   }
 }
 
-/* The lead's Ask / Auto switch, left of "Where we stand?" in the format row. */
+/* The lead's Ask / Auto switch, left of "Where we stand?" in the box's bottom row. */
 .lead-aside {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 10px;
-}
-
-.lead-mode {
-  display: inline-flex;
-  align-items: center;
-}
-
-.lead-mode .inline-error {
-  margin-left: 6px;
-}
-
-.lead-mode-btn {
-  padding: 1px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.lead-mode-btn + .lead-mode-btn {
-  border-left: none;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-}
-
-.lead-mode-btn:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.lead-mode-btn[aria-pressed="true"] {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.lead-mode-btn:disabled {
-  cursor: default;
 }
 
 /* Jump to latest: a round glass button at the feed's bottom right, in the dock so it sits above the deck, asks and box. */

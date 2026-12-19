@@ -96,6 +96,17 @@ describe("loadLocalImage", () => {
     expect(apiFetch).toHaveBeenCalledTimes(1)
   })
 
+  test("only a 403 marks a picture as outside the allowed folders, for its off chip", async () => {
+    apiFetch.mockResolvedValueOnce(reply(403)).mockResolvedValueOnce(reply(413)).mockResolvedValueOnce(reply(404))
+    const { isOutside, loadLocalImage } = await import("../../web/src/localImageUrls.js")
+    await loadLocalImage("/home/abonis/.cache/x/shot.png")
+    await loadLocalImage("/home/x/big.png")
+    await loadLocalImage("/home/x/later.png")
+    expect(isOutside("/home/abonis/.cache/x/shot.png")).toBe(true)
+    expect(isOutside("/home/x/big.png")).toBe(false)
+    expect(isOutside("/home/x/later.png")).toBe(false)
+  })
+
   test("missing, server errors and a network failure are not remembered", async () => {
     const { loadLocalImage } = await import("../../web/src/localImageUrls.js")
     apiFetch.mockResolvedValueOnce(reply(404)).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(reply(500)).mockResolvedValueOnce(reply(200))

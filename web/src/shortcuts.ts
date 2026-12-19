@@ -1,15 +1,10 @@
 import type { ReactionEmoji } from "../../src/shared/types.js"
-import { SHELL_TABS, type ShellTab } from "./shellTabs.js"
 
 export type Step = 1 | -1
 
 export type Section = "home" | "activity"
 
 export type ShortcutAction =
-  | { type: "focusSearch" }
-  | { type: "goTab"; tab: ShellTab }
-  | { type: "openActivity" }
-  | { type: "stepTab"; step: Step }
   | { type: "stepSpace"; step: Step }
   | { type: "stepUnreadSpace"; step: Step }
   | { type: "moveSelection"; step: Step }
@@ -38,20 +33,11 @@ export interface ShortcutContext {
   focus: FocusKind
   dialogOpen: boolean
   hasSelection: boolean
-  // On a Mac, Option+Left/Right move by word in a text field, so they stay there.
-  mac?: boolean
 }
 
 export type Stop = { view: "activity" } | { view: "space"; id: string }
 
-// By position only: the number pad sends Alt codes, and Option+key types characters on a Mac.
-// Alt+1/2 follow the tabs; Alt+A opens Activity.
-const POSITION_KEYS: ReadonlyArray<{ char: string; code: string; action: ShortcutAction }> = [
-  ...SHELL_TABS.map(({ tab }, index) => ({ char: String(index + 1), code: `Digit${index + 1}`, action: { type: "goTab", tab } satisfies ShortcutAction })),
-  { char: "a", code: "KeyA", action: { type: "openActivity" } },
-]
 const SPACE_STEP: Readonly<Record<string, Step>> = { ArrowUp: -1, ArrowDown: 1 }
-const TAB_STEP: Readonly<Record<string, Step>> = { ArrowLeft: -1, ArrowRight: 1 }
 const SELECT_STEP: Readonly<Record<string, Step>> = { ArrowUp: -1, k: -1, ArrowDown: 1, j: 1 }
 
 function plainKeyAction(key: string, shiftKey: boolean, context: ShortcutContext): ShortcutAction | null {
@@ -72,15 +58,8 @@ function plainKeyAction(key: string, shiftKey: boolean, context: ShortcutContext
 }
 
 function altKeyAction(input: KeyInput, context: ShortcutContext): ShortcutAction | null {
-  const { key, shiftKey, code, altGraph } = input
+  const { key, shiftKey, altGraph } = input
   if (context.dialogOpen || altGraph === true) return null
-  const target = POSITION_KEYS.find((entry) => entry.code === code)
-  if (target !== undefined) {
-    const types = key.length === 1 && key.toLowerCase() !== target.char
-    return shiftKey || (types && context.focus === "text") ? null : target.action
-  }
-  const tabStep = TAB_STEP[key]
-  if (tabStep !== undefined) return shiftKey || (context.mac === true && context.focus === "text") ? null : { type: "stepTab", step: tabStep }
   const step = SPACE_STEP[key]
   if (step === undefined) return null
   return shiftKey ? { type: "stepUnreadSpace", step } : { type: "stepSpace", step }
@@ -89,7 +68,6 @@ function altKeyAction(input: KeyInput, context: ShortcutContext): ShortcutAction
 export function shortcutFor(input: KeyInput, context: ShortcutContext): ShortcutAction | null {
   const { key, ctrlKey, metaKey, altKey, shiftKey } = input
   if (key === "Escape") return { type: "escape" }
-  if ((ctrlKey || metaKey) && !altKey && !shiftKey && key.toLowerCase() === "k") return { type: "focusSearch" }
   if (ctrlKey || metaKey) return null
   if (altKey) return altKeyAction(input, context)
   if (context.focus === "text") return null

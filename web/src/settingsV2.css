@@ -144,5 +144,5 @@
 /* A focused field scrolls clear of the bar above and, narrow, the phone's bottom bar or keyboard below. */
 .settings-page :is(input, textarea, select, button, [role="switch"]) { scroll-margin-top: 16px; scroll-margin-bottom: 16px; }
 @media (max-width: 760px) {
-  .settings-page :is(input, textarea, select, button, [role="switch"]) { scroll-margin-bottom: calc(var(--tabbar-height, 56px) + 24px); }
+  .settings-page :is(input, textarea, select, button, [role="switch"]) { scroll-margin-bottom: 24px; }
 }

@@ -301,16 +301,10 @@
   padding: 0;
 }
 
-
-
-
 .pg-fine {
   font-size: 12px;
   color: var(--muted);
 }
-
-
-
 
 .pg-bar {
   height: 8px;
@@ -428,30 +422,6 @@
 .pg-nolist {
   margin-top: 4px;
   font-size: 13px;
-  color: var(--muted);
-}
-
-
-
-
-
-
-/* Lead: one chip per space with a running job, above the chat. */
-.pg-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  margin: 8px 12px 0;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-}
-
-.pg-strip-lbl {
-  margin-right: 4px;
-  font-size: 12px;
   color: var(--muted);
 }
 

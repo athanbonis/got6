@@ -61,7 +61,7 @@ function HelperLines({ entries, item = false }: { entries: HelperEntry[]; item?:
 export function AgentTags({ agent, kind, onModel }: { agent: Agent; kind: string | null; onModel?: () => void }) {
   const model = modelTag(agent)
   const text = agentTagText(kind, model)
-  // The Lead desk's lead (beta) is tagged lead too.
+  // The overall lead (deskLead) is tagged lead too.
   const lead = !agent.gone && (agent.delegate || agent.deskLead === true)
   return (
     <>

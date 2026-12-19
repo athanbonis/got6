@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { DECISIONS_HEADER, parseEntries } from "../../src/server/spaces/decisionLog.js"
-import { buildLog, fileHash, lineHash } from "../../src/server/spaces/decisionRows.js"
+import { fileHash, lineHash } from "../../src/server/spaces/decisionRows.js"
 import { diskSpaceDecisions } from "../../src/server/spaces/spaceDecisions.js"
 import { makeTempDir } from "./tempDir.js"
 
@@ -47,7 +47,6 @@ test("appends one line at a time under a header, in order, and never rewrites wh
   expect(decisions.readNow(file)).toBe(after)
 })
 
-const space = { id: "w1", label: "a", archived: false }
 
 test("Got6 keeps a hash of each line it writes and of the file; a hand edit no longer matches", async () => {
   const decisions = diskSpaceDecisions(data, root)
@@ -63,8 +62,8 @@ test("Got6 keeps a hash of each line it writes and of the file; a hand edit no l
   // A new instance reads the same record from disk.
   expect(await diskSpaceDecisions(data, root).known(file)).toEqual(known)
   await writeFile(file, text.replace("one", "ONE"), "utf8")
-  const log = buildLog([{ space, file, text: await decisions.readAll(file), known: await decisions.known(file) }], () => undefined)
-  expect(log.rows.map((row) => row.edited)).toEqual([true, false])
+  const edited = parseEntries((await decisions.readAll(file)) ?? "").map((one) => !known?.lines.includes(lineHash(one.line)))
+  expect(edited).toEqual([true, false])
 })
 
 test("lines already in a file Got6 had not written before are trusted at the first append", async () => {
@@ -73,8 +72,9 @@ test("lines already in a file Got6 had not written before are trusted at the fir
   await mkdir(path.dirname(file), { recursive: true })
   await writeFile(file, "# Old\n\n- 2026-11-01 09:00 · old → yes · - · owner · card x\n", "utf8")
   await decisions.append(file, entry("new"))
-  const log = buildLog([{ space, file, text: await decisions.readAll(file), known: await decisions.known(file) }], () => undefined)
-  expect(log.rows.map((row) => row.edited)).toEqual([false, false])
+  const known = await decisions.known(file)
+  const edited = parseEntries((await decisions.readAll(file)) ?? "").map((one) => !known?.lines.includes(lineHash(one.line)))
+  expect(edited).toEqual([false, false])
 })
 
 test("readAll is null for no file; list shows the data folder's files", async () => {

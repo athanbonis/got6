@@ -3,7 +3,7 @@ import type { Agent } from "../../src/shared/types.js"
 import { sendErrorFrom } from "../../web/src/api.js"
 import { switchModelResultFrom } from "../../web/src/agentApi.js"
 import { isAppState } from "../../src/shared/guards.js"
-import { activityUnreadCount, needsYou, unreadCount } from "../../web/src/derive.js"
+import { needsYou, unreadCount } from "../../web/src/derive.js"
 import { canSubmitSwitch, currentModelId, IDLE_REASON, modelErrorFrom, modelErrorText, modelTag, savedText, switchChange, switchMenuItems, switchOffer } from "../../web/src/agentControls.js"
 import { firstFocusIndex } from "../../web/src/menuKeys.js"
 import { sendErrorText } from "../../web/src/sendErrors.js"
@@ -118,6 +118,5 @@ test("notes in state never count as unread, activity or waiting", () => {
   const state = { engineUp: true, spaces: [], agents: [], messages: [], unread: {}, readState: {}, readCutoff: null, history: { all: null, spaces: {} }, reactions: [], leadReactions: [], me: { displayName: "Ada", avatar: null }, accounts: [], alerts: [], models: {}, kinds: {}, notes: [note], groups: [] }
   expect(isAppState(state)).toBe(true)
   expect(unreadCount("w1", state.messages, null)).toBe(0)
-  expect(activityUnreadCount(state.messages, new Map())).toBe(0)
   expect(needsYou(agent(), state.messages, new Set())).toBe(false)
 })

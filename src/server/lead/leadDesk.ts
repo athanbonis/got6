@@ -63,6 +63,7 @@ export interface LeadDesk {
   markLeadTold(ids: readonly string[], at: string | null): Promise<void>
   // Dismissed by the owner or withdrawn by the lead; only an open card. delivery: how the agent that raised it is told.
   // A question sent to the lead may also be settled (its agent ended, or it was answered in the space).
+  // Closed "to_lead": the owner wrote to the lead about it ("Other…"), so it counts as told.
   close(id: string, closed: DecisionClosed, delivery?: DecisionDelivery): Promise<CloseDecision>
   // Undoes an answer or a dismissal that never reached the lead.
   reopen(id: string): Promise<void>
@@ -335,7 +336,9 @@ export function createMemoryLeadDesk(persist: (text: string) => Promise<void> = 
         if (found.answer !== null) return { next: null, result: { ok: false, error: "answered" } }
         const settling = closed.how === "settled" && found.closed?.how === "to_lead"
         if (found.closed !== undefined && !settling) return { next: null, result: { ok: false, error: "closed" } }
-        const decision: Decision = { ...found, closed, ...(delivery ? { delivery } : {}) }
+        // Closed "to_lead" here, the lead already has it (the owner wrote to it about the card): never typed in again.
+        const told = closed.how === "to_lead" && !settling ? { leadTold: closed.at } : {}
+        const decision: Decision = { ...found, closed, ...told, ...(delivery ? { delivery } : {}) }
         const decisions = trimDone(current.decisions.map((old) => (old.id === id ? decision : old)))
         return { next: { ...current, decisions }, result: { ok: true, decision } }
       }),

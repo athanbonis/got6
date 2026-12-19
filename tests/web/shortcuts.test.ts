@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest"
-import { neighbourTab } from "../../web/src/shellTabs.js"
 import {
   moveSelection,
   nextUnreadStop,
@@ -31,45 +30,21 @@ describe("shortcutFor", () => {
     expect(shortcutFor(key("ArrowDown"), context())).toEqual({ type: "moveSelection", step: 1 })
   })
 
-  test("Ctrl+K and Cmd+K focus the search field, even while typing", () => {
+  test("Ctrl+K and Cmd+K are not Got6 shortcuts any more", () => {
     for (const focus of everyFocus) {
-      expect(shortcutFor(key("k", { ctrlKey: true }), context({ focus }))).toEqual({ type: "focusSearch" })
-      expect(shortcutFor(key("k", { metaKey: true }), context({ focus }))).toEqual({ type: "focusSearch" })
-    }
-    expect(shortcutFor(key("K", { ctrlKey: true }), context())).toEqual({ type: "focusSearch" })
-    expect(shortcutFor(key("k", { ctrlKey: true }), context({ dialogOpen: true }))).toEqual({ type: "focusSearch" })
-  })
-
-  test("Alt+1/2 go to Lead and Spaces in tab order, Alt+A opens Activity, by the keys' position, even while typing", () => {
-    for (const focus of everyFocus) {
-      expect(shortcutFor(key("1", { altKey: true, code: "Digit1" }), context({ focus }))).toEqual({ type: "goTab", tab: "lead" })
-      expect(shortcutFor(key("2", { altKey: true, code: "Digit2" }), context({ focus }))).toEqual({ type: "goTab", tab: "spaces" })
-      expect(shortcutFor(key("3", { altKey: true, code: "Digit3" }), context({ focus }))).toBeNull()
-      expect(shortcutFor(key("a", { altKey: true, code: "KeyA" }), context({ focus }))).toEqual({ type: "openActivity" })
+      expect(shortcutFor(key("k", { ctrlKey: true }), context({ focus }))).toBeNull()
+      expect(shortcutFor(key("k", { metaKey: true }), context({ focus }))).toBeNull()
     }
   })
 
-  test("Alt+digit never takes keys that type something", () => {
-    // Windows Alt codes come from the number pad.
-    expect(shortcutFor(key("2", { altKey: true, code: "Numpad2" }), context({ focus: "text" }))).toBeNull()
-    expect(shortcutFor(key("2", { altKey: true, code: "Numpad2" }), context())).toBeNull()
-    // A key without its position is not enough.
-    expect(shortcutFor(key("2", { altKey: true }), context())).toBeNull()
-    // Option+2 types "@" on some Mac layouts; Option+A types "å".
-    expect(shortcutFor(key("@", { altKey: true, code: "Digit2" }), context({ focus: "text" }))).toBeNull()
-    expect(shortcutFor(key("@", { altKey: true, code: "Digit2" }), context())).toEqual({ type: "goTab", tab: "spaces" })
-    expect(shortcutFor(key("å", { altKey: true, code: "KeyA" }), context({ focus: "text" }))).toBeNull()
-    // AltGr arrives as Ctrl+Alt on Windows, or as AltGraph.
-    expect(shortcutFor(key("²", { altKey: true, ctrlKey: true, code: "Digit2" }), context())).toBeNull()
-    expect(shortcutFor(key("2", { altKey: true, altGraph: true, code: "Digit2" }), context())).toBeNull()
-    expect(shortcutFor(key("2", { altKey: true, metaKey: true, code: "Digit2" }), context())).toBeNull()
-    expect(shortcutFor(key("2", { altKey: true, shiftKey: true, code: "Digit2" }), context())).toBeNull()
-    expect(shortcutFor(key("4", { altKey: true, code: "Digit4" }), context())).toBeNull()
+  test("Alt+digit and Alt+A are not ours: there are no tabs to go to", () => {
+    for (const focus of everyFocus) {
+      for (const [char, code] of [["1", "Digit1"], ["2", "Digit2"], ["a", "KeyA"]]) expect(shortcutFor(key(char, { altKey: true, code }), context({ focus }))).toBeNull()
+    }
   })
 
-  test("tab and space moves wait while a dialog, menu or the search panel is open", () => {
+  test("space moves wait while a dialog or menu is open", () => {
     const open = context({ dialogOpen: true })
-    expect(shortcutFor(key("2", { altKey: true, code: "Digit2" }), open)).toBeNull()
     expect(shortcutFor(key("ArrowDown", { altKey: true }), open)).toBeNull()
     expect(shortcutFor(key("a", { altKey: true, code: "KeyA" }), open)).toBeNull()
   })
@@ -94,14 +69,11 @@ describe("shortcutFor", () => {
     }
   })
 
-  test("Alt+ArrowLeft/Right step the tab, even while typing, but not Option+arrows in a Mac text field", () => {
+  test("Alt+ArrowLeft/Right are left to the browser", () => {
     for (const focus of everyFocus) {
-      expect(shortcutFor(key("ArrowRight", { altKey: true }), context({ focus }))).toEqual({ type: "stepTab", step: 1 })
-      expect(shortcutFor(key("ArrowLeft", { altKey: true }), context({ focus }))).toEqual({ type: "stepTab", step: -1 })
+      expect(shortcutFor(key("ArrowRight", { altKey: true }), context({ focus }))).toBeNull()
+      expect(shortcutFor(key("ArrowLeft", { altKey: true }), context({ focus }))).toBeNull()
     }
-    expect(shortcutFor(key("ArrowRight", { altKey: true }), context({ focus: "text", mac: true }))).toBeNull()
-    expect(shortcutFor(key("ArrowRight", { altKey: true, shiftKey: true }), context())).toBeNull()
-    expect(shortcutFor(key("ArrowRight", { altKey: true }), context({ dialogOpen: true }))).toBeNull()
   })
 
   test("Ctrl+Alt+Arrow is not ours", () => {
@@ -149,7 +121,7 @@ describe("shortcutFor", () => {
     }
   })
 
-  test("an open dialog leaves only Ctrl+K, Esc and ? active", () => {
+  test("an open dialog leaves only Esc and ? active", () => {
     const open = context({ dialogOpen: true, hasSelection: true })
     expect(shortcutFor(key("ArrowDown"), open)).toBeNull()
     expect(shortcutFor(key("j"), open)).toBeNull()
@@ -250,14 +222,5 @@ describe("message action keys", () => {
       expect(shortcutFor(key(name, { shiftKey, altKey: true }), context({ hasSelection: true }))).toBeNull()
     }
     expect(shortcutFor(key("E", { shiftKey: true }), context({ hasSelection: true }))).toBeNull()
-  })
-})
-
-describe("neighbourTab", () => {
-  test("Lead and Spaces are neighbours; the ends have none", () => {
-    expect(neighbourTab("lead", 1)).toBe("spaces")
-    expect(neighbourTab("spaces", -1)).toBe("lead")
-    expect(neighbourTab("lead", -1)).toBeNull()
-    expect(neighbourTab("spaces", 1)).toBeNull()
   })
 })

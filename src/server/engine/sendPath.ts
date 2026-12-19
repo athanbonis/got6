@@ -7,16 +7,23 @@ import type { Message } from "../../shared/types.js"
 import { adapterFor } from "./adapters.js"
 import type { Engine, EngineSnapshot, TurnTicket } from "./engine.js"
 import type { Pickups } from "./pickups.js"
+import { isFileId } from "../../shared/imageId.js"
 import type { ImageStore } from "../messages/images.js"
 import { messageSource, type Store } from "../messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
 
 // Every file is there to be read.
+// The text with the paths of attached files on their own lines after it.
+export function withFiles(text: string, paths: readonly string[]): string {
+  return [text.trim(), ...paths].filter((part) => part !== "").join("\n")
+}
+
 const allThere = async (files: readonly string[]): Promise<boolean> => (await Promise.all(files.map((file) => access(file).then(() => true, () => false)))).every(Boolean)
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
-export type AttachedImage = { id: string; path: string }
+// name and size: set for an attached file (display only, kept with the message).
+export type AttachedImage = { id: string; path: string; name?: string; size?: number }
 
 // Agents the app started that have not had a prompt from it yet; the first prompt carries the space's context
 // (spaces/spaceContext.ts makes it).
@@ -150,7 +157,8 @@ export function createSendPath(deps: SendPathDeps): SendPath {
   ): Promise<SendOutcome> => {
     const adapter = adapterFor(agent.agentType)
     if (!adapter) return { ok: false, status: 422, error: "unsupported_agent" }
-    if (images.length > 0 && !adapter.withImages && adapter.imagesApart !== true) return { ok: false, status: 422, error: "images_unsupported" }
+    // Only pictures need the agent to take images; a file (HTML, PDF, text) is a path in the text for any agent.
+    if (images.some((image) => !isFileId(image.id)) && !adapter.withImages && adapter.imagesApart !== true) return { ok: false, status: 422, error: "images_unsupported" }
     // Got6 does these itself (switch, rename, fresh start); sent, they would put its state out of step with the agent.
     if (adapter.got6Command?.(text)) return { ok: false, status: 409, error: "got6_command" }
     if (deps.switching?.(agent.paneId) === true) return { ok: false, status: 409, error: "switch_pending" }
@@ -179,10 +187,15 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     const apart = adapter?.imagesApart === true
     // Each image goes by its copy in the agent's own folder, the one place its run may read without asking.
     // A failed copy keeps the shared path: reading it then asks, as before.
-    const paths = images.length > 0 && (withImages || apart) ? await Promise.all(images.map(async (image) => (await deps.images?.forAgent(image.id, agent.paneId, agent.cwd)) ?? image.path)) : []
+    const copyOf = async (image: AttachedImage): Promise<string> => (await deps.images?.forAgent(image.id, agent.paneId, agent.cwd)) ?? image.path
+    const pictures = images.filter((image) => !isFileId(image.id))
+    const files = images.filter((image) => isFileId(image.id))
+    const paths = pictures.length > 0 && (withImages || apart) ? await Promise.all(pictures.map(copyOf)) : []
     // A kind that takes pictures apart gets plain text and the paths beside it; the file must still be there.
     if (apart && !(await allThere(paths))) return { ok: false, status: 400, error: "image_missing" }
-    const typed = images.length > 0 && withImages ? withImages(text, paths) : text
+    const withPictures = pictures.length > 0 && withImages ? withImages(text, paths) : text
+    // Files (HTML, PDF, text) reach every agent as a path in the text, never as a picture input.
+    const typed = files.length > 0 ? withFiles(withPictures, await Promise.all(files.map(copyOf))) : withPictures
     const apartPaths = apart ? paths : []
     // The agent's own command goes exactly as typed; it may not start a turn, so no reply is expected or tracked.
     const command = images.length === 0 && adapterFor(agent.agentType)?.isRawCommand?.(text) === true
@@ -195,6 +208,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     const talking = talk && !command
     const extra = command ? [] : [firstPrompt ? spaceContextOf(agent) : null, status, reminded, restored, inline ? instructionOf(agent) : null, talking ? TALK_NOTE : null].filter((part) => part !== null)
     const promptText = command ? text : toPromptText(context === undefined ? typed : `${context}\n\n${typed}`, extra.length > 0 ? extra.join("\n\n") : null)
+    const storedFiles = images.flatMap((image) => (image.name !== undefined && image.size !== undefined ? [{ id: image.id, name: image.name, size: image.size }] : []))
     const held = deps.hold?.on() === true
     if (held) {
       try {
@@ -235,6 +249,7 @@ export function createSendPath(deps: SendPathDeps): SendPath {
       ...(replyTo === undefined ? {} : { replyTo }),
       ...(standup ? { standup } : {}),
       ...(images.length > 0 ? { images: images.map((image) => image.id) } : {}),
+      ...(storedFiles.length > 0 ? { files: storedFiles } : {}),
       ...(command ? { command } : {}),
       ...(lead === undefined ? {} : { lead }),
       ...(pastes.length > 0 ? { pastes: [...pastes] } : {}),

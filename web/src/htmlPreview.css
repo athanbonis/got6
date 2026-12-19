@@ -230,6 +230,19 @@
   background: #fff;
 }
 
+.preview-large {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  color: #333;
+  text-align: center;
+}
+
 .preview-hint {
   display: flex;
   align-items: center;

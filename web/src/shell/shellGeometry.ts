@@ -119,8 +119,9 @@ export interface ExplodeLook {
   gap: number
 }
 
-export function explodeLook(ex: number): ExplodeLook {
-  return { scale: 1 + (0.55 - 1) * ex, flatten: 1 + (0.3 - 1) * ex, shift: -125 * ex, gap: 56 * ex }
+// gap: the space between layers when open, in design units (a phone list asks for more).
+export function explodeLook(ex: number, gap = 56): ExplodeLook {
+  return { scale: 1 + (0.55 - 1) * ex, flatten: 1 + (0.3 - 1) * ex, shift: -125 * ex, gap: gap * ex }
 }
 
 // Which layer a press at y (CSS px, from the canvas top) lands on when the shell is fully open: the nearest row, null outside the stack.

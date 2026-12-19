@@ -1,4 +1,4 @@
-import type { ImageKind } from "../../shared/imageId.js"
+import type { ImageKind, TextKind } from "../../shared/imageId.js"
 
 function hasAt(bytes: Uint8Array, signature: readonly number[], offset = 0): boolean {
   return bytes.length >= offset + signature.length && signature.every((byte, index) => bytes[offset + index] === byte)
@@ -22,6 +22,29 @@ export function looksLikeHtml(bytes: Uint8Array): boolean {
   if (bytes.length === 0 || bytes.includes(0)) return false
   try {
     return /<[a-z!/?]/i.test(strictUtf8.decode(bytes))
+  } catch {
+    return false
+  }
+}
+
+// A PDF starts with "%PDF-" (a viewer is told the type by us, never by the name).
+export function looksLikePdf(bytes: Uint8Array): boolean {
+  return hasAt(bytes, ascii("%PDF-"))
+}
+
+// Valid strict UTF-8 without NUL; .json must also parse. Empty files are refused. The text is only stored, never run.
+export function looksLikeText(bytes: Uint8Array, kind: TextKind): boolean {
+  if (bytes.length === 0 || bytes.includes(0)) return false
+  let text: string
+  try {
+    text = strictUtf8.decode(bytes)
+  } catch {
+    return false
+  }
+  if (kind !== "json") return true
+  try {
+    JSON.parse(text)
+    return true
   } catch {
     return false
   }

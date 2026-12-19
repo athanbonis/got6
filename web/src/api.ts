@@ -8,7 +8,8 @@ import { isWorktreeInfo } from "./worktreeCleanup.js"
 import { isStandupBusy } from "./standup.js"
 import { accessErrorOf, type AccessError } from "./access.js"
 import type { AboutError, SpaceAbout } from "../../src/shared/spaceAbout.js"
-import { isImageId } from "../../src/shared/imageId.js"
+import { knownFile } from "./attachments.js"
+import { isImageId, type FileKind } from "../../src/shared/imageId.js"
 import { isSeenTime } from "../../src/shared/unread.js"
 import type { UploadError } from "./attachments.js"
 import { isOnHost, onHostFrom, setOnHost } from "./onHost.js"
@@ -66,18 +67,6 @@ export async function fetchMessagePage(spaceId: string | null, before: string, l
   }
 }
 
-// Stored messages matching every word, newest first; null when the search failed.
-export async function searchMessages(query: string, limit: number, signal?: AbortSignal): Promise<Message[] | null> {
-  try {
-    const response = await apiFetch(`/api/search?${new URLSearchParams({ q: query, limit: String(limit) }).toString()}`, { cache: "no-store", signal })
-    if (!response.ok) return null
-    const body = await readJson(response)
-    return isRecord(body) && Array.isArray(body.messages) && body.messages.every(isMessage) ? body.messages : null
-  } catch {
-    return null
-  }
-}
-
 // Tells the server which spaces were seen; it keeps only moves forward.
 export async function saveReadState(seen: Readonly<Record<string, string>>): Promise<boolean> {
   try {
@@ -128,11 +117,15 @@ export function sendErrorFrom(status: number, body: unknown): SendError {
 }
 
 export async function sendMessage(paneId: string, text: string, replyTo: string | null, images: readonly string[] = [], pastes: readonly PastedRange[] = []): Promise<SendResult> {
+  const sentFiles = images.flatMap((id) => {
+    const file = knownFile(id)
+    return file === undefined ? [] : [{ id, name: file.name, size: file.size }]
+  })
   try {
     const response = await apiFetch("/api/messages", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ paneId, text, ...(replyTo === null ? {} : { replyTo }), ...(images.length > 0 ? { images } : {}), ...(pastes.length > 0 ? { pastes } : {}) }),
+      body: JSON.stringify({ paneId, text, ...(replyTo === null ? {} : { replyTo }), ...(images.length > 0 ? { images } : {}), ...(sentFiles.length > 0 ? { files: sentFiles } : {}), ...(pastes.length > 0 ? { pastes } : {}) }),
     })
     const body = await readJson(response)
     if (response.ok) return isRecord(body) && typeof body.id === "string" ? { ok: true, id: body.id } : { ok: true }
@@ -153,9 +146,10 @@ export function uploadErrorFrom(status: number): UploadError {
 }
 
 // The raw bytes; the server checks the type itself and picks the file name.
-export async function uploadImage(file: Blob, html = false): Promise<UploadResult> {
+// as: the file kind asked for (html, pdf, txt, ...); none for a picture.
+export async function uploadImage(file: Blob, as?: FileKind): Promise<UploadResult> {
   try {
-    const response = await apiFetch(html ? "/api/images?as=html" : "/api/images", { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file })
+    const response = await apiFetch(as === undefined ? "/api/images" : `/api/images?as=${as}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file })
     if (!response.ok) return { ok: false, error: uploadErrorFrom(response.status) }
     const body = await readJson(response)
     const id = isRecord(body) ? body.id : undefined

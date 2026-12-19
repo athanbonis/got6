@@ -20,7 +20,7 @@ test("the unread favicon keeps its dot", () => {
 
 test("the top bar has no logo: the window title already names the app", () => {
   expect(top).not.toContain("topbar-brand")
-  expect(top.indexOf("{start}")).toBeLessThan(top.indexOf("{nav}"))
+  expect(top).toContain('<div className="topbar-start">{start}</div>')
 })
 
 test("the lead avatar is the shell, not the spark or the old chevrons", () => {

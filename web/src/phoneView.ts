@@ -1,5 +1,6 @@
 import type { PhoneAccessView, PhoneAddressRow, PhoneDeviceRow, PhoneLeadView } from "../../src/shared/phone.js"
 import type { PhoneMode } from "../../src/shared/phoneServe.js"
+import { aboutCardPrefix } from "../../src/shared/leadDesk.js"
 
 // Text and small decisions for the phone page and Settings > Phone. No fetches here.
 
@@ -105,7 +106,7 @@ export function guessDeviceName(userAgent: string): string {
 
 // What the owner's message box holds after "Other…": the card's question in front, text already typed kept.
 export function aboutPrefix(current: string, title: string): string {
-  const head = `About ${title}: `
+  const head = aboutCardPrefix(title)
   return current.trim() === "" ? head : `${head}${current}`
 }
 

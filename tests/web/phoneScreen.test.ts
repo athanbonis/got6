@@ -1,6 +1,5 @@
 import { expect, test } from "vitest"
-import { layoutMode } from "../../web/src/layout.js"
-import { aboveKeyboard, PHONE_QUERY } from "../../web/src/phoneScreen.js"
+import { aboveKeyboard } from "../../web/src/phoneScreen.js"
 import { centredScroll, scrollEdges } from "../../web/src/scrollEdges.js"
 
 const page = { pageHeight: 844, height: 844, offsetTop: 0, scale: 1 }
@@ -13,12 +12,6 @@ test("the app moves above the on-screen keyboard", () => {
 test("the address bar and a two-finger zoom are not a keyboard", () => {
   expect(aboveKeyboard({ ...page, height: 760 })).toBeNull()
   expect(aboveKeyboard({ ...page, height: 422, scale: 2 })).toBeNull()
-})
-
-test("phone width is the compact layout's", () => {
-  const max = Number(/(\d+)px/.exec(PHONE_QUERY)?.[1])
-  expect(layoutMode(max)).toBe("compact")
-  expect(layoutMode(max + 1)).not.toBe("compact")
 })
 
 test("a strip says which sides hide more", () => {

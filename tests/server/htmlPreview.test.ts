@@ -4,7 +4,7 @@ import path from "node:path"
 import Fastify, { type FastifyInstance } from "fastify"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { buildApp } from "../../src/server/http/app.js"
-import { checkPreviewPath, designFolderIn, hasStreamName, isBelow, MAX_PREVIEW_BYTES, plainPreviewPath, titleFromHtml } from "../../src/server/previews/htmlPreview.js"
+import { MAX_VISUAL_BYTES, checkPreviewPath, designFolderIn, hasStreamName, isBelow, MAX_PREVIEW_BYTES, plainPreviewPath, titleFromHtml } from "../../src/server/previews/htmlPreview.js"
 import { got6Origins, previewRootsOf, registerHtmlPreviewRoute } from "../../src/server/previews/htmlPreviewRoutes.js"
 import { readKitCss } from "../../src/server/kit/kitAssets.js"
 import type { DevicePreviewConfig } from "../../src/server/previews/devicePreviews.js"
@@ -102,6 +102,10 @@ describe("checkPreviewPath", () => {
   })
 
   test("refuses a file over 5 MB with its size", async () => {
+    expect(MAX_PREVIEW_BYTES).toBe(25 * 1024 * 1024)
+    expect(MAX_VISUAL_BYTES).toBe(5 * 1024 * 1024)
+    await writeFile(path.join(design, "six.html"), Buffer.alloc(6 * 1024 * 1024, 32))
+    expect((await checkPreviewPath(path.join(design, "six.html"), [root])).ok).toBe(true)
     await writeFile(path.join(design, "big.html"), Buffer.alloc(MAX_PREVIEW_BYTES + 1, 32))
     expect(await checkPreviewPath(path.join(design, "big.html"), [root])).toEqual({ ok: false, error: "too_large", bytes: MAX_PREVIEW_BYTES + 1 })
   })
@@ -322,6 +326,14 @@ describe("preview server", () => {
     expect(res.headers["set-cookie"]).toBeUndefined()
     expect(res.body).toContain(ESC_SCRIPT)
     expect(res.body).toContain("<body>hi</body>")
+  })
+
+  test("serves a 6 MB page whole", async () => {
+    await writeFile(path.join(design, "six.html"), `<html><head></head><body>${"x".repeat(6 * 1024 * 1024)}</body></html>`)
+    const res = await get(`${base}six.html`)
+    expect(res.status).toBe(200)
+    expect(res.body).toContain(ESC_SCRIPT)
+    expect(res.body.length).toBeGreaterThan(6 * 1024 * 1024)
   })
 
   test("serves assets in the folder and its subfolders", async () => {

@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { itemsText } from "./artifactKinds.js"
 import { ArtifactModal } from "./ArtifactModal.js"
-import { fileNameOf, sizeText } from "./htmlPreview.js"
+import { fileNameOf, NOT_ALLOWED_LINE, sizeText } from "./htmlPreview.js"
 import { useGalleryOpener } from "./MessageGallery.js"
 import { useArtifactPreview } from "./useArtifactPreview.js"
 import "./htmlPreview.css"
@@ -19,7 +19,7 @@ export function ArtifactChip({ path }: { path: string }) {
         <span className="preview-chip-icon" />
         <span className="preview-chip-text">
           <b>{name}</b>
-          <small>{state.kind === "checking" ? "Checking…" : "Not found"}</small>
+          <small>{state.kind === "checking" ? "Checking…" : state.kind === "not_allowed" ? NOT_ALLOWED_LINE : "Not found"}</small>
         </span>
       </div>
     )

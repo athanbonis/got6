@@ -31,3 +31,18 @@ export function loadImage(id: string): Promise<ImageSource> {
   cache.set(id, loading)
   return loading
 }
+
+// Opens a PDF or text attachment in a new tab. The route needs the app header, so the tab shows a local copy of the bytes;
+// it opens first (a tap allows it, a later call would be blocked) and is closed again if the fetch fails.
+export async function openAttachment(id: string): Promise<boolean> {
+  const tab = window.open("", "_blank")
+  try {
+    const response = await apiFetch(`/api/images/${encodeURIComponent(id)}`)
+    if (!response.ok || tab === null) throw new Error("not opened")
+    tab.location.href = URL.createObjectURL(await response.blob())
+    return true
+  } catch {
+    tab?.close()
+    return false
+  }
+}

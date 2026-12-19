@@ -1,6 +1,8 @@
+import { stat } from "node:fs/promises"
 import type { FastifyInstance, FastifyRequest } from "fastify"
 import { latestForOwner } from "../../shared/quietReply.js"
 import { isReactionEmoji, isRecord } from "../../shared/guards.js"
+import { parseAttachedFiles, type AttachedFile } from "../../shared/attachedFiles.js"
 import { parseImageIds } from "../../shared/imageId.js"
 import { parsePastedRanges, type PastedRange } from "../../shared/pastedText.js"
 import { goAheadText } from "../../shared/goAhead.js"
@@ -11,7 +13,7 @@ import { adapterFor } from "../engine/adapters.js"
 import type { FormerNames } from "./formerNames.js"
 import type { EngineSnapshot, TurnTicket } from "../engine/engine.js"
 import { stringParam } from "../core/requestParams.js"
-import type { SendPath } from "../engine/sendPath.js"
+import type { AttachedImage, SendPath } from "../engine/sendPath.js"
 import type { HeldMessage } from "../handover/handover.js"
 import type { DoneEntry } from "../../shared/leadDone.js"
 import { doneSpaceIds } from "../../shared/leadSpaceTurn.js"
@@ -23,14 +25,27 @@ type SnapshotAgent = EngineSnapshot["agents"][number]
 export const MAX_TEXT_LENGTH = 20_000
 
 // Text may be empty only when images go with it.
-function parseMessageBody(body: unknown): { paneId: string; text: string; replyTo: unknown; images: string[]; pastes: PastedRange[]; talk: boolean } | null {
+function parseMessageBody(body: unknown): { paneId: string; text: string; replyTo: unknown; images: string[]; files: AttachedFile[]; pastes: PastedRange[]; talk: boolean } | null {
   if (!isRecord(body) || typeof body.paneId !== "string" || typeof body.text !== "string") return null
   const images = parseImageIds(body.images)
   const pastes = parsePastedRanges(body.pastes, body.text.length)
-  if (images === null || pastes === null || body.text.length > MAX_TEXT_LENGTH) return null
+  const files = images === null ? null : parseAttachedFiles(body.files, images)
+  if (images === null || files === null || pastes === null || body.text.length > MAX_TEXT_LENGTH) return null
   if (!body.text.trim() && images.length === 0) return null
   if (body.talk !== undefined && typeof body.talk !== "boolean") return null
-  return { paneId: body.paneId, text: body.text, replyTo: body.replyTo, images, pastes, talk: body.talk === true }
+  return { paneId: body.paneId, text: body.text, replyTo: body.replyTo, images, files, pastes, talk: body.talk === true }
+}
+
+// The attached files carry their (cleaned) name and the size of the stored file, not the client's word for it.
+async function withFileInfo(images: AttachedImage[], files: readonly AttachedFile[]): Promise<AttachedImage[]> {
+  return Promise.all(
+    images.map(async (image) => {
+      const file = files.find((item) => item.id === image.id)
+      if (file === undefined) return image
+      const size = await stat(image.path).then((info) => info.size, () => file.size)
+      return { ...image, name: file.name, size }
+    }),
+  )
 }
 
 function isReply(message: Message | undefined): message is Extract<Message, { kind: "reply" }> {
@@ -65,6 +80,8 @@ export interface MessageRouteDeps {
   talkOn?: () => boolean
   // A talk message went to the lead: the turn that answers it, for Talk's poll.
   talkSent?: (messageId: string, paneId: string, turn: TurnTicket | null) => void
+  // The owner's message to the lead went, or waits for a handover: a card it is about ("Other…") closes.
+  leadSent?: (text: string) => Promise<void>
   // The paired device a request came from: its name, kept on the message; undefined on this computer.
   deviceName?: (request: FastifyRequest) => string | undefined
 }
@@ -98,8 +115,9 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
   app.post("/api/messages", async (request, reply) => {
     const body = parseMessageBody(request.body)
     if (!body) return reply.code(400).send({ error: "invalid_body" })
-    const images = await attachedImages(body.images)
-    if (images === null) return reply.code(400).send({ error: "image_missing" })
+    const found = await attachedImages(body.images)
+    if (found === null) return reply.code(400).send({ error: "image_missing" })
+    const images = await withFileInfo(found, body.files)
     const agent = findAgent(body.paneId)
     if (!agent) return reply.code(404).send({ error: "not_found" })
     if (deps.leadOnly?.(request) === true && deps.isLead?.(agent) !== true) return reply.code(403).send({ error: "forbidden" })
@@ -117,11 +135,16 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
       }
     }
     // Typed during a handover: it waits and goes to the new session after the first message.
-    if (await deps.holdForHandover?.(agent, { text, replyTo, ...(context === undefined ? {} : { context }), images, pastes })) return reply.code(202).send({ held: true })
+    const lead = deps.isLead?.(agent) === true
+    if (await deps.holdForHandover?.(agent, { text, replyTo, ...(context === undefined ? {} : { context }), images, pastes })) {
+      if (lead) await deps.leadSent?.(text).catch(() => undefined)
+      return reply.code(202).send({ held: true })
+    }
     // Talk mode: only to the lead and only while the switch is on; otherwise it is a plain message.
     const talk = body.talk && deps.isLead?.(agent) === true && deps.talkOn?.() === true
     const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes, undefined, false, talk, context, deps.deviceName?.(request))
     if (sent.ok && talk) deps.talkSent?.(sent.message.id, agent.paneId, sent.turn ?? null)
+    if (sent.ok && lead) await deps.leadSent?.(text).catch(() => undefined)
     return sent.ok ? sent.message : reply.code(sent.status).send({ error: sent.error })
   })
 

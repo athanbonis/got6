@@ -334,11 +334,22 @@ test("a crash leaves a note and the agent listed as not running; a message resum
   expect(env.spawned[1].args).toContain("sess-0001")
 })
 
-test("a crash before the session started leaves nothing to resume", async () => {
+test("a crash before the session started: the next message starts a fresh session, never a dead end", async () => {
   const env = setup()
   const { paneId } = await startOne(env)
   env.spawned[0].end(1, null)
-  expect(await env.engine.prompt(paneId, "hello?")).toMatchObject({ ok: false, error: "not_found" })
+  expect(await env.engine.prompt(paneId, "hello?")).toMatchObject({ ok: true })
+  expect(env.spawned).toHaveLength(2)
+  expect(env.spawned[1].args).not.toContain("--resume")
+})
+
+test("a fresh start cut off by a restart (no session id yet): the next message starts a fresh session once", async () => {
+  const env = setup([{ ...SESSION, sessionId: null, shifts: [{ sessionId: "s0", endedAt: 1 }] }])
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(await env.engine.prompt("m1", "again")).toMatchObject({ ok: true })
+  expect(env.spawned).toHaveLength(1)
+  expect(env.spawned[0].args).not.toContain("--resume")
+  expect(env.spawned[0].written).toHaveLength(2)
 })
 
 test("a start that fails with ENOENT says which folder is missing", async () => {
@@ -432,14 +443,16 @@ test("each agent's stream goes to its own pane", async () => {
   expect(env.pushed.filter((event) => event.kind === "reply").map((event) => event.paneId)).toEqual([tab.paneId])
 })
 
-test("after a restart a message resumes the stored session; one with no session id is not found", async () => {
+test("after a restart a message resumes the stored session; one with no session id starts a fresh session", async () => {
   const env = setup([SESSION, OTHER])
   expect((await env.engine.snapshot())?.agents.map((agent) => agent.status)).toEqual(["unknown", "unknown"])
-  expect(await env.engine.prompt("m2", "hi")).toMatchObject({ ok: false, error: "not_found" })
-  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
-  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1"])
-  expect(env.spawned[0].cwd).toBe("C:/work/garden")
+  expect(await env.engine.prompt("m2", "hi")).toMatchObject({ ok: true })
+  expect(env.spawned[0].args).not.toContain("--resume")
   expect(env.spawned[0].written).toHaveLength(1)
+  expect(await env.engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(env.spawned[1].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume", "s1"])
+  expect(env.spawned[1].cwd).toBe("C:/work/garden")
+  expect(env.spawned[1].written).toHaveLength(1)
 })
 
 test("a resume passes the agent's chosen model again; a first start keeps its own start arguments", async () => {
@@ -472,6 +485,16 @@ test("a fresh start ends the run and starts a new session with no resume, with i
   expect(env.spawned[1].written).toHaveLength(1)
   expect(env.pushed.filter((event) => event.kind === "note")).toEqual([])
   expect(await env.engine.startFresh?.("nope", null)).toMatchObject({ ok: false, error: "not_found" })
+})
+
+test("a fresh start works for an agent with no session id, as after a handover cut off by a restart", async () => {
+  const env = setup([{ ...SESSION, sessionId: null }])
+  expect((await env.engine.snapshot())?.agents[0]).toMatchObject({ paneId: "m1", status: "unknown", sessionId: null })
+  expect(await env.engine.startFresh?.("m1", null)).toEqual({ ok: true })
+  expect(env.spawned).toHaveLength(1)
+  expect(env.spawned[0].args).not.toContain("--resume")
+  expect(await env.engine.prompt("m1", "new task")).toMatchObject({ ok: true })
+  expect(env.spawned).toHaveLength(1)
 })
 
 test("stopRun ends an agent's process but keeps it listed; its next message resumes in a new process", async () => {
@@ -747,6 +770,24 @@ test("the queue hook is added to a run only while the queue switch is on at its 
   on = true
   expect(await engine.prompt("m1", "again")).toMatchObject({ ok: true })
   expect(seen[1]).toContain("--settings")
+})
+
+test("the lead's run always gets the queue hook, whatever the queue switch says", async () => {
+  const seen: (readonly string[])[] = []
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [SESSION]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => {
+      seen.push(args)
+      return new FakeProcess(command, args, cwd)
+    },
+    headlessFor: (kind) => (kind === "claude" ? { ...PLAIN_CLAUDE, queueHookArgs: () => ["--settings", '{"hooks":{"PreToolUse":[]}}'] } : null),
+    queueHookOn: () => false,
+    leadOf: () => true,
+  })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(seen[0]).toContain("--settings")
 })
 
 test("a read-only limited run (the lead's) that starts in the main checkout gets both its limits and the worktree hooks, on start and resume", async () => {

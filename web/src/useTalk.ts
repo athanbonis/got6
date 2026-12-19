@@ -11,7 +11,7 @@ import { talkStep, TALK_OFF, type TalkAction, type TalkEvent, type TalkPhase, ty
 import { followAnswer, type FollowDeps } from "./talkAnswer.js"
 import { withSaid } from "./talkOverlayView.js"
 import { recordTalkTurn, turnTimes } from "./talkTimes.js"
-import { ensureVoiceModel, transcribe, voiceReady } from "./voiceEngine.js"
+import { ensureVoiceModel, transcribe, voiceReady, voiceModelProblem } from "./voiceEngine.js"
 import { readVoicePrefs } from "./voicePrefs.js"
 import { RecordingError, startRecording, type Recorder } from "./voiceRecorder.js"
 import { voiceProblemText } from "./voiceText.js"
@@ -164,7 +164,7 @@ export function useTalk(options: TalkOptions): Talk {
     if (pending === null) return fail(voiceProblemText("transcribe"))
     try {
       const audio = await (await pending).stop()
-      if (!(await ensureVoiceModel(readVoicePrefs()))) return fail(voiceProblemText("download"))
+      if (!(await ensureVoiceModel(readVoicePrefs()))) return fail(voiceProblemText(voiceModelProblem()))
       const text = await transcribe(audio, "english")
       marks.current.transcribed = performance.now()
       dispatch.current({ kind: "transcribed", turn, text })

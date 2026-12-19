@@ -1,8 +1,6 @@
 import { spentTokens, type ReplyUsage } from "../../src/shared/replyUsage.js"
 
-// The quiet "spent · saved" tag under a lead reply and its receipt. Saved is always "—": no baseline is measured yet.
-
-export const NO_SAVED = "—"
+// The quiet "spent · saved" tag under a lead reply and its receipt. Saved shows only when a baseline was measured.
 
 // 850, 1.2k, 18k, 1.2M.
 export function compactTokens(tokens: number): string {
@@ -14,8 +12,10 @@ export function compactTokens(tokens: number): string {
   return text === "1000" && unit === "k" ? "1M" : `${text}${unit}`
 }
 
-export function tagText(usage: ReplyUsage): string {
-  return `spent ${compactTokens(spentTokens(usage))} tok · saved ${NO_SAVED}`
+// "spent 3.4k tok", with " · saved 1.2k tok" only when a saved figure exists.
+export function tagText(usage: ReplyUsage, spent = "spent"): string {
+  const saved = usage.saved === undefined ? "" : ` · saved ${compactTokens(usage.saved)} tok`
+  return `${spent} ${compactTokens(spentTokens(usage))} tok${saved}`
 }
 
 export interface ReceiptRow {
@@ -35,7 +35,6 @@ export function receiptRows(usage: ReplyUsage): ReceiptRow[] {
     { label: "Out", value: tokens(usage.output) },
     { label: "Cache read", value: tokens(usage.cacheRead), ...(usage.hitPercent === null ? {} : { note: `(${usage.hitPercent}% hit)` }) },
     { label: "Spent", value: `${compactTokens(spentTokens(usage))} tok`, strong: true, ...(usage.costUsd === null ? {} : { note: `$${usage.costUsd.toFixed(2)}` }) },
-    { label: "Baseline", value: "not measured yet", muted: true },
-    { label: "Saved", value: NO_SAVED },
+    ...(usage.saved === undefined ? [] : [{ label: "Saved", value: `${compactTokens(usage.saved)} tok` }]),
   ]
 }

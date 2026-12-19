@@ -15,6 +15,7 @@ import { openStore } from "../../src/server/messages/store.js"
 import { fakeEngine, sampleSnapshot } from "./fakes.js"
 import { sessionHeaders } from "./session.js"
 import { makeTempDir, removeTempDir } from "./tempDir.js"
+import { MAX_IMAGE_BYTES } from "../../src/shared/imageId.js"
 
 // Scope, Tailscale HTTPS, PC-only actions and live updates on at once. A fake engine; no real Tailscale.
 
@@ -185,7 +186,7 @@ test("a Full access device attaches a photo and sends it over HTTPS; a Lead only
     expect([sent.status, sent.json().images]).toEqual([200, [up.body.id]])
     expect((await send("GET", `/api/images/${up.body.id}`, served(full))).headers["content-type"]).toBe("image/jpeg")
   }
-  expect((await upload(full, Buffer.concat([photo, photo]))).status).toBe(413)
+  expect((await upload(full, Buffer.alloc(MAX_IMAGE_BYTES + 1, 7))).status).toBe(413)
   const lead = await pair("Pixel 8", "lead")
   expect((await upload(lead, photo)).status).toBe(403)
   expect((await upload(lead, Buffer.concat([photo, photo]))).status).toBe(403)
@@ -193,7 +194,7 @@ test("a Full access device attaches a photo and sends it over HTTPS; a Lead only
 
 test("a photo that is too large is refused without cutting the connection while it is still arriving", async () => {
   const full = await pair("iPhone", "full")
-  const size = 12 * 1024 * 1024
+  const size = MAX_IMAGE_BYTES + 1024 * 1024
   const socket = connect(servePort, "127.0.0.1")
   try {
     let text = ""

@@ -28,6 +28,7 @@ import { ActionIcon } from "./ActionIcon.js"
 import { StatusDot } from "./StatusDot.js"
 import { AgentTags, HelpersChip } from "./TeamList.js"
 import { ReposBadge } from "./RepoViews.js"
+import { SidebarJobs } from "./SidebarJobs.js"
 import { ContextBar, ContextPeek, useContextLimit } from "./UsageMeters.js"
 import { useSidebarDrag } from "./useSidebarDrag.js"
 import { planSummary } from "./progressView.js"
@@ -52,7 +53,7 @@ interface SidebarProps extends SpaceActions {
   spaces: Space[]
   groups: SpaceGroup[]
   unread: ReadonlyMap<string, number>
-  openSpace: Space | undefined
+  openSpace?: Space | undefined
   members: Agent[]
   messages: Message[]
   acknowledged: ReadonlySet<string>
@@ -69,100 +70,8 @@ interface SidebarProps extends SpaceActions {
   kinds: Readonly<Record<string, string>>
   // gh is missing or signed out, so PRs are not shown.
   prsNeedSignIn?: boolean
-  // Lead desk, pinned above the spaces; left out while off.
-  leadDesk?: PinnedDesk
-  // Activity, pinned below the Lead desk.
-  activity: PinnedActivity
   // The phone's list of spaces: a line under each, by space id.
   statuses?: ReadonlyMap<string, SpaceStatus>
-}
-
-export interface PinnedDesk {
-  active: boolean
-  // Open Decision cards.
-  open: number
-  leadName: string
-  busy: boolean
-  error: string | null
-  onOpen: () => void
-  // "Pause Got6" or "Resume Got6" in the row's menu; null while no lead runs.
-  pauseLabel: string | null
-  paused: boolean
-  onTogglePause: () => void
-}
-
-export interface PinnedActivity {
-  active: boolean
-  unread: number
-  onOpen: () => void
-}
-
-function BellGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13Z" />
-      <path d="M8.5 17.5a1.6 1.6 0 0 0 3 0" />
-    </svg>
-  )
-}
-
-function ActivityRow({ activity }: { activity: PinnedActivity }) {
-  return (
-    <li>
-      <button type="button" className={`nav-item${activity.active ? " active" : ""}`} aria-current={activity.active ? "page" : undefined} onClick={activity.onOpen}>
-        <span className="truncate">
-          <span className="item-emoji nav-icon" aria-hidden="true">
-            <BellGlyph />
-          </span>
-          Activity
-        </span>
-        <Badge count={activity.unread} muted />
-      </button>
-    </li>
-  )
-}
-
-// Lead desk (while on), then Activity.
-function Pinned({ desk, activity, engineUp }: { desk: PinnedDesk | undefined; activity: PinnedActivity; engineUp: boolean }) {
-  return (
-    <>
-      <h2 className="side-heading">Pinned</h2>
-      <ul className="side-list">
-        {desk && <PinnedLeadDesk desk={desk} engineUp={engineUp} />}
-        <ActivityRow activity={activity} />
-      </ul>
-      {desk && desk.error !== null && (
-        <p className="inline-error side-hint" role="alert">
-          {desk.error}
-        </p>
-      )}
-    </>
-  )
-}
-
-function PinnedLeadDesk({ desk, engineUp }: { desk: PinnedDesk; engineUp: boolean }) {
-  const menu = useContextMenu(() =>
-    desk.pauseLabel === null || !engineUp ? null : { label: "Lead desk", items: [{ label: desk.pauseLabel, icon: desk.paused ? "resume" : "pause", onSelect: desk.onTogglePause }] },
-  )
-  return (
-    <li>
-      <button type="button" className={`nav-item${desk.active ? " active" : ""}`} aria-current={desk.active ? "page" : undefined} disabled={desk.busy || !engineUp} onClick={desk.onOpen} onContextMenu={menu.onContextMenu} onKeyDown={menu.onKeyDown}>
-        <span className="truncate">
-          <span className="item-emoji" aria-hidden="true">
-            ☆
-          </span>
-          Lead desk
-        </span>
-        {desk.open > 0 ? (
-          <span className="badge decisions-badge" aria-label={`${desk.open} open decisions`}>
-            {desk.open}
-          </span>
-        ) : (
-          <span className="muted small">{desk.busy ? "Starting…" : desk.leadName}</span>
-        )}
-      </button>
-    </li>
-  )
 }
 
 // Rename field drafts live in App by pane id, so leaving the channel keeps them.
@@ -542,9 +451,9 @@ export function Sidebar(props: SidebarProps) {
   return (
     <nav className="sidebar" aria-label="Channels">
       <div className="side-scroll">
-        <Pinned desk={props.leadDesk} activity={props.activity} engineUp={engineUp} />
+        {/* One heading for spaces and groups; its + adds either. */}
         <div className="group-head side-top">
-          <h2 className="side-heading">Spaces &amp; groups</h2>
+          <h2 className="side-heading">Spaces</h2>
           <button type="button" className="icon-btn group-menu-btn" aria-haspopup="menu" aria-label="New space or group" title="New space or group" onClick={addMenu.onOpenClick}>
             +
           </button>
@@ -553,9 +462,8 @@ export function Sidebar(props: SidebarProps) {
           {sections.groups.map((section, index) => (
             <GroupBlock key={section.group.id} section={section} index={index} count={sections.groups.length} list={list} />
           ))}
-          <div className={`group-head drop-row${dropClass(markEdge(drag.mark, headerKey(null)))}`} data-drop-kind="header" data-drop-group="">
-            <h2 className="side-heading">Spaces</h2>
-          </div>
+          {/* Spaces outside any group follow the groups with no heading; this thin row takes drops into them. */}
+          {sections.groups.length > 0 && <div className={`group-head drop-row ungrouped-drop${dropClass(markEdge(drag.mark, headerKey(null)))}`} data-drop-kind="header" data-drop-group="" aria-hidden="true" />}
           <SpaceList {...list} spaces={sections.ungrouped} groupId={null} sectionIds={ungroupedIds} />
           <div className="new-agent">
             <button type="button" className="link small" aria-haspopup="dialog" disabled={!engineUp} onClick={onNewSpace}>
@@ -563,6 +471,7 @@ export function Sidebar(props: SidebarProps) {
             </button>
           </div>
         </div>
+        <SidebarJobs />
 
         {openSpace && (
           <>

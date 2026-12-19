@@ -1,0 +1,580 @@
+/* The lead chat over its living shell (the "New lead shell" setting). Everything is scoped to .ls, so the chat without it is untouched. */
+.ls {
+  --ls-ease: cubic-bezier(0.3, 0.7, 0.2, 1);
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* The shell, behind the chat: soft at rest, sharp when brought forward. */
+.ls-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.ls[data-view="shell"] .ls-bg,
+.ls[data-view="exploded"] .ls-bg {
+  z-index: 3;
+  pointer-events: auto;
+}
+
+.ls-art {
+  position: relative;
+  flex: none;
+  opacity: 0.9;
+  filter: blur(9px);
+  transform: scale(0.88);
+  transition:
+    transform 0.75s var(--ls-ease),
+    opacity 0.6s,
+    filter 0.7s;
+}
+
+.ls[data-view="shell"] .ls-art,
+.ls[data-view="exploded"] .ls-art {
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
+.ls-art .shell-canvas.press {
+  cursor: pointer;
+}
+
+/* While the lead works the shell glows a little. */
+.ls-art::before {
+  content: "";
+  position: absolute;
+  inset: 14% 6%;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--working) 38%, transparent), transparent 72%);
+  transition: opacity 0.8s;
+}
+
+.ls[data-working="1"][data-view="chat"] .ls-art::before {
+  opacity: 0.8;
+  animation: ls-glow 2.8s ease-in-out infinite;
+}
+
+@keyframes ls-glow {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.03);
+  }
+}
+
+/* The chat, in front at rest; it fades back when the shell comes forward. */
+.ls-chat {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  transition:
+    opacity 0.6s,
+    filter 0.6s;
+}
+
+.ls[data-view="shell"] .ls-chat,
+.ls[data-view="exploded"] .ls-chat {
+  opacity: 0;
+  filter: blur(8px);
+}
+
+.ls-chat > .lead-chat {
+  flex: 1;
+}
+
+/* The page's own tints give way, so the shell shows through. */
+.ls .lead-chat,
+.ls .lead-chat .bubble-chat,
+.ls .lead-chat .bubble-chat .feed,
+.ls .lead-chat .channel {
+  background: transparent;
+}
+
+/* Rings: a name and a status each, over the drawing. */
+.ls-rows {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.25s,
+    visibility 0s 0.25s;
+}
+
+.ls-rows[data-open="1"] {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: none;
+  transition:
+    opacity 0.45s 0.4s,
+    visibility 0s 0.4s;
+}
+
+.ls-rows li {
+  position: absolute;
+  height: 44px;
+  margin-top: -22px;
+}
+
+.ls-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  pointer-events: auto;
+}
+
+.ls-row:hover,
+.ls-row:focus-visible {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  outline: none;
+}
+
+.ls-row:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+.ls-row-name {
+  overflow: hidden;
+  font: 16px/1.15 var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-row-status {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-row.needs .ls-row-name,
+.ls-row.needs .ls-row-status {
+  color: var(--needs-text);
+}
+
+.ls-row.working .ls-row-status {
+  color: var(--working-text);
+}
+
+.ls-row.faint {
+  opacity: 0.8;
+}
+
+/* Back to chat: a pill at the bottom while the shell is forward. */
+.ls-back {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  z-index: 5;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  box-shadow: 0 6px 20px var(--bar-shadow, rgb(0 0 0 / 0.12));
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 10px);
+  transition:
+    opacity 0.4s 0.2s,
+    transform 0.4s 0.2s;
+}
+
+.ls-back kbd {
+  margin-left: 8px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+}
+
+.ls[data-view="shell"] .ls-back,
+.ls[data-view="exploded"] .ls-back {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+/* The top bar's left zone: the shell button, then "Lead" and its status. */
+.ls-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  order: 2;
+}
+
+.ls-shellbtn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  color: var(--text);
+}
+
+.ls-shellbtn[aria-pressed="true"] {
+  border-color: var(--line-strong);
+  background: var(--side-active);
+}
+
+.ls-shellbtn:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.ls-mark {
+  display: block;
+  width: 30px;
+  height: 30px;
+}
+
+.ls-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ls-title b {
+  overflow: hidden;
+  font: 600 17px/1.2 var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-title span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-title span.needs {
+  color: var(--needs-text);
+}
+
+/* The lead's replies: light glass on the left, no name, no face. The owner's bubbles are not touched. */
+.ls .bubble-chat .bubble-theirs .msg-gutter {
+  display: none;
+}
+
+.ls .bubble-chat .bubble-theirs .msg-bubble,
+.ls-dots {
+  border-color: var(--border);
+  border-radius: 18px 18px 18px 4px;
+  background: color-mix(in srgb, var(--bg) 58%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.ls .bubble-chat .feed {
+  --bubble-indent: 0px;
+}
+
+/* A reply grows in where the dots were. */
+.ls[data-arrive="1"] .feed > li.msg.bubble-theirs:last-of-type .msg-bubble {
+  animation: ls-grow 0.35s var(--ls-ease);
+  transform-origin: 0 100%;
+}
+
+@keyframes ls-grow {
+  from {
+    opacity: 0.4;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The lead works: a bubble of three breathing dots. */
+.ls-dots-row {
+  display: flex;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.ls-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+}
+
+.ls-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: ls-breathe 1.4s ease-in-out infinite;
+}
+
+.ls-dots i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.ls-dots i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes ls-breathe {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+/* Reduced motion: no loops, no movement; the views cross-fade. */
+@media (prefers-reduced-motion: reduce) {
+  .ls-art,
+  .ls-chat,
+  .ls-back,
+  .ls-rows,
+  .ls-rows[data-open="1"] {
+    transition: opacity 0.25s;
+  }
+
+  .ls-art,
+  .ls[data-view="shell"] .ls-art,
+  .ls[data-view="exploded"] .ls-art {
+    transform: none;
+  }
+
+  .ls-back,
+  .ls[data-view="shell"] .ls-back,
+  .ls[data-view="exploded"] .ls-back {
+    transform: translate(-50%, 0);
+  }
+
+  .ls[data-view="shell"] .ls-chat,
+  .ls[data-view="exploded"] .ls-chat {
+    filter: none;
+  }
+
+  .ls-art::before,
+  .ls[data-working="1"][data-view="chat"] .ls-art::before {
+    animation: none;
+  }
+
+  .ls-dots i {
+    animation: none;
+    opacity: 0.7;
+  }
+
+  .ls[data-arrive="1"] .feed > li.msg.bubble-theirs:last-of-type .msg-bubble {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ls .bubble-chat .bubble-theirs .msg-bubble,
+  .ls-dots {
+    background: var(--panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Read aloud, under a lead reply: the same button as the action bar, kept at a full tap size. */
+.ls-speak .act {
+  min-width: 44px;
+  min-height: 44px;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Desktop: the head is a row of its own at the top of the pane, above the shell and the chat. */
+.ls-head.inline {
+  order: 0;
+  position: relative;
+  z-index: 6;
+  flex: none;
+  padding: 8px var(--lead-pad, 16px);
+}
+
+/* Desktop: the summary, and the panel a pressed ring row opens. */
+.ls-sum {
+  position: absolute;
+  top: 64px;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+.ls-sum[data-open="1"] {
+  opacity: 1;
+}
+
+.ls-row.picked {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.ls-detail {
+  position: absolute;
+  bottom: 74px;
+  left: 50%;
+  z-index: 6;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100% - 32px));
+  padding: 12px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  box-shadow: 0 8px 24px var(--bar-shadow, rgb(0 0 0 / 0.14));
+  transform: translateX(-50%);
+}
+
+.ls-detail h3 {
+  margin: 0 8px 6px;
+  font: 16px/1.2 var(--font-display);
+}
+
+.ls-detail ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ls-item,
+.ls-open {
+  box-sizing: border-box;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+}
+
+.ls-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0 8px;
+  background: none;
+  text-align: left;
+}
+
+.ls-item:hover,
+.ls-item:focus-visible {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.ls-item-name {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-item-line {
+  flex: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ls-item.needs .ls-item-line {
+  color: var(--needs-text);
+}
+
+.ls-empty {
+  margin: 4px 8px 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ls-open {
+  margin-top: 6px;
+  padding: 0 14px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 14px;
+}
+
+/* A panel is open: the rings give up the bottom of the pane and scroll above it, so the panel covers no row. */
+.ls[data-detail="1"] .ls-bg {
+  top: 92px;
+  display: flex;
+  overflow-y: auto;
+}
+
+.ls[data-detail="1"] .ls-art {
+  margin: auto;
+}
+
+/* Lead has cards waiting: the dot sits on the shell button (and on a phone's Back buttons, where the bottom bar used to carry it). */
+.ls-shellbtn {
+  position: relative;
+}
+
+.ls-dot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+}

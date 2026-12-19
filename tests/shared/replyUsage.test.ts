@@ -12,5 +12,8 @@ test("only a whole usage record passes", () => {
   expect(isReplyUsage({ ...ok, hitPercent: 50, costUsd: 0.2 })).toBe(true)
   expect(isReplyUsage({ ...ok, input: -1 })).toBe(false)
   expect(isReplyUsage({ ...ok, costUsd: "1" })).toBe(false)
+  expect(isReplyUsage({ ...ok, saved: 120 })).toBe(true)
+  expect(isReplyUsage({ ...ok, saved: -1 })).toBe(false)
+  expect(isReplyUsage({ ...ok, saved: null })).toBe(false)
   expect(isReplyUsage(null)).toBe(false)
 })

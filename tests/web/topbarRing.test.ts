@@ -17,7 +17,7 @@ const rule = (css: string, selector: string): string => {
 async function bar(live: unknown, start: unknown = null): Promise<string> {
   const { TopBar } = (await import(TOP_BAR)) as { TopBar: (props: Record<string, unknown>) => unknown }
   return renderToStaticMarkup(
-    createElement(TopBar as never, { spaces: [], agents: [], focusRequest: 0, onPick: () => undefined, onOpenChange: () => undefined, accounts: [], onOpenUsage: () => undefined, start, nav: null, end: createElement("div", { className: "topbar-profile" }), live }),
+    createElement(TopBar as never, { start, end: createElement("div", { className: "topbar-profile" }), live }),
   )
 }
 
@@ -26,17 +26,17 @@ test("the phone slot is the first thing in the right zone, in any state", async 
   for (const start of [null, createElement("div", { className: "topbar-rail" })]) {
     const html = await bar(live, start)
     const end = html.slice(html.indexOf('<div class="topbar-end">'))
-    expect(end.startsWith('<div class="topbar-end"><span class="topbar-live"></span><div class="topbar-usage">')).toBe(true)
-    expect(html.indexOf('class="search"')).toBeLessThan(html.indexOf("topbar-live"))
+    expect(end.startsWith('<div class="topbar-end"><span class="topbar-live"></span><div class="topbar-profile">')).toBe(true)
+    expect(html).not.toContain("search")
   }
   expect(await bar(null)).not.toContain("topbar-live")
 })
 
 test("the ring and Auto share that one slot, ring first, whatever mounts first", () => {
   const app = read("App.tsx")
-  expect(app).toContain('live={mode === "compact" ? <span ref={setLiveSlot} className="topbar-live" /> : null}')
+  expect(app).toContain('live={<span ref={setLiveSlot} className="topbar-live" />}')
   // The ring is drawn by the app on every phone page; Auto by the Lead page into the same slot.
-  expect(app).toContain("{phone && <ProgressRing ")
+  expect(app).toContain("<ProgressRing ")
   expect(app).toContain("slot={liveSlot}")
   expect(read("LeadHomePane.tsx")).toContain("<LeadModeLabel slot={props.liveSlot} />")
   expect(read("LeadHomePane.tsx")).not.toContain("<ProgressRing")

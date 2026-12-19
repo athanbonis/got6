@@ -454,7 +454,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const hookArgs = headless.worktreeHookArgs && (folder !== null || deps.worktreeHooksFor?.(agent) === true) ? headless.worktreeHookArgs() : []
     // Every run of a kind with a compaction hook: a compaction saves the notebook.
     const compactArgs = headless.compactHookArgs ? headless.compactHookArgs() : []
-    const queueArgs = headless.queueHookArgs && deps.queueHookOn?.() === true ? headless.queueHookArgs() : []
+    // The lead always has the hook: it carries the lead's chore check; the queue's own waiting follows the Settings switch on Got6's side.
+    const queueArgs = headless.queueHookArgs && (isLead || deps.queueHookOn?.() === true) ? headless.queueHookArgs() : []
     // A read-only job gets no worktree tool: it may not edit anywhere.
     const folderArgs = folder !== null && job?.readOnly !== true ? (headless.folderSpaceArgs?.() ?? []) : []
     // Without a prompt tool, an agent reaches Got6's MCP endpoint only for the worktree tool; its token goes in the environment.
@@ -630,13 +631,15 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       const session = sessionOf(paneId)
       if (!session) return { ok: false, error: "not_found", detail: "No such agent." }
       const headless = deps.headlessFor(session.agentType)
-      if (!headless || session.sessionId === null) return { ok: false, error: "not_found", detail: "Nothing to resume." }
+      if (!headless) return { ok: false, error: "not_found", detail: "Nothing to resume." }
       if (runs.size >= maxRunning) {
         events.push({ kind: "note", paneId, workspaceId: session.workspaceId, agentName: session.name, text: tooMany })
         return { ok: false, error: "agent_blocked", detail: tooMany }
       }
       try {
-        run = startRun(session, headless, session.sessionId, [])
+        // No session id: a fresh session whose process ended (a restart) before it reported one. Its next message starts a new
+        // session with the agent's saved settings, so the owner is never left with a message that cannot go.
+        run = session.sessionId === null ? startRun(session, headless, null, [], true) : startRun(session, headless, session.sessionId, [])
       } catch (error) {
         // A resume that cannot use its account: the owner sees why in the agent's chat; the text is not sent, and it is not "gone".
         if (error instanceof StartRefused && options?.quietRefusal !== true) events.push({ kind: "note", paneId, workspaceId: session.workspaceId, agentName: session.name, text: error.message })

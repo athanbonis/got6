@@ -3,7 +3,7 @@ import type { EngineSnapshot } from "../engine/engine.js"
 import type { Message } from "../../shared/types.js"
 import { decide, fixPrompt, NO_VIEW, viewOf, type VisualView } from "../../shared/visualHold.js"
 import { htmlPathsIn } from "../../shared/visualPaths.js"
-import { MAX_PREVIEW_BYTES } from "../previews/htmlPreview.js"
+import { MAX_VISUAL_BYTES } from "../previews/htmlPreview.js"
 import type { Allows } from "../previews/missingPath.js"
 import type { PageChecker } from "./visualBrowser.js"
 import type { VisualStore } from "./visualStore.js"
@@ -54,7 +54,7 @@ export function createVisualGate(deps: VisualGateDeps): VisualGate {
     const file = await realpath(value).catch(() => null)
     if (file === null) return null
     const info = await stat(file).catch(() => null)
-    if (info === null || !info.isFile() || info.size > MAX_PREVIEW_BYTES) return null
+    if (info === null || !info.isFile() || info.size > MAX_VISUAL_BYTES) return null
     return { file, mtime: Math.round(info.mtimeMs) }
   }
 

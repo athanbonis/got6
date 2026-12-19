@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import type { Space } from "../../src/shared/types.js"
 import { BottomSheet, SheetRow } from "./BottomSheet.js"
 import { cloningLine } from "./connectedRepos.js"
@@ -11,9 +11,6 @@ export interface PhoneSpace {
   openPage: (page: SpacePage) => void
   // One level up: from a page to the space, from the space to the list.
   onBack: () => void
-  onSearch: () => void
-  // Open Decision cards, for the Lead desk's menu.
-  decisions: number
   // The space's agents; onPicked closes what holds them.
   agents: (onPicked: () => void) => ReactNode
 }
@@ -30,9 +27,14 @@ export function usePageInStep(phone: PhoneSpace | null, page: SpacePage | undefi
   }, [onPhone, page])
 }
 
+// Phones with the new lead shell have no bottom bar to carry Lead's dot: the Back buttons do.
+export const BackDotContext = createContext<{ needs: boolean; label: string } | null>(null)
+
 export function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
+  const dot = useContext(BackDotContext)
   return (
-    <button type="button" className="level-back" aria-label={label} onClick={onClick}>
+    <button type="button" className="level-back" aria-label={dot === null ? label : `${label}, ${dot.label}`} onClick={onClick}>
+      {dot !== null && <span className={`tab-dot back-dot${dot.needs ? " needs" : ""}`} aria-hidden="true" />}
       <svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M12.5 4 6.5 10l6 6" />
       </svg>
@@ -80,7 +82,7 @@ export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, ab
   const cloning = cloningLine(space)
   return (
     <header className="level-head">
-      <BackButton label="Back to all spaces" onClick={phone.onBack} />
+      <BackButton label="Back to spaces" onClick={phone.onBack} />
       {renaming ?? (
         <div className="level-text">
           <h1>
@@ -109,11 +111,10 @@ export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, ab
         <BottomSheet label={`Menu for ${space.label}`} title={space.label} opener={moreButton} onClose={shut}>
           <div className="sheet-about">{about(then(() => phone.openPage("links")))}</div>
           {pagesOf(space).map(({ id, label, icon }) => (
-            <SheetRow key={id} icon={icon} label={label} hint={id === "decisions" && phone.decisions > 0 ? `${phone.decisions} open` : undefined} onClick={then(() => phone.openPage(id))} />
+            <SheetRow key={id} icon={icon} label={label} onClick={then(() => phone.openPage(id))} />
           ))}
           <hr className="sheet-rule" />
           <SheetRow icon="newAgent" label="Agents" hint={String(liveCount)} onClick={() => setOpen("agents")} />
-          <SheetRow icon="search" label="Search" onClick={then(phone.onSearch)} />
           <SheetRow icon="rename" label="Rename space" disabled={disabled} onClick={then(onRename)} />
           <SheetRow icon="close" label="Close space" danger disabled={disabled} onClick={then(onClose)} />
         </BottomSheet>

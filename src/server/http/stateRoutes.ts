@@ -4,7 +4,6 @@ import type { IncomingMessage } from "node:http"
 import type { PresenceView } from "../../shared/presence.js"
 import { isRecord } from "../../shared/guards.js"
 import type { LeadDeskView } from "../../shared/leadDesk.js"
-import { queryWords } from "../../shared/searchText.js"
 import type { UpdateView } from "../../shared/update.js"
 import type { SpacePlan } from "../../shared/leadPlan.js"
 import { followUpLine, type FollowUp } from "../../shared/followUp.js"
@@ -16,7 +15,6 @@ import { buildState, hibernatedTotal } from "./appState.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
-import { createMessageSearch, MAX_QUERY_LENGTH, MAX_QUERY_WORDS, MAX_SEARCH_LIMIT, SEARCH_LIMIT } from "../messages/messageSearch.js"
 import { MAX_PAGE_SIZE, messagePage, PAGE_SIZE, readCutoff } from "../messages/messageWindow.js"
 import type { PermissionRequests } from "../permissions/permissions.js"
 import type { Profile } from "../settings/profile.js"
@@ -146,10 +144,9 @@ function withHandover<A extends object>(agent: A, handover: AgentHandover | unde
   return handover === undefined ? agent : { ...agent, handover }
 }
 
-// The state poll, scroll-back, search and read points.
+// The state poll, scroll-back and read points.
 export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps): void {
   const { poller, store, readState, subagents, unsavedReactions, profile, usage, settings, agentFolders, agentPrs, homes, groups } = deps
-  const search = createMessageSearch()
 
   app.get("/api/state", async (request) => {
     const snapshot = poller.shown?.() ?? poller.current()
@@ -203,14 +200,6 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const page = messagePage(store.all(), { space: space ?? null, before: before ?? null, limit })
     if (page === null) return reply.code(404).send({ error: "not_found" })
     return page
-  })
-
-  app.get("/api/search", async (request, reply) => {
-    const query = queryText(request, "q", MAX_QUERY_LENGTH)
-    const limit = queryLimit(request, SEARCH_LIMIT, MAX_SEARCH_LIMIT)
-    const words = typeof query === "string" ? queryWords(query) : []
-    if (limit === null || words.length === 0 || words.length > MAX_QUERY_WORDS) return reply.code(400).send({ error: "bad_query" })
-    return { messages: search.find(store.all(), words, limit) }
   })
 
   app.put("/api/read-state", { bodyLimit: READ_STATE_BODY_LIMIT }, async (request, reply) => {

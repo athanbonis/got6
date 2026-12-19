@@ -15,6 +15,7 @@ import { ActionIcon } from "./ActionIcon.js"
 import { Avatar } from "./Avatar.js"
 import { copyText } from "./clipboard.js"
 import { SpeakButton } from "./SpeakButton.js"
+import { useLeadShellValue } from "./leadShell/leadShellContext.js"
 import { speakReply, speakingNow, stopSpeech } from "./speech.js"
 import { useContextMenu } from "./ContextMenu.js"
 import { collapsedText, dotState, hasDetails, type Receipt, type ReplyMessage } from "./derive.js"
@@ -340,7 +341,7 @@ function TickMark({ receipt }: { receipt: Receipt }) {
 }
 
 // My message while it goes to the agent: a small clock where the tick will be. When it failed, the way to send it again.
-function PendingMark({ status, onRetry, onEdit }: { status: PendingStatus; onRetry: () => void; onEdit: () => void }) {
+function PendingMark({ status, onRetry, onEdit, onDismiss }: { status: PendingStatus; onRetry: () => void; onEdit: () => void; onDismiss: () => void }) {
   if (status === "pending")
     return (
       <div className="msg-ticks msg-sending" role="img" aria-label="Sending" title="Sending">
@@ -359,12 +360,16 @@ function PendingMark({ status, onRetry, onEdit }: { status: PendingStatus; onRet
       ·{" "}
       <button type="button" className="link" onClick={onEdit}>
         Edit
+      </button>{" "}
+      ·{" "}
+      <button type="button" className="link" onClick={onDismiss}>
+        Dismiss
       </button>
     </div>
   )
 }
 
-function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status: PendingStatus; retry: () => void; edit: () => void } }) {
+function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status: PendingStatus; retry: () => void; edit: () => void; dismiss: () => void } }) {
   const { message, agent, receipt, standup } = props
   // In the Lead chat the owner only ever talks to the lead: no "@lead" in front.
   const leadName = useContext(LeadChatContext)
@@ -380,7 +385,7 @@ function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status:
               <PromptText id={message.id} text={message.pastes === undefined ? withoutLeadMention(shownLeadText(message), leadName) : message.text} pastes={message.pastes} lead={null} />
             )}
           </div>
-          {message.images !== undefined && message.images.length > 0 && <MessageImages ids={message.images} />}
+          {message.images !== undefined && message.images.length > 0 && <MessageImages ids={message.images} files={message.files} />}
           {message.talk === true && (
             <span className="muted small talk-mark" title="Said in Talk mode">
               Talk
@@ -392,7 +397,7 @@ function Body(props: MessageItemProps & { tools: ReplyTools; pending?: { status:
             </span>
           )}
           {receipt && <TickMark receipt={receipt} />}
-          {props.pending !== undefined && <PendingMark status={props.pending.status} onRetry={() => props.pending?.retry()} onEdit={() => props.pending?.edit()} />}
+          {props.pending !== undefined && <PendingMark status={props.pending.status} onRetry={() => props.pending?.retry()} onEdit={() => props.pending?.edit()} onDismiss={() => props.pending?.dismiss()} />}
         </>
       )
     case "reply":
@@ -434,7 +439,7 @@ function MessageRow(props: MessageItemProps) {
   // Still going to the agent, or not sent: a bubble of my own that nothing can act on yet.
   const pendingView = useContext(PendingViewContext)
   const pendingOf = pendingView.views.get(message.id)
-  const pend = pendingOf === undefined ? undefined : { status: pendingOf.status, retry: () => pendingView.retry(pendingOf.key), edit: () => pendingView.edit(pendingOf.key) }
+  const pend = pendingOf === undefined ? undefined : { status: pendingOf.status, retry: () => pendingView.retry(pendingOf.key), edit: () => pendingView.edit(pendingOf.key), dismiss: () => pendingView.dismiss(pendingOf.key) }
   // A prompt the lead sent shows the lead as its author, tagged.
   const leadNameNow = useContext(LeadNameContext)
   const fromLead = shownLeadName(message, leadNameNow)
@@ -497,6 +502,7 @@ function MessageRow(props: MessageItemProps) {
   )
   const myAvatar = useContext(MyAvatarContext)
   const inLeadChat = useContext(LeadChatContext)
+  const inNewShell = useLeadShellValue() !== null
   const buildAvatarMenu = (): MenuItem[] =>
     mine ? [] : avatarMenuItems(agent, engineUp, props.switches, { mention: props.onMention, end: props.onEndAgent })
   const avatarMenu = useContextMenu(() => ({ label: `${agentName} menu`, items: buildAvatarMenu() }))
@@ -579,6 +585,11 @@ function MessageRow(props: MessageItemProps) {
             {!bubble.time && <Stamp at={message.at} visible={false} />}
             {pend === undefined && more}
           </div>
+          {inNewShell && !mine && message.kind === "reply" && (
+            <div className="ls-speak">
+              <SpeakButton id={message.id} text={shownReplyText(message.text)} />
+            </div>
+          )}
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
           <PreviewChips id={message.id} text={textOf(message)} />
           <LocalImages {...localImagesFor(message.id, textOf(message), mine)} />

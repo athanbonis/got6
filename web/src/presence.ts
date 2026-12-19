@@ -13,12 +13,6 @@ export function typingLine(presence: PresenceView | null, paneIds: readonly stri
   return devices.length === 0 ? null : `Typing on ${devices.join(" and ")}`
 }
 
-// "2 devices" in the top bar while more than one device has the app open.
-export function devicesPill(presence: PresenceView | null): string | null {
-  const count = presence?.devices.length ?? 0
-  return count > 1 ? `${count} devices` : null
-}
-
 export function talkElsewhereText(device: string): string {
   return `Talk is on, on ${device}`
 }

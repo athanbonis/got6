@@ -23,6 +23,8 @@ export type SettingId =
   | "commandQueueSlots"
   | "leadPermissionMode"
   | "leadMaxAgents"
+  | "leadChoresOff"
+  | "leadBusySeconds"
   | "leadTrimmed"
   | "leadConnectors"
   | "leadNotesWithoutAsking"
@@ -65,6 +67,9 @@ export interface SettingsView {
   tokensToday: number | null
 }
 
+// The one place to change the busy-guard wait; Settings allows a range around it.
+export const LEAD_BUSY_SECONDS_DEFAULT = 30
+
 export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   subagentModel: "sonnet",
   helperCap: 3,
@@ -80,6 +85,10 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   commandQueue: false,
   commandQueueSlots: 0,
   leadPermissionMode: "ask",
+  // Chores (tests, builds, gh writes, loops, long sleeps) run in the lead's foreground shell only as a background call.
+  leadChoresOff: true,
+  // How long an owner message waits on a working lead before Got6 asks it to hand off and answer.
+  leadBusySeconds: LEAD_BUSY_SECONDS_DEFAULT,
   // Live agents the lead may have started at once.
   leadMaxAgents: 6,
   // The lead's runs leave out the owner's skills, commands and project settings: a smaller context on every turn.
@@ -136,6 +145,7 @@ export const SETTING_RANGES: Readonly<Partial<Record<SettingId, { min: number; m
   handoverPercent: { min: 20, max: 85 },
   hibernateMinutes: { min: 1, max: 240 },
   commandQueueSlots: { min: 0, max: 64 },
+  leadBusySeconds: { min: 15, max: 90 },
   spendingAgentTokens: { min: 10_000, max: 1_000_000_000 },
   spendingSpaceTokens: { min: 10_000, max: 1_000_000_000 },
 }

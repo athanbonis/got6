@@ -7,7 +7,7 @@ import { withoutReplyTemplate } from "../../shared/replyTemplate.js"
 import { isLeadReactionEmoji, isRecord } from "../../shared/guards.js"
 import { leadReactTarget } from "../../shared/leadReact.js"
 import { QUIET_MARKER } from "../../shared/quietReply.js"
-import { answerNoteText, answerText, answerWords, chosenText, cleanAnswerText, dismissText, leadQuestionLine, MAX_ANSWER_TEXT, LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL, ASKS_PER_AGENT, MAX_JOB_TEXT, MAX_OPEN_PER_AGENT, sortDecisions, tellsRaiser, toLeadText, waitsForLead, type Decision, type DecisionClosed, type DecisionDelivery, type HeldJob, type LeadDeskView } from "../../shared/leadDesk.js"
+import { answerNoteText, discussedCard, answerText, answerWords, chosenText, cleanAnswerText, dismissText, leadQuestionLine, MAX_ANSWER_TEXT, LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL, ASKS_PER_AGENT, MAX_JOB_TEXT, MAX_OPEN_PER_AGENT, sortDecisions, tellsRaiser, toLeadText, waitsForLead, type Decision, type DecisionClosed, type DecisionDelivery, type HeldJob, type LeadDeskView } from "../../shared/leadDesk.js"
 import { LEAD_REACTION_EMOJIS, type LeadReactionEmoji, type Message, type Note, type NoteHandover, type NoteJob } from "../../shared/types.js"
 import type { Engine, EngineSnapshot, EngineSpace } from "../engine/engine.js"
 import { createSpaceFolder } from "../spaces/folderSpaces.js"
@@ -227,6 +227,8 @@ export interface LeadDeskRuntime {
   record(entry: NewDoneEntry): Promise<void>
   // The Done feed, newest first.
   done(): DoneEntry[]
+  // The owner's message to the lead went (or waits for it): an open card it is about ("Other…") closes as sent to the lead.
+  discussed(text: string): Promise<void>
 }
 
 export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntime {
@@ -788,6 +790,12 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     replyTraffic: () => replyTraffic.counts(),
     deliverJobs: () => deliverJobs(),
     removeHeld: (id) => removeHeldJob(id, deliveringJob, (jobId) => desk.takeJob(jobId)),
+    discussed: async (text) => {
+      const card = discussedCard(desk.data().decisions, text)
+      if (card === null) return
+      const closed = await desk.close(card.id, { how: "to_lead", at: new Date(sends?.now?.() ?? Date.now()).toISOString(), reason: "owner wrote to the lead" }).catch(() => null)
+      if (closed?.ok) await record({ tool: "discussed", targets: cardTargets(closed.decision), summary: `Sent to the lead: ${closed.decision.title}`, result: "closed" })
+    },
   }
 }
 
@@ -1013,6 +1021,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     if (wanted !== null && deps.fromDevice?.(request) === true) return reply.code(403).send({ error: "forbidden" })
     const given = await giveJob(text, wanted)
     if (!given.ok) return given.error === "save_failed" ? reply.code(500).send({ error: "save_failed" }) : reply.code(409).send({ error: "too_many_held" })
+    await runtime.discussed(text)
     return reply.code(200).send({ held: given.held, paused: given.paused, ...(given.startError === null ? {} : { startError: given.startError }) })
   })
 

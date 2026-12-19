@@ -132,6 +132,23 @@ export function editPending(list: readonly PendingSend[], key: string): { list: 
   return { list: list.filter((entry) => entry.key !== key), entry: found }
 }
 
+// Dismiss: the "Not sent" bubble goes for good, text and all. Only a "Not sent" bubble can be dismissed.
+export function dismissPending(list: readonly PendingSend[], key: string): { list: PendingSend[]; entry: PendingSend | null } {
+  const found = list.find((entry) => entry.key === key)
+  if (found === undefined || found.status !== "failed") return { list: [...list], entry: null }
+  return { list: list.filter((entry) => entry.key !== key), entry: found }
+}
+
+// A text that is an agent command ("/clear"): Retry asks first, since it may change the agent (a new context).
+export function commandWord(text: string): string | null {
+  const match = /^\/([A-Za-z][\w:-]*)(?:\s|$)/.exec(text.trim())
+  return match === null ? null : `/${match[1]}`
+}
+
+export function retryCommandAsk(command: string, agentName: string): string {
+  return `${command} is a command, not a message. Send it to ${agentName} again?`
+}
+
 // Retry: the same text, once. Only a "Not sent" bubble can be retried, so a second press does nothing.
 export function retryPending(list: readonly PendingSend[], key: string): { list: PendingSend[]; entry: PendingSend | null } {
   const found = list.find((entry) => entry.key === key)
@@ -172,7 +189,7 @@ export function pendingMessage(entry: PendingSend): Message {
 }
 
 export interface Reconciled {
-  // The feed with the unmatched sends at the end, oldest first.
+  // The feed with the unmatched sends: "Not sent" ones in time order, ones still going at the end.
   messages: Message[]
   // Server message id → the id its bubble had as a pending one: the row's React key stays the same.
   aliases: Map<string, string>
@@ -215,5 +232,29 @@ export function reconcile(list: readonly PendingSend[], messages: readonly Messa
     waiting.push(message)
     views.set(message.id, { key: entry.key, status: entry.status })
   }
-  return { messages: waiting.length === 0 ? [...messages] : [...messages, ...waiting], aliases: nextAliases, views, settled }
+  return { messages: placeWaiting(messages, waiting, views), aliases: nextAliases, views, settled }
+}
+
+const timeOf = (at: string): number => {
+  const ms = Date.parse(at)
+  return Number.isNaN(ms) ? Number.POSITIVE_INFINITY : ms
+}
+
+// A "Not sent" bubble goes where it was sent, before the first later message, so it never sits under newer talk.
+// One still going stays last: the phone's clock may be off from the server's, and the owner just pressed Send.
+function placeWaiting(messages: readonly Message[], waiting: readonly Message[], views: ReadonlyMap<string, { status: PendingStatus }>): Message[] {
+  if (waiting.length === 0) return [...messages]
+  const out = [...messages]
+  const going: Message[] = []
+  for (const message of waiting) {
+    if (views.get(message.id)?.status !== "failed") {
+      going.push(message)
+      continue
+    }
+    const at = timeOf(message.at)
+    const index = out.findIndex((other) => !isPendingMessageId(other.id) && timeOf(other.at) > at)
+    if (index === -1) out.push(message)
+    else out.splice(index, 0, message)
+  }
+  return [...out, ...going]
 }

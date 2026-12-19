@@ -1124,23 +1124,31 @@ test("answered cards and record_decision calls go to the space's decisions file;
   expect(lines[1]).toMatch(/ · Which DB\? → Postgres · - · alpha · #\/space\/w1$/)
 })
 
-test("the decision log lists every space's decisions with the outcome from the card; it needs the session and has no write route", async () => {
+test("a message to the lead that starts with a card's Other… prefix closes that card as sent to the lead, once", async () => {
   const paneId = await startLead()
-  const lead = leadToken(paneId)
-  await callTool(lead, "decide", { title: "Merge alpha's PR?", options: ["Merge", "Wait"], pick: "Merge", why: "Green.", priority: "today", space: "alpha" })
-  const [merge] = desk.data().decisions
-  await call("POST", `/api/lead-desk/decisions/${merge?.id}/answer`, { option: 1, text: "Wait" })
-  await callTool(leadToken("w1:p1"), "record_decision", { question: "Which DB?", answer: "Postgres" })
-  expect((await app.inject({ method: "GET", url: "/api/lead-desk/decisions-log" })).statusCode).not.toBe(200)
-  const response = await call("GET", "/api/lead-desk/decisions-log")
-  expect(response.statusCode).toBe(200)
-  const { rows, warnings } = response.json()
-  expect(warnings).toEqual([])
-  expect(rows.map((row: { question: string; outcome: string; archived: boolean; edited: boolean; space: string }) => [row.question, row.outcome, row.archived, row.edited, row.space])).toEqual([
-    ["Merge alpha's PR?", "changed", false, false, "alpha"],
-    ["Which DB?", "chat", false, false, "alpha"],
-  ])
-  expect((await call("POST", "/api/lead-desk/decisions-log", {})).statusCode).toBe(404)
+  await callTool(leadToken(paneId), "decide", { question: "Run the 2.11 test on the sandbox?", options: [{ label: "Yes, now", reply: "Run it now." }, "No"], pick: 0, why: "w", priority: "today", agent: "alpha" })
+  await callTool(leadToken(paneId), "decide", { title: "Push the fix?", options: ["Push", "Hold"], pick: 0, why: "w", priority: "today" })
+  const [sandbox, push] = desk.data().decisions
+  // Only the prefix: nothing typed yet, the card stays.
+  expect((await call("POST", "/api/messages", { paneId, text: "About Run the 2.11 test on the sandbox?: " })).statusCode).toBe(200)
+  expect(desk.data().decisions.every((decision) => decision.closed === undefined)).toBe(true)
+  expect((await call("POST", "/api/messages", { paneId, text: "About Run the 2.11 test on the sandbox?: Hmm, aren't there only 3 parts?" })).statusCode).toBe(200)
+  const closed = desk.data().decisions.find((decision) => decision.id === sandbox?.id)
+  expect(closed).toMatchObject({ answer: null, closed: { how: "to_lead" } })
+  expect(closed?.leadTold).toBeDefined()
+  // Off the owner's list; the other card stays; the agent the card is about is told nothing.
+  expect((await call("GET", "/api/lead-desk")).json().view.decisions.map((decision: { id: string }) => decision.id)).toEqual([push?.id])
+  expect(engine.prompts.every(([pane]) => pane === paneId)).toBe(true)
+  // A plain message closes nothing.
+  expect((await call("POST", "/api/messages", { paneId, text: "Where are we?" })).statusCode).toBe(200)
+  expect(desk.data().decisions.find((decision) => decision.id === push?.id)?.closed).toBeUndefined()
+})
+
+test("a job for the lead written after Other… closes that card too", async () => {
+  await desk.addDecision({ title: "Push the fix?", options: ["Push", "Hold"], pick: 0, why: "w", assumed: [], priority: "today", about: { workspaceId: null, space: null, paneId: null, agent: null, sessionId: null, pr: null } })
+  listLead()
+  expect((await call("POST", "/api/lead-desk/job", { text: "About Push the fix?: wait for CI first" })).statusCode).toBe(200)
+  expect(desk.data().decisions[0]?.closed?.how).toBe("to_lead")
 })
 
 test("the owner's messages to the lead lose a trailing reply template and Got6 adds none; other agents keep both", async () => {
@@ -1382,6 +1390,17 @@ test("a handed-over lead gets the status at restart in its first message, and it
   expect(status).toContain("(as before)")
   expect(status).toContain("unchanged: alpha [w1:p1]")
   expect(status).toContain("Scheduled jobs: as before")
+})
+
+test("the owner's /clear starts the lead fresh when it has no session id and no process, as after a restart", async () => {
+  const paneId = await startLead()
+  const lead = engine.snap?.agents.find((agent) => agent.paneId === paneId)
+  if (!lead) throw new Error("no lead")
+  lead.sessionId = null
+  lead.status = "unknown"
+  await poller.tick()
+  const fresh = await app.inject({ method: "POST", url: `/api/agents/${encodeURIComponent(paneId)}/fresh`, headers: { ...COOKIE, "content-type": "application/json" }, payload: JSON.stringify({ expectName: lead.name }) })
+  expect(fresh.statusCode).toBe(204)
 })
 
 test("after the owner's New session, the lead's first message carries the status at restart, and its next status call shows only changes since", async () => {

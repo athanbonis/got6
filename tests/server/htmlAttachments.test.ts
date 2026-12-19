@@ -31,7 +31,7 @@ describe("html attachment checks", () => {
     expect(isHtmlFile({ type: "text/html", name: "x" })).toBe(true)
     expect(precheck({ type: "text/html", size: 10, name: "a.html" })).toBeNull()
     expect(precheck({ type: "", size: MAX_HTML_BYTES + 1, name: "a.html" })).toBe("too_large")
-    expect(precheck({ type: "text/plain", size: 10, name: "a.txt" })).toBe("not_an_image")
+    expect(precheck({ type: "application/zip", size: 10, name: "a.zip" })).toBe("not_an_image")
   })
   test("only tag-bearing UTF-8 text counts as HTML", () => {
     expect(looksLikeHtml(PAGE)).toBe(true)
@@ -98,6 +98,14 @@ describe("html attachments", () => {
     expect((await upload(PAGE, "/api/images?as=exe")).statusCode).toBe(400)
     // HTML bytes without ?as=html are still not an image.
     expect((await upload(PAGE, "/api/images")).statusCode).toBe(415)
+  })
+
+  test("a page over the preview's 5 MB still attaches, up to 25 MB", async () => {
+    expect(MAX_HTML_BYTES).toBe(25 * 1024 * 1024)
+    const page = Buffer.concat([Buffer.from("<!doctype html><p>"), Buffer.alloc(6 * 1024 * 1024, 32)])
+    const res = await upload(page)
+    expect(res.statusCode).toBe(201)
+    expect(isHtmlId(res.json().id)).toBe(true)
   })
 
   test("a hostile file name is ignored: the stored and design names are the random id", async () => {

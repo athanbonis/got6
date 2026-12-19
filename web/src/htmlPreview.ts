@@ -7,7 +7,9 @@ export type PreviewState =
   | { kind: "ready"; url: string; title: string | null; bytes: number }
   | { kind: "not_found" }
   | { kind: "too_large"; bytes: number | null }
-  // Not allowed, or the check failed: no chip, the path stays a plain path link.
+  // Outside the folders Got6 previews (a space's or agent's folder): an off chip says so instead of vanishing.
+  | { kind: "not_allowed" }
+  // The check failed: no chip, the path stays a plain path link.
   | { kind: "hidden" }
   // This page is on another device and the PC has no public preview origin.
   | { kind: "on_pc" }
@@ -31,6 +33,7 @@ export function previewStateFrom(body: unknown, appOrigin: string | null = null)
   if (record.error === "not_found") return { kind: "not_found" }
   if (record.error === "too_large") return { kind: "too_large", bytes: numberOr(record.bytes, null) }
   if (record.error === "on_pc") return { kind: "on_pc" }
+  if (record.error === "not_allowed") return { kind: "not_allowed" }
   if (typeof record.url !== "string" || !previewUrlOk(record.url, appOrigin)) return { kind: "hidden" }
   const title = typeof record.title === "string" && record.title.trim() !== "" ? record.title : null
   return { kind: "ready", url: record.url, title, bytes: numberOr(record.bytes, 0) ?? 0 }
@@ -45,6 +48,9 @@ export function pageUrl(url: string, query: string, hash: string): string {
 export function isPreviewEsc(event: { data: unknown; source: unknown }, frame: unknown): boolean {
   return frame !== null && frame !== undefined && event.source === frame && event.data === PREVIEW_ESC_MESSAGE
 }
+
+// The line an off chip shows for a path Got6 will not preview.
+export const NOT_ALLOWED_LINE = "Not in a space folder"
 
 export function fileNameOf(path: string): string {
   const parts = path.split(/[\\/]/)
@@ -85,4 +91,15 @@ export function sizeText(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
   return `${Math.round(bytes / (1024 * 1024))} MB`
+}
+
+// A page over this does not load by itself: a big page can stall a phone, so the frame waits for a tap (never a block).
+export const LARGE_PAGE_BYTES = 5 * 1024 * 1024
+
+export function isLargePage(bytes: number): boolean {
+  return Number.isFinite(bytes) && bytes > LARGE_PAGE_BYTES
+}
+
+export function largePageText(bytes: number): string {
+  return `Large page (${sizeText(bytes)}). It may be slow to open.`
 }

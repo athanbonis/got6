@@ -66,7 +66,7 @@ async function main() {
   const command = isRecord(input.tool_input) ? input.tool_input.command : null
   // Too long to judge: it runs unqueued.
   if (typeof command !== "string" || command.length > MAX_SENT_CHARS) return null
-  const reason = await ask({ event: "acquire", paneId, callId, command, shell: input.tool_name === "Bash" ? "bash" : "powershell" }, ACQUIRE_TIMEOUT_MS)
+  const reason = await ask({ event: "acquire", paneId, callId, command, runInBackground: input.tool_input.run_in_background === true, shell: input.tool_name === "Bash" ? "bash" : "powershell" }, ACQUIRE_TIMEOUT_MS)
   if (reason === null) return null
   return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason.slice(0, MAX_REASON_CHARS) } }
 }

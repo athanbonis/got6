@@ -37,7 +37,7 @@ test("Natural replaces Relaxed and Chatty, and old saved values still load", () 
   expect(modeId("nonsense")).toBe("default")
 })
 
-test("the agents section is Agents & providers, and Ctrl+K still finds it by the old name", () => {
+test("the agents section is Agents & providers, and the settings search still finds it by the old name", () => {
   const sections = buildSections(buildGroups(null))
   expect(sections.find((section) => section.def.id === "agents")?.def.title).toBe("Agents & providers")
   const hit = searchSettings(searchItems(sections), "agents and models")
@@ -78,7 +78,7 @@ test("Agents and Lead show the few needed first", () => {
   const rows = (id: string) => buildSections(buildGroups(null)).find((section) => section.def.id === id)!
   expect(rows("agents").rows.map(key)).toEqual(["agentModel", "permissionMode", "autoHandover", "hibernate"])
   expect(rows("lead").rows.map(key)).toEqual(["leadPermissionMode", "leadMode", "leadMaxAgents"])
-  expect(rows("lead").advanced.map(key)).toEqual(["leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadTrimmed", "leadConnectors"])
+  expect(rows("lead").advanced.map(key)).toEqual(["leadChoresOff", "leadBusySeconds", "leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadTrimmed", "leadConnectors"])
   expect(rows("general").rows.map(key)).toEqual(["updateChannel", "autoUpdate", "autocomplete", "awayMinutes"])
 })
 

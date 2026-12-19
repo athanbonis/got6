@@ -5,14 +5,13 @@ import type { PastedRange } from "../../src/shared/pastedText.js"
 import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { agentRenameErrorText } from "./agentRename.js"
 import { caretScrollTop, chatWindowRoom, composerHeight } from "./chatLayout.js"
-import { layoutMode } from "./layout.js"
-import { useLayoutMode } from "./useLayoutMode.js"
 import { shownHeight } from "./phoneScreen.js"
 import { briefDispatch, hintKeyAction, oldCommandNote, parseBriefCommand, parseCommand, parseStatusCommand, resolveEndTarget, resolveRenameTarget } from "./commands.js"
 import { commandWarning, got6Action, got6Entries, groupStarts, LEAD_OWN_COMMANDS, ownCommandOf, slashMenu, slashQuery, type SlashEntry } from "./slashMenu.js"
 import { ArtifactsReply } from "./ArtifactsReply.js"
 import { IDLE_REASON, kindLabel, switchBusy, type SwitchPreset } from "./agentControls.js"
-import { useAgentCommands } from "./useAgentCommands.js"
+import { loadAgentCommands, useAgentCommands } from "./useAgentCommands.js"
+import { commandWord } from "./pendingSend.js"
 import type { AgentCommand } from "../../src/shared/agentCommand.js"
 import { composerHint, resolveTarget, textAfterSend, withMention, type TargetError } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
@@ -131,7 +130,7 @@ function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: Ref
         contentHeight: copy.scrollHeight,
         minHeight: copy.clientHeight,
         windowHeight: panel === null ? shownHeight() : panel.clientHeight,
-        compact: layoutMode(window.innerWidth) === "compact",
+        compact: true,
         room: feed === null ? undefined : chatWindowRoom({ boxHeight: element.clientHeight, feedHeight: feed.clientHeight }),
         lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight) || 0,
       })
@@ -277,11 +276,10 @@ export function Composer(props: ComposerProps) {
   const pick = (agent: Agent): void => change(`@${agent.name} `)
   const complete = (entry: SlashEntry): void => change(entry.insert)
 
-  // A phone's box starts one line high. Formatting shows only over selected text; on the Lead, "+" holds images and the chart.
-  const phone = useLayoutMode() === "compact"
-  const rows = phone ? 1 : 2
+  // Formatting shows only over selected text. The box starts one line high; on the Lead, "+" holds images and the chart.
+  const rows = 1
   const [toolsWanted, setToolsOpen] = useState(false)
-  const hasTools = phone && props.formatAside !== undefined
+  const hasTools = props.formatAside !== undefined
   const toolsOpen = hasTools && toolsWanted
   useAutoHeight(input, mirror, text, props.room, rows)
 
@@ -298,10 +296,10 @@ export function Composer(props: ComposerProps) {
     if (element) setSelection({ start: element.selectionStart, end: element.selectionEnd })
   }
 
-  // The phone's row over selected text follows the browser's own events: dragging iOS's handles fires no key or mouse event.
+  // The bar over selected text follows the browser's own events: dragging iOS's handles fires no key or mouse event.
   useEffect(() => {
     const element = input.current
-    if (!phone || element === null) return
+    if (element === null) return
     const read = (): void => {
       if (document.activeElement !== element) return
       const { selectionStart: start, selectionEnd: end } = element
@@ -313,7 +311,7 @@ export function Composer(props: ComposerProps) {
       document.removeEventListener("selectionchange", read)
       element.removeEventListener("select", read)
     }
-  }, [phone])
+  }, [])
 
   const edit = (next: TextEdit): void => {
     const element = input.current
@@ -579,6 +577,19 @@ export function Composer(props: ComposerProps) {
     setText((current) => textAfterSend(current, sent))
   }
 
+  // The target's commands for a "/word" text: loaded first when the list is not here yet (a fast send, a slow phone), so a
+  // "/clear" is never typed to the agent as a plain message. null when the text changed while loading: nothing is sent.
+  const commandsFor = async (paneId: string, body: string): Promise<readonly AgentCommand[] | null> => {
+    if (paneId === commandPane && agentCommands.length > 0) return agentCommands
+    const agent = agents.find((candidate) => candidate.paneId === paneId)
+    if (agent === undefined || commandWord(body) === null) return paneId === commandPane ? agentCommands : []
+    const before = text
+    setSending(true)
+    const list = await loadAgentCommands(agent)
+    setSending(false)
+    return shownText.current === before ? list : null
+  }
+
   const submit = async (confirmed = false): Promise<void> => {
     if (disabled || sending || (!text.trim() && !hasImages)) return
     setToolsOpen(false)
@@ -598,10 +609,12 @@ export function Composer(props: ComposerProps) {
     const target = resolveTarget(text, agents)
     if ("error" in target) return setError(ERRORS[target.error])
     if (!target.body && !hasImages) return setError(ERRORS.empty)
-    const own = target.paneId === commandPane ? got6Action(target.body, agentCommands) : null
+    const commands = await commandsFor(target.paneId, target.body)
+    if (commands === null) return
+    const own = got6Action(target.body, commands)
     const ownAgent = own === null ? undefined : agents.find((agent) => agent.paneId === target.paneId)
     if (own !== null && ownAgent !== undefined) return runGot6Action(own, ownAgent, confirmed)
-    const risky = target.paneId === commandPane ? commandWarning(target.body, agentCommands) : null
+    const risky = commandWarning(target.body, commands)
     if (risky !== null && !(confirmed && confirming?.sent === text)) return setConfirming({ sent: text, command: risky })
     setConfirming(null)
     const block = attachmentBlock(attachments.items)
@@ -901,8 +914,7 @@ export function Composer(props: ComposerProps) {
           attach([...event.dataTransfer.files])
         }}
       >
-        {!phone && <FormatBar active={activeStyles(text, selection)} disabled={disabled} onFormat={format} aside={props.formatAside} />}
-        {phone && !disabled && selection.end > selection.start && (
+        {!disabled && selection.end > selection.start && (
           <div className="selection-format">
             <FormatBar active={activeStyles(text, selection)} disabled={false} onFormat={format} only={SELECTION_STYLES} />
           </div>
@@ -933,7 +945,7 @@ export function Composer(props: ComposerProps) {
             value={text}
             maxLength={MAX_TEXT_LENGTH}
             disabled={disabled}
-            placeholder={disabled ? ENGINE_DOWN_TEXT : (props.placeholder ?? composerHint(channelLabel, agents, phone))}
+            placeholder={disabled ? ENGINE_DOWN_TEXT : (props.placeholder ?? composerHint(channelLabel, agents, true))}
             role="combobox"
             aria-expanded={listOpen}
             aria-controls={listOpen ? openListId : undefined}
@@ -956,8 +968,8 @@ export function Composer(props: ComposerProps) {
             onSelect={readSelection}
             onBlur={() => {
               typing.stopped()
-              // iOS drops the highlight with the keyboard; the row over it goes too.
-              if (phone) setSelection((now) => ({ start: now.end, end: now.end }))
+              // The highlight goes with the focus; the row over it goes too.
+              setSelection((now) => ({ start: now.end, end: now.end }))
             }}
             onPaste={(event) => {
               const images = pastedImages([...event.clipboardData.types], [...event.clipboardData.files])
@@ -991,7 +1003,7 @@ export function Composer(props: ComposerProps) {
             event.target.value = ""
           }}
         />
-        {(!hasTools || toolsOpen) && <button type="button" className="icon-btn attach" aria-label="Attach images" title="Attach images (or paste or drop them)" disabled={disabled} onClick={() => picker.current?.click()}>
+        {(!hasTools || toolsOpen) && <button type="button" className="icon-btn attach" aria-label="Attach files" title="Attach pictures, HTML, PDF or text files (or paste or drop them)" disabled={disabled} onClick={() => picker.current?.click()}>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
           </svg>
