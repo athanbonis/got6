@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest"
 import { REPLY_INSTRUCTION, type Message } from "../../src/shared/types.js"
 import { draftForSend, joinDraft, withoutSegment } from "../../web/src/drafts.js"
-import { CONFIRMED_GRACE_MS, RESTORED_GRACE_MS, isPendingMessageId, pendingMessageId, reconcile, savedDraft, shownDraft } from "../../web/src/pendingSend.js"
+import { CONFIRMED_GRACE_MS, RESTORED_GRACE_MS, isPendingMessageId, pendingMessageId, reconcile, retryCommand, retryCommandAsk, savedDraft, shownDraft } from "../../web/src/pendingSend.js"
 import { PendingStore } from "../../web/src/pendingStore.js"
 
 const AGENT = { paneId: "w1:p1", workspaceId: "w1", name: "alpha", agentType: "claude" }
@@ -340,4 +340,57 @@ test("Edit then Send sends once: only the new send is in the list, and the old b
   expect(store.retry(first)).toBeNull()
   store.confirm(second, "m1")
   expect(own(view(store, [prompt("m1", "run it")]).messages)).toHaveLength(1)
+})
+
+const at = (id: string, text: string, time: string): Message => ({ ...prompt(id, text), at: `2026-12-18T${time}.000Z` })
+const replyAt = (id: string, text: string, time: string): Message => ({ id, kind: "reply", workspaceId: "w1", paneId: AGENT.paneId, agentName: "alpha", agentType: "claude", at: `2026-12-18T${time}.000Z`, text, transcriptPath: "" })
+
+function beginAt(store: PendingStore, text: string, time: string): string {
+  return store.begin({ draftKey: BOX, agent: AGENT, typed: text, text, replyTo: null, images: [], pastes: [], at: `2026-12-18T${time}.000Z`, messages: [] })
+}
+
+test("dismiss: a Not sent bubble goes, and a reload does not bring it back", () => {
+  const disk = new Disk()
+  const store = new PendingStore(disk)
+  const key = begin(store, "It's very nice!")
+  store.fail(key, "lead_unavailable")
+  expect(store.dismiss(key)).toBe(true)
+  expect(view(store, []).messages).toEqual([])
+  expect(new PendingStore(disk).snapshot()).toEqual([])
+  // A second press does nothing.
+  expect(store.dismiss(key)).toBe(false)
+})
+
+test("dismiss: a send still going cannot be dismissed", () => {
+  const store = new PendingStore(new Disk())
+  const key = begin(store, "deploy it")
+  expect(store.dismiss(key)).toBe(false)
+  expect(store.snapshot()).toHaveLength(1)
+})
+
+test("order: Not sent bubbles show where they were sent, not under newer talk", () => {
+  const store = new PendingStore(new Disk())
+  const nice = beginAt(store, "It's very nice!", "17:31:00")
+  store.fail(nice, "lead_unavailable")
+  const clear = beginAt(store, "/clear", "17:39:00")
+  store.fail(clear, "lead_unavailable")
+  const feed = [at("m1", "earlier", "17:20:00"), at("m2", "status?", "17:47:00"), replyAt("r2", "all fine", "17:47:30")]
+  const ids = view(store, feed).messages.map((message) => message.id)
+  expect(ids).toEqual(["m1", pendingMessageId(nice), pendingMessageId(clear), "m2", "r2"])
+})
+
+test("order: a send still going stays last, whatever the clocks say", () => {
+  const store = new PendingStore(new Disk())
+  const key = beginAt(store, "deploy it", "17:00:00")
+  const ids = view(store, [at("m1", "later on the server clock", "17:05:00")]).messages.map((message) => message.id)
+  expect(ids).toEqual(["m1", pendingMessageId(key)])
+})
+
+test("retry of a command asks first", () => {
+  expect(retryCommand("/clear")).toBe("/clear")
+  expect(retryCommand("  /compact keep the plan")).toBe("/compact")
+  expect(retryCommand("It's very nice!")).toBeNull()
+  expect(retryCommand("see /tmp/x")).toBeNull()
+  expect(retryCommand("/")).toBeNull()
+  expect(retryCommandAsk("/clear", "Lead")).toBe("/clear is a command, not a message. Send it to Lead again?")
 })

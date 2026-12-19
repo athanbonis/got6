@@ -1,4 +1,4 @@
-import { afterReload, beginPending, confirmPending, editPending, expireRestored, failPending, RESTORED_GRACE_MS, retryPending, type BeginInput, type PendingSend } from "./pendingSend.js"
+import { afterReload, beginPending, confirmPending, dismissPending, editPending, expireRestored, failPending, RESTORED_GRACE_MS, retryPending, type BeginInput, type PendingSend } from "./pendingSend.js"
 
 // The sends not yet in the feed, shared by every channel box and outliving them. Kept in this tab's sessionStorage,
 // so a reload finds them: the feed then decides which reached the server.
@@ -104,6 +104,14 @@ export class PendingStore {
     this.set(next.list)
     this.emit({ kind: "edit", entry: next.entry })
     return next.entry
+  }
+
+  // Dismiss: the "Not sent" bubble goes from the list and from storage, so a reload does not bring it back.
+  dismiss(key: string): boolean {
+    const next = dismissPending(this.list, key)
+    if (next.entry === null) return false
+    this.set(next.list)
+    return true
   }
 
   // The entry to send again, or null if it is not "Not sent" (so a double press sends nothing).
