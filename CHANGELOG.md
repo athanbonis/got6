@@ -1,20 +1,41 @@
 # Changelog
 
-## Unreleased
+## v0.13.0
 
 ### New
 
 - Spend cap (off by default): set a daily token cap per agent and for the whole space in the space settings. An agent at a cap starts no new turn (the one running finishes) and a card on the Lead page asks: raise the cap, allow once, or stop.
+- Space settings: model and effort per role (lead, builder, reviewer, quiet pass). A start's own choice still wins, then the space's choice for the role, then the agent kind's default.
+- Lead: `pr_brief`, `ci_status` and `wait_for` give one coded line for a PR, its checks, comments and reviews. `follow_up_job` can wait on a PR (merged, green, red, conflicting, a new comment or review) or on a timer, and wakes the lead once.
+- Lead: `scheduled_jobs` lists, pauses, resumes and deletes the lead's own jobs and follow-ups. Your own jobs are never shown or touched.
+- `got6 service on|off|status` (Linux with systemd): starts Got6 on login as a user service. Each agent runs in its own systemd scope, bound to the service, so systemd-oomd stops one agent instead of all of Got6, and a hard stop leaves no orphans.
+- Chat: a bare `#N` and real commit hashes link to the space's GitHub repo, taken from the home folder's origin first, then attached repos and links.
+- Decisions deck: a PR card shows the PR's files and CI line, before and after thumbs from the agent's report, and what it spent (proof). A decision card shows the pick with the other options as small links.
+- Lead replies carry a quiet "spent · saved" tag (spent in tokens; saved shows "—" until a baseline exists). Tap it for a receipt sheet.
+- Jira (beta, read-only): search by JQL, open an issue, your open issues and comments, as tools on Got6's MCP server. It stays off and unlisted until a site, email and API token are pasted in Settings. The token is kept in a private file and cut from logs, agent output and bug-report drafts.
+- Spaces shell: a layer with agents working takes a soft green tint that breathes with the shell; orange still wins.
+- Haptics: a light tap on your phone when you allow or deny, answer a deck card, send, or open a reply's receipt. iPhone (iOS 18+) and Android. On by default on touch devices; Settings > Notifications & sound > Haptics turns it off. Nothing on a computer.
 - About you: a small profile (name, reply length and tone, main projects, timezone) in Settings > Profile. Your lead reads it at its next start and can save it when you tell it in chat.
 - First run: an empty Lead chat opens with a short greeting from Got6 that asks for those few facts. It costs no tokens and goes away once you write or dismiss it.
 - API providers (beta): a list of named entries. Add OpenRouter, Bedrock, an Anthropic-compatible address or a local server (Ollama, LM Studio, llama.cpp), several of each. Paste a key in a password box (kept in a private file in the data folder, never shown again, only its last 4 characters), or name an environment variable instead. One Save per entry saves its fields and a pasted key together. A Test button asks a local or custom address for its models. Plain http works for this computer and home networks (private ranges, Tailscale, .local), with a one-line warning when a key would go over it to another machine. Space and new-agent pickers list every entry that is on, by name.
-- Haptics: a light tap on your phone when you allow or deny, answer a deck card, send, or open a reply's receipt. iPhone (iOS 18+) and Android. On by default on touch devices; Settings > Notifications & sound > Haptics turns it off. Nothing on a computer.
 
 ### Changed
 
 - Fresh agent per task: the lead starts a new agent for new work. A task to an agent that finished needs `follow_up: true` (each use is logged), and a finished agent is freed at the cap at once. The new agent is pointed to the old one's notes, and its name follows the plan title.
 - Ending an agent always saves its worktree (with uncommitted and untracked work) to `refs/got6/kept/<name>` (or `-2`, `-3` if taken, never overwritten) and then removes the folder, in the background; the branch stays. Only a failed save keeps it, and the space says so. A start can use `from_kept`. Worktrees left by agents that are gone are saved and removed at startup. Agents marked mine and shared tabs keep today's rules. The end dialog no longer offers "Remove anyway" for the others.
+- Chat: compactions and handovers are one dim line that opens the notebook, and back-to-back ones fold ("compacted 2×"). Routine Got6 notes are dim one-liners; a run of them folds to the newest with +N. "(running)" and "(quiet)" are left out of shown replies. "Worked for" moved into Details.
+- Chat: "Blocked, waiting for you" taps through to the ask, handover choice or open question. Once the ask is answered, or the agent's run ends, it is a dim "was blocked" line.
+- A space that is a plain folder with no repo, nothing attached, cloning or linked shows no branch or PR line, no PR checks button, no sign-in hint and no PR chip on Lead cards.
+- Compaction notes no longer show a size. A third compaction within ten minutes becomes a handover.
+- Claude runs deny built-in tools Got6 never uses (Workflow, AskUserQuestion, ScheduleWakeup, ReportFindings, ShareOnboardingGuide).
+- Lead: PRs, CI watching, version bumps and releases go to a project agent; the lead reviews and merges.
 - The three fixed providers moved into the list with their ids, so pins keep working. OpenRouter and Your own API are always kept, even empty; only an empty Bedrock that nothing uses is dropped. A fresh start begins with those two, off. A removed entry stays removed. A broken file is kept once, not at every start. Removing or adding an entry handles its key first, and a key with no entry is cleaned up.
+
+### Fixed
+
+- A helper's compaction is no longer counted as its agent's, and its summary no longer replaces the agent's notebook.
+- Usage and activity for a reply could miss its turn's last lines when the reply showed before they were written; reads now wait for queued writes.
+- An agent stopped while it waited on an ask no longer stays "blocked".
 
 ## v0.12.0
 
