@@ -24,6 +24,7 @@ import { LeadEngineChoice } from "./LeadEngineChoice.js"
 import { fetchLeadEngine } from "./leadEngineApi.js"
 import { connectorsRowNote, type LeadEngineView } from "./leadEngineRow.js"
 import { ProvidersSettings } from "./ProvidersSettings.js"
+import { JiraSettings } from "./JiraSettings.js"
 import { SettingsIcon } from "./SettingsIcons.js"
 import { AdvancedSettings } from "./AdvancedSettings.js"
 import { revealSetting } from "./settingsReveal.js"
@@ -371,6 +372,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
                     Providers <span className="tag beta">Beta</span>
                   </h3>
                   <ProvidersSettings />
+                  <JiraSettings />
                   <AdvancedSettings key="agents" what="handover, sleep, queue, trust, per agent, connections" note={rowsNote([...active.advanced, ...kindRows], orgs)}>
                     <div className="card">{active.advanced.map(rowView)}</div>
                     <TrustedOrgsSettings onCount={setOrgs} />

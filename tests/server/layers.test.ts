@@ -28,6 +28,7 @@ const LAYERS: Record<string, number> = {
   install: 5,
   phone: 4,
   handover: 5,
+  connectors: 5, // app-owned connectors (connectors/jira); MCP tools built on engine/ and permissions/
   spaces: 6,
   worktrees: 7,
   repos: 8,
