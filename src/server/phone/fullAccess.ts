@@ -94,6 +94,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/providers/:id": ["PUT", "DELETE"],
   "/api/providers/:id/key": ["PUT", "DELETE"],
   "/api/providers/:id/test": ["POST"],
+  "/api/connectors/jira": ["GET", "PUT", "DELETE"],
   "/api/read-state": ["PUT"],
   "/api/read-state/unread": ["POST"],
   "/api/repos/:repoId/clone": ["DELETE"],
