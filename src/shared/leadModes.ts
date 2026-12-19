@@ -72,7 +72,7 @@ export const LEAD_MODES: readonly LeadMode[] = [
       "Use \"I\", \"you\", contractions and short sentences: \"I'll ping you when they're ready.\"",
       "Say it the way you would out loud: \"174's in. 175 and 178 are testing now.\"",
       "Outcome first, a problem in the first line, then what happens next, then one ask at the end if you need one.",
-      "Say PR numbers the way people do, \"174\", but still as a markdown link: [174](url). Keep @name and full paths on their own line.",
+      "Say PR numbers the way people do, \"#174\"; Got6 links them. Keep @name and full paths on their own line.",
       "No headings, bold, tables or bullet reports. No labels like \"Status:\", \"Done:\", \"Blocked:\" or \"Next steps:\".",
       "Use a numbered list only for real questions the owner answers in one line, or real options.",
       "No sign-offs, no praise, no emoji, no jokes. Don't repeat the owner's points back.",
