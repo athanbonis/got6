@@ -3,6 +3,7 @@ import { isRecord } from "../../shared/guards.js"
 import { agentTarget, type NewDoneEntry } from "../../shared/leadDone.js"
 import { dispatchName } from "../../shared/jobName.js"
 import { LEAD_DEFAULT_NAME, MAX_NAME_ARG } from "../../shared/leadDesk.js"
+import { isRole, ROLES, type Role } from "../../shared/roleModels.js"
 import { effortLists, effortOption, modelLists, modelOption } from "../engine/adapters.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
@@ -52,6 +53,8 @@ export interface StartAgentInput {
   // since switching later starts the run without its prompt cache.
   model?: string | null
   effort?: string | null
+  // The role it starts in; the space's model and effort for that role apply when none is named. builder when absent.
+  role?: Role
 }
 
 type Check<T> = { ok: true; input: T } | { ok: false; error: string }
@@ -77,7 +80,9 @@ export function checkStartAgentInput(args: unknown): Check<StartAgentInput> {
   if (model === undefined) return { ok: false, error: "model: a model name, like sonnet." }
   const effort = shortName(args.effort)
   if (effort === undefined) return { ok: false, error: "effort: an effort level, like medium." }
-  return { ok: true, input: { space, task, name, kind, model, effort } }
+  const role = shortName(args.role)
+  if (role === undefined || (role !== null && !isRole(role))) return { ok: false, error: `role: one of ${ROLES.join(", ")}.` }
+  return { ok: true, input: { space, task, name, kind, model, effort, ...(role === null ? {} : { role: role as Role }) } }
 }
 
 // The model and effort asked for, as the kind's own ids; refused with the kind's choices when it doesn't have them.
@@ -241,7 +246,7 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     const run = pickRun(kind.kind, input.model ?? null, input.effort ?? null)
     if (!run.ok) return run
     // Only what was asked for: the start route keeps the kind's defaults otherwise.
-    const runBody = { ...(run.model === null ? {} : { model: run.model }), ...(run.effort === null ? {} : { effort: run.effort }) }
+    const runBody = { ...(input.role === undefined ? {} : { role: input.role }), ...(run.model === null ? {} : { model: run.model }), ...(run.effort === null ? {} : { effort: run.effort }) }
     const name = input.name ?? dispatchName(input.task === "" ? "job" : input.task, inSpace.map((agent) => agent.name))
     const url = `/api/spaces/${encodeURIComponent(space.id)}/agents`
     // Counted until it is recorded as started, so a second start can't slip in between.
