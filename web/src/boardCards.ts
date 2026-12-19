@@ -3,6 +3,7 @@ import { isPrUrl } from "../../src/shared/prUrl.js"
 import type { Agent, Message, Space } from "../../src/shared/types.js"
 import { lastLineOf } from "./agentCardFields.js"
 import { branchPrView, type PrLink } from "./branchPr.js"
+import { spaceHasRepo } from "./spaceHasRepo.js"
 import { dotState, type DotState } from "./derive.js"
 import { durationWords } from "./format.js"
 import { helperSummary } from "./helperChip.js"
@@ -111,7 +112,7 @@ function cardOf(agent: Agent, space: Space, messages: readonly Message[], input:
     closed: agent.gone,
     since: latest ? durationWords(input.now - lastAt) : null,
     summary: summaryOf(latest),
-    pr: pr && pr !== "none" ? pr : prFromReplies(messages),
+    pr: !spaceHasRepo(space) ? null : pr && pr !== "none" ? pr : prFromReplies(messages),
     helpers: helperSummary(agent)?.label ?? null,
     model: agent.model,
     context: contextOf(agent, column),

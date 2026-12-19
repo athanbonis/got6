@@ -11,6 +11,7 @@ import { AgentCard, useAgentCard } from "./AgentCard.js"
 import { agentCardFields } from "./agentCardFields.js"
 import { BranchPrLine } from "./BranchPrLine.js"
 import { branchPrView, showSignInHint } from "./branchPr.js"
+import { spaceHasRepo } from "./spaceHasRepo.js"
 import { useContextMenu } from "./ContextMenu.js"
 import { dotState } from "./derive.js"
 import { InlineNameField } from "./InlineNameField.js"
@@ -226,7 +227,8 @@ function Member({ agent, kind, space, now, messages, acknowledged, line, engineU
   const avatar = <Avatar name={agent.name} size="small" avatar={agent.avatar} lead={agent.deskLead === true} muted={agent.gone} badge={<StatusDot state={dotState(agent, messages, acknowledged)} />} />
   const contextLimit = useContextLimit(agent)
   const fields = card.open ? agentCardFields({ agent, kind, space, messages, acknowledged, now }) : null
-  const branch = branchPrView(agent)
+  const hasRepo = spaceHasRepo(space)
+  const branch = hasRepo ? branchPrView(agent) : null
   const { onMouseEnter, onMouseLeave, onClick } = card.rowHandlers
   const pick = onPick === undefined || agent.gone ? undefined : () => onPick(agent)
   const onRow = (event: MouseEvent<HTMLElement>): void => {
@@ -306,7 +308,7 @@ function Member({ agent, kind, space, now, messages, acknowledged, line, engineU
           face={<Avatar name={agent.name} size="large" avatar={agent.avatar} lead={agent.deskLead === true} muted={agent.gone} />}
           onChangeAvatar={changeAvatarItems(agent, engineUp).length > 0 ? () => switches.onChangeAvatar(agent) : undefined}
           onShowChanges={canShowChanges(agent) ? () => switches.onShowChanges(agent) : undefined}
-          onShowGate={canShowChanges(agent) && switches.onShowGate ? () => switches.onShowGate?.(agent) : undefined}
+          onShowGate={hasRepo && canShowChanges(agent) && switches.onShowGate ? () => switches.onShowGate?.(agent) : undefined}
           health={switches.healthOf?.(agent) ?? null}
           onShowScreen={agent.gone ? undefined : () => switches.onShowScreen(agent)}
         />
@@ -518,7 +520,7 @@ export function SpaceAgents(props: SpaceAgentsProps) {
           />
         ))}
       </ul>
-      {showSignInHint(props.prsNeedSignIn, members) && <p className="side-hint muted small">Sign in with gh to see PRs</p>}
+      {spaceHasRepo(openSpace) && showSignInHint(props.prsNeedSignIn, members) && <p className="side-hint muted small">Sign in with gh to see PRs</p>}
       <NewAgentButton engineUp={engineUp} onNewAgent={onNewAgent} />
     </>
   )
