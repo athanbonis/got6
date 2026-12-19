@@ -3,6 +3,7 @@ import { chooseModel, deleteVoiceCache, type VoiceModel } from "./voiceModel.js"
 import { VOICE_MODELS } from "../../src/shared/voiceManifest.js"
 import { deleteDownload, fetchDownloadStatus } from "./voiceDownload.js"
 import { parseReply, type WorkerRequest } from "./voiceProtocol.js"
+import { TOUCH_QUERY } from "./phoneScreen.js"
 import type { VoicePrefs } from "./voicePrefs.js"
 
 // The page side of the voice worker: one worker, one model at a time, and a status the UI can show.
@@ -47,6 +48,11 @@ export async function hasWebGpu(): Promise<boolean> {
   }
 }
 
+// A touch screen as the main pointer: a phone or tablet, where the larger model can use up the page's memory.
+export function onPhone(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(TOUCH_QUERY).matches
+}
+
 function startWorker(): Worker {
   if (worker !== null) return worker
   const created = new Worker(new URL("./voiceWorker.ts", import.meta.url), { type: "module" })
@@ -84,6 +90,42 @@ function request(build: (id: number) => WorkerRequest, transfer: Transferable[],
   })
 }
 
+// A load that has not answered by then failed: the runtime can hang instead of failing (a refused file, a browser that
+// cannot start it), and the page must not stay on "Getting the voice model: 100%".
+export const LOAD_TIMEOUT_MS = 60_000
+
+export function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      onTimeout()
+      reject(new Error("timed out"))
+    }, ms)
+    work.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error instanceof Error ? error : new Error("failed"))
+      },
+    )
+  })
+}
+
+// Why ensureVoiceModel said no: the files are not downloaded, or they are and the model would not start here.
+export function voiceModelProblem(): "download" | "load" {
+  return status.phase === "failed" ? "load" : "download"
+}
+
+// Drops a worker that hung, failing what waits on it; the next use makes a new one.
+function dropWorker(): void {
+  worker?.terminate()
+  worker = null
+  for (const entry of waiting.values()) entry.fail()
+  waiting.clear()
+}
+
 // A model is loaded and can write down speech now (Talk's live words skip their pass until then).
 export function voiceReady(): boolean {
   return status.phase === "ready"
@@ -94,13 +136,13 @@ export function ensureVoiceModel(prefs: VoicePrefs): Promise<boolean> {
   if (loading !== null) return loading
   const mine = epoch
   const attempt = (async (): Promise<boolean> => {
-    const model = chooseModel(prefs.model, await hasWebGpu())
+    const model = chooseModel(prefs.model, await hasWebGpu(), onPhone())
     if (status.phase === "ready" && status.model?.id === model.id && status.model.device === model.device) return true
     if ((await fetchDownloadStatus(model.manifestId))?.phase !== "ready") return false
     if (mine !== epoch) return false
     setStatus({ phase: "loading", percent: 100, model })
     try {
-      await request((id) => ({ type: "load", id, model: model.id, device: model.device }), [])
+      await withTimeout(request((id) => ({ type: "load", id, model: model.id, device: model.device }), []), LOAD_TIMEOUT_MS, dropWorker)
       if (mine !== epoch) return false
       setStatus({ phase: "ready", percent: 100, model })
       return true
@@ -123,11 +165,8 @@ export function transcribe(audio: Float32Array, language: string | null): Promis
 
 // Stops the worker and forgets the loaded model, so a turned-off voice costs nothing.
 export function stopVoice(): void {
-  worker?.terminate()
-  worker = null
+  dropWorker()
   epoch++
-  for (const entry of waiting.values()) entry.fail()
-  waiting.clear()
   loading = null
   setStatus(IDLE)
 }

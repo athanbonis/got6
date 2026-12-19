@@ -517,7 +517,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return { ...config, frameAncestor: config.frameAncestor ?? deviceListener?.expected()?.origin ?? null }
   }
   const deviceListener = phoneStore ? createDeviceListener(() => app.routing, { allowAddress: deps.phone?.allowAddress }) : null
-  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES, frameSources: () => ["'self'", ...deviceFrameSources(devicePreviews())] }) : undefined
+  const deviceGate = phoneStore && deviceListener ? createDeviceGate({ listener: deviceListener, store: phoneStore, cookieName: `${deps.cookieName ?? COOKIE_NAME}_device`, now: deps.phone?.now ?? now, fullDenied: FULL_DENIED_ROUTES, frameSources: () => ["'self'", ...deviceFrameSources(devicePreviews())], voiceOn: () => speechRuntimeOn((id) => deps.got6Settings?.value(id)) }) : undefined
 
   const startContext = createStartContext(now)
   const notebooks = deps.notebooks ?? memoryNotebooks()

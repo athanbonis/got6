@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { ensureVoiceModel, hasWebGpu, removeVoiceModel, stopVoice, useVoiceStatus } from "./voiceEngine.js"
+import { ensureVoiceModel, hasWebGpu, onPhone, removeVoiceModel, stopVoice, useVoiceStatus } from "./voiceEngine.js"
 import { VoiceModelDownload } from "./VoiceModelDownload.js"
 import { deleteQuestion, downloadNote, fetchDownloadStatus } from "./voiceDownload.js"
 import { chooseModel } from "./voiceModel.js"
@@ -22,7 +22,7 @@ export function VoiceSettings() {
   const [asking, setAsking] = useState(false)
   const [note, setNote] = useState<string | null>(null)
 
-  const model = chooseModel(prefs.model, gpu)
+  const model = chooseModel(prefs.model, gpu, onPhone())
   const refreshFiles = (): Promise<boolean> => fetchDownloadStatus(model.manifestId).then((found) => found?.phase === "ready")
   useEffect(() => {
     void hasWebGpu().then(setGpu)
@@ -99,7 +99,7 @@ export function VoiceSettings() {
               </span>
             </div>
             <div className="desc">
-              Auto uses the larger model with WebGPU and the smaller one without. Now: {model.size === "large" ? "larger" : "smaller"} ({model.id.split("/")[1]}, {model.device === "webgpu" ? "WebGPU" : "no WebGPU"}), about {model.megabytes} MB, stored on this computer.
+              Auto uses the smaller model on phones; on a computer, the larger one with WebGPU. Pick Larger to use it anyway. Now: {model.size === "large" ? "larger" : "smaller"} ({model.id.split("/")[1]}, {model.device === "webgpu" ? "WebGPU" : "no WebGPU"}), about {model.megabytes} MB, stored on this computer.
             </div>
           </div>
           <div className="row">

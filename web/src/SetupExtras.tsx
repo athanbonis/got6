@@ -4,7 +4,7 @@ import { Fold, Option, Switch } from "./SetupParts.js"
 import { extrasSummary } from "./setupSummary.js"
 import type { SettingsState } from "./useSettings.js"
 import { VoiceModelDownload } from "./VoiceModelDownload.js"
-import { hasWebGpu } from "./voiceEngine.js"
+import { hasWebGpu, onPhone } from "./voiceEngine.js"
 import { chooseModel } from "./voiceModel.js"
 import { extraRows, notifyText, settingNow } from "./welcomeExtras.js"
 
@@ -15,7 +15,7 @@ function VoiceDownload() {
   useEffect(() => {
     void hasWebGpu().then(setGpu)
   }, [])
-  const model = chooseModel("auto", gpu)
+  const model = chooseModel("auto", gpu, onPhone())
   return (
     <div className="setup-wide">
       <VoiceModelDownload modelId={model.manifestId} megabytes={model.megabytes} />
