@@ -7,7 +7,7 @@ import type { ShellLayer } from "../shell/shellLayers.js"
 import { LeadShellContext, type LeadShellValue } from "./leadShellContext.js"
 import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW } from "./leadShellMachine.js"
 import { opensSpace, ringGap, ringRows, sceneSize } from "./leadShellRings.js"
-import { ringDetail, tapRing } from "./leadShellDetail.js"
+import { detailRoom, panelHeight, PANEL_LIFT, ringDetail, tapRing } from "./leadShellDetail.js"
 import { spacesSummary, type SpaceRows } from "../shell/shellSpaceRows.js"
 import "./leadShell.css"
 
@@ -80,6 +80,9 @@ export function LeadShellFrame(props: Props) {
   useEffect(() => {
     if (!open) setPicked(null)
   }, [open])
+  useEffect(() => {
+    if (picked !== null) host.current?.querySelector(".ls-row.picked")?.scrollIntoView({ block: "nearest" })
+  }, [picked])
   const goTo = useCallback(
     (spaceId: string): void => {
       send("openSpace")
@@ -128,7 +131,7 @@ export function LeadShellFrame(props: Props) {
     <LeadShellContext.Provider value={value}>
       <div ref={host} className="ls" data-view={view} data-detail={detail !== null ? "1" : undefined} data-working={working ? "1" : undefined} data-arrive={arrive ? "1" : undefined} data-needs={props.needs ? "1" : undefined}>
         {props.headSlot === null && head}
-        <div className="ls-bg" aria-hidden={shellForward(view) ? undefined : true}>
+        <div className="ls-bg" style={detail === null ? undefined : { bottom: detailRoom(box.h) }} aria-hidden={shellForward(view) ? undefined : true}>
           {size.w > 0 && (
             <div className="ls-art" style={{ width: size.w, height: size.h }}>
               <ShellCanvas
@@ -161,7 +164,7 @@ export function LeadShellFrame(props: Props) {
           {spacesSummary(props.spaceView)}
         </p>
         {detail !== null && (
-          <section className="ls-detail" aria-label={`${detail.title}: agents`}>
+          <section className="ls-detail" style={{ height: panelHeight(box.h), bottom: PANEL_LIFT }} aria-label={`${detail.title}: agents`}>
             <h3>{detail.title}</h3>
             <ul>
               {detail.kind === "space"

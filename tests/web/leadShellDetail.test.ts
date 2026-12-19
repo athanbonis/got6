@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
-import { ringDetail, tapRing } from "../../web/src/leadShell/leadShellDetail.js"
+import { detailRoom, panelHeight, PANEL_LIFT, ringDetail, tapRing } from "../../web/src/leadShell/leadShellDetail.js"
 import type { SpaceRows } from "../../web/src/shell/shellSpaceRows.js"
 
 const rows: SpaceRows = {
@@ -54,4 +55,20 @@ test("ring tap: the first press picks, a second on a space opens it", () => {
 test("ring tap: more only picks and unpicks", () => {
   expect(tapRing(null, "more")).toEqual({ kind: "pick", picked: "more" })
   expect(tapRing("more", "more")).toEqual({ kind: "pick", picked: null })
+})
+
+test("panel room: the rings stop above the panel at every pane height", () => {
+  for (const h of [400, 560, 700, 800, 1000]) {
+    const panelTop = h - PANEL_LIFT - panelHeight(h)
+    expect(h - detailRoom(h)).toBeLessThanOrEqual(panelTop)
+    expect(panelHeight(h)).toBeLessThanOrEqual(240)
+  }
+})
+
+test("panel room: the rings area is a scroller with the panel's room taken off the bottom", () => {
+  const css = readFileSync("web/src/leadShell/leadShell.css", "utf8")
+  expect(css).toMatch(/\.ls\[data-detail="1"\] \.ls-bg \{[^}]*overflow-y: auto/)
+  const frame = readFileSync("web/src/leadShell/LeadShellFrame.tsx", "utf8")
+  expect(frame).toContain("bottom: detailRoom(box.h)")
+  expect(css).toMatch(/\.ls\[data-detail="1"\] \.ls-bg \{[^}]*top: 92px/)
 })

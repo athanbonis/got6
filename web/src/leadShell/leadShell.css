@@ -478,7 +478,6 @@
   display: flex;
   flex-direction: column;
   width: min(420px, calc(100% - 32px));
-  max-height: 42%;
   padding: 12px 8px 8px;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -558,15 +557,13 @@
   font-size: 14px;
 }
 
-/* A panel is open: the rings move up to leave it room. */
+/* A panel is open: the rings give up the bottom of the pane and scroll above it, so the panel covers no row. */
+.ls[data-detail="1"] .ls-bg {
+  top: 92px;
+  display: flex;
+  overflow-y: auto;
+}
+
 .ls[data-detail="1"] .ls-art {
-  transform: translateY(-110px);
-}
-
-.ls-detail {
-  max-height: min(300px, 42%);
-}
-
-.ls-detail h3 {
-  padding-top: 2px;
+  margin: auto;
 }

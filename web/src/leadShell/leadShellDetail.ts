@@ -40,3 +40,16 @@ export function tapRing(picked: string | null, id: string): RingTap {
   if (picked === id) return opensSpace(id) === "space" ? { kind: "open", spaceId: id } : { kind: "pick", picked: null }
   return { kind: "pick", picked: id }
 }
+
+// The panel sits this far above the pane's bottom (over the Back pill) and is at most 240 px or 34% of the pane tall.
+export const PANEL_LIFT = 74
+const PANEL_AIR = 8
+
+export function panelHeight(paneH: number): number {
+  return Math.max(0, Math.min(240, Math.floor(paneH * 0.34)))
+}
+
+// How much of the pane's bottom the rings give up while the panel is open, so the panel never covers a row: the rings scroll above it.
+export function detailRoom(paneH: number): number {
+  return panelHeight(paneH) + PANEL_LIFT + PANEL_AIR
+}
