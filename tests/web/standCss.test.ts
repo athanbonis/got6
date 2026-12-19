@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "vitest"
 
-// "Got6 is working…" has one fixed row right above the box; "Where we stand" is in the box's formatting row.
+// "Got6 is working…" has one fixed row right above the box; "Where we stand" is in the box's bottom row.
 const bubbles = readFileSync(path.resolve("web/src/chatBubbles.css"), "utf8")
 
 function rule(selector: string): string {
@@ -24,10 +24,10 @@ test("the row lines up with the chat column, like the bubbles", () => {
   expect(rule(".bubble-chat .status-row")).toMatch(/padding-right:\s*var\(--chat-pad\)/)
 })
 
-test("Where we stand sits in the formatting row, muted, and drops its text in a narrow box", () => {
-  expect(rule(".format-row")).toMatch(/justify-content:\s*space-between/)
-  expect(rule(".format-row .stand-btn")).toMatch(/color:\s*var\(--muted\)/)
-  expect(bubbles).toMatch(/@container \(max-width: \d+px\) \{\s*\.stand-label \{\s*display:\s*none/)
+test("Where we stand sits in the box's bottom row, muted, and drops its text in a narrow box", () => {
+  expect(rule(".composer-box:has(> .composer-aside-row)")).toMatch(/container:\s*composer-box \/ inline-size/)
+  expect(rule(".composer-aside-row .stand-btn")).toMatch(/color:\s*var\(--muted\)/)
+  expect(bubbles).toMatch(/@container composer-box \(max-width: \d+px\) \{\s*\.stand-label \{\s*display:\s*none/)
 })
 
 test("the row comes after the deck, right above the box, and holds the working line", () => {
