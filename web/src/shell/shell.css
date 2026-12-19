@@ -13,16 +13,6 @@
   outline-offset: 4px;
 }
 
-/* Idle: the chat steps back behind it. */
-.lead-main.shell-centred .lead-chat {
-  opacity: 0.22;
-  transition: opacity 950ms ease;
-}
-
-.lead-main:not(.shell-centred) .lead-chat {
-  transition: opacity 400ms ease;
-}
-
 .shell-land {
   display: flex;
   justify-content: center;
@@ -42,13 +32,6 @@
 /* The lead chat's feed holds the working dots. */
 .feed.shell-feed {
   position: relative;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lead-main.shell-centred .lead-chat,
-  .lead-main:not(.shell-centred) .lead-chat {
-    transition: opacity 400ms ease;
-  }
 }
 
 /* The Lead chat and page are their own stacking contexts (dialogs render on document.body for that reason). */

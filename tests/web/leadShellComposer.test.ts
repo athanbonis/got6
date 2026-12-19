@@ -25,11 +25,23 @@ test("lead shell on: Read aloud is the existing button, under a lead reply, at a
   expect(read("leadShell/leadShell.css")).toMatch(/\.ls-speak \.act \{[^}]*min-height: 44px/)
 })
 
-test("the lead shell on desktop: the frame wraps the chat with its own header row", () => {
+test("the lead shell: one design at every width, its header in the top bar's slot", () => {
   const home = read("LeadHomePane.tsx")
   expect(home).not.toContain("newShellActive")
-  expect(home).toContain("headSlot={props.railSlot ?? null}")
+  expect(home).toContain("headSlot={props.railSlot}")
   const frame = read("leadShell/LeadShellFrame.tsx")
   expect(frame).toContain("{props.headSlot === null && head}")
   expect(frame).toContain("ls-shellbtn")
+})
+
+test("a long idle dims nothing: no idle timer, no dim class, no dim CSS", () => {
+  const home = read("LeadHomePane.tsx")
+  expect(home).not.toMatch(/useShellIdle|shell-centred|idle\./)
+  expect(home).toContain('<div className="lead-main">')
+  for (const css of ["shell/shell.css", "leadHome.css", "styles.css", "phoneLayout.css", "leadShell/leadShell.css"]) {
+    const text = read(css)
+    expect(text, css).not.toContain("shell-centred")
+    expect(text, css).not.toMatch(/\.lead-chat\s*\{[^}]*opacity/)
+  }
+  for (const gone of ["shell/shellIdle.ts", "shell/useShellIdle.ts", "liveCalm.ts"]) expect(() => read(gone), gone).toThrow()
 })

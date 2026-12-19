@@ -19,7 +19,6 @@ import { useInputVoice } from "./useInputVoice.js"
 import { ShellLanding } from "./shell/ShellStage.js"
 import { spaceRows, workingBySpace } from "./shell/shellSpaceRows.js"
 import { chooseLayers, overallState, shellSummary, spaceActivities, withAsks } from "./shell/shellLayers.js"
-import { useShellIdle } from "./shell/useShellIdle.js"
 import { useShellState } from "./shell/useShellState.js"
 import { LeadLanding, type SendOutcome } from "./LeadLanding.js"
 import { LeadChatContext } from "./leadMention.js"
@@ -341,13 +340,12 @@ export function LeadHome(props: LeadHomeProps) {
   const hello = useOwnerGreeting(props.engineUp, props.leadMessages.length, sent)
   const greeting = hello.show ? <OwnerGreeting onSettings={props.onOpenSettings} onDismiss={hello.dismiss} /> : null
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
-  // The Shell: one layer per space, behind the chat (the calm landing has its own); after idle time the chat steps back.
+  // The Shell: one layer per space, behind the chat (the calm landing has its own). Nothing dims it after idle time.
   const spaceView = useMemo(() => spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }), [props.spaces, props.agents, props.asks, decisions, props.deskId])
   const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceView)), [projects, props.agents, spaceView])
   const shellLayers = useMemo(() => withAsks(chooseLayers(activities), props.asks.length), [activities, props.asks.length])
   const shellState = useShellState(overallState(activities, props.asks.length))
   const shellSays = shellSummary(activities, props.asks.length)
-  const idle = useShellIdle(!first && !(landing.shown && loaded))
   const reveal = (key: string | null, text: string): void => {
     closeLanding()
     if (key !== null) setStartId(deckIdOfKey(key))
@@ -391,7 +389,7 @@ export function LeadHome(props: LeadHomeProps) {
   )
   return (
     <main className="channel lead-home" aria-label="Lead">
-      <div className={`lead-main${idle.centred ? " shell-centred" : ""}`}>
+      <div className="lead-main">
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
             The engine is down. Decisions and history show as last seen.
