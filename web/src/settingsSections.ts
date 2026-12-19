@@ -18,7 +18,7 @@ export const SECTION_DEFS: readonly SectionDef[] = [
   { id: "lead", title: "Lead", lede: "How your lead talks to you and what it may do.", icon: "lead", rows: ["leadPermissionMode", "leadMode", "leadMaxAgents"], advanced: ["leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadTrimmed", "leadConnectors"] },
   { id: "agents", title: "Agents & providers", lede: "What agents may do on their own, and the providers that can run them.", icon: "agents", rows: ["agentModel", "permissionMode", "autoHandover", "hibernate"], advanced: ["handoverTokens", "handoverPercent", "hibernateMinutes", "resumeAfterLimit", "commandQueue", "commandQueueSlots", "repoTrustDefault"] },
   { id: "accounts", title: "Accounts", lede: "Which sign-ins agents can use.", icon: "accounts", rows: ["multiAccounts"] },
-  { id: "notify", title: "Notifications & sound", lede: "When Got6 tells you something.", icon: "notify", rows: ["leadSound"] },
+  { id: "notify", title: "Notifications & sound", lede: "When Got6 tells you something.", icon: "notify", rows: ["leadSound", "haptics"] },
   { id: "extensions", title: "Extensions (beta)", lede: "Add-ons that run on this computer.", icon: "agents", rows: [] },
   { id: "phone", title: "Devices", lede: "Use Got6 from your laptop or phone on your own network. Agents keep running on this computer. Off by default.", icon: "privacy", rows: [] },
   { id: "voice", title: "Voice", lede: "Talk instead of type, and hear the lead's replies. Off by default.", icon: "notify", rows: [] },
@@ -95,6 +95,7 @@ export interface SearchItem {
 const SYNONYMS: Readonly<Record<string, string>> = {
   theme: "switch system dark light color colour mode night catppuccin tokyo contrast",
   leadSound: "chime audio bell ding volume",
+  haptics: "vibrate vibration tap feedback phone touch",
   leadMode: "how your lead sounds wingman natural relaxed tone personality",
   autoUpdate: "upgrade install",
   updateChannel: "version release beta preview stable",

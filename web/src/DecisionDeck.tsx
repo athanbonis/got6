@@ -16,6 +16,7 @@ import { useReplyUsage } from "./ReplyTag.js"
 import { compactTokens, NO_SAVED } from "./receiptText.js"
 import { spentTokens } from "../../src/shared/replyUsage.js"
 import { permissionAskText, permissionBlockedText } from "./permissionText.js"
+import { tap } from "./haptics.js"
 import { KeptTextContext, useKeptBox } from "./useKeptBox.js"
 import "./decisionDeck.css"
 
@@ -378,7 +379,7 @@ function AskCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
         {askOptions(ask).map((label, option) => {
           const chosen = picked === option
           return (
-            <button key={label} type="button" className={`btn${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || (askChoice(option) !== "deny" && unread)} aria-pressed={chosen || undefined} onClick={() => picked === null && props.onAnswer(option)}>
+            <button key={label} type="button" className={`btn${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || (askChoice(option) !== "deny" && unread)} aria-pressed={chosen || undefined} onClick={() => { if (picked !== null) return; tap(); props.onAnswer(option) }}>
               {chosen && <LeadIcon name="check" />}
               {label}
             </button>
@@ -415,7 +416,7 @@ function CapCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
         {[lines.more, lines.stop].map((label, option) => {
           const chosen = picked === option
           return (
-            <button key={label} type="button" className={`btn${option === 0 ? " primary" : ""}${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || props.capReady !== true} aria-pressed={chosen || undefined} onClick={() => picked === null && props.onAnswer(option)}>
+            <button key={label} type="button" className={`btn${option === 0 ? " primary" : ""}${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || props.capReady !== true} aria-pressed={chosen || undefined} onClick={() => { if (picked !== null) return; tap(); props.onAnswer(option) }}>
               {chosen && <LeadIcon name="check" />}
               {label}
             </button>
@@ -506,7 +507,7 @@ function DeckCard(props: CardProps) {
                 title={button.primary ? `${context.leadName}'s pick` : undefined}
                 disabled={picked !== null ? !chosen : busy || !context.engineUp}
                 aria-pressed={chosen || undefined}
-                onClick={() => picked === null && choose(button.index)}
+                onClick={() => { if (picked !== null) return; tap(); choose(button.index) }}
               >
                 {chosen ? <LeadIcon name="check" /> : button.primary && <LeadIcon name="spark" className="lead-spark" />}
                 {button.label}
@@ -529,6 +530,7 @@ function DeckCard(props: CardProps) {
             autoFocus
             disabled={busy || !context.engineUp}
             onClick={() => {
+              tap()
               setConfirming(null)
               props.onAnswer(confirming)
             }}
