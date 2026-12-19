@@ -141,6 +141,8 @@ export interface DeviceGateDeps {
   fullDenied: readonly DeniedRoute[]
   // More origins the device page may frame: the public preview origin, when set.
   frameSources?: () => string[]
+  // The speech runtime is on (voice input or the Kokoro voice): the page and its workers get wasm-unsafe-eval, as on the desktop.
+  voiceOn?: () => boolean
 }
 
 export interface DeviceGate {
@@ -173,6 +175,21 @@ function headerValue(request: FastifyRequest, name: string): string | undefined 
   return Array.isArray(value) ? value.join(", ") : value
 }
 
+// The browser loading the page itself: a top-level GET navigation. Safari can reload a page (after it ran out of memory,
+// or when a home screen app comes back) with a Sec-Fetch-Site other than same-origin or none. The page and its static
+// files hold nothing private (the data needs the app header and the device cookie) and may not be framed, so such a
+// load is let through. Only page routes and GET; never an /api/ route.
+export function pageLoad(origin: { method: string; origin: string | undefined; fetchMode: string | undefined; expectedOrigin?: string }, page: boolean): boolean {
+  if (!page || (origin.method !== "GET" && origin.method !== "HEAD") || origin.fetchMode !== "navigate") return false
+  return origin.origin === undefined || origin.origin === origin.expectedOrigin
+}
+
+function isNavigation(request: FastifyRequest): boolean {
+  return headerValue(request, "sec-fetch-mode") === "navigate" || headerValue(request, "sec-fetch-dest") === "document"
+}
+
+const REFUSED_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Got6</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 16px}h1{font-size:1.25rem}</style></head><body><h1>Got6 could not open this</h1><p>The computer refused this page load. Your messages are safe.</p><p><a href="/">Open Got6</a></p></body></html>`
+
 export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
   const { listener, store, cookieName, now } = deps
   const devices = new WeakMap<FastifyRequest, DeviceView>()
@@ -188,7 +205,8 @@ export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
     store.log(text)
   }
   const ipOf = (request: FastifyRequest): string => request.raw.socket.remoteAddress ?? "unknown"
-  const forbid = (reply: FastifyReply) => reply.code(403).send({ error: "forbidden" })
+  // A refused page load (the browser reloading the page, a link) gets a small page with a way back, never bare JSON.
+  const forbid = (reply: FastifyReply) => (isNavigation(reply.request) ? reply.code(403).type("text/html; charset=utf-8").send(REFUSED_PAGE) : reply.code(403).send({ error: "forbidden" }))
   return {
     isDevice: (req) => listener.isDevice(req),
     deviceOf: (request) => devices.get(request) ?? null,
@@ -223,13 +241,17 @@ export function createDeviceGate(deps: DeviceGateDeps): DeviceGate {
       if (access === "none" && !hostOnly) return outside()
       const rule = deviceRule(request.method, route)
       const page = rule?.page === true
-      if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(false, deps.frameSources?.() ?? []), "cache-control": "no-store" })
+      if (page) reply.headers({ "x-frame-options": "DENY", "content-security-policy": pageCsp(deps.voiceOn?.() === true, deps.frameSources?.() ?? []), "cache-control": "no-store" })
       const origin = { method: request.method, host, origin: headerValue(request, "origin"), fetchSite: headerValue(request, "sec-fetch-site"), fetchMode: headerValue(request, "sec-fetch-mode"), expectedOrigin: expected.origin }
-      if (rule?.capability !== true && !isSameOrigin(origin, page)) return forbid(reply)
+      const refused = (why: string): FastifyReply => {
+        logOnce(`${why}:${ip}`, `refused ${request.method} ${route ?? "?"} (${why}, site ${origin.fetchSite ?? "-"}, mode ${origin.fetchMode ?? "-"}) from ${ip} on ${listenerName()}`)
+        return forbid(reply)
+      }
+      if (rule?.capability !== true && !isSameOrigin(origin, page) && !pageLoad(origin, page)) return refused("origin")
       // EventSource cannot send the app header; for this one read-only GET, Sec-Fetch-Site: same-origin stands in for it,
       // as on the desktop. It needs Full access (checked below): a Lead-only device keeps polling.
       const liveStream = route === EVENTS_ROUTE && request.method === "GET" && origin.fetchSite === "same-origin" && access === "full"
-      if (route?.startsWith("/api/") && headerValue(request, APP_HEADER) !== "1" && !liveStream) return forbid(reply)
+      if (route?.startsWith("/api/") && headerValue(request, APP_HEADER) !== "1" && !liveStream) return refused("no app header")
       if (access === "open") {
         if (request.method === "POST" && limiter.over(ip)) return reply.code(429).send({ error: "too_many" })
         return undefined

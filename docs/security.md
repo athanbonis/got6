@@ -15,6 +15,8 @@
 
 On the phone listener the same waiver holds for a Full access device only: its device cookie, its own Host, and `Sec-Fetch-Site: same-origin`. A Lead-only device is refused and keeps polling its own route. Removing a device or lowering it to Lead only ends its open streams at once, in the same call.
 
+A top-level GET page load (`Sec-Fetch-Mode: navigate`) of the phone page or its static files is let through whatever `Sec-Fetch-Site` says, as long as any Origin is the phone's own: Safari reloads a page after it ran out of memory with a site other than `same-origin` or `none`. The page holds nothing private and may not be framed; `/api/` routes and every other method keep the full check. A refused page load gets a short HTML page with a link back, never bare JSON, and every refusal on the phone listener is in its log with the route and the reason. With voice on, the phone page and its workers get `wasm-unsafe-eval`, as on the desk.
+
 ## Presence and Talk
 
 The server keeps, in memory only, which pages are in use: the device name, a random tab id the page makes, last use and the agent it types to. Other pages see only device names and agent ids they can already see. Only the desk's own signed-in calls and a Full access device's calls count; an unpaired phone call, a hook-token call or a Lead-only device never adds a page. Talk runs on one page at a time; another page gets 409 `talk_elsewhere` with the device name and may take it over. A removed or lowered device loses its pages and its hold on Talk.
