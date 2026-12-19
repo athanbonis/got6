@@ -6,6 +6,8 @@ import { QUIET_MARKER } from "./quietReply.js"
 
 export const STEPS_TOOL = "report_steps"
 export const ATTACH_TOOL = "attach_repo"
+// Got6's PR tools (src/server/agentTools/prTools.ts): wait_for blocks and polls for the agent; pr_brief and ci_status read one line.
+export const WAIT_TOOL = "wait_for"
 
 // An agent's mark on a reply that only says its work is still running: alone on the last line. Such a reply does not
 // wake the lead by itself (src/shared/wakeDecision.ts); Got6 never guesses it from the wording.
@@ -74,13 +76,14 @@ export function agentGuidance(input: GuidanceInput): Guidance {
     `If a reply only says your work is still running (a CI run, a long test), put ${RUNNING_MARKER} alone on its last line; never with a question, a failure, a request or a digest. ` +
     `After a Got6 handover, if nothing is open and nothing is new, reply with just ${QUIET_MARKER}. `
   const attach = input.tools.includes(ATTACH_TOOL) ? `To add another GitHub repo to your space, use the ${ATTACH_TOOL} tool; the owner confirms it on a card. ` : ""
+  const waiting = input.tools.includes(WAIT_TOOL) ? `To wait for CI or a merge, call ${WAIT_TOOL} (Got6 polls and returns one line; on a timeout call it again); never sleep or loop on gh. Read a PR or its checks with pr_brief or ci_status, not gh pr view or gh pr checks. ` : ""
   const keepGoing =
     "A review, test run or check is a step, not the end. After it, continue to the next step of your plan. " +
     "Only end your turn when the batch is done, or when you need the owner or the lead. " +
     "Mid-batch, never make a helper's report your final reply: fold it into a short progress note and keep going."
-  const base = `${steps}${milestone}${quietTurns}${attach}${keepGoing}`
+  const base = `${steps}${milestone}${quietTurns}${attach}${waiting}${keepGoing}`
   if (!input.pack) return { base, pack: "", text: base }
   // Today's order: the model policy first, the screenshot rule after the digest line.
-  const text = `${MODEL_POLICY}${steps}${milestone}${quietTurns}${SCREENSHOTS}${attach}${keepGoing}`
+  const text = `${MODEL_POLICY}${steps}${milestone}${quietTurns}${SCREENSHOTS}${attach}${waiting}${keepGoing}`
   return { base, pack: `${MODEL_POLICY}${SCREENSHOTS}`.trim(), text }
 }

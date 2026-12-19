@@ -399,3 +399,10 @@ The lead runs read-only: `--disallowedTools` keeps NotebookEdit and the desk fol
 - `server/compactHook.test.ts`: "two compactions of one session within ten minutes are thrashing..."; "a thrashing session hands over at the turn end..."; "PreCompact answers instructions; PostCompact saves the summary..."
 
 Claude lead and agent runs deny the built-in tools Got6 never uses (`CLAUDE_UNUSED_TOOLS`: Workflow, AskUserQuestion, ScheduleWakeup, ReportFindings, ShareOnboardingGuide) in the inline settings' `permissions.deny`, which adds to the read-only denies. Nothing in Got6 names or parses them. A compaction note shows no size: PostCompact carries no token count and the usage reading only moves at a turn's end, so any figure would be stale. A session that compacted twice within ten minutes hands over by code at its next turn end (the existing auto handover, once per session, whatever the reading or open steps) instead of compacting a third time; it cannot stop a compaction already under way.
+
+## 35. Waiting by event: read-only gh, wakes once, no blocking lead
+
+A `follow_up_job` on a PR (merged, checks green or red, conflicting, new comments, review change) or a timer is saved as done before it is sent, like any follow-up, so it wakes the lead once. New comments and reviews count only if newer than the follow-up (`createdAt`); review requests seen at the first look are saved with it, so an old request never wakes it. A merged or closed PR ends any wait. Got6 only reads GitHub (`gh pr view`, `gh api` GET). `wait_for` is given to agents only, waits at most 9 minutes a call, polls with backoff, stops on abort and gives up after 4 failed reads; the lead never gets a blocking tool, so the owner's messages are never held. `pr_brief`, `ci_status` and `wait_for` answer with one coded line.
+
+- `server/prWatch.test.ts`: the verdict, the lines, the seen marks, the polling and the three tools
+- `server/followUps.test.ts`: "a new comment wakes the lead once, not for comments from before the follow-up, never twice"; "a timer fires after its minutes, once; a PR can't be watched without gh"

@@ -1,4 +1,4 @@
-import { checkFollowMessage, checkRun, isFollowWhen, type FollowAfter, type FollowAgent, type FollowResult, type FollowTo, type FollowUp } from "../../shared/followUp.js"
+import { checkFollowMessage, checkPrWait, checkRun, checkTimerMinutes, isFollowWhen, type FollowAfter, type FollowAgent, type FollowResult, type FollowTo, type FollowUp } from "../../shared/followUp.js"
 
 // Follow-ups in schedule.json: a damaged entry is dropped, never trusted.
 
@@ -23,6 +23,14 @@ function parseAfter(value: unknown): FollowAfter | null {
   if (one.kind === "run") {
     const run = checkRun(one.repo, one.runId)
     return run === null ? null : { kind: "run", ...run }
+  }
+  if (one.kind === "pr") {
+    const pr = checkPrWait(typeof one.pr === "number" ? String(one.pr) : one.pr, one.repo, one.events)
+    return pr === null || !Array.isArray(one.events) ? null : { kind: "pr", ...pr }
+  }
+  if (one.kind === "timer") {
+    const minutes = checkTimerMinutes(one.minutes)
+    return minutes === null ? null : { kind: "timer", minutes }
   }
   return null
 }
@@ -56,6 +64,7 @@ export function parseFollowUp(value: unknown): FollowUp | null {
     to,
     message,
     createdAt,
+    ...(Array.isArray(one.requested) && one.requested.every((name) => typeof name === "string") ? { requested: one.requested as string[] } : {}),
     ...(typeof one.attempt === "number" && Number.isInteger(one.attempt) ? { attempt: one.attempt } : {}),
     ...(one.held === "lead_paused" && (finishedAt === null || result === undefined) ? { held: "lead_paused" as const } : {}),
     ...(finishedAt !== null && result !== undefined ? { finishedAt, result } : {}),
