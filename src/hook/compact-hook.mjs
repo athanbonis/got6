@@ -59,6 +59,8 @@ async function main() {
   const name = input.hook_event_name
   const event = name === "PreCompact" ? "precompact" : name === "PostCompact" ? "postcompact" : name === "SessionStart" ? "sessionstart" : null
   if (event === null) return null
+  // A helper (subagent) compacting its own context: not the agent's handover, so no note and no notebook.
+  if (typeof input.agent_id === "string" && input.agent_id !== "") return null
   const body = {
     event,
     paneId,

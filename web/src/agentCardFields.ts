@@ -1,3 +1,4 @@
+import { shownReplyText } from "../../src/shared/replyMarkers.js"
 import type { Agent, AgentFolder, Message, Space } from "../../src/shared/types.js"
 import { isWorking } from "./agentActivity.js"
 import { agentTagText, modelTag } from "./agentControls.js"
@@ -139,7 +140,7 @@ export function agentCardFields({ agent, kind, space, messages, acknowledged, no
     space: space ? `${space.label}` : null,
     running: agent.gone ? null : runningText(pane.first?.at ?? null, now),
     helpers: helperSummary(agent)?.rowText ?? null,
-    lastLine: pane.lastReply ? lastLineOf(pane.lastReply.text) : null,
+    lastLine: pane.lastReply ? lastLineOf(shownReplyText(pane.lastReply.text)) : null,
   }
 }
 

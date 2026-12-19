@@ -1,3 +1,4 @@
+import { shownMessageText } from "../../src/shared/replyMarkers.js"
 import type { Agent, Message, Space } from "../../src/shared/types.js"
 import { fold, foldMapped, matchesAll, normalizeSpaces, queryWords } from "../../src/shared/searchText.js"
 import { shownAgentName } from "./agentRename.js"
@@ -116,7 +117,7 @@ function messageHits(words: string[], { spaces, agents, found }: SearchInput): M
   const matched: Array<{ message: Message; text: string }> = []
   for (const message of found ?? []) {
     if (message.kind === "blocked") continue
-    const text = normalizeSpaces(toPlainText(message.text))
+    const text = normalizeSpaces(toPlainText(shownMessageText(message)))
     if (matchesAll(fold(text), words)) matched.push({ message, text })
   }
   matched.sort((a, b) => (a.message.at < b.message.at ? 1 : a.message.at > b.message.at ? -1 : 0))

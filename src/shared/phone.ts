@@ -1,3 +1,4 @@
+import { shownReplyText } from "./replyMarkers.js"
 import { foldedReplyIds, leadRestartText } from "./handoverLine.js"
 import { isQuietReply } from "./quietReply.js"
 import type { Decision } from "./leadDesk.js"
@@ -95,7 +96,10 @@ export function phoneMessages(all: readonly (Message | Note)[], workspaceId: str
       continue
     }
     if (message.kind === "reply" && isQuietReply(message)) continue
-    if (message.kind === "reply") rows.push({ id: message.id, from: "lead", name: message.agentName, text: message.text, at: message.at })
+    if (message.kind === "reply") {
+      const text = shownReplyText(message.text)
+      if (text.trim() !== "") rows.push({ id: message.id, from: "lead", name: message.agentName, text, at: message.at })
+    }
     else if (message.kind === "note") rows.push({ id: message.id, from: "note", name: message.agentName, text: message.text, at: message.at })
     else if (message.kind === "prompt" && message.source === "got6") {
       // Got6's own words to the lead are not for reading; the owner's inside them are.

@@ -1,3 +1,4 @@
+import { shownMessageText } from "../../src/shared/replyMarkers.js"
 import { latestForOwner } from "../../src/shared/quietReply.js"
 import { foldedReplyIds } from "../../src/shared/handoverLine.js"
 import { acknowledgedIds } from "../../src/shared/needsYou.js"
@@ -36,7 +37,7 @@ function author(message: Message, myName: string, agents: ReadonlyMap<string, Ag
 }
 
 function shownText(message: Message): string {
-  return message.kind === "blocked" ? "Blocked, waiting for you" : shorten(plainPreviewFor(message.id, message.text))
+  return message.kind === "blocked" ? "Blocked, waiting for you" : shorten(plainPreviewFor(message.id, shownMessageText(message)))
 }
 
 // The newest message to or from each pane; only that one can take a 👍.
