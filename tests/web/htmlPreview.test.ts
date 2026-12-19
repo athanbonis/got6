@@ -56,7 +56,8 @@ describe("preview helpers", () => {
     expect(previewStateFrom({ url: "http://127.0.0.1:5000/p/t/a.html", title: null, bytes: 1 })).toMatchObject({ kind: "ready", title: null })
     expect(previewStateFrom({ error: "not_found" })).toEqual({ kind: "not_found" })
     expect(previewStateFrom({ error: "too_large", bytes: 31 * 1024 * 1024 })).toEqual({ kind: "too_large", bytes: 31 * 1024 * 1024 })
-    expect(previewStateFrom({ error: "not_allowed" })).toEqual({ kind: "hidden" })
+    // Outside the allowed folders: an off chip says so, rather than a chip that vanishes after "Checking…".
+    expect(previewStateFrom({ error: "not_allowed" })).toEqual({ kind: "not_allowed" })
     expect(previewStateFrom({ error: "forbidden" })).toEqual({ kind: "hidden" })
     expect(previewStateFrom({ url: "https://evil.example/p/x" })).toEqual({ kind: "hidden" })
     expect(previewStateFrom(null)).toEqual({ kind: "hidden" })

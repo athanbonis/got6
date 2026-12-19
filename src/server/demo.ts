@@ -46,6 +46,12 @@ import { createUsageTracker, type UsageTracker } from "./usage/usage.js"
 
 // Starts the server on invented data with a fake engine; never runs a real agent.
 
+// Files in a dot folder are never previewed: each one shows an off chip that says so, instead of nothing.
+function cachedShots(folder: string): string {
+  const cache = path.join(folder, ".cache")
+  return `Shots from the cache:\n\n${path.join(cache, "shots", "B-rest-390.png")}\n${path.join(cache, "rec", "B.webm")}\n\nAll in ${path.join(cache, "index.html")}.`
+}
+
 const HOST = "127.0.0.1"
 const POLL_INTERVAL_MS = 2000
 const MINUTE_MS = 60_000
@@ -566,7 +572,7 @@ async function run(): Promise<void> {
   const artifactStore = createMemoryArtifactStore()
   const artifacts = await seedArtifacts(artifactStore, desk?.leadDesk ?? null)
   const polishSays = (minutesAgo: number, text: string): Message => ({ id: randomUUID(), workspaceId: "w3", paneId: "w3:p1", agentName: "ui-polish", agentType: "claude", at: new Date(Date.now() - minutesAgo * MINUTE_MS).toISOString(), kind: "reply", transcriptPath: "", text })
-  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report:\n\n${pages.held}`), polishSays(4, `Compare view, passes the check:\n\n${pages.passed}`), ...artifacts.map((entry, index) => polishSays(3 - index * 0.1, `${entry.type[0].toUpperCase()}${entry.type.slice(1)}:\n\n${artifactLine(entry.id)}`)), ...(desk?.messages ?? [])]
+  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report:\n\n${pages.held}`), polishSays(4, `Compare view, passes the check:\n\n${pages.passed}`), polishSays(3.5, cachedShots(pages.folder)), ...artifacts.map((entry, index) => polishSays(3 - index * 0.1, `${entry.type[0].toUpperCase()}${entry.type.slice(1)}:\n\n${artifactLine(entry.id)}`)), ...(desk?.messages ?? [])]
   await writeFile(path.join(dir, "messages.jsonl"), messages.map((message) => `${JSON.stringify(message)}\n`).join(""), "utf8")
   await writeFile(path.join(dir, "managed.json"), JSON.stringify([...new Set(messages.map((message) => message.paneId))]), "utf8")
 

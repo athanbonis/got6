@@ -26,7 +26,9 @@ export type ArtifactState =
   | { kind: "video"; url: string; bytes: number }
   | { kind: "folder"; entries: FolderEntry[]; more: boolean }
   | { kind: "not_found" }
-  // Not allowed, or the check failed: no chip, the path stays a plain path.
+  // Outside the folders Got6 previews: an off chip says so.
+  | { kind: "not_allowed" }
+  // The check failed: no chip, the path stays a plain path.
   | { kind: "hidden" }
 
 const ENTRY_KINDS: ReadonlySet<string> = new Set(["folder", "page", "md", "image", "video"])
@@ -52,6 +54,7 @@ export function artifactStateFrom(body: unknown): ArtifactState {
   if (typeof body !== "object" || body === null) return { kind: "hidden" }
   const record = body as Record<string, unknown>
   if (record.error === "not_found") return { kind: "not_found" }
+  if (record.error === "not_allowed") return { kind: "not_allowed" }
   if (record.error !== undefined) return { kind: "hidden" }
   if (record.kind === "video" && typeof record.url === "string" && videoUrlOk(record.url)) {
     return { kind: "video", url: record.url, bytes: typeof record.bytes === "number" ? record.bytes : 0 }
