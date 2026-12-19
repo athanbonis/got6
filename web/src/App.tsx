@@ -74,8 +74,8 @@ import { sendErrorText } from "./sendErrors.js"
 import { ShortcutHelp } from "./ShortcutHelp.js"
 import { moveSelection, nextUnreadStop, shortcutFor, stepStop, type Section, type ShortcutAction, type Stop } from "./shortcuts.js"
 import { Sidebar, SpaceAgents, type AgentRenames } from "./Sidebar.js"
-import { BackButton, type PhoneSpace } from "./PhoneSpace.js"
-import { leadReturnShown, spacesLanding, topNavShown } from "./leadShell/leadShellRoute.js"
+import { BackButton, BackDotContext, type PhoneSpace } from "./PhoneSpace.js"
+import { backDot, bottomNavShown, leadReturnShown, spacesLanding, topNavShown } from "./leadShell/leadShellRoute.js"
 import { useLeadShell } from "./leadShellPref.js"
 import { levelAbove } from "./historyLevels.js"
 import { phoneHistory } from "./phoneHistory.js"
@@ -153,7 +153,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   }, [routeKey(route)])
   const visible = useVisible()
   const mode = useLayoutMode()
-  // With the new lead shell on a desktop window the Spaces view is gone: a link or Back onto it lands on Lead with the rings open.
+  // With the new lead shell on, the Spaces view is gone: a link or Back onto it lands on Lead with the rings open.
   const shellPref = useLeadShell()
   const where = { pref: shellPref, mode }
   const [ringsWanted, setRingsWanted] = useState(false)
@@ -1007,7 +1007,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       <LeadNameContext.Provider value={lead?.name ?? null}>
       <LeadPauseContext.Provider value={leadPause}>
       <HandoverOffContext.Provider value={handoverOff}>
-      <div className="app" data-layout={mode}>
+      <BackDotContext.Provider value={backDot(where, leadDot)}>
+      <div className="app" data-layout={mode} data-tabless={bottomNavShown(where) ? undefined : "1"}>
         <Banner signedOut={signedOut} reachable={reachable} engineUp={engineUp} />
         <UpdateNotice update={state?.update} refresh={refresh} onWhatsNew={() => setManage({ kind: "whatsNew" })} />
         <SetupNote text={setupNote} onOpenSetup={() => setManage({ kind: "setup" })} />
@@ -1173,7 +1174,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           <TalkOverlay talk={talk} />
           {details && <Details message={details} workedMs={workedMs(details, messages)} agentName={nameNow(details)} tag={detailsTagText(kindLabel(kinds, details.agentType), details, agentsByPane.get(details.paneId))} myName={myName} onClose={closeDetails} controls={<AgentSettingsPanel key={details.id} agent={settingsAgentFor(details, agentsByPane.get(details.paneId))} engineUp={engineUp} switches={agentSwitches} />} />}
         </div>
-        {mode === "compact" && tabs("bottom")}
+        {mode === "compact" && bottomNavShown(where) && tabs("bottom")}
         {helpOpen && <ShortcutHelp onClose={closeHelp} />}
         <ManageDialogs
           manage={manage}
@@ -1234,6 +1235,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
         />
         {contextMenu && <ContextMenu request={contextMenu} onClose={closeContextMenu} />}
       </div>
+      </BackDotContext.Provider>
       </HandoverOffContext.Provider>
       </LeadPauseContext.Provider>
       </LeadNameContext.Provider>

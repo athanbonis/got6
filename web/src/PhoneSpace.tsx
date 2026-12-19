@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import type { Space } from "../../src/shared/types.js"
 import { BottomSheet, SheetRow } from "./BottomSheet.js"
 import { cloningLine } from "./connectedRepos.js"
@@ -30,9 +30,14 @@ export function usePageInStep(phone: PhoneSpace | null, page: SpacePage | undefi
   }, [onPhone, page])
 }
 
+// Phones with the new lead shell have no bottom bar to carry Lead's dot: the Back buttons do.
+export const BackDotContext = createContext<{ needs: boolean; label: string } | null>(null)
+
 export function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
+  const dot = useContext(BackDotContext)
   return (
-    <button type="button" className="level-back" aria-label={label} onClick={onClick}>
+    <button type="button" className="level-back" aria-label={dot === null ? label : `${label}, ${dot.label}`} onClick={onClick}>
+      {dot !== null && <span className={`tab-dot back-dot${dot.needs ? " needs" : ""}`} aria-hidden="true" />}
       <svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M12.5 4 6.5 10l6 6" />
       </svg>

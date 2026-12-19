@@ -567,3 +567,14 @@
 .ls[data-detail="1"] .ls-art {
   margin: auto;
 }
+
+/* Lead has cards waiting: the dot sits on the shell button (and on a phone's Back buttons, where the bottom bar used to carry it). */
+.ls-shellbtn {
+  position: relative;
+}
+
+.ls-dot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+}
