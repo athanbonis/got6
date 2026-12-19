@@ -138,6 +138,17 @@ test("a card has the PR link only when the server built one", () => {
   expect(noPr.pr).toBeNull()
 })
 
+test("a space with no repo shows no PR on its cards", () => {
+  const pr = { number: 7, title: "Fix", url: "https://github.com/acme/shop/pull/7", isDraft: false }
+  const folder = { repo: "shop", branch: "fix", isWorktree: false }
+  const noRepo: Space = { id: "w1", label: "notes", homeFolder: null, homeLabel: null, topic: "", links: [], folderSpace: true }
+  const withText = [reply("r1", 1, "Opened https://github.com/acme/shop/pull/9")]
+  const [card] = boardCards({ ...input([agent({ folder, pr })], withText), spaces: [noRepo] })
+  expect(card.pr).toBeNull()
+  const [kept] = boardCards({ ...input([agent({ folder, pr })], withText), spaces: [{ ...noRepo, folderSpace: undefined }] })
+  expect(kept.pr).toEqual({ label: "PR #7", url: pr.url, title: "Fix" })
+})
+
 test("an agent that never replies: working stays in Working", () => {
   const [card] = boardCards(input([agent({ agentType: "gemini", status: "working" })], []))
   expect(card.column).toBe("working")
