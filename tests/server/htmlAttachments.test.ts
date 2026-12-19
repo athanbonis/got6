@@ -100,6 +100,14 @@ describe("html attachments", () => {
     expect((await upload(PAGE, "/api/images")).statusCode).toBe(415)
   })
 
+  test("a page over the preview's 5 MB still attaches, up to 25 MB", async () => {
+    expect(MAX_HTML_BYTES).toBe(25 * 1024 * 1024)
+    const page = Buffer.concat([Buffer.from("<!doctype html><p>"), Buffer.alloc(6 * 1024 * 1024, 32)])
+    const res = await upload(page)
+    expect(res.statusCode).toBe(201)
+    expect(isHtmlId(res.json().id)).toBe(true)
+  })
+
   test("a hostile file name is ignored: the stored and design names are the random id", async () => {
     const hostile = encodeURIComponent("../../../evil.html")
     const res = await app.inject({ method: "POST", url: `/api/images?as=html&name=${hostile}`, headers: { ...UPLOAD, "x-file-name": "..\\..\\evil.html" }, payload: PAGE })

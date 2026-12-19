@@ -3,9 +3,12 @@ export type ImageKind = "png" | "jpeg" | "gif" | "webp"
 export type AttachmentKind = ImageKind | "html"
 
 export const MAX_IMAGES_PER_MESSAGE = 5
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
-// Same cap as the preview, which refuses larger pages.
-export const MAX_HTML_BYTES = 5 * 1024 * 1024
+// One cap for every attachment. The file stays on disk and the agent gets its path, never the bytes,
+// so this only bounds the upload (held in memory once) and the disk; 25 MB covers phone photos and big design exports.
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+export const MAX_IMAGE_BYTES = MAX_ATTACHMENT_BYTES
+// Pages over the preview's 5 MB still attach; the agent reads the file, only the preview refuses it.
+export const MAX_HTML_BYTES = MAX_ATTACHMENT_BYTES
 
 const KINDS: readonly AttachmentKind[] = ["png", "jpeg", "gif", "webp", "html"]
 export const IMAGE_EXTENSIONS: Record<AttachmentKind, string> = { png: "png", jpeg: "jpg", gif: "gif", webp: "webp", html: "html" }

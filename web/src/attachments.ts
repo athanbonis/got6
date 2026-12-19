@@ -1,5 +1,5 @@
 import { ACCESS_TEXT, type AccessError } from "./access.js"
-import { MAX_HTML_BYTES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE } from "../../src/shared/imageId.js"
+import { MAX_ATTACHMENT_BYTES, MAX_HTML_BYTES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE } from "../../src/shared/imageId.js"
 
 // One image or HTML page in the composer (an HTML page has no preview: it is empty), from pick or paste until the message is sent.
 export type Attachment =
@@ -9,9 +9,14 @@ export type Attachment =
 
 export type UploadError = "not_an_image" | "too_large" | "network" | AccessError | "failed"
 
+// One plain line that names the limit.
+export function tooLargeText(limit: number = MAX_ATTACHMENT_BYTES): string {
+  return `Too big: files can be up to ${Math.round(limit / (1024 * 1024))} MB.`
+}
+
 export const UPLOAD_ERRORS: Record<UploadError, string> = {
   not_an_image: "Not a PNG, JPEG, GIF or WebP image, or an HTML file.",
-  too_large: "Images can be up to 10 MB, HTML files up to 5 MB.",
+  too_large: tooLargeText(),
   network: "Could not reach Got6.",
   ...ACCESS_TEXT,
   failed: "Upload failed.",

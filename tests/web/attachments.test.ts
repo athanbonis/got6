@@ -1,17 +1,28 @@
 import { expect, test } from "vitest"
-import { attachmentBlock, markFailed, markReady, pastedImages, precheck, readyIds, roomFor, without, type Attachment } from "../../web/src/attachments.js"
+import { attachmentBlock, markFailed, markReady, pastedImages, precheck, readyIds, roomFor, tooLargeText, UPLOAD_ERRORS, without, type Attachment } from "../../web/src/attachments.js"
 import { sendErrorFrom, uploadErrorFrom } from "../../web/src/api.js"
 import { imageSourceFor } from "../../web/src/imageUrls.js"
 
 const ID_A = `${"a".repeat(32)}.png`
 const uploading = (key: string): Attachment => ({ key, name: `${key}.png`, preview: `blob:${key}`, status: "uploading" })
 
-test("only the four image types under 10 MB pass the quick check", () => {
+test("only the four image types up to 25 MB pass the quick check", () => {
   expect(precheck({ type: "image/png", size: 1000 })).toBeNull()
-  expect(precheck({ type: "image/webp", size: 10 * 1024 * 1024 })).toBeNull()
+  expect(precheck({ type: "image/webp", size: 25 * 1024 * 1024 })).toBeNull()
   expect(precheck({ type: "image/svg+xml", size: 10 })).toBe("not_an_image")
   expect(precheck({ type: "", size: 10 })).toBe("not_an_image")
-  expect(precheck({ type: "image/jpeg", size: 10 * 1024 * 1024 + 1 })).toBe("too_large")
+  expect(precheck({ type: "image/jpeg", size: 25 * 1024 * 1024 + 1 })).toBe("too_large")
+})
+
+test("HTML pages over the old 5 MB pass; the same 25 MB cap holds", () => {
+  expect(precheck({ type: "text/html", size: 1_200_000, name: "canvas.html" })).toBeNull()
+  expect(precheck({ type: "", size: 12 * 1024 * 1024, name: "canvas.html" })).toBeNull()
+  expect(precheck({ type: "", size: 25 * 1024 * 1024 + 1, name: "canvas.html" })).toBe("too_large")
+})
+
+test("the too-large error is one plain line that names the limit", () => {
+  expect(UPLOAD_ERRORS.too_large).toBe("Too big: files can be up to 25 MB.")
+  expect(tooLargeText(10 * 1024 * 1024)).toBe("Too big: files can be up to 10 MB.")
 })
 
 test("at most five images", () => {

@@ -227,10 +227,13 @@ describe("image routes", () => {
     expect(await savedFiles()).toEqual([])
   })
 
-  test("refuses an image over 10 MB", async () => {
-    const big = Buffer.concat([PNG, Buffer.alloc(MAX_IMAGE_BYTES)])
-    expect((await upload(big)).statusCode).toBe(413)
-    expect(await savedFiles()).toEqual([])
+  test("takes an image over the old 10 MB and refuses one over 25 MB, naming the limit", async () => {
+    expect(MAX_IMAGE_BYTES).toBe(25 * 1024 * 1024)
+    expect((await upload(Buffer.concat([PNG, Buffer.alloc(12 * 1024 * 1024)]))).statusCode).toBe(201)
+    const res = await upload(Buffer.concat([PNG, Buffer.alloc(MAX_IMAGE_BYTES)]))
+    expect(res.statusCode).toBe(413)
+    expect(res.json()).toEqual({ error: "too_large", limit: MAX_IMAGE_BYTES })
+    expect(await savedFiles()).toHaveLength(1)
   })
 
   test("upload and fetch need the session, the app header and the same origin", async () => {

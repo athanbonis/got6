@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify"
-import { IMAGE_MIME, MAX_IMAGE_BYTES, imageKindOf } from "../../shared/imageId.js"
+import { IMAGE_MIME, MAX_ATTACHMENT_BYTES, imageKindOf } from "../../shared/imageId.js"
 import type { ImageStore } from "./images.js"
 import { stringParam } from "../core/requestParams.js"
 
@@ -9,22 +9,22 @@ const UPLOAD_TYPE = "application/octet-stream"
 export function registerImageRoutes(app: FastifyInstance, images: ImageStore): void {
   // A scope of its own, so the raw-bytes parser and the larger body limit reach this route only.
   app.register(async (scope) => {
-    scope.addContentTypeParser(UPLOAD_TYPE, { parseAs: "buffer", bodyLimit: MAX_IMAGE_BYTES }, (_request, body, done) => done(null, body))
+    scope.addContentTypeParser(UPLOAD_TYPE, { parseAs: "buffer", bodyLimit: MAX_ATTACHMENT_BYTES }, (_request, body, done) => done(null, body))
 
     // Fastify's own "too large" closes the connection while the file is still arriving, and Windows then drops the answer.
     // Answered here, the connection stays open and Node throws the rest of the body away.
     scope.addHook("onRequest", async (request, reply) => {
-      if (Number(request.headers["content-length"]) > MAX_IMAGE_BYTES) return reply.code(413).send({ error: "too_large" })
+      if (Number(request.headers["content-length"]) > MAX_ATTACHMENT_BYTES) return reply.code(413).send({ error: "too_large", limit: MAX_ATTACHMENT_BYTES })
     })
 
-    scope.post("/api/images", { bodyLimit: MAX_IMAGE_BYTES }, async (request, reply) => {
+    scope.post("/api/images", { bodyLimit: MAX_ATTACHMENT_BYTES }, async (request, reply) => {
       const body = request.body
       // ?as=html: an HTML page. Any file name the client has is ignored; the id is random.
       const as = (request.query as Record<string, unknown> | null)?.as
       if (as !== undefined && as !== "html") return reply.code(400).send({ error: "not_an_image" })
       if (!Buffer.isBuffer(body) || body.length === 0) return reply.code(400).send({ error: "not_an_image" })
       const saved = await images.save(body, as === "html" ? "html" : undefined)
-      if (!saved.ok) return reply.code(saved.error === "too_large" ? 413 : 415).send({ error: saved.error })
+      if (!saved.ok) return reply.code(saved.error === "too_large" ? 413 : 415).send(saved.error === "too_large" ? { error: saved.error, limit: MAX_ATTACHMENT_BYTES } : { error: saved.error })
       return reply.code(201).send({ id: saved.id })
     })
   })

@@ -12,6 +12,7 @@
 
 ### Changed
 
+- Attachments can be up to 25 MB each (images were 10 MB, HTML pages 5 MB). The file stays on disk and the agent gets its path. A file that is still too big says the limit in one line. HTML pages over 5 MB attach but do not open in the preview.
 - Fresh agent per task: the lead starts a new agent for new work. A task to an agent that finished needs `follow_up: true` (each use is logged), and a finished agent is freed at the cap at once. The new agent is pointed to the old one's notes, and its name follows the plan title.
 - Ending an agent always saves its worktree (with uncommitted and untracked work) to `refs/got6/kept/<name>` (or `-2`, `-3` if taken, never overwritten) and then removes the folder, in the background; the branch stays. Only a failed save keeps it, and the space says so. A start can use `from_kept`. Worktrees left by agents that are gone are saved and removed at startup. Agents marked mine and shared tabs keep today's rules. The end dialog no longer offers "Remove anyway" for the others.
 - The three fixed providers moved into the list with their ids, so pins keep working. OpenRouter and Your own API are always kept, even empty; only an empty Bedrock that nothing uses is dropped. A fresh start begins with those two, off. A removed entry stays removed. A broken file is kept once, not at every start. Removing or adding an entry handles its key first, and a key with no entry is cleaned up.
