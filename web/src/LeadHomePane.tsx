@@ -404,8 +404,8 @@ export function LeadHome(props: LeadHomeProps) {
   const shellSays = shellSummary(activities, props.asks.length)
   const idle = useShellIdle(!first && !(landing.shown && loaded))
   const leadShellOn = useLeadShell()
-  // The new lead shell lives in the phone top bar; it carries its own shell, so the old backdrop and empty art stay off.
-  const newShell = newShellActive({ pref: leadShellOn, compact: props.railSlot !== undefined, first, landing: landing.shown && loaded })
+  // The new lead shell: on a phone its button sits in the top bar, on desktop in a row of its own; it carries its own shell, so the old backdrop and empty art stay off.
+  const newShell = newShellActive({ pref: leadShellOn, first, landing: landing.shown && loaded })
   const shellMode = newShell ? "none" : backdropMode({ empty: props.chatReady && props.leadMessages.length === 0, centred: idle.centred, covered: (landing.shown && loaded) })
   const reveal = (key: string | null, text: string): void => {
     closeLanding()

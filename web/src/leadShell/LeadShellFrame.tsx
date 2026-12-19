@@ -18,7 +18,7 @@ interface Props {
   summary: string
   statusLine: string
   needs: boolean
-  // The top bar's left zone on a phone; the shell button and the title go there.
+  // The phone top bar's left zone; the shell button and the title go there. Null on desktop: the frame has its own header row.
   headSlot: HTMLElement | null
   onOpenSpace: (spaceId: string) => void
   onOpenSpaces: () => void
@@ -71,9 +71,23 @@ export function LeadShellFrame(props: Props) {
     },
     [props.onOpenSpace, props.onOpenSpaces],
   )
+  const head = (
+    <div className={`ls-head${props.headSlot === null ? " inline" : ""}`}>
+      <button type="button" className="ls-shellbtn" aria-pressed={shellForward(view)} aria-label={headerButtonLabel(view)} onClick={() => send("headerButton")}>
+        <span className="ls-mark" aria-hidden="true">
+          <ShellCanvas size="tiny" width={30} height={30} state={props.state} moving={false} />
+        </span>
+      </button>
+      <div className="ls-title">
+        <b>Lead</b>
+        <span className={props.needs ? "needs" : undefined}>{props.statusLine}</span>
+      </div>
+    </div>
+  )
   return (
     <LeadShellContext.Provider value={value}>
       <div ref={host} className="ls" data-view={view} data-working={working ? "1" : undefined} data-arrive={arrive ? "1" : undefined} data-needs={props.needs ? "1" : undefined}>
+        {props.headSlot === null && head}
         <div className="ls-bg" aria-hidden={shellForward(view) ? undefined : true}>
           {size.w > 0 && (
             <div className="ls-art" style={{ width: size.w, height: size.h }}>
@@ -109,21 +123,7 @@ export function LeadShellFrame(props: Props) {
         <button type="button" className="ls-back" tabIndex={shellForward(view) ? 0 : -1} onClick={() => send("back")}>
           Back to chat <kbd aria-hidden="true">Esc</kbd>
         </button>
-        {props.headSlot !== null &&
-          createPortal(
-            <div className="ls-head">
-              <button type="button" className="ls-shellbtn" aria-pressed={shellForward(view)} aria-label={headerButtonLabel(view)} onClick={() => send("headerButton")}>
-                <span className="ls-mark" aria-hidden="true">
-                  <ShellCanvas size="tiny" width={30} height={30} state={props.state} moving={false} />
-                </span>
-              </button>
-              <div className="ls-title">
-                <b>Lead</b>
-                <span className={props.needs ? "needs" : undefined}>{props.statusLine}</span>
-              </div>
-            </div>,
-            props.headSlot,
-          )}
+        {props.headSlot !== null && createPortal(head, props.headSlot)}
       </div>
     </LeadShellContext.Provider>
   )

@@ -59,11 +59,10 @@ test("lead shell: the background shell is a little quicker while the lead works"
   expect(WORKING_SPEED).toBeLessThan(2)
 })
 
-test("lead shell: worn only with the switch on, on a phone, past first run and the landing", () => {
-  const base = { pref: true, compact: true, first: false, landing: false }
+test("lead shell: worn only with the switch on (phone or desktop), past first run and the landing", () => {
+  const base = { pref: true, first: false, landing: false }
   expect(newShellActive(base)).toBe(true)
   expect(newShellActive({ ...base, pref: false })).toBe(false)
-  expect(newShellActive({ ...base, compact: false })).toBe(false)
   expect(newShellActive({ ...base, first: true })).toBe(false)
   expect(newShellActive({ ...base, landing: true })).toBe(false)
 })

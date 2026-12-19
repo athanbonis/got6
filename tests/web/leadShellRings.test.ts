@@ -51,3 +51,18 @@ test("lead shell status line: needs first, then asks, then work, then quiet", ()
   expect(leadStatusLine([space(false, 2)], 0)).toBe("2 agents working")
   expect(leadStatusLine([], 0)).toBe("All quiet")
 })
+
+test("lead shell rings: in a wide desktop pane the labels stay inside the pane", () => {
+  for (const pane of [{ w: 1000, h: 700 }, { w: 640, h: 650 }, { w: 880, h: 560 }, { w: 1280, h: 780 }]) {
+    for (const n of [3, 6, 9]) {
+      const size = sceneSize(pane, n)
+      expect(size.w).toBeLessThanOrEqual(pane.w)
+      expect(size.h).toBeLessThanOrEqual(pane.h)
+      for (const row of ringRows(named(n), size.w, size.h)) {
+        expect(row.x + row.w).toBeLessThanOrEqual(size.w)
+        expect(row.y - ROW_PX / 2).toBeGreaterThanOrEqual(0)
+        expect(row.y + ROW_PX / 2).toBeLessThanOrEqual(size.h)
+      }
+    }
+  }
+})
