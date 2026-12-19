@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { AgentStatus, Message } from "../../src/shared/types.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { Guarded, RunFresh } from "../../src/server/engine/freshGuard.js"
-import { createLeadWake, EXCERPT_CHARS, HELD_STALL_MS, heldLine, INLINE_REPLIES, NUDGE_GAP_MS, NUDGES_PER_HOUR, nudgeAllowed, nudgeText, ownerLastAt, QUIET_LINE, parseWakeState, repliesForLead, replyExcerpt, type LeadWakeDeps, type WakeState } from "../../src/server/lead/leadWake.js"
+import { createLeadWake, EXCERPT_CHARS, HELD_STALL_MS, SEEN_WINDOW_MS, WAKE_VERSION, heldLine, INLINE_REPLIES, NUDGE_GAP_MS, NUDGES_PER_HOUR, nudgeAllowed, nudgeText, ownerLastAt, QUIET_LINE, parseWakeState, repliesForLead, replyExcerpt, type LeadWakeDeps, type WakeState } from "../../src/server/lead/leadWake.js"
 import type { SendOutcome } from "../../src/server/engine/sendPath.js"
 import { notebookAsk, TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
 import { retryPrompt } from "../../src/server/gates/gatePrompt.js"
@@ -669,4 +669,146 @@ test("a newer still running reply replaces the held one", async () => {
   await tick()
   expect(sends).toHaveLength(1)
   expect(sends[0]?.text).toContain("alpha replied:\nRun 124 now.")
+})
+
+test("after a restart, old replies past the seen cap are not announced again", async () => {
+  let saved = null as WakeState | null
+  const state = (): LeadWakeDeps["state"] => ({ initial: saved, save: (next) => (saved = structuredClone(next)) })
+  const base = Date.parse("2026-12-19T08:00:00Z")
+  const messages: Message[] = [prompt("p1", new Date(base).toISOString(), { lead: "Boss" })]
+  for (let index = 1; index <= 1500; index++) messages.push(reply("p1", "alpha", new Date(base + index * 1000).toISOString()))
+  const first = setup({ state: state() })
+  first.later(base)
+  first.messages.push(...messages)
+  await first.tick()
+  expect(first.sends).toEqual([{ paneId: "lead", text: woke("alpha") }])
+  first.later(SEEN_WINDOW_MS * 3)
+  await first.tick()
+  expect(saved?.seen.length).toBeLessThanOrEqual(1000)
+  // Restart: the same store, a new wake. Nothing old comes back.
+  const second = setup({ state: state() })
+  second.later(base + SEEN_WINDOW_MS * 3)
+  second.messages.push(...messages)
+  await second.tick()
+  second.later(NUDGE_GAP_MS)
+  await second.tick()
+  expect(second.sends).toEqual([])
+  // A new reply still wakes the lead.
+  second.messages.push(reply("p1", "alpha", new Date(base + SEEN_WINDOW_MS * 3 + 1000).toISOString()))
+  second.later(NUDGE_GAP_MS)
+  await second.tick()
+  expect(second.sends).toEqual([{ paneId: "lead", text: woke("alpha") }])
+})
+
+test("a reply seen just before a restart is not announced again", async () => {
+  let saved = null as WakeState | null
+  const state = (): LeadWakeDeps["state"] => ({ initial: saved, save: (next) => (saved = structuredClone(next)) })
+  const base = Date.parse("2026-12-19T08:00:00Z")
+  const messages = [prompt("p1", "2026-12-19T08:00:00Z", { lead: "Boss" }), reply("p1", "alpha", "2026-12-19T08:01:00Z")]
+  const first = setup({ state: state() })
+  first.later(base + 120_000)
+  first.messages.push(...messages)
+  await first.tick()
+  expect(first.sends).toHaveLength(1)
+  const second = setup({ state: state() })
+  second.later(base + 180_000)
+  second.messages.push(...messages)
+  await second.tick()
+  expect(second.sends).toEqual([])
+})
+
+test("an ended agent's reply never wakes the lead, nor after a restart", async () => {
+  let saved = null as WakeState | null
+  const state = (): LeadWakeDeps["state"] => ({ initial: saved, save: (next) => (saved = structuredClone(next)) })
+  const messages = [prompt("p9", "2026-12-19T08:00:00Z", { lead: "Boss" }), reply("p9", "ended-one", "2026-12-19T08:01:00Z"), prompt("p1", "2026-12-19T08:00:00Z", { lead: "Boss" }), reply("p1", "alpha", "2026-12-19T08:02:00Z")]
+  const first = setup({ state: state() })
+  first.messages.push(...messages)
+  await first.tick()
+  expect(first.sends).toEqual([{ paneId: "lead", text: woke("alpha") }])
+  const second = setup({ state: state() })
+  second.messages.push(...messages)
+  second.later(NUDGE_GAP_MS)
+  await second.tick()
+  expect(second.sends).toEqual([])
+})
+
+test("a reply held for a nudge is dropped once its agent ends; a held 'still running' one too", async () => {
+  // Saved by a run whose lead was busy: alpha's reply waits for the nudge, beta's is held as still running.
+  const initial: WakeState = { since: "2026-12-19T07:00:00Z", seen: ["r-p1-2026-12-19T08:01:00Z", "r-p2-2026-12-19T08:02:00Z"], names: ["alpha"], notices: [], sent: [], replies: { alpha: "r-p1-2026-12-19T08:01:00Z" }, held: { beta: { id: "r-p2-2026-12-19T08:02:00Z", told: false } } }
+  const saves: WakeState[] = []
+  const gone = { ...SNAP, agents: SNAP.agents.filter((agent) => agent.paneId !== "p1" && agent.paneId !== "p2") }
+  const sends: string[] = []
+  const wake = createLeadWake({
+    state: { initial, save: (next) => void saves.push(structuredClone(next)) },
+    run: async (work) => ({ ok: true, value: await work(structuredClone(gone)) }),
+    lead: () => ({ paneId: "lead", workspaceId: "desk", paused: false }),
+    isIdle: () => true,
+    messages: () => [prompt("p1", "2026-12-19T08:00:00Z", { lead: "Boss" }), reply("p1", "alpha", "2026-12-19T08:01:00Z"), prompt("p2", "2026-12-19T08:00:00Z", { lead: "Boss" }), reply("p2", "beta", "2026-12-19T08:02:00Z", { text: RUNNING })],
+    send: async (_lead, text) => {
+      sends.push(text)
+      return { ok: true, message: reply("lead", "Boss", "x") }
+    },
+    now: () => Date.parse("2026-12-19T08:03:00Z") + HELD_STALL_MS * 2,
+  })
+  await wake.check(gone)
+  expect(sends).toEqual([])
+  expect(saves.at(-1)?.names).toEqual([])
+  expect(saves.at(-1)?.held).toBeUndefined()
+})
+
+test("a reply from an agent not in the snapshot yet still counts once it shows up", async () => {
+  const messages: Message[] = [prompt("p1", "2026-12-19T08:00:00Z", { lead: "Boss" }), reply("p1", "alpha", "2026-12-19T08:01:00Z")]
+  const sends: string[] = []
+  let snap = { ...SNAP, agents: SNAP.agents.filter((agent) => agent.paneId !== "p1") }
+  const wake = createLeadWake({
+    run: async (work) => ({ ok: true, value: await work(structuredClone(snap)) }),
+    lead: () => ({ paneId: "lead", workspaceId: "desk", paused: false }),
+    isIdle: () => true,
+    messages: () => messages,
+    send: async (_lead, text) => {
+      sends.push(text)
+      return { ok: true, message: reply("lead", "Boss", "x") }
+    },
+    now: () => 0,
+  })
+  await wake.check(snap)
+  expect(sends).toEqual([])
+  snap = SNAP
+  await wake.check(snap)
+  expect(sends).toEqual([woke("alpha")])
+})
+
+// Got6 comes back at 12:00 with a lead task to alpha at 08:00, an old reply at 08:01 and one at 11:30 while it was down.
+function downtime(version: number | undefined) {
+  const saves: WakeState[] = []
+  const initial: WakeState = { ...(version === undefined ? {} : { version }), since: "2026-12-19T07:00:00Z", seen: [], names: [], notices: [], sent: [] }
+  const run = setup({ state: { initial, save: (next) => void saves.push(structuredClone(next)) } })
+  run.later(Date.parse("2026-12-19T12:00:00Z"))
+  run.messages.push(prompt("p1", "2026-12-19T08:00:00Z", { lead: "Boss" }), reply("p1", "alpha", "2026-12-19T08:01:00Z", { text: "Old." }), reply("p1", "alpha", "2026-12-19T11:30:00Z", { text: "Stored while down." }))
+  return { ...run, saves }
+}
+
+test("a state saved by older Got6 takes replies past an hour ago as seen, once", async () => {
+  const { sends, saves, tick } = downtime(undefined)
+  await tick()
+  expect(sends).toEqual([{ paneId: "lead", text: `alpha replied:\nStored while down.\nread_reply only if you need a full reply.\n${QUIET_LINE}` }])
+  expect(saves.at(-1)?.version).toBe(WAKE_VERSION)
+  expect(sends[0]?.text).not.toContain("Old.")
+})
+
+test("a versioned state keeps its mark: replies stored while Got6 was down long still wake the lead", async () => {
+  const { sends, tick } = downtime(WAKE_VERSION)
+  await tick()
+  expect(sends).toHaveLength(1)
+  // Both are new to it; the nudge shows alpha's latest.
+  expect(sends[0]?.text).toContain("Stored while down.")
+  const second = downtime(WAKE_VERSION)
+  second.messages.splice(2, 1)
+  await second.tick()
+  expect(second.sends[0]?.text).toContain("Old.")
+})
+
+test("saved state keeps its version", () => {
+  expect(parseWakeState({ version: 2, since: "x" })?.version).toBe(2)
+  expect(parseWakeState({ since: "x" })?.version).toBeUndefined()
 })
