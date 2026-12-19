@@ -28,6 +28,8 @@ export type EngineEvent =
   | { kind: "compaction"; paneId: string; sessionId: string | null; phase: "started" | "ended" }
   // The running turn's latest text written before a tool call; null when the turn ended. Not stored, never a reply.
   | { kind: "update"; paneId: string; text: string | null }
+  // The agent started a tool call of its own (not a helper's): one short line for it. Not stored.
+  | { kind: "step"; paneId: string; text: string }
 
 export type EngineEventListener = (event: EngineEvent) => void | Promise<void>
 

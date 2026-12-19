@@ -12,6 +12,7 @@ import { createLineSplitter, exitNote, notFoundNote, PROVIDER_LIMIT_NOTE, GOT6_M
 import type { OwnedProcess, SpawnProcess } from "./ownedProcess.js"
 import { runAll } from "../processes/treeKill.js"
 import { redactSecrets } from "../core/redactText.js"
+import { stepLabel } from "./leadBusy.js"
 import { readableImagesFolder } from "../messages/images.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
@@ -323,7 +324,10 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
 
   // Steps first: a turn's last steps (its usage) come on the line that ends it.
   const take = (run: Run, { events: parsed, steps }: HeadlessLine): void => {
-    for (const activityStep of steps) deps.activity?.record(run.paneId, run.fallback.cwd, activityStep, run.fallback.workspaceId)
+    for (const activityStep of steps) {
+      deps.activity?.record(run.paneId, run.fallback.cwd, activityStep, run.fallback.workspaceId)
+      if (activityStep.kind === "tool" && activityStep.helper === null) events.push({ kind: "step", paneId: run.paneId, text: redactSecrets(stepLabel(activityStep), run.secrets) })
+    }
     for (const event of parsed) {
       if (event.kind === "modeAnswer" && !event.took) {
         run.mode = run.modeWas
