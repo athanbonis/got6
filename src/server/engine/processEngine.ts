@@ -631,13 +631,15 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       const session = sessionOf(paneId)
       if (!session) return { ok: false, error: "not_found", detail: "No such agent." }
       const headless = deps.headlessFor(session.agentType)
-      if (!headless || session.sessionId === null) return { ok: false, error: "not_found", detail: "Nothing to resume." }
+      if (!headless) return { ok: false, error: "not_found", detail: "Nothing to resume." }
       if (runs.size >= maxRunning) {
         events.push({ kind: "note", paneId, workspaceId: session.workspaceId, agentName: session.name, text: tooMany })
         return { ok: false, error: "agent_blocked", detail: tooMany }
       }
       try {
-        run = startRun(session, headless, session.sessionId, [])
+        // No session id: a fresh session whose process ended (a restart) before it reported one. Its next message starts a new
+        // session with the agent's saved settings, so the owner is never left with a message that cannot go.
+        run = session.sessionId === null ? startRun(session, headless, null, [], true) : startRun(session, headless, session.sessionId, [])
       } catch (error) {
         // A resume that cannot use its account: the owner sees why in the agent's chat; the text is not sent, and it is not "gone".
         if (error instanceof StartRefused && options?.quietRefusal !== true) events.push({ kind: "note", paneId, workspaceId: session.workspaceId, agentName: session.name, text: error.message })

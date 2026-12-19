@@ -776,6 +776,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     },
     send: (agent, text, options) => (options.system === true ? sendSystem(agent, text, options) : sendPrompt(agent, text, options.replyTo, undefined, false, options.images ?? [], options.bare ?? false, undefined, options.pastes, undefined, false, false, options.context)),
     messages: () => store.all(),
+    notes: () => store.notes(),
     notebooks,
     addNote,
     tokens: (agent) => readingTokens(usage.usage(agent.paneId, agent.sessionId)),
@@ -1519,6 +1520,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       if (timer) clearInterval(timer)
     })
   }
+
+  // Before the first request: a handover the last run was cut off in is claimed again, so no message slips in before its
+  // notebook and the new session's first message go.
+  app.addHook("onReady", async () => {
+    const snapshot = poller.current() ?? (await poller.tick().catch(() => null))
+    if (snapshot) handovers.adopt(snapshot)
+  })
 
   return app
 }
