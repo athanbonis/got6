@@ -11,6 +11,7 @@ import { durationWords } from "./format.js"
 import { helperSummary } from "./helperChip.js"
 import { memText } from "./resourceView.js"
 import { limitWaitText } from "./limitWait.js"
+import { spaceHasRepo } from "./spaceHasRepo.js"
 
 export type CardState = "working" | "waiting" | "blocked" | "idle" | "sleeping" | "queued" | "limit" | "closed"
 
@@ -136,7 +137,8 @@ export function agentCardFields({ agent, kind, space, messages, acknowledged, no
     context: avatarContextTip(agent.usage, now, contextLimitFor(agent, space?.autoHandoverOff !== true)),
     place: placeLabel(agent.cwd, agent.folder),
     path: agent.cwd === "" ? null : agent.cwd,
-    branch: branchPrView(agent),
+    // No repo in the space: no branch or PR line.
+    branch: spaceHasRepo(space) ? branchPrView(agent) : null,
     space: space ? `${space.label}` : null,
     running: agent.gone ? null : runningText(pane.first?.at ?? null, now),
     helpers: helperSummary(agent)?.rowText ?? null,

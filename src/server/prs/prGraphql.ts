@@ -49,7 +49,7 @@ function plain(value: unknown): string {
   return typeof value === "string" ? value.replace(/[^\w .\-/:()+#]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME) : ""
 }
 
-function checkOf(node: unknown): CheckInfo | null {
+export function checkOf(node: unknown): CheckInfo | null {
   if (!isRecord(node)) return null
   const isRun = node.__typename === "CheckRun"
   const name = plain(isRun ? node.name : node.context)

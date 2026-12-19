@@ -28,8 +28,17 @@ export const REPORT_GATE_TOOL = "report_gate"
 // Not in PRE_ALLOWED_AGENT_TOOLS or AGENT_TOOL_NAMES: those reach every kind, this one only the kinds that need it.
 export const SAVE_NOTEBOOK_TOOL = "save_notebook"
 
+// PR and CI reads (agentTools/prTools.ts): one coded line each. The lead has pr_brief and ci_status; every other agent also has wait_for,
+// which blocks up to WAIT_FOR_MAX_MINUTES (the lead uses follow_up_job instead, so its turn is never held).
+export const PR_BRIEF_TOOL = "pr_brief"
+export const CI_STATUS_TOOL = "ci_status"
+export const WAIT_FOR_TOOL = "wait_for"
+export const WAIT_FOR_MAX_MINUTES = 9
+// Codex's own limit for one tool call (default 60 seconds) must outlast a full wait.
+export const AGENT_TOOL_TIMEOUT_SEC = (WAIT_FOR_MAX_MINUTES + 1) * 60
+
 // The agent tools an agent may call without an Allow / Deny card, the same for every kind that has them. The rest ask.
-export const PRE_ALLOWED_AGENT_TOOLS: readonly string[] = [ASK_OWNER_TOOL, ATTACH_REPO_TOOL, RECORD_DECISION_TOOL, REPORT_STEPS_TOOL, SHOW_ARTIFACT_TOOL]
+export const PRE_ALLOWED_AGENT_TOOLS: readonly string[] = [ASK_OWNER_TOOL, ATTACH_REPO_TOOL, RECORD_DECISION_TOOL, REPORT_STEPS_TOOL, SHOW_ARTIFACT_TOOL, PR_BRIEF_TOOL, CI_STATUS_TOOL, WAIT_FOR_TOOL]
 // Every tool an agent (never the lead) is shown on Got6's server.
 export const AGENT_TOOL_NAMES: readonly string[] = [...PRE_ALLOWED_AGENT_TOOLS, REPORT_GATE_TOOL]
 
@@ -85,7 +94,7 @@ export const LEAD_TOOL_NAMES: readonly string[] = [LEAD_STATUS_TOOL, LEAD_READ_R
 // What a held lead is shown on Got6's server, all pre-approved: the lead's tools, the file
 // tools, run_command, and record_decision and save_notebook (agent tools the lead has too).
 // Got6 alone decides on run_command (a card, or lead/commandRules.ts), so Codex's own approval is switched off for it like the rest.
-export const HELD_LEAD_TOOL_NAMES: readonly string[] = [...LEAD_TOOL_NAMES, LEAD_READ_FILE_TOOL, LEAD_LIST_FILES_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_RUN_COMMAND_TOOL, RECORD_DECISION_TOOL, SHOW_ARTIFACT_TOOL, SAVE_NOTEBOOK_TOOL]
+export const HELD_LEAD_TOOL_NAMES: readonly string[] = [...LEAD_TOOL_NAMES, LEAD_READ_FILE_TOOL, LEAD_LIST_FILES_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_RUN_COMMAND_TOOL, RECORD_DECISION_TOOL, SHOW_ARTIFACT_TOOL, SAVE_NOTEBOOK_TOOL, PR_BRIEF_TOOL, CI_STATUS_TOOL]
 // In Auto a held lead has its own web search; in any other mode, or none known, it gets Got6's, which asks on a card.
 export function heldLeadToolNames(mode: PermissionMode | null): readonly string[] {
   return mode === "auto" ? HELD_LEAD_TOOL_NAMES : [...HELD_LEAD_TOOL_NAMES, LEAD_WEB_SEARCH_TOOL]
