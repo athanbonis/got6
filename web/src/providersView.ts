@@ -86,9 +86,6 @@ export function pickerOptions(list: ProvidersList | null, chosen: string | null)
   return [...on, { id: chosen, label: saved === undefined ? "Removed API" : `${saved.shown} (off)` }]
 }
 
-// A key is saved for the address it was entered with; while the address box differs from the saved one, the key waits.
-export const keyWaitsForAddress = (saved: Pick<Draft, "baseUrl">, draft: Pick<Draft, "baseUrl">): boolean => draft.baseUrl.trim() !== saved.baseUrl
-
 const CONFIG_FIELDS = ["keyEnv", "baseUrl", "region", "profile", "model"] as const
 
 // Only what the form holds, trimmed; empty text clears a field.

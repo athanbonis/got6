@@ -153,6 +153,33 @@ test("a key does not follow its entry to another address", async () => {
   expect((await files())["provider-secrets.json"]).not.toContain(KEY)
 })
 
+test("one save takes the fields and a pasted key: the key is bound to the new address, a bad key saves nothing", async () => {
+  const store = open()
+  const id = (await store.create({ type: "anthropic-compatible", baseUrl: "https://gw.example.com", key: KEY, model: "m" }))?.id ?? ""
+  expect(await store.setConfig(id, { baseUrl: "https://other.example.com", key: KEY2 })).toEqual({ keyCleared: false })
+  expect(store.view()[0]).toMatchObject({ keySet: true, keyEnding: KEY2.slice(-4), config: { baseUrl: "https://other.example.com" } })
+  await store.settled()
+  expect((await files())["provider-secrets.json"]).not.toContain(KEY)
+  expect(await store.setConfig(id, { model: "m2", key: "a b" })).toBeNull()
+  expect(store.view()[0]).toMatchObject({ keyEnding: KEY2.slice(-4), config: { model: "m" } })
+  expect(await store.setConfig(id, { key: KEY })).toEqual({ keyCleared: false })
+  expect(store.view()[0]?.keyEnding).toBe(KEY.slice(-4))
+})
+
+test("a save whose key cannot be written changes nothing: the key goes first", async () => {
+  const store = open()
+  const id = (await store.create({ type: "anthropic-compatible", baseUrl: "https://gw.example.com", key: KEY }))?.id ?? ""
+  await store.settled()
+  const { chmod } = await import("node:fs/promises")
+  await chmod(dir, 0o500)
+  try {
+    await expect(store.setConfig(id, { baseUrl: "https://other.example.com", key: KEY2 })).rejects.toBeTruthy()
+  } finally {
+    await chmod(dir, 0o700)
+  }
+  expect(store.view()[0]).toMatchObject({ keySet: true, keyEnding: KEY.slice(-4), config: { baseUrl: "https://gw.example.com" } })
+})
+
 test("the secrets file is mode 0600, also its rewrites, and the key is in no other file", async () => {
   const store = open()
   const id = (await store.create({ type: "openrouter", key: KEY }))?.id ?? ""
@@ -243,6 +270,7 @@ test("the routes never return a key: create, read, set, error and bad bodies", a
   outputs.push((await call("POST", "/api/providers", `{"type":"openrouter","key":"${KEY2}`, { "content-type": "application/json" })).body)
   outputs.push((await call("POST", "/api/providers", { type: "anthropic-compatible", baseUrl: "http://gw.example.com", key: KEY })).body)
   outputs.push((await call("PUT", `/api/providers/${id}`, { keyEnv: KEY })).body)
+  outputs.push((await call("PUT", `/api/providers/${id}`, { model: "m", key: KEY2 })).body, (await call("PUT", `/api/providers/${id}`, { key: "a b" })).body)
   outputs.push((await call("PUT", `/api/providers/${id}/key`, { key: "x".repeat(9000) })).body)
   for (const body of outputs) {
     expect(body).not.toContain(KEY)

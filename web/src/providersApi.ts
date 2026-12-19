@@ -37,8 +37,9 @@ const entryUrl = (id: string): string => `/api/providers/${encodeURIComponent(id
 
 export type SaveResult = { ok: true; keyCleared: boolean } | { ok: false; error: string }
 
-export async function saveProvider(id: string, fields: Parameters<typeof providerPatch>[0]): Promise<SaveResult> {
-  const reply = await send("PUT", entryUrl(id), providerPatch(fields))
+// A pasted key goes with the fields in one call; the server saves it first.
+export async function saveProvider(id: string, fields: Parameters<typeof providerPatch>[0], key = ""): Promise<SaveResult> {
+  const reply = await send("PUT", entryUrl(id), { ...providerPatch(fields), ...(key === "" ? {} : { key }) })
   return reply.ok ? { ok: true, keyCleared: isRecord(reply.body) && reply.body.keyCleared === true } : reply
 }
 
@@ -49,7 +50,6 @@ export async function createProvider(type: ProviderType, fields: Parameters<type
 }
 
 export const removeProvider = async (id: string): Promise<ProviderResult> => plain(await send("DELETE", entryUrl(id)))
-export const saveProviderKey = async (id: string, key: string): Promise<ProviderResult> => plain(await send("PUT", `${entryUrl(id)}/key`, { key }))
 export const clearProviderKey = async (id: string): Promise<ProviderResult> => plain(await send("DELETE", `${entryUrl(id)}/key`))
 
 export async function testProvider(id: string): Promise<{ ok: true; answer: TestAnswer } | { ok: false; error: string }> {
