@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.14.0
 
 ### New
 
@@ -12,7 +12,7 @@
 
 - Desktop now has the phone's design: one structure at every width, with the same Lead page, sidebar drawer and controls, only centred on a wide screen. The list column, the Spaces toggle, the projects rail, the Progress strip, the top-bar usage rings and devices pill, the selection bar and the Alt+1/Alt+2 and Alt+Left/Right shortcuts are removed.
 - A restart in the middle of a handover no longer leaves the agent stuck: at start Got6 finishes a handover it was cut off in (the notebook came, the new session never began) and starts the fresh session from the saved notebook; a message to an agent that has no session yet now starts a fresh one instead of showing "Not sent".
-- The "New lead shell" setting is gone: the new shell is the only one. The old Lead/Spaces tabs, the Spaces page and the shell glide into a reply's avatar are removed.
+- The new lead shell is the only one. The old Lead/Spaces tabs, the Spaces page and the shell glide into a reply's avatar are removed.
 - Sidebar: no Lead desk or Activity rows. Usage is in Settings and scheduled jobs are in the sidebar.
 - The Activity page (agent feed, unread filter, mark all read, what the lead did) and its Alt+A shortcut are gone. So are the Lead desk's Decisions tab, the decision log page (with the phone Decisions and Log pages), the desk's done feed and the `/api/lead-desk/decisions-log` route. Open cards stay in the Lead deck; agents still record decisions in each space's decisions file.
 - Search is gone: no search box in the top bar, no Ctrl+K, no search API.
