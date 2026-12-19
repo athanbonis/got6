@@ -77,6 +77,6 @@ test("the lead's tiny shell is the feed's last line while it works, and its work
   expect(line).toMatch(/quiet \? \(\s*<span className="visually-hidden">\{text\}<\/span>/)
   expect(line).toContain('aria-live="polite"')
   // Inside the feed, right before it closes: after the last message, above the cards and the box; none when no one works.
-  expect(channel).toMatch(/\{inLeadChat && <ShellGlideTail view=\{shellGlide\} \/>\}\s*<\/ol>/)
-  expect(channel).toContain("pending: inLeadChat && workText !== null")
+  expect(channel).toMatch(/\{inLeadChat && leadShell === null && <ShellGlideTail view=\{shellGlide\} \/>\}[\s\S]*?<\/ol>/)
+  expect(channel).toContain("pending: inLeadChat && leadShell === null && workText !== null")
 })

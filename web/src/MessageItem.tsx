@@ -15,6 +15,7 @@ import { ActionIcon } from "./ActionIcon.js"
 import { Avatar } from "./Avatar.js"
 import { copyText } from "./clipboard.js"
 import { SpeakButton } from "./SpeakButton.js"
+import { useLeadShellValue } from "./leadShell/leadShellContext.js"
 import { speakReply, speakingNow, stopSpeech } from "./speech.js"
 import { useContextMenu } from "./ContextMenu.js"
 import { collapsedText, dotState, hasDetails, type Receipt, type ReplyMessage } from "./derive.js"
@@ -497,6 +498,7 @@ function MessageRow(props: MessageItemProps) {
   )
   const myAvatar = useContext(MyAvatarContext)
   const inLeadChat = useContext(LeadChatContext)
+  const inNewShell = useLeadShellValue() !== null
   const buildAvatarMenu = (): MenuItem[] =>
     mine ? [] : avatarMenuItems(agent, engineUp, props.switches, { mention: props.onMention, end: props.onEndAgent })
   const avatarMenu = useContextMenu(() => ({ label: `${agentName} menu`, items: buildAvatarMenu() }))
@@ -579,6 +581,11 @@ function MessageRow(props: MessageItemProps) {
             {!bubble.time && <Stamp at={message.at} visible={false} />}
             {pend === undefined && more}
           </div>
+          {inNewShell && !mine && message.kind === "reply" && (
+            <div className="ls-speak">
+              <SpeakButton id={message.id} text={shownReplyText(message.text)} />
+            </div>
+          )}
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
           <PreviewChips id={message.id} text={textOf(message)} />
           <LocalImages {...localImagesFor(message.id, textOf(message), mine)} />

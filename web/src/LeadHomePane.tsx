@@ -30,6 +30,10 @@ import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { useAwayMs } from "./useAwayMs.js"
 import { LeadModeLabel, LeadModeSwitch } from "./LeadModeSwitch.js"
+import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
+import { newShellActive } from "./leadShell/leadShellMachine.js"
+import { leadStatusLine } from "./leadShell/leadShellStatus.js"
+import { useLeadShell } from "./leadShellPref.js"
 import "./chatBubbles.css"
 import "./today.css"
 import "./leadHome.css"
@@ -399,7 +403,10 @@ export function LeadHome(props: LeadHomeProps) {
   const shellState = useShellState(overallState(activities, props.asks.length))
   const shellSays = shellSummary(activities, props.asks.length)
   const idle = useShellIdle(!first && !(landing.shown && loaded))
-  const shellMode = backdropMode({ empty: props.chatReady && props.leadMessages.length === 0, centred: idle.centred, covered: (landing.shown && loaded) })
+  const leadShellOn = useLeadShell()
+  // The new lead shell lives in the phone top bar; it carries its own shell, so the old backdrop and empty art stay off.
+  const newShell = newShellActive({ pref: leadShellOn, compact: props.railSlot !== undefined, first, landing: landing.shown && loaded })
+  const shellMode = newShell ? "none" : backdropMode({ empty: props.chatReady && props.leadMessages.length === 0, centred: idle.centred, covered: (landing.shown && loaded) })
   const reveal = (key: string | null, text: string): void => {
     closeLanding()
     if (key !== null) setStartId(deckIdOfKey(key))
@@ -419,21 +426,8 @@ export function LeadHome(props: LeadHomeProps) {
       </main>
     )
   const sentence = leadSentence(props.counts)
-  const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
-  return (
-    <main className={`channel lead-home${projects.length > 0 && props.railSlot === undefined ? " with-rail" : ""}`} aria-label="Lead">
-      {shellMode === "idle" && <ShellBackdrop state={shellState} layers={shellLayers} summary={shellSays} exploded={idle.exploded} moving={idle.moving} onToggle={idle.toggle} />}
-      <div className={`lead-main${idle.centred ? " shell-centred" : ""}`}>
-        {!props.engineUp && (
-          <p className="lead-down muted small" role="status">
-            The engine is down. Decisions and history show as last seen.
-          </p>
-        )}
-        {landing.shown && loaded ? (
-          <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={<ShellLanding state={shellState} layers={shellLayers} summary={shellSays} />} onStand={stand.press} />
-        ) : (
-          <>
-        <div className="lead-chat">
+  const chat = (
+      <div className="lead-chat">
           {props.railSlot === undefined && <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
@@ -454,6 +448,28 @@ export function LeadHome(props: LeadHomeProps) {
             </>
           )}
         </div>
+  )
+  const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
+  return (
+    <main className={`channel lead-home${projects.length > 0 && props.railSlot === undefined ? " with-rail" : ""}`} aria-label="Lead">
+      {shellMode === "idle" && <ShellBackdrop state={shellState} layers={shellLayers} summary={shellSays} exploded={idle.exploded} moving={idle.moving} onToggle={idle.toggle} />}
+      <div className={`lead-main${idle.centred ? " shell-centred" : ""}`}>
+        {!props.engineUp && (
+          <p className="lead-down muted small" role="status">
+            The engine is down. Decisions and history show as last seen.
+          </p>
+        )}
+        {landing.shown && loaded ? (
+          <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={<ShellLanding state={shellState} layers={shellLayers} summary={shellSays} />} onStand={stand.press} />
+        ) : (
+          <>
+        {newShell ? (
+          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length)} needs={props.asks.length > 0} headSlot={props.railSlot ?? null} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces}>
+            {chat}
+          </LeadShellFrame>
+        ) : (
+          chat
+        )}
           </>
         )}
       </div>
