@@ -1,4 +1,6 @@
 import { isOpenDecision, questionOf, type Decision, type DecisionPriority } from "../../src/shared/leadDesk.js"
+import type { PanelChip } from "../../src/shared/panelFields.js"
+import { compactTokens } from "./receiptText.js"
 import { cardTime, type HomeCard } from "./leadHome.js"
 
 // The Decisions deck over the Lead box: one card at a time. Pure helpers for its order, paging and lines.
@@ -144,17 +146,38 @@ export function askChoice(option: number): "allow" | "deny" | "always" {
 
 export type DeckAsk = Extract<HomeCard, { kind: "ask" }>
 
-// One deck card: a permission ask or a decision. The id is the card's key.
+// A task that reached its token cap and waits for Continue or Stop. Nothing in Got6 stops an agent at a cap yet
+// (src/server/usage/spending.ts only warns), so no server source makes these today; the deck only draws them.
+export interface SpendCap {
+  id: string
+  task: string
+  // The cap it reached, in tokens.
+  capTokens: number
+  space: string | null
+  // One line of where it paused.
+  note: string | null
+}
+
+// How much more tokens "Continue" gives.
+export const CAP_STEP = 100_000
+
+export function capLines(cap: Pick<SpendCap, "task" | "capTokens" | "note">): { question: string; context: string | null; more: string; stop: string } {
+  return { question: `${cap.task} reached its ${compactTokens(cap.capTokens)} cap.`, context: cap.note, more: `Continue +${compactTokens(CAP_STEP)}`, stop: "Stop" }
+}
+
+// One deck card: a permission ask, a decision or a spend cap. The id is the card's key.
 // advice: the lead's one line on an ask; null while nothing supplies one.
-export type DeckItem = { kind: "ask"; id: string; card: DeckAsk; advice: string | null } | { kind: "decision"; id: string; decision: Decision }
+export type DeckItem = { kind: "ask"; id: string; card: DeckAsk; advice: string | null } | { kind: "decision"; id: string; decision: Decision } | { kind: "cap"; id: string; cap: SpendCap }
 
 export interface DeckItemsInput extends DeckInput {
   asks: readonly DeckAsk[]
+  // Tasks stopped at their cap.
+  caps?: readonly SpendCap[]
   // The lead's line per ask id, when it gave one.
   advice?: Readonly<Record<string, string>>
 }
 
-// Failed answers first (as before), then asks (an agent waits on each, oldest first), then the open decisions.
+// Failed answers first (as before), then caps and asks (an agent waits on each, oldest first), then the open decisions.
 export function deckItems(input: DeckItemsInput): DeckItem[] {
   const cards = deckCards(input)
   const asDecision = (decision: Decision): DeckItem => ({ kind: "decision", id: decision.id, decision })
@@ -162,12 +185,28 @@ export function deckItems(input: DeckItemsInput): DeckItem[] {
     .filter((card) => !input.leaving.has(card.key))
     .sort((a, b) => a.at - b.at)
     .map((card): DeckItem => ({ kind: "ask", id: card.key, card, advice: input.advice?.[card.ask.id]?.trim() || null }))
-  return [...cards.filter(deliveryFailed).map(asDecision), ...asks, ...cards.filter((decision) => !deliveryFailed(decision)).map(asDecision)]
+  const caps = (input.caps ?? []).filter((cap) => !input.leaving.has(cap.id)).map((cap): DeckItem => ({ kind: "cap", id: cap.id, cap }))
+  return [...cards.filter(deliveryFailed).map(asDecision), ...caps, ...asks, ...cards.filter((decision) => !deliveryFailed(decision)).map(asDecision)]
+}
+
+// How a decision card is drawn: proof (a PR with its checks), decision (a pick with the rest as small links) or the plain one.
+export type DecisionLook = "proof" | "decision" | "plain"
+
+export function decisionLook(decision: Pick<Decision, "options" | "pick" | "answer" | "delivery" | "about" | "chips">): DecisionLook {
+  if (decision.options.length === 0 || deliveryFailed(decision)) return "plain"
+  if (decision.pick === null || decision.options[decision.pick] === undefined) return "plain"
+  if (decision.about.pr !== null && (decision.chips?.length ?? 0) > 0) return "proof"
+  return "decision"
+}
+
+// A proof card's checks: the lead's evidence chips, each with its label ("CI 6 passed") and whether it is good news.
+export function proofChecks(chips: readonly PanelChip[] | undefined): { text: string; ok: boolean }[] {
+  return (chips ?? []).map((chip) => ({ text: chip.label === undefined || chip.label === "" ? chip.text : `${chip.label} ${chip.text}`, ok: chip.tone === "ok" }))
 }
 
 // What showAbout reads from each card: the space it is about.
 export function itemAbout(item: DeckItem): { about: { workspaceId: string | null } } {
-  return { about: { workspaceId: item.kind === "ask" ? item.card.workspaceId : item.decision.about.workspaceId } }
+  return { about: { workspaceId: item.kind === "ask" ? item.card.workspaceId : item.kind === "cap" ? null : item.decision.about.workspaceId } }
 }
 
 // The asks among the home sections' blocking cards.
@@ -186,7 +225,7 @@ export function itemFailed(item: DeckItem): boolean {
 
 // Blocking: every ask, and a blocking decision whose answer hasn't failed.
 export function itemBlocking(item: DeckItem): boolean {
-  return item.kind === "ask" || (item.decision.priority === "blocking" && !deliveryFailed(item.decision))
+  return item.kind === "ask" || item.kind === "cap" || (item.decision.priority === "blocking" && !deliveryFailed(item.decision))
 }
 
 export interface DeckKey {
