@@ -141,3 +141,16 @@ test("the low-resources line is text or null, and needs the session", async () =
   expect(line === null || typeof line === "string").toBe(true)
   expect((await get("/api/low-resources", {})).statusCode).not.toBe(200)
 })
+
+test("a reply's measured usage is its usage steps added up; nothing measured is 404", async () => {
+  log.record("pp-1", "", { kind: "usage", ok: true, costUsd: null, inputTokens: 100, outputTokens: 40, durationMs: null, cacheReadTokens: 800, cacheWriteTokens: 100 })
+  const measured = await reply(log.endTurn("pp-1", ""))
+  const ok = await get(`/api/messages/${measured.id}/usage`)
+  expect(ok.statusCode).toBe(200)
+  expect(ok.json()).toEqual({ input: 100, output: 40, cacheRead: 800, cacheWrite: 100, hitPercent: 80, costUsd: null })
+  log.record("pp-1", "", { kind: "tool", toolUseId: null, name: "Read", category: "read", input: "x", helper: null })
+  const bare = await reply(log.endTurn("pp-1", ""))
+  expect((await get(`/api/messages/${bare.id}/usage`)).statusCode).toBe(404)
+  expect((await get(`/api/messages/${(await reply()).id}/usage`)).statusCode).toBe(404)
+  expect((await get(`/api/messages/${measured.id}/usage`, {})).statusCode).not.toBe(200)
+})
