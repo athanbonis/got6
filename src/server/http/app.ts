@@ -123,6 +123,7 @@ import { createSelfUpdate, type SelfUpdate, type SelfUpdateDeps } from "../updat
 import { registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
 import { registerSpaceLimitsRoutes } from "../spaces/spaceLimitsRoutes.js"
+import { registerRoleModelRoutes } from "../spaces/roleModelRoutes.js"
 import { registerSpendLimitRoutes } from "../usage/spendLimitRoutes.js"
 import { registerLimitsHistoryRoutes } from "../usage/limitsHistoryRoutes.js"
 import type { LimitsHistory } from "../usage/limitsHistory.js"
@@ -1075,7 +1076,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const outside = deps.approvedFolders && deps.managed ? { store: deps.approvedFolders.store, rules: defaultRules(deps.approvedFolders.dataDir, deps.managed.root, deps.approvedFolders.keep), isOutside: (space: { id: string; label: string }) => spaceHomes.outside(space), homeOf: (space: { id: string; label: string }) => spaceHomes.get(space) } : undefined
   registerStartRoutes(app, { outside, fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
       if (grant.action !== undefined) await deps.extensions?.started(grant.action.extension, grant.action.id, agent)
-    }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, accountFolder: deps.accounts ? (kind, name, space) => deps.accounts?.folderPreview({ kind, agent: { paneId: "", name }, space }) ?? null : undefined, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
+    }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, roleModels: (space) => spaceHomes.roleModels(space), accountFolder: deps.accounts ? (kind, name, space) => deps.accounts?.folderPreview({ kind, agent: { paneId: "", name }, space }) ?? null : undefined, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
   const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
   registerStartInMainRoutes(app, { poller, withFreshSnapshot, spaceHomes, ready: anyKindReady })
   registerLeadMessagesRoutes(app, { poller, withFreshSnapshot, spaceHomes })
@@ -1261,6 +1262,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.jira) registerJiraRoutes(app, deps.jira.store)
   if (updates) registerUpdateRoutes(app, updates)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })
+  registerRoleModelRoutes(app, { poller, withFreshSnapshot, spaceHomes })
 
   if (deps.images) registerImageRoutes(app, deps.images)
   // The same cloner as the clone route, so one repo is never cloned twice at once.

@@ -11,7 +11,7 @@ test("a repo space shows the few needed first and every other repo setting under
   expect(spaceSettingsLayout({})).toEqual({
     first: ["permissions", "account", "provider", "repoTrust"],
     advanced: [
-      { title: "Agents", settings: ["autoHandover", "workflowPack"] },
+      { title: "Agents", settings: ["roleModels", "autoHandover", "workflowPack"] },
       { title: "Worktrees", settings: ["startInMain", "worktreeSetup", "extraRepos"] },
       { title: "Limits and lead", settings: ["spendLimit", "spaceLimits", "leadMessages"] },
     ],
@@ -20,12 +20,12 @@ test("a repo space shows the few needed first and every other repo setting under
 
 test("a folder space shows attached repos instead of worktree setup, extra repos and start in main", () => {
   expect(spaceSettingsLayout({ folderSpace: true }).first).toContain("attachedRepos")
-  expect(all({ folderSpace: true })).toEqual(["account", "attachedRepos", "autoHandover", "leadMessages", "permissions", "provider", "repoTrust", "spaceLimits", "spendLimit", "workflowPack"])
+  expect(all({ folderSpace: true })).toEqual(["account", "attachedRepos", "autoHandover", "leadMessages", "permissions", "provider", "repoTrust", "roleModels", "spaceLimits", "spendLimit", "workflowPack"])
 })
 
 test("the lead desk has Pause instead of lead messages, and no repo trust", () => {
   expect(spaceSettingsLayout({ leadDesk: true }).first).toContain("leadPause")
-  expect(all({ leadDesk: true })).toEqual(["account", "autoHandover", "extraRepos", "leadPause", "permissions", "provider", "spaceLimits", "spendLimit", "startInMain", "workflowPack", "worktreeSetup"])
+  expect(all({ leadDesk: true })).toEqual(["account", "autoHandover", "extraRepos", "leadPause", "permissions", "provider", "roleModels", "spaceLimits", "spendLimit", "startInMain", "workflowPack", "worktreeSetup"])
 })
 
 test("the closed Advanced counts each changed setting once", () => {

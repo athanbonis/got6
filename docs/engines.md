@@ -268,6 +268,8 @@ An agent's model can be switched whenever it is not running a turn (no turn, no 
 
 The effort level switches the same way, in the same dialog, with `--effort`. The stream does not report effort, so the tag shows the level Got6 set ("Opus · high"); none is shown for the default.
 
+Models by role: a space's settings hold a model and an effort for each role (lead, builder, reviewer, quiet pass), saved in `spaces.json` (`roles`). A start names its role (`role` in the start body and in `start_agent`; builder when none). What the start names wins; else the space's choice for the role, if the kind that starts has that model or level (the kind's own lists, `modelOption` and `effortOption`); else the kind's default. A stored id the kind lacks is skipped, never an error. Agents already running keep theirs. Code: `src/server/engine/roleModels.ts`.
+
 ## Mode switch
 
 A space's new permission mode (or the lead's, from Setup) reaches its running agents without a restart where the kind can:
