@@ -4,22 +4,36 @@ import { fetchReplyUsage } from "./api.js"
 import { BottomSheet } from "./BottomSheet.js"
 import { receiptRows, tagText } from "./receiptText.js"
 
-// What a reply cost never changes once it is written: fetched once per reply, null (no tag) kept too.
-const known = new Map<string, ReplyUsage | null>()
+// What a reply cost never changes once it is written, so a found value is kept. "Nothing yet" is not kept:
+// a live reply's usage can land just after the reply, so it is asked again a little later.
+const known = new Map<string, ReplyUsage>()
+const RETRY_MS = [4_000, 15_000]
 
 export function useReplyUsage(messageId: string | undefined): ReplyUsage | null {
   const [usage, setUsage] = useState<ReplyUsage | null>(() => (messageId === undefined ? null : (known.get(messageId) ?? null)))
   useEffect(() => {
     if (messageId === undefined) return setUsage(null)
-    if (known.has(messageId)) return setUsage(known.get(messageId) ?? null)
+    const cached = known.get(messageId)
+    if (cached !== undefined) return setUsage(cached)
+    setUsage(null)
     let live = true
-    void fetchReplyUsage(messageId).then((found) => {
-      if (found !== null && !isReplyUsage(found)) return
-      known.set(messageId, found)
-      if (live) setUsage(found)
-    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ask = (attempt: number): void => {
+      void fetchReplyUsage(messageId).then((found) => {
+        if (!live) return
+        if (found !== null && isReplyUsage(found)) {
+          known.set(messageId, found)
+          setUsage(found)
+          return
+        }
+        const wait = RETRY_MS[attempt]
+        if (wait !== undefined) timer = setTimeout(() => ask(attempt + 1), wait)
+      })
+    }
+    ask(0)
     return () => {
       live = false
+      if (timer !== undefined) clearTimeout(timer)
     }
   }, [messageId])
   return usage
