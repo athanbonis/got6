@@ -27,3 +27,13 @@ test("the guard rejects a malformed answer", () => {
   expect(isWorktreeInfo({ ...CLEAN, removable: "yes" })).toBe(false)
   expect(isWorktreeInfo(null)).toBe(false)
 })
+
+test("a retired worktree is only told about: no box, never in the request, never ticked", () => {
+  const retired: WorktreeInfo = { ...CLEAN, paneId: "p5", retire: true }
+  expect(worktreeOption(retired, false)).toEqual({ paneId: "p5", label: null, note: "Its worktree is saved to a kept ref and removed. Branch worktree-fixer stays.", checkedByDefault: false })
+  expect(worktreeOption({ ...retired, path: null }, false)).toBeNull()
+  expect(defaultChecked([retired])).toEqual(new Set())
+  expect(worktreeRequest([retired], new Set(["p5"]))).toEqual({ remove: [], anyway: [] })
+  expect(isWorktreeInfo(retired)).toBe(true)
+  expect(isWorktreeInfo({ ...retired, retire: "yes" })).toBe(false)
+})

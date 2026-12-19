@@ -7,6 +7,8 @@ export interface Notebooks {
   // null when the agent has none yet.
   read(agentId: string): Promise<string | null>
   write(agentId: string, text: string): Promise<void>
+  // The file's path when the agent has a notebook there, else null; absent for a store that has no files.
+  where?(agentId: string): Promise<string | null>
 }
 
 // Got6's own ids are file-safe; any other id is encoded, so it never leaves the folder.
@@ -20,6 +22,7 @@ export function diskNotebooks(dir: string): Notebooks {
   const file = (agentId: string): string => path.join(folder, notebookFileName(agentId))
   return {
     read: (agentId) => readOptional(file(agentId)),
+    where: async (agentId) => ((await readOptional(file(agentId))) === null ? null : file(agentId)),
     async write(agentId, text) {
       await mkdir(folder, { recursive: true })
       await writeAtomically(file(agentId), text)

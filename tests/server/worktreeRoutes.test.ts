@@ -2,6 +2,7 @@ import { mkdir, rm } from "node:fs/promises"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { afterEach, beforeEach, expect, test } from "vitest"
+import { createMemoryAgentSettings, type AgentSettings } from "../../src/server/engine/agentSettings.js"
 import { buildApp } from "../../src/server/http/app.js"
 import { createPoller } from "../../src/server/engine/poller.js"
 import { openProfile } from "../../src/server/settings/profile.js"
@@ -25,12 +26,14 @@ let app: FastifyInstance
 let records: WorktreeRecords
 let log: string[]
 let cleanUps: { record: WorktreeRecord; choice: CleanupChoice; live: readonly LiveAgent[] }[]
+let retires: { record: WorktreeRecord; live: readonly LiveAgent[]; extra: string | undefined }[]
 let inspected: { record: WorktreeRecord; live: readonly LiveAgent[] }[]
 let prepared: WorktreeRecord | null
 let hooksReady: boolean
 let poller: ReturnType<typeof createPoller>
 let inspectPath: string | null
 let homes: SpaceHomes
+let settings: AgentSettings
 
 const record = (paneId: string, name: string): WorktreeRecord => ({ paneId, name, repo: "C:/work/alpha", branch: `worktree-${name}`, base: "main" })
 
@@ -47,6 +50,11 @@ const fakeCleaner: WorktreeCleaner = {
     log.push(`cleanUp ${rec.paneId}`)
     cleanUps.push({ record: rec, choice, live })
     return `note for ${rec.name}`
+  },
+  async retire(rec, live, extra) {
+    log.push(`retire ${rec.paneId}`)
+    retires.push({ record: rec, live, extra })
+    return { note: `retired ${rec.name}`, kept: false }
   },
 }
 
@@ -67,11 +75,13 @@ beforeEach(async () => {
   records = createMemoryWorktreeRecords()
   log = []
   cleanUps = []
+  retires = []
   inspected = []
   prepared = null
   hooksReady = false
   inspectPath = "C:/wt"
   homes = await openSpaceHomes(dir)
+  settings = createMemoryAgentSettings()
   app = buildApp({
     engine,
     store,
@@ -84,6 +94,7 @@ beforeEach(async () => {
     webRoot: null,
     worktrees: records,
     worktreeCleaner: fakeCleaner,
+    agentSettings: settings,
   })
 })
 afterEach(async () => {
@@ -180,6 +191,7 @@ test("ending an agent that started in the main checkout and never made its workt
 })
 
 test("an agent that did enter its worktree is cleaned up as usual", async () => {
+  await settings.setMine({ paneId: "w1:p1", name: "alpha" }, true)
   await records.started("w1:p1", { ...record("w1:p1", "alpha"), deferred: { addDirs: [] }, enteredAt: 1 })
   const res = await app.inject({ method: "DELETE", url: "/api/agents/w1:p1", headers: COOKIE, payload: { expectName: "alpha", removeWorktree: true } })
   expect(res.statusCode).toBe(204)
@@ -196,6 +208,7 @@ test("ending an agent Got6 did not give a worktree touches nothing", async () =>
 })
 
 test("ending cleans up after the tab is closed, with the owner's choice, and notes the result", async () => {
+  await settings.setMine({ paneId: "w1:p1", name: "alpha" }, true)
   await records.started("w1:p1", record("w1:p1", "alpha"))
   const res = await app.inject({ method: "DELETE", url: "/api/agents/w1:p1", headers: COOKIE, payload: { expectName: "alpha", removeWorktree: true } })
   expect(res.statusCode).toBe(204)
@@ -208,6 +221,7 @@ test("ending cleans up after the tab is closed, with the owner's choice, and not
 })
 
 test("extra worktrees follow the agent's own, never removed anyway, each with its note", async () => {
+  await settings.setMine({ paneId: "w1:p1", name: "alpha" }, true)
   await records.started("w1:p1", { ...record("w1:p1", "alpha"), extras: [{ repo: "C:/work/api", folder: "C:/work/api/.claude/worktrees/alpha", base: null }] })
   const res = await app.inject({ method: "DELETE", url: "/api/agents/w1:p1", headers: COOKIE, payload: { expectName: "alpha", removeWorktree: true, removeAnyway: true } })
   expect(res.statusCode).toBe(204)
@@ -220,6 +234,8 @@ test("extra worktrees follow the agent's own, never removed anyway, each with it
 })
 
 test("remove anyway reaches the cleaner only when sent as true; no choice means keep", async () => {
+  await settings.setMine({ paneId: "w1:p1", name: "alpha" }, true)
+  await settings.setMine({ paneId: "w1:p2", name: "beta" }, true)
   await records.started("w1:p1", record("w1:p1", "alpha"))
   await records.started("w1:p2", record("w1:p2", "beta"))
   await app.inject({ method: "DELETE", url: "/api/agents/w1:p1", headers: COOKIE, payload: { removeWorktree: true, removeAnyway: true } })
@@ -241,6 +257,8 @@ test("the dialog's check leaves the ending agents out of the live list", async (
 })
 
 test("closing a space applies each agent's choice", async () => {
+  await settings.setMine({ paneId: "w1:p1", name: "alpha" }, true)
+  await settings.setMine({ paneId: "w1:p2", name: "beta" }, true)
   await records.started("w1:p1", record("w1:p1", "alpha"))
   await records.started("w1:p2", record("w1:p2", "beta"))
   const res = await app.inject({
@@ -255,4 +273,57 @@ test("closing a space applies each agent's choice", async () => {
     ["w1:p2", { remove: true, anyway: true }],
   ])
   expect(store.notes().map((note) => note.text)).toEqual(["note for alpha", "note for beta"])
+})
+
+test("ending an agent that is not mine saves and removes its worktrees, whatever the dialog sent, and notes the result", async () => {
+  await records.started("w1:p1", { ...record("w1:p1", "alpha"), extras: [{ repo: "C:/work/api", folder: "C:/work/api/.claude/worktrees/alpha", base: null }] })
+  const res = await app.inject({ method: "DELETE", url: "/api/agents/w1:p1", headers: COOKIE, payload: { expectName: "alpha" } })
+  expect(res.statusCode).toBe(204)
+  expect(cleanUps).toEqual([])
+  expect(retires.map((entry) => [entry.record.repo, entry.extra])).toEqual([
+    ["C:/work/alpha", undefined],
+    ["C:/work/api", "api"],
+  ])
+  // The ended pane is no longer live when the cleaner decides.
+  expect(retires[0].live.map((agent) => agent.paneId)).toEqual(["w1:p2", "w1:p3"])
+  expect(store.notes().map((note) => note.text)).toEqual(["retired alpha", "retired alpha"])
+  expect(records.find({ paneId: "w1:p1", name: "alpha" })).toBeNull()
+})
+
+test("an agent marked mine keeps today's rules on end", async () => {
+  await settings.setMine({ paneId: "w1:p1", name: "alpha" }, true)
+  await records.started("w1:p1", record("w1:p1", "alpha"))
+  await app.inject({ method: "DELETE", url: "/api/agents/w1:p1", headers: COOKIE, payload: { expectName: "alpha" } })
+  expect(retires).toEqual([])
+  expect(cleanUps.map((call) => call.choice)).toEqual([{ remove: false, anyway: false }])
+})
+
+test("an agent in a shared tab keeps today's rules on end", async () => {
+  engine.snap!.agents.push({ paneId: "w1:p4", tabId: "w1:t1", workspaceId: "w1", name: "delta", agentType: "claude", status: "idle", sessionId: null, cwd: "C:/work/alpha" })
+  await records.started("w1:p1", record("w1:p1", "alpha"))
+  await poller.tick()
+  await app.inject({ method: "DELETE", url: "/api/agents/w1:p1", headers: COOKIE, payload: { expectName: "alpha", removeWorktree: true } })
+  expect(retires).toEqual([])
+  expect(cleanUps.map((call) => call.choice)).toEqual([{ remove: true, anyway: false }])
+})
+
+test("closing a space retires the worktrees of agents that are not mine and keeps mine under today's rules", async () => {
+  await settings.setMine({ paneId: "w1:p2", name: "beta" }, true)
+  await records.started("w1:p1", record("w1:p1", "alpha"))
+  await records.started("w1:p2", record("w1:p2", "beta"))
+  const res = await app.inject({ method: "DELETE", url: "/api/spaces/w1", headers: COOKIE, payload: { confirmName: "alpha" } })
+  expect(res.statusCode).toBe(204)
+  expect(retires.map((entry) => entry.record.paneId)).toEqual(["w1:p1"])
+  expect(cleanUps.map((call) => [call.record.paneId, call.choice])).toEqual([["w1:p2", { remove: false, anyway: false }]])
+})
+
+test("the dialog's check marks a worktree that will be retired, but not for mine or a shared tab", async () => {
+  await records.started("w1:p1", record("w1:p1", "alpha"))
+  await records.started("w1:p2", record("w1:p2", "beta"))
+  await settings.setMine({ paneId: "w1:p2", name: "beta" }, true)
+  const space = await app.inject({ method: "GET", url: "/api/spaces/w1/worktrees", headers: COOKIE })
+  expect(space.json().worktrees.map((info: WorktreeInfo) => [info.paneId, info.retire])).toEqual([
+    ["w1:p1", true],
+    ["w1:p2", undefined],
+  ])
 })

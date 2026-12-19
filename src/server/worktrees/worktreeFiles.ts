@@ -180,12 +180,14 @@ export async function mainCheckout(folder: string, git: GitRunner): Promise<stri
 
 // A new branch from the remote's default branch when known, else from HEAD; never tracking it, so a push never lands there.
 // slowGit runs the add itself, which checks out every file and can take minutes in a large repo.
-export async function addWorktreeResult(repo: string, folder: string, branch: string, git: GitRunner, slowGit: GitRunner = git): Promise<GitResult> {
+// startPoint: a kept ref (worktrees/keptRef.ts) to start from instead.
+export async function addWorktreeResult(repo: string, folder: string, branch: string, git: GitRunner, slowGit: GitRunner = git, startPoint?: string): Promise<GitResult> {
+  if (startPoint !== undefined) return slowGit(repo, ["worktree", "add", "--no-track", "-b", branch, "--", folder, startPoint])
   const remoteHead = await git(repo, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD"])
   const base = remoteHead.code === 0 ? "refs/remotes/origin/HEAD" : "HEAD"
   return slowGit(repo, ["worktree", "add", "--no-track", "-b", branch, "--", folder, base])
 }
 
-export async function addWorktree(repo: string, folder: string, branch: string, git: GitRunner): Promise<boolean> {
-  return (await addWorktreeResult(repo, folder, branch, git)).code === 0
+export async function addWorktree(repo: string, folder: string, branch: string, git: GitRunner, startPoint?: string): Promise<boolean> {
+  return (await addWorktreeResult(repo, folder, branch, git, git, startPoint)).code === 0
 }

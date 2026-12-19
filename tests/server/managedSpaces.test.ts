@@ -54,6 +54,9 @@ const fakeCleaner: WorktreeCleaner = {
   async cleanUp() {
     throw new Error("not used")
   },
+  async retire() {
+    throw new Error("not used")
+  },
 }
 
 async function setup(snap?: EngineSnapshot, more: Partial<Parameters<typeof buildApp>[0]> = {}): Promise<void> {

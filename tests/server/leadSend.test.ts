@@ -142,3 +142,31 @@ test("a follow-up's send goes only to the agent it was set for", async () => {
   expect(right.ok).toBe(true)
   expect(sends).toHaveLength(1)
 })
+
+const FINISHED = "alpha finished its task; start a fresh agent for new work, or pass follow_up: true for a follow-up."
+
+test("send_task to an agent that finished its task is refused with one line unless follow_up is true", async () => {
+  const { sender, sends } = setup({ finished: (agent) => agent.name === "alpha" })
+  expect(await sender.sendTask({ agent: "alpha", space: null, text: "More work." })).toEqual({ ok: false, error: FINISHED })
+  expect(sends).toEqual([])
+  expect(await sender.sendTask({ agent: "alpha", space: null, text: "More work.", followUp: false })).toEqual({ ok: false, error: FINISHED })
+  expect(sends).toEqual([])
+  // An agent that has not finished is sent to as before.
+  expect((await sender.sendTask({ agent: "rev", space: null, text: "Go." })).ok).toBe(true)
+})
+
+test("a follow_up send goes through and each use is logged", async () => {
+  const logged: { tool: string; summary: string; result: string }[] = []
+  const { sender, sends } = setup({ finished: () => true, done: async (entry) => void logged.push({ tool: entry.tool, summary: entry.summary, result: entry.result }) })
+  expect((await sender.sendTask({ agent: "alpha", space: null, text: "One more thing.", followUp: true })).ok).toBe(true)
+  expect(sends).toHaveLength(1)
+  expect(logged.map((entry) => entry.result)).toEqual(["follow_up", "sent"])
+  expect(logged[0]).toMatchObject({ tool: "send_task", summary: "Follow-up to alpha in api, which had finished its task" })
+})
+
+test("an agent that was never tasked is not finished, and ask_review is not a new task", async () => {
+  const { sender } = setup({ finished: () => false })
+  expect((await sender.sendTask({ agent: "alpha", space: null, text: "First task." })).ok).toBe(true)
+  const review = setup({ finished: () => true })
+  expect((await review.sender.askReview({ agent: "rev", space: null, about: { pr: "#12" }, note: "", goal: "", authorReport: "" })).ok).toBe(true)
+})

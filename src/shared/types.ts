@@ -445,6 +445,9 @@ export interface WorktreeInfo {
   reason: string | null
   // Whether "Remove anyway" may be offered.
   canForce: boolean
+  // Ending it saves the worktree to a kept ref and always removes it: the dialog shows a note, no choice. Absent for agents marked
+  // "mine" and agents in a shared tab, which keep the choice.
+  retire?: boolean
 }
 
 export const REPLY_INSTRUCTION: string = [

@@ -3,7 +3,7 @@ import { LEAD_DEFAULT_NAME } from "../../shared/leadDesk.js"
 import type { EngineSnapshot, EngineSpace } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
 import { droppedText, MAX_QUEUED_PER_AGENT, queuedFate, type LeadQueue, type QueuedTask } from "./leadQueue.js"
-import { leadTaskText, mineText, reviewText, sentLine, type AskReviewInput, type SendLimiter, type SendTaskInput } from "./leadTasks.js"
+import { finishedText, leadTaskText, mineText, reviewText, sentLine, type AskReviewInput, type SendLimiter, type SendTaskInput } from "./leadTasks.js"
 import { findAgent, PAUSED_TEXT } from "./leadTools.js"
 import { LEAD_CANCEL_QUEUED_TOOL } from "../engine/toolNames.js"
 import type { SendOutcome } from "../engine/sendPath.js"
@@ -49,6 +49,8 @@ export interface LeadSendDeps {
   answerWaiting?: (paneId: string) => boolean
   // The Done feed; awaited in the same step as the send.
   done?: (entry: NewDoneEntry) => Promise<void>
+  // The agent finished its last task (a final reply to it): new work goes to a fresh agent; send_task needs follow_up: true.
+  finished?: (agent: SnapshotAgent) => boolean
 }
 
 type Composed = { ok: true; text: string } | { ok: false; error: string }
@@ -137,7 +139,7 @@ export function createLeadSender(deps: LeadSendDeps): LeadSender {
     return { ok: true, text: `${agent.name} can't take it now, so it is held as #${place} and goes in order once ${agent.name} takes messages. ${LEAD_CANCEL_QUEUED_TOOL} cancels it.` }
   }
 
-  const sendTo = async (target: { agent: string; space: string | null; workspaceId?: string }, compose: (fresh: EngineSnapshot, agent: SnapshotAgent) => Promise<Composed>, queueWhenBusy: boolean, tool: string): Promise<LeadSendResult> => {
+  const sendTo = async (target: { agent: string; space: string | null; workspaceId?: string }, compose: (fresh: EngineSnapshot, agent: SnapshotAgent) => Promise<Composed>, queueWhenBusy: boolean, tool: string, followUp?: boolean): Promise<LeadSendResult> => {
     const ran = await deps.run(async (fresh): Promise<LeadSendResult> => {
       const active = deps.active()
       if (active === "paused") return { ok: false, error: PAUSED_TEXT }
@@ -148,6 +150,11 @@ export function createLeadSender(deps: LeadSendDeps): LeadSender {
       if (target.workspaceId !== undefined && agent.workspaceId !== target.workspaceId) return { ok: false, error: `${agent.name} is not the agent it was set for. Not sent.` }
       const refused = refusal(agent, fresh)
       if (refused !== null) return { ok: false, error: refused }
+      // Only send_task: a finished agent takes new work from a fresh agent, or a follow-up the lead names as one.
+      if (followUp !== undefined && deps.finished?.(agent) === true) {
+        if (!followUp) return { ok: false, error: finishedText(agent.name) }
+        await deps.done?.({ tool: "send_task", targets: [agentTarget(agent)], summary: `Follow-up to ${agent.name} in ${space}, which had finished its task`, result: "follow_up" })
+      }
       // Behind an answer waiting for it, or messages held before: it waits its turn.
       const behind = deps.answerWaiting?.(agent.paneId) === true || (deps.queue?.of(agent.paneId).length ?? 0) > 0
       if (!(queueWhenBusy ? takesNow(agent) : deps.isIdle(agent)) || behind) {
@@ -195,7 +202,7 @@ export function createLeadSender(deps: LeadSendDeps): LeadSender {
   }
 
   return {
-    sendTask: (input) => sendTo(input, async () => ({ ok: true, text: input.text }), true, "send_task"),
+    sendTask: (input) => sendTo(input, async () => ({ ok: true, text: input.text }), true, "send_task", input.followUp === true),
     askReview: (input) =>
       sendTo(
         input,
