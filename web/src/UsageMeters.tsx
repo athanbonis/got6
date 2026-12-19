@@ -135,8 +135,11 @@ function UsageWindows({ usage }: { usage: UsageBars }) {
 export function UsageAlertLine({ alert }: { alert: UsageAlert }) {
   const at = new Date(alert.at).toISOString()
   return (
-    <li className="muted small usage-alert">
-      {alertText(alert)} · <time dateTime={at}>{formatTime(at)}</time>
+    <li className="quiet-line">
+      <span className="quiet-text">{alertText(alert)}</span>
+      <time className="note-time" dateTime={at}>
+        {formatTime(at)}
+      </time>
     </li>
   )
 }

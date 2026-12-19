@@ -1,18 +1,12 @@
 import { expect, test } from "vitest"
 import type { Note, NoteHandover } from "../../src/shared/types.js"
-import { foldedReplyIds, handoverLineText, isGoodRestart, leadRestartText, readingTokens, tokensShort, visibleNotes } from "../../src/shared/handoverLine.js"
+import { foldedReplyIds, isGoodRestart, leadRestartText, readingTokens, tokensShort, visibleNotes } from "../../src/shared/handoverLine.js"
 
 test("tokens round to k", () => {
   expect(tokensShort(101_600)).toBe("102k")
   expect(tokensShort(400)).toBe("1k")
   expect(tokensShort(null)).toBeNull()
   expect(tokensShort(0)).toBeNull()
-})
-
-test("the line says handed over or compacted, with the size when known", () => {
-  expect(handoverLineText({ kind: "handover", tokens: 102_000 })).toBe("Handed over at 102k · notebook saved")
-  expect(handoverLineText({ kind: "compact", tokens: 167_300 })).toBe("Compacted at 167k · notebook saved")
-  expect(handoverLineText({ kind: "handover", tokens: null })).toBe("Handed over · notebook saved")
 })
 
 test("tokens come from percent and window size", () => {

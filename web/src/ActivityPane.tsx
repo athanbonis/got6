@@ -1,3 +1,4 @@
+import { shownMessageText } from "../../src/shared/replyMarkers.js"
 import { useContext, useEffect, useRef, useState } from "react"
 import { useContextMenu } from "./ContextMenu.js"
 import { MarkUnreadContext, offerSpaceUnread, spaceUnreadItem } from "./markUnread.js"
@@ -63,11 +64,11 @@ function preview(message: Message): string[] {
   switch (message.kind) {
     case "reply":
       // The lead's quiet turn: kept here, muted, never in its chat.
-      return message.quiet === true ? ["Kept quiet"] : [plainPreviewFor(message.id, message.text)]
+      return message.quiet === true ? ["Kept quiet"] : [plainPreviewFor(message.id, shownMessageText(message))]
     case "blocked":
       return ["Blocked, waiting for you"]
     case "prompt":
-      return [plainPreviewFor(message.id, message.text)]
+      return [plainPreviewFor(message.id, shownMessageText(message))]
     default:
       message satisfies never
       return []

@@ -1,3 +1,4 @@
+import { formatWorked } from "./format.js"
 import { useEffect, useState, type ReactNode } from "react"
 import type { TranscriptItem } from "../../src/shared/types.js"
 import { fetchTranscript } from "./api.js"
@@ -13,6 +14,8 @@ interface DetailsProps {
   // The live agent's name now, else the one stored on the message.
   agentName: string
   myName: string
+  // How long it took from the prompt it answers; null when not known.
+  workedMs: number | null
   onClose: () => void
   // The agent's switches, when it is live.
   controls?: ReactNode
@@ -32,7 +35,7 @@ function Item({ item, agentName, myName }: { item: TranscriptItem; agentName: st
   )
 }
 
-export function Details({ message, agentName, myName, onClose, controls, tag }: DetailsProps) {
+export function Details({ message, agentName, myName, workedMs, onClose, controls, tag }: DetailsProps) {
   const [load, setLoad] = useState<Load>({ state: "loading" })
 
   useEffect(() => {
@@ -57,6 +60,7 @@ export function Details({ message, agentName, myName, onClose, controls, tag }: 
           Close
         </button>
       </header>
+      {workedMs !== null && <p className="muted small pad">Worked for {formatWorked(workedMs)}</p>}
       {load.state === "loading" && <p className="muted pad">Loading…</p>}
       {load.state === "failed" && <p className="inline-error pad">Could not load the transcript.</p>}
       {load.state === "ready" && load.items.length === 0 && <p className="muted pad">No transcript for this message.</p>}

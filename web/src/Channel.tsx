@@ -1,5 +1,4 @@
 import type { Decision } from "../../src/shared/leadDesk.js"
-import { NoteDot } from "./NoteDot.js"
 import type { SwitchPreset } from "./agentControls.js"
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { leadChatLines } from "./leadChat.js"
@@ -11,7 +10,7 @@ import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { AgentNotice } from "./AgentNotice.js"
 import { PermissionAsks } from "./PermissionAsks.js"
 import { asksInChat } from "./permissionText.js"
-import { foldedReplyIds, handoverLineText, leadRestartText, visibleNotes } from "../../src/shared/handoverLine.js"
+import { foldedReplyIds, visibleNotes } from "../../src/shared/handoverLine.js"
 import { HandoverAsks } from "./HandoverAsks.js"
 import { LeadQueuedLines } from "./LeadQueuedLines.js"
 import { sameSession, shownAgentName } from "./agentRename.js"
@@ -31,7 +30,7 @@ import { useShellGlide } from "./shell/useShellGlide.js"
 import { receipt, takenCount, waitsForYou, workingLineText, type ReplyMessage } from "./derive.js"
 import type { SendPhase } from "./drafts.js"
 import { PendingViewContext, usePendingSends } from "./usePendingSends.js"
-import { formatTime, formatWorked, withDeviceClock } from "./format.js"
+import { formatTime } from "./format.js"
 import { standupGroups, type StandupEntry, type StandupResult } from "./standup.js"
 import { MessageItem, messageDomId } from "./MessageItem.js"
 import { namesAgents } from "./bubbles.js"
@@ -47,15 +46,16 @@ import { ProgressPanel } from "./ProgressPanel.js"
 import { SpaceLinksPanel } from "./SpaceLinksPanel.js"
 import { panelDomId, tabDomId } from "./SpaceTabList.js"
 import { readChosenTab, saveChosenTab, tabFor, tabOnSpace, type ChosenTab, type SpaceTab } from "./spaceTabs.js"
-import { interleaveLines } from "./usage.js"
+import { interleaveLines, type WithLines } from "./usage.js"
 import { UsageAlertLine } from "./UsageMeters.js"
 import type { ShellRun } from "../../src/shared/shellRun.js"
 import { ShellRunBlock } from "./ShellRunBlock.js"
 import { useShellRuns } from "./useShellRuns.js"
 import { startShellRun } from "./shellApi.js"
 import { shellErrorText } from "./shellCommand.js"
-import { ScheduleNoteActions } from "./ScheduleNoteActions.js"
-import { LimitNoteActions } from "./LimitNoteActions.js"
+import { NoteLines } from "./NoteLines.js"
+import { withoutFinishedSetups } from "./noteFold.js"
+import { blockedOn, liveBlockedIds, type BlockedOn } from "./blockedOn.js"
 import { limitWaitIds, LimitWaitsContext } from "./limitWait.js"
 
 const HIGHLIGHT_MS = 1600
@@ -197,59 +197,6 @@ function WorkingLine({ text, quiet = false }: { text: string | null; quiet?: boo
 
 type ChannelLine = { kind: "alert"; alert: UsageAlert; at: number } | { kind: "note"; note: Note; at: number } | { kind: "shell"; run: ShellRun; at: number } | { kind: "extra"; line: ExtraLine; at: number }
 
-function NoteLine({ note, onShowNotebook }: { note: Note; onShowNotebook?: AgentSwitches["onShowNotebook"] }) {
-  const inLeadChat = useContext(LeadChatContext) !== null
-  if (note.handover !== undefined) {
-    const open = onShowNotebook && (
-      <span className="note-acts">
-        <NoteDot />
-        <button type="button" className="link-button" aria-haspopup="dialog" onClick={() => onShowNotebook({ paneId: note.paneId, name: note.agentName })}>
-          Open notebook
-        </button>
-      </span>
-    )
-    const line = (
-      <span>
-        {(inLeadChat ? leadRestartText(note.handover) : null) ?? handoverLineText(note.handover)} · <time dateTime={note.at}>{formatTime(note.at)}</time>
-        {open}
-      </span>
-    )
-    return note.shift === true ? <li className="divider shift-divider">{line}</li> : <li className="muted small usage-alert">{line}</li>
-  }
-  if (note.shift === true)
-    return (
-      <li className="divider shift-divider">
-        <span>
-          New shift · {note.agentName} · <time dateTime={note.at}>{formatTime(note.at)}</time>
-          {onShowNotebook && (
-            <span className="note-acts">
-              <NoteDot />
-              <button type="button" className="link-button" aria-haspopup="dialog" onClick={() => onShowNotebook({ paneId: note.paneId, name: note.agentName })}>
-                Notebook
-              </button>
-            </span>
-          )}
-        </span>
-      </li>
-    )
-  const text = note.job || note.limit ? withDeviceClock(note.text) : note.text
-  return (
-    <li className="muted small usage-alert">
-      <span className="note-text" title={text}>
-        {text}
-      </span>
-      <span className="note-sep" aria-hidden="true">
-        {" · "}
-      </span>
-      <time className="note-time" dateTime={note.at}>
-        {formatTime(note.at)}
-      </time>
-      {note.job && <ScheduleNoteActions jobId={note.job.id} />}
-      {note.limit && <LimitNoteActions id={note.limit.id} />}
-    </li>
-  )
-}
-
 function rowAt(row: ChatRow): number | null {
   return row.kind === "message" ? Date.parse(row.message.at) : null
 }
@@ -263,14 +210,29 @@ function channelLines(alerts: readonly UsageAlert[], notes: readonly Note[], run
   ]
 }
 
+type FeedItem = { kind: "row"; row: ChatRow } | { kind: "notes"; notes: Note[] } | { kind: "line"; line: Exclude<ChannelLine, { kind: "note" }> }
+
+// Notes with no row or other line between them are drawn together, so they can fold.
+function groupNotes(items: readonly WithLines<ChatRow, ChannelLine>[]): FeedItem[] {
+  const out: FeedItem[] = []
+  for (const item of items) {
+    if (item.kind === "row") out.push(item)
+    else if (item.line.kind !== "note") out.push({ kind: "line", line: item.line })
+    else {
+      const last = out.at(-1)
+      if (last?.kind === "notes") last.notes.push(item.line.note)
+      else out.push({ kind: "notes", notes: [item.line.note] })
+    }
+  }
+  return out
+}
+
 function rowKey(row: ChatRow): string {
   switch (row.kind) {
     case "day":
       return `day:${row.day}`
     case "new":
       return "new"
-    case "worked":
-      return `worked:${row.message.id}`
     case "message":
       return row.message.id
     default:
@@ -592,7 +554,7 @@ export function Channel(props: ChannelProps) {
   const goAheads = goAheadPromptIds(messages, (id) => reactions.get(id)?.includes("👍") === true)
   const goAheadKey = [...goAheads].join(",")
   const hiddenPrompts = useMemo(() => new Set([...standups.hidden, ...goAheads]), [standups, goAheadKey])
-  const rows = useMemo(() => chatRows(messages, { dayOf: localDay, newId, hidden: hiddenPrompts, folded: foldedReplyIds(props.notes), skipBlocked: deckHere, noWorked: inLeadChat }), [space.id, messages.length, lastId, takenIn, newId, hiddenPrompts, deckHere, inLeadChat, props.notes])
+  const rows = useMemo(() => chatRows(messages, { dayOf: localDay, newId, hidden: hiddenPrompts, folded: foldedReplyIds(props.notes), skipBlocked: deckHere }), [space.id, messages.length, lastId, takenIn, newId, hiddenPrompts, deckHere, props.notes])
   const showMessage = useCallback((id: string) => show(standups.leadOf.get(id) ?? id), [show, standups])
   const loadToJump = useOlderJump(
     messages,
@@ -635,6 +597,21 @@ export function Channel(props: ChannelProps) {
     showMessage(jump.messageId)
   }, [jump])
 
+  const shownNotes = withoutFinishedSetups(visibleNotes(props.notes))
+  const liveBlocked = liveBlockedIds(messages, byPane)
+  const asksHere = asksInChat(props.permissions ?? [], deckHere)
+  const openBlocked = (on: BlockedOn): void => {
+    if (on.kind === "cards") return props.onOpenCards?.()
+    if (on.kind === "message") return showMessage(on.id)
+    const element = document.getElementById(on.id)
+    element?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+    element?.focus({ preventScroll: true })
+  }
+  const blockedJump = (paneId: string): (() => void) | null => {
+    const on = blockedOn(paneId, { agent: byPane.get(paneId), asks: asksHere, decisions: props.onOpenCards === undefined ? [] : (props.decisions ?? []), messages, acknowledged })
+    return on === null ? null : () => openBlocked(on)
+  }
+
   const renderRow = (row: ChatRow) => {
     switch (row.kind) {
       case "day":
@@ -649,13 +626,17 @@ export function Channel(props: ChannelProps) {
             <span>New</span>
           </li>
         )
-      case "worked":
-        return (
-          <li key={rowKey(row)} className="muted small worked">
-            {shownAgentName(row.message, byPane.get(row.message.paneId))} worked for {formatWorked(row.ms)}
-          </li>
-        )
       case "message":
+        // Answered since: nothing to do, so one dim line.
+        if (row.message.kind === "blocked" && !liveBlocked.has(row.message.id))
+          return (
+            <li key={rowKey(row)} id={messageDomId(row.message.id)} className="quiet-line">
+              <span className="quiet-text">{shownAgentName(row.message, byPane.get(row.message.paneId))} was blocked</span>
+              <time className="note-time" dateTime={row.message.at}>
+                {formatTime(row.message.at)}
+              </time>
+            </li>
+          )
         return (
           <MessageItem
             key={pending.aliases.get(row.message.id) ?? rowKey(row)}
@@ -685,6 +666,7 @@ export function Channel(props: ChannelProps) {
             switches={props.agentSwitches}
             onMention={props.onMention}
             onEndAgent={onEndAgent}
+            onBlocked={row.message.kind === "blocked" ? blockedJump(row.message.paneId) : null}
           />
         )
       default:
@@ -756,23 +738,25 @@ export function Channel(props: ChannelProps) {
             <li className="muted empty">{props.emptyText ?? (liveCount === 0 ? "No agents yet. Type $new to start one." : "No messages yet. Mention an agent to give it work.")}</li>
           )}
           {messages.length === 0 && shell.runs.length === 0 && extra.length === 0 && props.emptyArt != null && <li className="empty-art">{props.emptyArt}</li>}
-          {interleaveLines(rows, channelLines(props.alerts, inLeadChat ? leadChatLines(visibleNotes(props.notes)) : visibleNotes(props.notes), shell.runs, extra), rowAt, (line) => line.at).map((item) => {
+          {groupNotes(interleaveLines(rows, channelLines(props.alerts, inLeadChat ? leadChatLines(shownNotes) : shownNotes, shell.runs, extra), rowAt, (line) => line.at)).map((item) => {
             if (item.kind === "row") return renderRow(item.row)
-            if (item.line.kind === "extra")
+            if (item.kind === "notes") return <NoteLines key={`notes:${item.notes[0].id}`} notes={item.notes} named={named} onShowNotebook={props.agentSwitches.onShowNotebook} />
+            const { line } = item
+            if (line.kind === "extra")
               return (
-                <li key={item.line.line.key} className="feed-extra">
-                  {item.line.line.node}
+                <li key={line.line.key} className="feed-extra">
+                  {line.line.node}
                 </li>
               )
-            if (item.line.kind === "shell") return <ShellRunBlock key={item.line.run.id} run={item.line.run} agents={members} onChanged={() => void shell.refresh()} />
-            return item.line.kind === "alert" ? <UsageAlertLine key={item.line.alert.id} alert={item.line.alert} /> : <NoteLine key={item.line.note.id} note={item.line.note} onShowNotebook={props.agentSwitches.onShowNotebook} />
+            if (line.kind === "shell") return <ShellRunBlock key={line.run.id} run={line.run} agents={members} onChanged={() => void shell.refresh()} />
+            return <UsageAlertLine key={line.alert.id} alert={line.alert} />
           })}
           {inLeadChat && <ShellGlideTail view={shellGlide} />}
         </ol>
         </PendingViewContext.Provider>
         </LimitWaitsContext.Provider>
         <NewBelowPill count={below.count} far={far} onClick={toNew} onJump={toLatest} />
-        <PermissionAsks asks={asksInChat(props.permissions ?? [], deckHere)} members={members} />
+        <PermissionAsks asks={asksHere} members={members} />
         <HandoverAsks members={members} onChosen={props.onAboutSaved} />
         <LeadQueuedLines members={members} />
         <AgentNotice text={props.notice ?? null} />

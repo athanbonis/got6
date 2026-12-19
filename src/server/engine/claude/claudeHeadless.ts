@@ -241,7 +241,6 @@ export function mergeInlineSettings(values: readonly string[]): string {
 // the lead keeps its own window. --append-system-prompt (in claude --help) carries the run's guidance
 // (src/shared/agentGuidance.ts); the lead gets none.
 const MIN_AUTOCOMPACT = 100_000
-const IDLE_COMPACTION_OFF = JSON.stringify({ idleCompaction: false })
 
 // The window Got6 asks for: the owner's context size setting, at least 100k.
 function claudeCompactWindow(run: { settings?: TokenSettings }): number {
@@ -264,9 +263,15 @@ export function claudeTrimmedLeadArgs(connectors = true): string[] {
   return [...(connectors ? [] : ["--strict-mcp-config"]), "--setting-sources", "user", "--disable-slash-commands"]
 }
 
+// Built-in tools Got6 never uses, for the lead and agents: each one's schema is re-sent on every call (Workflow alone is
+// about 24 KB). AskUserQuestion: Got6 has ask_owner. Nothing in Got6 names or parses any of them. They go in the inline
+// settings' permissions.deny, not a second --disallowedTools flag, so they add to the read-only and desk denies instead
+// of racing them (settings sources merge their deny lists).
+export const CLAUDE_UNUSED_TOOLS = ["Workflow", "AskUserQuestion", "ScheduleWakeup", "ReportFindings", "ShareOnboardingGuide"] as const
+
 function inlineSettings(run: { lead: boolean; cwd?: string }): string {
   const allow = run.lead ? claudeLeadNotesRules(run.cwd) : []
-  return allow.length === 0 ? IDLE_COMPACTION_OFF : JSON.stringify({ idleCompaction: false, permissions: { allow } })
+  return JSON.stringify({ idleCompaction: false, permissions: { ...(allow.length === 0 ? {} : { allow }), deny: [...CLAUDE_UNUSED_TOOLS] } })
 }
 
 const trimmedLead = (run: { lead?: boolean; settings?: TokenSettings }): boolean => run.lead === true && run.settings?.leadTrimmed !== false

@@ -556,6 +556,18 @@ test("with a permission host each run loads its own config and prompt tool; a wa
   expect(env.events.status(paneId)).toBeNull()
 })
 
+test("stopping a blocked run denies its ask and leaves the agent idle, not blocked", async () => {
+  const { host, opened } = fakePermissionHost()
+  const env = setup([], host)
+  const { paneId } = await startOne(env)
+  await env.engine.prompt(paneId, "go")
+  opened[0].change(1)
+  expect(env.events.status(paneId)).toBe("blocked")
+  await env.engine.stopRun(paneId)
+  expect(opened[0].closed).toBe(true)
+  expect(env.events.status(paneId)).toBe("idle")
+})
+
 test("a crash closes the run's permission channel; a resume opens a new one", async () => {
   const { host, opened } = fakePermissionHost()
   const env = setup([SESSION], host)

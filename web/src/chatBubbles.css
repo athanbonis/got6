@@ -283,10 +283,68 @@
   background: var(--bg);
 }
 
-/* Lines that are not anyone's message stay centred, muted and unboxed. */
-.bubble-chat .worked {
-  padding-left: 0;
+/* System lines with nothing to act on: one dim, centred line without a box. A button fills it when it opens something. */
+.quiet-line {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 6px 0 2px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+
+.quiet-open {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.quiet-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quiet-link {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.quiet-line .note-time,
+.quiet-more {
+  flex: none;
+  white-space: nowrap;
+}
+
+.quiet-line.open .quiet-open {
+  flex-direction: column;
+  gap: 4px;
   text-align: center;
+}
+
+.quiet-entry {
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .quiet-open:hover {
+    color: var(--text);
+  }
 }
 
 /* A blocked notice: the small face and one line, like the bubbles' rows. */
@@ -304,6 +362,21 @@
 .bubble-chat .msg.wide .msg-text {
   color: var(--needs-text);
   font-size: 13px;
+}
+
+.blocked-open {
+  padding: 4px 8px 4px 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Where a tap on "Blocked, waiting for you" lands. */
+.permission-ask:focus {
+  outline: 2px solid var(--needs-text);
+  outline-offset: 2px;
 }
 
 /* Notes (a model switch, a full context): one quiet centred line. */

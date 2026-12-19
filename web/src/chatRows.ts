@@ -1,3 +1,4 @@
+import { shownReplyText } from "../../src/shared/replyMarkers.js"
 import type { Message } from "../../src/shared/types.js"
 
 export const GROUP_GAP_MS = 5 * 60_000
@@ -5,7 +6,6 @@ export const GROUP_GAP_MS = 5 * 60_000
 export type ChatRow =
   | { kind: "day"; day: string }
   | { kind: "new" }
-  | { kind: "worked"; message: Message; ms: number }
   | { kind: "message"; message: Message; first: boolean }
 
 export interface ChatRowOptions {
@@ -18,8 +18,6 @@ export interface ChatRowOptions {
   folded?: ReadonlySet<string>
   // The Lead chat skips "blocked" notices: the owner already sees the card or ask that blocks it.
   skipBlocked?: boolean
-  // The Lead chat has no "worked for" lines.
-  noWorked?: boolean
 }
 
 function author(message: Message): string {
@@ -27,18 +25,20 @@ function author(message: Message): string {
   return `pane:${message.paneId}`
 }
 
-export function chatRows(messages: Message[], { dayOf, newId, hidden, folded, skipBlocked, noWorked }: ChatRowOptions): ChatRow[] {
+export function chatRows(messages: Message[], { dayOf, newId, hidden, folded, skipBlocked }: ChatRowOptions): ChatRow[] {
   const rows: ChatRow[] = []
   let previous: Message | null = null
   let previousDay: string | null = null
-  // Prompts per pane still waiting for their first reply; messages come in time order.
-  const unanswered = new Map<string, string>()
+  // Panes with a prompt still waiting for its first reply; messages come in time order.
+  const unanswered = new Set<string>()
   for (const message of messages) {
     if (folded?.has(message.id)) continue
     if (message.kind === "prompt" && hidden?.has(message.id)) {
-      unanswered.set(message.paneId, message.at)
+      unanswered.add(message.paneId)
       continue
     }
+    // Only a marker for Got6 ("(running)"): the agent's status says it.
+    if (message.kind === "reply" && shownReplyText(message.text) === "" && message.text.trim() !== "") continue
     if (skipBlocked === true && message.kind === "blocked") continue
     const day = dayOf(message.at)
     let breaks = previous === null || previous.kind === "blocked" || message.kind === "blocked"
@@ -50,13 +50,8 @@ export function chatRows(messages: Message[], { dayOf, newId, hidden, folded, sk
       rows.push({ kind: "new" })
       breaks = true
     }
-    if (message.kind === "prompt") unanswered.set(message.paneId, message.at)
-    const promptAt = message.kind === "reply" ? unanswered.get(message.paneId) : undefined
-    if (promptAt !== undefined) {
-      unanswered.delete(message.paneId)
-      if (noWorked !== true) rows.push({ kind: "worked", message, ms: Date.parse(message.at) - Date.parse(promptAt) })
-      breaks = true
-    }
+    if (message.kind === "prompt") unanswered.add(message.paneId)
+    else if (message.kind === "reply" && unanswered.delete(message.paneId)) breaks = true
     if (previous !== null && (author(previous) !== author(message) || Date.parse(message.at) - Date.parse(previous.at) > GROUP_GAP_MS)) {
       breaks = true
     }

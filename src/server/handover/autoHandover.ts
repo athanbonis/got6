@@ -43,10 +43,13 @@ export interface AutoHandoverFacts {
   openSteps?: number | null
   // Percent to hand over at; the 85% rule when absent.
   threshold?: number
+  // The session compacted twice within ten minutes: it hands over at the turn end whatever the reading, and mid-task.
+  thrashing?: boolean
 }
 
 export function shouldAutoHandover(facts: AutoHandoverFacts): boolean {
   if (!facts.switchOn || !facts.canStartFresh || facts.sessionId === null || facts.tried || facts.handingOver) return false
+  if (facts.thrashing === true) return facts.idle
   if (facts.percent === null || facts.readingAt === null || facts.percent < (facts.threshold ?? AUTO_HANDOVER_PERCENT)) return false
   if (facts.openSteps !== undefined && facts.openSteps !== null && facts.openSteps > 0) return false
   // Never mid-turn, and not when the owner typed after the turn that passed the mark.
