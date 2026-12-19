@@ -833,6 +833,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
           kind: { type: "string", description: "Optional agent kind, like claude; else the space's usual one." },
           model: { type: "string", description: "Optional model for this task, like haiku or sonnet for small work; else the kind's default. Pick it here: switching later loses the prompt cache." },
           effort: { type: "string", description: "Optional effort level, like low or high; else the kind's default." },
+          role: { type: "string", description: "Optional role: builder (the default), reviewer, quiet or lead. When you name no model or effort, the space's choice for that role applies; one you name wins." },
         },
         required: ["space"],
       },

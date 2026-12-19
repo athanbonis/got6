@@ -16,6 +16,7 @@ import { isSpaceFolderPath } from "./folderSpaces.js"
 import { parseSpaceLimits, type SpaceLimits } from "../extensions/integrationGrants.js"
 import { checkSpendOverride } from "../../shared/spendOverride.js"
 import { parseRepoSpec, remoteRepoSpec } from "../../shared/repoSpec.js"
+import { parseRoleModels, withRoleChoice, type Role, type RoleModels } from "../../shared/roleModels.js"
 import { readOriginUrl } from "../prs/agentPrs.js"
 
 // An entry counts only while the label still matches, so a reused id never inherits it.
@@ -81,6 +82,10 @@ export interface SpaceHomes {
   // On when unset (owner, 2026-12-01); a stored false is the space's opt-out.
   leadMessages(space: EngineSpace): boolean
   setLeadMessages(space: EngineSpace, on: boolean): Promise<void>
+  // The model and effort the owner picked per role; empty when none. A role with nothing set uses the kind's default.
+  roleModels(space: EngineSpace): RoleModels
+  // One role's choice, on the stored entry inside the write queue; null clears that field.
+  setRoleChoice(space: EngineSpace, role: Role, choice: { model: string | null; effort: string | null }): Promise<void>
   // Hand over to a fresh session at 85% context; on when unset.
   autoHandover(space: EngineSpace): boolean
   setAutoHandover(space: EngineSpace, on: boolean): Promise<void>
@@ -122,7 +127,7 @@ export interface TopicInfo {
 }
 
 // path is null for a space the app knows only a topic, links or an emoji for. mode is stored only when not the default, main only when on.
-type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; allowRules?: string[]; repos?: string[]; limits?: SpaceLimits; spend?: number; main?: true; lead?: boolean; handover?: false; untrusted?: true; outside?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true }
+type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; allowRules?: string[]; repos?: string[]; limits?: SpaceLimits; spend?: number; main?: true; lead?: boolean; handover?: false; untrusted?: true; outside?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true; roles?: RoleModels }
 type FolderAgent = { workspaceId: string; cwd: string }
 // github: "org/repo" when the folder's origin is a GitHub remote.
 type HomeInfo = { exists: boolean; label: string; isRepo: boolean; github?: string }
@@ -145,7 +150,9 @@ function toEntry(value: unknown): Entry | null {
   const base = withAllowRules(withTrusted(withAutoHandover(withLead(withSpend(withLimits(withMain(withRepos(withMode(withSetup(withEmoji({ workspaceId: value.workspaceId, label: value.label, path: value.path }, emoji.ok ? emoji.emoji : ""), setup), mode), repos.ok ? repos.repos : []), value.main === true), parseSpaceLimits(value.limits)), checkSpendOverride(value.spend) ?? null), typeof value.lead === "boolean" ? value.lead : undefined), value.handover !== false), value.untrusted !== true), allowRules)
   const source = typeof value.source === "string" && value.path !== null ? parseRepoSpec(value.source) : null
   const withSource: Entry = source === null ? base : { ...base, source: `${source.org}/${source.repo}` }
-  const entry: Entry = value.outside === true && value.path !== null ? { ...withSource, outside: true } : withSource
+  const roles = parseRoleModels(value.roles)
+  const withRoles: Entry = Object.keys(roles).length === 0 ? withSource : { ...withSource, roles }
+  const entry: Entry = value.outside === true && value.path !== null ? { ...withRoles, outside: true } : withRoles
   // A hand-edited topic, link list or emoji that no longer passes the checks is dropped, the folder kept.
   const checked = checkSpaceAbout({ topic: value.topic ?? "", links: value.links ?? [] })
   const withAuto = withWorkflow(withTopicState(withAutoLinks(entry, parseAutoLinks(value.autoLinks, value.moreLinks, value.linksRemoved)), parseTopicState(value)), isWorkflow(value.workflow) ? value.workflow : undefined, value.workflowSet === true)
@@ -323,6 +330,11 @@ function withMain(entry: Entry, on: boolean): Entry {
   return on ? { ...rest, main: true } : rest
 }
 
+function withRoles(entry: Entry, roles: RoleModels): Entry {
+  const { roles: _old, ...rest } = entry
+  return Object.keys(roles).length === 0 ? rest : { ...rest, roles }
+}
+
 function withAutoHandover(entry: Entry, on: boolean): Entry {
   const { handover: _old, ...rest } = entry
   return on ? rest : { ...rest, handover: false }
@@ -341,7 +353,7 @@ function withLead(entry: Entry, on: boolean | undefined): Entry {
 }
 
 function isBare(entry: Entry): boolean {
-  return entry.path === null && entry.emoji === undefined && entry.setup === undefined && entry.mode === undefined && entry.allowRules === undefined && entry.repos === undefined && entry.main === undefined && entry.lead === undefined && entry.handover === undefined && entry.untrusted === undefined && entry.limits === undefined && entry.spend === undefined && isEmptyAbout(aboutOf(entry)) && entry.autoLinks === undefined && entry.moreLinks === undefined && entry.linksRemoved === undefined && entry.topicHistory === undefined && entry.autoText === undefined && entry.workflow === undefined
+  return entry.path === null && entry.emoji === undefined && entry.setup === undefined && entry.mode === undefined && entry.allowRules === undefined && entry.repos === undefined && entry.main === undefined && entry.lead === undefined && entry.handover === undefined && entry.untrusted === undefined && entry.limits === undefined && entry.spend === undefined && isEmptyAbout(aboutOf(entry)) && entry.autoLinks === undefined && entry.moreLinks === undefined && entry.linksRemoved === undefined && entry.topicHistory === undefined && entry.autoText === undefined && entry.workflow === undefined && entry.roles === undefined
 }
 
 function aboutOf(entry: Entry | undefined): SpaceAbout {
@@ -421,6 +433,7 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
           ...(found?.topicBy === undefined ? {} : { topicBy: found.topicBy }),
           ...(found?.topicHistory === undefined ? {} : { topicHistory: found.topicHistory }),
           ...(found?.autoText === undefined ? {} : { autoText: found.autoText }),
+          ...(found?.roles === undefined ? {} : { roles: found.roles }),
         }
         const entry = withAutoLinks(withAbout({ workspaceId: space.id, label: space.label, path: folder, ...kept }, aboutOf(found)), autoOf(found))
         return [...current.filter((other) => other.workspaceId !== space.id), entry].slice(-MAX_SPACE_HOMES)
@@ -595,6 +608,16 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
     },
     setLeadMessages(space, on) {
       return change(space, (entry) => withLead(entry, on))
+    },
+    roleModels(space) {
+      return find(entries, space)?.roles ?? {}
+    },
+    setRoleChoice(space, role, choice) {
+      return change(space, (entry) => {
+        const was = entry.roles ?? {}
+        const next = withRoleChoice(was, role, choice)
+        return next === was ? entry : withRoles(entry, next)
+      })
     },
     autoHandover(space) {
       return find(entries, space)?.handover !== false
