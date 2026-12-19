@@ -295,7 +295,7 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
   const banner = await leadDesk.addDecision({ title: "Retry notice: staff first or customers first?", options: ["Staff first", "Customers first"], pick: 0, why: "Staff can catch wording issues.", assumed: [], priority: "today", about: { workspaceId: "w3", space: "web-app", paneId: "w3:p1", agent: "ui-polish", sessionId: null, pr: null } })
   if (banner.ok) await leadDesk.answer(banner.decision.id, 0, new Date(now - 60 * MINUTE_MS).toISOString(), "Staff first")
   clock = now - 30 * MINUTE_MS
-  await leadDesk.addDecision({ title: "The refund split is ready. Will you merge it?", question: "The refund split is ready. Will you merge it?", context: "PR #128 in payments, from api-refactor.", options: ["I'll merge it", "Ask for changes"], replies: ["I'll merge it.", null], pick: 0, why: "Checks are green and test-fixer approved; I read its review.", assumed: ["Partial refunds keep the old rounding rule.", "No migration needed."], priority: "blocking", about: { workspaceId: "w1", space: "payments", paneId: "w1:p1", agent: "api-refactor", sessionId: null, pr: "#128" } })
+  await leadDesk.addDecision({ title: "The refund split is ready. Will you merge it?", question: "The refund split is ready. Will you merge it?", context: "PR #128 in payments, from api-refactor.", options: ["I'll merge it", "Ask for changes"], replies: ["I'll merge it.", null], pick: 0, why: "Checks are green and test-fixer approved; I read its review.", assumed: ["Partial refunds keep the old rounding rule.", "No migration needed."], chips: [{ text: "6 files · +49/−43", tone: "muted" }, { label: "CI", text: "6 passed", tone: "ok" }, { text: "5 skipped", tone: "muted" }], priority: "blocking", about: { workspaceId: "w1", space: "payments", paneId: "w1:p1", agent: "api-refactor", sessionId: null, pr: "#128" } })
   await leadDesk.addDecision({
     title: "The old date picker is used on 14 pages and the new one changes keyboard focus order: should I swap it everywhere in this PR, or only on the checkout pages and leave the rest for a follow-up?",
     options: ["Swap it everywhere in this PR", "Checkout pages only, follow-up for the rest"],
@@ -308,6 +308,7 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
     raisedBy: { paneId: "w3:p1", name: "ui-polish" },
     context: "I replaced the date picker on the checkout pages and the tests pass.\nThe new picker moves focus to the calendar on open, so screen reader users hear the month first.\nThe other 11 pages still use the old one.",
   })
+  await leadDesk.addDecision({ title: "Cut 2.11 into two PRs by flow?", question: "Cut 2.11 into two PRs by flow?", context: "(1) receipt per paid slice, then (2) cancel-and-credit.", options: ["Two PRs by flow", "One PR"], pick: 0, why: "Each slice ships and reverts on its own.", assumed: [], priority: "today", about: { workspaceId: "w1", space: "payments", paneId: null, agent: null, sessionId: null, pr: null } })
   await leadDesk.addDecision({ title: "Want a second agent on the docs site?", question: "Want a second agent on the docs site?", context: "editor has the build green and 9 pages left.", options: ["Not now", "Start one"], pick: 0, why: "One agent finishes by Thursday; two would trip over the nav file.", assumed: [], priority: "today", about: { workspaceId: "w4", space: "docs-site", paneId: null, agent: null, sessionId: null, pr: null } })
   await leadDesk.addDecision({ title: "Add acme/payments-sdk to payments's Extra repos?", options: ["Add acme/payments-sdk to payments's Extra repos", "No"], actions: [{ kind: "attach_repo", workspaceId: "w1", space: "payments", repo: "acme/payments-sdk" }, null], pick: 0, why: "api-refactor needs the SDK's retry types next.", assumed: [], priority: "whenever", about: { workspaceId: "w1", space: "payments", paneId: null, agent: null, sessionId: null, pr: null } })
   const at = (minutesAgo: number): string => new Date(now - minutesAgo * MINUTE_MS).toISOString()
@@ -317,11 +318,11 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
   const messages: Message[] = [
     { ...from, id: randomUUID(), at: at(300), kind: "reply", transcriptPath: "", text: "Morning. Seven things moved overnight; three PRs are open." },
     { ...from, id: randomUUID(), at: at(130), kind: "prompt", text: "Ship the refund split this week. Docs after.", queued: false },
-    { ...from, id: randomUUID(), at: at(128), kind: "reply", transcriptPath: "", text: "Got it. Moving **api-refactor** up, a reviewer after." },
+    { ...from, id: randomUUID(), at: at(128), kind: "reply", transcriptPath: "", text: "Got it. Moving **api-refactor** up, a reviewer after.", activity: "turn-small" },
     { ...from, id: randomUUID(), at: at(64), kind: "reply", transcriptPath: "", text: "ui-polish asked about the retry notice; you chose." },
     { ...from, id: reacted, at: at(40), kind: "prompt", text: "Staff first was right, thanks.", queued: false },
     { ...from, id: randomUUID(), at: at(39), kind: "reply", transcriptPath: "", text: "(quiet)", quiet: true },
-    { ...from, id: randomUUID(), at: at(32), kind: "reply", transcriptPath: "", text: "PR #128 is ready for your call, and ui-polish has a question on the date picker." },
+    { ...from, id: randomUUID(), at: at(32), kind: "reply", transcriptPath: "", text: "PR #128 is ready for your call, and ui-polish has a question on the date picker.", activity: "turn-measured" },
   ]
   // GOT6_DEMO_PREVIEW_ROOT: a folder with .superpowers/design/test.html, linked from the Lead chat.
   if (PREVIEW_ROOT !== undefined) {
@@ -393,6 +394,13 @@ async function demoAccounts(dir: string, now: number): Promise<{ accounts: Accou
   }
   const activity = { read: async () => null, lines: async (paneId: string) => logs[paneId] ?? [], summaries: async () => Object.keys(logs).map((paneId) => ({ paneId, lastAt: now, places: [] })) }
   return { accounts, activity }
+}
+
+// Two measured turns of the lead, for the "spent · saved" tag; every other reply has none.
+function demoLeadActivity(now: number): Pick<ActivityLog, "read" | "lines" | "summaries"> {
+  const usage = (inputTokens: number, outputTokens: number, cacheReadTokens: number, cacheWriteTokens: number) => ({ at: new Date(now).toISOString(), step: { kind: "usage" as const, ok: true, costUsd: null, durationMs: null, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } })
+  const turns: Record<string, ReturnType<typeof usage>> = { "turn-measured": usage(2840, 560, 11900, 1300), "turn-small": usage(700, 120, 2400, 300) }
+  return { read: async (paneId, turnId) => (paneId === LEAD_PANE && turns[turnId] ? { entries: [turns[turnId]], next: null } : null), lines: async () => [], summaries: async () => [] }
 }
 
 // A plan for payments (w1): done, current, a gate for the owner, one waiting, one skipped.
@@ -541,7 +549,7 @@ async function run(): Promise<void> {
   if (process.argv.includes("--owner-filled")) await ownerProfile.update({ name: "Athan", length: "short", tone: "plain, no small talk", projects: "got6, site, billing", timezone: "Europe/Athens" })
   // API providers: a folder given as GOT6_DEMO_PROVIDERS (the screenshot script seeds one; never a real data folder), else the demo's own temporary folder.
   const providers = openProvidersStore({ dir: process.env.GOT6_DEMO_PROVIDERS ?? dir })
-  const app = buildApp({ ownerProfile, artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  const app = buildApp({ ownerProfile, artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now()) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)

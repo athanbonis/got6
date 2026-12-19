@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify"
 import { parseCursor } from "../../shared/screen.js"
+import type { ActivityEntry } from "../../shared/activity.js"
 import { isActivityId, spaceOfLines, type ActivityLog } from "./activityLog.js"
 import { screenPage, type ScreenQuery } from "./agentScreen.js"
 import { queryText, stringParam } from "../core/requestParams.js"
@@ -7,6 +8,7 @@ import type { Store } from "./store.js"
 import { tokenReadout, usageRecordsOf, type UsageRecord } from "../usage/tokenReadout.js"
 import { costReadout, countMergedPrs, detailRecordsOf, type DetailRecord, type MergedPlace } from "../usage/costReadout.js"
 import { spaceUsage } from "../usage/spaceUsage.js"
+import { replyUsage } from "../usage/replyUsage.js"
 import type { AgentAccountView } from "../usage/agentAccounts.js"
 import type { CacheWrite } from "../../shared/prices.js"
 
@@ -26,6 +28,7 @@ export interface SpaceWiring {
 const MAX_FROM_DIGITS = 9
 const MAX_CURSOR = 19
 const MAX_ID = 128
+const MAX_USAGE_PAGES = 50
 
 // The screen query: at most one of after, before (cursors) and message (a reply's id); none is the latest page.
 function screenQuery(after: string | null | undefined, before: string | null | undefined, message: string | null | undefined): ScreenQuery | null {
@@ -52,6 +55,23 @@ export function registerActivityRoutes(app: FastifyInstance, deps: { store: Pick
     const page = await deps.log.read(message.paneId, message.activity, raw === undefined ? 0 : Number(raw))
     if (page === null) return reply.code(404).send({ error: "not_found" })
     return page
+  })
+
+  // What the reply cost, measured: its turn's usage steps added up; 404 when nothing was measured.
+  app.get("/api/messages/:id/usage", async (request, reply) => {
+    const message = deps.store.get(stringParam(request, "id"))
+    if (message === undefined || message.kind !== "reply" || message.activity === undefined) return reply.code(404).send({ error: "not_found" })
+    const entries: ActivityEntry[] = []
+    let from = 0
+    for (let pages = 0; pages < MAX_USAGE_PAGES; pages++) {
+      const page = await deps.log.read(message.paneId, message.activity, from)
+      if (page === null) break
+      entries.push(...page.entries)
+      if (page.next === null) break
+      from = page.next
+    }
+    const usage = replyUsage(entries)
+    return usage === null ? reply.code(404).send({ error: "not_found" }) : usage
   })
 
   // Fresh tokens today and over 7 days, the lead's share, each agent, and cache reads apart.

@@ -1,5 +1,6 @@
 import { apiFetch } from "./apiFetch.js"
 import { isActivityPage, type ActivityPage } from "../../src/shared/activity.js"
+import { isReplyUsage, type ReplyUsage } from "../../src/shared/replyUsage.js"
 import { isAppState, isMessage, isMessagePage, isRecord, isTranscriptItem } from "../../src/shared/guards.js"
 import type { AppState, Message, MessagePage, ReactionEmoji, TranscriptItem, WorktreeInfo } from "../../src/shared/types.js"
 import type { PastedRange } from "../../src/shared/pastedText.js"
@@ -548,6 +549,18 @@ export async function fetchActivity(messageId: string, from: number): Promise<Ac
     if (!response.ok) return null
     const body = await readJson(response)
     return isActivityPage(body) ? body : null
+  } catch {
+    return null
+  }
+}
+
+// What a reply cost, measured; null when nothing was measured or it could not be loaded.
+export async function fetchReplyUsage(messageId: string): Promise<ReplyUsage | null> {
+  try {
+    const response = await apiFetch(`/api/messages/${encodeURIComponent(messageId)}/usage`, { cache: "no-store" })
+    if (!response.ok) return null
+    const body = await readJson(response)
+    return isReplyUsage(body) ? body : null
   } catch {
     return null
   }

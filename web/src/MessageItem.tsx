@@ -25,6 +25,7 @@ import { useNoHover } from "./mediaMatch.js"
 import { useLongPress } from "./useLongPress.js"
 import { replyActions, type MessageActionId, type ReplyActionId, type ReplyState } from "./messageActions.js"
 import { MessageSheet } from "./MessageSheet.js"
+import { ReplyTag } from "./ReplyTag.js"
 import { MoreIcon } from "./MoreIcon.js"
 import { selectedProps, useSelectedItem } from "./keyboard.js"
 import { linkAccessibleName } from "../../src/shared/linkKinds.js"
@@ -278,9 +279,11 @@ function ReplyBody({ message, agent, myName, waiting, latest, reactions, reactEr
   waiting: boolean
   tools: ReplyTools
 }) {
+  const inLeadChat = useContext(LeadChatContext)
   return (
     <>
       <ReplyText id={message.id} text={shownReplyText(message.text)} />
+      {inLeadChat !== null && message.activity !== undefined && <ReplyTag messageId={message.id} />}
       <InterimNote message={message} agent={agent} latest={latest} />
       {waiting && <p className="needs-tag small">Needs your answer</p>}
       <ReactionChips reactions={reactions} myName={myName} />
