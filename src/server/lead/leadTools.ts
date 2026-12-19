@@ -37,6 +37,7 @@ import { MAX_NAME, MAX_PROJECTS, MAX_TONE, REPLY_LENGTHS } from "../../shared/ow
 import { QUIET_MARKER } from "../../shared/quietReply.js"
 import { LEAD_REACTION_LABEL, leadReactGuidance } from "../../shared/leadReact.js"
 import { LEAD_REACTION_EMOJIS } from "../../shared/types.js"
+import { cardAddedText, cardBumpedText } from "../../shared/proofFacts.js"
 import { checkNoteInput, MAX_NOTE_PATH, MAX_NOTE_TEXT, MAX_PAGE_TEXT, type NoteInput } from "./leadNotes.js"
 
 // Lead desk: the lead's tools on Got6's MCP server. Agent-neutral.
@@ -702,8 +703,8 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
         if (!added.bumped) await deps.added?.({ ...card, id }).catch(() => undefined)
         return {
           text: added.bumped
-            ? `Card ${id} was already open; it is moved up. The owner answers on the Decisions list.`
-            : `Card ${id} added. The owner answers on the Decisions list; the answer comes to you in this chat, and Got6 sends it to the agent the card names itself. If it is settled first, ${LEAD_WITHDRAW_TOOL} it with cardId ${id}.`,
+            ? `${cardBumpedText(id)} it is moved up. The owner answers on the Decisions list.`
+            : `${cardAddedText(id)} The owner answers on the Decisions list; the answer comes to you in this chat, and Got6 sends it to the agent the card names itself. If it is settled first, ${LEAD_WITHDRAW_TOOL} it with cardId ${id}.`,
           isError: false,
         }
       }),
