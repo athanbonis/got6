@@ -543,16 +543,19 @@ export function Sidebar(props: SidebarProps) {
     <nav className="sidebar" aria-label="Channels">
       <div className="side-scroll">
         <Pinned desk={props.leadDesk} activity={props.activity} engineUp={engineUp} />
+        {/* One heading for spaces and groups; its + adds either. */}
+        <div className="group-head side-top">
+          <h2 className="side-heading">Spaces</h2>
+          <button type="button" className="icon-btn group-menu-btn" aria-haspopup="menu" aria-label="New space or group" title="New space or group" onClick={addMenu.onOpenClick}>
+            +
+          </button>
+        </div>
         <div {...drag.zone}>
           {sections.groups.map((section, index) => (
             <GroupBlock key={section.group.id} section={section} index={index} count={sections.groups.length} list={list} />
           ))}
-          <div className={`group-head drop-row${dropClass(markEdge(drag.mark, headerKey(null)))}`} data-drop-kind="header" data-drop-group="">
-            <h2 className="side-heading">Spaces</h2>
-            <button type="button" className="icon-btn group-menu-btn" aria-haspopup="menu" aria-label="New space or group" title="New space or group" onClick={addMenu.onOpenClick}>
-              +
-            </button>
-          </div>
+          {/* Spaces outside any group follow the groups with no heading; this thin row takes drops into them. */}
+          {sections.groups.length > 0 && <div className={`group-head drop-row ungrouped-drop${dropClass(markEdge(drag.mark, headerKey(null)))}`} data-drop-kind="header" data-drop-group="" aria-hidden="true" />}
           <SpaceList {...list} spaces={sections.ungrouped} groupId={null} sectionIds={ungroupedIds} />
           <div className="new-agent">
             <button type="button" className="link small" aria-haspopup="dialog" disabled={!engineUp} onClick={onNewSpace}>

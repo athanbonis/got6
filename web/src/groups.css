@@ -94,6 +94,11 @@
   bottom: -1px;
 }
 
+/* After the groups: where a space lands to leave its group. */
+.group-head.ungrouped-drop {
+  min-height: 10px;
+}
+
 .group-head.drop-into {
   border-radius: 6px;
   outline: 2px solid var(--focus);
