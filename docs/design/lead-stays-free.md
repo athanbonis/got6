@@ -1,6 +1,6 @@
 # The lead stays free to answer
 
-Status: design, not built. Mockup: `docs/design/lead-stays-free-mockup.html`, shot `docs/design/lead-stays-free-390.png`.
+Status: built. Nothing new shows on the phone: both parts work inside the lead's turn.
 
 ## The problem
 
@@ -20,7 +20,8 @@ refused with one line that says what to do instead:
 - Chores: what `heavySegment` already finds (tests, builds, typecheck, installs); `gh` writes (`pr create/edit/merge/
   close/comment/review`, `issue create/edit/close`, `label`, `release`, `workflow run`, `run watch/rerun`); loops
   (`for`, `while`, `xargs`, `parallel`) around `gh` or `git push`; `sleep` over 5 s.
-- Still allowed: reads (`gh pr view/list`, `git status/log/diff`, `cat`, `rg`), and any chore with `run_in_background`.
+- Still allowed: reads (`gh pr view/list`, `cat`, `rg`), local `git fetch/merge/log/diff/status`, and any chore with
+  `run_in_background`.
 - A pure helper `src/server/lead/leadChore.ts` decides, with tests. It is engine-neutral: it gets the command text and
   a "background" flag.
 - Delivery reuses the queue hook (`src/hook/queue-hook.mjs`, PreToolUse on Bash/PowerShell, which already sends pane
@@ -31,28 +32,27 @@ refused with one line that says what to do instead:
 This also covers idea 3: a build or test the lead starts can only run in the background (or in a helper).
 
 **2. Busy guard.** Got6 knows when the lead's turn runs and when an owner message came in. If an owner message waits
-45 s with no lead reply since, Got6 sends the lead one system line mid-turn (the same path as the step-list nudge):
+30 s (Settings: "Ask a busy lead to answer after", 15 to 90 s) with no lead reply since, Got6 sends the lead one system line mid-turn (the same path as the step-list nudge):
 
-> Got6: the owner has waited 45 s. After this step, hand the rest to a helper (start_agent) and answer the owner.
+> Got6: the owner has waited 30 s. After this step, hand the rest to a helper (start_agent) and answer the owner.
 
 Once per owner message. Engine-neutral: lives next to `stepNudge.ts`, only for kinds with `takesMidTurn`. With part 1,
 "after this step" is at most a few seconds away.
 
-## What the owner sees on the phone
+## What the owner sees
 
-While the lead works and an owner message waits, a strip sits above the composer:
-**Lead is busy · gh pr edit 212 --add-label … · 0:38**. It shows the step the lead is on, from the tool calls Got6 already
-reads. At 45 s it changes to **Got6 asked the lead to hand this off and answer**. When the lead replies, the strip goes.
-A refused chore shows in the lead's step log as one muted line ("Kept off the lead's shell: gh pr edit …").
+Nothing new on screen. The owner simply gets answers sooner: a refused chore goes to the background or a helper, and
+a lead that keeps the owner waiting is told to answer. An earlier "Lead is busy" strip above the composer was dropped
+(owner, 2026-12-19).
 
 ## Left out on purpose
 
-- A tool-call count limit: time is what the owner feels; 45 s covers both.
+- A tool-call count limit: time is what the owner feels; the wait covers both.
 - Killing a running command: unsafe halfway through a loop; part 1 stops it from starting in the foreground.
 - Claude's `BASH_MAX_TIMEOUT_MS` for the lead: a possible later backstop, Claude-only, needs a check of what Claude
   does at the limit.
 
-## Questions for the owner
+## Decided
 
-- 45 s right, or shorter (30 s)?
-- Chore list above right? Anything the lead must still run itself in the foreground?
+- Wait 30 s by default (owner, card, 2026-12-19).
+- Local `git fetch/merge/log/diff` stay in the foreground (lead, 2026-12-19).

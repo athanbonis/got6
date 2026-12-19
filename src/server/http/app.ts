@@ -82,7 +82,7 @@ import type { EngineEvents } from "../engine/engineEvents.js"
 import { storeEngineReplies } from "../engine/engineReplies.js"
 import { createOpenSteps, trackEngineTodos } from "../agentTools/stallWatch.js"
 import { createStepNudger, STEPS_NUDGE_TEXT } from "../engine/stepNudge.js"
-import { createBusyCheck, createBusyGuard, ownerWaiting } from "../engine/leadBusy.js"
+import { createBusyCheck, createBusyGuard } from "../engine/leadBusy.js"
 import type { StepStore } from "../agentTools/stepStore.js"
 import { createSpaceAutoLinks } from "../spaces/spaceAutoLinks.js"
 import { createReposOf } from "../repos/spaceRepos.js"
@@ -962,7 +962,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const checked = checkSettingValue("leadBusySeconds", deps.got6Settings?.value("leadBusySeconds"))
     return (typeof checked === "number" ? checked : LEAD_BUSY_SECONDS_DEFAULT) * 1000
   }
-  const leadWait = (agent: SnapshotAgent) => ownerWaiting(store.all(), agent.paneId)
   if (deps.replies) {
     // One nudge a session to an agent that has made about 8 tool calls without a step list.
     const stepNudger = createStepNudger()
@@ -976,10 +975,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         if (!stepNudger.due(`${agent.paneId}:${agent.sessionId}`, event.count, stepBook.has(agent.paneId, agent.sessionId))) return
         await send.sendSystem(agent, STEPS_NUDGE_TEXT)
       })
-    })
-    deps.replies.events.subscribe((event) => {
-      if (event.kind === "step") busyGuard.step(event.paneId, event.text)
-      else if (event.kind === "status" && event.status !== "working") busyGuard.step(event.paneId, null)
     })
     // A timer, not tool-call events: a long step makes no events. Decides again on a fresh snapshot, for the same agent.
     const checkBusy = createBusyCheck({
@@ -1055,10 +1050,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const sources = { picks: () => deps.setup?.firstRun.progress().picks ?? [], leadEngine, ...(deps.providers ? { providers: deps.providers } : {}), past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })) }
     return shownAccounts(accounts, planAccounts(), ownLoginFacts(sources, snapshot))
   })
-  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, spendCaps: deps.spendCap ? () => deps.spendCap?.cards() ?? [] : undefined, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), limitWaitOf: limitWaits.view, busyOf: (paneId) => {
-      const lead = poller.current()?.agents.find((agent) => agent.paneId === paneId)
-      return lead === undefined || deps.leadDesk?.data().paneId !== paneId ? null : busyGuard.view(paneId, leadWait(lead), lead.status === "working")
-    }, queuedOf: (paneId) => {
+  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, spendCaps: deps.spendCap ? () => deps.spendCap?.cards() ?? [] : undefined, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), limitWaitOf: limitWaits.view, queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))

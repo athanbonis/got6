@@ -8,7 +8,7 @@ import { queryWords } from "../../shared/searchText.js"
 import type { UpdateView } from "../../shared/update.js"
 import type { SpacePlan } from "../../shared/leadPlan.js"
 import { followUpLine, type FollowUp } from "../../shared/followUp.js"
-import type { AccountUsage, Agent, AgentHandover, AgentLeadBusy, AgentQueued, AgentSteps, PendingFollowUp, QueuedPreview, Reaction } from "../../shared/types.js"
+import type { AccountUsage, Agent, AgentHandover, AgentQueued, AgentSteps, PendingFollowUp, QueuedPreview, Reaction } from "../../shared/types.js"
 import type { AgentFolders } from "../engine/agentFolders.js"
 import type { AgentPrs } from "../prs/agentPrs.js"
 import type { AgentSettings } from "../engine/agentSettings.js"
@@ -75,7 +75,6 @@ export interface StateRouteDeps {
   followUps?: () => readonly FollowUp[]
   // The heavy command a pane waits to run, if any.
   queuedOf?: (paneId: string) => AgentQueued | null
-  busyOf?: (paneId: string) => AgentLeadBusy | null
   // A handover to a fresh session under way, per pane.
   handoverOf?: (paneId: string) => AgentHandover | undefined
   // The agent waits for its usage limit to reset and then goes on by itself.
@@ -143,10 +142,6 @@ function withSlotQueue<A extends object>(agent: A, queued: AgentQueued | null): 
   return queued === null ? agent : { ...agent, queued }
 }
 
-function withLeadBusy<A extends object>(agent: A, leadBusy: AgentLeadBusy | null): A & { leadBusy?: AgentLeadBusy } {
-  return leadBusy === null ? agent : { ...agent, leadBusy }
-}
-
 function withHandover<A extends object>(agent: A, handover: AgentHandover | undefined): A & { handover?: AgentHandover } {
   return handover === undefined ? agent : { ...agent, handover }
 }
@@ -192,8 +187,7 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const withLeadList = queuedAll ? withLead.map((agent) => withLeadQueueList(agent, queuedAll(agent.paneId))) : withLead
     const slotQueue = deps.queuedOf
     const queued = slotQueue ? withLeadList.map((agent) => withSlotQueue(agent, slotQueue(agent.paneId))) : withLeadList
-    const busyOf = deps.busyOf
-    const agents = (busyOf ? queued.map((agent) => withLeadBusy(agent, busyOf(agent.paneId))) : queued).map((agent) => {
+    const agents = queued.map((agent) => {
       const limitWait = deps.limitWaitOf?.(agent.paneId) ?? null
       return limitWait === null ? agent : { ...agent, limitWait }
     })

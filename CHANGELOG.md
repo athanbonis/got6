@@ -4,7 +4,7 @@
 
 ### New
 
-- The lead stays free to answer: its foreground chores (heavy commands, gh writes, gh or push loops, long sleeps) are refused with a hint to run them in the background or hand them to a helper (Settings: "Lead keeps chores off its shell", on by default). If the owner waits more than 30 s (Settings: "Ask a busy lead to answer after"), Got6 asks the lead once to hand off and answer, and the lead chat shows a strip with the step and the wait.
+- The lead stays free to answer: its foreground chores (heavy commands, gh writes, gh or push loops, long sleeps) are refused with a hint to run them in the background or hand them to a helper (Settings: "Lead keeps chores off its shell", on by default). If the owner waits more than 30 s (Settings: "Ask a busy lead to answer after"), Got6 asks the lead once to hand off and answer. Nothing new shows on screen.
 
 ### Changed
 

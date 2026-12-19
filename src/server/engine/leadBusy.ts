@@ -4,8 +4,6 @@
 
 export const LEAD_BUSY_NUDGE_TEXT = (seconds: number): string => `Got6: the owner has waited ${seconds} s. After this step, hand the rest to a helper (start_agent) and answer the owner.`
 
-const MAX_STEP = 80
-
 interface WaitMessage {
   kind: string
   paneId: string
@@ -44,40 +42,21 @@ export function ownerWaiting(messages: readonly WaitMessage[], paneId: string): 
   return waiting
 }
 
-export interface BusyView {
-  // The lead's current tool call, short; null when not known.
-  step: string | null
-  // ISO time the owner's message began to wait.
-  since: string
-  nudged: boolean
-}
-
 export interface BusyGuard {
   // True once per owner message: the lead is working, the message has waited waitMs and no reply came.
   due(paneId: string, wait: OwnerWait | null, working: boolean, now: number, waitMs: number): boolean
   // Records that the nudge was sent (or tried): it is never offered again for this message.
   sent(paneId: string, id: string): void
   nudged(paneId: string, id: string): boolean
-  // The lead's current step, from the tool call it started; null when the turn ended.
-  step(paneId: string, text: string | null): void
-  stepOf(paneId: string): string | null
-  view(paneId: string, wait: OwnerWait | null, working: boolean): BusyView | null
 }
 
 export function createBusyGuard(): BusyGuard {
   const nudgedFor = new Map<string, string>()
-  const steps = new Map<string, string>()
   const nudged = (paneId: string, id: string): boolean => nudgedFor.get(paneId) === id
   return {
     due: (paneId, wait, working, now, waitMs) => wait !== null && working && now - wait.at >= waitMs && !nudged(paneId, wait.id),
     sent: (paneId, id) => void nudgedFor.set(paneId, id),
     nudged,
-    step: (paneId, text) => {
-      if (text === null) steps.delete(paneId)
-      else steps.set(paneId, text)
-    },
-    stepOf: (paneId) => steps.get(paneId) ?? null,
-    view: (paneId, wait, working) => (wait === null || !working ? null : { step: steps.get(paneId) ?? null, since: new Date(wait.at).toISOString(), nudged: nudged(paneId, wait.id) }),
   }
 }
 
@@ -120,11 +99,4 @@ export function createBusyCheck<A extends BusyAgent>(deps: BusyCheckDeps<A>): ()
       await deps.send(again, LEAD_BUSY_NUDGE_TEXT(Math.round(waitMs / 1000)))
     })
   }
-}
-
-// A tool call as one short line for the strip: the command for a shell call, else the tool's name and input.
-export function stepLabel(step: { name: string; category: string; input: string }): string {
-  const input = step.input.replace(/\s+/g, " ").trim()
-  const text = step.category === "command" || input === "" ? (input === "" ? step.name : input) : `${step.name} ${input}`
-  return text.length > MAX_STEP ? `${text.slice(0, MAX_STEP - 1)}…` : text
 }

@@ -140,16 +140,6 @@ export interface Agent {
   sleeping?: { savedBytes: number | null; afterMinutes?: number }
   // A heavy command (test run, build, install) of this agent waits for a free slot; left out when none does.
   queued?: AgentQueued
-  // The desk lead is working and an owner message waits for its answer; left out otherwise.
-  leadBusy?: AgentLeadBusy
-}
-
-// step: the lead's current tool call, short; null when not known. since: when the owner's message began to wait.
-// nudged: Got6 asked the lead to hand off and answer.
-export interface AgentLeadBusy {
-  step: string | null
-  since: string
-  nudged: boolean
 }
 
 // command: the heavy part, cut short. at: when the wait began. waitingFor: names of the agents holding the slots.

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createBusyCheck, createBusyGuard, LEAD_BUSY_NUDGE_TEXT, ownerWaiting, stepLabel } from "../../src/server/engine/leadBusy.js"
+import { createBusyCheck, createBusyGuard, LEAD_BUSY_NUDGE_TEXT, ownerWaiting } from "../../src/server/engine/leadBusy.js"
 
 const at = (seconds: number): string => new Date(1_000_000 + seconds * 1000).toISOString()
 const prompt = (id: string, seconds: number, extra: object = {}) => ({ kind: "prompt", paneId: "lead", id, at: at(seconds), text: "hi", ...extra })
@@ -30,28 +30,8 @@ test("the nudge is due only while the lead works, after the wait, once per owner
   expect(guard.due("lead", { id: "m2", at: 1_100_000 }, true, 1_130_000, 30_000)).toBe(true)
 })
 
-test("the view shows the step and whether the nudge went; nothing when idle or nobody waits", () => {
-  const guard = createBusyGuard()
-  const wait = { id: "m1", at: 1_000_000 }
-  expect(guard.view("lead", wait, true)).toEqual({ step: null, since: new Date(1_000_000).toISOString(), nudged: false })
-  guard.step("lead", "gh pr list")
-  guard.sent("lead", "m1")
-  expect(guard.view("lead", wait, true)).toMatchObject({ step: "gh pr list", nudged: true })
-  expect(guard.view("lead", wait, false)).toBeNull()
-  expect(guard.view("lead", null, true)).toBeNull()
-  guard.step("lead", null)
-  expect(guard.stepOf("lead")).toBeNull()
-})
-
 test("the nudge text names the wait", () => {
   expect(LEAD_BUSY_NUDGE_TEXT(30)).toBe("Got6: the owner has waited 30 s. After this step, hand the rest to a helper (start_agent) and answer the owner.")
-})
-
-test("a step label is the command for a shell call, else name and input, cut short", () => {
-  expect(stepLabel({ name: "Bash", category: "command", input: "gh pr list\n  --label 0.14" })).toBe("gh pr list --label 0.14")
-  expect(stepLabel({ name: "Read", category: "read", input: "/a/b.ts" })).toBe("Read /a/b.ts")
-  expect(stepLabel({ name: "Task", category: "helper", input: "" })).toBe("Task")
-  expect(stepLabel({ name: "Bash", category: "command", input: "x".repeat(200) })).toHaveLength(80)
 })
 
 type Agent = { paneId: string; sessionId: string | null; status: string; agentType: string }

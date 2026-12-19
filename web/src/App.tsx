@@ -67,7 +67,6 @@ import { leadReactionChips } from "../../src/shared/leadReact.js"
 import { isActivityPage, isOldHomeHash, isOldSpacesHash, replaceRoute, routeKey, useRoute, type Route } from "./route.js"
 import { ShellNav, SpacesToggle } from "./ShellNav.js"
 import { Composer } from "./Composer.js"
-import { LeadBusyStrip } from "./LeadBusyStrip.js"
 import { isFirstRun, leadChatNotes, otherPrefix, projectLines, withoutSystemPrompts } from "./leadChat.js"
 import { neighbourTab, readSpacesCollapsed, shellList, tabOf, writeSpacesCollapsed, type ShellTab } from "./shellTabs.js"
 import type { SearchItem } from "./search.js"
@@ -839,7 +838,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           composerBesideSend={<TalkButton talk={talk} />}
           composerInsert={talkInsert}
           onStatus={lead.onStatus}
-          aboveComposer={<>{lead.deck}<LeadBusyStrip agent={agent} /></>}
+          aboveComposer={lead.deck}
           statusAside={lead.statusAside}
           formatAside={lead.standButton}
           placeholder={`Message ${agent.name}…`}
