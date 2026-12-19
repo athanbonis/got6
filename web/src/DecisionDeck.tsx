@@ -435,7 +435,7 @@ function CapCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
 function SpentLine({ sourceId }: { sourceId: string | undefined }) {
   const usage = useReplyUsage(sourceId)
   if (usage === null) return null
-  return <div className="deck-meta">Spent {compactTokens(spentTokens(usage))} · saved {NO_SAVED}</div>
+  return <div className="deck-meta">Spent {compactTokens(spentTokens(usage))} tok · saved {NO_SAVED}</div>
 }
 
 function DeckCard(props: CardProps) {

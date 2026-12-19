@@ -55,12 +55,12 @@ test("token counts are compact", () => {
 const usage: ReplyUsage = { input: 2840, output: 560, cacheRead: 11900, cacheWrite: 0, hitPercent: 81, costUsd: null }
 
 test("the tag says spent and saved with a dash; the receipt lists the figures", () => {
-  expect(tagText(usage)).toBe("spent 3.4k · saved —")
+  expect(tagText(usage)).toBe("spent 3.4k tok · saved —")
   expect(receiptRows(usage)).toEqual([
     { label: "In", value: "2,840 tok" },
     { label: "Out", value: "560 tok" },
     { label: "Cache read", value: "11,900 tok", note: "(81% hit)" },
-    { label: "Spent", value: "3.4k", strong: true },
+    { label: "Spent", value: "3.4k tok", strong: true },
     { label: "Baseline", value: "not measured yet", muted: true },
     { label: "Saved", value: "—" },
   ])
