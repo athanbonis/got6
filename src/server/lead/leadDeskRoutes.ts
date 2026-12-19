@@ -37,7 +37,8 @@ import { deliverHeldJob, removeHeldJob, type JobDelivery, type RemoveHeld } from
 import { createSendLimiter, SENDS_PER_LEAD, type SendLimiter } from "./leadTasks.js"
 import { statusMemories, type StatusMemory } from "./statusDigest.js"
 import { findAgent, leadIntroText, leadMcpTools, leadStatusText, PAUSED_TEXT, type AgentInfo, type LeadToolDeps, type SpaceInfo } from "./leadTools.js"
-import { LEAD_FOLLOW_UP_TOOL, LEAD_SCHEDULE_TOOL } from "../engine/toolNames.js"
+import { LEAD_FOLLOW_UP_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SCHEDULED_JOBS_TOOL } from "../engine/toolNames.js"
+import { scheduledJobs, type ScheduledJobsApi } from "./leadScheduledJobs.js"
 import { followUpLine, LEAD_PAUSED_REASON, type FollowAgent, type FollowUp, type FollowUpInput } from "../../shared/followUp.js"
 import { describeSchedule, type Job } from "../../shared/schedule.js"
 import type { CustomThemes } from "../settings/customThemes.js"
@@ -139,7 +140,8 @@ export interface LeadDeskRuntimeDeps {
   // The bug-report drafts: the lead's draft_bug_report tool and its file_bug card; without it the tool refuses.
   bugReports?: Pick<BugReports, "draft" | "draftOf">
   // The lead's schedule_job tool: makes the job (by the lead); without it the tool is not offered.
-  schedule?: { create: (raw: unknown) => { ok: true; job: Job } | { ok: false; error: string }; jobs?: () => readonly Job[] }
+  // manage: the lead's scheduled_jobs tool (its own jobs and follow-ups); without it that tool is not offered.
+  schedule?: { create: (raw: unknown) => { ok: true; job: Job } | { ok: false; error: string }; jobs?: () => readonly Job[]; manage?: ScheduledJobsApi }
   // The lead's follow_up_job tool: saves the follow-up; without it the tool is not offered.
   followUp?: { create: (input: FollowUpInput) => { ok: true; followUp: FollowUp } | { ok: false; error: string } }
   // The lead's plans per space (set_plan); without it the tool is not offered.
@@ -463,6 +465,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     return { ok: true, text: `Scheduled "${job.name}" (${when}). Got6 will send you: ${job.message}` }
   }
 
+  // The lead's own jobs and follow-ups; a change gets a Done line.
+  const scheduledJobsFor = (manage: ScheduledJobsApi) => async (action: unknown, id: unknown): Promise<{ ok: true; text: string } | { ok: false; error: string }> => {
+    const done = scheduledJobs(manage, action, id)
+    if (done.ok && done.changed !== undefined) await record({ tool: LEAD_SCHEDULED_JOBS_TOOL, targets: [], summary: done.changed, result: String(action) })
+    return done
+  }
+
   // react: the owner's latest message to this lead, or an earlier unanswered one (back), gets the emoji. After 👍 or ✅
   // the lead's reply may be quiet; after 👀 one still follows.
   const reactFor = async (paneId: string, emoji: unknown, back: unknown = 0): Promise<{ ok: true; text: string } | { ok: false; error: string }> => {
@@ -542,6 +551,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       setPlan: deps.plans ? (space, items) => deps.plans?.set(space, items) : undefined,
       followUpJob: deps.followUp ? followUpFor(paneId, deps.followUp.create) : undefined,
       jobs: deps.schedule?.jobs,
+      scheduledJobs: deps.schedule?.manage ? scheduledJobsFor(deps.schedule.manage) : undefined,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
       react: deps.addLeadReaction ? (emoji, back) => reactFor(paneId, emoji, back) : undefined,
