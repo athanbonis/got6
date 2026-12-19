@@ -1411,6 +1411,17 @@ test("a handed-over lead gets the status at restart in its first message, and it
   expect(status).toContain("Scheduled jobs: as before")
 })
 
+test("the owner's /clear starts the lead fresh when it has no session id and no process, as after a restart", async () => {
+  const paneId = await startLead()
+  const lead = engine.snap?.agents.find((agent) => agent.paneId === paneId)
+  if (!lead) throw new Error("no lead")
+  lead.sessionId = null
+  lead.status = "unknown"
+  await poller.tick()
+  const fresh = await app.inject({ method: "POST", url: `/api/agents/${encodeURIComponent(paneId)}/fresh`, headers: { ...COOKIE, "content-type": "application/json" }, payload: JSON.stringify({ expectName: lead.name }) })
+  expect(fresh.statusCode).toBe(204)
+})
+
 test("after the owner's New session, the lead's first message carries the status at restart, and its next status call shows only changes since", async () => {
   const paneId = await startLead()
   await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Tests pass.\nDetails.", transcriptPath: "" })

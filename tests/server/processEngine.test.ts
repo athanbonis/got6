@@ -487,6 +487,16 @@ test("a fresh start ends the run and starts a new session with no resume, with i
   expect(await env.engine.startFresh?.("nope", null)).toMatchObject({ ok: false, error: "not_found" })
 })
 
+test("a fresh start works for an agent with no session id, as after a handover cut off by a restart", async () => {
+  const env = setup([{ ...SESSION, sessionId: null }])
+  expect((await env.engine.snapshot())?.agents[0]).toMatchObject({ paneId: "m1", status: "unknown", sessionId: null })
+  expect(await env.engine.startFresh?.("m1", null)).toEqual({ ok: true })
+  expect(env.spawned).toHaveLength(1)
+  expect(env.spawned[0].args).not.toContain("--resume")
+  expect(await env.engine.prompt("m1", "new task")).toMatchObject({ ok: true })
+  expect(env.spawned).toHaveLength(1)
+})
+
 test("stopRun ends an agent's process but keeps it listed; its next message resumes in a new process", async () => {
   const env = setup([SESSION])
   await env.engine.prompt("m1", "hi")
