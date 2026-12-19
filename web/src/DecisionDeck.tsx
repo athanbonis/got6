@@ -13,6 +13,9 @@ import { answerDecision, answerToLead, answerTyped, dismissDecision, retryDelive
 import { cardQuestion, optionButtons, whyLines } from "./leadHome.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { useReplyUsage } from "./ReplyTag.js"
+import { ProofThumbs } from "./ProofThumbs.js"
+import { proofParts } from "./proofText.js"
+import { useProofSources } from "./proofSources.js"
 import { compactTokens, NO_SAVED } from "./receiptText.js"
 import { spentTokens } from "../../src/shared/replyUsage.js"
 import { permissionAskText, permissionBlockedText } from "./permissionText.js"
@@ -432,8 +435,8 @@ function CapCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
 }
 
 // A proof card's "Spent X · saved —": what the reply that raised the card cost, when it was measured.
-function SpentLine({ sourceId }: { sourceId: string | undefined }) {
-  const usage = useReplyUsage(sourceId)
+function SpentLine({ replyId }: { replyId: string | undefined }) {
+  const usage = useReplyUsage(replyId)
   if (usage === null) return null
   return <div className="deck-meta">Spent {compactTokens(spentTokens(usage))} tok · saved {NO_SAVED}</div>
 }
@@ -447,7 +450,10 @@ function DeckCard(props: CardProps) {
   const { question, context: said } = cardQuestion(decision, context.messages)
   const { why, agentWhy } = whyLines(decision)
   const look = decisionLook(decision)
-  const checks = look === "proof" ? proofChecks(decision.chips) : []
+  const proof = useProofSources(decision.id, look === "proof")
+  // The PR's real facts when they are known; else the lead's evidence chips.
+  const facts = proofParts(proof)
+  const checks = look === "proof" && facts.length === 0 ? proofChecks(decision.chips) : []
   // A proof card's one line is the why, unless the card already says what happened.
   const line = said ?? agentWhy ?? (look === "proof" ? why : null)
   const buttons = optionButtons(decision)
@@ -474,17 +480,23 @@ function DeckCard(props: CardProps) {
       </div>
       <p className="deck-q">{question}</p>
       {line !== null && <p className="deck-ctx">{line}</p>}
-      {look === "proof" && (
+      {look === "proof" && (facts.length > 0 || checks.length > 0 || proof?.shots !== undefined) && (
         <div className="deck-meta" aria-label="Checks">
+          {facts.map((part) => (
+            <span key={part.text} className={part.tone === "ok" ? "ok" : part.tone === "bad" ? "bad" : undefined}>
+              {part.text}
+            </span>
+          ))}
           {checks.map((check) => (
             <span key={check.text} className={check.ok ? "ok" : undefined}>
               {check.ok ? "✓ " : ""}
               {check.text}
             </span>
           ))}
+          {proof?.shots !== undefined && <ProofThumbs before={proof.shots.before} after={proof.shots.after} />}
         </div>
       )}
-      {look === "proof" && <SpentLine sourceId={decision.sourceId} />}
+      {look === "proof" && <SpentLine replyId={proof?.replyId ?? decision.sourceId} />}
       {picked === null && <BugDraftPreview actions={decision.actions} />}
       {decision.options.length === 0 ? (
         failed ? (

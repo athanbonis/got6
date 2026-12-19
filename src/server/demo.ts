@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto"
+import { deflateSync, crc32 } from "node:zlib"
 import { createSettingsService } from "./settings/settingsService.js"
 import { openSettingsStore } from "./settings/settingsStore.js"
 import { existsSync, rmSync } from "node:fs"
@@ -51,6 +52,8 @@ const PROJECT_ROOT = fileURLToPath(new URL("../../", import.meta.url))
 // GOT6_DEMO_WEB serves a web build from elsewhere (for screenshots without touching dist/).
 const WEB_ROOT = readEnv(process.env, "GOT6_DEMO_WEB") ?? path.join(PROJECT_ROOT, "dist", "web")
 const PREVIEW_ROOT = readEnv(process.env, "GOT6_DEMO_PREVIEW_ROOT") || undefined
+// GOT6_DEMO_PROOF_ROOT: a folder for api-refactor (branch refund-split) with before/after shots for PR #128, and a fake gh answer for it.
+const PROOF_ROOT = readEnv(process.env, "GOT6_DEMO_PROOF_ROOT") || undefined
 
 function demoSnapshot(): EngineSnapshot {
   return {
@@ -61,7 +64,7 @@ function demoSnapshot(): EngineSnapshot {
       { id: "w4", label: "docs-site" },
     ],
     agents: [
-      { paneId: "w1:p1", tabId: "w1:t1", workspaceId: "w1", name: "api-refactor", agentType: "claude", status: "idle", sessionId: "s-1", cwd: "C:/work/payments" },
+      { paneId: "w1:p1", tabId: "w1:t1", workspaceId: "w1", name: "api-refactor", agentType: "claude", status: "idle", sessionId: "s-1", cwd: PROOF_ROOT ?? "C:/work/payments", ...(PROOF_ROOT === undefined ? {} : { folder: { repo: "payments", branch: "refund-split", isWorktree: true } }) },
       { paneId: "w1:p2", tabId: "w1:t2", workspaceId: "w1", name: "test-fixer", agentType: "claude", status: "blocked", sessionId: "s-2", cwd: "C:/work/payments" },
       { paneId: "w1:p3", tabId: "w1:t3", workspaceId: "w1", name: "lint-bot", agentType: "codex", status: "working", sessionId: null, cwd: "C:/work/payments" },
       { paneId: "w1:p5", tabId: "w1:t5", workspaceId: "w1", name: "db-migrator", agentType: "claude", status: "working", sessionId: "s-5", cwd: "C:/work/payments" },
@@ -278,7 +281,7 @@ const LEAD_PANE = "w9:p1"
 // --lead-empty (with --lead-desk): spaces and agents as usual, but the lead chat is empty.
 // --owner-filled: the owner profile is filled in; without it the profile is empty (and the lead chat shows the greeting when it is empty).
 // --no-asks: no waiting Allow / Deny asks, so the calm landing stays up.
-async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstRun: boolean): Promise<{ leadDesk: LeadDesk; messages: Message[]; leadDone: LeadDone; reacted?: string }> {
+async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstRun: boolean): Promise<{ leadDesk: LeadDesk; messages: Message[]; leadDone: LeadDone; reacted?: string; proofCardId?: string }> {
   if (firstRun && snapshot) {
     snapshot.spaces = []
     snapshot.agents = []
@@ -295,7 +298,7 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
   const banner = await leadDesk.addDecision({ title: "Retry notice: staff first or customers first?", options: ["Staff first", "Customers first"], pick: 0, why: "Staff can catch wording issues.", assumed: [], priority: "today", about: { workspaceId: "w3", space: "web-app", paneId: "w3:p1", agent: "ui-polish", sessionId: null, pr: null } })
   if (banner.ok) await leadDesk.answer(banner.decision.id, 0, new Date(now - 60 * MINUTE_MS).toISOString(), "Staff first")
   clock = now - 30 * MINUTE_MS
-  await leadDesk.addDecision({ title: "The refund split is ready. Will you merge it?", question: "The refund split is ready. Will you merge it?", context: "PR #128 in payments, from api-refactor.", options: ["I'll merge it", "Ask for changes"], replies: ["I'll merge it.", null], pick: 0, why: "Checks are green and test-fixer approved; I read its review.", assumed: ["Partial refunds keep the old rounding rule.", "No migration needed."], chips: [{ text: "6 files · +49/−43", tone: "muted" }, { label: "CI", text: "6 passed", tone: "ok" }, { text: "5 skipped", tone: "muted" }], priority: "blocking", about: { workspaceId: "w1", space: "payments", paneId: "w1:p1", agent: "api-refactor", sessionId: null, pr: "#128" } })
+  const proofCard = await leadDesk.addDecision({ title: "The refund split is ready. Will you merge it?", question: "The refund split is ready. Will you merge it?", context: "PR #128 in payments, from api-refactor.", options: ["I'll merge it", "Ask for changes"], replies: ["I'll merge it.", null], pick: 0, why: "Checks are green and test-fixer approved; I read its review.", assumed: ["Partial refunds keep the old rounding rule.", "No migration needed."], chips: [{ text: "6 files · +49/−43", tone: "muted" }, { label: "CI", text: "6 passed", tone: "ok" }, { text: "5 skipped", tone: "muted" }], priority: "blocking", about: { workspaceId: "w1", space: "payments", paneId: "w1:p1", agent: "api-refactor", sessionId: null, pr: PROOF_ROOT === undefined ? "#128" : "https://github.com/example-org/payments/pull/128" } })
   await leadDesk.addDecision({
     title: "The old date picker is used on 14 pages and the new one changes keyboard focus order: should I swap it everywhere in this PR, or only on the checkout pages and leave the rest for a follow-up?",
     options: ["Swap it everywhere in this PR", "Checkout pages only, follow-up for the rest"],
@@ -322,7 +325,7 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
     { ...from, id: randomUUID(), at: at(64), kind: "reply", transcriptPath: "", text: "ui-polish asked about the retry notice; you chose." },
     { ...from, id: reacted, at: at(40), kind: "prompt", text: "Staff first was right, thanks.", queued: false },
     { ...from, id: randomUUID(), at: at(39), kind: "reply", transcriptPath: "", text: "(quiet)", quiet: true },
-    { ...from, id: randomUUID(), at: at(32), kind: "reply", transcriptPath: "", text: "PR #128 is ready for your call, and ui-polish has a question on the date picker.", activity: "turn-measured" },
+    { ...from, id: randomUUID(), at: at(29), kind: "reply", transcriptPath: "", text: "PR #128 is ready for your call, and ui-polish has a question on the date picker.", activity: "turn-measured" },
   ]
   // GOT6_DEMO_PREVIEW_ROOT: a folder with .superpowers/design/test.html, linked from the Lead chat.
   if (PREVIEW_ROOT !== undefined) {
@@ -350,7 +353,7 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
       done(50, "note", "done", "test-fixer found nothing new in PR #128", [agent("w1:p2", "test-fixer", "w1")]),
     ],
   })
-  return { leadDesk, messages, leadDone, reacted }
+  return { leadDesk, messages, leadDone, reacted, ...(proofCard.ok ? { proofCardId: proofCard.decision.id } : {}) }
 }
 
 // --lead-desk: a few logged decisions, one from a space that is gone (archived) and one line edited by hand afterwards.
@@ -396,11 +399,57 @@ async function demoAccounts(dir: string, now: number): Promise<{ accounts: Accou
   return { accounts, activity }
 }
 
+
+// A plain picture, drawn here so the demo needs no image files: a light page with a coloured bar (the "after" has a button).
+function demoPng(accent: [number, number, number], button: boolean): Buffer {
+  const w = 240
+  const h = 160
+  const raw = Buffer.alloc((w * 3 + 1) * h)
+  for (let y = 0; y < h; y++) {
+    const row = y * (w * 3 + 1)
+    for (let x = 0; x < w; x++) {
+      const bar = y < 28
+      const btn = button && y > 100 && y < 130 && x > 150 && x < 220
+      const [r, g, b] = bar || btn ? accent : y % 24 < 3 ? [200, 200, 205] : [244, 244, 246]
+      raw.set([r, g, b], row + 1 + x * 3)
+    }
+  }
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, crc])
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(w, 0)
+  head.writeUInt32BE(h, 4)
+  head.set([8, 2, 0, 0, 0], 8)
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))])
+}
+
+async function seedProofShots(root: string): Promise<void> {
+  const folder = path.join(root, ".superpowers", "design", "reports", "128")
+  await mkdir(folder, { recursive: true })
+  await writeFile(path.join(folder, "before.png"), demoPng([120, 130, 150], false))
+  await writeFile(path.join(folder, "after.png"), demoPng([60, 120, 220], true))
+}
+
+// gh's answer for PR #128 in the demo: the same shape as `gh pr view --json`.
+const demoGh = async (args: string[]): Promise<{ code: number; stdout: string; stderr: string; missing: boolean }> => {
+  const run = (conclusion: string) => ({ __typename: "CheckRun", name: "check", status: "COMPLETED", conclusion })
+  const known = args[0] === "pr" && args[1] === "view" && args[2] === "128"
+  const stdout = JSON.stringify({ changedFiles: 6, additions: 49, deletions: 43, statusCheckRollup: [...Array(6).fill(run("SUCCESS")), ...Array(5).fill(run("SKIPPED"))] })
+  return { code: known ? 0 : 1, stdout: known ? stdout : "", stderr: "", missing: false }
+}
+
 // Two measured turns of the lead, for the "spent · saved" tag; every other reply has none.
-function demoLeadActivity(now: number): Pick<ActivityLog, "read" | "lines" | "summaries"> {
+function demoLeadActivity(now: number, proofCardId?: string): Pick<ActivityLog, "read" | "lines" | "summaries"> {
   const usage = (inputTokens: number, outputTokens: number, cacheReadTokens: number, cacheWriteTokens: number) => ({ at: new Date(now).toISOString(), step: { kind: "usage" as const, ok: true, costUsd: null, durationMs: null, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } })
   const turns: Record<string, ReturnType<typeof usage>> = { "turn-measured": usage(2840, 560, 11900, 1300), "turn-small": usage(700, 120, 2400, 300) }
-  return { read: async (paneId, turnId) => (paneId === LEAD_PANE && turns[turnId] ? { entries: [turns[turnId]], next: null } : null), lines: async () => [], summaries: async () => [] }
+  const raised = proofCardId === undefined ? [] : [{ at: new Date(now).toISOString(), step: { kind: "result" as const, toolUseId: "decide-1", output: `Card ${proofCardId} added. The owner answers on the Decisions list.`, error: false, helper: null } }]
+  return { read: async (paneId, turnId) => (paneId === LEAD_PANE && turns[turnId] ? { entries: [...(turnId === "turn-measured" ? raised : []), turns[turnId]], next: null } : null), lines: async () => [], summaries: async () => [] }
 }
 
 // A plan for payments (w1): done, current, a gate for the owner, one waiting, one skipped.
@@ -511,6 +560,7 @@ async function run(): Promise<void> {
   // ui-polish works inside the pages folder, so its page links are allowed previews.
   const polish = snapshot?.agents.find((agent) => agent.paneId === "w3:p1")
   if (polish) polish.cwd = pages.folder
+  if (PROOF_ROOT !== undefined) await seedProofShots(PROOF_ROOT)
   const desk = withLeadDesk ? await demoLeadDesk(snapshot, Date.now(), firstRun) : null
   const artifactStore = createMemoryArtifactStore()
   const artifacts = await seedArtifacts(artifactStore, desk?.leadDesk ?? null)
@@ -549,7 +599,7 @@ async function run(): Promise<void> {
   if (process.argv.includes("--owner-filled")) await ownerProfile.update({ name: "Athan", length: "short", tone: "plain, no small talk", projects: "got6, site, billing", timezone: "Europe/Athens" })
   // API providers: a folder given as GOT6_DEMO_PROVIDERS (the screenshot script seeds one; never a real data folder), else the demo's own temporary folder.
   const providers = openProvidersStore({ dir: process.env.GOT6_DEMO_PROVIDERS ?? dir })
-  const app = buildApp({ ownerProfile, artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now()) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  const app = buildApp({ ownerProfile, artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now(), desk.proofCardId) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), ...(PROOF_ROOT === undefined ? {} : { prStatusGh: demoGh }), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)

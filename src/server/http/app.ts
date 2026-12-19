@@ -183,6 +183,7 @@ import { registerStyleNotesRoutes } from "../settings/styleNotesRoutes.js"
 import type { StyleNotes } from "../settings/styleNotes.js"
 import { inGot6Turn, takesLeadMessage } from "../../shared/agentIdle.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
+import { registerProofRoute } from "../lead/proofRoute.js"
 import { registerDecisionLogRoutes } from "../spaces/decisionLogRoutes.js"
 import { leadAgentCap, type ManageApi, type RouteCall } from "../lead/leadAgents.js"
 import { accountDefaultFolder, accountNote, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools } from "../engine/adapters.js"
@@ -1386,6 +1387,21 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       decisions,
       spaces: () => (poller.current()?.spaces ?? []).filter((space) => space.id !== deskWorkspaceId()).map((space) => ({ id: space.id, label: space.label, home: spaceHomes.get(space) })),
       cardOf: (id) => desk.data().decisions.find((card) => card.id === id),
+    })
+  }
+  if (deps.leadDesk && leadRuntime && deps.activity) {
+    const desk = deps.leadDesk
+    registerProofRoute(app, {
+      card: (id) => desk.data().decisions.find((card) => card.id === id),
+      agent: (paneId) => {
+        const agent = (poller.current()?.agents ?? []).find((one) => one.paneId === paneId)
+        return agent === undefined ? null : { cwd: agent.cwd, branch: agent.folder?.branch ?? null }
+      },
+      leadPaneId: () => desk.data().paneId,
+      messages: () => store.all(),
+      log: deps.activity,
+      gh: deps.prStatusGh ?? null,
+      now,
     })
   }
   if (deps.leadDesk && leadRuntime) {
