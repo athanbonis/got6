@@ -1,5 +1,5 @@
-/* Phones: one stylesheet, loaded last, so a wider window never sees any of it (phoneLayout.test.ts).
-   The width matches the compact layout (layout.ts) and PHONE_QUERY (phoneScreen.ts). */
+/* The shell's one structure, at every width, loaded last: the page, its drawer and Back buttons. Wide windows only cap widths (the end of this file).
+   Touch-only rules sit in the pointer: coarse blocks. */
 
 /* An ask cut by the screen says so (AskCall, touch screens only). */
 .ask-call {
@@ -58,10 +58,6 @@
     background: var(--bg);
   }
 
-  .app:not([data-layout="compact"]) {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-
   /* The Lead only page. */
   .phone {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
@@ -101,1059 +97,1059 @@
   }
 }
 
+:root {
+  --tap: 44px;
+  --safe-bottom: env(safe-area-inset-bottom);
+}
+
+/* The keyboard covers the home bar. */
+:root[data-keyboard] {
+  --safe-bottom: 0px;
+}
+
+/* The app fills what shows: under a moving address bar (dvh) and above the keyboard (phoneScreen.ts). */
+html:has(.app),
+html:has(.app) body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.app {
+  /* iOS sends a tap outside an open menu only where the page looks clickable. */
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  position: relative;
+  top: var(--screen-top, 0);
+  height: var(--screen-h, 100dvh);
+}
+
+/* iOS zooms in on a field with smaller text. */
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+select,
+textarea,
+.composer-field {
+  font-size: 16px !important;
+}
+
+button,
+a,
+summary,
+label {
+  touch-action: manipulation;
+}
+
+/* Tap targets. */
+.btn,
+.menu .menu-item,
+.profile-menu :is(button, a),
+.segmented button {
+  min-height: var(--tap);
+}
+
+.app .btn.small {
+  min-height: var(--tap);
+}
+
+select,
+.field:not(textarea) {
+  min-height: var(--tap);
+}
+
+.setup-actions .btn,
+.btn.primary {
+  justify-content: center;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+}
+
+/* Text links inside lines keep their size; the finger gets more around them. */
+.link,
+.link-button,
+.mark-read,
+.reset,
+.avatar-button,
+button.space-chip,
+.msg-text a,
+.settings-page [role="switch"] {
+  position: relative;
+}
+
+.link::after,
+.link-button::after,
+.mark-read::after,
+.reset::after,
+.avatar-button::after,
+button.space-chip::after,
+.msg-text a::after,
+.settings-page [role="switch"]::before {
+  position: absolute;
+  inset: -12px -6px;
+  content: "";
+}
+
+details > summary {
+  padding-block: 13px;
+}
+
+.segmented button {
+  min-width: var(--tap);
+}
+
+.activity-lead-list a {
+  min-height: var(--tap);
+}
+
+label:has(> input:is([type="checkbox"], [type="radio"])) {
+  padding-block: 11px;
+}
+
+/* No bottom bar: the page sits on the safe area. */
+.app .shell {
+  box-sizing: border-box;
+  padding-bottom: var(--safe-bottom);
+}
+
+.level-back {
+  position: relative;
+}
+
+.level-back > .back-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+/* While typing in the message box, cards step aside for the conversation. */
+:root[data-keyboard] .channel:has(.composer-input:focus) :is(.deck, .permission-asks) {
+  display: none;
+}
+
+/* One row on top: on Lead the projects, elsewhere the page's own title, with the profile at its right. */
+.app .topbar {
+  gap: 0;
+  min-height: 52px;
+  padding: 0 8px;
+}
+
+.app .topbar-start {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.app .topbar-end {
+  flex: none;
+  gap: 0;
+  margin-left: 0;
+}
+
+.app .topbar-rail:empty,
+.app .topbar-start:empty {
+  display: block;
+}
+
+.app .topbar .profile-bar {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  justify-content: center;
+}
+
+.app:not(:has(.lead-home)) .topbar {
+  z-index: 4;
+  margin-bottom: -52px;
+  border-bottom: 0;
+  background: none;
+  pointer-events: none;
+}
+
+.app:not(:has(.lead-home)) .topbar:is(:focus-within, :has(.profile-menu)) {
+  z-index: 8;
+}
+
+.app:not(:has(.lead-home)) .topbar > * > * {
+  pointer-events: auto;
+}
+
+.shell > .channel > .channel-head,
+.shell > * > .channel > .channel-head {
+  min-height: 52px;
+  padding-right: 152px;
+}
+
+/* The title gives way first: it is cut with an ellipsis before the ring, Auto or profile move. */
+:is(.shell > .channel > .channel-head, .shell > * > .channel > .channel-head) > h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell > .channel > .pad:first-child {
+  padding-top: 60px;
+}
+
+.app .topbar .profile-menu {
+  top: calc(env(safe-area-inset-top) + 54px);
+  max-height: calc(var(--screen-h, 100dvh) - env(safe-area-inset-top) - 54px - 8px);
+}
+
+/* Projects: an icon-only button in the top bar (the tab bar says where you are); the list is a drawer. */
+.projects-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+
+.projects-button .lead-st {
+  position: absolute;
+  top: 9px;
+  right: 7px;
+}
+
+/* Progress of the running jobs, at the far end: one fixed size, so nothing moves as it changes. */
+.topbar-rail {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* The fixed place of the progress ring and the lead's Auto: first in the top bar's right zone, on every page. */
+.topbar-live {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* Whatever mounts first, the ring is directly left of Auto; nothing here pushes with auto margins. */
+.topbar-live .progress-ring {
+  order: 1;
+}
+
+/* The lead's Ask / Auto: a small label; a tap opens the two choices under it. */
+.lead-mode-label {
+  display: inline-flex;
+  flex: none;
+  order: 2;
+  align-items: center;
+}
+
+.lead-mode-chip {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+}
+
+.lead-mode-chip[aria-expanded="true"] {
+  color: var(--text);
+}
+
+/* Under the top bar, at the right edge, like the profile menu. */
+.lead-mode-menu {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 54px);
+  right: 12px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: min(260px, calc(100vw - 24px));
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
+}
+
+.lead-mode-menu button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: var(--tap);
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.lead-mode-menu button[aria-checked="true"] {
+  background: var(--surface-2);
+}
+
+.lead-mode-name {
+  font-weight: 600;
+}
+
+.lead-mode-what {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lead-mode-menu .inline-error {
+  padding: 4px 10px;
+}
+
+.progress-ring {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+/* A count or a tick needs less room: closer to the icons beside it. */
+.progress-ring.short {
+  --ring-inset: 9px;
+  font-size: 13px;
+}
+
+.progress-ring::before {
+  content: "";
+  position: absolute;
+  inset: var(--ring-inset, 7px);
+  border-radius: 50%;
+  background: conic-gradient(var(--working) calc(var(--p) * 1%), color-mix(in srgb, var(--muted) 30%, transparent) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+}
+
+/* Strips that scroll sideways fade on the side that hides more. */
+.settings-page .side-nav {
+  --fade-before: 0px;
+  --fade-after: 0px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-before), #000 calc(100% - var(--fade-after)), transparent);
+}
+
+[data-more-before] {
+  --fade-before: 36px !important;
+}
+
+[data-more-after] {
+  --fade-after: 36px !important;
+}
+
+.space-status {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-status.needs {
+  color: var(--needs-text);
+}
+
+.needs-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--needs);
+}
+
+.projects-drawer .nav-item:has(.space-status) {
+  min-height: 56px;
+}
+
+.projects-drawer .nav-item:has(.space-status) > .truncate {
+  flex: 1 1 0;
+}
+
+.member-info {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/* Levels 2 and 3, a space and its pages: one row with Back. Search and the profile are one level up;
+   the bar stays in place for Search from the menu and for Ctrl+K. */
+.level-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.level-back,
+.level-more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+}
+
+.channel-head > .level-back {
+  margin-left: -12px;
+}
+
+.shell > * > .channel-head:has(> .level-back),
+.shell > * > * > .channel-head:has(> .level-back) {
+  gap: 8px;
+  padding-right: 8px;
+}
+
+.channel-head:has(> .level-back) .segmented button {
+  padding-inline: 8px;
+}
+
+:is(.level-back, .level-more):active {
+  background: var(--hover);
+}
+
+.level-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.level-text h1 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 17px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level-sub {
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The finger gets the whole text block: name and count. */
+.level-text:has(.level-agents) {
+  position: relative;
+}
+
+.level-agents {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.level-agents::after {
+  position: absolute;
+  inset: -2px 0;
+  content: "";
+}
+
+.app:has(.level-back) .topbar {
+  opacity: 0;
+}
+
+.app:has(.level-back) .topbar > *,
+.app:has(.level-back) .topbar > * > * {
+  pointer-events: none;
+}
+
+.level-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.level-page > :not(.level-head) {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* The page's own row has said it. */
+.level-page .decisions-head :is(h2, .btn:first-child) {
+  display: none;
+}
+
+.sheet-about {
+  padding: 0 12px 6px;
+  font-size: 14px;
+}
+
+.sheet-about:empty {
+  display: none;
+}
+
+.sheet-agents {
+  padding: 0 4px;
+}
+
+.sheet-agents :is(.member, .link, .member-row) {
+  min-height: var(--tap);
+}
+
+.sheet-agents :is(.member-name-button, .link) {
+  font-size: 16px;
+}
+
+/* Projects: a drawer from the left, over a dimmed page that closes it. */
+.projects-drawer {
+  position: fixed;
+  top: calc(var(--screen-top, 0px) + env(safe-area-inset-top));
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  width: min(340px, calc(100% - 56px));
+  border-right: 1px solid var(--border);
+  background: var(--side-bg);
+  box-shadow: 0 6px 20px var(--bar-shadow);
+}
+
+.list-backdrop {
+  position: fixed;
+  bottom: 0;
+  z-index: 9;
+  background: light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.6));
+}
+
+/* The space sidebar in the drawer: it scrolls on its own, with room to breathe. */
+.projects-drawer {
+  display: flex;
+  flex-direction: column;
+}
+
+.projects-drawer > .sidebar {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.projects-drawer .side-scroll {
+  padding: 10px 12px 20px;
+  overscroll-behavior: contain;
+}
+
+.projects-drawer :is(.nav-item, .member, .link) {
+  min-height: var(--tap);
+}
+
+.projects-drawer :is(.nav-item, .link, .member-name-button) {
+  font-size: 16px;
+}
+
+.projects-drawer .member {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.projects-drawer .side-heading {
+  margin-top: 18px;
+  font-size: 12px;
+}
+
+.projects-drawer .group-head .side-heading {
+  margin-top: 0;
+}
+
+/* Messages. */
+.bubble-chat {
+  --chat-pad: 12px;
+}
+
+/* Code: the box is the frame, the code scrolls in its own column and the copy button has the one at its right. */
+.code-box {
+  display: flex;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--code-bg);
+}
+
+.code-box.inline {
+  display: inline-flex;
+}
+
+.code-box:has(> .rt-pre) {
+  margin: 4px 0;
+}
+
+.code-box:has(> .step-error) {
+  border-color: var(--error);
+}
+
+.code-box > :is(pre, code) {
+  flex: 1 1 0;
+  align-self: center;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+
+.code-box.inline > code {
+  flex-basis: auto;
+}
+
+/* Over the frame's own line, so one line of code is 44px high in all. */
+.code-copy {
+  position: relative;
+  top: auto;
+  right: auto;
+  flex: none;
+  align-self: flex-start;
+  margin: -1px -1px -1px 0;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.code-copy-button,
+.code-copy-button:hover {
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  background: none;
+}
+
+/* "Copied" takes the icon's place, so it covers no code. */
+.code-copy-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 13px;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.code-copy-status + .code-copy-button svg {
+  visibility: hidden;
+}
+
+/* No visible working line (the lead's is for screen readers; its Shell is in the feed): the row shrinks to a gap. */
+.bubble-chat .status-row:not(:has(.working-line:not(:empty):not(.shell-line))) {
+  height: 6px;
+  padding-block: 0;
+}
+
+.bubble-chat .permission-asks {
+  max-height: 62%;
+  padding: 6px 12px;
+}
+
+.bubble-chat .permission-ask {
+  flex: none;
+  padding: 14px;
+}
+
+/* The box: one line high while empty. */
+.bubble-chat .composer,
+.lead-chat .channel.in-drawer .composer,
+.lead-chat > .composer {
+  padding: 6px 8px 8px;
+}
+
+.bubble-chat .composer-box,
+.lead-chat .composer-box {
+  gap: 0;
+  padding: 3px;
+  border-radius: 26px;
+}
+
+.composer-box .composer-field,
+.lead-chat .composer-box .composer-field {
+  flex: 1 1 0;
+  align-self: center;
+  order: 2;
+  margin: 6px 4px;
+}
+
+.composer-box > * {
+  order: 3;
+}
+
+.composer-box .composer-tools {
+  order: 1;
+  border-radius: 50%;
+  transition: rotate var(--ease);
+}
+
+.composer-box.tools-open .composer-tools {
+  rotate: 45deg;
+}
+
+.composer-box :is(.composer-aside, .attach) {
+  order: 1;
+  margin: 0;
+}
+
+.composer-aside {
+  display: flex;
+}
+
+.composer-aside .stand-btn {
+  justify-content: center;
+  width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+}
+
+.composer-aside .stand-label {
+  display: none;
+}
+
+/* Over selected text. Out of the flow, so the box keeps its height; the gap leaves the place just above the text
+   to the phone's own Copy / Paste menu. */
+.composer-box {
+  position: relative;
+}
+
+.composer-box .selection-format {
+  position: absolute;
+  z-index: 6;
+  right: 0;
+  bottom: calc(100% + 60px);
+  left: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.selection-format .format-bar {
+  flex: none;
+  gap: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+  pointer-events: auto;
+}
+
+/* A small round button in a full-size target. */
+.attachment-remove {
+  top: -14px;
+  left: 40px;
+  border: 9px solid transparent;
+  background: var(--border) padding-box;
+}
+
+.composer-box .format-btn {
+  width: 48px;
+  height: var(--tap);
+}
+
+.composer-box :is(.mic, .talk-round, .send-round) {
+  width: var(--tap);
+  height: var(--tap);
+  margin: 0;
+}
+
+.composer-box .talk-round {
+  border-color: transparent;
+}
+
+/* Talk while empty, Send once there is something to send: the text keeps its room. */
+.composer-box:has(.send-round:not(:disabled)) .talk-round:not(.on),
+.composer-box:has(.talk-round) .send-round:disabled {
+  display: none;
+}
+
+/* A finger has no Tab or Esc. */
+.composer-box .composer-hint,
+.composer-box kbd {
+  display: none;
+}
+
+.composer-box :is(.voice-note, .talk-note) {
+  flex-basis: 100%;
+  order: -1;
+  padding: 6px 12px;
+}
+
+/* Decisions and Allow / Deny. The card scrolls as one when it is taller than its share. */
+.deck {
+  width: calc(100% - 16px);
+  margin-top: 6px;
+}
+
+.deck-card {
+  max-height: calc(var(--screen-h, 100dvh) * 0.64);
+  padding: 6px 14px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.deck-card > * {
+  flex: none;
+}
+
+.deck-top {
+  min-height: var(--tap);
+  margin: 0 -10px;
+  white-space: nowrap;
+}
+
+.deck-about {
+  min-width: 0;
+}
+
+.deck-nb {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+}
+
+.deck-pips {
+  display: none;
+}
+
+.deck-menu-list {
+  top: 44px;
+  bottom: auto;
+}
+
+.deck-card .deck-cmd,
+.permission-call {
+  max-height: calc(var(--screen-h, 100dvh) * 0.34);
+  padding-right: 8px;
+  font-size: 13px;
+}
+
+.deck-acts,
+.permission-ask-actions {
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.deck-acts .btn,
+.permission-ask-actions .btn {
+  flex: 1 1 auto;
+  min-width: calc(50% - 6px);
+  justify-content: center;
+  height: auto;
+  min-height: 48px;
+  padding: 8px 12px;
+  font-size: 16px;
+  white-space: normal;
+}
+
+.deck-line {
+  height: var(--tap);
+}
+
+/* Dialogs: sheets from the bottom, full width, above the keyboard. */
+.overlay,
+.search-overlay {
+  top: var(--screen-top, 0);
+  bottom: auto;
+  height: var(--screen-h, 100dvh);
+  padding: calc(env(safe-area-inset-top) + 12px) 0 0;
+  align-items: flex-end;
+}
+
+.overlay > .dialog,
+.overlay > .dialog.wide,
+.overlay > .dialog.large,
+.overlay > .dialog:has(.guide) {
+  width: 100%;
+  max-width: none;
+  max-height: 100%;
+  padding: 14px 16px calc(16px + var(--safe-bottom));
+  border-width: 1px 0 0;
+  border-radius: 18px 18px 0 0;
+  overscroll-behavior: contain;
+}
+
+/* Setup brings its own frame (setup.css). */
+.overlay:has(> .dialog .setup-frame) {
+  align-items: flex-end;
+  padding: calc(env(safe-area-inset-top) + 12px) 0 0;
+}
+
+.overlay > .dialog.wide:has(.setup-frame) {
+  height: 100%;
+  padding: 0 0 var(--safe-bottom);
+}
+
+fieldset:has(> .emoji-grid) {
+  min-width: 0;
+}
+
+.emoji-cell {
+  min-width: 0;
+}
+
+.emoji-other .field {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.emoji-none {
+  min-width: var(--tap);
+  min-height: var(--tap);
+}
+
+/* A long sheet scrolls under its buttons. */
+.dialog-actions {
+  position: sticky;
+  bottom: calc(-16px - var(--safe-bottom));
+  z-index: 1;
+  padding: 10px 0 calc(16px + var(--safe-bottom));
+  margin-bottom: calc(-16px - var(--safe-bottom));
+  background: var(--panel);
+  gap: 12px;
+}
+
+.dialog-actions .btn {
+  flex: 1 1 0;
+}
+
+.search-overlay {
+  align-items: flex-start;
+}
+
+.search-box {
+  width: calc(100% - 16px);
+}
+
+.search-res {
+  max-height: calc(var(--screen-h, 100dvh) - env(safe-area-inset-top) - 100px);
+}
+
+/* Panels over the page. */
+.details,
+.panels-drawer {
+  width: min(100%, 560px);
+}
+
 @media (max-width: 559px) {
-  :root {
-    --tap: 44px;
-    --safe-bottom: env(safe-area-inset-bottom);
-  }
-
-  /* The keyboard covers the home bar. */
-  :root[data-keyboard] {
-    --safe-bottom: 0px;
-  }
-
-  /* The app fills what shows: under a moving address bar (dvh) and above the keyboard (phoneScreen.ts). */
-  html:has(.app),
-  html:has(.app) body {
-    overflow: hidden;
-    overscroll-behavior: none;
-  }
-
-  .app {
-    /* iOS sends a tap outside an open menu only where the page looks clickable. */
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    position: relative;
-    top: var(--screen-top, 0);
-    height: var(--screen-h, 100dvh);
-  }
-
-  /* iOS zooms in on a field with smaller text. */
-  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
-  select,
-  textarea,
-  .composer-field {
-    font-size: 16px !important;
-  }
-
-  button,
-  a,
-  summary,
-  label {
-    touch-action: manipulation;
-  }
-
-  /* Tap targets. */
-  .btn,
-  .menu .menu-item,
-  .profile-menu :is(button, a),
-  .segmented button {
-    min-height: var(--tap);
-  }
-
-  .app .btn.small {
-    min-height: var(--tap);
-  }
-
-  select,
-  .field:not(textarea) {
-    min-height: var(--tap);
-  }
-
-  .setup-actions .btn,
-  .btn.primary {
-    justify-content: center;
-  }
-
-  .icon-btn {
-    display: inline-grid;
-    place-items: center;
-    min-width: var(--tap);
-    min-height: var(--tap);
-  }
-
-  /* Text links inside lines keep their size; the finger gets more around them. */
-  .link,
-  .link-button,
-  .mark-read,
-  .reset,
-  .avatar-button,
-  button.space-chip,
-  .msg-text a,
-  .settings-page [role="switch"] {
-    position: relative;
-  }
-
-  .link::after,
-  .link-button::after,
-  .mark-read::after,
-  .reset::after,
-  .avatar-button::after,
-  button.space-chip::after,
-  .msg-text a::after,
-  .settings-page [role="switch"]::before {
-    position: absolute;
-    inset: -12px -6px;
-    content: "";
-  }
-
-  details > summary {
-    padding-block: 13px;
-  }
-
-  .segmented button {
-    min-width: var(--tap);
-  }
-
-  .activity-lead-list a {
-    min-height: var(--tap);
-  }
-
-  label:has(> input:is([type="checkbox"], [type="radio"])) {
-    padding-block: 11px;
-  }
-
-  /* No bottom bar: the page sits on the safe area. */
-  .app .shell {
-    box-sizing: border-box;
-    padding-bottom: var(--safe-bottom);
-  }
-
-  .level-back {
-    position: relative;
-  }
-
-  .level-back > .back-dot {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-  }
-
-  /* While typing in the message box, cards step aside for the conversation. */
-  :root[data-keyboard] .channel:has(.composer-input:focus) :is(.deck, .permission-asks) {
-    display: none;
-  }
-
-  .devices-pill {
-    display: none;
-  }
-
-  /* One row on top: on Lead the projects, elsewhere the page's own title, with the profile at its right. */
-  .app[data-layout="compact"] .topbar {
-    gap: 0;
-    min-height: 52px;
-    padding: 0 8px;
-  }
-
-  .app .topbar-start {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  .app .topbar-end {
-    flex: none;
-    gap: 0;
-    margin-left: 0;
-  }
-
-  .app .topbar-rail:empty,
-  .app .topbar-start:empty {
-    display: block;
-  }
-
-  .app .topbar .profile-bar {
-    min-width: var(--tap);
-    min-height: var(--tap);
-    justify-content: center;
-  }
-
-  .app:not(:has(.lead-home)) .topbar {
-    z-index: 4;
-    margin-bottom: -52px;
-    border-bottom: 0;
-    background: none;
-    pointer-events: none;
-  }
-
-  .app:not(:has(.lead-home)) .topbar:is(:focus-within, :has(.profile-menu)) {
-    z-index: 8;
-  }
-
-  .app:not(:has(.lead-home)) .topbar > * > * {
-    pointer-events: auto;
-  }
-
-  .shell > .channel > .channel-head,
-  .shell > * > .channel > .channel-head {
-    min-height: 52px;
-    padding-right: 152px;
-  }
-
-  /* The title gives way first: it is cut with an ellipsis before the ring, Auto or profile move. */
-  :is(.shell > .channel > .channel-head, .shell > * > .channel > .channel-head) > h1 {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .shell > .channel > .pad:first-child {
-    padding-top: 60px;
-  }
-
-  .app .topbar .profile-menu {
-    top: calc(env(safe-area-inset-top) + 54px);
-    max-height: calc(var(--screen-h, 100dvh) - env(safe-area-inset-top) - 54px - 8px);
-  }
-
-  /* Projects: an icon-only button in the top bar (the tab bar says where you are); the list is a drawer. */
-  .projects-button {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: var(--tap);
-    min-height: var(--tap);
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-  }
-
-  .projects-button .lead-st {
-    position: absolute;
-    top: 9px;
-    right: 7px;
-  }
-
-  /* Progress of the running jobs, at the far end: one fixed size, so nothing moves as it changes. */
-  .topbar-rail {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-  }
-
-  /* The fixed place of the progress ring and the lead's Auto: first in the top bar's right zone, on every page. */
-  .topbar-live {
-    display: flex;
-    flex: none;
-    align-items: center;
-  }
-
-  /* Whatever mounts first, the ring is directly left of Auto; nothing here pushes with auto margins. */
-  .topbar-live .progress-ring {
-    order: 1;
-  }
-
-  /* The lead's Ask / Auto: a small label; a tap opens the two choices under it. */
-  .lead-mode-label {
-    display: inline-flex;
-    flex: none;
-    order: 2;
-    align-items: center;
-  }
-
-  .lead-mode-chip {
-    min-width: var(--tap);
-    min-height: var(--tap);
-    padding: 0 6px;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: 13px;
-  }
-
-  .lead-mode-chip[aria-expanded="true"] {
-    color: var(--text);
-  }
-
-  /* Under the top bar, at the right edge, like the profile menu. */
-  .lead-mode-menu {
-    position: fixed;
-    top: calc(env(safe-area-inset-top) + 54px);
-    right: 12px;
-    z-index: 30;
-    display: flex;
-    flex-direction: column;
-    width: min(260px, calc(100vw - 24px));
-    padding: 4px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--panel);
-    box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
-  }
-
-  .lead-mode-menu button {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-height: var(--tap);
-    padding: 8px 10px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    text-align: left;
-  }
-
-  .lead-mode-menu button[aria-checked="true"] {
-    background: var(--surface-2);
-  }
-
-  .lead-mode-name {
-    font-weight: 600;
-  }
-
-  .lead-mode-what {
-    color: var(--muted);
-    font-size: 13px;
-  }
-
-  .lead-mode-menu .inline-error {
-    padding: 4px 10px;
-  }
-
-  .progress-ring {
-    position: relative;
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--tap);
-    height: var(--tap);
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-size: 10px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.04em;
-  }
-
-  /* A count or a tick needs less room: closer to the icons beside it. */
-  .progress-ring.short {
-    --ring-inset: 9px;
-    font-size: 13px;
-  }
-
-  .progress-ring::before {
-    content: "";
-    position: absolute;
-    inset: var(--ring-inset, 7px);
-    border-radius: 50%;
-    background: conic-gradient(var(--working) calc(var(--p) * 1%), color-mix(in srgb, var(--muted) 30%, transparent) 0);
-    -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
-    mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
-  }
-
-  /* Strips that scroll sideways fade on the side that hides more. */
-  .settings-page .side-nav {
-    --fade-before: 0px;
-    --fade-after: 0px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    mask-image: linear-gradient(to right, transparent, #000 var(--fade-before), #000 calc(100% - var(--fade-after)), transparent);
-  }
-
-  [data-more-before] {
-    --fade-before: 36px !important;
-  }
-
-  [data-more-after] {
-    --fade-after: 36px !important;
-  }
-
-  .space-status {
-    display: block;
-    overflow: hidden;
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 400;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .space-status.needs {
-    color: var(--needs-text);
-  }
-
-  .needs-dot {
-    flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--needs);
-  }
-
-  .projects-drawer .nav-item:has(.space-status) {
-    min-height: 56px;
-  }
-
-  .projects-drawer .nav-item:has(.space-status) > .truncate {
-    flex: 1 1 0;
-  }
-
-  .member-info {
-    margin-left: auto;
-    color: var(--muted);
-  }
-
-  /* Levels 2 and 3, a space and its pages: one row with Back. Search and the profile are one level up;
-     the bar stays in place for Search from the menu and for Ctrl+K. */
-  .level-head {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 2px;
-    box-sizing: border-box;
-    min-height: 52px;
-    padding: 0 6px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .level-back,
-  .level-more {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: var(--tap);
-    height: var(--tap);
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: none;
-    color: var(--text);
-  }
-
-  .channel-head > .level-back {
-    margin-left: -12px;
-  }
-
-  .shell > * > .channel-head:has(> .level-back),
-  .shell > * > * > .channel-head:has(> .level-back) {
-    gap: 8px;
-    padding-right: 8px;
-  }
-
-  .channel-head:has(> .level-back) .segmented button {
-    padding-inline: 8px;
-  }
-
-  :is(.level-back, .level-more):active {
-    background: var(--hover);
-  }
-
-  .level-text {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  .level-text h1 {
-    margin: 0;
-    overflow: hidden;
-    font-size: 17px;
-    line-height: 22px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .level-sub {
-    display: flex;
-    gap: 8px;
-    overflow: hidden;
-    color: var(--muted);
-    font-size: 13px;
-    line-height: 18px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* The finger gets the whole text block: name and count. */
-  .level-text:has(.level-agents) {
-    position: relative;
-  }
-
-  .level-agents {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-  }
-
-  .level-agents::after {
-    position: absolute;
-    inset: -2px 0;
-    content: "";
-  }
-
-  .app:has(.level-back) .topbar {
-    opacity: 0;
-  }
-
-  .app:has(.level-back) .topbar > *,
-  .app:has(.level-back) .topbar > * > * {
-    pointer-events: none;
-  }
-
-  .level-page {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-  }
-
-  .level-page > :not(.level-head) {
-    flex: 1 1 0;
-    min-height: 0;
-  }
-
-  /* The page's own row has said it. */
-  .level-page .decisions-head :is(h2, .btn:first-child) {
-    display: none;
-  }
-
-  .sheet-about {
-    padding: 0 12px 6px;
-    font-size: 14px;
-  }
-
-  .sheet-about:empty {
-    display: none;
-  }
-
-  .sheet-agents {
-    padding: 0 4px;
-  }
-
-  .sheet-agents :is(.member, .link, .member-row) {
-    min-height: var(--tap);
-  }
-
-  .sheet-agents :is(.member-name-button, .link) {
-    font-size: 16px;
-  }
-
-  /* Projects: a drawer from the left, over a dimmed page that closes it. */
-  .projects-drawer {
-    position: fixed;
-    top: calc(var(--screen-top, 0px) + env(safe-area-inset-top));
-    bottom: 0;
-    left: 0;
-    z-index: 10;
-    width: min(340px, calc(100% - 56px));
-    border-right: 1px solid var(--border);
-    background: var(--side-bg);
-    box-shadow: 0 6px 20px var(--bar-shadow);
-  }
-
-  .list-backdrop {
-    position: fixed;
-    bottom: 0;
-    z-index: 9;
-    background: light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.6));
-  }
-
-  /* The space sidebar in the drawer: it scrolls on its own, with room to breathe. */
-  .projects-drawer {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .projects-drawer > .sidebar {
-    flex: 1 1 0;
-    min-height: 0;
-  }
-
-  :is(.list-column, .projects-drawer) .side-scroll {
-    padding: 10px 12px 20px;
-    overscroll-behavior: contain;
-  }
-
-  :is(.list-column, .projects-drawer) :is(.nav-item, .member, .link) {
-    min-height: var(--tap);
-  }
-
-  :is(.list-column, .projects-drawer) :is(.nav-item, .link, .member-name-button) {
-    font-size: 16px;
-  }
-
-  :is(.list-column, .projects-drawer) .member {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-  }
-
-  :is(.list-column, .projects-drawer) .side-heading {
-    margin-top: 18px;
-    font-size: 12px;
-  }
-
-  :is(.list-column, .projects-drawer) .group-head .side-heading {
-    margin-top: 0;
-  }
-
-  /* Messages. */
-  .bubble-chat {
-    --chat-pad: 12px;
-  }
-
-  /* Code: the box is the frame, the code scrolls in its own column and the copy button has the one at its right. */
-  .code-box {
-    display: flex;
-    box-sizing: border-box;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    background: var(--code-bg);
-  }
-
-  .code-box.inline {
-    display: inline-flex;
-  }
-
-  .code-box:has(> .rt-pre) {
-    margin: 4px 0;
-  }
-
-  .code-box:has(> .step-error) {
-    border-color: var(--error);
-  }
-
-  .code-box > :is(pre, code) {
-    flex: 1 1 0;
-    align-self: center;
-    min-width: 0;
-    margin: 0;
-    border: 0;
-    background: none;
-  }
-
-  .code-box.inline > code {
-    flex-basis: auto;
-  }
-
-  /* Over the frame's own line, so one line of code is 44px high in all. */
-  .code-copy {
-    position: relative;
-    top: auto;
-    right: auto;
-    flex: none;
-    align-self: flex-start;
-    margin: -1px -1px -1px 0;
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .code-copy-button,
-  .code-copy-button:hover {
-    width: var(--tap);
-    height: var(--tap);
-    border: 0;
-    background: none;
-  }
-
-  /* "Copied" takes the icon's place, so it covers no code. */
-  .code-copy-status {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    border: 0;
-    background: none;
-    line-height: 13px;
-    text-align: center;
-    white-space: normal;
-    pointer-events: none;
-  }
-
-  .code-copy-status + .code-copy-button svg {
-    visibility: hidden;
-  }
-
-  /* No visible working line (the lead's is for screen readers; its Shell is in the feed): the row shrinks to a gap. */
-  .bubble-chat .status-row:not(:has(.working-line:not(:empty):not(.shell-line))) {
-    height: 6px;
-    padding-block: 0;
-  }
-
-  .bubble-chat .permission-asks {
-    max-height: 62%;
-    padding: 6px 12px;
-  }
-
-  .bubble-chat .permission-ask {
-    flex: none;
-    padding: 14px;
-  }
-
-  /* The box: one line high while empty. */
-  .bubble-chat .composer,
-  .lead-chat .channel.in-drawer .composer,
-  .lead-chat > .composer {
-    padding: 6px 8px 8px;
-  }
-
-  .bubble-chat .composer-box,
-  .lead-chat .composer-box {
-    gap: 0;
-    padding: 3px;
-    border-radius: 26px;
-  }
-
-  .composer-box .composer-field,
-  .lead-chat .composer-box .composer-field {
-    flex: 1 1 0;
-    align-self: center;
-    order: 2;
-    margin: 6px 4px;
-  }
-
-  .composer-box > * {
-    order: 3;
-  }
-
-  .composer-box .composer-tools {
-    order: 1;
-    border-radius: 50%;
-    transition: rotate var(--ease);
-  }
-
-  .composer-box.tools-open .composer-tools {
-    rotate: 45deg;
-  }
-
-  .composer-box :is(.composer-aside, .attach) {
-    order: 1;
-    margin: 0;
-  }
-
-  .composer-aside {
-    display: flex;
-  }
-
-  .composer-aside .stand-btn {
-    justify-content: center;
-    width: var(--tap);
-    min-height: var(--tap);
-    padding: 0;
-  }
-
-  .composer-aside .stand-label {
-    display: none;
-  }
-
-  /* Over selected text. Out of the flow, so the box keeps its height; the gap leaves the place just above the text
-     to the phone's own Copy / Paste menu. */
-  .composer-box {
-    position: relative;
-  }
-
-  .composer-box .selection-format {
-    position: absolute;
-    z-index: 6;
-    right: 0;
-    bottom: calc(100% + 60px);
-    left: 0;
-    display: flex;
-    justify-content: center;
-    pointer-events: none;
-  }
-
-  .selection-format .format-bar {
-    flex: none;
-    gap: 0;
-    padding: 2px 6px;
-    border: 1px solid var(--line-strong);
-    border-radius: 24px;
-    background: var(--panel);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
-    pointer-events: auto;
-  }
-
-  /* A small round button in a full-size target. */
-  .attachment-remove {
-    top: -14px;
-    left: 40px;
-    border: 9px solid transparent;
-    background: var(--border) padding-box;
-  }
-
-  .composer-box .format-btn {
-    width: 48px;
-    height: var(--tap);
-  }
-
-  .composer-box :is(.mic, .talk-round, .send-round) {
-    width: var(--tap);
-    height: var(--tap);
-    margin: 0;
-  }
-
-  .composer-box .talk-round {
-    border-color: transparent;
-  }
-
-  /* Talk while empty, Send once there is something to send: the text keeps its room. */
-  .composer-box:has(.send-round:not(:disabled)) .talk-round:not(.on),
-  .composer-box:has(.talk-round) .send-round:disabled {
-    display: none;
-  }
-
-  /* A finger has no Tab or Esc. */
-  .composer-box .composer-hint,
-  .composer-box kbd {
-    display: none;
-  }
-
-  .composer-box :is(.voice-note, .talk-note) {
-    flex-basis: 100%;
-    order: -1;
-    padding: 6px 12px;
-  }
-
-  /* Decisions and Allow / Deny. The card scrolls as one when it is taller than its share. */
-  .deck {
-    width: calc(100% - 16px);
-    margin-top: 6px;
-  }
-
-  .deck-card {
-    max-height: calc(var(--screen-h, 100dvh) * 0.64);
-    padding: 6px 14px 14px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .deck-card > * {
-    flex: none;
-  }
-
-  .deck-top {
-    min-height: var(--tap);
-    margin: 0 -10px;
-    white-space: nowrap;
-  }
-
-  .deck-about {
-    min-width: 0;
-  }
-
-  .deck-nb {
-    flex: none;
-    width: var(--tap);
-    height: var(--tap);
-  }
-
-  .deck-pips {
-    display: none;
-  }
-
-  .deck-menu-list {
-    top: 44px;
-    bottom: auto;
-  }
-
-  .deck-card .deck-cmd,
-  .permission-call {
-    max-height: calc(var(--screen-h, 100dvh) * 0.34);
-    padding-right: 8px;
-    font-size: 13px;
-  }
-
-  .deck-acts,
-  .permission-ask-actions {
-    gap: 12px;
-    margin-top: 4px;
-  }
-
-  .deck-acts .btn,
-  .permission-ask-actions .btn {
-    flex: 1 1 auto;
-    min-width: calc(50% - 6px);
-    justify-content: center;
-    height: auto;
-    min-height: 48px;
-    padding: 8px 12px;
-    font-size: 16px;
-    white-space: normal;
-  }
-
-  .deck-line {
-    height: var(--tap);
-  }
-
-  /* Dialogs: sheets from the bottom, full width, above the keyboard. */
-  .overlay,
-  .search-overlay {
-    top: var(--screen-top, 0);
-    bottom: auto;
-    height: var(--screen-h, 100dvh);
-    padding: calc(env(safe-area-inset-top) + 12px) 0 0;
-    align-items: flex-end;
-  }
-
-  .overlay > .dialog,
-  .overlay > .dialog.wide,
-  .overlay > .dialog.large,
-  .overlay > .dialog:has(.guide) {
-    width: 100%;
-    max-width: none;
-    max-height: 100%;
-    padding: 14px 16px calc(16px + var(--safe-bottom));
-    border-width: 1px 0 0;
-    border-radius: 18px 18px 0 0;
-    overscroll-behavior: contain;
-  }
-
-  /* Setup brings its own frame (setup.css). */
-  .overlay:has(> .dialog .setup-frame) {
-    align-items: flex-end;
-    padding: calc(env(safe-area-inset-top) + 12px) 0 0;
-  }
-
-  .overlay > .dialog.wide:has(.setup-frame) {
-    height: 100%;
-    padding: 0 0 var(--safe-bottom);
-  }
-
-  fieldset:has(> .emoji-grid) {
-    min-width: 0;
-  }
-
-  .emoji-cell {
-    min-width: 0;
-  }
-
-  .emoji-other .field {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .emoji-none {
-    min-width: var(--tap);
-    min-height: var(--tap);
-  }
-
-  /* A long sheet scrolls under its buttons. */
-  .dialog-actions {
-    position: sticky;
-    bottom: calc(-16px - var(--safe-bottom));
-    z-index: 1;
-    padding: 10px 0 calc(16px + var(--safe-bottom));
-    margin-bottom: calc(-16px - var(--safe-bottom));
-    background: var(--panel);
-    gap: 12px;
-  }
-
-  .dialog-actions .btn {
-    flex: 1 1 0;
-  }
-
-  .search-overlay {
-    align-items: flex-start;
-  }
-
-  .search-box {
-    width: calc(100% - 16px);
-  }
-
-  .search-res {
-    max-height: calc(var(--screen-h, 100dvh) - env(safe-area-inset-top) - 100px);
-  }
-
-  /* Panels over the page. */
-  .app:not([data-layout="wide"]) .details,
+  .details,
   .panels-drawer {
-    width: 100%;
     border-left: 0;
   }
+}
 
-  .details .channel-head {
-    min-height: 52px;
+.details .channel-head {
+  min-height: 52px;
+}
+
+/* Settings. */
+.app .btn.back-to-chat {
+  justify-content: center;
+  width: var(--tap);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  font-size: 20px;
+}
+
+.app .back-to-chat .back-label {
+  display: none;
+}
+
+.app .settings-page .btn.back-to-chat,
+.app .usage-page .btn.back-to-chat {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+
+.app .back-to-chat > .tab-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.settings-page .channel-head,
+.usage-page .channel-head {
+  gap: 8px;
+  padding-left: 8px;
+}
+
+.settings-page .channel-head h1,
+.usage-page .channel-head h1 {
+  font-size: 17px;
+}
+
+.settings-v2 {
+  padding: 4px 12px 40px;
+}
+
+.settings-page .side-nav {
+  margin: 0;
+  padding: 0 8px 6px;
+}
+
+.settings-page .side-nav button {
+  flex: none;
+  min-height: var(--tap);
+}
+
+.settings-page .phone-addr > p {
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.settings-page .seg button,
+.device-seg button {
+  min-width: var(--tap);
+  min-height: var(--tap);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .projects-drawer {
+    animation: drawer-in 160ms ease-out;
   }
+}
 
-  /* Settings. */
-  .app .btn.back-to-chat {
-    justify-content: center;
-    width: var(--tap);
-    padding: 0;
-    border-color: transparent;
-    background: none;
-    font-size: 20px;
-  }
-
-  .app .back-to-chat .back-label {
-    display: none;
-  }
-
-  .app .settings-page .btn.back-to-chat,
-  .app .usage-page .btn.back-to-chat {
-    position: relative;
-    top: auto;
-    left: auto;
-  }
-
-  .app .back-to-chat > .tab-dot {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-  }
-
-  .settings-page .channel-head,
-  .usage-page .channel-head {
-    gap: 8px;
-    padding-left: 8px;
-  }
-
-  .settings-page .channel-head h1,
-  .usage-page .channel-head h1 {
-    font-size: 17px;
-  }
-
-  .settings-v2 {
-    padding: 4px 12px 40px;
-  }
-
-  .settings-page .side-nav {
-    margin: 0;
-    padding: 0 8px 6px;
-  }
-
-  .settings-page .side-nav button {
-    flex: none;
-    min-height: var(--tap);
-  }
-
-  .settings-page .phone-addr > p {
-    margin: 0;
-    padding: 8px 12px;
-  }
-
-  .settings-page .seg button,
-  .device-seg button {
-    min-width: var(--tap);
-    min-height: var(--tap);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .projects-drawer {
-      animation: drawer-in 160ms ease-out;
-    }
-  }
-
-  @keyframes drawer-in {
-    from {
-      transform: translateX(-100%);
-    }
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
   }
 }
 
@@ -1273,5 +1269,17 @@
     flex: none;
     min-height: 36px;
     font-size: 15px;
+  }
+}
+
+/* A wide screen: the same page, centred on the Lead's column (leadHome.css --lead-col). */
+@media (min-width: 960px) {
+  .app {
+    --wide-pad: max(8px, calc((100% - max(min(1100px, 85%), 820px)) / 2));
+  }
+
+  .app .topbar,
+  .shell > .channel:not(.lead-home) {
+    padding-inline: var(--wide-pad);
   }
 }

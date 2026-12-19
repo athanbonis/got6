@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { PresenceView } from "../../src/shared/presence.js"
-import { createTypingReporter, devicesPill, talkElsewhereText, talkMovedAway, typingLine } from "../../web/src/presence.js"
+import { createTypingReporter, talkElsewhereText, talkMovedAway, typingLine } from "../../web/src/presence.js"
 
 const view = (extra: Partial<PresenceView> = {}): PresenceView => ({ typing: [], devices: ["This PC"], talk: null, ...extra })
 
@@ -9,12 +9,6 @@ test("the typing line names other devices typing to these agents only", () => {
   expect(typingLine(view({ typing: [{ paneId: "p2", device: "Laptop" }] }), ["p1"])).toBeNull()
   expect(typingLine(view({ typing: [{ paneId: "p1", device: "Laptop" }, { paneId: "p1", device: "Laptop" }] }), ["p1"])).toBe("Typing on Laptop")
   expect(typingLine(view({ typing: [{ paneId: "p1", device: "Laptop" }, { paneId: "p1", device: "This PC" }] }), ["p1"])).toBe("Typing on Laptop and This PC")
-})
-
-test("the devices pill shows only with more than one device", () => {
-  expect(devicesPill(null)).toBeNull()
-  expect(devicesPill(view())).toBeNull()
-  expect(devicesPill(view({ devices: ["This PC", "Laptop"] }))).toBe("2 devices")
 })
 
 test("Talk ends here only when it moved after this page took it", () => {

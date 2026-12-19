@@ -1,4 +1,4 @@
-// Phone width: the same line the compact layout uses (layout.ts) and phoneLayout.css.
+// Phone width, for the handset rules in the stylesheets and the touch checks.
 export const PHONE_QUERY = "(max-width: 559px)"
 // A finger, at any width: a phone on its side is wider than PHONE_QUERY.
 export const TOUCH_QUERY = "(pointer: coarse)"

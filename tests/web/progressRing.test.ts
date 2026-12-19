@@ -8,7 +8,6 @@ import { overviewRing, type ChipProgress, type OverviewChip, type OverviewRing }
 
 // .tsx files: the root tsconfig (which checks tests) has no JSX, so they are imported by path.
 const RING = "../../web/src/ProgressRing.js"
-const STRIP = "../../web/src/ProgressStrip.js"
 
 const read = (file: string): string => readFileSync(path.resolve("web/src", file), "utf8").replace(/\r\n/g, "\n")
 const chip = (spaceId: string, progress: number | "done"): OverviewChip => {
@@ -60,17 +59,10 @@ test("the button: spoken label, and a tap opens the space or the list", async ()
   expect(opened).toEqual(["a", null])
 })
 
-test("the strip stays on wide windows; a phone gets the ring instead", async () => {
-  const { ProgressStrip } = (await import(STRIP)) as { ProgressStrip: FunctionComponent<{ spaces: readonly Space[]; agents: readonly Agent[]; messages: readonly Message[]; deskId: string | null; onOpen: (spaceId: string) => void }> }
-  const space: Space = { id: "w1", label: "Settings", homeFolder: null, homeLabel: null, topic: null, links: [] } as unknown as Space
-  const agent = { paneId: "a", workspaceId: "w1", name: "a", agentType: "claude", status: "working", subagents: [], steps: { done: 1, total: 4 } } as unknown as Agent
-  const html = renderToStaticMarkup(createElement(ProgressStrip, { spaces: [space], agents: [agent], messages: [], deskId: null, onOpen: () => undefined }))
-  expect(html).toBe('<div class="pg-strip" role="group" aria-label="Progress"><span class="pg-strip-lbl">Progress</span><button type="button" class="pg-chip" title="Opens that space&#x27;s Progress tab"><span>Settings</span><span class="p">25%</span></button></div>')
-  const pane = read("LeadHomePane.tsx")
-  expect(pane).toContain("{props.railSlot === undefined && <ProgressStrip ")
-  // The ring is drawn by the app on phones (see topbarRing.test.ts).
-  expect(read("App.tsx")).toContain("{phone && <ProgressRing ")
-  expect(read("App.tsx")).toContain('railSlot={mode === "compact" ? railSlot : undefined}')
+test("the ring is drawn by the app on every page, in the top bar", () => {
+  expect(read("LeadHomePane.tsx")).not.toContain("ProgressStrip")
+  expect(read("App.tsx")).toContain("<ProgressRing ")
+  expect(read("App.tsx")).toContain("railSlot={railSlot}")
 })
 
 test("the ring is one fixed 44px target, styled for phones only", () => {

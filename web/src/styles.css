@@ -189,27 +189,23 @@ textarea {
   cursor: pointer;
 }
 
-/* Top bar, then list column | main area | details. data-layout comes from layoutMode(). */
+/* One structure at every width: top bar, then the page; the space list is a drawer, details and panels open over the page. */
 .app {
-  /* Grows on large screens so agent names and model tags fit. */
-  --list-width: clamp(240px, 20vw, 300px);
   /* Kept free above the bottom edge for the message box. */
   --composer-room: 200px;
   overflow: hidden;
 }
 
-/* Spaces toggle, tabs, usage, profile. Above the shell so its menus cover it. */
-/* Wide: two zones, the start and the end. Narrow and compact fall back to one row (below). */
+/* Spaces button, progress ring, Auto, profile. Above the shell so its menus cover it. */
 .topbar {
   position: relative;
   z-index: 8;
   flex: none;
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 60px;
-  padding: 0 20px 0 12px;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 8px;
   background: var(--bg);
 }
 
@@ -223,88 +219,12 @@ textarea {
   display: none;
 }
 
-/* Empty on desktop (no tabs): it still holds the grid's first column. */
-.app:not([data-layout="compact"]) .topbar-start:empty {
-  display: block;
-}
-
-/* May shrink: the usage clips first. */
 .topbar-end {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
   min-width: 0;
-}
-
-/* The top bar's Lead button (LeadReturn) */
-
-.shell-nav {
-  display: flex;
-  flex: none;
-  gap: 4px;
-}
-
-.shell-tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  transition: color var(--ease), box-shadow var(--ease);
-}
-
-.shell-tab:hover {
-  color: var(--text);
-}
-
-/* The current tab: an ink underline, no fill. */
-.shell-tab.current {
-  color: var(--text);
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--text);
-}
-
-/* Top: a pill switch; the current tab is a raised pill. */
-.shell-nav-top {
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--surface-2);
-}
-
-.shell-nav-top .shell-tab {
-  min-height: 30px;
-  padding: 0 16px;
-  border-radius: 999px;
-  transition: color var(--ease), background var(--ease);
-}
-
-.shell-nav-top .shell-tab.current {
-  background: light-dark(var(--panel), var(--line-strong));
-  box-shadow: 0 1px 2px var(--bar-shadow);
-}
-
-/* The top bar shows words only; the bottom bar adds icons. */
-.shell-nav-top .tab-icon {
-  display: none;
-}
-
-/* A small, soft dot before the current tab's name. */
-.shell-nav-top .shell-tab.current::before {
-  content: "";
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--muted);
-  opacity: 0.7;
 }
 
 /* Lead has cards waiting: a small ink dot, vermilion when one blocks an agent. */
@@ -318,81 +238,6 @@ textarea {
 
 .tab-dot.needs {
   background: var(--needs);
-}
-
-.spaces-toggle {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-}
-
-.spaces-toggle[aria-expanded="true"] {
-  color: var(--text);
-}
-
-/* Right zone, before the profile. */
-.topbar-usage {
-  position: relative;
-  display: flex;
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.topbar-usage-open {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-}
-
-.topbar-usage-open:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: -2px;
-}
-
-.usage-ring {
-  display: inline-flex;
-  flex: none;
-}
-
-.usage-ring circle {
-  fill: none;
-  stroke-width: 2.6;
-}
-
-.usage-ring-track {
-  stroke: var(--line-strong);
-}
-
-.usage-ring-fill {
-  stroke: var(--ring-calm);
-}
-
-.usage-amber .usage-ring-fill {
-  stroke: var(--warm);
-}
-
-.usage-red .usage-ring-fill {
-  stroke: var(--error);
-}
-
-/* "2 devices": more than one device has the app open. */
-.devices-pill {
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--muted);
-  white-space: nowrap;
 }
 
 /* "Typing on Laptop": another page types to this chat. */
@@ -434,82 +279,18 @@ textarea {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--list-width) minmax(0, 1fr);
-}
-
-.shell.with-details {
-  grid-template-columns: var(--list-width) minmax(0, 1fr) minmax(280px, 380px);
-}
-
-/* Lead, and Spaces with its list hidden: the main area takes the full width. */
-.shell.no-list {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.shell.no-list.with-details {
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
-}
-
-.list-column {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  background: var(--side-bg);
-  border-right: 1px solid var(--border);
-}
-
-.shell.no-list .list-column {
-  display: none;
-}
-
-.list-column > * {
-  flex: 1;
-  min-height: 0;
-}
-
+/* The space list is the Lead page's drawer (phoneLayout.css); this dims the page behind it. */
 .list-backdrop {
   position: absolute;
   inset: 0;
   z-index: 5;
 }
 
-/* Narrow: the list column folds away; its tab, or the toggle, shows it over the main area. */
-.app[data-layout="narrow"] .shell,
-.app[data-layout="narrow"] .shell.with-details {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.app:not([data-layout="wide"]) .topbar {
-  display: flex;
-}
-
-.app:not([data-layout="wide"]) .topbar-end {
-  flex: 0 1 auto;
-  margin-left: auto;
-}
-
-.app[data-layout="narrow"] .topbar {
-  gap: 10px;
-  padding: 0 10px;
-}
-
-.app:not([data-layout="wide"]) .list-column {
-  display: none;
-}
-
-.app:not([data-layout="wide"]) .list-open .list-column {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 6;
-  display: flex;
-  width: min(300px, 100%);
-  box-shadow: 0 6px 20px var(--bar-shadow);
-}
-
-.app:not([data-layout="wide"]) .details {
+/* Details open over the page, from the right. */
+.details {
   position: absolute;
   top: 0;
   right: 0;
@@ -520,44 +301,12 @@ textarea {
   box-shadow: 0 6px 20px var(--bar-shadow);
 }
 
-/* Compact: the tabs become a bar along the bottom; the top bar keeps the profile. */
-.app[data-layout="compact"] .shell,
-.app[data-layout="compact"] .shell.with-details {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.app[data-layout="compact"] .topbar {
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 8px;
-}
-
-.app[data-layout="compact"] .topbar-usage {
-  display: none;
-}
-
-
-.app[data-layout="compact"] .topbar .profile-menu {
+.topbar .profile-menu {
   position: fixed;
   top: 54px;
   right: 8px;
   width: min(300px, calc(100vw - 16px));
   max-height: calc(100dvh - 54px - 8px);
-}
-
-.app[data-layout="compact"] .list-open .list-column {
-  width: min(320px, 100%);
-}
-
-/* Phone width. */
-@media (max-width: 559px) {
-  /* 16px text in fields, so the phone does not zoom in on focus. The composer's layers all inherit it. */
-  .app :is(input, select, textarea, .composer-field) {
-    font-size: 16px;
-  }
-
-  /* Search folds to its icon; in use, or holding text, it opens across the bar. */
-  
 }
 
 /* Sidebar */
@@ -1684,54 +1433,6 @@ button.quote-ref:hover {
   cursor: default;
 }
 
-/* Desktop: a small glass bar over selected text, placed by SelectionBar.tsx. Out of the flow, so nothing moves. */
-.selection-bar {
-  position: absolute;
-  z-index: 6;
-  top: 0;
-  left: 0;
-  animation: selection-bar-in 120ms ease-out;
-}
-
-.selection-bar .format-bar {
-  gap: 2px;
-  margin: 0;
-  padding: 3px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--panel) 72%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
-}
-
-.selection-bar .format-btn {
-  min-width: 32px;
-  height: 32px;
-  border-radius: 8px;
-}
-
-@keyframes selection-bar-in {
-  from {
-    opacity: 0;
-    translate: 0 3px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .selection-bar {
-    animation: none;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .selection-bar .format-bar {
-    background: var(--panel);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
 /* Send in every box: an icon-only round button at the bottom right. */
 .send-round {
   display: grid;
@@ -2442,16 +2143,8 @@ kbd {
   gap: 10px;
 }
 
-/* What it did: a reply's steps, each folded until opened. Wider than Details where there is room, for code. */
-.app[data-layout="wide"] .shell.with-details:has(> .what-it-did) {
-  grid-template-columns: var(--list-width) minmax(0, 1fr) minmax(320px, 520px);
-}
-
-.app[data-layout="wide"] .shell.no-list.with-details:has(> .what-it-did) {
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 520px);
-}
-
-.app:not([data-layout="wide"]) .what-it-did {
+/* What it did: a reply's steps, each folded until opened. Wider than Details, for code. */
+.what-it-did {
   width: min(520px, 100%);
 }
 
@@ -2961,82 +2654,6 @@ button.step-head:focus-visible {
   padding: 6px 8px;
 }
 
-.topbar-usage-text {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.topbar-usage-window {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  /* Tight line boxes so the labels centre on the ring, not on their line height. */
-  line-height: 1;
-}
-
-/* The reset label takes the ring's colour. */
-.usage-ring-label {
-  display: inline-flex;
-  align-items: center;
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-amber .usage-ring-label {
-  color: var(--warn-text);
-  font-weight: 600;
-}
-
-.usage-red .usage-ring-label {
-  color: var(--error);
-  font-weight: 600;
-}
-
-.usage-ring-word {
-  white-space: pre;
-}
-
-.usage-reset-icon {
-  display: none;
-  margin-right: 2px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* Three or more accounts, or a narrow bar: a reset icon instead of "resets". */
-.topbar-usage-compact .usage-reset-icon {
-  display: block;
-}
-
-.topbar-usage-compact .usage-ring-word-wide {
-  display: none;
-}
-
-@media (max-width: 1300px) {
-  .topbar-usage .usage-reset-icon {
-    display: block;
-  }
-
-  .topbar-usage .usage-ring-word-wide {
-    display: none;
-  }
-}
-
-.topbar-usage-name {
-  color: var(--muted);
-  font-size: 11.5px;
-}
-
 .space-head {
   flex-wrap: wrap;
 }
@@ -3287,29 +2904,6 @@ button.step-head:focus-visible {
 .link-edit-url {
   flex: 1;
   min-width: 10em;
-}
-
-.topbar-usage-accounts {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-/* A hairline between accounts. */
-.topbar-usage-text + .topbar-usage-text {
-  padding-left: 14px;
-}
-
-.topbar-usage-text + .topbar-usage-text::before {
-  content: "";
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  width: 1px;
-  background: var(--line-strong);
 }
 
 .usage-details + .usage-details {

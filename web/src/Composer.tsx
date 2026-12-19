@@ -5,8 +5,6 @@ import type { PastedRange } from "../../src/shared/pastedText.js"
 import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { agentRenameErrorText } from "./agentRename.js"
 import { caretScrollTop, chatWindowRoom, composerHeight } from "./chatLayout.js"
-import { layoutMode } from "./layout.js"
-import { useLayoutMode } from "./useLayoutMode.js"
 import { shownHeight } from "./phoneScreen.js"
 import { briefDispatch, hintKeyAction, oldCommandNote, parseBriefCommand, parseCommand, parseStatusCommand, resolveEndTarget, resolveRenameTarget } from "./commands.js"
 import { commandWarning, got6Action, got6Entries, groupStarts, LEAD_OWN_COMMANDS, ownCommandOf, slashMenu, slashQuery, type SlashEntry } from "./slashMenu.js"
@@ -26,7 +24,6 @@ import { Avatar } from "./Avatar.js"
 import { useAttachments } from "./useAttachments.js"
 import { activeStyles, applyEdit, continueList, formatEdit, formatForKey, type FormatStyle, type Selection, type TextEdit } from "./composeFormat.js"
 import { FormatBar, SELECTION_STYLES } from "./FormatBar.js"
-import { SelectionBar } from "./SelectionBar.js"
 import { insideOpenFence } from "./codeFence.js"
 import { expandPastes, isLongPaste, normalizePaste, pasteToken, pasteTokens, tokenDeleteEdit, type PasteToken } from "./pastedText.js"
 import { isKeptPaste, keepPaste, keptPaste } from "./pasteStore.js"
@@ -133,7 +130,7 @@ function useAutoHeight(input: RefObject<HTMLTextAreaElement | null>, mirror: Ref
         contentHeight: copy.scrollHeight,
         minHeight: copy.clientHeight,
         windowHeight: panel === null ? shownHeight() : panel.clientHeight,
-        compact: layoutMode(window.innerWidth) === "compact",
+        compact: true,
         room: feed === null ? undefined : chatWindowRoom({ boxHeight: element.clientHeight, feedHeight: feed.clientHeight }),
         lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight) || 0,
       })
@@ -279,11 +276,10 @@ export function Composer(props: ComposerProps) {
   const pick = (agent: Agent): void => change(`@${agent.name} `)
   const complete = (entry: SlashEntry): void => change(entry.insert)
 
-  // Formatting shows only over selected text. A phone's box starts one line high; on the Lead, "+" holds images and the chart.
-  const phone = useLayoutMode() === "compact"
-  const rows = phone ? 1 : 2
+  // Formatting shows only over selected text. The box starts one line high; on the Lead, "+" holds images and the chart.
+  const rows = 1
   const [toolsWanted, setToolsOpen] = useState(false)
-  const hasTools = phone && props.formatAside !== undefined
+  const hasTools = props.formatAside !== undefined
   const toolsOpen = hasTools && toolsWanted
   useAutoHeight(input, mirror, text, props.room, rows)
 
@@ -918,7 +914,7 @@ export function Composer(props: ComposerProps) {
           attach([...event.dataTransfer.files])
         }}
       >
-        {phone && !disabled && selection.end > selection.start && (
+        {!disabled && selection.end > selection.start && (
           <div className="selection-format">
             <FormatBar active={activeStyles(text, selection)} disabled={false} onFormat={format} only={SELECTION_STYLES} />
           </div>
@@ -949,7 +945,7 @@ export function Composer(props: ComposerProps) {
             value={text}
             maxLength={MAX_TEXT_LENGTH}
             disabled={disabled}
-            placeholder={disabled ? ENGINE_DOWN_TEXT : (props.placeholder ?? composerHint(channelLabel, agents, phone))}
+            placeholder={disabled ? ENGINE_DOWN_TEXT : (props.placeholder ?? composerHint(channelLabel, agents, true))}
             role="combobox"
             aria-expanded={listOpen}
             aria-controls={listOpen ? openListId : undefined}
@@ -972,8 +968,8 @@ export function Composer(props: ComposerProps) {
             onSelect={readSelection}
             onBlur={() => {
               typing.stopped()
-              // iOS drops the highlight with the keyboard; the row over it goes too.
-              if (phone) setSelection((now) => ({ start: now.end, end: now.end }))
+              // The highlight goes with the focus; the row over it goes too.
+              setSelection((now) => ({ start: now.end, end: now.end }))
             }}
             onPaste={(event) => {
               const images = pastedImages([...event.clipboardData.types], [...event.clipboardData.files])
@@ -993,7 +989,6 @@ export function Composer(props: ComposerProps) {
               edit({ start: element.selectionStart, end: element.selectionEnd, text: token, selectionStart: caret, selectionEnd: caret })
             }}
           />
-          {!phone && <SelectionBar input={input} selection={selection} active={activeStyles(text, selection)} disabled={disabled} onFormat={format} />}
         </div>
         <input
           ref={picker}
@@ -1013,8 +1008,6 @@ export function Composer(props: ComposerProps) {
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
           </svg>
         </button>}
-        {/* Desktop: the Lead's Ask / Auto and "Where we stand?" sit beside attach. */}
-        {!phone && props.formatAside !== undefined && <span className="composer-aside-row">{props.formatAside}</span>}
         <MicButton voice={voice} disabled={disabled} />
         <VoiceNote voice={voice} />
         {props.beside}

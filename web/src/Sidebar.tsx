@@ -53,7 +53,7 @@ interface SidebarProps extends SpaceActions {
   spaces: Space[]
   groups: SpaceGroup[]
   unread: ReadonlyMap<string, number>
-  openSpace: Space | undefined
+  openSpace?: Space | undefined
   members: Agent[]
   messages: Message[]
   acknowledged: ReadonlySet<string>

@@ -6,7 +6,6 @@ const read = (file: string) => readFileSync(new URL(`../../web/src/${file}`, imp
 
 describe("Lead button icon", () => {
   const icons = read("TabIcons.tsx")
-  const nav = read("ShellNav.tsx")
 
   test("the glyph is our own inline SVG drawn in currentColor", () => {
     expect(icons).toContain("export function LeadIcon")
@@ -22,11 +21,6 @@ describe("Lead button icon", () => {
   })
 
   test("no stock icon set is imported", () => {
-    for (const source of [icons, nav]) expect(source).not.toMatch(/from "(lucide|react-icons|@heroicons|@radix-ui\/react-icons|feather)/)
-    expect(nav).toContain('from "./TabIcons.js"')
-  })
-
-  test("the Lead button is named", () => {
-    expect(nav).toContain('aria-label="Back to Lead"')
+    expect(icons).not.toMatch(/from "(lucide|react-icons|@heroicons|@radix-ui\/react-icons|feather)/)
   })
 })

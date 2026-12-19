@@ -32,7 +32,6 @@ import { LeadHome, type AskResult, type ConversationTarget, type LeadChatSlot } 
 import { TalkButton } from "./TalkButton.js"
 import { TalkOverlay } from "./TalkOverlay.js"
 import { useTalk } from "./useTalk.js"
-import { devicesPill } from "./presence.js"
 import { appendTranscript } from "./voiceInsert.js"
 import { cardMessageId, homeCounts, homeSections, leadTabBadge, leadTabOpen } from "./leadHome.js"
 import { boardCards } from "./boardCards.js"
@@ -59,16 +58,14 @@ import type { ProfileItemId } from "./profileMenu.js"
 import { acknowledgedIds, foldedIds, heldPanes, latestPerPane, reactionChips, replyStripText } from "./replies.js"
 import { leadReactionChips } from "../../src/shared/leadReact.js"
 import { isActivityPage, isOldHomeHash, isOldSpacesHash, replaceRoute, routeKey, useRoute, type Route } from "./route.js"
-import { LeadReturn, SpacesToggle } from "./ShellNav.js"
 import { Composer } from "./Composer.js"
 import { isFirstRun, leadChatNotes, otherPrefix, projectLines, withoutSystemPrompts } from "./leadChat.js"
-import { neighbourTab, readSpacesCollapsed, shellList, tabOf, writeSpacesCollapsed, type ShellTab } from "./shellTabs.js"
 import { sendErrorText } from "./sendErrors.js"
 import { ShortcutHelp } from "./ShortcutHelp.js"
-import { moveSelection, nextUnreadStop, shortcutFor, stepStop, type Section, type ShortcutAction, type Stop } from "./shortcuts.js"
+import { moveSelection, nextUnreadStop, shortcutFor, stepStop, type ShortcutAction, type Stop } from "./shortcuts.js"
 import { Sidebar, SpaceAgents, type AgentRenames } from "./Sidebar.js"
 import { BackButton, BackDotContext, type PhoneSpace } from "./PhoneSpace.js"
-import { backDot, leadReturnShown, spacesLanding } from "./leadShell/leadShellRoute.js"
+import { spacesLanding } from "./leadShell/leadShellRoute.js"
 import { levelAbove } from "./historyLevels.js"
 import { phoneHistory } from "./phoneHistory.js"
 import { spaceStatuses } from "./spaceStatus.js"
@@ -76,7 +73,6 @@ import { GroupDialogs } from "./GroupDialogs.js"
 import { sidebarOrder } from "./spaceGroups.js"
 import { useSpaceGroups } from "./useSpaceGroups.js"
 import { renameOutcome } from "./spaceManage.js"
-import { useSwipeShut } from "./sideDrawer.js"
 import { ProgressRing } from "./ProgressRing.js"
 import { TopBar } from "./TopBar.js"
 import { useAppNavigation } from "./useAppNavigation.js"
@@ -87,14 +83,10 @@ import { useSetupNote } from "./useSetupNote.js"
 import { SetupNote } from "./SetupNote.js"
 import { useDrafts } from "./useDrafts.js"
 import { keepBox, type KeptText, LEAD_ASK_BOX } from "./keptText.js"
-import { useFoldedList } from "./useFoldedList.js"
 import { useJump } from "./useJump.js"
-import { useLayoutMode } from "./useLayoutMode.js"
 import { useReactFailure } from "./useReactFailure.js"
 import { useReadState } from "./useReadState.js"
-import { useSections } from "./useSections.js"
 import { useServerState } from "./useServerState.js"
-import { saveChosenTab } from "./spaceTabs.js"
 import { useTabBadge } from "./useTabBadge.js"
 import { leadDotShown } from "./tabBadge.js"
 import { useVisible } from "./useVisible.js"
@@ -143,7 +135,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     else if (isOldSpacesHash(window.location.hash)) replaceRoute({ view: "spaces" })
   }, [routeKey(route)])
   const visible = useVisible()
-  const mode = useLayoutMode()
   // There is no Spaces view: a link or Back onto it lands on Lead with the rings open.
   const [ringsWanted, setRingsWanted] = useState(false)
   const ringsShown = useCallback(() => setRingsWanted(false), [])
@@ -170,9 +161,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   // Open only while there is something to show.
   const panelsOpen = panelsOpenState && panelsShown(panels.view)
   const [railSlot, setRailSlot] = useState<HTMLDivElement | null>(null)
-  // One place for the phone's progress ring and the Lead's Auto, in every page and state.
+  // One place for the progress ring and the Lead's Auto, in every page and state.
   const [liveSlot, setLiveSlot] = useState<HTMLSpanElement | null>(null)
-  const [spacesCollapsed, setSpacesCollapsed] = useState(readSpacesCollapsed)
   const dialogOpen = useRef(false)
   const openSpaceId = useRef<string | null>(null)
   const openDraftKeys = useRef<readonly string[]>([])
@@ -195,37 +185,18 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const refSpaces = useMemo(() => ({ repoOf: (spaceId: string): string | null => { const space = spaces.find((candidate) => candidate.id === spaceId); return space === undefined ? null : refRepoOf(space) } }), [spaces])
   // #/spaces is sent on to Lead; until then it shows Lead too.
   const leadOpen = route.view === "lead" || route.view === "none" || route.view === "spaces"
-  const phone = mode === "compact"
   const current: Stop =
     route.view === "space" || route.view === "activity" ? route : spaces.length > 0 ? { view: "space", id: spaces[0].id } : { view: "activity" }
-  // On Lead no space is shown, so none is recorded as where Home was left.
-  const { enter, listShown, closeList, press } = useSections(route, leadOpen ? route : current, spaces, mode, navigateTo)
-  // Lead is not a section, so Home from it goes back where Home was left.
-  const pressSection = (pressed: Section): void => (pressed === "home" ? navigateTo({ view: "spaces" }) : press(pressed))
-  const tab = tabOf(route)
-  const list = shellList({ tab, mode, collapsed: spacesCollapsed })
-  const onTab = (pressed: ShellTab): void => {
-    if (pressed === "spaces") return pressSection("home")
-    closeList(false)
-    navigateTo({ view: "lead" })
-  }
-  const toggleSpaces = (): void => {
-    if (mode !== "wide") return press("home")
-    writeSpacesCollapsed(!spacesCollapsed)
-    setSpacesCollapsed(!spacesCollapsed)
-  }
+  // Lead, Settings and Usage are the top level; a space is a page under it.
+  const onLeadSide = route.view !== "space" && route.view !== "activity"
   const target = activityTarget(route, messages, spaces)
   // The channel the main area shows: the open space in Home, the opened item's space in Activity.
   const currentSpaceId = leadOpen ? null : current.view === "space" ? current.id : (target?.spaceId ?? null)
   const openSpace = spaces.find((space) => space.id === currentSpaceId)
   const page = route.view === "space" ? route.page : undefined
   const loaded = state !== null
-  // A phone gives an address opened from a link the levels above it; a wider window has no page for a tab.
-  useEffect(() => {
-    if (phone) return phoneHistory().seed()
-    if (!loaded) return
-    if (route.view === "space" && page !== undefined) replaceRoute({ view: "space", id: route.id })
-  }, [phone, routeKey(route), loaded])
+  // An address opened from a link gets the levels above it.
+  useEffect(() => phoneHistory().seed(), [routeKey(route), loaded])
 
   const dialogs = useDialogs(openSpace, navigateTo)
   const { details, setDetails, helpOpen, setHelpOpen, profileOpen, setProfileOpen, manage, setManage, manageBusy, setManageBusy, contextMenu, setContextMenu, renameAsk, profileButton } = dialogs
@@ -276,8 +247,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     replaceRoute({ view: "space", id: route.item.spaceId })
     setFocusRequest((count) => count + 1)
   }, [routeKey(route)])
-  const { listColumn, onListClick, onListKey } = useFoldedList(listShown, closeList, requestFocus)
-  useSwipeShut(listShown, () => closeList(true))
   const [reactFailure, setReactFailure] = useReactFailure(currentSpaceId)
 
 
@@ -522,7 +491,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     onMention: (agent: Agent) => replyTo(agent.workspaceId, agent.name),
   }
   const phoneSpace: PhoneSpace | null =
-    phone && openSpace
+    openSpace
       ? {
           openPage: (next) => navigateTo({ view: "space", id: openSpace.id, page: next }),
           // Progress goes back to where it was opened from; with no history, to Lead.
@@ -591,7 +560,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       if (!spaceGroups.busy) spaceGroups.close()
     } else if (profileOpen) setProfileOpen(false)
     else if (helpOpen) setHelpOpen(false)
-    else if (listShown) closeList(true)
     else if (details) setDetails(null)
     else if (whatItDid) closeWhatItDid()
     else if (panelsOpen) setPanelsOpen(false)
@@ -609,14 +577,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const run = (action: ShortcutAction): boolean => {
     if (manage && action.type !== "escape") return false
     switch (action.type) {
-      case "goTab":
-        if (action.tab !== tab) onTab(action.tab)
-        return true
-      case "stepTab": {
-        const next = neighbourTab(tab, action.step)
-        if (next !== null) onTab(next)
-        return true
-      }
       case "toggleHelp":
         closeProfile()
         setHelpOpen(!helpOpen)
@@ -656,7 +616,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
 
   useKeydown((event) => {
     const popupOpen = anyMenuOpen()
-    const context = { focus: focusKind(event.target), dialogOpen: popupOpen || helpOpen || profileOpen || manage !== null || groupDialogOpen || contextMenu !== null, hasSelection: selected !== undefined, mac: /Mac|iPhone|iPad/.test(navigator.platform) }
+    const context = { focus: focusKind(event.target), dialogOpen: popupOpen || helpOpen || profileOpen || manage !== null || groupDialogOpen || contextMenu !== null, hasSelection: selected !== undefined }
     const action = shortcutFor(keyInput(event), context)
     return action !== null && run(action)
   })
@@ -811,7 +771,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       avatar={myAvatar}
       onProfile={() => openSettings("profile")}
       onItem={onProfileItem}
-      phone={phone}
       buttonRef={profileButton}
       accounts={state?.accounts ?? NO_ACCOUNTS}
     />
@@ -833,10 +792,10 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       />
     ) : null
   // On Lead itself no dot shows, in the app or on the favicon.
-  const leadDot = leadDotShown(leadTabBadge(sections), tab === "lead")
+  const leadDot = leadDotShown(leadTabBadge(sections), onLeadSide)
   useTabBadge(leadDot !== null)
-  const statuses = phone ? spaceStatuses(projectLines({ spaces, deskId: desk?.id ?? null, cards, asks: state?.permissions ?? NO_PERMISSIONS, decisions: leadDeskView?.decisions ?? NO_DECISIONS }), agents) : undefined
-  // The space sidebar: beside a space on wider windows, in the Lead drawer on phones.
+  const statuses = spaceStatuses(projectLines({ spaces, deskId: desk?.id ?? null, cards, asks: state?.permissions ?? NO_PERMISSIONS, decisions: leadDeskView?.decisions ?? NO_DECISIONS }), agents)
+  // The space sidebar, in the Lead page's drawer.
   const sidebar = (
     <Sidebar
       route={leadOpen ? route : current}
@@ -844,7 +803,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       groups={spaceGroups.groups}
       groupActions={spaceGroups}
       unread={unread}
-      openSpace={phone ? undefined : openSpace}
       {...agentsProps}
       statuses={statuses}
       navigate={navigateTo}
@@ -856,9 +814,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   )
 
   const openProgress = (spaceId: string): void => {
-    if (phone) return navigateTo({ view: "space", id: spaceId, page: "progress" })
-    saveChosenTab({ spaceId, tab: "progress" })
-    navigateTo({ view: "space", id: spaceId })
+    navigateTo({ view: "space", id: spaceId, page: "progress" })
   }
 
   return (
@@ -868,35 +824,23 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       <LeadNameContext.Provider value={lead?.name ?? null}>
       <LeadPauseContext.Provider value={leadPause}>
       <HandoverOffContext.Provider value={handoverOff}>
-      <BackDotContext.Provider value={backDot(mode, leadDot)}>
-      <div className="app" data-layout={mode}>
+      <BackDotContext.Provider value={leadDot}>
+      <div className="app">
         <Banner signedOut={signedOut} reachable={reachable} engineUp={engineUp} />
         <UpdateNotice update={state?.update} refresh={refresh} onWhatsNew={() => setManage({ kind: "whatsNew" })} />
         <SetupNote text={setupNote} onOpenSetup={() => setManage({ kind: "setup" })} />
         <TopBar
-          accounts={state?.accounts ?? NO_ACCOUNTS}
-          onOpenUsage={() => navigateTo({ view: "usage" })}
-          start={tab === "spaces" && mode !== "compact" ? <SpacesToggle expanded={mode === "wide" ? !spacesCollapsed : listShown} onToggle={toggleSpaces} /> : mode === "compact" && leadOpen ? <div ref={setRailSlot} className="topbar-rail" /> : null}
-          nav={mode === "compact" || leadOpen || !leadReturnShown(route) ? null : <LeadReturn onPress={() => onTab("lead")} />}
-          live={mode === "compact" ? <span ref={setLiveSlot} className="topbar-live" /> : null}
+          start={leadOpen ? <div ref={setRailSlot} className="topbar-rail" /> : null}
+          live={<span ref={setLiveSlot} className="topbar-live" />}
           end={
             <>
               {panelsShown(panels.view) && <PanelsButton view={panels.view} open={panelsOpen} onToggle={() => setPanelsOpen(!panelsOpen)} />}
-              {devicesPill(state?.presence ?? null) !== null && (
-                <span className="devices-pill small" title={`In use: ${state?.presence?.devices.join(", ") ?? ""}`}>
-                  {devicesPill(state?.presence ?? null)}
-                </span>
-              )}
               <div className="topbar-profile">{profile}</div>
             </>
           }
         />
-        {phone && <ProgressRing spaces={spaces} agents={agents} messages={messages} deskId={desk?.id ?? null} slot={liveSlot} onOpen={openProgress} onOpenSpaces={() => navigateTo({ view: "spaces" })} />}
-        <div className={`shell${details || whatItDid ? " with-details" : ""}${listShown ? " list-open" : ""}${list === null ? " no-list" : ""}${panelsOpen ? " with-drawer" : ""}`}>
-          <div className="list-column" ref={listColumn} onClick={onListClick} onKeyDown={onListKey}>
-            {!phone && sidebar}
-          </div>
-          {listShown && <div className="list-backdrop" aria-hidden="true" onMouseDown={() => closeList(true)} />}
+        <ProgressRing spaces={spaces} agents={agents} messages={messages} deskId={desk?.id ?? null} slot={liveSlot} onOpen={openProgress} onOpenSpaces={() => navigateTo({ view: "spaces" })} />
+        <div className={`shell${details || whatItDid ? " with-details" : ""}${panelsOpen ? " with-drawer" : ""}`}>
           {leadOpen ? (
             <LeadHome
               onOpenSettings={() => openSettings("profile")}
@@ -918,11 +862,11 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onSendLead={onSendLead}
               renderChat={(slot) => (lead && desk ? renderChat(lead, desk, leadFocus, slot) : null)}
               renderAsk={renderAsk}
-              railSlot={mode === "compact" ? railSlot : undefined}
+              railSlot={railSlot}
               showRings={ringsWanted}
               onRingsShown={ringsShown}
-              sidebar={phone ? sidebar : undefined}
-              liveSlot={mode === "compact" ? liveSlot : undefined}
+              sidebar={sidebar}
+              liveSlot={liveSlot}
               loaded={state !== null}
               engineUp={engineUp}
               now={Date.now()}
@@ -933,12 +877,11 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onStartLead={() => void onStartLead(true)}
               onOpenSpace={(spaceId) => navigateTo({ view: "space", id: spaceId })}
               onOpenSpaces={() => navigateTo({ view: "spaces" })}
-              onOpenProgress={openProgress}
               onOpenConversation={openConversation}
               onChanged={() => void refresh()}
             />
           ) : route.view === "settings" ? (
-            <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => pressSection("home")} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} />
+            <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => navigateTo({ view: "spaces" })} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} />
           ) : route.view === "usage" ? (
             <UsagePage accounts={state?.accounts ?? NO_ACCOUNTS} spaces={spaces} agents={agents} onBack={() => navigateTo({ view: "lead" })} />
           ) : openSpace ? (
@@ -1011,7 +954,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
             />
           ) : (
             <main className="channel">
-              {phone && loaded && (
+              {loaded && (
                 <header className="channel-head">
                   <BackButton label="Back to spaces" onClick={() => navigateTo({ view: "spaces" })} />
                 </header>
@@ -1053,7 +996,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           }}
           onClosed={() => {
             setManage(null)
-            navigateTo({ view: phone ? "spaces" : "lead" })
+            navigateTo({ view: "spaces" })
             void refresh()
           }}
           onEnded={() => {

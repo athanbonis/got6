@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "vitest"
 import { LIST_QUERY } from "../../web/src/useGraphList.js"
-import { PHONE_QUERY } from "../../web/src/phoneScreen.js"
 
 // Line endings are normalised: a Windows checkout has CRLF.
 const read = (file: string): string => readFileSync(path.resolve("web/src", file), "utf8").replace(/\r\n/g, "\n")
@@ -25,12 +24,12 @@ function blocks(source: string): { head: string; body: string }[] {
   return out
 }
 
-const phone = blocks(css).find(({ head }) => head === `@media ${PHONE_QUERY}`)?.body ?? ""
+const phone = css
 
-test("a desktop never sees the phone rules: only the ask strip sits outside a phone or touch query", () => {
+test("one structure at every width: no layout-mode selectors, and the only width query that adds anything is the wide cap", () => {
+  expect(css).not.toContain("data-layout")
   for (const { head } of blocks(css)) {
-    if (head.startsWith("@media")) expect(head).toMatch(/max-width: 559px|pointer: coarse/)
-    else expect(head).toMatch(/^\.ask-(call|more)\b/)
+    if (head.startsWith("@media")) expect(head).toMatch(/max-width: 559px|pointer: coarse|min-width: 960px|prefers-reduced-motion|max-height/)
   }
 })
 
@@ -77,7 +76,7 @@ test("the iPhone home screen app has an element that colours the status bar, and
 })
 
 test("the phone's top bar wins over the compact layout's: one height with the page titles, no gaps between the 44px targets", () => {
-  expect(phone).toMatch(/\.app\[data-layout="compact"\] \.topbar \{\s*gap: 0;\s*min-height: 52px/)
+  expect(phone).toMatch(/\.app \.topbar \{\s*gap: 0;\s*min-height: 52px/)
 })
 
 test("Settings: the way back is in the header's own row, so it shares the title's centre line", () => {

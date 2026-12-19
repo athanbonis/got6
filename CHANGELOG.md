@@ -4,12 +4,13 @@
 
 ### New
 
-- New lead shell, on phone and desktop. The Lead chat floats over a blurred, living Shell; the small shell button in the top bar brings it forward, a tap opens it into one ring per space with its name and status, and a tap on a name shows that space's agents, with an Open button. There are no Lead/Spaces tabs and no bottom bar: off Lead, desktop has one Lead button and a phone's Back buttons go to Lead and carry its waiting dot. Back to chat, Esc and the button return. Lead replies sit in a light glass bubble, and while the lead works a bubble of three breathing dots shows and the Shell speeds up a little. Talk, voice input and Read aloud keep working.
+- New lead shell, on phone and desktop. The Lead chat floats over a blurred, living Shell; the small shell button in the top bar brings it forward, a tap opens it into one ring per space with its name and status, and a tap on a name shows that space's agents, with an Open button. There are no Lead/Spaces tabs and no bottom bar: off Lead, the Back buttons go to Lead and carry its waiting dot. Back to chat, Esc and the button return. Lead replies sit in a light glass bubble, and while the lead works a bubble of three breathing dots shows and the Shell speeds up a little. Talk, voice input and Read aloud keep working.
 - Sidebar: a "Scheduled" section under the spaces lists your scheduled jobs, one row each with its next run; "+" adds one, and a row's menu runs, pauses, skips, cancels or deletes it. What agents left running shows under it.
 - The lead stays free to answer: its foreground chores (heavy commands, gh writes, gh or push loops, long sleeps) are refused with a hint to run them in the background or hand them to a helper (Settings: "Lead keeps chores off its shell", on by default). If the owner waits more than 30 s (Settings: "Ask a busy lead to answer after"), Got6 asks the lead once to hand off and answer. Nothing new shows on screen.
 
 ### Changed
 
+- Desktop now has the phone's design: one structure at every width, with the same Lead page, sidebar drawer and controls, only centred on a wide screen. The list column, the Spaces toggle, the projects rail, the Progress strip, the top-bar usage rings and devices pill, the selection bar and the Alt+1/Alt+2 and Alt+Left/Right shortcuts are removed.
 - A restart in the middle of a handover no longer leaves the agent stuck: at start Got6 finishes a handover it was cut off in (the notebook came, the new session never began) and starts the fresh session from the saved notebook; a message to an agent that has no session yet now starts a fresh one instead of showing "Not sent".
 - The "New lead shell" setting is gone: the new shell is the only one. The old Lead/Spaces tabs, the Spaces page and the shell glide into a reply's avatar are removed.
 - Sidebar: no Lead desk or Activity rows. Usage is in Settings and scheduled jobs are in the sidebar.

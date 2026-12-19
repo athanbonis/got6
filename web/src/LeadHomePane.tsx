@@ -7,7 +7,7 @@ import type { ExtraLine } from "./Channel.js"
 import { HeldJobs } from "./HeldJobs.js"
 import type { CardContext, ConversationTarget } from "./LeadCards.js"
 import { OwnerGreeting, useOwnerGreeting } from "./OwnerGreeting.js"
-import { cardDomId, chatCards, FIRST_RUN_EXAMPLES, isFirstRun, landingDue, leadNewId, leadNotResponding, readLeadSeen, writeLeadSeen, otherPrefix, projectLines, readRailFolded, writeRailFolded, type ProjectLine } from "./leadChat.js"
+import { cardDomId, chatCards, FIRST_RUN_EXAMPLES, isFirstRun, landingDue, leadNewId, leadNotResponding, readLeadSeen, writeLeadSeen, otherPrefix, projectLines } from "./leadChat.js"
 import { leadSentence, type HomeCounts, type HomeSections } from "./leadHome.js"
 import type { SpendCapCard } from "../../src/shared/spendCap.js"
 import { answerCap } from "./leadDeskApi.js"
@@ -16,7 +16,6 @@ import { deckAsks, deckIdOfKey } from "./deckCards.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
-import { ProgressStrip } from "./ProgressStrip.js"
 import { ShellLanding } from "./shell/ShellStage.js"
 import { spaceRows, workingBySpace } from "./shell/shellSpaceRows.js"
 import { chooseLayers, overallState, shellSummary, spaceActivities, withAsks } from "./shell/shellLayers.js"
@@ -28,7 +27,7 @@ import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
 import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { useAwayMs } from "./useAwayMs.js"
-import { LeadModeLabel, LeadModeSwitch } from "./LeadModeSwitch.js"
+import { LeadModeLabel } from "./LeadModeSwitch.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
 import "./chatBubbles.css"
@@ -97,7 +96,6 @@ interface LeadHomeProps {
   onStartLead: () => void
   onOpenSpace: (workspaceId: string) => void
   // Opens a space on its Progress tab.
-  onOpenProgress: (workspaceId: string) => void
   // Phones: opens the list of spaces.
   onOpenSpaces: () => void
   onOpenConversation: (target: ConversationTarget) => void
@@ -113,15 +111,15 @@ interface LeadHomeProps {
   renderAsk: (prefill: { text: string; n: number } | null) => ReactNode
   // Talk mode's button (nothing unless it is on), on the empty page too, so a first conversation can start by talking.
   talkButton?: ReactNode
-  // Phones: the place in the top bar for the spaces button; null until it is mounted. Absent elsewhere: they get their own rail.
-  railSlot?: HTMLElement | null
+  // The place in the top bar for the spaces button; null until it is mounted.
+  railSlot: HTMLElement | null
   // A link or Back asked for the shell's rings (desktop, new shell); onRingsShown clears the request.
   showRings?: boolean
   onRingsShown?: () => void
-  // Phones: the space sidebar, shown in the drawer that button opens.
-  sidebar?: ReactNode
-  // Phones: where the Lead's Auto goes, in the top bar's right zone.
-  liveSlot?: HTMLElement | null
+  // The space sidebar, shown in the drawer that button opens.
+  sidebar: ReactNode
+  // Where the Lead's Auto goes, in the top bar's right zone; null until it is mounted.
+  liveSlot: HTMLElement | null
 }
 
 // The "Where we stand" button and /status: ask the lead in its chat through the normal send; one ask at a time.
@@ -154,61 +152,6 @@ function storage(): Storage | null {
   } catch {
     return null
   }
-}
-
-function ProjectTile({ line, folded }: { line: ProjectLine; folded: boolean }) {
-  return (
-    <span className="lead-em" aria-hidden="true">
-      {line.emoji !== "" ? line.emoji : (
-        <span className="lead-tile" style={{ "--h": line.hue } as CSSProperties}>
-          {line.mono}
-        </span>
-      )}
-      {folded && <span className={`lead-st lead-badge ${line.tone}`} />}
-    </span>
-  )
-}
-
-function ProjectsRail({ lines, onOpenSpace, onAdd }: { lines: readonly ProjectLine[]; onOpenSpace: (workspaceId: string) => void; onAdd: () => void }) {
-  const [folded, setFolded] = useState(() => readRailFolded(storage()))
-  const fold = (next: boolean): void => {
-    setFolded(next)
-    writeRailFolded(storage(), next)
-  }
-  if (lines.length === 0) return null
-  return (
-    <aside className={`lead-rail${folded ? " folded" : ""}`} aria-label="Projects">
-      <div className="lead-rail-h">
-        {!folded && <span>Projects</span>}
-        <button type="button" className="icon-btn lead-rail-fold" aria-expanded={!folded} aria-label={folded ? "Show projects" : "Fold projects"} title={folded ? "Show projects" : "Fold projects"} onClick={() => fold(!folded)}>
-          <LeadIcon name="collapse" />
-        </button>
-      </div>
-      <ul className="lead-rail-list">
-        {lines.map((line) => {
-          const label = `${line.name}: ${line.state}`
-          return (
-            <li key={line.id}>
-              <button type="button" className="lead-pj" aria-label={label} title={folded ? label : undefined} onClick={() => onOpenSpace(line.id)}>
-                <ProjectTile line={line} folded={folded} />
-                {!folded && (
-                  <>
-                    <b className="lead-pj-nm">{line.name}</b>
-                    <span className={`lead-pj-n${line.tone === "needs" ? " needs" : ""}${line.tone === "idle" ? " quiet" : ""}`}>{line.state}</span>
-                    <span className={`lead-st ${line.tone}`} aria-hidden="true" />
-                  </>
-                )}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-      <button type="button" className="lead-pj-add" title="Ask Got6 to add a project" aria-label="Add a project" onClick={onAdd}>
-        <span aria-hidden="true">+</span>
-        {!folded && <span>Add a project</span>}
-      </button>
-    </aside>
-  )
 }
 
 // Sends through the job route: the first-run box, and the box while there is no lead to type to.
@@ -382,7 +325,6 @@ export function LeadHome(props: LeadHomeProps) {
   // Narrow boxes hide the text and keep the icon (chatBubbles.css, .stand-btn).
   const standButton = (
     <span className="lead-aside">
-      {props.railSlot === undefined && <LeadModeSwitch />}
       <button type="button" className="link small stand-btn" title="Where we stand?" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
         <path d="M2 13h12M4 13V8M8 13V3M12 13V6" />
@@ -412,7 +354,7 @@ export function LeadHome(props: LeadHomeProps) {
     if (text.trim() !== "") carried.current = text
     if (key !== null) window.setTimeout(() => document.getElementById(cardDomId(key))?.scrollIntoView({ block: "center" }), 120)
   }
-  const drawer = props.railSlot === undefined ? null : (
+  const drawer = (
     <ProjectsDrawer lines={projects} slot={props.railSlot}>
       {props.sidebar}
     </ProjectsDrawer>
@@ -427,7 +369,6 @@ export function LeadHome(props: LeadHomeProps) {
   const sentence = leadSentence(props.counts)
   const chat = (
       <div className="lead-chat">
-          {props.railSlot === undefined && <ProgressStrip spaces={props.spaces} agents={props.agents} messages={props.messages} deskId={props.deskId} onOpen={props.onOpenProgress} />}
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
               <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: greeting, ...(greeting !== null ? { emptyText: "" } : {}), newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
@@ -448,9 +389,8 @@ export function LeadHome(props: LeadHomeProps) {
           )}
         </div>
   )
-  const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
   return (
-    <main className={`channel lead-home${projects.length > 0 && props.railSlot === undefined ? " with-rail" : ""}`} aria-label="Lead">
+    <main className="channel lead-home" aria-label="Lead">
       <div className={`lead-main${idle.centred ? " shell-centred" : ""}`}>
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
@@ -460,13 +400,13 @@ export function LeadHome(props: LeadHomeProps) {
         {landing.shown && loaded ? (
           <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={<ShellLanding state={shellState} layers={shellLayers} summary={shellSays} />} onStand={stand.press} />
         ) : (
-          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length)} needs={props.asks.length > 0} headSlot={props.railSlot ?? null} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore}>
+          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length)} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore}>
             {chat}
           </LeadShellFrame>
         )}
       </div>
-      {drawer ?? <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} onAdd={addProject} />}
-      {props.railSlot !== undefined && props.liveSlot !== undefined && <LeadModeLabel slot={props.liveSlot} />}
+      {drawer}
+      <LeadModeLabel slot={props.liveSlot} />
     </main>
   )
 }

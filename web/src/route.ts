@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react"
-import { layoutMode } from "./layout.js"
 import { phoneHistory } from "./phoneHistory.js"
 import { isSpacePage, type SpacePage } from "./spacePages.js"
 
@@ -88,16 +87,9 @@ export function routeKey(route: Route): string {
   return hashFor(route)
 }
 
-// Phones move in levels (historyLevels.ts); wider windows just change the address.
-function onPhone(): boolean {
-  return layoutMode(window.innerWidth) === "compact"
-}
-
 // Replaces the address without a new history entry, so Back skips a redirect.
 export function replaceRoute(next: Route): void {
-  if (onPhone()) return phoneHistory().go(next, true)
-  const { pathname, search } = window.location
-  window.location.replace(`${pathname}${search}${hashFor(next) || "#"}`)
+  phoneHistory().go(next, true)
 }
 
 export function useRoute(): [Route, (route: Route) => void] {
@@ -107,12 +99,6 @@ export function useRoute(): [Route, (route: Route) => void] {
     window.addEventListener("hashchange", onChange)
     return () => window.removeEventListener("hashchange", onChange)
   }, [])
-  const navigate = useCallback((next: Route) => {
-    if (onPhone()) return phoneHistory().go(next)
-    // An open sheet (a tablet's message menu) gives its entry back first.
-    phoneHistory().settled(() => {
-      window.location.hash = hashFor(next)
-    })
-  }, [])
+  const navigate = useCallback((next: Route) => phoneHistory().go(next), [])
   return [route, navigate]
 }
