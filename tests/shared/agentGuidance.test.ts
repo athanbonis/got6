@@ -94,3 +94,10 @@ test("agents are told the kit rules with the templates folder, with or without t
     expect(text).not.toMatch(/["\n]/)
   }
 })
+
+test("the wait_for sentence shows only when the run has that tool", () => {
+  const withTool = agentGuidance({ lead: false, pack: false, tools: ["wait_for"] }).text
+  expect(withTool).toContain("call wait_for")
+  expect(withTool).toContain("pr_brief or ci_status")
+  expect(agentGuidance({ lead: false, pack: false, tools: [] }).text).not.toMatch(/wait_for|pr_brief/)
+})

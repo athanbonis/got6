@@ -212,6 +212,10 @@ import { healthOfBranch } from "../../shared/prCard.js"
 import { memoryNotebooks, type Notebooks } from "../handover/notebooks.js"
 import { cardEntry, handoverDecisionsText, parseEntries, recentDecisionsText } from "../spaces/decisionLog.js"
 import { createRecordLimiter, recordDecisionTool, type RecordedEntry } from "../agentTools/decisionTools.js"
+import type { PrRef } from "../../shared/prWatch.js"
+import { parsePrFacts, prInlineArgs, prViewArgs } from "../prs/prFacts.js"
+import { createSeenBook } from "../prs/prSeen.js"
+import { prTools } from "../agentTools/prTools.js"
 import { createStepBook, reportStepsTool } from "../agentTools/stepTools.js"
 import { createArtifactBook, showArtifactTool } from "../agentTools/artifactTools.js"
 import { createMemoryArtifactStore, type ArtifactStore } from "../agentTools/artifactStore.js"
@@ -606,6 +610,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           followUps: {
             agentOutcome: (paneId, since) => agentOutcome(store.all(), paneId, since),
             ...(ghForRuns ? { runView: async (repo: string, runId: string) => { const answer = await ghForRuns(runViewArgs(repo, runId)); return answer.code === 0 ? parseRunView(answer.stdout) : null } } : {}),
+            ...(ghForRuns ? { prFacts: async (ref: PrRef) => { const answer = await ghForRuns(prViewArgs(ref)); if (answer.code !== 0) return null; const inline = ref.inline === true ? await ghForRuns(prInlineArgs(ref)).catch(() => null) : null; return parsePrFacts(answer.stdout, inline !== null && inline.code === 0 ? inline.stdout : null) } } : {}),
             sendToAgent: async (to, text) => (followSend ? followSend(to, text) : { ok: false, reason: "not_ready" }),
             leadPaused: () => deps.leadDesk?.data().paused === true,
           },
@@ -1174,6 +1179,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             return ran.ok && ran.value
           },
         })
+  // What each agent last saw of a PR's comments and reviews, in memory.
+  const prSeen = createSeenBook()
   const toolsFor = (paneId: string): McpTool[] => {
     const agent = findAgent(paneId)
     // Listed from the pane's record, so a run that connects before the poll lists its agent still gets it; the call checks on fresh data.
@@ -1216,8 +1223,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
               },
             }),
           ]
+    // PR and CI as one line each; wait_for blocks, so the lead (which has follow_up_job) does not get it.
+    const prToolList = deps.prStatusGh ? prTools({ gh: deps.prStatusGh, now, owner: paneId, seen: prSeen }, { wait: !lead }) : []
     const saveTool = agent !== undefined && savesBefore(agent) ? [saveNotebookTool({ paneId, snapshot: () => poller.current(), save: (pane, session, text) => compactionSave?.save(findAgent(pane) ?? agent, session, text) ?? Promise.resolve(false) })] : []
-    return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, artifactTool, ...stepsTool, ...gateTool]
+    return [...worktree, ...saveTool, ...(leadRuntime?.toolsFor(paneId) ?? []), ...(leadRuntime?.agentToolsFor(paneId) ?? []), recordTool, artifactTool, ...stepsTool, ...gateTool, ...prToolList]
   }
   if (deps.permissions) registerPermissionRoutes(app, deps.permissions, toolsFor, { withFreshSnapshot, save: (space, rule) => spaceHomes.addAllowRule(space, rule) })
   registerRepoNamesRoutes(app, { poller, repos: repoRecords, git })

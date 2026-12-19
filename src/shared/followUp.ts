@@ -1,3 +1,4 @@
+import { checkPrEvents, checkPrRef, type PrEvent } from "./prWatch.js"
 import { MAX_MESSAGE } from "./schedule.js"
 
 // Follow-ups: "when this agent or GitHub run finishes, send this message". Types, limits, checks and the list line.
@@ -16,7 +17,10 @@ export interface FollowAgent {
   name: string
   space: string
 }
-export type FollowAfter = ({ kind: "agent" } & FollowAgent) | { kind: "run"; repo: string; runId: string }
+// A pull request: the first of `events` that happens (merged, checks green, checks red, conflicting) ends the wait, and
+// the follow-up goes. A timer: this many minutes after it was made. For both, `when` is always "any".
+export const MAX_TIMER_MINUTES = 10_000
+export type FollowAfter = ({ kind: "agent" } & FollowAgent) | { kind: "run"; repo: string; runId: string } | { kind: "pr"; repo: string; pr: number; events: PrEvent[] } | { kind: "timer"; minutes: number }
 export type FollowTo = { kind: "lead" } | ({ kind: "agent" } & FollowAgent)
 // sent: the message went; dropped: it finished with another outcome than asked for; expired: waited 7 days;
 // failed: the message could not be handed over.
@@ -35,6 +39,8 @@ export interface FollowUp {
   attempt?: number
   // Finished while the lead was paused: kept waiting and sent once it is resumed.
   held?: "lead_paused"
+  // A PR's review requests at the first look; a request not in it is new.
+  requested?: string[]
   // Set once it fired, was dropped or expired; removed 7 days later.
   finishedAt?: string
   result?: FollowResult
@@ -68,14 +74,27 @@ export function checkRun(repo: unknown, run: unknown): { repo: string; runId: st
   return REPO.test(name) && RUN_ID.test(id) ? { repo: name, runId: id } : null
 }
 
+// A PR to wait for, checked: repo and number as given (owner/name and a number, a #number or owner/name#number), and the events.
+export function checkPrWait(pr: unknown, repo: unknown, until: unknown): { repo: string; pr: number; events: PrEvent[] } | null {
+  const ref = checkPrRef(pr, repo)
+  const events = checkPrEvents(until)
+  return ref === null || events === null ? null : { repo: ref.repo, pr: ref.number, events }
+}
+
+export const checkTimerMinutes = (value: unknown): number | null => (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_TIMER_MINUTES ? value : null)
+
 const sameAgent = (a: FollowAgent, b: FollowAgent): boolean => a.paneId === b.paneId && a.workspaceId === b.workspaceId
 
 export const sameFollowAgent = sameAgent
+
+const PR_WORDS: Record<PrEvent, string> = { merged: "is merged", green: "has green checks", red: "has red checks", conflicting: "conflicts", comments: "gets a new comment or review text", review: "is reviewed or a review is requested" }
 
 // The page's one line: "After Ana finishes (success) → message Bob".
 export function followUpLine(f: Pick<FollowUp, "after" | "when" | "to">): string {
   const to = f.to.kind === "lead" ? "lead" : f.to.name
   if (f.after.kind === "agent") return `After ${f.after.name} finishes${f.when === "any" ? "" : ` (${f.when})`} → message ${to}`
+  if (f.after.kind === "timer") return `After ${f.after.minutes} min → message ${to}`
+  if (f.after.kind === "pr") return `When PR #${f.after.pr} in ${f.after.repo} ${f.after.events.map((event) => PR_WORDS[event]).join(" or ")} → message ${to}`
   const verb = f.when === "any" ? "finishes" : f.when === "success" ? "succeeds" : "fails"
   return `After run ${f.after.runId} in ${f.after.repo} ${verb} → message ${to}`
 }
@@ -88,7 +107,10 @@ export function followUpState(f: Pick<FollowUp, "finishedAt" | "result" | "held"
 }
 
 // What the lead is told when its follow-up fires (to the lead), or could not be kept.
-export function followUpLeadText(f: Pick<FollowUp, "after" | "to" | "message">, outcome: FollowOutcome): string {
+// `line`: for a PR, the coded line that ended the wait ("ci: green #212 (3/3 checks)").
+export function followUpLeadText(f: Pick<FollowUp, "after" | "to" | "message">, outcome: FollowOutcome, line?: string): string {
+  if (f.after.kind === "pr") return `[Follow-up: ${line ?? `PR #${f.after.pr} in ${f.after.repo}`}] ${f.message}`
+  if (f.after.kind === "timer") return `[Follow-up: ${f.after.minutes} min passed] ${f.message}`
   const what = f.after.kind === "agent" ? `${f.after.name} finished` : `run ${f.after.runId} in ${f.after.repo} finished`
   return `[Follow-up: ${what}, ${outcome}] ${f.message}`
 }

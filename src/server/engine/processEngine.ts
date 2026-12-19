@@ -15,8 +15,8 @@ import { redactSecrets } from "../core/redactText.js"
 import { readableImagesFolder } from "../messages/images.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
-import { AGENT_TOOL_NAMES, heldLeadToolNames, HELD_LEAD_TOOL_TIMEOUT_SEC, PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL } from "./toolNames.js"
-import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidance.js"
+import { AGENT_TOOL_NAMES, AGENT_TOOL_TIMEOUT_SEC, heldLeadToolNames, HELD_LEAD_TOOL_TIMEOUT_SEC, PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL } from "./toolNames.js"
+import { agentGuidance, ATTACH_TOOL, STEPS_TOOL, WAIT_TOOL } from "../../shared/agentGuidance.js"
 
 // Runs agents as processes Got6 owns, with no terminal. See docs/engines.md.
 
@@ -463,7 +463,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const wantsMcp = (folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined) || wantsAgentTools || wantsLeadTools
     // A run with a prompt tool loads a config file that names the token variable; the token itself is only in the environment.
     const mcpToken = (wantsMcp || (channel !== null && channel.configFile !== "")) && channel?.url && channel.token ? channel.token : null
-    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: heldLeadToolNames(mode ?? null), preApproved: heldLeadToolNames(mode ?? null), toolTimeoutSec: HELD_LEAD_TOOL_TIMEOUT_SEC } : wantsAgentTools ? (headless.savesNotebookBeforeCompaction === true ? { shown: [...AGENT_TOOL_NAMES, SAVE_NOTEBOOK_TOOL], preApproved: [...PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL] } : { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS }) : undefined) : []
+    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: heldLeadToolNames(mode ?? null), preApproved: heldLeadToolNames(mode ?? null), toolTimeoutSec: HELD_LEAD_TOOL_TIMEOUT_SEC } : wantsAgentTools ? (headless.savesNotebookBeforeCompaction === true ? { shown: [...AGENT_TOOL_NAMES, SAVE_NOTEBOOK_TOOL], preApproved: [...PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL], toolTimeoutSec: AGENT_TOOL_TIMEOUT_SEC } : { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS, toolTimeoutSec: AGENT_TOOL_TIMEOUT_SEC }) : undefined) : []
     // A held lead without Got6's tools would have nothing to work with: it does not start.
     if (wantsLeadTools && mcpArgs.length === 0) {
       channel?.close()
@@ -482,7 +482,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     if (readFolder !== null && headless.readFolderArgs) deps.ensureFolder?.(readFolder)
     const readArgs = readFolder !== null && headless.readFolderArgs ? headless.readFolderArgs(readFolder) : []
     // Fixed for this run: a switch change applies on the next start or resume. Got6's tools only when the run reaches them.
-    const guidance = agentGuidance({ lead: isLead, pack: deps.workflowPackOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? false, tools: mcpToken !== null ? [STEPS_TOOL, ATTACH_TOOL] : [], kitDir: kitTemplatesDir() })
+    const guidance = agentGuidance({ lead: isLead, pack: deps.workflowPackOf?.({ id: session.workspaceId, label: session.spaceLabel }) ?? false, tools: mcpToken !== null ? [STEPS_TOOL, ATTACH_TOOL, WAIT_TOOL] : [], kitDir: kitTemplatesDir() })
     let proc: OwnedProcess
     let providerSecrets: readonly string[] = []
     let runAccount: string | null = null

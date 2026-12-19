@@ -8,6 +8,7 @@ import type { GhRunner } from "../../src/server/core/gh.js"
 import { checkFollowUpArgs } from "../../src/server/lead/followUpArgs.js"
 import { agentOutcome, parseRunView, runOutcome, runViewArgs, type RunView } from "../../src/server/lead/followUpWatch.js"
 import { createScheduler, type FireResult, type ScheduleData } from "../../src/server/lead/scheduler.js"
+import type { PrFacts } from "../../src/shared/prWatch.js"
 import { tempDir } from "./tempDir.js"
 import { openSchedule, parseScheduleFile, SCHEDULE_FILE } from "../../src/server/lead/scheduleStore.js"
 
@@ -25,7 +26,7 @@ afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-function setup(initial: ScheduleData | null = null, options: { run?: RunView | null | "throw"; agent?: FireResult } = {}) {
+function setup(initial: ScheduleData | null = null, options: { run?: RunView | null | "throw"; agent?: FireResult } = {}, prRead: { facts: PrFacts | null } = { facts: null }) {
   const clock = { now: START }
   const messages: Message[] = []
   const events: string[] = []
@@ -51,6 +52,7 @@ function setup(initial: ScheduleData | null = null, options: { run?: RunView | n
         if (state.run === "throw") throw new Error("gh down")
         return state.run
       },
+      prFacts: async () => prRead.facts,
       sendToAgent: async (to, text) => {
         events.push("agent")
         toAgent.push({ to: to.name, text })
@@ -60,7 +62,7 @@ function setup(initial: ScheduleData | null = null, options: { run?: RunView | n
     },
   })
   const input = (change: Partial<FollowUpInput> = {}): FollowUpInput => ({ after: { kind: "agent", ...ana }, when: "any", to: { kind: "agent", ...bob }, message: "Review Ana's PR.", ...change })
-  return { clock, messages, events, saved, toLead, toAgent, state, scheduler, input }
+  return { clock, messages, events, saved, toLead, toAgent, state, scheduler, input, prRead }
 }
 
 test("an agent counts as finished at its first done or failed digest after the follow-up", async () => {
@@ -444,4 +446,129 @@ test("held while paused still drops after 7 days", async () => {
 test("a held follow-up loads back as held", () => {
   const raw = { version: 1, jobs: [], missed: [], followUps: [{ id: "f1", after: { kind: "agent", ...ana }, when: "any", to: { kind: "lead" }, message: "Go.", createdAt: iso(START), held: "lead_paused" }] }
   expect(parseScheduleFile(JSON.stringify(raw))?.followUps[0]?.held).toBe("lead_paused")
+})
+
+const pr = (change: Partial<PrFacts> = {}): PrFacts => ({ number: 188, state: "open", draft: false, mergeable: "mergeable", review: "", checks: [{ name: "build", result: "running" }], notes: [], reviews: [], requested: [], ...change })
+const prInput = (t: ReturnType<typeof setup>, events: ("merged" | "green" | "red" | "conflicting" | "comments" | "review")[], to: FollowUpInput["to"] = { kind: "lead" }) => t.input({ after: { kind: "pr", repo: "own/repo", pr: 188, events }, to })
+
+test("a PR follow-up waits, then wakes the lead once with the coded line", async () => {
+  const t = setup()
+  expect(t.scheduler.createFollowUp(prInput(t, ["green", "red"])).ok).toBe(true)
+  t.prRead.facts = pr()
+  await t.scheduler.tick()
+  expect(t.toLead).toEqual([])
+  t.prRead.facts = pr({ checks: [{ name: "build", result: "pass" }] })
+  t.clock.now += MIN
+  await t.scheduler.tick()
+  await t.scheduler.tick()
+  expect(t.toLead).toEqual(["[Follow-up: ci: green #188 (1/1 checks)] Review Ana's PR."])
+  expect(t.scheduler.view().followUps[0]?.result).toBe("sent")
+})
+
+test("a PR follow-up to an agent sends its own message once", async () => {
+  const t = setup()
+  t.scheduler.createFollowUp(prInput(t, ["merged"], { kind: "agent", ...bob }))
+  t.prRead.facts = pr({ state: "merged" })
+  await t.scheduler.tick()
+  await t.scheduler.tick()
+  expect(t.toAgent).toEqual([{ to: "Bob", text: "Review Ana's PR." }])
+})
+
+test("a new comment wakes the lead once, not for comments from before the follow-up, never twice", async () => {
+  const t = setup()
+  t.prRead.facts = pr({ notes: [{ who: "old", text: "before", at: START - MIN }] })
+  t.scheduler.createFollowUp(prInput(t, ["comments"]))
+  await t.scheduler.tick()
+  expect(t.toLead).toEqual([])
+  t.prRead.facts = pr({ notes: [{ who: "old", text: "before", at: START - MIN }, { who: "george", text: "Can we rename this?\nmore", at: START + 2 * MIN }, { who: "george", text: "Also this", at: START + 3 * MIN }] })
+  t.clock.now += 5 * MIN
+  await t.scheduler.tick()
+  await t.scheduler.tick()
+  expect(t.toLead).toEqual(['[Follow-up: pr: 2 new comments #188 (george: "Also this")] Review Ana\'s PR.'])
+  // a restart does not send it again
+  const restarted = setup(parseScheduleFile(JSON.stringify(t.saved.at(-1))), {}, { facts: t.prRead.facts })
+  restarted.clock.now = t.clock.now
+  await restarted.scheduler.tick()
+  expect(restarted.toLead).toEqual([])
+})
+
+test("a review request that was there at the first look is old; a new one wakes the lead", async () => {
+  const t = setup()
+  t.prRead.facts = pr({ requested: ["bob"] })
+  t.scheduler.createFollowUp(prInput(t, ["review"]))
+  await t.scheduler.tick()
+  expect(t.scheduler.view().followUps[0]?.requested).toEqual(["bob"])
+  expect(t.toLead).toEqual([])
+  t.prRead.facts = pr({ requested: ["bob", "george"] })
+  await t.scheduler.tick()
+  expect(t.toLead).toEqual(["[Follow-up: pr: review requested #188 from george] Review Ana's PR."])
+})
+
+test("changes requested wakes the lead; the baseline survives a restart", async () => {
+  const t = setup()
+  t.prRead.facts = pr({ requested: ["bob"] })
+  t.scheduler.createFollowUp(prInput(t, ["review"]))
+  await t.scheduler.tick()
+  const restarted = setup(parseScheduleFile(JSON.stringify(t.saved.at(-1))), {}, { facts: pr({ requested: ["bob"], reviews: [{ who: "george", state: "changes_requested", at: START + MIN }] }) })
+  restarted.clock.now = START + 2 * MIN
+  await restarted.scheduler.tick()
+  expect(restarted.toLead).toEqual(["[Follow-up: pr: changes requested #188 by george] Review Ana's PR."])
+})
+
+test("gh failing keeps a PR follow-up waiting", async () => {
+  const t = setup()
+  t.scheduler.createFollowUp(prInput(t, ["merged"]))
+  t.prRead.facts = null
+  await t.scheduler.tick()
+  expect(t.toLead).toEqual([])
+  expect(t.scheduler.view().followUps[0]?.finishedAt).toBeUndefined()
+})
+
+test("a timer fires after its minutes, once; a PR can't be watched without gh", async () => {
+  const t = setup()
+  expect(t.scheduler.createFollowUp(t.input({ after: { kind: "timer", minutes: 20 }, to: { kind: "lead" } })).ok).toBe(true)
+  t.clock.now += 19 * MIN
+  await t.scheduler.tick()
+  expect(t.toLead).toEqual([])
+  t.clock.now += 2 * MIN
+  await t.scheduler.tick()
+  await t.scheduler.tick()
+  expect(t.toLead).toEqual(["[Follow-up: 20 min passed] Review Ana's PR."])
+  const bare = createScheduler({ initial: null, save: () => undefined, now: () => START, fire: async () => ({ ok: true }), followUps: { agentOutcome: () => null, sendToAgent: async () => ({ ok: true }) } })
+  expect(bare.createFollowUp({ after: { kind: "pr", repo: "own/repo", pr: 1, events: ["merged"] }, when: "any", to: { kind: "lead" }, message: "m" }).ok).toBe(false)
+})
+
+test("a paused lead holds a PR follow-up like the others", async () => {
+  const t = setup()
+  t.scheduler.createFollowUp(prInput(t, ["merged"]))
+  t.state.paused = true
+  t.prRead.facts = pr({ state: "merged" })
+  await t.scheduler.tick()
+  expect(t.toLead).toEqual([])
+  expect(t.scheduler.view().followUps[0]?.held).toBe("lead_paused")
+  t.state.paused = false
+  await t.scheduler.tick()
+  expect(t.toLead).toEqual(["[Follow-up: pr: merged #188] Review Ana's PR."])
+})
+
+test("the arguments for a PR or a timer, and the page's line", () => {
+  const find = (): ReturnType<Parameters<typeof checkFollowUpArgs>[1]> => ({ ok: false, error: "no" })
+  const ok = checkFollowUpArgs({ after: { pr: "own/repo#188", until: ["comments", "review"] }, when: "failure", to: "lead", message: "m" }, find)
+  expect(ok).toEqual({ ok: true, input: { after: { kind: "pr", repo: "own/repo", pr: 188, events: ["comments", "review"] }, when: "any", to: { kind: "lead" }, message: "m" } })
+  expect(checkFollowUpArgs({ after: { pr: 188, repo: "own/repo", until: "merged" }, to: "lead", message: "m" }, find).ok).toBe(true)
+  expect(checkFollowUpArgs({ after: { pr: 188, until: "merged" }, to: "lead", message: "m" }, find).ok).toBe(false)
+  expect(checkFollowUpArgs({ after: { pr: "own/repo#1", until: "nope" }, to: "lead", message: "m" }, find).ok).toBe(false)
+  expect(checkFollowUpArgs({ after: { pr: "own/repo#1", agent: "Ana" }, to: "lead", message: "m" }, find).ok).toBe(false)
+  expect(checkFollowUpArgs({ after: { minutes: 15 }, to: "lead", message: "m" }, find)).toEqual({ ok: true, input: { after: { kind: "timer", minutes: 15 }, when: "any", to: { kind: "lead" }, message: "m" } })
+  expect(checkFollowUpArgs({ after: { minutes: 0 }, to: "lead", message: "m" }, find).ok).toBe(false)
+  expect(checkFollowUpArgs({ after: { minutes: 5, pr: "own/repo#1" }, to: "lead", message: "m" }, find).ok).toBe(false)
+  expect(followUpLine({ after: { kind: "pr", repo: "own/repo", pr: 188, events: ["comments", "review"] }, when: "any", to: { kind: "lead" } })).toBe("When PR #188 in own/repo gets a new comment or review text or is reviewed or a review is requested → message lead")
+  expect(followUpLine({ after: { kind: "timer", minutes: 20 }, when: "any", to: { kind: "lead" } })).toBe("After 20 min → message lead")
+})
+
+test("PR and timer follow-ups are saved and read back; a damaged one is dropped", () => {
+  const good = { id: "a", createdAt: iso(START), when: "any", to: { kind: "lead" }, message: "m", after: { kind: "pr", repo: "own/repo", pr: 5, events: ["review"] }, requested: ["bob"] }
+  const parsed = parseScheduleFile(JSON.stringify({ version: 1, jobs: [], missed: [], followUps: [good, { ...good, id: "b", after: { kind: "timer", minutes: 9 } }, { ...good, id: "c", after: { kind: "pr", repo: "bad", pr: 5, events: ["review"] } }, { ...good, id: "d", after: { kind: "timer", minutes: 0 } }, { ...good, id: "e", after: { kind: "pr", repo: "own/repo", pr: 5, events: ["nope"] } }] }))
+  expect(parsed?.followUps.map((one) => one.id)).toEqual(["a", "b"])
+  expect(parsed?.followUps[0]?.requested).toEqual(["bob"])
 })

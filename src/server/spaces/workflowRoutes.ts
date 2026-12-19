@@ -1,6 +1,6 @@
 import { kitTemplatesDir } from "../kit/kitAssets.js"
 import type { FastifyInstance } from "fastify"
-import { agentGuidance, ATTACH_TOOL, STEPS_TOOL } from "../../shared/agentGuidance.js"
+import { agentGuidance, ATTACH_TOOL, STEPS_TOOL, WAIT_TOOL } from "../../shared/agentGuidance.js"
 import { isRecord } from "../../shared/guards.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { WithFreshSnapshot } from "../engine/freshGuard.js"
@@ -33,7 +33,7 @@ const BODY_LIMIT = 1024
 // What each kind is told in a space, from the same agentGuidance call the engine makes. Never the lead's (it gets none).
 export function guidanceByKind(pack: boolean, kinds: readonly GuidanceKind[]): { kind: string; text: string; delivered: boolean }[] {
   return kinds.map((entry) => {
-    const guidance = agentGuidance({ lead: false, pack, tools: entry.tools ? [STEPS_TOOL, ATTACH_TOOL] : [], kitDir: kitTemplatesDir() })
+    const guidance = agentGuidance({ lead: false, pack, tools: entry.tools ? [STEPS_TOOL, ATTACH_TOOL, WAIT_TOOL] : [], kitDir: kitTemplatesDir() })
     return { kind: entry.kind, text: entry.session ? guidance.base : guidance.text, delivered: entry.delivered }
   })
 }

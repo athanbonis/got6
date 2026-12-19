@@ -539,7 +539,7 @@ test("with a permission host each run loads its own config and prompt tool; a wa
   const { host, opened } = fakePermissionHost()
   const env = setup([], host)
   const { paneId, tabId } = await startOne(env)
-  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--mcp-config", `C:/data/engine-runs/${paneId}.json`, "--permission-prompt-tool", "mcp__got6__approve", "--allowedTools", "mcp__got6__ask_owner,mcp__got6__attach_repo,mcp__got6__record_decision,mcp__got6__report_steps,mcp__got6__show_artifact", "--model", "sonnet"])
+  expect(env.spawned[0].args).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--mcp-config", `C:/data/engine-runs/${paneId}.json`, "--permission-prompt-tool", "mcp__got6__approve", "--allowedTools", "mcp__got6__ask_owner,mcp__got6__attach_repo,mcp__got6__record_decision,mcp__got6__report_steps,mcp__got6__show_artifact,mcp__got6__pr_brief,mcp__got6__ci_status,mcp__got6__wait_for", "--model", "sonnet"])
   await env.engine.prompt(paneId, "go")
   opened[0].change(1)
   expect(env.events.status(paneId)).toBe("blocked")
@@ -951,11 +951,11 @@ test("the run's guidance follows the space's pack, holds Got6's tools only when 
   }
   for (const paneId of ["m1", "m2", "m3"]) expect(await engine.prompt(paneId, "hi")).toMatchObject({ ok: true })
   // Pack on: today's text, tools and all.
-  expect(told("m1")).toBe(agentGuidance({ lead: false, pack: true, tools: ["report_steps", "attach_repo"], kitDir: kitTemplatesDir() }).text)
+  expect(told("m1")).toBe(agentGuidance({ lead: false, pack: true, tools: ["report_steps", "attach_repo", "wait_for"], kitDir: kitTemplatesDir() }).text)
   expect(told("m1")).toContain(".superpowers/design/reports")
   expect(engine.guidanceSent("m1")).toBe(told("m1"))
   // Pack off: the base only.
-  expect(told("m2")).toBe(agentGuidance({ lead: false, pack: false, tools: ["report_steps", "attach_repo"], kitDir: kitTemplatesDir() }).text)
+  expect(told("m2")).toBe(agentGuidance({ lead: false, pack: false, tools: ["report_steps", "attach_repo", "wait_for"], kitDir: kitTemplatesDir() }).text)
   expect(told("m2")).not.toMatch(/superpowers|haiku/)
   // The lead: nothing, though its space has the pack on.
   expect(told("m3")).toBeNull()
