@@ -9,6 +9,8 @@ import type { CardContext, ConversationTarget } from "./LeadCards.js"
 import { OwnerGreeting, useOwnerGreeting } from "./OwnerGreeting.js"
 import { cardDomId, chatCards, FIRST_RUN_EXAMPLES, isFirstRun, landingDue, leadNewId, leadNotResponding, readLeadSeen, writeLeadSeen, otherPrefix, projectLines, readRailFolded, writeRailFolded, type ProjectLine } from "./leadChat.js"
 import { leadSentence, type HomeCounts, type HomeSections } from "./leadHome.js"
+import type { SpendCapCard } from "../../src/shared/spendCap.js"
+import { answerCap } from "./leadDeskApi.js"
 import { DecisionDeck } from "./DecisionDeck.js"
 import { deckAsks, deckIdOfKey } from "./deckCards.js"
 import { LeadIcon } from "./LeadIcon.js"
@@ -72,6 +74,8 @@ interface LeadHomeProps {
   agents: readonly Agent[]
   spaces: readonly Space[]
   asks: readonly PendingPermission[]
+  // Agents paused at their token cap.
+  caps?: readonly SpendCapCard[]
   messages: readonly Message[]
   // The lead's own messages in its chat, oldest first, without Got6's notes (never shown).
   leadMessages: readonly Message[]
@@ -359,7 +363,7 @@ export function LeadHome(props: LeadHomeProps) {
         </p>
       )}
       {view &&<HeldJobs view={view} lead={lead} engineUp={props.engineUp} starting={props.starting} onStart={props.onStartLead} onChanged={props.onChanged} />}
-      <DecisionDeck decisions={decisions} asks={asks} context={context} folded={props.typingLong} startId={startId} />
+      <DecisionDeck decisions={decisions} asks={asks} {...(props.caps === undefined ? {} : { caps: props.caps })} onCap={answerCap} context={context} folded={props.typingLong} startId={startId} />
     </>
   )
   const statusAside =

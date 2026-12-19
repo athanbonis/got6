@@ -123,6 +123,8 @@ import { createSelfUpdate, type SelfUpdate, type SelfUpdateDeps } from "../updat
 import { registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
 import { registerSpaceLimitsRoutes } from "../spaces/spaceLimitsRoutes.js"
+import type { SpendCap } from "../usage/spendCap.js"
+import { registerSpendCapRoutes } from "../usage/spendCapRoutes.js"
 import { registerSpendLimitRoutes } from "../usage/spendLimitRoutes.js"
 import { registerLimitsHistoryRoutes } from "../usage/limitsHistoryRoutes.js"
 import type { LimitsHistory } from "../usage/limitsHistory.js"
@@ -387,6 +389,8 @@ export interface AppDeps {
   commandQueue?: CommandQueue
   // Spending warning: new heads-ups for the lead from each poll.
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
+  // The spend cap: pauses an agent at its daily token cap and raises a card on the deck.
+  spendCap?: SpendCap
   // Multiple accounts (beta); without it, those routes do not exist.
   accounts?: AccountsStore
   accountsChanged?: () => void
@@ -742,7 +746,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   let compactionSave: CompactionSave | undefined
   // The lead's status after the owner's New session, built when its first message goes.
   const freshStatus = createFreshStatus((paneId, from) => leadRuntime?.restartStatus(paneId, from) ?? Promise.resolve(null))
-  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, restore: { take: (agent) => compactionSave?.takeRestore(agent) ?? null, giveBack: (agent, text) => compactionSave?.giveBackRestore(agent, text) }, startStatus: freshStatus, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups })
+  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, restore: { take: (agent) => compactionSave?.takeRestore(agent) ?? null, giveBack: (agent, text) => compactionSave?.giveBackRestore(agent, text) }, startStatus: freshStatus, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups, capPass: deps.spendCap ? (agent) => deps.spendCap?.pass(agent) ?? null : undefined })
   const { sendPrompt, sendSystem, paneBusy } = send
   // The share of the window at which the agent hands over: its kind's compaction point (Claude) or the token mark.
   const handoverThresholdFor = (agent: SnapshotAgent, windowSize: number | null): number => {
@@ -1012,7 +1016,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const talkOn = (): boolean => deps.got6Settings?.value("talkOn") === true
   const viewChanged = createChangeCheck()
   poller.onTick?.(async (snapshot) => {
-    if (viewChanged(JSON.stringify([snapshot, deps.permissions?.requests.pending().map((ask) => ask.id) ?? []]))) stateEvents.changed()
+    deps.spendCap?.sync(snapshot)
+    if (viewChanged(JSON.stringify([snapshot, deps.permissions?.requests.pending().map((ask) => ask.id) ?? [], deps.spendCap?.cards().map((card) => card.id) ?? []]))) stateEvents.changed()
   })
   // A kind's own login (its plan usage and sign-in note) shows only while the owner uses it.
   const leadEngine = deps.leadEngine
@@ -1020,7 +1025,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const sources = { picks: () => deps.setup?.firstRun.progress().picks ?? [], leadEngine, ...(deps.providers ? { providers: deps.providers } : {}), past: () => store.all().map((message) => ({ paneId: message.paneId, name: message.agentName, agentType: message.agentType })) }
     return shownAccounts(accounts, planAccounts(), ownLoginFacts(sources, snapshot))
   })
-  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), limitWaitOf: limitWaits.view, queuedOf: (paneId) => {
+  registerStateRoutes(app, { poller, store, readState, subagents, unsavedReactions, profile, usage, shownAccounts: shownLogins, settings, agentFolders, agentPrs, homes, groups, permissions: deps.permissions?.requests, spendCaps: deps.spendCap ? () => deps.spendCap?.cards() ?? [] : undefined, worktrees, folderAgents, repoRecords, cloning: cloneJobs.forSpace, handoverOf: (paneId) => handovers.view(paneId), limitWaitOf: limitWaits.view, queuedOf: (paneId) => {
       const wait = commandQueue.waitingFor(paneId)
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
@@ -1343,6 +1348,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     ...(deps.guidanceSent ? { sent: deps.guidanceSent } : {}),
   })
   if (deps.limitsHistory) registerLimitsHistoryRoutes(app, { history: deps.limitsHistory })
+  if (deps.spendCap) registerSpendCapRoutes(app, { poller, withFreshSnapshot, spaceHomes, spendCap: deps.spendCap })
   registerSpendLimitRoutes(app, { poller, withFreshSnapshot, spaceHomes, globalTokens: () => Number(deps.got6Settings?.value("spendingSpaceTokens") ?? SETTING_DEFAULTS.spendingSpaceTokens) })
   if (deps.shellRuns) {
     const shellRuns = deps.shellRuns

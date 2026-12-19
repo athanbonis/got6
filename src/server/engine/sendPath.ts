@@ -74,6 +74,8 @@ export interface SendPathDeps {
   images?: ImageStore
   // The agent's new worktree is still being set up; nothing goes to it until that ends.
   settingUp?: (paneId: string) => boolean
+  // A paused agent at its spend cap takes no new turn: null refuses; else the pass, given back if the engine refused the text.
+  capPass?: (agent: SnapshotAgent) => { giveBack(): void } | null
   // The agent is handing over to a fresh session; only the handover's own sends go to it.
   handingOver?: (paneId: string) => boolean
   // An update waits or runs: prompts are kept on disk and typed after it, instead of now.
@@ -154,9 +156,17 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     if (deps.switching?.(agent.paneId) === true) return { ok: false, status: 409, error: "switch_pending" }
     if (deps.settingUp?.(agent.paneId) === true) return { ok: false, status: 409, error: "setting_up" }
     if (deps.handingOver?.(agent.paneId) === true) return { ok: false, status: 409, error: "handover_pending" }
+    // Checked before anything is taken or stored, so a refused message is the caller's to keep.
+    const pass = deps.capPass?.(agent) ?? null
+    if (deps.capPass !== undefined && pass === null) return { ok: false, status: 409, error: "spend_cap" }
     const done = paneBusy(agent.paneId)
     try {
-      return await promptAndStore(agent, text, replyTo, onAccepted, standup, images, bare, lead, pastes, note, system, talk, context, device, restore)
+      const outcome = await promptAndStore(agent, text, replyTo, onAccepted, standup, images, bare, lead, pastes, note, system, talk, context, device, restore)
+      if (!outcome.ok) pass?.giveBack()
+      return outcome
+    } catch (error) {
+      pass?.giveBack()
+      throw error
     } finally {
       done()
     }

@@ -1,3 +1,4 @@
+import type { SpendCapCard } from "../../shared/spendCap.js"
 import type { FastifyInstance, FastifyRequest } from "fastify"
 import type { IncomingMessage } from "node:http"
 import type { PresenceView } from "../../shared/presence.js"
@@ -57,6 +58,8 @@ export interface StateRouteDeps {
   groups: SpaceGroups
   // Tool calls waiting for Allow or Deny.
   permissions?: Pick<PermissionRequests, "pending">
+  // Agents paused at their token cap.
+  spendCaps?: () => SpendCapCard[]
   // Worktrees Got6 made for agents; their extra repos show in the state.
   worktrees?: Pick<WorktreeRecords, "find">
   // Agents in plain space folders with their worktrees per repo, and those spaces' attached repos.
@@ -158,7 +161,8 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const state = buildState(snapshot, snapshot ? await homes.spaces(snapshot) : [], store, readState, subagents, unsavedReactions, profile.me(), usage, settings, agentFolders.get, agentPrs.get, deps.stepsOf, deps.accountOf)
     const accounts = deps.shownAccounts ? await deps.shownAccounts(state.accounts, snapshot) : state.accounts
     const signIn = agentPrs.needsSignIn() ? { prsNeedSignIn: true } : {}
-    const asks = deps.permissions ? { permissions: deps.permissions.pending() } : {}
+    const caps = deps.spendCaps?.() ?? []
+    const asks = { ...(deps.permissions ? { permissions: deps.permissions.pending() } : {}), ...(caps.length === 0 ? {} : { spendCaps: caps }) }
     const worktrees = deps.worktrees
     const folderAgents = deps.folderAgents
     const withStart = worktrees ? state.agents.map((agent) => ({ ...agent, ...agentRepos(worktrees.find(agent)) })) : state.agents

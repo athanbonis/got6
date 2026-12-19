@@ -153,6 +153,7 @@ const ERRORS: Readonly<Record<string, string>> = {
   closed: "That card is already closed.",
   changed: "That card changed. Look again and choose.",
   not_found: "That card is gone.",
+  agent_changed: "That agent restarted. The card is out of date.",
   ask_gone: "That request is no longer waiting.",
   busy: "Got6 is busy. Try again in a moment.",
   save_failed: "Could not save. Try again.",

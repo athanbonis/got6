@@ -479,6 +479,15 @@ test("a space spending override is stored, shown in the snapshot, and cleared wi
   expect(homes.spendLimit(sp("w1", "yard"))).toBeNull()
 })
 
+test("space spend caps are off by default, stored, kept across a reopen and cleared when both are null", async () => {
+  const homes = await openSpaceHomes(dataDir)
+  expect(homes.spendCap(sp("w1", "yard"))).toEqual({ agent: null, space: null })
+  await homes.setSpendCap(sp("w1", "yard"), { agent: 200_000, space: null })
+  expect((await openSpaceHomes(dataDir)).spendCap(sp("w1", "yard"))).toEqual({ agent: 200_000, space: null })
+  await homes.setSpendCap(sp("w1", "yard"), { agent: null, space: null })
+  expect(homes.spendCap(sp("w1", "yard"))).toEqual({ agent: null, space: null })
+})
+
 test("workflow: off by default, an owner's choice round-trips and survives a re-set of the folder", async () => {
   const home = await folder("plain")
   const homes = await openSpaceHomes(dataDir)
