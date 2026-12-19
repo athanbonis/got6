@@ -26,6 +26,24 @@ export function unfinishedTasks(messages: readonly Message[], paneIds: ReadonlyS
   return [...open.values()]
 }
 
+// Its last real task has a final reply: the agent finished that task. An agent that was never tasked has not finished one.
+// Same task rules as unfinishedTasks.
+export function taskFinished(messages: readonly Message[], paneId: string): boolean {
+  let tasked = false
+  let finished = false
+  for (const message of messages) {
+    if (message.paneId !== paneId) continue
+    if (message.kind === "prompt") {
+      if (message.command === true || message.system === true || message.watchdog === true || message.source !== undefined || message.queued) continue
+      tasked = true
+      finished = false
+    } else if (message.kind === "reply" && message.interim !== true && tasked) {
+      finished = true
+    }
+  }
+  return finished
+}
+
 // Local HH:MM, as the app shows times elsewhere.
 export function clockTime(iso: string): string {
   const at = new Date(iso)

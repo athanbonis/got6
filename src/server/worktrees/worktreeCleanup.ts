@@ -1,7 +1,8 @@
-import { realpath } from "node:fs/promises"
+import { realpath, rename, rm } from "node:fs/promises"
 import path from "node:path"
 import type { WorktreeInfo } from "../../shared/types.js"
 import type { GitRunner } from "../core/git.js"
+import { freeKeptRef, keptRefFor } from "./keptRef.js"
 import { inspectNested, nestedPhrase, parseStatus, untrackedFolders } from "./nestedRepos.js"
 import { judgeWorktree, planCleanup, type CleanupChoice, type WorktreeCheck } from "./worktreeDecision.js"
 import type { WorktreeRecord } from "./worktreeRecords.js"
@@ -11,12 +12,23 @@ export interface LiveAgent {
   cwd: string
 }
 
+// kept: the folder is still there (the save failed or could not be done), so the record must stay.
+export interface Retired {
+  note: string
+  kept: boolean
+  // There was nothing there to save: the worktree was already gone.
+  gone?: boolean
+}
+
 export interface WorktreeCleaner {
   // A record only when the branch does not exist yet, so the worktree will be the agent's own.
   prepare(agent: { paneId: string; name: string }, repo: string, branch: string): Promise<WorktreeRecord | null>
   inspect(record: WorktreeRecord, live: readonly LiveAgent[]): Promise<WorktreeInfo>
   // Returns the note for the channel. Call only after the agent's pane is gone.
   cleanUp(record: WorktreeRecord, choice: CleanupChoice, live: readonly LiveAgent[]): Promise<string>
+  // On end: saves the worktree's full state to refs/got6/kept/<agent>, then always removes the folder (the branch stays). Only a
+  // failed save, work that cannot be saved, or another agent inside it keeps the folder, and the note says so.
+  retire(record: WorktreeRecord, live: readonly LiveAgent[], extra?: string): Promise<Retired>
 }
 
 const REMOVE_ATTEMPTS = 3
@@ -65,7 +77,22 @@ function firstLine(text: string): string {
   return (text.split("\n").find((line) => line.trim() !== "") ?? "git failed").trim().slice(0, MAX_DETAIL)
 }
 
-export function createWorktreeCleaner(git: GitRunner, wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))): WorktreeCleaner {
+// Takes the folder out of the way at once; the slow delete runs in the background.
+export type Dispose = (folder: string) => Promise<void>
+
+export const disposeInBackground: Dispose = async (folder) => {
+  const aside = `${folder}.removing-${Date.now().toString(36)}`
+  await rename(folder, aside)
+  void rm(aside, { recursive: true, force: true }).catch(() => undefined)
+}
+
+const IDENTITY = ["-c", "user.name=Got6", "-c", "user.email=got6@localhost"]
+
+export function createWorktreeCleaner(
+  git: GitRunner,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  dispose: Dispose = disposeInBackground,
+): WorktreeCleaner {
   const find = async (record: WorktreeRecord): Promise<Found> => {
     const listed = await git(record.repo, ["worktree", "list", "--porcelain"])
     if (listed.code !== 0) return { kind: "error" }
@@ -106,6 +133,35 @@ export function createWorktreeCleaner(git: GitRunner, wait: (ms: number) => Prom
     return detail
   }
 
+  // HEAD, plus uncommitted and untracked work as one commit on top, under the agent's kept ref. Null when saved, else why not.
+  const save = async (record: WorktreeRecord, worktree: string, base: string): Promise<{ ok: true; ref: string } | { ok: false; why: string }> => {
+    const step = async (cwd: string, args: string[]): Promise<{ ok: true; out: string } | { ok: false; why: string }> => {
+      const result = await git(cwd, args)
+      return result.code === 0 ? { ok: true, out: result.stdout.trim() } : { ok: false, why: firstLine(result.stderr) }
+    }
+    const head = await step(worktree, ["rev-parse", "--verify", "HEAD"])
+    if (!head.ok) return head
+    const added = await step(worktree, ["add", "-A"])
+    if (!added.ok) return added
+    const tree = await step(worktree, ["write-tree"])
+    if (!tree.ok) return tree
+    const headTree = await step(worktree, ["rev-parse", "--verify", "HEAD^{tree}"])
+    if (!headTree.ok) return headTree
+    let target = head.out
+    if (tree.out !== headTree.out) {
+      const made = await step(worktree, [...IDENTITY, "commit-tree", tree.out, "-p", head.out, "-m", `Got6: saved state of ${record.name}`])
+      if (!made.ok) return made
+      target = made.out
+    }
+    const free = await freeKeptRef(git, record.repo, base, target)
+    if (free === null) return { ok: false, why: "no free kept ref" }
+    const ref = free.ref
+    if (free.reuse) return { ok: true, ref }
+    // An empty old value: only create it, so a ref made meanwhile is never overwritten.
+    const updated = await step(record.repo, ["update-ref", ref, target, ""])
+    return updated.ok ? { ok: true, ref } : { ok: false, why: updated.why }
+  }
+
   return {
     async prepare(agent, repo, branch) {
       const exists = await git(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])
@@ -141,6 +197,28 @@ export function createWorktreeCleaner(git: GitRunner, wait: (ms: number) => Prom
       return branch.code === 0
         ? `Removed its worktree at ${worktree} and branch ${record.branch}.`
         : `Removed its worktree at ${worktree}. Kept branch ${record.branch}: not fully merged.`
+    },
+
+    async retire(record, live, extra) {
+      const found = await find(record)
+      if (found.kind === "error") return { kept: true, note: `Could not check its worktree on ${record.branch}. Nothing was saved or removed.` }
+      if (found.kind === "gone") return { kept: false, gone: true, note: `Its worktree on ${record.branch} was already gone.` }
+      const worktree = found.path
+      const state = await check(record, worktree, live)
+      if (state.inUse) return { kept: true, note: `Kept its worktree at ${worktree}: another agent is working in it.` }
+      const clones = state.clones ?? []
+      if (clones.length > 0) return { kept: true, note: `Kept its worktree at ${worktree}: it holds ${clones.join(", ")} that cannot be saved.` }
+      const saved = await save(record, worktree, keptRefFor(extra === undefined ? record.name : `${record.name}-${extra}`))
+      if (!saved.ok) return { kept: true, note: `Could not save its worktree at ${worktree}, so it was kept: ${saved.why}` }
+      const ref = saved.ref
+      try {
+        await dispose(worktree)
+      } catch {
+        const removed = await remove(record, worktree, true)
+        if (removed !== null) return { kept: true, note: `Saved its worktree to ${ref} but could not remove ${worktree}: ${removed}` }
+      }
+      await git(record.repo, ["worktree", "prune"])
+      return { kept: false, note: `Saved its worktree to ${ref} and removed ${worktree}. Branch ${record.branch} stays. Start from it again with from_kept.` }
     },
   }
 }

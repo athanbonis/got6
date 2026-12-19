@@ -24,6 +24,8 @@ export interface SendTaskInput {
   text: string
   // A follow-up names the agent it was set for: sent only when it is still that agent.
   workspaceId?: string
+  // The lead's word that this is a follow-up to an agent that finished its task; without it such a send is refused.
+  followUp?: boolean
 }
 
 // What a review is about: a PR, or another agent's work.
@@ -66,7 +68,14 @@ export function checkSendTaskInput(args: unknown): Check<SendTaskInput> {
   if (space === undefined) return { ok: false, error: `space: the space's name, at most ${MAX_NAME_ARG} characters.` }
   const text = body(args.text)
   if (text === null || text === "" || text.length > MAX_TASK_TEXT) return { ok: false, error: `text: the message, 1 to ${MAX_TASK_TEXT} characters.` }
-  return { ok: true, input: { agent, space, text } }
+  const followUp = args.follow_up
+  if (followUp !== undefined && followUp !== null && typeof followUp !== "boolean") return { ok: false, error: "follow_up: true or false." }
+  return { ok: true, input: { agent, space, text, ...(followUp === true ? { followUp: true } : {}) } }
+}
+
+// The one line a send to a finished agent gets without follow_up.
+export function finishedText(name: string): string {
+  return `${name} finished its task; start a fresh agent for new work, or pass follow_up: true for a follow-up.`
 }
 
 export function checkAgentTarget(args: unknown): Check<{ agent: string; space: string | null }> {

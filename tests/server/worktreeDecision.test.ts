@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { judgeWorktree, planCleanup, type WorktreeCheck, workKept } from "../../src/server/worktrees/worktreeDecision.js"
+import { judgeWorktree, planCleanup, type WorktreeCheck } from "../../src/server/worktrees/worktreeDecision.js"
 
 const CLEAN: WorktreeCheck = { changes: 0, unpushed: 0, inUse: false }
 const REMOVE = { remove: true, anyway: false }
@@ -45,13 +45,4 @@ test("a clone with something to lose is named", () => {
 
 test("not chosen keeps it, however clean", () => {
   expect(planCleanup(CLEAN, { remove: false, anyway: true })).toEqual({ action: "keep", reason: null })
-})
-
-test("what ending would keep: nothing for a clean or gone worktree, the reason otherwise", () => {
-  const info = { paneId: "p1", agentName: "a", branch: "b", path: "/wt", removable: true, reason: null, canForce: false }
-  expect(workKept(info)).toBeNull()
-  expect(workKept({ ...info, path: null })).toBeNull()
-  expect(workKept({ ...info, removable: false, reason: "has 1 commit not pushed" })).toBe("has 1 commit not pushed")
-  expect(workKept({ ...info, path: null, removable: false, reason: "could not be checked" })).toBe("could not be checked")
-  expect(workKept(null)).toBe("could not be checked")
 })
