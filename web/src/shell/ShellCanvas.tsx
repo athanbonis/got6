@@ -30,6 +30,10 @@ export interface ShellCanvasProps {
   // The spaces view, layers open: a press reports the named layer under it (its id), or null off the layers; arrow keys step through the named layers.
   selected?: string | null
   onPick?: (id: string | null) => void
+  // How fast the shell moves, 1 by default; it eases to a new value. The lead chat speeds it up a little while the lead works.
+  speed?: number
+  // The gap between open layers, in design units.
+  gap?: number
 }
 
 // The index of the picked layer; null when none (or it is gone).
@@ -61,6 +65,7 @@ export function ShellCanvas(props: ShellCanvasProps) {
     let state = live.current.props.state
     let stateAge = 0
     let clock = 1.3
+    let pace = live.current.props.speed ?? 1
     let explode = live.current.props.exploded ? 1 : 0
     let sized = ""
     const item: LoopShell & { stop: boolean } = {
@@ -92,7 +97,9 @@ export function ShellCanvas(props: ShellCanvasProps) {
           explode = next
           item.dirty = true
         }
-        if (item.animated) clock += dt
+        const paceGoal = p.speed ?? 1
+        pace = r ? 1 : pace + (paceGoal - pace) * (1 - Math.exp(-dt * 2))
+        if (item.animated) clock += dt * pace
         if (r && state === "finished" && stateAge < FINISHED_S + 1) item.dirty = true
         // The pixel ratio is in the key: a zoom or a move to another screen resizes the backing store.
         const key = `${p.width}x${p.height}@${backingScale(window.devicePixelRatio)}`
@@ -107,7 +114,7 @@ export function ShellCanvas(props: ShellCanvasProps) {
           el.width = Math.round(p.width * scale)
           el.height = Math.round(p.height * scale)
         }
-        drawShell({ ctx, scale, w: p.width, h: p.height, shape: p.tail ? tailShape(window.devicePixelRatio, onLightPage(colors.text)) : shapeAt(Math.max(p.width, p.height), window.devicePixelRatio), layers: p.layers ?? defaultLayers(p.state), weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: showsLabels(p.size, p.labels), colors, finished: state === "finished", selected: pickedIndex(p) })
+        drawShell({ ctx, scale, w: p.width, h: p.height, shape: p.tail ? tailShape(window.devicePixelRatio, onLightPage(colors.text)) : shapeAt(Math.max(p.width, p.height), window.devicePixelRatio), layers: p.layers ?? defaultLayers(p.state), weights, t: clock, age: stateAge, reduce: r, exploded: explode, labels: showsLabels(p.size, p.labels), colors, finished: state === "finished", selected: pickedIndex(p), ...(p.gap === undefined ? {} : { gap: p.gap }) })
       },
     }
     sync.current = () => {
