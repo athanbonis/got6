@@ -92,21 +92,13 @@ export function LeadShellFrame(props: Props) {
   )
   const phone = props.headSlot !== null
   const pressRow = (id: string): void => {
-    // Phones keep a press that goes straight in; their bottom bar holds the Spaces list.
-    if (phone) {
-      if (opensSpace(id) === "list") {
-        send("openSpace")
-        props.onOpenSpaces()
-      } else goTo(id)
-      return
-    }
     const tap = tapRing(picked, id)
     if (tap.kind === "open") goTo(tap.spaceId)
     else setPicked(tap.picked)
   }
   const pickedLayer = picked === null ? undefined : props.layers.find((layer) => layer.id === picked)
   const detail =
-    !phone && open && picked !== null && pickedLayer !== undefined
+    open && picked !== null && pickedLayer !== undefined
       ? ringDetail(
           props.spaceView,
           picked,
@@ -120,6 +112,7 @@ export function LeadShellFrame(props: Props) {
         <span className="ls-mark" aria-hidden="true">
           <ShellCanvas size="tiny" width={30} height={30} state={props.state} moving={false} />
         </span>
+        {props.needs && <span className="tab-dot needs ls-dot" aria-hidden="true" />}
       </button>
       <div className="ls-title">
         <b>Lead</b>

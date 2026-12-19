@@ -219,6 +219,26 @@
     padding: 0 6px var(--safe-bottom);
   }
 
+  /* New lead shell: no bottom bar. The page sits on the safe area; no empty strip stays where the bar was. */
+  .app[data-tabless] {
+    --tabbar-height: 0px;
+  }
+
+  .app[data-tabless] .shell {
+    box-sizing: border-box;
+    padding-bottom: var(--safe-bottom);
+  }
+
+  .level-back {
+    position: relative;
+  }
+
+  .level-back > .back-dot {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+  }
+
   :root[data-keyboard] .app {
     --tabbar-height: 0px;
   }
@@ -1113,6 +1133,19 @@
 
   .app .back-to-chat .back-label {
     display: none;
+  }
+
+  .app .settings-page .btn.back-to-chat,
+  .app .usage-page .btn.back-to-chat {
+    position: relative;
+    top: auto;
+    left: auto;
+  }
+
+  .app .back-to-chat > .tab-dot {
+    position: absolute;
+    top: 8px;
+    right: 8px;
   }
 
   .settings-page .channel-head,
