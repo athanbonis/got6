@@ -49,6 +49,8 @@ export interface DrawInput {
   finished: boolean
   // The layer picked in the spaces view: the others step back.
   selected?: number | null
+  // The gap between open layers, in design units; the default when left out.
+  gap?: number
 }
 
 const GAP = 56
@@ -62,7 +64,7 @@ export function drawShell(d: DrawInput): void {
   ctx.lineCap = "round"
   const sc = Math.min(w / shape.vw, h / shape.vh)
   const ex = ease(d.exploded)
-  const look = explodeLook(ex)
+  const look = explodeLook(ex, d.gap)
   const flash = finishedFlash(d.reduce, d.finished, d.age)
   const cx = w / 2 + sc * look.shift
   const cy = h / 2
@@ -74,8 +76,8 @@ export function drawShell(d: DrawInput): void {
     ctx.lineWidth = 0.6
     ctx.setLineDash([2, 4])
     ctx.beginPath()
-    ctx.moveTo(cx, cy - sc * (mid * GAP + 50) * ex)
-    ctx.lineTo(cx, cy + sc * (mid * GAP + 50) * ex)
+    ctx.moveTo(cx, cy - sc * (mid * (d.gap ?? GAP) + 50) * ex)
+    ctx.lineTo(cx, cy + sc * (mid * (d.gap ?? GAP) + 50) * ex)
     ctx.stroke()
     ctx.restore()
   }
