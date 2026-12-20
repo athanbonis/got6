@@ -24,6 +24,23 @@ export function cardsMaxHeight(h: number): number {
   return Math.max(MIN_CARDS, h - shellRoom(h) - BACK_ROOM)
 }
 
+// Clear space between the shell's box and the top card.
+export const CARD_CLEAR = 24
+// The most the shell keeps of its size while cards wait, so it always reads as smaller; less if the room is short.
+export const CARDS_SCALE = 0.6
+const MIN_SCALE = 0.25
+
+// While cards wait the shell keeps its size and draws scaled down, centred in the room between the top (below
+// any header in the frame) and the card's top, so the change can animate. frame: the frame's height; art: the
+// shell's box height; cards: the card area's height; top: what sits over the frame's top edge.
+export function shellFit(frame: number, art: number, cards: number, top: number): { scale: number; shift: number } {
+  if (frame <= 0 || art <= 0 || cards <= 0) return { scale: 1, shift: 0 }
+  const cardTop = frame - BACK_ROOM - cards
+  const room = Math.max(0, cardTop - CARD_CLEAR - top)
+  const scale = Math.max(MIN_SCALE, Math.min(CARDS_SCALE, room / art))
+  return { scale: Math.round(scale * 1000) / 1000, shift: Math.round(top + room / 2 - frame / 2) }
+}
+
 // A swipe must go this far sideways, and clearly more sideways than up or down.
 export const SWIPE_MIN = 48
 

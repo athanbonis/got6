@@ -597,7 +597,7 @@
   right: 1px;
 }
 
-/* Decision cards in the shell view: the deck sits in the lower part, above "Back to chat"; the shell draws smaller above it. */
+/* Decision cards in the shell view: the deck sits in the lower part, above "Back to chat"; the shell scales down above it (shellFit). */
 .deck-box,
 .deck-anchor {
   display: contents;
@@ -616,10 +616,6 @@
 
 .ls-cards[hidden] {
   display: none;
-}
-
-.ls[data-cards="1"] .ls-art {
-  transform: scale(0.96);
 }
 
 .ls-done {

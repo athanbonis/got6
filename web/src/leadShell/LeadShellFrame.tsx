@@ -6,7 +6,7 @@ import type { ShellState } from "../shell/shellGeometry.js"
 import type { ShellLayer } from "../shell/shellLayers.js"
 import { LeadShellContext, type LeadShellValue } from "./leadShellContext.js"
 import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW } from "./leadShellMachine.js"
-import { allAnswered, ALL_ANSWERED_MS, cardsMaxHeight, cardsShown, shellRoom } from "./leadShellCards.js"
+import { allAnswered, ALL_ANSWERED_MS, cardsMaxHeight, cardsShown, shellFit } from "./leadShellCards.js"
 import { opensSpace, ringGap, ringRows, sceneSize } from "./leadShellRings.js"
 import { detailRoom, panelHeight, PANEL_LIFT, ringDetail, tapRing } from "./leadShellDetail.js"
 import { spacesSummary, type SpaceRows } from "../shell/shellSpaceRows.js"
@@ -14,6 +14,9 @@ import "./leadShell.css"
 
 // How long the "reply arrives" mark stays on the frame; the new bubble grows in place meanwhile.
 const ARRIVE_MS = 900
+// Space kept over the shell while cards wait: the phone's header is outside the frame, the desktop's inside it.
+const HEAD_CLEAR_PHONE = 8
+const HEAD_CLEAR_DESKTOP = 64
 
 interface Props {
   layers: readonly ShellLayer[]
@@ -91,7 +94,9 @@ export function LeadShellFrame(props: Props) {
   useEffect(() => {
     if (view !== "shell") setDone(false)
   }, [view])
-  const size = sceneSize(cardsOn ? { w: box.w, h: shellRoom(box.h) } : box, rings)
+  const cardsBox = useBox(slot)
+  // The shell keeps its full size, so the canvas does not redraw; with cards it scales down above them.
+  const size = sceneSize(box, rings)
   const gap = ringGap(size.w, size.h, props.layers.length)
   const rows = ringRows(props.layers, size.w, size.h)
   const tap = canvasTap(view)
@@ -117,6 +122,8 @@ export function LeadShellFrame(props: Props) {
     [props.onOpenSpace],
   )
   const phone = props.headSlot !== null
+  // On desktop the frame's own header row sits over its top.
+  const fit = cardsOn ? shellFit(box.h, size.h, cardsBox.h, phone ? HEAD_CLEAR_PHONE : HEAD_CLEAR_DESKTOP) : null
   const pressRow = (id: string): void => {
     const tap = tapRing(picked, id)
     if (tap.kind === "open") goTo(tap.spaceId)
@@ -150,9 +157,9 @@ export function LeadShellFrame(props: Props) {
     <LeadShellContext.Provider value={value}>
       <div ref={host} className="ls" data-view={view} data-detail={detail !== null ? "1" : undefined} data-working={working ? "1" : undefined} data-arrive={arrive ? "1" : undefined} data-needs={props.needs ? "1" : undefined} data-cards={cardsOn ? "1" : undefined}>
         {props.headSlot === null && head}
-        <div className="ls-bg" style={cardsOn ? { bottom: box.h - shellRoom(box.h) } : detail === null ? undefined : { bottom: detailRoom(box.h) }} aria-hidden={shellForward(view) ? undefined : true}>
+        <div className="ls-bg" style={cardsOn || detail === null ? undefined : { bottom: detailRoom(box.h) }} aria-hidden={shellForward(view) ? undefined : true}>
           {size.w > 0 && (
-            <div className="ls-art" style={{ width: size.w, height: size.h }}>
+            <div className="ls-art" style={{ width: size.w, height: size.h, ...(fit === null ? {} : { transform: `translateY(${fit.shift}px) scale(${fit.scale})` }) }}>
               <ShellCanvas
                 size="big"
                 width={size.w}
