@@ -43,6 +43,8 @@ import { createSubagentTracker, type SubagentTracker } from "./engine/subagents.
 import { createMemoryArtifactStore, type ArtifactStore } from "./agentTools/artifactStore.js"
 import { artifactLine } from "./agentTools/artifactTools.js"
 import type { Artifact } from "../shared/artifactSchema.js"
+import type { ScheduleData } from "./lead/scheduler.js"
+import { nextRunAfter, type Job } from "../shared/schedule.js"
 import { createUsageTracker, type UsageTracker } from "./usage/usage.js"
 
 // Starts the server on invented data with a fake engine; never runs a real agent.
@@ -177,6 +179,23 @@ function seedMessages(now: number, transcriptPath: string): Message[] {
       text: "Opened https://github.com/example-org/docs-site/pull/42.\nThe install page and the quick start now say Node 22.",
     },
   ]
+}
+
+// Scheduled in the sidebar: two recurring jobs and one thing a helper left running (a follow-up waiting on db-migrator).
+function demoSchedule(now: number): ScheduleData {
+  const job = (id: string, name: string, message: string, cron: string): Job => ({
+    id, name, message, schedule: { type: "recurring", cron }, by: "owner", paused: false, createdAt: new Date(now - 3 * 24 * 60 * MINUTE_MS).toISOString(),
+    nextRun: (() => { const next = nextRunAfter({ type: "recurring", cron }, now); return next === null ? null : new Date(next).toISOString() })(), history: [],
+  })
+  return {
+    version: 1,
+    jobs: [
+      job("j_demo1", "Dependency check", "Check payments for outdated or vulnerable dependencies and tell me what matters.", "0 2 * * *"),
+      job("j_demo2", "Release reminder", "Remind me to cut the web-app release and list what is merged since the last one.", "0 9 * * 1"),
+    ],
+    missed: [],
+    followUps: [{ id: "f_demo1", after: { kind: "agent", paneId: "w1:p5", workspaceId: "w1", name: "db-migrator", space: "payments" }, when: "success", to: { kind: "lead" }, message: "The index migration finished. Tell me if the copy run looked fine.", createdAt: new Date(now - 20 * MINUTE_MS).toISOString() }],
+  }
 }
 
 // One tool call waiting for Allow or Deny; faked here.
@@ -397,17 +416,17 @@ async function seedDecisions(dir: string, now: number): Promise<ReturnType<typeo
 }
 
 // --accounts: two Claude logins and some token use, to see the Usage tab name the account each agent runs on.
-// test-fixer started on the usual login before payments was set to orderify, so it shows the mismatch flag.
+// test-fixer started on the usual login before payments was set to acme, so it shows the mismatch flag.
 async function demoAccounts(dir: string, now: number): Promise<{ accounts: AccountsStore; activity: Pick<ActivityLog, "read" | "lines" | "summaries"> }> {
   const accounts = openAccountsStore({ dir, enabled: () => true })
-  const orderify = await accounts.add("claude", "orderify")
+  const acme = await accounts.add("claude", "acme")
   const space = (id: string, label: string) => ({ id, label })
   const pin = (paneId: string, name: string, spaceId: string, label: string, lead = false) => accounts.folderFor({ kind: "claude", agent: { paneId, name }, space: space(spaceId, label), lead, fresh: true })
   pin("w1:p2", "test-fixer", "w1", "payments")
   pin(LEAD_PANE, LEAD_DEFAULT_NAME, DESK_ID, LEAD_SPACE_LABEL, true)
   pin("w2:p1", "planner", "w2", "infra")
   await accounts.settled()
-  if (orderify) await accounts.setSpace(space("w1", "payments"), "claude", orderify.id)
+  if (acme) await accounts.setSpace(space("w1", "payments"), "claude", acme.id)
   pin("w1:p1", "api-refactor", "w1", "payments")
   pin("w1:p5", "db-migrator", "w1", "payments")
   await accounts.settled()
@@ -622,13 +641,13 @@ async function run(): Promise<void> {
       }
     : undefined
   const ownerProfile = createOwnerProfileStore()
-  if (process.argv.includes("--owner-filled")) await ownerProfile.update({ name: "Athan", length: "short", tone: "plain, no small talk", projects: "got6, site, billing", timezone: "Europe/Athens" })
+  if (process.argv.includes("--owner-filled")) await ownerProfile.update({ name: "Sam", length: "short", tone: "plain, no small talk", projects: "payments, web-app, docs-site", timezone: "Europe/London" })
   // API providers: a folder given as GOT6_DEMO_PROVIDERS (the screenshot script seeds one; never a real data folder), else the demo's own temporary folder.
   const providers = openProvidersStore({ dir: process.env.GOT6_DEMO_PROVIDERS ?? dir })
   // GOT6_DEMO_SPEND_CAP=1: one agent past an agent cap, so the spend-cap card shows (the real service, invented counts).
   let demoCap = 150_000
   const spendCap = process.env.GOT6_DEMO_SPEND_CAP === "1" ? createSpendCap({ used: (paneId) => (paneId === "w1:p1" ? 152_300 : 0), limitsOf: () => ({ agent: demoCap, space: null }), setLimit: async (_space, _kind, tokens) => void (demoCap = tokens), stop: async () => undefined }) : undefined
-  const app = buildApp({ ownerProfile, ...(spendCap ? { spendCap } : {}), artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now(), desk.proofCardId) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), ...(PROOF_ROOT === undefined ? {} : { prStatusGh: demoGh }), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}), ...(phoneDemo ? { phone: { store: createPhoneStore({ file: null }), interfaces: () => ({}), allowAddress: () => true, portFor: () => 0 } } : {}) })
+  const app = buildApp({ ownerProfile, ...(desk ? { schedule: { initial: demoSchedule(Date.now()), save: () => undefined } } : {}), ...(spendCap ? { spendCap } : {}), artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now(), desk.proofCardId) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), ...(PROOF_ROOT === undefined ? {} : { prStatusGh: demoGh }), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}), ...(phoneDemo ? { phone: { store: createPhoneStore({ file: null }), interfaces: () => ({}), allowAddress: () => true, portFor: () => 0 } } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)

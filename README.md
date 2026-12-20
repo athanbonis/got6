@@ -6,7 +6,7 @@
 
 Got6 is a chat-style desk for managing coding agents. It runs them itself. Website: [got6.dev](https://got6.dev).
 
-![Lead: your chat with the lead agent, with a permission card above the message box](docs/screenshots/lead-dark.png)
+![Lead: your chat with the lead agent, a card waiting in the deck above the message box, and your projects and scheduled jobs on the right](docs/screenshots/lead-dark.png)
 
 ## The idea
 
@@ -84,9 +84,9 @@ The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Screenshots
 
-A space: its agents on the left, their messages, and a card when one needs you.
+A project (a space): its agents' messages, and a card when one needs you. On desktop your projects sit in a sidebar next to the Lead chat.
 
-![A space: agents on the left, messages and a permission card in the chat](docs/screenshots/space-dark.png)
+![A space: the agents' messages, with two permission cards waiting for Allow or Deny](docs/screenshots/space-dark.png)
 
 Lead character modes (Settings, Lead): they change only how the lead sounds. A new install starts with Straight shooter.
 
@@ -98,13 +98,13 @@ Themes (Settings, Appearance): built-in, a gallery, and your own.
 
 Voice input (Settings): off by default, runs on this computer.
 
-![Settings, Voice input](docs/screenshots/settings-light.png)
+![Settings, Voice: talk mode and voice input, both off by default](docs/screenshots/settings-light.png)
 
 Setup: your agents and your projects, on one page.
 
 ![Setup on one page](docs/screenshots/welcome-light.png)
 
-More, in light and dark, in [docs/screenshots](docs/screenshots): the / menu, making your own theme, What's new.
+All shots, in light and dark, are in [docs/screenshots](docs/screenshots).
 
 ## How agents run
 
