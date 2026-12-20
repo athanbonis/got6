@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { ShellCanvas } from "../shell/ShellCanvas.js"
 import { useBox } from "../shell/ShellStage.js"
@@ -6,6 +6,7 @@ import type { ShellState } from "../shell/shellGeometry.js"
 import type { ShellLayer } from "../shell/shellLayers.js"
 import { LeadShellContext, type LeadShellValue } from "./leadShellContext.js"
 import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW } from "./leadShellMachine.js"
+import { allAnswered, ALL_ANSWERED_MS, cardsMaxHeight, cardsShown, shellRoom } from "./leadShellCards.js"
 import { opensSpace, ringGap, ringRows, sceneSize } from "./leadShellRings.js"
 import { detailRoom, panelHeight, PANEL_LIFT, ringDetail, tapRing } from "./leadShellDetail.js"
 import { spacesSummary, type SpaceRows } from "../shell/shellSpaceRows.js"
@@ -20,6 +21,9 @@ interface Props {
   summary: string
   statusLine: string
   needs: boolean
+  // The Decisions deck's own box (mounted once by the page) and how many cards wait: they show here, in the shell view.
+  deckBox: HTMLElement | null
+  deckCount: number
   // The phone top bar's left zone; the shell button and the title go there. Null on desktop: the frame has its own header row.
   headSlot: HTMLElement | null
   onOpenSpace: (spaceId: string) => void
@@ -65,7 +69,29 @@ export function LeadShellFrame(props: Props) {
     return () => window.removeEventListener("keydown", onKey, true)
   }, [view])
 
-  const size = sceneSize(box, rings)
+  // The deck's box moves between its place in the chat and the cards slot here; its React state stays.
+  const slot = useRef<HTMLDivElement>(null)
+  const cardsOn = cardsShown(view, props.deckCount)
+  const { deckBox } = props
+  useLayoutEffect(() => {
+    if (deckBox === null) return
+    const to = cardsOn ? slot.current : host.current?.querySelector(".deck-anchor")
+    if (to && deckBox.parentElement !== to) to.appendChild(deckBox)
+  })
+  const [done, setDone] = useState(false)
+  const before = useRef(props.deckCount)
+  useEffect(() => {
+    const was = before.current
+    before.current = props.deckCount
+    if (!allAnswered(was, props.deckCount, view)) return
+    setDone(true)
+    const timer = window.setTimeout(() => setDone(false), ALL_ANSWERED_MS)
+    return () => window.clearTimeout(timer)
+  }, [props.deckCount, view])
+  useEffect(() => {
+    if (view !== "shell") setDone(false)
+  }, [view])
+  const size = sceneSize(cardsOn ? { w: box.w, h: shellRoom(box.h) } : box, rings)
   const gap = ringGap(size.w, size.h, props.layers.length)
   const rows = ringRows(props.layers, size.w, size.h)
   const tap = canvasTap(view)
@@ -122,9 +148,9 @@ export function LeadShellFrame(props: Props) {
   )
   return (
     <LeadShellContext.Provider value={value}>
-      <div ref={host} className="ls" data-view={view} data-detail={detail !== null ? "1" : undefined} data-working={working ? "1" : undefined} data-arrive={arrive ? "1" : undefined} data-needs={props.needs ? "1" : undefined}>
+      <div ref={host} className="ls" data-view={view} data-detail={detail !== null ? "1" : undefined} data-working={working ? "1" : undefined} data-arrive={arrive ? "1" : undefined} data-needs={props.needs ? "1" : undefined} data-cards={cardsOn ? "1" : undefined}>
         {props.headSlot === null && head}
-        <div className="ls-bg" style={detail === null ? undefined : { bottom: detailRoom(box.h) }} aria-hidden={shellForward(view) ? undefined : true}>
+        <div className="ls-bg" style={cardsOn ? { bottom: box.h - shellRoom(box.h) } : detail === null ? undefined : { bottom: detailRoom(box.h) }} aria-hidden={shellForward(view) ? undefined : true}>
           {size.w > 0 && (
             <div className="ls-art" style={{ width: size.w, height: size.h }}>
               <ShellCanvas
@@ -185,6 +211,12 @@ export function LeadShellFrame(props: Props) {
               </button>
             )}
           </section>
+        )}
+        <div ref={slot} className="ls-cards" hidden={!cardsOn} style={{ maxHeight: cardsMaxHeight(box.h) }} />
+        {done && !cardsOn && (
+          <p className="ls-done" role="status" style={{ animationDuration: `${ALL_ANSWERED_MS}ms` }}>
+            All answered.
+          </p>
         )}
         <div className="ls-chat" inert={!chatReachable(view)}>
           {props.children}

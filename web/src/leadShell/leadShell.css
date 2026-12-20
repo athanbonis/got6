@@ -596,3 +596,52 @@
   top: 1px;
   right: 1px;
 }
+
+/* Decision cards in the shell view: the deck sits in the lower part, above "Back to chat"; the shell draws smaller above it. */
+.deck-box,
+.deck-anchor {
+  display: contents;
+}
+
+.ls-cards {
+  position: absolute;
+  right: 0;
+  bottom: 76px;
+  left: 0;
+  z-index: 4;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 2px;
+}
+
+.ls-cards[hidden] {
+  display: none;
+}
+
+.ls[data-cards="1"] .ls-art {
+  transform: scale(0.96);
+}
+
+.ls-done {
+  position: absolute;
+  right: 0;
+  bottom: 96px;
+  left: 0;
+  z-index: 4;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  pointer-events: none;
+  animation: ls-done-fade ease forwards;
+}
+
+@keyframes ls-done-fade {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

@@ -1,7 +1,9 @@
 import type { SpaceActivity } from "../shell/shellLayers.js"
 
 // The line under "Lead" in the top bar: short, so it fits beside the other controls on a phone.
-export function leadStatusLine(activities: readonly SpaceActivity[], asks: number): string {
+export function leadStatusLine(activities: readonly SpaceActivity[], asks: number, decisions = 0): string {
+  // Cards in the deck come first: they are what the owner can answer right here.
+  if (decisions > 0) return decisions === 1 ? "1 decision waiting" : `${decisions} decisions waiting`
   const needs = activities.filter((space) => space.needs).length
   if (needs > 0) return needs === 1 ? "1 space needs you" : `${needs} spaces need you`
   if (asks > 0) return asks === 1 ? "1 ask waits for you" : `${asks} asks wait for you`

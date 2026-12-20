@@ -79,7 +79,7 @@ test("Agents and Lead show the few needed first", () => {
   expect(rows("agents").rows.map(key)).toEqual(["agentModel", "permissionMode", "autoHandover", "hibernate"])
   expect(rows("lead").rows.map(key)).toEqual(["leadPermissionMode", "leadMode", "leadMaxAgents"])
   expect(rows("lead").advanced.map(key)).toEqual(["leadChoresOff", "leadBusySeconds", "leadNotesWithoutAsking", "leadMessagesAutoAgents", "leadTrimmed", "leadConnectors"])
-  expect(rows("general").rows.map(key)).toEqual(["updateChannel", "autoUpdate", "autocomplete", "awayMinutes"])
+  expect(rows("general").rows.map(key)).toEqual(["updateChannel", "autoUpdate", "autocomplete"])
 })
 
 test("search and a direct link find every setting, also in Advanced and in an agent's own part", () => {

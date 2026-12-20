@@ -115,12 +115,10 @@ test("the bug report repo is a text row that only takes org/repo", () => {
   expect(checkSettingValue("bugReportRepo", 5)).toBeNull()
 })
 
-test("Chat: the away time is 30 minutes, with 15, 60 and 120 to pick; there is no 'Where we stand' row", () => {
+test("Chat: there is no 'Where we stand' row and no away-time row", () => {
   const rows = settingRows(null)
   expect(rows.some((row) => (row.id as string) === "whereWeStand")).toBe(false)
-  expect(rows.find((row) => row.id === "awayMinutes")).toMatchObject({ kind: "segment", value: "30", choices: ["15", "30", "60", "120"] })
-  expect(choiceLabel("120")).toBe("2 hours")
-  expect(choiceLabel("15")).toBe("15 min")
+  expect(rows.some((row) => (row.id as string) === "awayMinutes")).toBe(false)
 })
 
 test("spending settings: off by default, budgets in k tokens and validated", () => {

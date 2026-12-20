@@ -13,14 +13,6 @@
   outline-offset: 4px;
 }
 
-.shell-land {
-  display: flex;
-  justify-content: center;
-  width: min(100%, 520px);
-  height: clamp(160px, 27vh, 260px);
-  margin: 0 auto 6px;
-}
-
 /* An empty lead chat: the shell fills the feed's free space, under its line. */
 .feed > .empty-art {
   display: flex;
