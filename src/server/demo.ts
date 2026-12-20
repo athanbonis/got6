@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto"
 import { deflateSync, crc32 } from "node:zlib"
+import { createPhoneStore } from "./phone/deviceStore.js"
 import { createSettingsService } from "./settings/settingsService.js"
 import { openSettingsStore } from "./settings/settingsStore.js"
 import { existsSync, rmSync } from "node:fs"
@@ -321,11 +322,12 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
   await leadDesk.addDecision({ title: "Cut 2.11 into two PRs by flow?", question: "Cut 2.11 into two PRs by flow?", context: "(1) receipt per paid slice, then (2) cancel-and-credit.", options: ["Two PRs by flow", "One PR"], pick: 0, why: "Each slice ships and reverts on its own.", assumed: [], priority: "today", about: { workspaceId: "w1", space: "payments", paneId: null, agent: null, sessionId: null, pr: null } })
   await leadDesk.addDecision({ title: "Want a second agent on the docs site?", question: "Want a second agent on the docs site?", context: "editor has the build green and 9 pages left.", options: ["Not now", "Start one"], pick: 0, why: "One agent finishes by Thursday; two would trip over the nav file.", assumed: [], priority: "today", about: { workspaceId: "w4", space: "docs-site", paneId: null, agent: null, sessionId: null, pr: null } })
   await leadDesk.addDecision({ title: "Add acme/payments-sdk to payments's Extra repos?", options: ["Add acme/payments-sdk to payments's Extra repos", "No"], actions: [{ kind: "attach_repo", workspaceId: "w1", space: "payments", repo: "acme/payments-sdk" }, null], pick: 0, why: "api-refactor needs the SDK's retry types next.", assumed: [], priority: "whenever", about: { workspaceId: "w1", space: "payments", paneId: null, agent: null, sessionId: null, pr: null } })
-  // `--card-set`: one set of related questions, two already answered as drafts.
+  // `--card-set`: one set of related questions the lead asks (so the phone page shows it too), two already answered as drafts.
   if (process.argv.includes("--card-set")) {
-    const about = { workspaceId: "w1", space: "payments", paneId: "w1:p1", agent: "api-refactor", sessionId: null, pr: null }
-    const ask = (title: string, options: string[]) => ({ title, question: title, options, pick: null, why: "", assumed: [], priority: "today" as const, about, raisedBy: { paneId: "w1:p1", name: "api-refactor" } })
-    const made = await leadDesk.addSet({ title: "Payments 1.0 scope", raisedBy: { paneId: "w1:p1", name: "api-refactor" }, about, recipients: [{ about, name: "api-refactor" }] }, [
+    const about = { workspaceId: "w1", space: "payments", paneId: LEAD_PANE, agent: LEAD_DEFAULT_NAME, sessionId: null, pr: null }
+    const lead = { paneId: LEAD_PANE, name: LEAD_DEFAULT_NAME }
+    const ask = (title: string, options: string[]) => ({ title, question: title, options, pick: null, why: "", assumed: [], priority: "today" as const, about, raisedBy: lead })
+    const made = await leadDesk.addSet({ title: "Payments 1.0 scope", raisedBy: lead, about, recipients: [{ about, name: LEAD_DEFAULT_NAME }] }, [
       ask("How long should the API stay frozen before 1.0?", ["One month", "Three months", "Six months"]),
       ask("Is the refund split required for 1.0?", ["Yes", "No"]),
       ask("Ship a public beta first?", ["Yes", "No"]),
@@ -603,6 +605,8 @@ async function run(): Promise<void> {
   setInterval(() => void poller.tick(), POLL_INTERVAL_MS)
 
   const sessionKey = randomBytes(16).toString("hex")
+  // --card-set (or --phone): the phone page too, on its own port, Lead only; it needs a lead desk to show anything.
+  const phoneDemo = withLeadDesk && (process.argv.includes("--card-set") || process.argv.includes("--phone"))
   const webRoot = existsSync(WEB_ROOT) ? WEB_ROOT : null
   const hookToken = randomBytes(16).toString("hex")
   // Got6's own settings only, kept in the demo folder; the demo never reads Claude Code's settings.
@@ -624,12 +628,28 @@ async function run(): Promise<void> {
   // GOT6_DEMO_SPEND_CAP=1: one agent past an agent cap, so the spend-cap card shows (the real service, invented counts).
   let demoCap = 150_000
   const spendCap = process.env.GOT6_DEMO_SPEND_CAP === "1" ? createSpendCap({ used: (paneId) => (paneId === "w1:p1" ? 152_300 : 0), limitsOf: () => ({ agent: demoCap, space: null }), setLimit: async (_space, _kind, tokens) => void (demoCap = tokens), stop: async () => undefined }) : undefined
-  const app = buildApp({ ownerProfile, ...(spendCap ? { spendCap } : {}), artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now(), desk.proofCardId) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), ...(PROOF_ROOT === undefined ? {} : { prStatusGh: demoGh }), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}) })
+  const app = buildApp({ ownerProfile, ...(spendCap ? { spendCap } : {}), artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now(), desk.proofCardId) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), ...(PROOF_ROOT === undefined ? {} : { prStatusGh: demoGh }), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}), ...(phoneDemo ? { phone: { store: createPhoneStore({ file: null }), interfaces: () => ({}), allowAddress: () => true, portFor: () => 0 } } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)
   for (const entry of artifacts) console.log(`Artifact ${entry.type}: ${address}/?key=${sessionKey}#/artifact/${entry.id}`)
+  if (phoneDemo) await announcePhone(app, address, sessionKey)
   if (!webRoot) console.log("No web build found in dist/web; run pnpm build:web first.")
+}
+
+// Turns phone access on (plain HTTP on this computer) and prints a pairing link for the phone page; a code lasts 2 minutes, so a new one is printed every 100 seconds.
+async function announcePhone(app: ReturnType<typeof buildApp>, address: string, sessionKey: string): Promise<void> {
+  const host = new URL(address).host
+  const headers = { host, origin: `http://${host}`, "sec-fetch-site": "same-origin", "x-standup": "1", cookie: `hc_key=${sessionKey}` }
+  const on = await app.inject({ method: "PUT", url: "/api/phone", headers, payload: { on: true, address: HOST } })
+  if (on.statusCode !== 200) return console.log(`Phone page not turned on (${on.statusCode}).`)
+  const code = async (): Promise<void> => {
+    const started = await app.inject({ method: "POST", url: "/api/phone/pairing", headers, payload: { scope: "lead" } })
+    const pairUrl: unknown = started.json().pairUrl
+    if (typeof pairUrl === "string") console.log(`Phone page (Lead only; open once, within 2 minutes): ${pairUrl}`)
+  }
+  await code()
+  setInterval(() => void code(), 100_000).unref()
 }
 
 run().catch((error: unknown) => {

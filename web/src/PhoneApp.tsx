@@ -10,6 +10,7 @@ import { copyText } from "./clipboard.js"
 import { FormattedText } from "./FormattedText.js"
 import { cardBox, keepBox, type KeptText, keptText, PHONE_LEAD_BOX, unsentTexts } from "./keptText.js"
 import { LeadIcon } from "./LeadIcon.js"
+import { PhoneSet } from "./PhoneSet.js"
 import { leadDeskErrorText } from "./leadDesk.js"
 import { answerCard, answerCardTyped, dismissCard, fetchMe, fetchPhoneLead, pairPhone, sendLeadJob, sendToLeadPane } from "./phoneApi.js"
 import { aboutPrefix, guessDeviceName, NO_VOICE_HINT, pairErrorText, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, sendRoute, showsHttpWarning } from "./phoneView.js"
@@ -203,7 +204,7 @@ function LeadScreen({ kept, onSignedOut }: { kept: KeptText; onSignedOut: () => 
     return () => window.clearInterval(timer)
   }, [load])
   const end = useRef<HTMLDivElement>(null)
-  const count = (view?.messages.length ?? 0) + (view?.decisions.length ?? 0)
+  const count = (view?.messages.length ?? 0) + (view?.decisions.length ?? 0) + (view?.sets.length ?? 0)
   // Braces: newer browsers return a Promise from scrollIntoView, and an effect must not return one.
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" })
@@ -232,6 +233,9 @@ function LeadScreen({ kept, onSignedOut }: { kept: KeptText; onSignedOut: () => 
   const lead = view?.lead ?? null
   const leadName = lead?.name ?? "Lead"
   const decisions = view?.decisions ?? []
+  const sets = view?.sets ?? []
+  // A set is one item, like a card.
+  const waiting = decisions.length + sets.length
   // "Other…" on a card: the question goes in front of what's already in the box, which stays.
   const other = (title: string): void => {
     setText((current) => aboutPrefix(current, title))
@@ -276,8 +280,11 @@ function LeadScreen({ kept, onSignedOut }: { kept: KeptText; onSignedOut: () => 
         })}
         {view !== null && view.messages.length === 0 && <li className="muted">No messages yet.</li>}
       </ol>
-      {decisions.length > 0 && (
+      {waiting > 0 && (
         <section ref={cards} className="phone-cards" aria-label="Decisions">
+          {sets.map((set) => (
+            <PhoneSet key={set.id} set={set} leadName={leadName} onChanged={() => void load()} onSignedOut={onSignedOut} />
+          ))}
           {decisions.map((decision) => (
             <PhoneDecisionCard key={decision.id} decision={decision} kept={kept} onOther={other} onDone={() => void load()} onSignedOut={onSignedOut} />
           ))}
@@ -295,9 +302,9 @@ function LeadScreen({ kept, onSignedOut }: { kept: KeptText; onSignedOut: () => 
           <button type="button" className="btn small" disabled={sending} onClick={() => void send(STAND_QUESTION, false)}>
             Where we stand?
           </button>
-          {decisions.length > 0 && (
+          {waiting > 0 && (
             <button type="button" className="btn small" onClick={() => cards.current?.scrollIntoView({ block: "start" })}>
-              Decisions {decisions.length}
+              Decisions {waiting}
             </button>
           )}
         </div>

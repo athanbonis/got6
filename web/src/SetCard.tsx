@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react"
 import { MAX_ANSWER_TEXT, questionOf } from "../../src/shared/leadDesk.js"
 import { cardQuestion } from "./leadHome.js"
-import { draftOf, nextOpen, pickText, progressText, readPlaces, setCards, setProgress, startPlace, stepSet, SUMMARY, summaryRows, sendNowText, writePlace, type SetPick } from "./deckSets.js"
+import { draftOf, nextOpen, pickText, progressText, prunePicks, readPlaces, setCards, setProgress, startPlace, stepSet, SUMMARY, summaryRows, sendNowText, writePlace, type SetPick } from "./deckSets.js"
 import { leadDeskErrorText } from "./leadDesk.js"
 import { saveDraft } from "./leadDeskApi.js"
 import { HapticHit } from "./HapticHit.js"
@@ -46,6 +46,11 @@ export function SetCard({ item, context, focusRef, rising, busy, error, top, onS
   const progress = setProgress(set, mine)
   const unanswered = progress.total - progress.answered
   const shownError = problem ?? error
+
+  // The server's drafts are the truth (they may come from another device): drop a pick once the server has it.
+  useEffect(() => {
+    setMine((current) => prunePicks(set, current))
+  }, [set])
 
   useEffect(() => {
     writePlace(storage(), set.id, place)

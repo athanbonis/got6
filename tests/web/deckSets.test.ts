@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { SetView } from "../../src/shared/cardSets.js"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import { deckItems, itemBlocking } from "../../web/src/deckCards.js"
-import { nextOpen, progressText, readPlaces, sendNowText, setProgress, startPlace, stepSet, SUMMARY, summaryRows, writePlace } from "../../web/src/deckSets.js"
+import { nextOpen, progressText, prunePicks, readPlaces, sendNowText, setProgress, startPlace, stepSet, SUMMARY, summaryRows, writePlace } from "../../web/src/deckSets.js"
 
 const about = { workspaceId: "w1", space: "api", paneId: null, agent: null, sessionId: null, pr: null }
 const card = (id: string, extra: Partial<Decision> = {}): Decision => ({ id, setId: "s1", title: `Question ${id}?`, options: ["Yes", "No"], pick: 0, why: "w", assumed: [], priority: "today", about, at: "2026-12-01T10:00:00.000Z", answer: null, ...extra })
@@ -65,4 +65,23 @@ test("a set is one deck item, placed among the decisions by its most urgent ques
   const first = items[0]
   expect(first !== undefined && itemBlocking(first)).toBe(true)
   expect(deckItems({ decisions: [], asks: [], sets: [urgent], leaving: new Set(["s1"]), hidden: new Set() })).toEqual([])
+})
+
+test("prunePicks drops a pick once the server's draft has it, so another device's change shows", () => {
+  const server = set([card("a", { draft: { option: 1, at: "t" } }), card("b", { draft: { option: null, text: "later", at: "t" } }), card("c")])
+  const mine = { a: { option: 1 }, b: { option: null, text: "later" }, c: { option: 0 } }
+  // a and b are saved on the server; c is still ahead of it.
+  expect(prunePicks(server, mine)).toEqual({ c: { option: 0 } })
+  expect(prunePicks(three, { a: { option: 0 } })).toEqual({ a: { option: 0 } })
+  // Once pruned, the other device's change to a shows: nothing local shadows the server.
+  const changed = set([card("a", { draft: { option: 0, at: "t2" } }), card("b", { draft: { option: 0, at: "t" } }), card("c", { draft: { option: 1, at: "t" } })])
+  expect(summaryRows(changed, prunePicks(server, { a: { option: 1 } })).map((row) => row.answer)).toEqual(["Yes", "Yes", "No"])
+})
+
+test("the place to start and the next open question come from the server's drafts", () => {
+  const started = set([card("a", { draft: { option: 0, at: "t" } }), card("b"), card("c")])
+  expect(startPlace(started, {}, null)).toBe("b")
+  expect(nextOpen(started, {}, "a")).toBe("b")
+  const finished = set([card("a", { draft: { option: 0, at: "t" } }), card("b", { draft: { option: 1, at: "t" } }), card("c", { draft: { option: 0, at: "t" } })])
+  expect(startPlace(finished, {}, null)).toBe(SUMMARY)
 })

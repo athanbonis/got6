@@ -27,6 +27,17 @@ export function pickText(card: Pick<Decision, "options">, pick: SetPick | null):
   return pick.option === null ? (pick.text ?? "") : (card.options[pick.option] ?? "")
 }
 
+// The picks still ahead of the server: one the server's draft now matches is dropped, so a change made on another device shows.
+export function prunePicks(set: Pick<SetView, "cards">, mine: Readonly<Record<string, SetPick>>): Readonly<Record<string, SetPick>> {
+  const kept: Record<string, SetPick> = {}
+  for (const [id, pick] of Object.entries(mine)) {
+    const draft = set.cards.find((card) => card.id === id)?.draft
+    const same = draft !== undefined && draft.option === pick.option && (pick.option !== null || draft.text === pick.text)
+    if (!same) kept[id] = pick
+  }
+  return Object.keys(kept).length === Object.keys(mine).length ? mine : kept
+}
+
 export function setProgress(set: Pick<SetView, "cards">, mine: Readonly<Record<string, SetPick>> = {}): { answered: number; total: number } {
   const cards = setCards(set)
   return { answered: cards.filter((card) => draftOf(card, mine, card.id) !== null).length, total: cards.length }

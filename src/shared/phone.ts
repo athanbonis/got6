@@ -2,6 +2,7 @@ import { shownReplyText } from "./replyMarkers.js"
 import { foldedReplyIds, leadRestartText } from "./handoverLine.js"
 import { isQuietReply } from "./quietReply.js"
 import type { Decision } from "./leadDesk.js"
+import type { SetView } from "./cardSets.js"
 import { questionOf } from "./leadDesk.js"
 import type { PhoneMode } from "./phoneServe.js"
 import type { Message, Note } from "./types.js"
@@ -35,6 +36,8 @@ export interface PhoneLeadView {
   paused: boolean
   messages: PhoneMessage[]
   decisions: PhoneDecision[]
+  // Open card sets the lead asked: each is one item with its questions and the drafts saved so far (on any device).
+  sets: SetView[]
 }
 
 // lead: the Lead-only phone view and its few routes. full: the whole app, as the owner, but for a short deny-list.
@@ -131,4 +134,13 @@ export function phoneDecisions(decisions: readonly Decision[], leadPaneId: strin
     .filter((decision) => decision.answer === null && decision.closed === undefined)
     .filter((decision) => isLeadCard(decision, leadPaneId) && decision.options.every((_, index) => phoneMayPick(decision, index)))
     .map((decision) => ({ id: decision.id, question: questionOf(decision), options: decision.options, pick: decision.pick, why: decision.why, context: decision.context ?? null, raisedBy: decision.raisedBy?.name ?? null }))
+}
+
+// Open sets a phone may answer: every open question is the lead's and none acts beyond the lead (as the set routes check).
+export function phoneSets(sets: readonly SetView[], leadPaneId: string | null): SetView[] {
+  return sets.flatMap((set) => {
+    const cards = set.cards.filter((card) => card.answer === null && card.closed === undefined)
+    const ok = cards.length > 0 && cards.every((card) => isLeadCard(card, leadPaneId) && card.options.every((_, index) => phoneMayPick(card, index)))
+    return ok ? [{ ...set, cards }] : []
+  })
 }
