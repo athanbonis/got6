@@ -16,6 +16,7 @@ import {
   providerErrorText,
   removeQuestion,
   takesKey,
+  testBlocked,
   type Draft,
   type FormField,
   type ProviderItem,
@@ -100,12 +101,13 @@ function TestBox({ item, dirty, onPick }: { item: ProviderItem; dirty: boolean; 
     setBusy(false)
     setLine(result.ok ? result.answer : { ok: false, text: providerErrorText(result.error), models: [] })
   }
+  const blocked = testBlocked(item)
   return (
     <>
-      <button type="button" className="btn" disabled={busy || dirty || item.config.baseUrl === ""} onClick={() => void run()}>
+      <button type="button" className="btn" disabled={busy || dirty || blocked !== null} onClick={() => void run()}>
         {busy ? "Testing..." : "Test"}
       </button>
-      {dirty && <span className="muted small">Save first.</span>}
+      {dirty ? <span className="muted small">Save first.</span> : blocked !== null && <span className="muted small">{blocked}</span>}
       <div className="provider-test">
         <p className={line !== null && !line.ok ? "inline-error small" : "muted small"} role="status" aria-live="polite">
           {line === null ? "" : line.text}

@@ -100,6 +100,12 @@ export function providerPatch(fields: Partial<ProviderConfigView & { label: stri
 }
 
 // On, but still missing what it needs to run.
+// Why Test cannot run yet, or null when it can. OpenRouter needs no address: the server fills it in. Bedrock has no test.
+export function testBlocked(item: ProviderItem): string | null {
+  const needsUrl = item.type === "anthropic-compatible" || item.type === "local"
+  return needsUrl && item.config.baseUrl === "" ? "Add an address to test." : null
+}
+
 export function needsSetup(item: ProviderItem): boolean {
   const { enabled, keyEnv, baseUrl, region, model } = item.config
   if (!enabled) return false
