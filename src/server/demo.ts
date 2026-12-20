@@ -603,7 +603,7 @@ async function run(): Promise<void> {
       }
     : undefined
   const ownerProfile = createOwnerProfileStore()
-  if (process.argv.includes("--owner-filled")) await ownerProfile.update({ name: "Athan", length: "short", tone: "plain, no small talk", projects: "got6, site, billing", timezone: "Europe/Athens" })
+  if (process.argv.includes("--owner-filled")) await ownerProfile.update({ name: "Sam", length: "short", tone: "plain, no small talk", projects: "payments, web-app, docs-site", timezone: "Europe/London" })
   // API providers: a folder given as GOT6_DEMO_PROVIDERS (the screenshot script seeds one; never a real data folder), else the demo's own temporary folder.
   const providers = openProvidersStore({ dir: process.env.GOT6_DEMO_PROVIDERS ?? dir })
   // GOT6_DEMO_SPEND_CAP=1: one agent past an agent cap, so the spend-cap card shows (the real service, invented counts).
