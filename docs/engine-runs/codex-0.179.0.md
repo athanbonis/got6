@@ -38,7 +38,7 @@ Task, one message each: fix the bug, run `npm test`, commit, end with the Got6 D
 
 - Edits-mode repo space with a committed `.codex/config.toml` (`model_auto_compact_token_limit = 12000`), agent `keeper`. It ran five shell commands and answered.
 - The "Hand over to a fresh session" action (`POST /api/agents/<pane>/handover`) made the old session write its notebook (Goal, Decisions and so on, naming the repo `tiny`). The new session (a different Codex thread) got the notebook in its first prompt; asked what its earlier session found, it said: repo named `tiny`, two commits, clean tree, README with only `# tiny`, a 12,000-token compaction limit.
-- Not shown for real: the steer that asks for `save_notebook` just before compaction. The project-level `.codex/config.toml` limit was not honoured (`contextCompactAt` stayed null), and Codex's own limit is 90% of 258,400 tokens, too costly to reach on the owner's plan. That path is covered by the fake tests only (`tests/server/fakeCodexCompaction.test.ts`, `fakeCodexSteer.test.ts`).
+- Not shown for real: the steer that asks for `save_notebook` just before compaction. The project-level `.codex/config.toml` limit was not honoured (`contextCompactAt` stayed null), and Codex's own limit is 90% of 258,400 tokens, too costly to reach on the owner's plan. That path is covered by the fake tests only (`tests/server/fakeCodexCompaction.test.ts`, `fakeCodexSteer.test.ts`). Accepted by the lead (2026-12-20): criterion 6 counts as met on the fake tests; the rc week of daily use will exercise it for real.
 
 ## Lead (criterion 7)
 

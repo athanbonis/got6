@@ -193,7 +193,7 @@ To check on a real install, signed in:
 | 3 | Got6 agent tools | Met: `report_steps` and `worktree` called in both real runs; the rest through the same pre-approved MCP server (`tests/server/codexAppServer.test.ts`) |
 | 4 | Allow/Deny in Ask and Edits; Auto within the limits | Met: fake tests (`tests/server/fakeCodex.test.ts`), and a real Ask run: one card, Deny pressed, nothing written ([run record](engine-runs/codex-0.179.0.md)). Auto and Edits give `workspace-write` with `on-request`, Ask `read-only` (`turnSandbox`) |
 | 5 | Usage counted | Met: tokens per turn over all model calls (`tests/server/codexFullSupport.test.ts`); real runs showed input, output and cache tokens; plan bars read (5-hour and weekly); no cost (Codex reports none) |
-| 6 | Long sessions | Met: notebook saved by a steer before compaction, `tests/server/fakeCodexCompaction.test.ts`, `fakeCodexSteer.test.ts`; real handover run: the fresh session used the notebook. The save just before compaction is fake-tested only: a real one was too costly to reach (see the run record) |
+| 6 | Long sessions | Met: notebook saved by a steer before compaction, `tests/server/fakeCodexCompaction.test.ts`, `fakeCodexSteer.test.ts`; real handover run: the fresh session used the notebook. The save just before compaction is fake-tested only: a real one was too costly to reach (see the run record); the rc week of daily use will exercise it |
 | 7 | Lead, or why not | Met: held, as above; a real run on 0.179.0 showed the Codex lead has Got6's read tools and no shell |
 | 8 | Fake tests in CI, a real run per release | Fake tests in CI. Real runs: 6 on 0.179.0; repeat the runs in `engine-runs/codex-0.179.0.md` for each release |
 
