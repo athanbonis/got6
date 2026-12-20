@@ -62,7 +62,7 @@ describe("the approved list", () => {
     expect(await store.add("/x/shop")).toBe("done")
     expect(await store.add("/x/shop")).toBe("already")
     expect((await openApprovedFolders(dir)).has("/x/shop")).toBe(true)
-    expect(JSON.parse(await readFile(path.join(dir, APPROVED_FOLDERS_FILE), "utf8"))).toEqual({ folders: [{ realPath: "/x/shop", approvedAt: "2026-12-15T10:00:00.000Z" }] })
+    expect(JSON.parse(await readFile(path.join(dir, APPROVED_FOLDERS_FILE), "utf8"))).toEqual({ version: 1, folders: [{ realPath: "/x/shop", approvedAt: "2026-12-15T10:00:00.000Z" }] })
     expect(parseApprovedFolders("not json")).toEqual([])
     expect(parseApprovedFolders(JSON.stringify({ folders: [{ realPath: "relative" }, { realPath: "/ok" }, { realPath: "/ok" }, 3] }))).toHaveLength(1)
   })

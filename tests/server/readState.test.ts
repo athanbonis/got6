@@ -88,7 +88,7 @@ describe("openReadState", () => {
     const first = await openReadState(dir)
     await first.merge({ w1: T1 })
     await first.merge({ w1: T2, w2: T1 })
-    expect(JSON.parse(await readFile(path.join(dir, "read-state.json"), "utf8"))).toEqual({ seen: { w1: T2, w2: T1 } })
+    expect(JSON.parse(await readFile(path.join(dir, "read-state.json"), "utf8"))).toEqual({ version: 1, seen: { w1: T2, w2: T1 } })
     expect((await openReadState(dir)).get()).toEqual({ w1: T2, w2: T1 })
   })
 
