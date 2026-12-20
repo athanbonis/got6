@@ -4,6 +4,7 @@ import type { Agent, Message, PendingPermission, Space } from "../../src/shared/
 import { checklistOf, grewNote, jobGroups, runningFor, stepLabel, stepPercent, type ProgressJob } from "./progress.js"
 import { doneRows, followUpRows, jobMeta, linkParts, queuedRows, spaceRepo, waitingRows, type WaitingRow } from "./progressView.js"
 import { PlanSteps } from "./PlanSteps.js"
+import { isOpen, jobKey, jobOpensAtFirst, toggled, type OpenChoices } from "./progressOpen.js"
 import { useVisible } from "./useVisible.js"
 import "./progress.css"
 
@@ -69,15 +70,14 @@ function Linked({ text, repo }: { text: string; repo: string | null }) {
   )
 }
 
-function RunningJob({ job, now }: { job: ProgressJob; now: number }) {
-  const [open, setOpen] = useState(false)
+function RunningJob({ job, now, open, onToggle }: { job: ProgressJob; now: number; open: boolean; onToggle: () => void }) {
   const running = runningFor(job, now)
   const percent = stepPercent(job.steps)
   const grew = job.steps ? grewNote(job.steps) : null
   const listed = job.steps?.items !== undefined && job.steps.items.length > 0
   return (
     <li className={`pg-job${open ? " open" : ""}`}>
-      <button type="button" className="pg-row" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="pg-row" aria-expanded={open} onClick={onToggle}>
         <svg className="pg-chev" viewBox="0 0 12 12" aria-hidden="true">
           <path d="M4 2l4 4-4 4" />
         </svg>
@@ -151,6 +151,9 @@ interface ProgressPanelProps {
 // the owner, and what finished today. A group with nothing in it is not drawn.
 export function ProgressPanel({ space, agents, messages, kinds, decisions, asks, onOpenWaiting, onPlanChanged, engineUp, onAskLead }: ProgressPanelProps) {
   const now = useMinute()
+  // Rows opened or closed by hand; kept while the tab is open.
+  const [choices, setChoices] = useState<OpenChoices>(() => new Map())
+  const toggle = (key: string, atFirst: boolean): void => setChoices((old) => toggled(old, key, atFirst))
   const groups = useMemo(() => jobGroups(agents, messages, kinds, now), [agents, messages, kinds, now])
   const repo = spaceRepo(space)
   const queued = queuedRows(agents)
@@ -165,7 +168,7 @@ export function ProgressPanel({ space, agents, messages, kinds, decisions, asks,
       <Group title="Now" count={groups.running.length}>
         <ul className="pg-list">
           {groups.running.map((job) => (
-            <RunningJob key={job.paneId} job={job} now={now} />
+            <RunningJob key={job.paneId} job={job} now={now} open={isOpen(choices, jobKey(job.paneId), jobOpensAtFirst(job))} onToggle={() => toggle(jobKey(job.paneId), jobOpensAtFirst(job))} />
           ))}
         </ul>
       </Group>
@@ -187,7 +190,7 @@ export function ProgressPanel({ space, agents, messages, kinds, decisions, asks,
               <span className="pg-meta">{row.held ? "held" : "waiting"}</span>
             </li>
           ))}
-          {space.plan && space.plan.items.length > 0 && <PlanSteps spaceId={space.id} plan={space.plan} disabled={!engineUp} onChanged={onPlanChanged} onAskLead={onAskLead} />}
+          {space.plan && space.plan.items.length > 0 && <PlanSteps spaceId={space.id} plan={space.plan} disabled={!engineUp} onChanged={onPlanChanged} onAskLead={onAskLead} choices={choices} onToggle={toggle} />}
         </ul>
       </Group>
       <Group title="Waiting on you" count={waiting.length}>

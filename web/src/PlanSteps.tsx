@@ -1,10 +1,12 @@
 import { useState } from "react"
 import type { SpacePlan } from "../../src/shared/leadPlan.js"
 import { planAction } from "./leadDeskApi.js"
+import { isOpen as openNow, stepKey, stepOpensAtFirst, type OpenChoices } from "./progressOpen.js"
 import { planErrorText, planSummary, stepRows, whyText } from "./progressView.js"
 
 // The lead's plan on the Progress tab: one step per row; a step opens to show why, the estimate and the result.
-// The colour "needs" appears only on a step that needs the owner's OK.
+// The colour "needs" appears only on a step that needs the owner's OK. The step in hand, a failed one and one that
+// needs the OK start open (progressOpen.ts).
 
 const MARK: Record<string, string> = { done: "✓", failed: "!", skipped: "", open: "" }
 
@@ -16,10 +18,12 @@ interface PlanStepsProps {
   onChanged: () => void
   // "Ask why": the words go in the box to the lead.
   onAskLead?: (text: string) => void
+  // Steps opened or closed by hand, kept by the Progress tab.
+  choices: OpenChoices
+  onToggle: (key: string, atFirst: boolean) => void
 }
 
-export function PlanSteps({ spaceId, plan, disabled, onChanged, onAskLead }: PlanStepsProps) {
-  const [open, setOpen] = useState<string | null>(null)
+export function PlanSteps({ spaceId, plan, disabled, onChanged, onAskLead, choices, onToggle }: PlanStepsProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // One action at a time; a refusal says why and the plan is loaded again.
@@ -47,14 +51,16 @@ export function PlanSteps({ spaceId, plan, disabled, onChanged, onAskLead }: Pla
       )}
       <ol className="pg-plan-steps">
         {rows.map((row) => {
-          const isOpen = open === row.key
+          const key = stepKey(row.text)
+          const atFirst = stepOpensAtFirst(row)
+          const isOpen = openNow(choices, key, atFirst)
           return (
             <li key={row.key} className={`pg-ps ${row.state}${row.current ? " cur" : ""}${row.needsOk ? " ok" : ""}`} aria-current={row.current ? "step" : undefined}>
               <span className="pg-ps-dot" aria-hidden="true">
                 {row.needsOk ? "?" : MARK[row.state]}
               </span>
               <div className="pg-ps-main">
-                <button type="button" className="pg-ps-title" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : row.key)}>
+                <button type="button" className="pg-ps-title" aria-expanded={isOpen} onClick={() => onToggle(key, atFirst)}>
                   <span className="visually-hidden">{row.state === "open" ? "" : `${row.state === "done" ? "Done" : row.state === "failed" ? "Failed" : "Skipped"}: `}</span>
                   {row.text}
                 </button>
@@ -80,7 +86,7 @@ export function PlanSteps({ spaceId, plan, disabled, onChanged, onAskLead }: Pla
                 )}
                 {isOpen && (
                   <div className="pg-ps-detail">
-                    {row.why !== null && <p><b>Why:</b> {row.why}</p>}
+                    {row.why !== null && !row.needsOk && <p><b>Why:</b> {row.why}</p>}
                     {row.est !== null && <p><b>Time:</b> {row.est}</p>}
                     {row.branch !== null && <p><b>Branch:</b> {row.branch}</p>}
                     {row.href !== null && <p><b>PR:</b> <a href={row.href} target="_blank" rel="noreferrer">{row.href.replace(/^.*github\.com\//, "")}</a></p>}
