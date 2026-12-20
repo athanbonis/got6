@@ -6,6 +6,9 @@ import { codexWritableRoots, codexWorktreeFolder } from "../../src/server/engine
 import { canWorkInFolder } from "../../src/server/engine/adapters.js"
 import type { HeadlessIo, HeadlessLine, HeadlessSessionStart } from "../../src/server/engine/headless.js"
 import { makeTempDir } from "./tempDir.js"
+import { agentGuidance } from "../../src/shared/agentGuidance.js"
+import { DIGEST_HEADER, parseDigest } from "../../src/shared/digest.js"
+import { kitTemplatesDir } from "../../src/server/kit/kitAssets.js"
 
 // A repo with a main checkout (.git folder) and one worktree (.git file, commondir), as git lays them out.
 async function repoWithWorktree() {
@@ -115,4 +118,13 @@ test("a turn's usage is every model call of the turn, not only the last", () => 
   update([12000, 9000, 450], [1000, 500, 50])
   const next = env.read({ method: "turn/completed", params: { threadId: "thr_1", turn: { id: "t2", status: "completed", items: [], error: null, durationMs: 5 } } })
   expect(next.steps).toEqual([{ kind: "usage", ok: true, costUsd: null, inputTokens: 500, outputTokens: 50, durationMs: 5, cacheReadTokens: 500 }])
+})
+
+// The Digest reaches Codex in the thread's developer instructions (fakeCodex.test.ts checks they are sent once, at thread start).
+test("Got6's guidance for a Codex worker asks for the Digest block, and a reply in the shape Codex 0.179.0 gave parses", () => {
+  const { base } = agentGuidance({ lead: false, pack: false, tools: ["report_steps"], kitDir: kitTemplatesDir() })
+  expect(base).toContain(DIGEST_HEADER)
+  expect(base).toContain("open question")
+  const reply = "Fixed `sum` and committed as 9c32653.\n\nDigest:\nstatus: done\nPR: none\ntests: npm test passed (1/1)\nchanged: sum.js\nopen question: none"
+  expect(parseDigest(reply)).toEqual({ status: "done", pr: "none", tests: "npm test passed (1/1)", changed: "sum.js", openQuestion: "none" })
 })

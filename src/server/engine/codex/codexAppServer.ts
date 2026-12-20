@@ -20,7 +20,7 @@ import { codexSearchArgs, createCodexSearch } from "./codexSearchRun.js"
 import { codexWebSearch, webSearchStep } from "./codexWebSearch.js"
 import { codexWritableRoots } from "./codexRoots.js"
 
-// OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
+// OpenAI Codex (tried with the real CLI, 0.179.0) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
 // Docs: https://learn.chatgpt.com/docs/app-server. Method names: codex-rs/app-server-protocol/src/protocol/common.rs; shapes:
 // codex-rs/app-server-protocol/src/protocol/v2/{thread,turn,item,account,permissions}.rs in github.com/openai/codex (read 2026-11-29).

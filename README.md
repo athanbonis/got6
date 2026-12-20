@@ -23,7 +23,7 @@ Desktop app coming soon.
 - Windows 11, Linux (tested on Omarchy) or macOS (beta).
 - Node 22 or later (and pnpm, to run from source)
 - git. The GitHub CLI (`gh`) is optional: it adds PR and CI status, the PR checks and bug reports.
-- One coding agent that works: Claude Code (`claude`), or, in beta, Antigravity (`agy`), Codex (`codex`) or Grok (`grok`), signed in with your own account. OpenRouter and your own API (beta) run the Claude Code program with your key. Setup can install some of them. The lead runs on Claude Code, one of those keys or, in beta, Codex, which as the lead asks you before most commands and can't edit files yet. See [docs/engines.md](docs/engines.md).
+- One coding agent that works: Claude Code (`claude`), Codex (`codex`) or, in beta, Antigravity (`agy`) or Grok (`grok`), signed in with your own account. OpenRouter and your own API (beta) run the Claude Code program with your key. Setup can install some of them. The lead runs on Claude Code, one of those keys or, in beta, Codex, which as the lead asks you before most commands and can't edit files yet. See [docs/engines.md](docs/engines.md).
 
 ## Getting started
 
@@ -131,7 +131,7 @@ To undo everything:
 ## Known limits
 
 - Antigravity (beta, untested with the real CLI): no Allow / Deny cards, no model choice or plan usage.
-- Codex (beta, untested with the real CLI): no cost and no repos in a plain-folder space.
+- Codex (fully supported, tried with 0.179.0): reports no cost, only tokens and your plan's usage bars; as the lead it is held (asks before most commands, no file edits).
 - No terminal view: you can't watch or take over an agent live. Interactive commands such as `/login` don't work.
 - One person, one machine: no accounts, nothing synced.
 - The browser shares the session cookie with every other port on 127.0.0.1.

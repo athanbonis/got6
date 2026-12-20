@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Codex is fully supported (tried with 0.179.0): commits work in a worktree with no Allow, repos work in a plain space folder, and a turn's usage counts every model call.
+
 ## v0.15.0
 
 ### Changed

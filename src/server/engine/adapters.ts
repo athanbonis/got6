@@ -264,7 +264,7 @@ export function claudeModelLabel(reportedId: string): string | null {
   return `${family}${number ? ` ${number}` : ""}${wide}`
 }
 
-// OpenAI Codex (beta): the models its docs list for -m (https://learn.chatgpt.com/docs/models, read 2026-11-29), set with
+// OpenAI Codex (fully supported since 0.179.0, see docs/engines.md): the models its docs list for -m (https://learn.chatgpt.com/docs/models, read 2026-11-29), set with
 // the model config key. A reported id the list does not know is shown as reported.
 const CODEX_MODELS: AgentModels = {
   options: [
@@ -351,7 +351,6 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     "codex",
     {
       label: "Codex",
-      beta: true,
       setup: { checkId: "codex" },
       connections: { label: "Codex", learns: "unknown", unknownHint: "Unknown. Got6 can't see Codex's MCP servers. Check again." },
       available: () => codexLaunch() !== null,
