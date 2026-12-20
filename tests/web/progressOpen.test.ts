@@ -4,9 +4,12 @@ import { stepRows } from "../../web/src/progressView.js"
 
 const step = (state: "open" | "done" | "failed" | "skipped", more: Record<string, unknown> = {}) => ({ text: `s-${state}`, state, at: "t", ...more })
 
-test("a running job opens, a finished one stays shut", () => {
-  expect(jobOpensAtFirst({ state: "running" })).toBe(true)
-  expect(jobOpensAtFirst({ state: "done" })).toBe(false)
+test("a running job with steps opens; a finished one, or one with no step list yet, stays shut", () => {
+  const steps = { done: 1, total: 3 }
+  expect(jobOpensAtFirst({ state: "running", steps })).toBe(true)
+  expect(jobOpensAtFirst({ state: "done", steps })).toBe(false)
+  expect(jobOpensAtFirst({ state: "running", steps: null })).toBe(false)
+  expect(jobOpensAtFirst({ state: "running", steps: { done: 0, total: 0 } })).toBe(false)
 })
 
 test("the step in hand, a needs-OK step and a failed step open; done, skipped and later ones stay shut", () => {

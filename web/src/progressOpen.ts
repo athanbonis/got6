@@ -1,4 +1,4 @@
-import type { ProgressJob } from "./progress.js"
+import { stepPercent, type ProgressJob } from "./progress.js"
 import type { StepRow } from "./progressView.js"
 
 // Which rows of the Progress tab start open. Work in hand and anything that needs the owner opens; finished and
@@ -6,9 +6,9 @@ import type { StepRow } from "./progressView.js"
 
 export type OpenChoices = ReadonlyMap<string, boolean>
 
-// A job in "Now" is in progress, so it opens; a finished one stays shut.
-export function jobOpensAtFirst(job: Pick<ProgressJob, "state">): boolean {
-  return job.state === "running"
+// A job in "Now" is in progress, so it opens; a finished one, or one with no step list yet, stays shut.
+export function jobOpensAtFirst(job: Pick<ProgressJob, "state" | "steps">): boolean {
+  return job.state === "running" && stepPercent(job.steps) !== null
 }
 
 // A plan step opens when it is the step in hand, needs the owner's OK, or failed; done, skipped and later steps stay shut.
