@@ -3,6 +3,7 @@ import type { AttachedRepo } from "../../src/shared/spaceRepos.js"
 import { attachRepo, createSpaceRepo, detachRepo, fetchRepoClone, fetchRepoSettings, fetchSpaceRepos, previewAttach, saveBranchPrefix, saveRepoSettings } from "./api.js"
 import { DuplicatesBanner } from "./DuplicatesBanner.js"
 import { SharedClonesList } from "./SharedClonesList.js"
+import { NewRepoForm } from "./NewRepoForm.js"
 import { PathLink } from "./PathLink.js"
 import { fetchedText, setupSharedNote, sharedWithText, signInNote } from "./sharedClones.js"
 import { repoActionText } from "./spaceRepos.js"
@@ -231,47 +232,18 @@ export function AttachedReposSection({ spaceId, disabled, onChanged }: AttachedR
         <button type="submit" className="btn" disabled={disabled || busy || draft.trim() === ""}>
           {busy ? "Working…" : "Attach"}
         </button>
-        {newName === null && (
-          <button type="button" className="link-button" disabled={disabled || busy} onClick={() => setNewName("")}>
-            New repo
-          </button>
-        )}
       </form>
-      {newName !== null && (
-        <form
-          className="space-panel-actions"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!busy && newName.trim() !== "") void create(newName.trim())
-          }}
-        >
-          <label className="small" htmlFor={`${id}-new`}>
-            New repo name
-          </label>
-          <input
-            id={`${id}-new`}
-            className="field"
-            value={newName}
-            maxLength={80}
-            placeholder="billing-api"
-            disabled={disabled}
-            readOnly={busy}
-            spellCheck={false}
-            autoFocus
-            onChange={(event) => {
-              setNewName(event.target.value)
-              setError(null)
-            }}
-          />
-          <button type="submit" className="btn" disabled={disabled || busy || newName.trim() === ""}>
-            {busy ? "Working…" : "Create repo"}
-          </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => setNewName(null)}>
-            Cancel
-          </button>
-          <p className="muted small">An empty git repo in Got6's repos folder, with one empty first commit, attached here. Needs git.</p>
-        </form>
-      )}
+      <NewRepoForm
+        name={newName}
+        onName={(name) => {
+          setNewName(name)
+          setError(null)
+        }}
+        onCreate={(name) => void create(name)}
+        busy={busy}
+        disabled={disabled}
+        where="attached here"
+      />
       {repos.some((repo) => (repo.sharedWith ?? 0) > 0) && (
         <form
           className="space-panel-actions"

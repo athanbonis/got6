@@ -3,6 +3,7 @@ import path from "node:path"
 import { isGitCheckout } from "../core/folders.js"
 import type { GitRunner } from "../core/git.js"
 import { projectSlug, removeProjectFolder } from "../core/projectFolder.js"
+import { findOnPath } from "../settings/setupChecks.js"
 
 // A new local repo for a space: <root>/repos/<slug> with git init and one empty commit. Opt-in; git stays optional.
 // Never writes into a folder that is already there: one with a .git is offered to attach instead. Agent-neutral.
@@ -22,6 +23,15 @@ export interface NewRepoDeps {
   // Whether git is on PATH; checked first, so a machine without git gets one plain answer.
   gitFound: () => Promise<boolean>
 }
+
+const FAILURE_STATUS: Record<Exclude<NewRepoResult, { ok: true }>["error"], number> = { no_git: 400, bad_name: 400, exists: 409, exists_repo: 409, init_failed: 500 }
+
+// The HTTP answer for a failed create; an existing repo comes back with its path, to add instead.
+export function newRepoFailure(made: Exclude<NewRepoResult, { ok: true }>): { status: number; body: { error: string; path?: string } } {
+  return { status: FAILURE_STATUS[made.error], body: made.error === "exists_repo" ? { error: made.error, path: made.path } : { error: made.error } }
+}
+
+export const gitOnPath = async (): Promise<boolean> => (await findOnPath("git", process.env, process.platform)) !== null
 
 export function newRepoTarget(root: string, name: string): string {
   return path.join(root, REPOS_DIR, projectSlug(name))

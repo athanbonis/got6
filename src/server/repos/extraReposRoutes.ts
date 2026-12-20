@@ -1,5 +1,7 @@
+import { realpath } from "node:fs/promises"
 import type { FastifyInstance } from "fastify"
-import { checkExtraRepos, isRepoSpecEntry, type ExtraReposView } from "../../shared/extraRepos.js"
+import { isRecord } from "../../shared/guards.js"
+import { appendExtraRepo, checkExtraRepos, MAX_EXTRA_REPOS, isRepoSpecEntry, type ExtraReposView } from "../../shared/extraRepos.js"
 import { parseRepoSpec } from "../../shared/repoSpec.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import { extraRepoProblem } from "../worktrees/extraWorktrees.js"
@@ -10,6 +12,7 @@ import { CLONE_STATUS } from "./repoRoutes.js"
 import type { CloneResult, Cloner } from "./managedRepo.js"
 import { stringParam } from "../core/requestParams.js"
 import type { HomeResolver, SpaceHomes } from "../spaces/spaceHomes.js"
+import { createLocalRepo, gitOnPath, newRepoFailure } from "./newLocalRepo.js"
 
 export interface ExtraReposRouteDeps {
   poller: { current(): EngineSnapshot | null }
@@ -23,6 +26,10 @@ export interface ExtraReposRouteDeps {
   repoTrust?: NewRepoTrust
   // The "org/repo" Got6 cloned a folder from; a folder without one (say a reused clone) counts as untrusted.
   cloneSourceOf?: (folder: string) => string | null
+  // Got6's folder, for a new repo; without it New repo is refused.
+  managedRoot?: string
+  // Whether git is on PATH, for a new repo; without it PATH is searched.
+  gitFound?: () => Promise<boolean>
 }
 
 const BODY_LIMIT = 8 * 1024
@@ -86,6 +93,35 @@ export function registerExtraReposRoutes(app: FastifyInstance, deps: ExtraReposR
         return reply.code(500).send({ error: "save_failed" })
       }
       return reply.code(204).send()
+    })
+  })
+
+  // A new local repo in Got6's folder (git init and an empty first commit), added to the list. Same rules as for a
+  // plain space: without git it answers no_git and nothing changes; an existing repo comes back as exists_repo.
+  app.post("/api/spaces/:workspaceId/extra-repos/new", { bodyLimit: 1024 }, async (request, reply) => {
+    const workspaceId = stringParam(request, "workspaceId")
+    const known = poller.current()?.spaces.find((candidate) => candidate.id === workspaceId)
+    if (!known) return reply.code(404).send({ error: "not_found" })
+    if (deps.managedRoot === undefined) return reply.code(400).send({ error: "no_managed" })
+    // Refused before anything is made when there is no room.
+    if (spaceHomes.extraRepos(known).length >= MAX_EXTRA_REPOS) return reply.code(400).send({ error: "too_many" })
+    const made = await createLocalRepo({ root: deps.managedRoot, git, gitFound: deps.gitFound ?? gitOnPath }, isRecord(request.body) ? request.body.name : undefined)
+    if (!made.ok) return reply.code(newRepoFailure(made).status).send(newRepoFailure(made).body)
+    const real = await realpath(made.path).catch(() => null)
+    if (real === null) return reply.code(500).send({ error: "failed" })
+    return withFreshSnapshot(reply, async (fresh) => {
+      const space = fresh.spaces.find((candidate) => candidate.id === workspaceId)
+      if (!space) return reply.code(404).send({ error: "not_found" })
+      const next = appendExtraRepo(spaceHomes.extraRepos(space), real)
+      if (!next.ok) return reply.code(400).send({ error: next.error })
+      const problem = await extraRepoProblem(next.repos, await homes.currentHomeFolder(space, fresh.agents), git)
+      if (problem !== null) return reply.code(400).send(problem)
+      try {
+        await spaceHomes.setExtraRepos(space, next.repos)
+      } catch {
+        return reply.code(500).send({ error: "save_failed" })
+      }
+      return reply.code(201).send({ path: real })
     })
   })
 }

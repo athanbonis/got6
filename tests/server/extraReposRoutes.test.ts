@@ -147,3 +147,33 @@ test("Got6's own engine making the worktree: extras are made too; a failed start
   expect(existsSync(apiTree())).toBe(false)
   expect((await runGit(api, ["rev-parse", "--verify", "--quiet", "refs/heads/worktree-fixer"])).code).not.toBe(0)
 })
+
+test("New repo in a repo space: git init and an empty commit in Got6's folder, added to Extra repos", async () => {
+  await app.close()
+  const root = path.join(dir, "managed")
+  await mkdir(root)
+  app = buildApp({
+    engine,
+    store,
+    poller,
+    spaceHomes: homes,
+    profile: await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" }),
+    sessionKey: KEY,
+    hookToken: "hook",
+    webRoot: null,
+    worktrees: records,
+    managed: { root, git: runGit },
+    runSetup: async () => ({ code: 0, timedOut: false, ms: 1, tail: "" }),
+  })
+  const create = (name: string) => app.inject({ method: "POST", url: "/api/spaces/w1/extra-repos/new", headers: COOKIE, payload: { name } })
+  const made = path.join(root, "repos", "billing-api")
+  const first = await create("Billing API")
+  expect(first.statusCode).toBe(201)
+  expect(first.json()).toEqual({ path: made })
+  expect(homes.extraRepos(SPACE)).toEqual([made])
+  expect((await git(made, "log", "--format=%s")).trim()).toBe("First commit")
+  // Never written to again: the repo there is offered instead, and the list is unchanged.
+  expect((await create("billing-api")).json()).toEqual({ error: "exists_repo", path: made })
+  expect(homes.extraRepos(SPACE)).toEqual([made])
+  expect((await app.inject({ method: "POST", url: "/api/spaces/w1/extra-repos/new", payload: { name: "x" } })).statusCode).toBe(403)
+})

@@ -763,6 +763,10 @@ export function createSpaceRepo(workspaceId: string, name: string): Promise<Atta
   return repoAction(`/api/spaces/${encodeURIComponent(workspaceId)}/repos/new`, "POST", { name })
 }
 
+export function createExtraRepo(workspaceId: string, name: string): Promise<AttachResult> {
+  return repoAction(`/api/spaces/${encodeURIComponent(workspaceId)}/extra-repos/new`, "POST", { name })
+}
+
 export function detachRepo(workspaceId: string, repoId: string, confirm: boolean): Promise<AttachResult> {
   return repoAction(`/api/spaces/${encodeURIComponent(workspaceId)}/repos/${encodeURIComponent(repoId)}`, "DELETE", confirm ? { confirm: true } : {})
 }

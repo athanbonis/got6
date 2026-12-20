@@ -17,8 +17,7 @@ import { isReallyInsideAnyRoot, repoTarget, reuseDecision, targetState, type Clo
 import { decidePreview, usableClone } from "./sharedClones.js"
 import { CLONE_STATUS } from "./repoRoutes.js"
 import { MAX_ATTACHED, repoLabel, type RepoRecord, type RepoRecords } from "./repoRecords.js"
-import { createLocalRepo, type NewRepoResult } from "./newLocalRepo.js"
-import { findOnPath } from "../settings/setupChecks.js"
+import { createLocalRepo, gitOnPath, newRepoFailure } from "./newLocalRepo.js"
 import { stringParam } from "../core/requestParams.js"
 import type { HomeResolver } from "../spaces/spaceHomes.js"
 import { isInside } from "../worktrees/worktreeCleanup.js"
@@ -49,10 +48,6 @@ export interface SpaceRepoRouteDeps {
   // Whether git is on PATH, for a new repo; without it PATH is searched.
   gitFound?: () => Promise<boolean>
 }
-
-const NEW_REPO_STATUS: Record<Exclude<NewRepoResult, { ok: true }>["error"], number> = { no_git: 400, bad_name: 400, exists: 409, exists_repo: 409, init_failed: 500 }
-
-const gitOnPath = async (): Promise<boolean> => (await findOnPath("git", process.env, process.platform)) !== null
 
 const BODY_LIMIT = 16 * 1024
 const REPO_ID = /^r-[a-f0-9]{12}$/
@@ -206,7 +201,7 @@ export function registerSpaceRepoRoutes(app: FastifyInstance, deps: SpaceRepoRou
     // Refused before anything is made when there is no room.
     if (repos.attached(known.id).length >= MAX_ATTACHED) return reply.code(400).send({ error: "too_many" })
     const made = await createLocalRepo({ root: managedRoot, git, gitFound: deps.gitFound ?? gitOnPath }, isRecord(request.body) ? request.body.name : undefined)
-    if (!made.ok) return reply.code(NEW_REPO_STATUS[made.error]).send(made.error === "exists_repo" ? { error: made.error, path: made.path } : { error: made.error })
+    if (!made.ok) return reply.code(newRepoFailure(made).status).send(newRepoFailure(made).body)
     const real = await realpath(made.path).catch(() => null)
     if (real === null) return reply.code(500).send({ error: "failed" })
     return attachResolved(reply, workspaceId, { ok: true, path: real })

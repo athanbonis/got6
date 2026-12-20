@@ -1295,7 +1295,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   if (deps.images) registerImageRoutes(app, deps.images)
   // The same cloner as the clone route, so one repo is never cloned twice at once.
-  registerExtraReposRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, clone, repoTrust, cloneSourceOf })
+  registerExtraReposRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, clone, repoTrust, cloneSourceOf, managedRoot: deps.managed?.root })
   const attachDeps: AttachDeps = { current: () => poller.current(), runFresh: runFreshUnderGuard(guard, poller), spaceHomes, homes, git, clone, ownerTrusted: (folder) => repoTrust.trusted(cloneSourceOf(folder)) }
   const extraAttacher = createExtraAttacher({
     extraCount: (id) => {
