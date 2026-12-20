@@ -4,6 +4,8 @@ export interface LoadRequest {
   id: number
   model: string
   device: "webgpu" | "wasm"
+  // The manifest id whose files this device keeps (see voiceFileCache.ts), or null to keep nothing.
+  keep: string | null
 }
 export interface TranscribeRequest {
   type: "transcribe"
@@ -32,7 +34,7 @@ export function parseReply(data: unknown): WorkerReply | null {
 
 export function parseRequest(data: unknown): WorkerRequest | null {
   if (!isRecord(data) || typeof data.id !== "number") return null
-  if (data.type === "load" && typeof data.model === "string" && (data.device === "webgpu" || data.device === "wasm")) return { type: "load", id: data.id, model: data.model, device: data.device }
+  if (data.type === "load" && typeof data.model === "string" && (data.device === "webgpu" || data.device === "wasm") && (data.keep === null || typeof data.keep === "string")) return { type: "load", id: data.id, model: data.model, device: data.device, keep: data.keep }
   if (data.type === "transcribe" && data.audio instanceof Float32Array && (data.language === null || typeof data.language === "string")) return { type: "transcribe", id: data.id, audio: data.audio, language: data.language }
   return null
 }

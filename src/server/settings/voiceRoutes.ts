@@ -1,4 +1,4 @@
-import { createReadStream } from "node:fs"
+import { createReadStream, statSync } from "node:fs"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { fromLead } from "../core/leadHeader.js"
 import type { VoiceModels } from "./voiceModels.js"
@@ -41,6 +41,8 @@ export function registerVoiceRoutes(app: FastifyInstance, voice: VoiceModels): v
     // <owner>/<repo>/<file path...>; looked up as an exact manifest entry, never joined onto a folder.
     const file = cut.length >= 3 ? voice.fileFor(`${cut[0]}/${cut[1]}`, cut.slice(2).join("/")) : null
     if (file === null) return reply.code(404).send({ error: "not_found" })
-    return reply.header("cache-control", "no-cache").type(file.endsWith(".json") ? "application/json" : "application/octet-stream").send(createReadStream(file))
+    // Content-Length matters: without it transformers.js fetches each file a second time just to learn its size, and
+    // grows its buffer chunk by chunk, which on a phone over a slow link never finishes in time.
+    return reply.header("cache-control", "no-cache").header("content-length", statSync(file).size).type(file.endsWith(".json") ? "application/json" : "application/octet-stream").send(createReadStream(file))
   })
 }

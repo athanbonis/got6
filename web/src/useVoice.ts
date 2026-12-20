@@ -5,7 +5,7 @@ import { languageName, useVoicePrefs } from "./voicePrefs.js"
 import { IDLE_PRESS, pressStep, type PressAction, type PressEvent, type PressState } from "./voicePress.js"
 import { ensureVoiceModel, transcribe, useVoiceStatus, voiceModelProblem } from "./voiceEngine.js"
 import { RecordingError, startRecording, type Recorder } from "./voiceRecorder.js"
-import { micState, type MicState, type VoicePhase, type VoiceProblem } from "./voiceText.js"
+import { micState, shownVoiceProblem, type MicState, type VoicePhase, type VoiceProblem } from "./voiceText.js"
 
 export interface VoiceField {
   value: string
@@ -17,7 +17,7 @@ export interface Voice {
   enabled: boolean
   state: MicState
   problem: VoiceProblem | null
-  // 0 to 100 while the model downloads, else null.
+  // 0 to 100 while the model loads into the page, else null.
   downloading: number | null
   retry: () => void
   buttonProps: {
@@ -112,12 +112,18 @@ export function useVoice(options: { getField: () => VoiceField | null; apply: (e
     [],
   )
 
-  const retry = useCallback((): void => setProblem(null), [])
+  // Try again: clears the note, and starts a failed load again (files already fetched are kept on a phone).
+  const loadFailed = status.phase === "failed"
+  const retry = useCallback((): void => {
+    setProblem(null)
+    if (loadFailed) void ensureVoiceModel(latest.current.prefs)
+  }, [loadFailed])
+  const shown = shownVoiceProblem(problem, phase, loadFailed)
   const isKey = (event: KeyboardEvent): boolean => event.key === " " || event.key === "Enter"
   return {
     enabled: prefs.on,
-    state: micState({ phase, problem }),
-    problem,
+    state: micState({ phase, problem: shown }),
+    problem: shown,
     downloading: status.phase === "loading" ? status.percent : null,
     retry,
     buttonProps: {

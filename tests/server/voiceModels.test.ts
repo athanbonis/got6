@@ -254,6 +254,7 @@ describe("routes", () => {
     const file = await app.inject({ method: "GET", url: "/voice-models/org/test-model/config.json" })
     expect(file.statusCode).toBe(200)
     expect(file.rawPayload).toEqual(CONFIG)
+    expect(file.headers["content-length"]).toBe(String(CONFIG.length))
     const removed = await app.inject({ method: "DELETE", url: "/api/voice-model/test-model" })
     expect(removed.statusCode).toBe(200)
     expect((await app.inject({ method: "GET", url: "/voice-models/org/test-model/config.json" })).statusCode).toBe(404)
