@@ -178,7 +178,7 @@ function describeGh(facts: Pick<CheckFacts, "ghFound" | "ghSignedIn">, platform:
 }
 
 function describeGit(found: boolean, platform: NodeJS.Platform, linux: LinuxFamily | null): SetupCheck {
-  return found ? setupCheck("git", "ready", "git found.") : setupCheck("git", "missing", "git not found.", { fix: "Install git (git-scm.com).", ...installHelp("git", platform, linux) })
+  return found ? setupCheck("git", "ready", "git found.") : setupCheck("git", "missing", "git not found. Needed for repo spaces.", { fix: "Install git (git-scm.com).", ...installHelp("git", platform, linux) })
 }
 
 export function describeChecks(facts: CheckFacts, platform: NodeJS.Platform, linux: LinuxFamily | null = null): SetupCheck[] {

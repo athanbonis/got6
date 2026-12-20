@@ -39,7 +39,7 @@ test("each missing piece gets one line to fix it and a command where there is on
   expect(byId.get("claude")).toMatchObject({ state: "missing", optional: true, ok: true, text: "claude not found on PATH." })
   expect(byId.get("claude")?.command).toContain("install")
   expect(byId.get("gh")).toMatchObject({ ok: false, text: "gh is not signed in.", command: "gh auth login" })
-  expect(byId.get("git")).toMatchObject({ ok: false, command: "winget install --id Git.Git -e --source winget" })
+  expect(byId.get("git")).toMatchObject({ ok: true, command: "winget install --id Git.Git -e --source winget" })
   for (const check of checks) expect(check.fix).not.toBeNull()
 })
 
@@ -168,7 +168,7 @@ test("the Claude account is asked only when wanted, and a failed answer changes 
 
 test("each state is its own: missing needed, missing optional, signed out, no answer, cannot run", async () => {
   const none = { find: async () => null, gh: ghAnswers("") }
-  expect(await runCheck("git", none, "linux")).toMatchObject({ state: "missing", optional: false, ok: false })
+  expect(await runCheck("git", none, "linux")).toMatchObject({ state: "missing", optional: true, ok: true, text: "git not found. Needed for repo spaces." })
   expect(await runCheck("codex", none, "linux")).toMatchObject({ state: "missing", optional: true, ok: true })
   expect(await runCheck("codex", { ...none, find: everything, codexSignedIn: async () => false }, "linux")).toMatchObject({ state: "sign-in", optional: true, ok: false })
   expect(await runCheck("gh", { find: everything, gh: never, ghTimeoutMs: 5 }, "linux")).toMatchObject({ state: "no-answer", ok: false })

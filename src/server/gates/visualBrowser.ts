@@ -126,6 +126,14 @@ export function browserTmp(profile: string, platform: NodeJS.Platform = process.
   return platform === "win32" ? profile : "."
 }
 
+// Kills the browser and waits (at most 3 s) for it to exit, so its profile folder is free.
+async function stopBrowser(child: ReturnType<typeof spawn> | undefined): Promise<void> {
+  if (child === undefined || child.pid === undefined) return
+  const exited = child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : new Promise<void>((r) => child.once("exit", () => r()))
+  child.kill("SIGKILL")
+  await Promise.race([exited, new Promise((r) => setTimeout(r, 3000).unref())])
+}
+
 // The facts from each view; a board page has the desktop view only.
 export async function collectFacts(run: BrowserRun): Promise<{ name: string; page: PageFacts }[]> {
   // Unreadable: the whole check is "not checked", as a page styled by the kit would look wrong without it.
@@ -196,9 +204,9 @@ export async function collectFacts(run: BrowserRun): Promise<{ name: string; pag
   } finally {
     ended = true
     if (timer !== undefined) clearTimeout(timer)
-    child?.kill("SIGKILL")
-    await new Promise((r) => setTimeout(r, 100))
-    await rm(profile, { recursive: true, force: true }).catch(() => undefined)
+    await stopBrowser(child)
+    // Windows keeps the folder locked for a moment after the browser and its helpers exit: retry the removal.
+    await rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }).catch(() => undefined)
   }
 }
 

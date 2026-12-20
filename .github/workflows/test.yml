@@ -1,11 +1,13 @@
 name: Test
 
-# Kept cheap: Linux only on pushes and PRs; Windows and macOS (billed at 2x and 10x) only when run by hand.
+# Linux on pushes to main. PRs into main are release PRs, so they also run Windows and macOS
+# (billed at 2x and 10x). By hand: Linux, or all three with all_systems.
 on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "docs/**", "extensions/**"]
   pull_request:
+    branches: [main]
     paths-ignore: ["**.md", "docs/**", "extensions/**"]
   workflow_dispatch:
     inputs:
@@ -25,9 +27,10 @@ concurrency:
 jobs:
   test:
     strategy:
-      fail-fast: true
+      # Finish every system, so one failure doesn't hide another.
+      fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.all_systems && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.all_systems)) && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
