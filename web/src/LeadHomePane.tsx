@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type F
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import { ProjectsDrawer } from "./ProjectsDrawer.js"
+import { ProjectsRail, useWide } from "./ProjectsRail.js"
+import { railShown } from "./railState.js"
 import type { BoardCard } from "./boardCards.js"
 import type { ExtraLine } from "./Channel.js"
 import { HeldJobs } from "./HeldJobs.js"
@@ -336,6 +338,7 @@ export function LeadHome(props: LeadHomeProps) {
   const doneEntries = useDone()
   const chipSets = useMemo(() => messageSpaces(props.leadMessages, doneEntries, props.spaces, props.deskId), [props.leadMessages, doneEntries, props.spaces, props.deskId])
   const spaceChips = useMemo(() => ({ sets: chipSets, open: props.onOpenSpace }), [chipSets, props.onOpenSpace])
+  const wide = useWide()
   const projects = projectLines({ spaces: props.spaces, deskId: props.deskId, cards: props.cards, asks: props.asks, decisions })
   const hello = useOwnerGreeting(props.engineUp, props.leadMessages.length, sent)
   const greeting = hello.show ? <OwnerGreeting onSettings={props.onOpenSettings} onDismiss={hello.dismiss} /> : null
@@ -352,6 +355,8 @@ export function LeadHome(props: LeadHomeProps) {
     if (text.trim() !== "") carried.current = text
     if (key !== null) window.setTimeout(() => document.getElementById(cardDomId(key))?.scrollIntoView({ block: "center" }), 120)
   }
+  const rail = railShown(wide, projects.length)
+  const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
   const drawer = (
     <ProjectsDrawer lines={projects} slot={props.railSlot}>
       {props.sidebar}
@@ -388,7 +393,7 @@ export function LeadHome(props: LeadHomeProps) {
         </div>
   )
   return (
-    <main className="channel lead-home" aria-label="Lead">
+    <main className={`channel lead-home${rail ? " with-rail" : ""}`} aria-label="Lead">
       <div className="lead-main">
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
@@ -403,6 +408,7 @@ export function LeadHome(props: LeadHomeProps) {
           </LeadShellFrame>
         )}
       </div>
+      {rail && <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} onAdd={addProject} />}
       {drawer}
       <LeadModeLabel slot={props.liveSlot} />
     </main>
