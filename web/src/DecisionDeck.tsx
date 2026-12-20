@@ -20,6 +20,7 @@ import { useProofSources } from "./proofSources.js"
 import { tagText } from "./receiptText.js"
 import { permissionAskText, permissionBlockedText } from "./permissionText.js"
 import { tap } from "./haptics.js"
+import { HapticHit } from "./HapticHit.js"
 import { KeptTextContext, useKeptBox } from "./useKeptBox.js"
 import "./decisionDeck.css"
 
@@ -385,6 +386,7 @@ function AskCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
             <button key={label} type="button" className={`btn${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || (askChoice(option) !== "deny" && unread)} aria-pressed={chosen || undefined} onClick={() => { if (picked !== null) return; tap(); props.onAnswer(option) }}>
               {chosen && <LeadIcon name="check" />}
               {label}
+              <HapticHit />
             </button>
           )
         })}
@@ -422,6 +424,7 @@ function CapCard({ item, focusRef, ...props }: Omit<ItemProps, "item"> & { item:
             <button key={label} type="button" className={`btn${option === 0 ? " primary" : ""}${chosen ? " done" : ""}`} disabled={picked !== null ? !chosen : busy || !context.engineUp || props.capReady !== true} aria-pressed={chosen || undefined} onClick={() => { if (picked !== null) return; tap(); props.onAnswer(option) }}>
               {chosen && <LeadIcon name="check" />}
               {label}
+              <HapticHit />
             </button>
           )
         })}
@@ -523,6 +526,7 @@ function DeckCard(props: CardProps) {
               >
                 {chosen ? <LeadIcon name="check" /> : button.primary && <LeadIcon name="spark" className="lead-spark" />}
                 {button.label}
+                <HapticHit />
               </button>
             )
           })}
@@ -548,6 +552,7 @@ function DeckCard(props: CardProps) {
             }}
           >
             Yes
+            <HapticHit />
           </button>{" "}
           <button type="button" className="link small" onClick={() => setConfirming(null)}>
             No

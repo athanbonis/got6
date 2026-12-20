@@ -37,6 +37,7 @@ import { withPrefix } from "./leadChat.js"
 import { useChatAutocomplete, type AutocompleteSource } from "./useChatAutocomplete.js"
 import { useAutocomplete } from "./autocompletePref.js"
 import { tap } from "./haptics.js"
+import { HapticHit } from "./HapticHit.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useVoice } from "./useVoice.js"
 import { appendTranscript } from "./voiceInsert.js"
@@ -1028,6 +1029,7 @@ export function Composer(props: ComposerProps) {
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7z" />
           </svg>
+          <HapticHit />
         </button>
       </div>
       {error && (

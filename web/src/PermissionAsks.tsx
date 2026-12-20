@@ -3,6 +3,7 @@ import type { Agent, PendingPermission } from "../../src/shared/types.js"
 import { answerPermission } from "./api.js"
 import { askDomId } from "./blockedOn.js"
 import { tap } from "./haptics.js"
+import { HapticHit } from "./HapticHit.js"
 import { AskCall } from "./AskCall.js"
 import { dontAskAgainText } from "./deckCards.js"
 import { permissionAnsweredText, permissionAskText, permissionBlockedText, type PermissionDecision } from "./permissionText.js"
@@ -20,13 +21,16 @@ function Ask({ ask, name, decision, onAnswer }: { ask: PendingPermission; name: 
         {/* Equal and neutral, as on Lead: the owner decides. */}
         <button type="button" className="btn" disabled={done || unread} onClick={() => { tap(); onAnswer("allow") }}>
           Allow
+          <HapticHit />
         </button>
         <button type="button" className="btn" disabled={done} onClick={() => { tap(); onAnswer("deny") }}>
           Deny
+          <HapticHit />
         </button>
         {ask.rule !== undefined && (
           <button type="button" className="btn" disabled={done || unread} onClick={() => { tap(); onAnswer("always") }}>
             {dontAskAgainText(ask.rule)}
+            <HapticHit />
           </button>
         )}
         {done && (

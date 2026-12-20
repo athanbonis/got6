@@ -57,6 +57,7 @@
 
 ### Fixed
 
+- Haptics tick again on iPhone (iOS 26.5 and later): the tap now lands on an invisible switch inside each button, since iOS no longer ticks for a switch clicked from script.
 - A helper's compaction is no longer counted as its agent's, and its summary no longer replaces the agent's notebook.
 - Usage and activity for a reply could miss its turn's last lines when the reply showed before they were written; reads now wait for queued writes.
 - An agent stopped while it waited on an ask no longer stays "blocked".

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import { hapticMethod, hapticsOn, isIos, readHaptics, tap, writeHaptics, type HapticEnv } from "../../web/src/haptics.js"
 
 const env = (extra: Partial<HapticEnv> = {}): HapticEnv => ({ on: true, touch: true, vibrate: false, ios: false, ...extra })
@@ -51,4 +51,30 @@ test("haptics: saving and reading survive a blocked store", () => {
 
 test("haptics: tap never throws", () => {
   expect(() => tap()).not.toThrow()
+})
+
+// A .tsx file: the root tsconfig (which checks tests) has no JSX, so it is imported by path.
+const HAPTIC_HIT = "../../web/src/HapticHit.js"
+
+test("haptics: the iPhone label wraps a real switch checkbox, kept in the layout", async () => {
+  const { createElement } = await import("react")
+  const { renderToStaticMarkup } = await import("react-dom/server")
+  const { HapticLabel } = (await import(HAPTIC_HIT)) as { HapticLabel: () => null }
+  const html = renderToStaticMarkup(createElement(HapticLabel))
+  expect(html).toMatch(/^<label class="haptic-hit" aria-hidden="true"><input type="checkbox"[^>]* switch=""/)
+  expect(html).not.toMatch(/ hidden[ =>]/)
+  expect(html).not.toContain("display")
+})
+
+test("haptics: on an iPhone tap() clicks nothing from script (iOS 26.5 ignores it)", () => {
+  const made: string[] = []
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X)", maxTouchPoints: 5 })
+  vi.stubGlobal("window", { matchMedia: () => ({ matches: true }), localStorage: { getItem: () => "1", setItem: () => {} } })
+  vi.stubGlobal("document", { createElement: (tag: string) => made.push(tag) })
+  try {
+    tap()
+    expect(made).toEqual([])
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
