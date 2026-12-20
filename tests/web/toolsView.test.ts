@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { setupCheck } from "../../src/shared/firstRun.js"
-import { NEEDED_IDS, TOOL_IDS, toolsView, type ToolStates } from "../../web/src/toolsView.js"
+import { isOfferedTag, NEEDED_IDS, TOOL_IDS, toolsView, type ToolStates } from "../../web/src/toolsView.js"
 
 const fine = (over: ToolStates = {}): ToolStates => ({
   gh: setupCheck("gh", "ready", "", { account: { name: "sam-example", plan: null } }),
@@ -53,7 +53,7 @@ test("no answer is its own state, never missing", () => {
 
 test("with no verified command the card gives the install page, and one that can't run says why", () => {
   const [missing] = toolsView(fine({ git: setupCheck("git", "missing", "git not found.", { link: "https://git-scm.com/downloads" }) })).cards
-  expect(missing).toMatchObject({ tag: "Optional", text: expect.stringContaining("Needed for repo spaces"), command: null, link: "https://git-scm.com/downloads" })
+  expect(missing).toMatchObject({ tag: "For repo spaces", text: expect.stringContaining("Needed for repo spaces"), command: null, link: "https://git-scm.com/downloads" })
   expect(missing?.text).toContain("Install it from its own page")
   expect(toolsView(fine({ gh: setupCheck("gh", "failed", "gh can't run here.", { fix: "Reinstall it." }) })).cards[0]).toMatchObject({ tag: "Can't run", text: "gh can't run here. Reinstall it." })
 })
@@ -66,4 +66,10 @@ test("neither git nor gh is counted as a problem", () => {
 
 test("an agent's check never shows or counts here", () => {
   expect(toolsView(fine({ claude: setupCheck("claude", "missing", ""), codex: "failed" }))).toEqual(toolsView(fine()))
+})
+
+test("offered tags: Optional and For repo spaces, not the problem tags", () => {
+  expect(isOfferedTag("Optional")).toBe(true)
+  expect(isOfferedTag("For repo spaces")).toBe(true)
+  expect(isOfferedTag("Not installed")).toBe(false)
 })

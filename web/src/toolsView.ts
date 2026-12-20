@@ -34,6 +34,14 @@ export const NEEDED_IDS: readonly CheckId[] = TOOL_IDS.filter((id) => !isOptiona
 
 const TAGS: Record<Exclude<SetupCheck["state"], "ready">, string> = { "sign-in": "Needs sign-in", missing: "Not installed", "no-answer": "Couldn't check", failed: "Can't run" }
 
+// The tag of an optional tool that is not installed; "Optional" unless named here.
+const OFFERED_TAGS: Partial<Record<CheckId, string>> = { git: "For repo spaces" }
+
+// True for the tag of an optional tool that is offered, not missing.
+export function isOfferedTag(tag: string): boolean {
+  return tag === "Optional" || Object.values(OFFERED_TAGS).includes(tag)
+}
+
 // What does not work without it.
 const WITHOUT: Partial<Record<CheckId, string>> = {
   gh: "Adds PR and CI status.",
@@ -56,7 +64,7 @@ function card(id: CheckId, state: CheckState): ToolCard | null {
   if (state === "failed") return { id, tag: "Couldn't check", text: "Got6 did not answer. Check again.", command: null, link: null, optional }
   if (state.state === "ready") return null
   // An optional tool that is not installed is offered, never "missing".
-  const tag = optional && state.state === "missing" ? "Optional" : TAGS[state.state]
+  const tag = optional && state.state === "missing" ? (OFFERED_TAGS[id] ?? "Optional") : TAGS[state.state]
   return { id, tag, text: cardText(state), command: state.command, link: state.command === null ? state.link : null, optional }
 }
 

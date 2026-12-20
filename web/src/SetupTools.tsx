@@ -3,7 +3,7 @@ import type { CheckId } from "../../src/shared/firstRun.js"
 import { useOnHost } from "./onHost.js"
 import { fetchCheck } from "./setupApi.js"
 import { CopyCommand, SetupIcon, Spinner } from "./SetupParts.js"
-import { TOOL_IDS, toolsView, type ToolCard, type ToolStates } from "./toolsView.js"
+import { isOfferedTag, TOOL_IDS, toolsView, type ToolCard, type ToolStates } from "./toolsView.js"
 import { ToolMark } from "./ToolMark.js"
 import { TOOL_MARKS } from "./toolMarks.js"
 
@@ -19,7 +19,7 @@ function InstallLink({ id, link }: { id: CheckId; link: string }) {
 function NeedsCard({ card, dark, busy, onCheck }: { card: ToolCard; dark: boolean; busy: boolean; onCheck: () => void }) {
   const onHost = useOnHost()
   const name = TOOL_MARKS[card.id].name
-  const offered = card.optional && card.tag === "Optional"
+  const offered = card.optional && isOfferedTag(card.tag)
   return (
     <div className={offered ? "setup-card optional" : "setup-card"} role="group" aria-label={name}>
       <ToolMark id={card.id} dark={dark} size={26} />
