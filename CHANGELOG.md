@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.15.0
+
+### Changed
+
+- Desktop (900 px and wider): the projects panel is back as a full-height sidebar flush to the right edge of the Lead page. It has one row per project with its state, an "Add a project" link, the space groups (fold, menu), New space / New group, the space menus, and Scheduled with what agents left running. Hide projects folds it to a slim strip; there a clock opens it and shows a dot when a missed or failed job waits. Each device remembers the choice. The top-left menu button and its drawer are gone on desktop. The phone is unchanged.
+- Desktop: the top bar spans the full width again, and Ask / Auto sits beside attach in the message box, also on the empty and first-run pages.
+- Sidebar › Scheduled lists only what still matters: upcoming and paused jobs, missed runs, waiting follow-ups, and jobs or follow-ups whose message could not be handed over. Jobs that ran and follow-ups that were sent or dropped no longer show. With none, only "Scheduled +" stays.
+
+### Fixed
+
+- Haptics tick again on iPhone (iOS 26.5 and later): the tap now lands on an invisible switch inside each button, since iOS no longer ticks for a switch clicked from script.
+
 ## v0.14.0
 
 ### New
@@ -10,8 +22,7 @@
 
 ### Changed
 
-- The projects panel is back on desktop windows (900 px and wider) as a full-height sidebar flush to the right edge of the Lead page, open by default: one row per project with its state, an "Add a project" link and a Hide projects button next to the title. Folded, it leaves a slim edge strip with the same button (Show projects) to open it again; each device remembers the choice. On desktop the top bar spans the full width again and Ask / Auto sits beside attach in the message box. The phone is unchanged.
-- Desktop now has the phone's design: one structure at every width, with the same Lead page, sidebar drawer and controls, only centred on a wide screen. The list column, the Spaces toggle, the Progress strip, the top-bar usage rings and devices pill, the selection bar and the Alt+1/Alt+2 and Alt+Left/Right shortcuts are removed.
+- Desktop now has the phone's design: one structure at every width, with the same Lead page, sidebar drawer and controls, only centred on a wide screen. The list column, the Spaces toggle, the projects rail, the Progress strip, the top-bar usage rings and devices pill, the selection bar and the Alt+1/Alt+2 and Alt+Left/Right shortcuts are removed.
 - A restart in the middle of a handover no longer leaves the agent stuck: at start Got6 finishes a handover it was cut off in (the notebook came, the new session never began) and starts the fresh session from the saved notebook; a message to an agent that has no session yet now starts a fresh one instead of showing "Not sent".
 - The new lead shell is the only one. The old Lead/Spaces tabs, the Spaces page and the shell glide into a reply's avatar are removed.
 - Sidebar: no Lead desk or Activity rows. Usage is in Settings and scheduled jobs are in the sidebar.
@@ -19,7 +30,6 @@
 - Search is gone: no search box in the top bar, no Ctrl+K, no search API.
 - Lead no longer dims the chat after 3 minutes without input.
 - Settings › Lead has a "Paused" switch to pause or resume the lead.
-- Sidebar › Scheduled lists only what still matters: upcoming and paused jobs, missed runs, waiting follow-ups, and jobs or follow-ups whose message could not be handed over. Jobs that ran and follow-ups that were sent or dropped no longer show. With none, only "Scheduled +" stays.
 - Desktop message box: no formatting bar at rest. A small bar (bold, italic, strikethrough, code, link) floats over selected text, like on the phone; Tab reaches it and Esc goes back to the box. The shortcuts work as before. On the Lead, Ask / Auto and "Where we stand?" sit beside the attach button.
 - A picture, video or page a reply names outside the space and agent folders (for example under ~/.cache) now shows a chip that says "Not in a space folder". Before, its chip showed "Checking…" and then vanished.
 - Attachments can be up to 25 MB each (images were 10 MB, HTML pages 5 MB). You can also attach PDF and text files (.txt, .md, .json, .csv); the type is checked by the file's content, and a tap on the file chip opens it in a new tab. A sent file shows as "name · size" on one line (long names cut in the middle). The file stays on disk and the agent gets its path. A file that is still too big says the limit in one line. The HTML preview opens pages up to 25 MB; a page over 5 MB asks "Open anyway" first so it cannot stall a phone.
@@ -57,7 +67,6 @@
 
 ### Fixed
 
-- Haptics tick again on iPhone (iOS 26.5 and later): the tap now lands on an invisible switch inside each button, since iOS no longer ticks for a switch clicked from script.
 - A helper's compaction is no longer counted as its agent's, and its summary no longer replaces the agent's notebook.
 - Usage and activity for a reply could miss its turn's last lines when the reply showed before they were written; reads now wait for queued writes.
 - An agent stopped while it waited on an ask no longer stays "blocked".
