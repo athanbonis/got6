@@ -319,6 +319,9 @@ async function openEngine(dir: string, store: Store, usage: UsageTracker, subage
   const spaces = await openEngineSpaces(dir)
   const events = createMemoryEngineEvents((error) => console.error(`Engine event failed: ${error instanceof Error ? error.message : String(error)}`))
   let endpointUrl: string | null = null
+  // Runs that need Got6's MCP endpoint wait for this: Fastify's onReady hooks can ask for a run before listening() below.
+  let endpointKnown: () => void = () => undefined
+  const endpointReady = new Promise<void>((resolve) => (endpointKnown = resolve))
   const requests = createPermissionRequests()
   // Late-bound: the log needs the host's tokens and the host tells the log its answers.
   let activity: ActivityLog | null = null
@@ -343,7 +346,7 @@ async function openEngine(dir: string, store: Store, usage: UsageTracker, subage
   activity = log
   const cleanup = createActivityCleanup({ log, merged: ghMergeCheck(runGh) })
   scheduleActivitySweep(cleanup)
-  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues(), ...connectorSecrets()], realScopeWrap((text) => console.log(text))), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionModeOf: (space) => spaceHomes.permissionMode(space), allowRulesOf: (space) => spaceHomes.allowRules(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: leadLimitsOf(() => leadDesk.data().paneId), modelArgsOf: (agent, provider) => modelArgs(agentSettings, agent, provider), queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, leadDraftsOn: () => got6Settings.value("talkOn") === true, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), outputSecrets: () => connectorSecrets(), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
+  const engine = createProcessEngine({ memoryOf: (paneId) => memory.of(paneId), commandList: engineCommands, connections, sessions, spaces, events, spawn: ownedSpawn(() => [...ownSecrets, ...providers.secretValues(), ...connectorSecrets()], realScopeWrap((text) => console.log(text))), headlessFor: (kind) => adapterFor(kind)?.headless ?? null, permissions: host, permissionsReady: () => endpointReady, permissionModeOf: (space) => spaceHomes.permissionMode(space), allowRulesOf: (space) => spaceHomes.allowRules(space), workflowPackOf: (space) => spaceHomes.workflow(space) === "owner", trustedOf: (space) => spaceHomes.trusted(space), integrationArgsOf: (space, kind) => spaceLimitArgs(spaceHomes.limits(space), kind, adapterFor(kind)?.integrationArgs), extraDirsOf: (agent) => extraFolders(worktrees.find(agent)), jobLimitsOf: leadLimitsOf(() => leadDesk.data().paneId), modelArgsOf: (agent, provider) => modelArgs(agentSettings, agent, provider), queueHookOn: () => got6Settings.value("commandQueue") === true, worktreeHooksFor: (agent) => worktrees.find(agent)?.deferred !== undefined, folderSpaceOf: (agent) => folderSpaceRun(folder, agent), leadOf: (paneId) => leadDesk.data().paneId === paneId, leadDraftsOn: () => got6Settings.value("talkOn") === true, tokenSettingsOf: () => got6Settings.tokenSettings(), leadModeOf: () => (got6Settings.value("leadPermissionMode") === "auto" ? "auto" : "ask"), accountOf: (run) => accounts.folderFor(run), providerOf: (run) => providers.startFor(run), outputSecrets: () => connectorSecrets(), readFolder: path.join(dir, "images"), ensureFolder: makeFolder, env: { GOT6_HOOK_HOME: dir }, activity: { record: log.record, endTurn: log.endTurn, ended: (paneId) => void cleanup.ended(paneId) } })
   // When Got6 exits (signals end in process.exit too): whatever still waits is denied and the agents it started stop.
   runOnExit(process, [() => requests.cancelAll(), () => engine.stopAll()])
   const connect = (poller: Poller): void => {
@@ -354,6 +357,7 @@ async function openEngine(dir: string, store: Store, usage: UsageTracker, subage
   }
   const listening = (port: number): void => {
     endpointUrl = `http://${HOST}:${port}${PERMISSION_MCP_ROUTE}`
+    endpointKnown()
   }
   return { engine, runPids: () => engine.runPids(), guidanceSentOf: (paneId) => engine.guidanceSent(paneId), connect, permissions: { endpoint: host, requests }, listening, activity: log, replies: { events, linked: log.link } }
 }
