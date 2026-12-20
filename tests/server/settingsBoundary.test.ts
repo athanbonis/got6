@@ -13,6 +13,8 @@ const ALLOWED = ["server/engine/claude/installHook.ts", "server/engine/claude/cl
 const OWN_SETTINGS = "server/settings/settingsStore.ts"
 // The Lead desk folder's own project settings (<desk>/.claude/settings.json), not the user's Claude Code settings.
 const DESK_SETTINGS = "server/engine/claude/claudeLeadFolder.ts"
+// The data-version file list names Got6's own settings.json.
+const DATA_FILES = "server/core/data/stateFiles.ts"
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -32,7 +34,7 @@ const files = sourceFiles(SRC).map((file) => ({ name: path.relative(SRC, file).s
 test("only the allowed modules name the Claude Code settings path", () => {
   expect(files.length).toBeGreaterThan(50)
   const naming = files.filter((file) => /claudeSettingsPath|settings(\.local)?\.json/.test(file.text)).map((file) => file.name)
-  expect(naming.filter((name) => !ALLOWED.includes(name) && name !== OWN_SETTINGS && name !== DESK_SETTINGS)).toEqual([])
+  expect(naming.filter((name) => !ALLOWED.includes(name) && name !== OWN_SETTINGS && name !== DESK_SETTINGS && name !== DATA_FILES)).toEqual([])
   // The allowed ones are really there, so a rename cannot make this pass empty.
   for (const name of ALLOWED) expect(naming).toContain(name)
   const own = files.find((file) => file.name === OWN_SETTINGS)

@@ -34,6 +34,7 @@ import { vsCodeFinder } from "./shell/vsCode.js"
 import { findProgram } from "./shell/programPath.js"
 import { isDirectory, readBoundedFile } from "./core/folders.js"
 import { resolveDataDir } from "./core/dataDir.js"
+import { checkDataFolder, dataCheckLines } from "./core/data/dataVersion.js"
 import { readEnv } from "./core/env.js"
 import type { Engine, EngineSnapshot } from "./engine/engine.js"
 import { createMemoryEngineEvents } from "./engine/engineEvents.js"
@@ -389,6 +390,13 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
     console.error(alreadyRunningMessage(livePort, serverFile))
     return 1
   }
+  // Before any store opens: back up and upgrade older data, or refuse to start (never start on empty data).
+  const dataCheck = await checkDataFolder(dir)
+  if (dataCheck.status === "too-old" || dataCheck.status === "failed") {
+    console.error(dataCheck.message)
+    return 1
+  }
+  for (const line of dataCheckLines(dataCheck)) console.log(line)
   if (checkSettings) for (const line of await startLines(claudeSettingsPath(claudeFolderNow(dir)), DEFAULT_HOOK_SCRIPTS)) console.log(line)
   // The Default login reads the default account's Claude folder (usage, commands, skills, recent projects).
   setClaudeFolderSource(() => claudeFolderNow(dir))
