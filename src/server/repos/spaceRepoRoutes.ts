@@ -16,7 +16,9 @@ import type { CloneFetcher } from "./cloneFetch.js"
 import { isReallyInsideAnyRoot, repoTarget, reuseDecision, targetState, type Cloner } from "./managedRepo.js"
 import { decidePreview, usableClone } from "./sharedClones.js"
 import { CLONE_STATUS } from "./repoRoutes.js"
-import { repoLabel, type RepoRecord, type RepoRecords } from "./repoRecords.js"
+import { MAX_ATTACHED, repoLabel, type RepoRecord, type RepoRecords } from "./repoRecords.js"
+import { createLocalRepo, type NewRepoResult } from "./newLocalRepo.js"
+import { findOnPath } from "../settings/setupChecks.js"
 import { stringParam } from "../core/requestParams.js"
 import type { HomeResolver } from "../spaces/spaceHomes.js"
 import { isInside } from "../worktrees/worktreeCleanup.js"
@@ -44,7 +46,13 @@ export interface SpaceRepoRouteDeps {
   fromDevice?: (request: FastifyRequest) => boolean
   // The agent's include file name; null when no agent kind has one, so no files can be set.
   includeFile: string | null
+  // Whether git is on PATH, for a new repo; without it PATH is searched.
+  gitFound?: () => Promise<boolean>
 }
+
+const NEW_REPO_STATUS: Record<Exclude<NewRepoResult, { ok: true }>["error"], number> = { no_git: 400, bad_name: 400, exists: 409, exists_repo: 409, init_failed: 500 }
+
+const gitOnPath = async (): Promise<boolean> => (await findOnPath("git", process.env, process.platform)) !== null
 
 const BODY_LIMIT = 16 * 1024
 const REPO_ID = /^r-[a-f0-9]{12}$/
@@ -99,6 +107,24 @@ export function registerSpaceRepoRoutes(app: FastifyInstance, deps: SpaceRepoRou
     const real = await realpath(result.path).catch(() => null)
     return real === null ? { ok: false, status: 502, body: { error: "clone_failed" } } : { ok: true, path: real, github: `${spec.org}/${spec.repo}` }
   }
+
+  // The attach itself, on a fresh snapshot under the shared guard: records the folder and adds it to the space.
+  const attachResolved = (reply: FastifyReply, workspaceId: string, resolved: Extract<Resolved, { ok: true }>) =>
+    withFreshSnapshot(reply, async (fresh) => {
+      const space = fresh.spaces.find((candidate) => candidate.id === workspaceId)
+      if (!space) return reply.code(404).send({ error: "not_found" })
+      if (!(await folderSpace(space, fresh))) return reply.code(400).send({ error: "not_folder_space" })
+      try {
+        // A clone: first the space stops trusting repo agent settings, so a failed save attaches nothing.
+        if (resolved.github !== undefined) await deps.untrust?.(space)
+        const record = await repos.ensure(resolved.path, resolved.github)
+        const attached = await repos.attach(space.id, record.id)
+        if (attached === "too_many") return reply.code(400).send({ error: "too_many" })
+        return reply.code(attached === "attached" ? 201 : 200).send(repoView(record, othersOf(record.id, space.id), fetcher?.needsSignIn(record.id) ?? false))
+      } catch {
+        return reply.code(500).send({ error: "failed" })
+      }
+    })
 
   app.get("/api/spaces/:workspaceId/repos", async (request, reply) => {
     const space = poller.current()?.spaces.find((candidate) => candidate.id === stringParam(request, "workspaceId"))
@@ -164,21 +190,26 @@ export function registerSpaceRepoRoutes(app: FastifyInstance, deps: SpaceRepoRou
     if (!resolved.ok) return reply.code(resolved.status).send(resolved.body)
     // A clone another space already uses: bring it up to date first when the last fetch is old. A failure changes nothing.
     if (resolved.record !== undefined) await fetcher?.refreshIfStale(resolved.record).catch(() => undefined)
-    return withFreshSnapshot(reply, async (fresh) => {
-      const space = fresh.spaces.find((candidate) => candidate.id === workspaceId)
-      if (!space) return reply.code(404).send({ error: "not_found" })
-      if (!(await folderSpace(space, fresh))) return reply.code(400).send({ error: "not_folder_space" })
-      try {
-        // A clone: first the space stops trusting repo agent settings, so a failed save attaches nothing.
-        if (resolved.github !== undefined) await deps.untrust?.(space)
-        const record = await repos.ensure(resolved.path, resolved.github)
-        const attached = await repos.attach(space.id, record.id)
-        if (attached === "too_many") return reply.code(400).send({ error: "too_many" })
-        return reply.code(attached === "attached" ? 201 : 200).send(repoView(record, othersOf(record.id, space.id), fetcher?.needsSignIn(record.id) ?? false))
-      } catch {
-        return reply.code(500).send({ error: "failed" })
-      }
-    })
+    return attachResolved(reply, workspaceId, resolved)
+  })
+
+  // A new local repo in Got6's folder (git init and an empty first commit), then attached as above. Opt-in: without git
+  // it answers no_git and nothing changes. An existing folder is never written to; one with a .git comes back as
+  // exists_repo with its path, to attach instead.
+  app.post("/api/spaces/:workspaceId/repos/new", { bodyLimit: 1024 }, async (request, reply) => {
+    const workspaceId = stringParam(request, "workspaceId")
+    const current = poller.current()
+    const known = current?.spaces.find((candidate) => candidate.id === workspaceId)
+    if (!current || !known) return reply.code(404).send({ error: "not_found" })
+    if (!(await folderSpace(known, current))) return reply.code(400).send({ error: "not_folder_space" })
+    if (managedRoot === undefined) return reply.code(400).send({ error: "no_managed" })
+    // Refused before anything is made when there is no room.
+    if (repos.attached(known.id).length >= MAX_ATTACHED) return reply.code(400).send({ error: "too_many" })
+    const made = await createLocalRepo({ root: managedRoot, git, gitFound: deps.gitFound ?? gitOnPath }, isRecord(request.body) ? request.body.name : undefined)
+    if (!made.ok) return reply.code(NEW_REPO_STATUS[made.error]).send(made.error === "exists_repo" ? { error: made.error, path: made.path } : { error: made.error })
+    const real = await realpath(made.path).catch(() => null)
+    if (real === null) return reply.code(500).send({ error: "failed" })
+    return attachResolved(reply, workspaceId, { ok: true, path: real })
   })
 
   // Detach: agents that already have a worktree there keep it until they end. With live ones it needs a confirm.

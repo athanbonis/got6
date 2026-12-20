@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- A plain space's Repos list (Settings, desktop and phone) has New repo: Got6 makes an empty git repo with one empty first commit in its repos folder and attaches it to the space. It needs git; without git it says so and nothing else changes. It never writes into an existing folder, and offers to attach one that is already a repo. The lead can do the same with attach_repo and new: true.
+
 ## v0.15.0
 
 ### Changed

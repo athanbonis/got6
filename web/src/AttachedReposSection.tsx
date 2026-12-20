@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react"
 import type { AttachedRepo } from "../../src/shared/spaceRepos.js"
-import { attachRepo, detachRepo, fetchRepoClone, fetchRepoSettings, fetchSpaceRepos, previewAttach, saveBranchPrefix, saveRepoSettings } from "./api.js"
+import { attachRepo, createSpaceRepo, detachRepo, fetchRepoClone, fetchRepoSettings, fetchSpaceRepos, previewAttach, saveBranchPrefix, saveRepoSettings } from "./api.js"
 import { DuplicatesBanner } from "./DuplicatesBanner.js"
 import { SharedClonesList } from "./SharedClonesList.js"
 import { PathLink } from "./PathLink.js"
@@ -14,7 +14,7 @@ interface AttachedReposSectionProps {
   onChanged: () => Promise<void>
 }
 
-type Confirm = { kind: "outside"; repo: string; path: string } | { kind: "first_time"; repo: string } | { kind: "detach"; repo: AttachedRepo; agents: string[] }
+type Confirm = { kind: "outside"; repo: string; path: string } | { kind: "first_time"; repo: string } | { kind: "existing"; path: string } | { kind: "detach"; repo: AttachedRepo; agents: string[] }
 
 function repoSource(repo: AttachedRepo): SetupSource {
   return {
@@ -40,6 +40,8 @@ export function AttachedReposSection({ spaceId, disabled, onChanged }: AttachedR
   const [prefix, setPrefix] = useState("")
   const [prefixSaved, setPrefixSaved] = useState<string | null>(null)
   const [fetching, setFetching] = useState<string | null>(null)
+  // The "New repo" name field while it is open; null when closed.
+  const [newName, setNewName] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     const next = await fetchSpaceRepos(spaceId)
@@ -87,6 +89,24 @@ export function AttachedReposSection({ spaceId, disabled, onChanged }: AttachedR
     }
     if (result.error === "confirm_outside" && result.path !== undefined) {
       setConfirm({ kind: "outside", repo, path: result.path })
+      return
+    }
+    setError(repoActionText(result.error))
+  }
+
+  // git init and an empty first commit in Got6's folder, then attached. A repo already there is offered instead.
+  const create = async (name: string): Promise<void> => {
+    setBusy(true)
+    setError(null)
+    const result = await createSpaceRepo(spaceId, name)
+    setBusy(false)
+    if (result.ok) {
+      setNewName(null)
+      await done()
+      return
+    }
+    if (result.error === "exists_repo" && result.path !== undefined) {
+      setConfirm({ kind: "existing", path: result.path })
       return
     }
     setError(repoActionText(result.error))
@@ -183,10 +203,10 @@ export function AttachedReposSection({ spaceId, disabled, onChanged }: AttachedR
       {confirm !== null && (
         <div className="space-panel-actions" role="alertdialog" aria-label="Confirm">
           <p className="small">
-            {confirm.kind === "outside" ? `Attach ${confirm.path}? It is outside Got6's folder.` : confirm.kind === "first_time" ? `${confirm.repo} is not in Got6 yet. It will be cloned once into Got6's folder, and other spaces can then share that clone.` : `${repoActionText("in_use", confirm.agents)} Detach ${confirm.repo.name} anyway?`}
+            {confirm.kind === "outside" ? `Attach ${confirm.path}? It is outside Got6's folder.` : confirm.kind === "existing" ? `${confirm.path} is already a repo. Attach it instead? Nothing in it changes.` : confirm.kind === "first_time" ? `${confirm.repo} is not in Got6 yet. It will be cloned once into Got6's folder, and other spaces can then share that clone.` : `${repoActionText("in_use", confirm.agents)} Detach ${confirm.repo.name} anyway?`}
           </p>
-          <button type="button" className="btn" disabled={busy} onClick={() => void (confirm.kind === "outside" ? attach(confirm.repo, true) : confirm.kind === "first_time" ? attach(confirm.repo, false, true) : detach(confirm.repo, true))}>
-            {confirm.kind === "outside" ? "Attach" : confirm.kind === "first_time" ? "Clone and attach" : "Detach"}
+          <button type="button" className="btn" disabled={busy} onClick={() => void (confirm.kind === "outside" ? attach(confirm.repo, true) : confirm.kind === "existing" ? attach(confirm.path, false, true).then(() => setNewName(null)) : confirm.kind === "first_time" ? attach(confirm.repo, false, true) : detach(confirm.repo, true))}>
+            {confirm.kind === "outside" || confirm.kind === "existing" ? "Attach" : confirm.kind === "first_time" ? "Clone and attach" : "Detach"}
           </button>
           <button type="button" className="btn" disabled={busy} onClick={() => setConfirm(null)}>
             Cancel
@@ -211,7 +231,47 @@ export function AttachedReposSection({ spaceId, disabled, onChanged }: AttachedR
         <button type="submit" className="btn" disabled={disabled || busy || draft.trim() === ""}>
           {busy ? "Working…" : "Attach"}
         </button>
+        {newName === null && (
+          <button type="button" className="link-button" disabled={disabled || busy} onClick={() => setNewName("")}>
+            New repo
+          </button>
+        )}
       </form>
+      {newName !== null && (
+        <form
+          className="space-panel-actions"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!busy && newName.trim() !== "") void create(newName.trim())
+          }}
+        >
+          <label className="small" htmlFor={`${id}-new`}>
+            New repo name
+          </label>
+          <input
+            id={`${id}-new`}
+            className="field"
+            value={newName}
+            maxLength={80}
+            placeholder="billing-api"
+            disabled={disabled}
+            readOnly={busy}
+            spellCheck={false}
+            autoFocus
+            onChange={(event) => {
+              setNewName(event.target.value)
+              setError(null)
+            }}
+          />
+          <button type="submit" className="btn" disabled={disabled || busy || newName.trim() === ""}>
+            {busy ? "Working…" : "Create repo"}
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={() => setNewName(null)}>
+            Cancel
+          </button>
+          <p className="muted small">An empty git repo in Got6's repos folder, with one empty first commit, attached here. Needs git.</p>
+        </form>
+      )}
       {repos.some((repo) => (repo.sharedWith ?? 0) > 0) && (
         <form
           className="space-panel-actions"

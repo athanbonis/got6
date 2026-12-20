@@ -200,6 +200,24 @@ test("attach_repo passes on the route's refusal and logs nothing", async () => {
   expect(done).toEqual([])
 })
 
+test("attach_repo new: true creates an empty local repo through the owner's route and logs it; no clone card", async () => {
+  const { spaces, calls, done } = setup(() => ({ status: 201, body: { id: "r-3", name: "billing-api", path: "/home/sam/Got6/repos/billing-api" } }), { approved: false })
+  expect(await spaces.attachRepo({ space: "docs", repo: " billing-api ", new: true }, SNAP)).toEqual({ ok: true, text: "Created repo billing-api at /home/sam/Got6/repos/billing-api (empty first commit) and attached it to docs." })
+  expect(calls).toEqual([{ method: "POST", url: "/api/spaces/w2/repos/new", body: { name: "billing-api" } }])
+  expect(done).toEqual([expect.objectContaining({ tool: "attach_repo", result: "attached", undo: "detach_repo docs billing-api" })])
+  expect((await spaces.attachRepo({ space: "docs", repo: "", new: true }, SNAP)).ok).toBe(false)
+  expect(calls).toHaveLength(1)
+})
+
+test("attach_repo new: true says plainly when git is missing, offers an existing repo via Decisions, and logs nothing", async () => {
+  const noGit = setup(() => ({ status: 400, body: { error: "no_git" } }))
+  expect(await noGit.spaces.attachRepo({ space: "docs", repo: "billing-api", new: true }, SNAP)).toEqual({ ok: false, error: expect.stringContaining("needs git") })
+  expect(noGit.done).toEqual([])
+  const there = setup(() => ({ status: 409, body: { error: "exists_repo", path: "/home/sam/Got6/repos/billing-api" } }))
+  expect(await there.spaces.attachRepo({ space: "docs", repo: "billing-api", new: true }, SNAP)).toEqual({ ok: false, error: "A repo is already at /home/sam/Got6/repos/billing-api. A local folder needs the owner: put it on Decisions." })
+  expect(there.done).toEqual([])
+})
+
 test("detach_repo detaches without confirm; live worktrees go on Decisions", async () => {
   const { spaces, calls, done } = setup()
   expect(await spaces.detachRepo({ space: "docs", repo: "acme/api" }, SNAP)).toEqual({ ok: true, text: "Detached acme/api from docs." })

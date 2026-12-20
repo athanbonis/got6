@@ -51,9 +51,14 @@ export type AttachError =
   | "busy"
   | "bad_prefix"
   | "prefix_taken"
+  | "no_git"
+  | "bad_name"
+  | "exists"
+  | "exists_repo"
+  | "init_failed"
   | "failed"
 
-export const ATTACH_ERRORS: readonly AttachError[] = ["bad_prefix", "prefix_taken", "bad_repo", "not_folder_space", "missing", "not_repo_top", "confirm_outside", "outside_on_pc", "too_many", "no_managed", "other_remote", "auth", "clone_failed", "cloning", "in_use", "not_attached", "not_found", "busy"]
+export const ATTACH_ERRORS: readonly AttachError[] = ["bad_prefix", "prefix_taken", "bad_repo", "not_folder_space", "missing", "not_repo_top", "confirm_outside", "outside_on_pc", "too_many", "no_managed", "other_remote", "auth", "clone_failed", "cloning", "in_use", "not_attached", "not_found", "busy", "no_git", "bad_name", "exists", "exists_repo", "init_failed"]
 
 function isAttachedRepo(value: unknown): value is AttachedRepo {
   return isRecord(value) && typeof value.id === "string" && typeof value.name === "string" && typeof value.path === "string" && typeof value.setup === "string" && (value.github === undefined || typeof value.github === "string")

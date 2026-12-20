@@ -153,6 +153,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/spaces/:workspaceId/role-models": ["GET", "PUT"],
   "/api/spaces/:workspaceId/repos": ["GET", "POST"],
   "/api/spaces/:workspaceId/repos/:repoId": ["DELETE"],
+  "/api/spaces/:workspaceId/repos/new": ["POST"],
   "/api/spaces/:workspaceId/repos/preview": ["POST"],
   "/api/spaces/:workspaceId/shell-folder": ["GET"],
   "/api/spaces/:workspaceId/shell-runs": ["GET", "POST"],
