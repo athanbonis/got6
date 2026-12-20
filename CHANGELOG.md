@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Codex is fully supported (tried with 0.179.0): commits work in a worktree with no Allow, repos work in a plain space folder, and a turn's usage counts every model call.
+- Codex is fully supported (tried with 0.179.0): commits work in a worktree with no Allow, repos work in a plain space folder, and a turn's usage counts every model call. Each Codex agent writes only its own branch folder (its branches are named `got6/<agent>/...`), never `main` or another agent's branches.
 
 ## v0.15.0
 

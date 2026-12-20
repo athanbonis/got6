@@ -65,8 +65,8 @@ test("Codex starts in its own worktree even when the dialog did not ask for one,
   expect(engine.creates[0][1]).toBe(folder)
   // No worktree flag and no extra writable folders: only the start itself.
   expect(engine.starts[0]).toEqual(["fixer", "codex", expect.any(String)])
-  expect((await git(folder, "branch", "--show-current")).trim()).toBe("worktree-fixer")
-  expect(records.find({ paneId: engine.starts[0][2] as string, name: "fixer" })).toMatchObject({ repo, branch: "worktree-fixer", base: "main" })
+  expect((await git(folder, "branch", "--show-current")).trim()).toBe("got6/fixer/worktree")
+  expect(records.find({ paneId: engine.starts[0][2] as string, name: "fixer" })).toMatchObject({ repo, branch: "got6/fixer/worktree", base: "main" })
 })
 
 test("when Got6 cannot make the worktree, Codex does not start in the main checkout", async () => {

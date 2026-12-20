@@ -18,7 +18,7 @@ import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, codexLeadGuidance,
 import { CODEX_LEAD_RESUME_NOTE, leadFallbackNote, CODEX_LEAD_REVIEWER_NOTE, callRule, createCallLedger, leadServers, reviewerConfirmed, type LeadServers } from "./codexLeadMcp.js"
 import { codexSearchArgs, createCodexSearch } from "./codexSearchRun.js"
 import { codexWebSearch, webSearchStep } from "./codexWebSearch.js"
-import { codexWritableRoots } from "./codexRoots.js"
+import { codexWritableRoots, prepareCodexRefs } from "./codexRoots.js"
 
 // OpenAI Codex (tried with the real CLI, 0.179.0) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
@@ -425,8 +425,12 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   const ledger = createCallLedger()
   // Set again once the owner's config is read, before the thread starts.
   // Besides the agent's folder: the git folders a commit writes, and its extra worktrees (codexRoots.ts).
-  const extraRoots = codexWritableRoots(start.cwd, start.dirs)
-  let sandboxPolicy = turnSandbox(wanted, null, extraRoots)
+  // Looked at again at every turn start: a worktree the agent made meanwhile counts then.
+  const rootsNow = (): string[] => {
+    prepareCodexRefs(start.cwd, start.name)
+    return codexWritableRoots(start.cwd, start.dirs, start.name)
+  }
+  let sandboxPolicy = turnSandbox(wanted, null, rootsNow())
   let turnConfig: unknown = null
   // The thread said it runs in the agent's folder (checked when a mode that may write started it, see codexSettingsProblem).
   let cwdConfirmed = false
@@ -492,6 +496,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     run.lastText = null
     const told = fallbackNote === null ? "" : `${fallbackNote}\n\n`
     fallbackNote = null
+    if (sandboxPolicy !== null && sandboxPolicy.type === "workspaceWrite") sandboxPolicy = { ...sandboxPolicy, writableRoots: rootsNow() }
     if (sandboxPolicy !== null && sandboxPolicy.type !== "readOnly") wroteTurn = true
     return request("turn/start", { threadId: run.threadId, input: codexInput(`${told}${codexInputText(text)}`, waiting.images), approvalsReviewer: APPROVALS_REVIEWER, ...(sandboxPolicy === null ? {} : { sandboxPolicy }) }, "turn")
   }
@@ -697,7 +702,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       ownInstructions = typeof own === "string" ? own : null
       run.compactLimit = compactLimitOf(config)
       threadConfig = { ...codexEnvPolicy(config), ...held }
-      sandboxPolicy = turnSandbox(wanted, config, extraRoots)
+      sandboxPolicy = turnSandbox(wanted, config, rootsNow())
       turnConfig = config
       const said = found.why === null ? EMPTY : { events: [{ kind: "notice", text: found.why } satisfies HeadlessEvent], steps: [{ kind: "error", text: found.why } satisfies ActivityStep] }
       if (start.resumeId === null) {
@@ -1092,7 +1097,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       if (run.broken || wanted === null) return false
       const next = CODEX_MODES[mode]
       if (next.approval !== wanted.approval) return false
-      const write = turnSandbox(next, turnConfig, extraRoots)
+      const write = turnSandbox(next, turnConfig, rootsNow())
       if (write !== null && !cwdConfirmed) return false
       wanted = next
       sandboxPolicy = write ?? (wroteTurn ? { type: "readOnly" } : null)

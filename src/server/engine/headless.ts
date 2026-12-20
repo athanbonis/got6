@@ -205,6 +205,8 @@ export interface HeadlessSessionStart {
   // The session to continue; null starts a new one.
   resumeId: string | null
   cwd: string
+  // The agent's name, for a kind that scopes its writes by agent (Codex's branch folder).
+  name?: string
   // The permission mode this run starts with (a job's own, else the space's); null when none is set. The session may
   // send it in its protocol too, and must check the agent took it.
   mode: PermissionMode | null

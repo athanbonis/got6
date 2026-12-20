@@ -491,7 +491,7 @@ test("Got6 makes a Codex agent's worktree, like Claude's place and branch", asyn
   const codex = adapterFor("codex")
   expect(codex?.got6MakesWorktree).toBe(true)
   expect(codex?.worktreeArgs?.("fix")).toEqual([])
-  expect(codex?.worktreeBranch?.("fix")).toBe("worktree-fix")
+  expect(codex?.worktreeBranch?.("fix")).toBe("got6/fix/worktree")
   expect(codex?.worktreeFolder?.("/repo", "fix")).toBe(path.join("/repo", ".claude", "worktrees", "fix"))
 })
 

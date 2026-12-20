@@ -217,3 +217,11 @@ test("findRepo matches id, name or org/repo, and refuses two of the same name", 
   expect(findRepo([a, b], b.id)).toEqual({ repo: b })
   expect(findRepo([a], "web")).toEqual({ error: "unknown" })
 })
+
+test("a kind with its own branch folder gets every branch under it, also a taken one", async () => {
+  const prefixed = deps({ branchPrefixOf: () => "got6/fixer/" })
+  const answer = await createFolderWorktrees(prefixed).make("p1", { repo: "api", type: "feat", shortName: "news" })
+  expect(answer).toMatchObject({ ok: true, branch: "got6/fixer/feat/news" })
+  expect(agents.find(agent)?.worktrees[0]?.branch).toBe("got6/fixer/feat/news")
+  expect((await git(api, "rev-parse", "--verify", "--quiet", "refs/heads/feat/news").catch(() => "none")).trim()).toBe("none")
+})

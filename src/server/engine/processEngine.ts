@@ -528,7 +528,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: [...providerSecrets, ...(deps.outputSecrets?.() ?? [])], settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null, oneCall: false, rules: ruleArgs.join("\n") }
     if (headless.session) {
       try {
-        run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(sessionDirs.length > 0 ? { dirs: sessionDirs } : {}), ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))
+        run.session = headless.session({ resumeId, cwd, name: session.name, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(sessionDirs.length > 0 ? { dirs: sessionDirs } : {}), ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))
       } catch (error) {
         run.settled = true
         runAll([() => channel?.close(), () => proc.closeInput(), () => proc.killNow()])

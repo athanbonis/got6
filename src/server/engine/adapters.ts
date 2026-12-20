@@ -30,7 +30,7 @@ import { copyClaudeSessions, readLastAssistantText, readTranscript } from "./cla
 import { claudeRecentFolders } from "./claude/recentFolders.js"
 import { codexRecentFolders } from "./codex/recentFolders.js"
 import type { SeenFolder } from "../../shared/foundProjects.js"
-import { codexWorktreeFolder } from "./codex/codexRoots.js"
+import { codexBranch, codexBranchPrefix, codexWorktreeFolder } from "./codex/codexRoots.js"
 import { codexAskWorktreeText, codexWorktreeToolText } from "./codex/codexFolderText.js"
 import { CODEX_HEADLESS, codexConfig, codexDirArgs, codexIntegrationArgs, codexLaunch } from "./codex/codexAppServer.js"
 import { codexSessionReader, codexTranscriptRef } from "./codex/codexSessions.js"
@@ -69,6 +69,8 @@ export interface AgentAdapter {
   worktreeArgs?: (name: string) => string[]
   // The new branch the agent creates for its worktree; required with worktreeArgs for Got6 to offer cleanup.
   worktreeBranch?: (name: string) => string
+  // Every branch of this agent's worktrees in a plain space folder starts with this (Codex: its own branch folder).
+  branchPrefix?: (name: string) => string
   // Where the agent puts that worktree in the repo's main checkout; Got6 makes it there itself when it must set it up first.
   worktreeFolder?: (repoTop: string, name: string) => string
   // True when the agent cannot make its own worktree: Got6 makes it (worktreeBranch in worktreeFolder) before the start and
@@ -364,7 +366,8 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       // codex has no worktree flag: Got6 makes the worktree (same place and branch pattern as Claude's) and starts it there.
       got6MakesWorktree: true,
       worktreeArgs: () => [],
-      worktreeBranch: (name) => `worktree-${name}`,
+      worktreeBranch: codexBranch,
+      branchPrefix: codexBranchPrefix,
       worktreeFolder: codexWorktreeFolder,
       worktreeIncludeFile: ".worktreeinclude",
       // A plain space folder with repos: no guard hooks, its sandbox writes only the agent's own worktrees (codex/codexRoots.ts).
