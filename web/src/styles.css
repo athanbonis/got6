@@ -3192,3 +3192,11 @@ button.step-head:focus-visible {
   padding-inline: 8px;
   text-overflow: ellipsis;
 }
+
+/* The mic's live words: not in the text yet, so grey and underlined; the final pass puts the words in. */
+.composer-ghost-layer .voice-live,
+.voice-note .voice-live {
+  color: var(--muted);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
