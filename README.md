@@ -6,7 +6,7 @@
 
 Got6 is a chat-style desk for managing coding agents. It runs them itself. Website: [got6.dev](https://got6.dev).
 
-![Lead: your chat with the lead agent, a card waiting in the deck above the message box, and your projects on the right](docs/screenshots/lead-dark.png)
+![Lead: your chat with the lead agent, a card waiting in the deck above the message box, and your projects and scheduled jobs on the right](docs/screenshots/lead-dark.png)
 
 ## The idea
 
