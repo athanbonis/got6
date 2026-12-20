@@ -43,7 +43,7 @@ beforeEach(async () => {
   reply = { code: 1, stdout: "", stderr: "no", missing: false }
 })
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true })
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
 })
 
 function status(isLeadDesk: (id: string) => boolean = () => false) {
