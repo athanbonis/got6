@@ -7,6 +7,10 @@
 - git and the GitHub CLI (`gh`) are needed only for repo spaces. Setup no longer counts a missing git as a problem and says "needed for repo spaces"; a plain space works with no git installed.
 - CI: PRs into main run the tests on Linux, Windows and macOS.
 
+### Fixed
+
+- Windows: the visual page check no longer leaves its browser profile folder in the temp folder.
+
 ## v0.15.0
 
 ### Changed
