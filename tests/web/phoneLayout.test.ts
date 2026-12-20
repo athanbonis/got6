@@ -87,12 +87,6 @@ test("Settings: the way back is in the header's own row, so it shares the title'
 // A phone either way up, by the same query as the phone layout hook.
 const handset = blocks(css).find(({ head }) => head === `@media ${LIST_QUERY}`)?.body ?? ""
 
-test("the start page's box stays on the first screen: the Shell steps aside for the keyboard, and the box sticks to the bottom when the rest is too tall", () => {
-  expect(handset).toMatch(/\.lead-land \.lead-big \{\s*position: sticky/)
-  expect(handset).toMatch(/:root\[data-keyboard\] \.lead-land-body > \.shell-land \{\s*display: none/)
-  expect(handset).toMatch(/\.lead-land-keys \{\s*display: none/)
-})
-
 test("a note wraps on a phone and its buttons get their own row, with no loose dots", () => {
   expect(handset).toMatch(/\.usage-alert \{\s*display: block;\s*flex: none/)
   expect(handset).toMatch(/\.usage-alert \.note-text \{[^}]*white-space: normal/)

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import { ProjectsDrawer } from "./ProjectsDrawer.js"
@@ -10,25 +10,22 @@ import type { ExtraLine } from "./Channel.js"
 import { HeldJobs } from "./HeldJobs.js"
 import type { CardContext, ConversationTarget } from "./LeadCards.js"
 import { OwnerGreeting, useOwnerGreeting } from "./OwnerGreeting.js"
-import { cardDomId, chatCards, FIRST_RUN_EXAMPLES, isFirstRun, landingDue, leadNewId, leadNotResponding, readLeadSeen, writeLeadSeen, otherPrefix, projectLines } from "./leadChat.js"
-import { leadSentence, type HomeCounts, type HomeSections } from "./leadHome.js"
+import { FIRST_RUN_EXAMPLES, isFirstRun, leadNotResponding, otherPrefix, projectLines, readLeadSeen, returnView, seenToKeep, writeLeadSeen, leadNewId, newSinceLabel } from "./leadChat.js"
+import { type HomeCounts, type HomeSections } from "./leadHome.js"
 import type { SpendCapCard } from "../../src/shared/spendCap.js"
 import { answerCap } from "./leadDeskApi.js"
 import { DecisionDeck } from "./DecisionDeck.js"
-import { deckAsks, deckIdOfKey } from "./deckCards.js"
+import { deckAsks } from "./deckCards.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
-import { ShellLanding } from "./shell/ShellStage.js"
 import { spaceRows, workingBySpace } from "./shell/shellSpaceRows.js"
 import { chooseLayers, overallState, shellSummary, spaceActivities, withAsks } from "./shell/shellLayers.js"
 import { useShellState } from "./shell/useShellState.js"
-import { LeadLanding, type SendOutcome } from "./LeadLanding.js"
 import { LeadChatContext } from "./leadMention.js"
 import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
 import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
-import { useAwayMs } from "./useAwayMs.js"
 import { LeadModeLabel, LeadModeSwitch } from "./LeadModeSwitch.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
@@ -54,8 +51,12 @@ export interface LeadChatSlot {
   statusAside: ReactNode
   // "Where we stand", at the right end of the box's formatting row: asks the lead.
   standButton: ReactNode
-  // The first lead message since Lead was last on screen, fixed when Lead opens.
+  // The first lead message since Lead was last on screen: fixed when Lead opens, set again when the tab comes back after a while.
   newId: string | null
+  // The divider's text ("New since 11:48"); null: the chat's own "New".
+  newLabel: string | null
+  // Counts up each time the tab returns with something new: the chat scrolls to the divider.
+  newScroll: number
   // The big shell, in the feed while the chat is empty.
   emptyArt: ReactNode
   // "" while the greeting stands in for the empty line.
@@ -106,8 +107,8 @@ interface LeadHomeProps {
   onOpenSettings: () => void
   // There is a lead to type to; else the box goes through the job route.
   chatReady: boolean
-  // The calm view's box: to the lead by the normal send path, or the job route while no lead runs.
-  onSendLead: (text: string) => Promise<SendOutcome>
+  // "Where we stand": to the lead by the normal send path, or the job route while no lead runs.
+  onSendLead: (text: string) => Promise<AskResult>
   renderChat: (slot: LeadChatSlot) => ReactNode
   // While no lead runs: the same message box, sending through the job route (which starts the lead).
   renderAsk: (prefill: { text: string; n: number } | null) => ReactNode
@@ -127,13 +128,13 @@ interface LeadHomeProps {
 }
 
 // The "Where we stand" button and /status: ask the lead in its chat through the normal send; one ask at a time.
-function useStandAsk(send: (text: string) => Promise<SendOutcome>) {
+function useStandAsk(send: (text: string) => Promise<AskResult>) {
   const latest = useRef(send)
   latest.current = send
   const ask = useMemo(() => createStandAsk((text) => latest.current(text)), [])
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
-  const press = async (): Promise<SendOutcome | null> => {
+  const press = async (): Promise<AskResult | null> => {
     const pending = ask()
     setBusy(true)
     const outcome = await pending
@@ -250,30 +251,30 @@ export function FirstRun({ props, onSent, greeting }: { props: LeadHomeProps; on
 // Nothing sits in Lead's stream: Permissions and Decisions are cards in the deck; what the lead did is on the Activity page.
 const NO_LINES: readonly ExtraLine[] = []
 
-// The calm view after time away (the "away" setting, 30 minutes by default); the last view time is kept while Lead is on screen.
-function useLanding(awayMs: number) {
-  const [auto, setAuto] = useState(() => landingDue(readLeadSeen(storage()), Date.now()))
-  const current = useRef(awayMs)
-  current.current = awayMs
+// Keeps the time Lead was last on screen, and when the tab comes back after a while, finds what arrived meanwhile.
+function useLeadSeen(onReturn: (seenAt: number) => void): void {
+  const back = useRef(onReturn)
+  back.current = onReturn
   useEffect(() => {
-    const mark = (): void => {
-      if (document.visibilityState === "visible") writeLeadSeen(storage(), Date.now())
+    const keep = (leaving: boolean): void => {
+      const at = seenToKeep(document.visibilityState === "visible", leaving, Date.now(), readLeadSeen(storage()))
+      if (at !== null) writeLeadSeen(storage(), at)
     }
-    const onVisible = (): void => {
-      if (document.visibilityState !== "visible") return
-      if (landingDue(readLeadSeen(storage()), Date.now(), current.current)) setAuto(true)
-      mark()
+    const onChange = (): void => {
+      if (document.visibilityState === "hidden") return keep(true)
+      const seen = readLeadSeen(storage())
+      if (seen !== null) back.current(seen)
+      keep(false)
     }
-    mark()
-    const timer = window.setInterval(mark, 60_000)
-    document.addEventListener("visibilitychange", onVisible)
+    keep(false)
+    const timer = window.setInterval(() => keep(false), 60_000)
+    document.addEventListener("visibilitychange", onChange)
     return () => {
-      mark()
+      keep(true)
       window.clearInterval(timer)
-      document.removeEventListener("visibilitychange", onVisible)
+      document.removeEventListener("visibilitychange", onChange)
     }
   }, [])
-  return { shown: auto, close: () => setAuto(false) }
 }
 
 export function LeadHome(props: LeadHomeProps) {
@@ -282,29 +283,26 @@ export function LeadHome(props: LeadHomeProps) {
   const leadName = leadNameOf(lead)
   const [sent, setSent] = useState(false)
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null)
-  // Read before useLanding marks Lead seen again.
+  // Read before useLeadSeen marks Lead seen again.
   const [seenAtOpen] = useState(() => readLeadSeen(storage()))
-  const landing = useLanding(useAwayMs())
-  const closeLanding = landing.close
-  // Text typed on the calm view goes into the chat's box, in front of what is there.
-  // Handed over once the box is mounted: a box takes only a prefill that changes after it mounts.
-  const carried = useRef<string | null>(null)
-  useEffect(() => {
-    if (landing.shown) return
-    const text = carried.current
-    carried.current = null
-    if (text !== null) setPrefill((current) => ({ text, n: (current?.n ?? 0) + 1 }))
-  }, [landing.shown])
+  const [newId, setNewId] = useState<{ id: string | null } | null>(null)
+  const [newAt, setNewAt] = useState<number | null>(seenAtOpen)
+  const [newScroll, setNewScroll] = useState(0)
+  const messagesNow = useRef(props.leadMessages)
+  messagesNow.current = props.leadMessages
+  useLeadSeen((seenAt) => {
+    const view = returnView(messagesNow.current, seenAt, Date.now())
+    if (view === null) return
+    setNewId({ id: view.newId })
+    setNewAt(seenAt)
+    if (view.scroll) setNewScroll((count) => count + 1)
+  })
   const stand = useStandAsk(props.onSendLead)
   const decisions: readonly Decision[] = view?.decisions ?? []
-  // The deck card an "Open" on the calm view asked for.
-  const [startId, setStartId] = useState<string | null>(null)
-  const [newId, setNewId] = useState<{ id: string | null } | null>(null)
   // Fixed once the lead's messages are in, so arriving messages do not move it.
   if (newId === null && props.chatReady && props.leadMessages.length > 0) setNewId({ id: leadNewId(props.leadMessages, seenAtOpen) })
   const onOther = (title: string): void => setPrefill((current) => ({ text: otherPrefix(title), n: (current?.n ?? 0) + 1 }))
   const context: CardContext = { leadName, engineUp: props.engineUp, now: props.now, agents: props.agents, messages: props.messages, onChanged: props.onChanged, onOpenConversation: props.onOpenConversation, onOther }
-  const cards = chatCards(props.sections, decisions)
   // Permissions (Allow / Deny) and Decisions show once, in the deck.
   const asks = deckAsks(props.sections.blocking)
   // Jobs held for the lead show over the box only while there are any (HeldJobs is empty otherwise).
@@ -320,7 +318,7 @@ export function LeadHome(props: LeadHomeProps) {
         </p>
       )}
       {view &&<HeldJobs view={view} lead={lead} engineUp={props.engineUp} starting={props.starting} onStart={props.onStartLead} onChanged={props.onChanged} />}
-      <DecisionDeck decisions={decisions} {...(view?.sets === undefined ? {} : { sets: view.sets })} asks={asks} {...(props.caps === undefined ? {} : { caps: props.caps })} onCap={answerCap} context={context} folded={props.typingLong} startId={startId} />
+      <DecisionDeck decisions={decisions} {...(view?.sets === undefined ? {} : { sets: view.sets })} asks={asks} {...(props.caps === undefined ? {} : { caps: props.caps })} onCap={answerCap} context={context} folded={props.typingLong} />
     </>
   )
   const statusAside =
@@ -349,18 +347,12 @@ export function LeadHome(props: LeadHomeProps) {
   const hello = useOwnerGreeting(props.engineUp, props.leadMessages.length, sent)
   const greeting = hello.show ? <OwnerGreeting onSettings={props.onOpenSettings} onDismiss={hello.dismiss} /> : null
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
-  // The Shell: one layer per space, behind the chat (the calm landing has its own). Nothing dims it after idle time.
+  // The Shell: one layer per space, behind the chat . Nothing dims it after idle time.
   const spaceView = useMemo(() => spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }), [props.spaces, props.agents, props.asks, decisions, props.deskId])
   const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceView)), [projects, props.agents, spaceView])
   const shellLayers = useMemo(() => withAsks(chooseLayers(activities), props.asks.length), [activities, props.asks.length])
   const shellState = useShellState(overallState(activities, props.asks.length))
   const shellSays = shellSummary(activities, props.asks.length)
-  const reveal = (key: string | null, text: string): void => {
-    closeLanding()
-    if (key !== null) setStartId(deckIdOfKey(key))
-    if (text.trim() !== "") carried.current = text
-    if (key !== null) window.setTimeout(() => document.getElementById(cardDomId(key))?.scrollIntoView({ block: "center" }), 120)
-  }
   // Wide windows have no menu button: the rail holds what the drawer would.
   const rail = railShown(wide)
   const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
@@ -378,12 +370,11 @@ export function LeadHome(props: LeadHomeProps) {
         {drawer}
       </main>
     )
-  const sentence = leadSentence(props.counts)
   const chat = (
       <div className="lead-chat">
           {props.chatReady ? (
             <LeadChatContext.Provider value={leadName}>
-              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: greeting, ...(greeting !== null ? { emptyText: "" } : {}), newId: newId?.id ?? null, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
+              <LeadSpaceChipsContext.Provider value={spaceChips}>{props.renderChat({ extraLines, prefill, deck, statusAside, standButton, emptyArt: greeting, ...(greeting !== null ? { emptyText: "" } : {}), newId: newId?.id ?? null, newLabel: newId?.id == null || newAt === null ? null : newSinceLabel(newAt), newScroll, onStatus: () => stand.press() })}</LeadSpaceChipsContext.Provider>
             </LeadChatContext.Provider>
           ) : (
             <>
@@ -409,13 +400,9 @@ export function LeadHome(props: LeadHomeProps) {
             The engine is down. Decisions and history show as last seen.
           </p>
         )}
-        {landing.shown && loaded ? (
-          <LeadLanding cards={cards} messages={props.leadMessages} state={`${sentence.marked === null ? "" : sentence.marked}${sentence.rest}`} context={context} onReveal={reveal} onSend={props.onSendLead} graph={<ShellLanding state={shellState} layers={shellLayers} summary={shellSays} />} onStand={stand.press} />
-        ) : (
           <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length)} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore}>
             {chat}
           </LeadShellFrame>
-        )}
       </div>
       {railColumn}
       {drawer}

@@ -1,5 +1,6 @@
 import { autoCancelledNoteText, choiceNoteText, couldNotStartNoteText, failedNoteText, firstMessageFailedNoteText, heldLostNoteText } from "../../src/server/handover/handoverText.js"
 import { describe, expect, test } from "vitest"
+import { formatClock } from "../../web/src/format.js"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { DoneEntry } from "../../src/shared/leadDone.js"
 import type { BoardCard } from "../../web/src/boardCards.js"
@@ -12,13 +13,13 @@ import {
   shortTitle,
   leadNotResponding,
   chatCards,
-  dockLines,
-  backParts,
   eventIcon,
   isFirstRun,
-  landingAskKey,
-  landingDue,
   readLeadSeen,
+  returnView,
+  seenToKeep,
+  newSinceLabel,
+  NEW_AWAY_MS,
   writeLeadSeen,
   leadStream,
   linkInLine,
@@ -116,29 +117,6 @@ test("an answered card says what was chosen and where it went", () => {
   expect(answeredLine({ ...raised, delivery: { state: "dropped", at: "t" } }, "Got6").to).toBe("not sent to sdk-bump")
 })
 
-describe("dockLines", () => {
-  const ask = { id: "a", paneId: "p1", toolName: "Bash", description: "", at: 5 }
-  const cards: ChatCard[] = [
-    { kind: "decision", key: "old-today", decision: decision("old-today"), at: 1 },
-    { kind: "decision", key: "new-today", decision: decision("new-today"), at: 9 },
-    { kind: "ask", key: "ask", ask, agent: "eta-fix", space: "alpha", workspaceId: "w1", at: 5 },
-    { kind: "decision", key: "block", decision: decision("block", { priority: "blocking" }), at: 3 },
-    { kind: "answered", key: "done", decision: decision("done", { answer: { option: 0, at: "t" } }), at: 10 },
-  ]
-  test("open items only, blocking first, newest first, three then N more", () => {
-    const dock = dockLines(cards, false)
-    expect(dock.lines.map((line) => [line.key, line.kind, line.blocking])).toEqual([
-      ["ask", "Permission", true],
-      ["block", "Decision", true],
-      ["new-today", "Decision", false],
-    ])
-    expect(dock.lines[0]?.title).toBe("eta-fix wants to run a command")
-    expect(dock.more).toBe(1)
-    expect(dockLines(cards, true)).toMatchObject({ more: 0 })
-    expect(dockLines(cards, true).lines).toHaveLength(4)
-  })
-})
-
 test("Other… prefixes the box and keeps what was typed", () => {
   const prefix = otherPrefix("SDK  4.2\nport?")
   expect(prefix).toBe("About SDK 4.2 port?: ")
@@ -221,19 +199,9 @@ test("first run: only the desk, no lead messages, nothing sent yet", () => {
   expect(isFirstRun([{ id: "desk" }], "desk", 0, false, false)).toBe(false)
 })
 
-describe("landing", () => {
+describe("seen time and what is new since", () => {
   const now = Date.UTC(2026, 11, 1, 12, 0)
-  test("lands after 30 minutes away, or when Lead was never seen", () => {
-    expect(landingDue(null, now)).toBe(true)
-    expect(landingDue(now - 29 * 60_000, now)).toBe(false)
-    expect(landingDue(now - 30 * 60_000, now)).toBe(true)
-  })
-  test("gives way to the oldest waiting permission", () => {
-    const ask = (key: string, at: number): ChatCard => ({ kind: "ask", key, ask: { id: key, paneId: "p1", toolName: "Bash", description: "", at }, agent: "Got6", space: "alpha", workspaceId: "w1", at })
-    const card: ChatCard = { kind: "decision", key: "block", decision: decision("block", { priority: "blocking" }), at: 1 }
-    expect(landingAskKey([card])).toBeNull()
-    expect(landingAskKey([card, ask("late", 9), ask("early", 4)])).toBe("early")
-  })
+  const msg = (id: string, at: number, kind: "reply" | "prompt" = "reply") => ({ id, kind, at: new Date(at).toISOString() })
   test("the last view time is kept locally", () => {
     const map = new Map<string, string>()
     const store = { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value) }
@@ -246,10 +214,28 @@ describe("landing", () => {
     expect(readLeadSeen(throwing)).toBeNull()
     expect(() => writeLeadSeen(throwing, now)).not.toThrow()
   })
-  test("the Earlier bar says what is open and when the chat last moved", () => {
-    expect(backParts(3, "11:48")).toEqual(["Chat", "3 open", "11:48"])
-    expect(backParts(0, "11:48")).toEqual(["Chat", "11:48"])
-    expect(backParts(0, null)).toEqual(["Chat"])
+  test("the label is 'New since' and the chat's own short time", () => {
+    expect(newSinceLabel(now)).toBe(`New since ${formatClock(new Date(now).toISOString())}`)
+  })
+  test("back after a while with new messages: a divider on the first one, and a scroll", () => {
+    const away = now - 90 * 60_000
+    const messages = [msg("a", away - 1000), msg("p", away + 1000, "prompt"), msg("b", away + 2000), msg("c", away + 3000)]
+    expect(returnView(messages, away, now)).toEqual({ newId: "b", label: newSinceLabel(away), scroll: true })
+  })
+  test("nothing new: no divider, no scroll", () => {
+    const away = now - 90 * 60_000
+    expect(returnView([msg("a", away - 1000)], away, now)).toEqual({ newId: null, label: null, scroll: false })
+  })
+  test("a short hop, or never seen: left alone", () => {
+    expect(returnView([msg("a", now - 1000)], now - 30_000, now)).toBeNull()
+    expect(returnView([msg("a", now - 1000)], null, now)).toBeNull()
+    expect(returnView([], now - NEW_AWAY_MS, now)).toEqual({ newId: null, label: null, scroll: false })
+  })
+  test("the look time moves on while visible or leaving, and holds while hidden", () => {
+    expect(seenToKeep(true, false, now, 5)).toBe(now)
+    expect(seenToKeep(false, true, now, 5)).toBe(now)
+    expect(seenToKeep(false, false, now, 5)).toBe(5)
+    expect(seenToKeep(false, false, now, null)).toBeNull()
   })
 })
 

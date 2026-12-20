@@ -83,6 +83,10 @@ interface ChannelProps {
   engineUp: boolean
   selectedId: string | null
   newId: string | null
+  // The divider's text; "New" when absent.
+  newLabel?: string | null
+  // Counts up: the feed scrolls to the divider when it changes.
+  newScroll?: number
   mention: string | null
   draft: string
   onDraft: (spaceId: string, text: string) => void
@@ -268,7 +272,7 @@ function rowOf(feed: HTMLElement, messageId: string): Element | null {
 // Lands on open (the latest message, or the first unread of several), follows new messages near the bottom,
 // else holds the view still and counts them for the "new below" pill.
 // newest changes with each new message or line; oldest changes when older messages come in above.
-function useFeedScroll(spaceId: string, messages: readonly Message[], newId: string | null, newest: string, oldest: string | undefined) {
+function useFeedScroll(spaceId: string, messages: readonly Message[], newId: string | null, newest: string, oldest: string | undefined, newScroll = 0) {
   const feed = useRef<HTMLOListElement>(null)
   // Near the bottom as of the last scroll.
   const pinned = useRef(true)
@@ -371,6 +375,20 @@ function useFeedScroll(spaceId: string, messages: readonly Message[], newId: str
     }
     if (linesChanged || pinned.current) hold(element)
   })
+
+  // The tab came back with something new: the divider goes near the top.
+  const scrolled = useRef(newScroll)
+  useLayoutEffect(() => {
+    if (scrolled.current === newScroll) return
+    scrolled.current = newScroll
+    const element = feed.current
+    const row = element?.querySelector(".new-divider")
+    if (!element || !row) return
+    scrollToRow(element, row)
+    pinned.current = false
+    remember(element)
+    showBelow(NO_NEW_BELOW)
+  }, [newScroll])
 
   const onScroll = (): boolean => {
     const element = feed.current
@@ -508,7 +526,7 @@ export function Channel(props: ChannelProps) {
   const shell = useShellRuns(space.id)
   const lastRun = shell.runs.at(-1)
   const extra = props.extraLines ?? []
-  const { feed, onScroll, unpin, below, toNew, far, toLatest } = useFeedScroll(space.id, messages, newId, `${messages.at(-1)?.id ?? ""}:${props.notes.length}:${shell.runs.length}:${lastRun?.end ?? ""}:${extra.length}`, messages[0]?.id)
+  const { feed, onScroll, unpin, below, toNew, far, toLatest } = useFeedScroll(space.id, messages, newId, `${messages.at(-1)?.id ?? ""}:${props.notes.length}:${shell.runs.length}:${lastRun?.end ?? ""}:${extra.length}`, messages[0]?.id, props.newScroll)
   // "!command": resolves to the error text, or null once it started.
   const onShell = useCallback(
     async (paneId: string | null, command: string): Promise<string | null> => {
@@ -622,7 +640,7 @@ export function Channel(props: ChannelProps) {
       case "new":
         return (
           <li key={rowKey(row)} className="divider new-divider">
-            <span>New</span>
+            <span>{props.newLabel ?? "New"}</span>
           </li>
         )
       case "message":

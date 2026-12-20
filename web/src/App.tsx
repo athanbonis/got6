@@ -531,7 +531,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     return { ok: true, note: jobSentText(result, lead?.name ?? "The lead") }
   }
   const onAsk = (text: string): Promise<AskResult> => sendToLead(text, true)
-  // Lead's calm view: to the running lead as a normal message, else through the job route.
+  // To the running lead as a normal message, else through the job route.
   const onSendLead = async (text: string): Promise<AskResult> => {
     if (!lead || lead.gone || desk === undefined) return sendToLead(text, false)
     const result = await onSend(lead.paneId, withoutLeadMention(text, lead.name), null, [], [])
@@ -646,6 +646,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           engineUp={engineUp}
           selectedId={null}
           newId={lead.newId}
+          newLabel={lead.newLabel}
+          newScroll={lead.newScroll}
           mention={null}
           draft={drafts.draftOf(draftKey)}
           onDraft={(_, text) => {

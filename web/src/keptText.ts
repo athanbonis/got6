@@ -10,7 +10,6 @@ export interface KeptText {
 export const LEAD_ASK_BOX = "lead-ask"
 export const PHONE_LEAD_BOX = "phone-lead"
 
-export const LEAD_LANDING_BOX = "lead-landing"
 export const BUG_WHAT_BOX = "bug-what"
 export const BUG_EXPECTED_BOX = "bug-expected"
 
