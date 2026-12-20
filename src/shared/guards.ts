@@ -1,5 +1,6 @@
 import { parseAttachedFiles } from "./attachedFiles.js"
 import { LEAD_REACTION_EMOJIS, REACTION_EMOJIS, type LeadReaction, type LeadReactionEmoji, type StoredLeadReaction, type Agent, type AccountUsage, type AgentFolder, type AgentPr,type AgentStatus, type AgentUsage, type LimitWindow, type UsageAlert, type UsageLimits, type AppState, type HistoryStarts, type Message, type MessagePage, type ModelOption, type Note, type Reaction, type ReactionEmoji, type Space, type StoredPickup, type StoredReaction, type TranscriptItem } from "./types.js"
+import { isRecordCheck } from "./recordCheck.js"
 import { isAvatarChoice } from "./avatars.js"
 import { isGot6NoteKind } from "./got6Notes.js"
 import { parseImageIds } from "./imageId.js"
@@ -28,7 +29,7 @@ export function isMessage(value: unknown): value is Message {
     case "prompt":
       return typeof value.text === "string" && typeof value.queued === "boolean" && isOptionalId(value.replyTo) && (value.standup === undefined || typeof value.standup === "boolean") && (value.images === undefined || parseImageIds(value.images) !== null) && parseAttachedFiles(value.files, value.images as string[] | undefined) !== null && (value.command === undefined || typeof value.command === "boolean") && (value.lead === undefined || typeof value.lead === "string") && (value.pastes === undefined || parsePastedRanges(value.pastes, value.text.length) !== null) && (value.source === undefined || value.source === "got6") && (value.noteKind === undefined || isGot6NoteKind(value.noteKind)) && (value.ownerText === undefined || typeof value.ownerText === "string") && (value.talk === undefined || typeof value.talk === "boolean") && (value.device === undefined || typeof value.device === "string") && (value.pickup === undefined || typeof value.pickup === "boolean") && (value.taken === undefined || typeof value.taken === "boolean")
     case "reply":
-      return typeof value.text === "string" && typeof value.transcriptPath === "string" && isOptionalId(value.replyTo) && isOptionalId(value.sessionId) && (value.interim === undefined || typeof value.interim === "boolean") && isOptionalId(value.activity) && (value.quiet === undefined || typeof value.quiet === "boolean") && (value.heard === undefined || typeof value.heard === "string") && (value.spaces === undefined || (Array.isArray(value.spaces) && value.spaces.every((id) => typeof id === "string")))
+      return typeof value.text === "string" && typeof value.transcriptPath === "string" && isOptionalId(value.replyTo) && isOptionalId(value.sessionId) && (value.interim === undefined || typeof value.interim === "boolean") && isOptionalId(value.activity) && (value.quiet === undefined || typeof value.quiet === "boolean") && (value.heard === undefined || typeof value.heard === "string") && (value.spaces === undefined || (Array.isArray(value.spaces) && value.spaces.every((id) => typeof id === "string"))) && (value.checked === undefined || isRecordCheck(value.checked))
     case "blocked":
       return true
     default:

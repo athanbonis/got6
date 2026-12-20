@@ -1,3 +1,4 @@
+import type { RecordCheck } from "../../shared/recordCheck.js"
 import type { EngineSnapshot } from "./engine.js"
 import type { EngineEvents } from "./engineEvents.js"
 import type { Message } from "../../shared/types.js"
@@ -22,6 +23,8 @@ export interface EngineReplyDeps {
   transcriptRef?: (agentType: string, sessionId: string, agent: { paneId: string; name: string }) => string
   // The spaces the pane's tool calls touched this turn (the lead's); taken for every reply.
   turnSpaces?: (paneId: string) => string[]
+  // The record checks the pane ran this turn (the lead's), merged; taken for every reply.
+  turnChecks?: (paneId: string) => RecordCheck | null
   // After the reply is stored; must not throw.
   stored?: (message: Message) => void
 }
@@ -54,6 +57,7 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
     const quiet = marker || (!interim && deps.keepQuiet?.(agent, event.text) === true)
     const heard = marker ? quietHeard(answered) : ""
     const spaces = deps.turnSpaces?.(agent.paneId) ?? []
+    const checked = deps.turnChecks?.(agent.paneId) ?? null
     // While it is stored, a 👍 on the pane's older reply must not slip in.
     const done = deps.paneBusy?.(agent.paneId)
     let message: Message
@@ -70,6 +74,7 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
         ...(quiet ? { quiet } : {}),
         ...(heard === "" ? {} : { heard }),
         ...(spaces.length === 0 || quiet ? {} : { spaces }),
+        ...(checked === null || quiet ? {} : { checked }),
       })
     } finally {
       done?.()

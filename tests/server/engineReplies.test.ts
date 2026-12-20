@@ -162,3 +162,16 @@ test("a reply keeps the spaces its turn touched; a reply with none, or a quiet o
   expect(store.all()[0]).toMatchObject({ spaces: ["w1", "w2"] })
   expect("spaces" in store.all()[1]).toBe(false)
 })
+
+test("a reply keeps the record check its turn ran; none, or a quiet reply, has no field", async () => {
+  await store.setManaged("m1")
+  const events = createMemoryEngineEvents()
+  const taken = [{ searched: ["decisions"], found: true, failed: false }, null]
+  storeEngineReplies(events, { store, findAgent: (paneId) => (paneId === "m1" ? AGENT : undefined), turnChecks: () => taken.shift() ?? null })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "It was decided.", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(1))
+  events.push({ kind: "reply", paneId: "m1", replyId: "r2", text: "Other talk.", sessionId: "s1" })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(2))
+  expect(store.all()[0]).toMatchObject({ checked: { searched: ["decisions"], found: true, failed: false } })
+  expect("checked" in store.all()[1]).toBe(false)
+})
