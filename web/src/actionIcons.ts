@@ -20,6 +20,7 @@ export type ActionIconName =
   | "close"
   | "trash"
   | "copy"
+  | "selectText"
   | "check"
   | "thumbsUp"
   | "code"
@@ -62,6 +63,8 @@ export const ACTION_ICON_PATHS: Record<ActionIconName, string> = {
   newAgent: "M6.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM2 13.5a4.5 4.5 0 0 1 9 0M12.5 5.5v4M10.5 7.5h4",
   close: "M4 4l8 8M12 4l-8 8",
   trash: "M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 8.6a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9l.7-8.6M6.5 7v4.5M9.5 7v4.5",
+  // A text cursor between two lines of text.
+  selectText: "M8 2.5v11M6.5 2.5h3M6.5 13.5h3M2 5.5h3.5M2 10.5h3.5M10.5 5.5H14M10.5 10.5H14",
   copy: "M5.5 5.5V3a1 1 0 0 1 1-1H13a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-2.5M3 5.5h6.5a1 1 0 0 1 1 1V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1Z",
   check: "M3 8.5l3 3 7-7",
   thumbsUp: "M5 7v6.5H2.5V7ZM5 7l2.5-4.5a1.5 1.5 0 0 1 2 1.5L9 6.5h3.5a1.5 1.5 0 0 1 1.5 1.8l-.9 4a1.5 1.5 0 0 1-1.5 1.2H5",

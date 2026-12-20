@@ -426,14 +426,32 @@
   }
 }
 
-/* Read aloud, under a lead reply: the same button as the action bar, kept at a full tap size. */
+/* Read aloud and Copy, under a lead reply: icons only, each a full tap target on a phone. */
+.ls-speak {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .ls-speak .act {
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 36px;
+  min-height: 36px;
+  justify-content: center;
   border-color: transparent;
   background: none;
   color: var(--muted);
   font-size: 12.5px;
+}
+
+.ls-speak .act:hover {
+  color: var(--text);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ls-speak .act {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 /* Desktop: the head is a row of its own at the top of the pane, above the shell and the chat. */

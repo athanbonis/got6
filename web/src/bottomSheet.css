@@ -155,14 +155,15 @@
   .bubble-chat .bubble-row > .hover-time {
     display: none;
   }
+}
 
-  /* A long-press opens the message's actions (Copy among them), not the phone's text selection. */
-  .msg .msg-bubble,
-  .msg.wide > .msg-main {
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
-  }
+/* While a finger is down on a message its long-press opens the actions, not the phone's selection or callout.
+   Lifted, the text is selectable again; the sheet's "Select text" starts a selection. */
+.msg[data-long-press],
+.msg[data-long-press] * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
