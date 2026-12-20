@@ -571,3 +571,14 @@
   margin-left: auto;
   min-height: 44px;
 }
+
+/* A card set on the phone sits inside the phone Decision card's band: no second frame, no empty pager row. */
+.phone-set .deck-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.phone-set .deck-top:empty {
+  display: none;
+}

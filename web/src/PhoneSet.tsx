@@ -20,7 +20,10 @@ export function PhoneSet({ set, leadName, onChanged, onSignedOut }: { set: SetVi
     onChanged()
   }
   return (
-    <div className="phone-set">
+    <div className="phone-set phone-deci">
+      <div className="h">
+        <span>Decision · needs you</span>
+      </div>
       <SetCard
         item={{ kind: "set", id: set.id, set }}
         context={{ leadName, engineUp: true, now: Date.now(), agents: [], messages: [], onChanged, onOpenConversation: () => undefined, onOther: () => undefined }}

@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { SetView } from "../../src/shared/cardSets.js"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import { deckItems, itemBlocking } from "../../web/src/deckCards.js"
-import { nextOpen, progressText, prunePicks, readPlaces, sendNowText, setProgress, startPlace, stepSet, SUMMARY, summaryRows, writePlace } from "../../web/src/deckSets.js"
+import { nextOpen, progressText, prunePicks, readPlaces, sendNowText, setProgress, startPlace, stepSet, SUMMARY, summaryRows, textToSave, withBase, writePlace } from "../../web/src/deckSets.js"
 
 const about = { workspaceId: "w1", space: "api", paneId: null, agent: null, sessionId: null, pr: null }
 const card = (id: string, extra: Partial<Decision> = {}): Decision => ({ id, setId: "s1", title: `Question ${id}?`, options: ["Yes", "No"], pick: 0, why: "w", assumed: [], priority: "today", about, at: "2026-12-01T10:00:00.000Z", answer: null, ...extra })
@@ -84,4 +84,26 @@ test("the place to start and the next open question come from the server's draft
   expect(nextOpen(started, {}, "a")).toBe("b")
   const finished = set([card("a", { draft: { option: 0, at: "t" } }), card("b", { draft: { option: 1, at: "t" } }), card("c", { draft: { option: 0, at: "t" } })])
   expect(startPlace(finished, {}, null)).toBe(SUMMARY)
+})
+
+test("typed text is saved once, trimmed, and never empty", () => {
+  expect(textToSave(null, "  ")).toBeNull()
+  expect(textToSave(null, " B please ")).toBe("B please")
+  expect(textToSave({ option: null, text: "B please" }, "B please ")).toBeNull()
+  expect(textToSave({ option: 0 }, "B please")).toBe("B please")
+})
+
+test("a local pick made over an older draft is dropped when another device has answered since", () => {
+  const before = card("a", { draft: { option: 0, at: "t1" } })
+  const mine = { a: withBase({ option: null, text: "typed here" }, before) }
+  expect(mine.a.base).toBe("t1")
+  // Our save is still on its way: the draft is as it was.
+  expect(prunePicks(set([before]), mine)).toBe(mine)
+  // Another device picked meanwhile: its answer wins.
+  expect(prunePicks(set([card("a", { draft: { option: 1, at: "t2" } })]), mine)).toEqual({})
+  // Our own save landed: matches, so dropped too.
+  expect(prunePicks(set([card("a", { draft: { option: null, text: "typed here", at: "t3" } })]), mine)).toEqual({})
+  // No draft before: base null, still ahead of the server.
+  const none = { a: withBase({ option: 0 }, card("a")) }
+  expect(prunePicks(set([card("a")]), none)).toBe(none)
 })

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react"
 import { MAX_ANSWER_TEXT, questionOf } from "../../src/shared/leadDesk.js"
 import { cardQuestion } from "./leadHome.js"
-import { draftOf, nextOpen, pickText, progressText, prunePicks, readPlaces, setCards, setProgress, startPlace, stepSet, SUMMARY, summaryRows, sendNowText, writePlace, type SetPick } from "./deckSets.js"
+import { draftOf, nextOpen, textToSave, withBase, pickText, progressText, prunePicks, readPlaces, setCards, setProgress, startPlace, stepSet, SUMMARY, summaryRows, sendNowText, writePlace, type SetPick } from "./deckSets.js"
 import { leadDeskErrorText } from "./leadDesk.js"
 import { saveDraft } from "./leadDeskApi.js"
 import { HapticHit } from "./HapticHit.js"
@@ -63,12 +63,14 @@ export function SetCard({ item, context, focusRef, rising, busy, error, top, onS
     setConfirming(false)
   }
 
-  const choose = (id: string, pick: SetPick, shown: string): void => {
+  const choose = (id: string, picked: SetPick, shown: string, advance = true): void => {
     const was = mine[id]
+    const base = set.cards.find((one) => one.id === id)
+    const pick = base === undefined ? picked : withBase(picked, base)
     const next = { ...mine, [id]: pick }
     setMine(next)
     setProblem(null)
-    go(nextOpen(set, next, id))
+    if (advance) go(nextOpen(set, next, id))
     void saveDraft(set.id, id, pick.option, shown).then((result) => {
       context.onChanged()
       if (result.ok) return
@@ -78,7 +80,7 @@ export function SetCard({ item, context, focusRef, rising, busy, error, top, onS
         else kept[id] = was
         return kept
       })
-      setAt(id)
+      if (advance) setAt(id)
       setProblem(leadDeskErrorText(result.error, result.device))
     })
   }
@@ -95,7 +97,7 @@ export function SetCard({ item, context, focusRef, rising, busy, error, top, onS
         </span>
       </p>
       {card !== undefined ? (
-        <SetQuestion card={card} context={context} pick={draftOf(card, mine, card.id)} busy={busy} typing={typing} onTyping={setTyping} onChoose={(pick, shown) => choose(card.id, pick, shown)} />
+        <SetQuestion key={card.id} card={card} context={context} pick={draftOf(card, mine, card.id)} busy={busy} typing={typing} onTyping={setTyping} onChoose={(pick, shown, advance) => choose(card.id, pick, shown, advance)} />
       ) : (
         <ol className="deck-set-rows" aria-label="Your answers">
           {rows.map((row) => (
@@ -150,13 +152,29 @@ export function SetCard({ item, context, focusRef, rising, busy, error, top, onS
   )
 }
 
-function SetQuestion({ card, context, pick, busy, typing, onTyping, onChoose }: { card: ReturnType<typeof setCards>[number]; context: CardContext; pick: SetPick | null; busy: boolean; typing: boolean; onTyping: (typing: boolean) => void; onChoose: (pick: SetPick, shown: string) => void }) {
+function SetQuestion({ card, context, pick, busy, typing, onTyping, onChoose }: { card: ReturnType<typeof setCards>[number]; context: CardContext; pick: SetPick | null; busy: boolean; typing: boolean; onTyping: (typing: boolean) => void; onChoose: (pick: SetPick, shown: string, advance?: boolean) => void }) {
   const { question, context: said } = cardQuestion(card, context.messages)
   const [text, setText] = useState(pick !== null && pick.option === null ? (pick.text ?? "") : "")
   const field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (typing) field.current?.focus({ preventScroll: true })
   }, [typing])
+  // Typed text is kept as a draft as it is typed (after a pause, and at once when the field is left), staying on the question.
+  const keep = (): void => {
+    const clean = textToSave(pick, text)
+    if (clean !== null) onChoose({ option: null, text: clean }, clean, false)
+  }
+  // An answer that arrives from another device replaces what is in the field, unless the owner is typing in it.
+  const seen = pick === null ? "" : pick.option === null ? (pick.text ?? "") : ""
+  useEffect(() => {
+    if (document.activeElement !== field.current) setText(seen)
+  }, [seen])
+  const keepRef = useRef(keep)
+  keepRef.current = keep
+  useEffect(() => {
+    const timer = window.setTimeout(() => keepRef.current(), 700)
+    return () => window.clearTimeout(timer)
+  }, [text])
   const submit = (event: FormEvent): void => {
     event.preventDefault()
     if (text.trim() !== "") onChoose({ option: null, text: text.trim() }, text.trim())
@@ -185,7 +203,7 @@ function SetQuestion({ card, context, pick, busy, typing, onTyping, onChoose }: 
       {typed && !typing && <p className="deck-ctx">You said: {pickText(card, pick)}</p>}
       {(typing || card.options.length === 0) && (
         <form className="lead-typed" onSubmit={submit}>
-          <textarea ref={field} rows={2} maxLength={MAX_ANSWER_TEXT} value={text} placeholder="Type your answer" aria-label={`Your answer: ${questionOf(card)}`} onChange={(event) => setText(event.target.value)} />
+          <textarea ref={field} rows={2} maxLength={MAX_ANSWER_TEXT} value={text} placeholder="Type your answer" aria-label={`Your answer: ${questionOf(card)}`} onChange={(event) => setText(event.target.value)} onBlur={keep} />
           <button type="submit" className="btn primary" disabled={busy || text.trim() === ""}>
             Save
           </button>

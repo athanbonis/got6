@@ -15,6 +15,20 @@ export function setCards(set: Pick<SetView, "cards">): Decision[] {
 export interface SetPick {
   option: number | null
   text?: string
+  // The `at` of the server's draft when this was made (null: none yet); a different one later means another device answered since.
+  base?: string | null
+}
+
+// What to save for text typed in "Other…": the trimmed text, or null when empty or already the pick (so it is never saved twice).
+export function textToSave(pick: SetPick | null, text: string): string | null {
+  const clean = text.trim()
+  if (clean === "") return null
+  return pick !== null && pick.option === null && pick.text === clean ? null : clean
+}
+
+// A local pick on top of the server's draft: marks which draft it was made over.
+export function withBase(pick: SetPick, card: Pick<Decision, "draft">): SetPick {
+  return { ...pick, base: card.draft?.at ?? null }
 }
 
 export function draftOf(card: Pick<Decision, "draft">, mine: Readonly<Record<string, SetPick>>, id: string): SetPick | null {
@@ -33,7 +47,9 @@ export function prunePicks(set: Pick<SetView, "cards">, mine: Readonly<Record<st
   for (const [id, pick] of Object.entries(mine)) {
     const draft = set.cards.find((card) => card.id === id)?.draft
     const same = draft !== undefined && draft.option === pick.option && (pick.option !== null || draft.text === pick.text)
-    if (!same) kept[id] = pick
+    // Another device saved since this was made (the draft moved on and is not ours): its answer shows, not this older one.
+    const overtaken = pick.base !== undefined && (draft?.at ?? null) !== pick.base
+    if (!same && !overtaken) kept[id] = pick
   }
   return Object.keys(kept).length === Object.keys(mine).length ? mine : kept
 }

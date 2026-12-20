@@ -428,6 +428,20 @@ test("a draft keeps the card open, sends nothing, and survives a restart", async
   expect(again.data().sets[0]?.id).toBe(added.set.id)
 })
 
+test("a text-only draft is saved, survives a restart, and is what sending the set answers", async () => {
+  const { desk, added, saved } = await setDesk()
+  if (!added.ok) throw new Error("no set")
+  const [first] = added.decisions
+  if (!first) throw new Error("no cards")
+  expect((await desk.setDraft(added.set.id, first.id, { option: null, shown: "Neither, use B", at: "t1" })).ok).toBe(true)
+  const again = createMemoryLeadDesk(async () => undefined, parseLeadDesk(saved()))
+  expect(again.data().decisions.find((one) => one.id === first.id)?.draft).toEqual({ option: null, text: "Neither, use B", at: "t1" })
+  const sent = await again.submitSet(added.set.id, { at: "t2", early: true, deliveries: {} })
+  expect(sent.ok).toBe(true)
+  expect(again.data().decisions.find((one) => one.id === first.id)?.answer).toMatchObject({ option: null, text: "Neither, use B", at: "t2" })
+  expect(again.data().sets[0]?.recap).toContain("Neither, use B")
+})
+
 test("a set card can't be answered on its own", async () => {
   const { desk, added } = await setDesk()
   if (!added.ok) throw new Error("no set")
