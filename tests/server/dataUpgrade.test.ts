@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { tempDir } from "./tempDir.js"
 import { BACKUP_FOLDER, checkDataFolder } from "../../src/server/core/data/dataVersion.js"
 import { openProviderSecrets } from "../../src/server/settings/providerSecrets.js"
@@ -104,7 +104,14 @@ describe.each(RELEASES)("upgrade from %s", (release) => {
     const settings = await openSettingsStore(data)
     expect(settings.get("voiceOn")).toBe(true)
     expect(settings.get("spendingOn")).toBe(true)
-    expect((await openPhoneStore(data)).devices().map((device) => device.name)).toEqual(["Fixture phone"])
+    // A paired phone expires after hours idle, so the check runs at the time the fixture was made, not today.
+    const phone = JSON.parse(await readFile(path.join(data, "phone-access.json"), "utf8")) as { devices: { lastSeen: number }[] }
+    vi.useFakeTimers({ toFake: ["Date"], now: phone.devices[0].lastSeen + 60_000 })
+    try {
+      expect((await openPhoneStore(data)).devices().map((device) => device.name)).toEqual(["Fixture phone"])
+    } finally {
+      vi.useRealTimers()
+    }
     if (release !== "0.12") expect(openProviderSecrets(data).get("openrouter")).toEqual({ key: "sk-fixture-0000000000", bound: "bound-fixture" })
 
     // The chat.
