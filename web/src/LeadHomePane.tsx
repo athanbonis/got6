@@ -187,6 +187,7 @@ function AskNote({ note, id }: { note: { text: string; error: boolean } | null; 
 }
 
 export function FirstRun({ props, onSent, greeting }: { props: LeadHomeProps; onSent: () => void; greeting: ReactNode }) {
+  const wide = useWide()
   const { busy, note, submit } = useAsk(props, onSent)
   const input = useRef<HTMLInputElement>(null)
   const voice = useInputVoice(input, props.onText)
@@ -213,6 +214,7 @@ export function FirstRun({ props, onSent, greeting }: { props: LeadHomeProps; on
           readOnly={busy}
           onChange={(event) => props.onText(event.target.value)}
         />
+        {wide && <LeadModeSwitch />}
         <MicButton voice={voice} />
         {props.talkButton}
         {/* aria-disabled while sending: disabling the pressed button would drop focus. */}
