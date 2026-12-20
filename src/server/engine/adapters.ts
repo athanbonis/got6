@@ -30,7 +30,9 @@ import { copyClaudeSessions, readLastAssistantText, readTranscript } from "./cla
 import { claudeRecentFolders } from "./claude/recentFolders.js"
 import { codexRecentFolders } from "./codex/recentFolders.js"
 import type { SeenFolder } from "../../shared/foundProjects.js"
-import { CODEX_HEADLESS, codexConfig, codexIntegrationArgs, codexLaunch } from "./codex/codexAppServer.js"
+import { codexWorktreeFolder } from "./codex/codexRoots.js"
+import { codexAskWorktreeText, codexWorktreeToolText } from "./codex/codexFolderText.js"
+import { CODEX_HEADLESS, codexConfig, codexDirArgs, codexIntegrationArgs, codexLaunch } from "./codex/codexAppServer.js"
 import { codexSessionReader, codexTranscriptRef } from "./codex/codexSessions.js"
 import { codexGot6Command, codexIsRawCommand, codexListSkills, codexSkillCommand, listCodexCommands } from "./codex/codexCommands.js"
 import { CODEX_PLAN_USAGE } from "./codex/codexPlanUsage.js"
@@ -84,6 +86,8 @@ export interface AgentAdapter {
   // the guard stops an edit in a repo's main checkout. Absent means it gets no repos there.
   worktreeToolText?: () => string
   askWorktreeText?: (repo: string) => string
+  // The agent's own sandbox keeps it out of a repo's main checkout there, in place of guard hooks (Codex).
+  guardedBySandbox?: boolean
   // Its models; startArgs also apply a switched model on the next resume. Absent means no model choice or switch.
   models?: AgentModels
   // Its effort levels, set and switched like the model. Absent means no effort choice.
@@ -362,8 +366,13 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       got6MakesWorktree: true,
       worktreeArgs: () => [],
       worktreeBranch: (name) => `worktree-${name}`,
-      worktreeFolder: (repoTop, name) => path.join(repoTop, ".claude", "worktrees", name),
+      worktreeFolder: codexWorktreeFolder,
       worktreeIncludeFile: ".worktreeinclude",
+      // A plain space folder with repos: no guard hooks, its sandbox writes only the agent's own worktrees (codex/codexRoots.ts).
+      dirArgs: codexDirArgs,
+      guardedBySandbox: true,
+      worktreeToolText: () => codexWorktreeToolText(),
+      askWorktreeText: (repo) => codexAskWorktreeText(repo),
       models: CODEX_MODELS,
       efforts: CODEX_EFFORTS,
       imagesApart: true,
@@ -580,7 +589,7 @@ export async function agentsRecentFolders(since: number, log: (line: string) => 
 // tells it how to ask; any other kind starts there with no repos.
 export function canWorkInFolder(kind: string): boolean {
   const adapter = adapterFor(kind)
-  return adapter !== null && adapter.worktreeFolder !== undefined && adapter.dirArgs !== undefined && adapter.worktreeToolText !== undefined && adapter.headless?.worktreeHookArgs !== undefined
+  return adapter !== null && adapter.worktreeFolder !== undefined && adapter.dirArgs !== undefined && adapter.worktreeToolText !== undefined && (adapter.headless?.worktreeHookArgs !== undefined || adapter.guardedBySandbox === true)
 }
 
 // Lead desk (beta): a kind that reaches Got6's MCP server on every run and can pre-allow the lead tools.

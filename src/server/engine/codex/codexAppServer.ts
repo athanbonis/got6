@@ -18,6 +18,7 @@ import { CODEX_FEATURE_CHECK_MS, CODEX_LEAD_UNCONFIRMED_NOTE, codexLeadGuidance,
 import { CODEX_LEAD_RESUME_NOTE, leadFallbackNote, CODEX_LEAD_REVIEWER_NOTE, callRule, createCallLedger, leadServers, reviewerConfirmed, type LeadServers } from "./codexLeadMcp.js"
 import { codexSearchArgs, createCodexSearch } from "./codexSearchRun.js"
 import { codexWebSearch, webSearchStep } from "./codexWebSearch.js"
+import { codexWritableRoots } from "./codexRoots.js"
 
 // OpenAI Codex (beta, untested with the real CLI) through `codex app-server`: JSON-RPC 2.0 over stdio, one JSON object per
 // line, sent without the "jsonrpc" field as the docs show. Marked experimental by OpenAI.
@@ -27,6 +28,12 @@ import { codexWebSearch, webSearchStep } from "./codexWebSearch.js"
 // Flow: initialize → initialized → thread/start {cwd} or thread/resume {threadId} → turn/start {threadId, input} per message.
 // Settings go as root `-c key=value` config overrides before the subcommand (TOML values), which app-server loads
 // (codex-rs/cli/src/main.rs passes root_config_overrides to it). Never danger-full-access, never a bypass flag.
+
+interface Tally {
+  input: number
+  cached: number
+  output: number
+}
 
 const THREAD_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/
 const MAX_ID = 200
@@ -87,10 +94,10 @@ export function codexModeArgs(mode: PermissionMode): string[] {
 // The turn's `sandboxPolicy` (SandboxPolicy::WorkspaceWrite in v2/permissions.rs) for a mode that may write: the agent's
 // folder only. A turn's policy replaces the owner's [sandbox_workspace_write], so their network choice (config/read) is kept.
 // null: the turn stays read-only, as its thread.
-export function turnSandbox(wanted: { sandbox: string } | null, config: unknown): Record<string, unknown> | null {
+export function turnSandbox(wanted: { sandbox: string } | null, config: unknown, roots: readonly string[] = []): Record<string, unknown> | null {
   if (wanted?.sandbox !== "workspace-write") return null
   const own = isRecord(config) && isRecord(config.sandbox_workspace_write) ? config.sandbox_workspace_write : {}
-  return { type: "workspaceWrite", writableRoots: [], networkAccess: own.network_access === true, excludeTmpdirEnvVar: true, excludeSlashTmp: true }
+  return { type: "workspaceWrite", writableRoots: [...roots], networkAccess: own.network_access === true, excludeTmpdirEnvVar: true, excludeSlashTmp: true }
 }
 
 // Approval policies, strictest first.
@@ -176,6 +183,16 @@ function tomlString(value: string): string {
   }
 }
 
+// The extra folders of a Codex run travel in its start arguments as `--got6-dir <folder>` pairs, so a first start (no saved
+// record yet) and a resume are alike; codexMergeArgs takes them out again.
+export const CODEX_DIR_FLAG = "--got6-dir"
+export function codexDirArgs(folders: readonly string[]): string[] {
+  return folders.flatMap((folder) => [CODEX_DIR_FLAG, folder])
+}
+export function codexDirsIn(args: readonly string[]): string[] {
+  return args.flatMap((arg, index) => (arg === CODEX_DIR_FLAG && args[index + 1] !== undefined ? [args[index + 1] as string] : []))
+}
+
 // Each -c key once, the last value kept, except the sandbox: the strictest given wins, so a read-only job stays read-only.
 export function codexMergeArgs(args: readonly string[]): string[] {
   const values = new Map<string, string>()
@@ -184,6 +201,11 @@ export function codexMergeArgs(args: readonly string[]): string[] {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index] ?? ""
     const next = args[index + 1]
+    // An extra folder only Got6 reads (codexDirArgs): the session opens it in the turn's sandbox; Codex never sees it.
+    if (arg === CODEX_DIR_FLAG && next !== undefined) {
+      index++
+      continue
+    }
     const at = next === undefined ? -1 : next.indexOf("=")
     if (arg !== "-c" || next === undefined || at <= 0) {
       rest.push(arg)
@@ -324,6 +346,10 @@ interface CodexRun {
   lastText: string | null
   contextWindow: number | null
   usage: { inputTokens: number | null; outputTokens: number | null; cacheReadTokens: number | null }
+  // Whole-thread token counts (input incl. cached, cached, output): the last seen, and as of the turn's start. A turn's usage
+  // is the difference, so every model call of the turn counts, not just the latest one.
+  tally: Tally | null
+  tallyBase: Tally | null
   // The thread's running total (input, output) when the last turn ended; a turn's use is the rise since.
   totalSeen: number
   totalNow: number
@@ -398,7 +424,9 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
   let fallbackNote: string | null = null
   const ledger = createCallLedger()
   // Set again once the owner's config is read, before the thread starts.
-  let sandboxPolicy = turnSandbox(wanted, null)
+  // Besides the agent's folder: the git folders a commit writes, and its extra worktrees (codexRoots.ts).
+  const extraRoots = codexWritableRoots(start.cwd, start.dirs)
+  let sandboxPolicy = turnSandbox(wanted, null, extraRoots)
   let turnConfig: unknown = null
   // The thread said it runs in the agent's folder (checked when a mode that may write started it, see codexSettingsProblem).
   let cwdConfirmed = false
@@ -424,6 +452,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     lastText: null,
     contextWindow: null,
     usage: { inputTokens: null, outputTokens: null, cacheReadTokens: null },
+    tally: null,
+    tallyBase: null,
     totalSeen: 0,
     totalNow: 0,
     totalStarted: false,
@@ -667,7 +697,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       ownInstructions = typeof own === "string" ? own : null
       run.compactLimit = compactLimitOf(config)
       threadConfig = { ...codexEnvPolicy(config), ...held }
-      sandboxPolicy = turnSandbox(wanted, config)
+      sandboxPolicy = turnSandbox(wanted, config, extraRoots)
       turnConfig = config
       const said = found.why === null ? EMPTY : { events: [{ kind: "notice", text: found.why } satisfies HeadlessEvent], steps: [{ kind: "error", text: found.why } satisfies ActivityStep] }
       if (start.resumeId === null) {
@@ -877,6 +907,12 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     const totalIn = total === null ? null : count(total.inputTokens)
     const last = isRecord(usage.last) ? usage.last : null
     if (total !== null && totalIn !== null) {
+      run.tally = { input: totalIn, cached: count(total.cachedInputTokens) ?? 0, output: count(total.outputTokens) ?? 0 }
+      // The first update of a turn that has no start count yet: what the thread had before is the total less this call.
+      if (run.tallyBase === null) {
+        const lastIn = last === null ? null : count(last.inputTokens)
+        run.tallyBase = lastIn === null || last === null ? { ...run.tally } : { input: Math.max(0, totalIn - lastIn), cached: Math.max(0, run.tally.cached - (count(last.cachedInputTokens) ?? 0)), output: Math.max(0, run.tally.output - (count(last.outputTokens) ?? 0)) }
+      }
       run.totalNow = spentOf(totalIn, total)
       if (!run.totalStarted) {
         // Only this first call counts; what the thread used before this process is left out.
@@ -922,11 +958,16 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     // Turn ids are not documented as unique across processes, so each process adds its own nonce: a reply is still passed on once.
     events.push(turnEnd(ok, `${run.threadId ?? "thread"}:${turnId ?? run.turns}:${run.nonce}`))
     const duration = count(turn.durationMs)
+    // The whole turn's tokens (every model call), not the latest call's; Codex input counts cached input too, so the step
+    // keeps the uncached part, like the other engines. No usage update in the turn: nothing is claimed.
+    const turnUsed = run.tally !== null && run.tallyBase !== null ? { input: Math.max(0, run.tally.input - run.tallyBase.input), cached: Math.max(0, run.tally.cached - run.tallyBase.cached), output: Math.max(0, run.tally.output - run.tallyBase.output) } : null
+    run.tallyBase = run.tally === null ? null : { ...run.tally }
     const steps: ActivityStep[] = [
       ...reported.steps,
-      { kind: "usage", ok, costUsd: null,
-        // Codex input counts cached input too; the step keeps the uncached part, like the other engines.
-        inputTokens: run.usage.inputTokens === null ? null : Math.max(0, run.usage.inputTokens - (run.usage.cacheReadTokens ?? 0)), outputTokens: run.usage.outputTokens, durationMs: duration, ...(run.usage.cacheReadTokens === null ? {} : { cacheReadTokens: run.usage.cacheReadTokens }) },
+      turnUsed === null
+        ? // Codex gave no whole-thread count: the latest call's figures, as before.
+          { kind: "usage", ok, costUsd: null, inputTokens: run.usage.inputTokens === null ? null : Math.max(0, run.usage.inputTokens - (run.usage.cacheReadTokens ?? 0)), outputTokens: run.usage.outputTokens, durationMs: duration, ...(run.usage.cacheReadTokens === null ? {} : { cacheReadTokens: run.usage.cacheReadTokens }) }
+        : { kind: "usage", ok, costUsd: null, inputTokens: Math.max(0, turnUsed.input - turnUsed.cached), outputTokens: turnUsed.output, durationMs: duration, cacheReadTokens: turnUsed.cached },
     ]
     run.turnActive = false
     run.turnId = null
@@ -1051,7 +1092,7 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
       if (run.broken || wanted === null) return false
       const next = CODEX_MODES[mode]
       if (next.approval !== wanted.approval) return false
-      const write = turnSandbox(next, turnConfig)
+      const write = turnSandbox(next, turnConfig, extraRoots)
       if (write !== null && !cwdConfirmed) return false
       wanted = next
       sandboxPolicy = write ?? (wroteTurn ? { type: "readOnly" } : null)
@@ -1214,6 +1255,8 @@ export const CODEX_HEADLESS = {
   args: codexArgs,
   modeArgs: codexModeArgs,
   mergeArgs: codexMergeArgs,
+  dirArgs: codexDirArgs,
+  dirsIn: codexDirsIn,
   session: createCodexSession,
   takesGuidance: true,
   guidanceAtStartOnly: true,
