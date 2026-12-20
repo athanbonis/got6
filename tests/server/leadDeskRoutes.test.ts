@@ -104,7 +104,7 @@ function leadToken(paneId: string): string {
 }
 
 test("always there, but nothing is made or started until the owner first opens the desk", async () => {
-  const empty = { workspaceId: null, paneId: null, paused: false, decisions: [], held: [] }
+  const empty = { workspaceId: null, paneId: null, paused: false, decisions: [], held: [], sets: [] }
   expect((await state()).leadDesk).toEqual(empty)
   expect((await call("GET", "/api/lead-desk")).json()).toEqual({ view: empty })
   expect((await call("PUT", "/api/lead-desk/enabled", { on: false })).statusCode).toBe(404)
@@ -136,7 +136,7 @@ test("start makes the desk folder and starts the lead, once", async () => {
   expect(desk.data().personId).toMatch(/^[a-f0-9]{12}$/)
   expect(leadLimitsOf(() => desk.data().paneId)(paneId)).toEqual({ mode: "ask", readOnly: true })
   const view = await state()
-  expect(view.leadDesk).toEqual({ workspaceId: "w7", paneId, paused: false, decisions: [], held: [] })
+  expect(view.leadDesk).toEqual({ workspaceId: "w7", paneId, paused: false, decisions: [], held: [], sets: [] })
   expect(view.spaces.find((space: { id: string }) => space.id === "w7").leadDesk).toBe(true)
   expect(view.agents.find((agent: { paneId: string }) => agent.paneId === paneId)).toMatchObject({ deskLead: true, avatar: "star" })
   expect((await call("POST", "/api/lead-desk/start")).statusCode).toBe(409)
@@ -1429,4 +1429,60 @@ test("after the owner's New session, the lead's first message carries the status
   const next = engine.prompts.length
   expect((await call("POST", "/api/messages", { paneId, text: "And now?" })).statusCode).toBeLessThan(300)
   expect(engine.prompts.slice(next).map(([, text]) => text).join("\n")).not.toContain("Status at restart")
+})
+
+test("a card set: drafts keep it open, one send tells the agent and the lead once, a repeat is merged", async () => {
+  const paneId = await startLead()
+  const alpha = leadToken("w1:p1")
+  const beta = leadToken("w1:p2")
+  const made = await callTool(alpha, "ask_owner", { title: "How long should the UI stay frozen before 1.0?", options: ["3 months", "6 months"], priority: "today", set: { title: "1.0 plan", more: [{ title: "Is the desktop app required?", options: ["Yes", "No"] }, { title: "Ship a beta first?", options: ["Yes", "No"] }] } })
+  expect(made.isError).not.toBe(true)
+  const set = desk.data().sets[0]
+  if (!set) throw new Error("no set")
+  const view = (await state()).leadDesk
+  expect(view.decisions).toEqual([])
+  expect(view.sets[0].cards).toHaveLength(3)
+  const [one, two, three] = set.cardIds
+
+  // A repeat from another agent is refused, quoted, and that agent joins the recap.
+  const repeat = await callTool(beta, "ask_owner", { title: "How long must the UI stay frozen before 1.0?", options: ["3 months", "6 months"], priority: "today" })
+  expect(repeat.isError).toBe(true)
+  expect(repeat.content[0].text).toContain("distinct: true")
+  expect(desk.data().sets[0]?.recipients.map((one) => one.name)).toEqual(["alpha", "beta"])
+
+  // The single-card route refuses a set card; drafts send nothing.
+  expect((await call("POST", `/api/lead-desk/decisions/${one}/answer`, { option: 0, text: "3 months" })).statusCode).toBe(409)
+  const before = engine.prompts.length
+  expect((await call("POST", `/api/lead-desk/sets/${set.id}/draft`, { cardId: one, option: 1, text: "6 months" })).statusCode).toBe(200)
+  expect((await call("POST", `/api/lead-desk/sets/${set.id}/draft`, { cardId: two, option: 0, text: "Yes" })).statusCode).toBe(200)
+  expect(engine.prompts.length).toBe(before)
+  expect(desk.data().decisions.find((card) => card.id === one)?.answer).toBeNull()
+
+  // Not all answered: refused with the count, unless early.
+  const refused = await call("POST", `/api/lead-desk/sets/${set.id}/send`, {})
+  expect(refused.statusCode).toBe(409)
+  expect(refused.json()).toMatchObject({ error: "unanswered", unanswered: 1 })
+  const sent = await call("POST", `/api/lead-desk/sets/${set.id}/send`, { early: true })
+  expect(sent.statusCode).toBe(200)
+  const typed = engine.prompts.slice(before)
+  expect(typed.filter(([pane]) => pane === "w1:p1")).toHaveLength(1)
+  expect(typed.filter(([pane]) => pane === paneId)).toHaveLength(1)
+  // beta was busy: its recap waits, then goes once.
+  expect(typed.filter(([pane]) => pane === "w1:p2")).toHaveLength(0)
+  expect(desk.data().sets[0]?.recipients.find((one) => one.name === "beta")?.delivery?.state).toBe("queued")
+  const busy = engine.snap?.agents.find((agent) => agent.paneId === "w1:p2")
+  if (busy) busy.status = "idle"
+  await poller.tick()
+  await poller.tick()
+  await poller.tick()
+  expect(engine.prompts.slice(before).filter(([pane]) => pane === "w1:p2")).toHaveLength(1)
+  expect(desk.data().sets[0]?.recipients.find((one) => one.name === "beta")?.delivery?.state).toBe("sent")
+  expect(typed.find(([pane]) => pane === "w1:p1")?.[1]).toContain('Answers to "1.0 plan" (2 of 3 answered):')
+  expect(typed.find(([pane]) => pane === "w1:p1")?.[1]).toContain(`3. Ship a beta first? → unanswered`)
+  expect(desk.data().decisions.find((card) => card.id === three)?.closed).toMatchObject({ reason: "unanswered" })
+
+  // Sent once: a second send is refused and types nothing.
+  const count = engine.prompts.length
+  expect((await call("POST", `/api/lead-desk/sets/${set.id}/send`, { early: true })).statusCode).toBe(409)
+  expect(engine.prompts.length).toBe(count)
 })

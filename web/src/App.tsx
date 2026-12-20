@@ -784,6 +784,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     deckInSpace(openSpace?.leadDesk, leadDeskView !== undefined) ? (
       <DecisionDeck
         decisions={leadDeskView?.decisions ?? []}
+        {...(leadDeskView?.sets === undefined ? {} : { sets: leadDeskView.sets })}
         asks={deckAsks(sections.blocking)}
         {...(state?.spendCaps === undefined ? {} : { caps: state.spendCaps })}
         onCap={answerCap}

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Card sets: the lead or an agent can ask related questions as one set. The deck shows it as one item with "4 of 11", Back and Next; answers are kept as drafts, a summary lists every answer (tap one to change it), and one Send sends them: each asking agent and the lead get one recap. Send now sends early. A question that repeats one in an open set is refused with the match shown; `distinct: true` asks it anyway.
+
 ## v0.15.0
 
 ### Changed

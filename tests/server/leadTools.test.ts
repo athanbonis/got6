@@ -134,6 +134,8 @@ function tools(state: { active: "ok" | "paused" | "off" } = { active: "ok" }) {
       active: () => state.active,
       decisions: () => desk.data().decisions,
       addDecision: (decision) => desk.addDecision(decision),
+      addSet: (set, cards) => desk.addSet(set, cards),
+      refuseDuplicate: (questions, workspaceId) => desk.refuseDuplicate(questions, workspaceId, null),
       added: async (decision) => void added.push(decision.title),
       withdraw: (id, reason) => desk.close(id, { how: "withdrawn", at: "t", reason }),
       withdrawn: async (decision) => void withdrawn.push(`${decision.title}: ${decision.closed?.reason ?? ""}`),
@@ -475,4 +477,30 @@ test("the lead writes PRs as #N and commits as hashes (Got6 links them), as a Cl
 
 test("the lead is told where the kit templates are on disk", () => {
   expect(leadIntroText("Got6", "", undefined, "", {})).toMatch(/Start from a kit template in \S*kit[\\/]assets[\\/]templates, /)
+})
+
+test("decide with a set adds every question at once, refuses actions in a set, and refuses a repeat unless distinct", async () => {
+  const { call, desk } = tools()
+  const first = { title: "1/11 How long should the UI and interfaces stay frozen before 1.0?", options: ["3 months", "6 months"], pick: "3 months", why: "w", priority: "today", space: "payments" }
+  const more = [{ title: "Is the desktop app required for 1.0?", options: ["Yes", "No"], pick: "No", why: "w" }]
+  const made = await call("decide", { ...first, set: { title: "1.0 scope", more } })
+  expect(made.isError).toBe(false)
+  expect(desk.data().sets).toHaveLength(1)
+  expect(desk.data().decisions.map((card) => card.setId)).toEqual(["d3", "d3"].map(() => desk.data().sets[0]?.id))
+  expect(desk.data().decisions[1]).toMatchObject({ priority: "today", about: { space: "payments" } })
+
+  const repeat = await call("decide", { title: "1.0: how long must the UI and interfaces stay frozen before release?", options: ["3 months", "6 months"], pick: "3 months", why: "w", priority: "today", space: "payments" })
+  expect(repeat.isError).toBe(true)
+  expect(repeat.text).toContain("How long should the UI and interfaces stay frozen before 1.0?")
+  expect(repeat.text).toContain("distinct: true")
+  expect(repeat.text).toContain(desk.data().decisions[0]?.id ?? "?")
+
+  const near = await call("decide", { title: "Is the Slack connector required for 1.0?", options: ["Yes", "No"], pick: "No", why: "w", priority: "today", space: "payments" })
+  expect(near.isError).toBe(false)
+  const forced = await call("decide", { title: "How long must the UI and interfaces stay frozen before release?", options: ["3 months", "6 months"], pick: "3 months", why: "w", priority: "today", space: "payments", distinct: true })
+  expect(forced.isError).toBe(false)
+
+  const action = await call("decide", { ...first, title: "Other set?", set: { title: "x", more: [{ ...more[0], options: [{ label: "Yes", action: { type: "send_task" } }, "No"] }] } })
+  expect(action.isError).toBe(true)
+  expect((await call("decide", { ...first, title: "Another?", set: { title: "", more } })).isError).toBe(true)
 })

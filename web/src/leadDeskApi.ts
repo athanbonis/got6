@@ -89,3 +89,13 @@ export function saveLeadMessages(workspaceId: string, on: boolean): Promise<Lead
 export function planAction(spaceId: string, action: "approve" | "skip" | "unskip" | "up" | "down", text: string): Promise<LeadDeskResult> {
   return call(`/api/lead-desk/plan/${encodeURIComponent(spaceId)}/${action}`, "POST", { text }, nothing)
 }
+
+// The owner's pick on a question of a set: kept as a draft, nothing is sent. option null: typed text.
+export function saveDraft(setId: string, cardId: string, option: number | null, text: string): Promise<LeadDeskResult> {
+  return call(`/api/lead-desk/sets/${encodeURIComponent(setId)}/draft`, "POST", { cardId, ...(option === null ? {} : { option }), text }, nothing)
+}
+
+// Sends the set: every draft becomes an answer; early: even with questions left (they go as unanswered).
+export function sendSet(setId: string, early: boolean): Promise<LeadDeskResult> {
+  return call(`/api/lead-desk/sets/${encodeURIComponent(setId)}/send`, "POST", early ? { early: true } : {}, nothing)
+}

@@ -22,6 +22,7 @@ import { isLeadCard, phoneMayPick } from "../../shared/phone.js"
 import { applyCardAction, type CardActionSetters } from "../spaces/cardActionApply.js"
 import { cardActionLabel, type CardAction } from "../../shared/cardActions.js"
 import { createAnswerDelivery, fateDelivery, type AnswerDelivery } from "./leadAnswers.js"
+import { isOpenSet, leadSetText, type CardSet, type SetRecipient } from "../../shared/cardSets.js"
 import type { LeadPlans } from "./leadPlans.js"
 import { isPlanAction, planActionLine } from "./planActions.js"
 import { createLeadQueue, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
@@ -301,7 +302,8 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
           desk
             .data()
             .decisions.filter((decision) => decision.answer !== null && decision.about.paneId !== null && (decision.delivery?.state === "sent" || decision.delivery?.state === "unsure"))
-            .map((decision) => ({ paneId: decision.about.paneId as string, at: decision.delivery?.at ?? "" })),
+            .map((decision) => ({ paneId: decision.about.paneId as string, at: decision.delivery?.at ?? "" }))
+            .concat(desk.data().sets.flatMap((set) => set.recipients.flatMap((recipient) => (recipient.about.paneId !== null && (recipient.delivery?.state === "sent" || recipient.delivery?.state === "unsure") ? [{ paneId: recipient.about.paneId, at: recipient.delivery.at }] : [])))),
         ...(sends.background ? { background: sends.background } : {}),
         questions: {
           waiting: () =>
@@ -435,7 +437,8 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     const closed: DecisionClosed = { how: "withdrawn", at, reason }
     const card = desk.data().decisions.find((candidate) => candidate.id === id)
     const run = sends?.run
-    if (!answers || !run || !card || !tellsRaiser(card, "withdrawn")) return desk.close(id, closed)
+    // A set card is left out of the recap; its asker is not told one by one.
+    if (!answers || !run || !card || card.setId !== undefined || !tellsRaiser(card, "withdrawn")) return desk.close(id, closed)
     const ran = await run(async (fresh): Promise<CloseDecision> => {
       const agent = fresh.agents.find((candidate) => candidate.paneId === card.about.paneId)
       const done = await desk.close(id, closed, fateDelivery(answers.fate(card.about, agent), at))
@@ -521,6 +524,8 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       deskWorkspaceId: () => desk.data().workspaceId,
       decisions: () => desk.data().decisions,
       addDecision: (decision) => desk.addDecision(decision),
+      addSet: (set, cards) => desk.addSet(set, cards),
+      refuseDuplicate: (questions, workspaceId) => desk.refuseDuplicate(questions, workspaceId, null),
       added: async (decision) => {
         const workspaceId = decision.about.workspaceId
         if (workspaceId === null) return
@@ -653,7 +658,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     isLead(paneId)
       ? []
       : [
-          askOwnerTool({ paneId, snapshot: deps.current, deskWorkspaceId: () => desk.data().workspaceId, limiter: askLimiter, addDecision: (card, perAgent) => desk.addDecision(card, perAgent), handToLead: (card, perAgent) => desk.handToLead(card, perAgent), added: agentAdded, handed: agentHanded }),
+          askOwnerTool({ paneId, snapshot: deps.current, deskWorkspaceId: () => desk.data().workspaceId, limiter: askLimiter, addDecision: (card, perAgent) => desk.addDecision(card, perAgent), addSet: (set, cards, perAgent) => desk.addSet(set, cards, perAgent), refuseDuplicate: (questions, workspaceId, raiser) => desk.refuseDuplicate(questions, workspaceId, raiser), handToLead: (card, perAgent) => desk.handToLead(card, perAgent), added: agentAdded, handed: agentHanded }),
           attachRepoTool({ paneId, snapshot: deps.current, deskWorkspaceId: () => desk.data().workspaceId, limiter: askLimiter, addDecision: (card, perAgent) => desk.addDecision(card, perAgent), added: agentAdded }),
         ]
 
@@ -687,8 +692,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   // Questions sent to the lead are never on the owner's list.
   const view = (): LeadDeskView => {
     const data = desk.data()
-    const decisions = data.decisions.filter((decision) => decision.closed?.how !== "to_lead")
-    return { workspaceId: data.workspaceId, paneId: data.paneId, paused: data.paused, decisions: sortDecisions(decisions), held: data.held }
+    const decisions = data.decisions.filter((decision) => decision.closed?.how !== "to_lead" && decision.setId === undefined)
+    // An open set is one item with its cards; its cards are not in decisions.
+    const sets = data.sets.flatMap((set) => {
+      const cards = set.cardIds.flatMap((id) => data.decisions.find((decision) => decision.id === id && decision.closed === undefined) ?? [])
+      return isOpenSet(set, cards) ? [{ ...set, cards }] : []
+    })
+    return { workspaceId: data.workspaceId, paneId: data.paneId, paused: data.paused, decisions: sortDecisions(decisions), held: data.held, sets }
   }
 
   // The held job being sent now; the owner can't remove that one.
@@ -1052,6 +1062,27 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     return sent.ok ? reply.code(200).send({ decision, told: true }) : reply.code(sent.status).send({ error: sent.error })
   }
 
+  // The lead hears of a sent set once: marked before it is typed. Not running, or refused: a desk note says so.
+  const tellLeadSet = async (fresh: EngineSnapshot, set: CardSet): Promise<boolean> => {
+    const data = desk.data()
+    const text = leadSetText(set, set.recap ?? "")
+    const lead = fresh.agents.find((agent) => agent.paneId === data.paneId && agent.workspaceId === data.workspaceId)
+    const note = async (why: string): Promise<void> => {
+      if (data.workspaceId !== null) await deps.addNote({ workspaceId: data.workspaceId, paneId: data.paneId ?? "", name: LEAD_DEFAULT_NAME }, `${text}\n${why}`)
+    }
+    if (!lead) {
+      await note("The lead isn't running, so it wasn't told.")
+      return false
+    }
+    await desk.markSetLeadTold(set.id, new Date(deps.now()).toISOString())
+    const sent = await deps.send(lead, text, { kind: "answer" })
+    if (!sent.ok && sent.status !== 502) {
+      await desk.markSetLeadTold(set.id, null)
+      await note("The lead could not be told.")
+    }
+    return sent.ok
+  }
+
   const refusedStatus = (error: string): number => (error === "not_found" ? 404 : error === "bad_option" ? 400 : 409)
 
   // Records the owner's choice. A card that names an agent sends it there as the owner's words, once (or waits while it is
@@ -1114,6 +1145,62 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     }),
   )
 
+  // A phone may only touch a set the lead asked, and never pick an option that acts.
+  const setDeviceRefused = (request: FastifyRequest, cards: readonly Decision[]): boolean => deps.fromDevice?.(request) === true && cards.some((card) => !isLeadCard(card, desk.data().paneId))
+
+  // The owner's pick on one question of an open set: kept as a draft on the card; nothing is sent and nobody is told.
+  app.post("/api/lead-desk/sets/:id/draft", { bodyLimit: ANSWER_BODY }, async (request, reply) => {
+    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+    const body = isRecord(request.body) ? request.body : {}
+    const typed = body.option === undefined || body.option === null
+    const option = typed ? null : body.option
+    const shown = typed ? cleanAnswerText(body.text) : body.text
+    if (typeof body.cardId !== "string" || (option !== null && (typeof option !== "number" || !Number.isInteger(option))) || typeof shown !== "string") return reply.code(400).send({ error: "invalid_body" })
+    const id = stringParam(request, "id")
+    const set = desk.data().sets.find((one) => one.id === id)
+    if (!set) return reply.code(404).send({ error: "not_found" })
+    if (setDeviceRefused(request, desk.data().decisions.filter((card) => card.setId === id))) return reply.code(403).send({ error: "forbidden" })
+    const device = deps.deviceName?.(request)
+    const saved = await desk.setDraft(id, body.cardId, { option, shown, at: new Date(deps.now()).toISOString(), ...(device === undefined ? {} : { device }) })
+    if (!saved.ok) return reply.code(refusedStatus(saved.error)).send({ error: saved.error })
+    return reply.code(200).send({ decision: saved.decision })
+  })
+
+  // Sends the set: every draft becomes an answer at once and goes in the space's decisions file; the agents that asked get one
+  // recap each (as an answer goes to one agent) and the lead one message. A second send finds the set sent and is refused.
+  // early: send with questions unanswered; they close as unanswered.
+  app.post("/api/lead-desk/sets/:id/send", { bodyLimit: SMALL_BODY }, async (request, reply) =>
+    withFreshSnapshot(reply, async (fresh): Promise<FastifyReply> => {
+      if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+      const id = stringParam(request, "id")
+      const set = desk.data().sets.find((one) => one.id === id)
+      if (!set) return reply.code(404).send({ error: "not_found" })
+      if (setDeviceRefused(request, desk.data().decisions.filter((card) => card.setId === id))) return reply.code(403).send({ error: "forbidden" })
+      const at = new Date(deps.now()).toISOString()
+      const answers = runtime.answers
+      const agentOf = (recipient: SetRecipient): SnapshotAgent | undefined => fresh.agents.find((candidate) => candidate.paneId === recipient.about.paneId)
+      const deliveries: Record<string, DecisionDelivery> = {}
+      for (const recipient of set.recipients) {
+        if (recipient.about.paneId !== null && answers) deliveries[recipient.about.paneId] = fateDelivery(answers.fate(recipient.about, agentOf(recipient)), at)
+      }
+      const sent = await desk.submitSet(id, { at, early: readBoolean(request.body, "early") === true, deliveries })
+      if (!sent.ok) return reply.code(sent.error === "not_found" ? 404 : 409).send({ error: sent.error, ...(sent.unanswered === undefined ? {} : { unanswered: sent.unanswered }) })
+      let { set: done } = sent
+      const recap = done.recap ?? ""
+      for (const card of sent.cards) if (card.answer !== null) await deps.answered?.(card).catch(() => undefined)
+      await runtime.record({ tool: "answer", targets: [], summary: `Decided: ${recap.split("\n")[0] ?? done.title}`, result: "answered" })
+      // "sending" is saved before it is typed, so never twice.
+      for (const recipient of done.recipients) {
+        const agent = agentOf(recipient)
+        if (recipient.delivery?.state !== "sending" || !agent || !answers) continue
+        const delivery = await answers.sendSet(done, recipient, agent)
+        done = { ...done, recipients: done.recipients.map((one) => (one.about.paneId === recipient.about.paneId ? { ...one, delivery } : one)) }
+      }
+      const told = await tellLeadSet(fresh, done)
+      return reply.code(200).send({ set: done, told })
+    }),
+  )
+
   // An answer that didn't (or may not have) reached its agent goes to the lead instead, once, on the owner's word.
   app.post("/api/lead-desk/decisions/:id/to-lead", { bodyLimit: SMALL_BODY }, async (request, reply) =>
     withFreshSnapshot(reply, async (fresh): Promise<FastifyReply> => {
@@ -1157,6 +1244,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
       const id = stringParam(request, "id")
       const at = new Date(deps.now()).toISOString()
       const card = desk.data().decisions.find((candidate) => candidate.id === id)
+      if (card?.setId !== undefined) return reply.code(409).send({ error: "in_set" })
       const answers = runtime.answers
       const agent = card?.about.paneId ? fresh.agents.find((candidate) => candidate.paneId === card.about.paneId) : undefined
       const fate = card && answers && tellsRaiser(card, "dismissed") ? answers.fate(card.about, agent) : null

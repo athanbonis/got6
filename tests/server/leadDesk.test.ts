@@ -198,7 +198,7 @@ test("open cards are capped", async () => {
 })
 
 test("a broken or foreign file reads as empty; an old enabled field is ignored", () => {
-  expect(parseLeadDesk(null)).toEqual({ workspaceId: null, personId: null, paneId: null, paused: false, decisions: [], started: [], held: [] })
+  expect(parseLeadDesk(null)).toEqual({ workspaceId: null, personId: null, paneId: null, paused: false, decisions: [], started: [], held: [], sets: [] })
   expect(parseLeadDesk(JSON.stringify({ enabled: false, workspaceId: "w9" }))).toMatchObject({ workspaceId: "w9" })
   expect("enabled" in parseLeadDesk(JSON.stringify({ enabled: true }))).toBe(false)
 })
@@ -386,4 +386,88 @@ test("discussedCard finds the open card an Other… message is about, only with 
   expect(discussedCard(cards, "About Push?:   ")).toBeNull()
   expect(discussedCard(cards, "About Done?: yes")).toBeNull()
   expect(discussedCard(cards, "Push? hold on")).toBeNull()
+})
+
+// Card sets
+const SET = { title: "Release", raisedBy: { paneId: "w1:p1", name: "alpha" }, about: ASK.about, recipients: [{ about: ASK.about, name: "alpha" }] }
+const QS: NewDecision[] = [{ ...NEW, title: "One?" }, { ...NEW, title: "Two?" }, { ...NEW, title: "Three?" }]
+
+async function setDesk() {
+  let saved = ""
+  let n = 0
+  const desk = createMemoryLeadDesk(async (text) => void (saved = text), undefined, () => `d${++n}`)
+  const added = await desk.addSet(SET, QS)
+  return { desk, added, saved: () => saved }
+}
+
+test("a set holds its cards in order and counts as one open card", async () => {
+  const { desk, added } = await setDesk()
+  expect(added.ok && added.decisions.map((card) => card.setId)).toEqual([added.ok ? added.set.id : "", added.ok ? added.set.id : "", added.ok ? added.set.id : ""])
+  const perAgent = await desk.addDecision(ASK, 2)
+  expect(perAgent.ok).toBe(true)
+  expect((await desk.addDecision({ ...ASK, title: "Other?" }, 2)).ok).toBe(false)
+})
+
+test("a draft keeps the card open, sends nothing, and survives a restart", async () => {
+  const { desk, added, saved } = await setDesk()
+  if (!added.ok) throw new Error("no set")
+  const [first, second] = added.decisions
+  if (!first || !second) throw new Error("no cards")
+  expect((await desk.setDraft(added.set.id, first.id, { option: 1, shown: "No", at: "t1" })).ok).toBe(true)
+  expect((await desk.setDraft(added.set.id, second.id, { option: null, shown: "Typed answer", at: "t2" })).ok).toBe(true)
+  // Changing a draft is fine.
+  await desk.setDraft(added.set.id, first.id, { option: 0, shown: "Yes", at: "t3" })
+  const card = desk.data().decisions.find((one) => one.id === first.id)
+  expect(card?.answer).toBeNull()
+  expect(card?.draft).toMatchObject({ option: 0 })
+  expect(desk.data().decisions.some((one) => one.delivery !== undefined)).toBe(false)
+  // Reopened from the file: drafts and the set are intact.
+  const again = createMemoryLeadDesk(undefined, parseLeadDesk(saved()))
+  expect(again.data()).toEqual(desk.data())
+  expect(again.data().decisions.find((one) => one.id === second.id)?.draft).toMatchObject({ option: null, text: "Typed answer" })
+  expect(again.data().sets[0]?.id).toBe(added.set.id)
+})
+
+test("a set card can't be answered on its own", async () => {
+  const { desk, added } = await setDesk()
+  if (!added.ok) throw new Error("no set")
+  expect(await desk.answer(added.decisions[0]?.id ?? "", 0, "t", "Yes")).toMatchObject({ ok: false, error: "in_set" })
+})
+
+test("sending a set: drafts become answers, the rest close as unanswered, once", async () => {
+  const { desk, added } = await setDesk()
+  if (!added.ok) throw new Error("no set")
+  const [first, second] = added.decisions
+  if (!first || !second) throw new Error("no cards")
+  await desk.setDraft(added.set.id, first.id, { option: 0, shown: "Yes", at: "t1" })
+  await desk.setDraft(added.set.id, second.id, { option: 1, shown: "No", at: "t1" })
+  const refused = await desk.submitSet(added.set.id, { at: "t2", early: false, deliveries: {} })
+  expect(refused).toEqual({ ok: false, error: "unanswered", unanswered: 1 })
+  const sent = await desk.submitSet(added.set.id, { at: "t2", early: true, deliveries: { "w1:p1": { state: "sending", at: "t2" } } })
+  expect(sent.ok).toBe(true)
+  const cards = desk.data().decisions
+  expect(cards.map((card) => card.answer?.option ?? null)).toEqual([0, 1, null])
+  expect(cards[2]?.closed).toMatchObject({ how: "settled", reason: "unanswered" })
+  expect(desk.data().sets[0]).toMatchObject({ submitted: { at: "t2", early: true } })
+  expect(desk.data().sets[0]?.recap).toContain("(2 of 3 answered)")
+  expect(desk.data().sets[0]?.recipients[0]?.delivery).toMatchObject({ state: "sending" })
+  expect(await desk.submitSet(added.set.id, { at: "t3", early: true, deliveries: {} })).toMatchObject({ ok: false, error: "submitted" })
+  expect(await desk.setDraft(added.set.id, first.id, { option: 1, shown: "No", at: "t4" })).toMatchObject({ ok: false })
+})
+
+test("a set that is not listed by a good set drops its cards' setId", () => {
+  const tampered = { decisions: [{ ...card("x", "today", "t"), setId: "nope" }], sets: [{ nonsense: true }] }
+  const parsed = parseLeadDesk(JSON.stringify(tampered))
+  expect(parsed.sets).toEqual([])
+  expect(parsed.decisions[0]?.setId).toBeUndefined()
+  expect(parseLeadDesk(JSON.stringify({ decisions: [card("x", "today", "t")] })).sets).toEqual([])
+})
+
+test("a repeat of a question in an open set is found and its agent merged; distinct is the caller's choice", async () => {
+  const { desk } = await setDesk()
+  const other = { about: { ...ASK.about, paneId: "w1:p2", agent: "beta" }, name: "beta" }
+  const found = await desk.refuseDuplicate(["One?"], "w1", other)
+  expect(found).toMatchObject({ cardId: "d2", merged: true })
+  expect(desk.data().sets[0]?.recipients.map((one) => one.name)).toEqual(["alpha", "beta"])
+  expect(await desk.refuseDuplicate(["Something else entirely?"], "w1", other)).toBeNull()
 })

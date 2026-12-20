@@ -1,0 +1,68 @@
+import { expect, test } from "vitest"
+import type { SetView } from "../../src/shared/cardSets.js"
+import type { Decision } from "../../src/shared/leadDesk.js"
+import { deckItems, itemBlocking } from "../../web/src/deckCards.js"
+import { nextOpen, progressText, readPlaces, sendNowText, setProgress, startPlace, stepSet, SUMMARY, summaryRows, writePlace } from "../../web/src/deckSets.js"
+
+const about = { workspaceId: "w1", space: "api", paneId: null, agent: null, sessionId: null, pr: null }
+const card = (id: string, extra: Partial<Decision> = {}): Decision => ({ id, setId: "s1", title: `Question ${id}?`, options: ["Yes", "No"], pick: 0, why: "w", assumed: [], priority: "today", about, at: "2026-12-01T10:00:00.000Z", answer: null, ...extra })
+const set = (cards: Decision[]): SetView => ({ id: "s1", title: "Release", at: "2026-12-01T10:00:00.000Z", about, cardIds: cards.map((one) => one.id), recipients: [], cards })
+
+const three = set([card("a"), card("b", { draft: { option: 1, at: "t" } }), card("c")])
+
+test("progress counts drafts, here or saved, among the open questions", () => {
+  expect(progressText(setProgress(three))).toBe("1 of 3")
+  expect(progressText(setProgress(three, { a: { option: 0 } }))).toBe("2 of 3")
+})
+
+test("answering moves to the next question without an answer, then to the summary", () => {
+  expect(nextOpen(three, {}, "a")).toBe("c")
+  expect(nextOpen(three, { a: { option: 0 } }, "c")).toBe(SUMMARY)
+  expect(nextOpen(three, { c: { option: 0 } }, "b")).toBe("a")
+})
+
+test("Back and Next step through the questions, and the summary comes last", () => {
+  expect(stepSet(three, "a", -1)).toBeNull()
+  expect(stepSet(three, "a", 1)).toBe("b")
+  expect(stepSet(three, "c", 1)).toBe(SUMMARY)
+  expect(stepSet(three, SUMMARY, -1)).toBe("c")
+  expect(stepSet(three, SUMMARY, 1)).toBeNull()
+})
+
+test("the set opens where the owner was, else at the first open question, else the summary", () => {
+  expect(startPlace(three, {}, "b")).toBe("b")
+  expect(startPlace(three, {}, "gone")).toBe("a")
+  expect(startPlace(three, {}, null)).toBe("a")
+  expect(startPlace(three, { a: { option: 0 }, c: { option: 1 } }, null)).toBe(SUMMARY)
+  expect(startPlace(three, {}, SUMMARY)).toBe(SUMMARY)
+})
+
+test("the summary lists every question with its answer, typed text as typed", () => {
+  const rows = summaryRows(three, { c: { option: null, text: "Next week" } })
+  expect(rows).toEqual([
+    { id: "a", number: 1, question: "Question a?", answer: null },
+    { id: "b", number: 2, question: "Question b?", answer: "No" },
+    { id: "c", number: 3, question: "Question c?", answer: "Next week" },
+  ])
+  expect(sendNowText(1)).toContain("1 question has no answer")
+  expect(sendNowText(3)).toContain("3 questions have no answer")
+})
+
+test("the place is kept by set id", () => {
+  const store = new Map<string, string>()
+  const kept = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) }
+  writePlace(kept, "s1", "b")
+  writePlace(kept, "s2", SUMMARY)
+  expect(readPlaces(kept)).toEqual({ s1: "b", s2: SUMMARY })
+  expect(readPlaces(null)).toEqual({})
+  expect(readPlaces({ getItem: () => "nonsense", setItem: () => undefined })).toEqual({})
+})
+
+test("a set is one deck item, placed among the decisions by its most urgent question", () => {
+  const urgent = set([card("a", { priority: "blocking" }), card("b")])
+  const items = deckItems({ decisions: [card("x", { setId: undefined })], asks: [], sets: [urgent], leaving: new Set(), hidden: new Set() })
+  expect(items.map((item) => `${item.kind}:${item.id}`)).toEqual(["set:s1", "decision:x"])
+  const first = items[0]
+  expect(first !== undefined && itemBlocking(first)).toBe(true)
+  expect(deckItems({ decisions: [], asks: [], sets: [urgent], leaving: new Set(["s1"]), hidden: new Set() })).toEqual([])
+})

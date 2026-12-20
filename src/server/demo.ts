@@ -321,6 +321,21 @@ async function demoLeadDesk(snapshot: EngineSnapshot | null, now: number, firstR
   await leadDesk.addDecision({ title: "Cut 2.11 into two PRs by flow?", question: "Cut 2.11 into two PRs by flow?", context: "(1) receipt per paid slice, then (2) cancel-and-credit.", options: ["Two PRs by flow", "One PR"], pick: 0, why: "Each slice ships and reverts on its own.", assumed: [], priority: "today", about: { workspaceId: "w1", space: "payments", paneId: null, agent: null, sessionId: null, pr: null } })
   await leadDesk.addDecision({ title: "Want a second agent on the docs site?", question: "Want a second agent on the docs site?", context: "editor has the build green and 9 pages left.", options: ["Not now", "Start one"], pick: 0, why: "One agent finishes by Thursday; two would trip over the nav file.", assumed: [], priority: "today", about: { workspaceId: "w4", space: "docs-site", paneId: null, agent: null, sessionId: null, pr: null } })
   await leadDesk.addDecision({ title: "Add acme/payments-sdk to payments's Extra repos?", options: ["Add acme/payments-sdk to payments's Extra repos", "No"], actions: [{ kind: "attach_repo", workspaceId: "w1", space: "payments", repo: "acme/payments-sdk" }, null], pick: 0, why: "api-refactor needs the SDK's retry types next.", assumed: [], priority: "whenever", about: { workspaceId: "w1", space: "payments", paneId: null, agent: null, sessionId: null, pr: null } })
+  // `--card-set`: one set of related questions, two already answered as drafts.
+  if (process.argv.includes("--card-set")) {
+    const about = { workspaceId: "w1", space: "payments", paneId: "w1:p1", agent: "api-refactor", sessionId: null, pr: null }
+    const ask = (title: string, options: string[]) => ({ title, question: title, options, pick: null, why: "", assumed: [], priority: "today" as const, about, raisedBy: { paneId: "w1:p1", name: "api-refactor" } })
+    const made = await leadDesk.addSet({ title: "Payments 1.0 scope", raisedBy: { paneId: "w1:p1", name: "api-refactor" }, about, recipients: [{ about, name: "api-refactor" }] }, [
+      ask("How long should the API stay frozen before 1.0?", ["One month", "Three months", "Six months"]),
+      ask("Is the refund split required for 1.0?", ["Yes", "No"]),
+      ask("Ship a public beta first?", ["Yes", "No"]),
+      ask("Keep the v1 webhooks after 1.0?", ["Yes, for a year", "Drop them"]),
+    ])
+    if (made.ok) {
+      await leadDesk.setDraft(made.set.id, made.decisions[0]?.id ?? "", { option: 1, shown: "Three months", at: new Date(now).toISOString() })
+      await leadDesk.setDraft(made.set.id, made.decisions[1]?.id ?? "", { option: 0, shown: "Yes", at: new Date(now).toISOString() })
+    }
+  }
   const at = (minutesAgo: number): string => new Date(now - minutesAgo * MINUTE_MS).toISOString()
   const from = { workspaceId: DESK_ID, paneId: LEAD_PANE, agentName: LEAD_DEFAULT_NAME, agentType: "claude" }
   // The lead answered this one with a 👍 under it, not a reply.
