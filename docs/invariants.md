@@ -77,12 +77,13 @@ Under systemd each agent runs in its own scope outside got6.service, bound to it
 
 ## 7. An agent writes only inside its own worktree
 
-A Claude Code agent's guard hook denies edits and writing commands in any main checkout (the space's extra repos too) and in other agents' worktrees; in the main checkout it may only read until it enters its own worktree. Codex and Antigravity start in a worktree Got6 made and never in the main checkout. `SPACE.md` is the owner's. Known limit: when Got6 cannot be reached the hook allows, except for an agent in a plain space folder.
+A Claude Code agent's guard hook denies edits and writing commands in any main checkout (the space's extra repos too) and in other agents' worktrees; in the main checkout it may only read until it enters its own worktree. Codex and Antigravity start in a worktree Got6 made and never in the main checkout. Codex's guard is its sandbox: each turn's writable roots are its worktree (or, in a plain space folder, its own worktrees in its repos), plus exactly these git folders: its own worktree entry, `objects`, and its own branch folder `refs/heads/got6/<agent>` with its `logs` (every Codex branch starts `got6/<agent>/`). Never a main checkout, the rest of `refs` or `logs` (so not `main`, another agent's branches or `packed-refs`), `hooks` or `config`; a worktree not on its own branch folder gets no git roots. `SPACE.md` is the owner's. Known limit: when Got6 cannot be reached the hook allows, except for an agent in a plain space folder.
 
 - `server/writeGuard.test.ts`: "in the main checkout, edits are denied until the agent enters its worktree"; "only this agent's own worktree counts as entered: not the worktrees folder, not another agent's"; "main checkouts stay off limits after entering, the extra repos' included"; "commands: read-only ones run in the main checkout, the rest wait for the worktree"
 - `server/folderGuard.test.ts`: "edits in a repo's main checkout or another agent's worktree are denied, naming the repo"; "writing commands that name a main checkout by path are denied, also in Git Bash form"; "a link in the space folder to a main checkout is followed before deciding"; "SPACE.md is the owner's: edits and writing commands that name it are denied"
 - `hook/worktree-hooks.test.ts`: "guard: denies with Got6's reason, sending the path but never the content"; "guard: an agent in a plain space folder is denied writes in its repos when Got6 cannot answer"
 - `server/codexWorktree.test.ts`: "when Got6 cannot make the worktree, Codex does not start in the main checkout"
+- `server/codexFullSupport.test.ts`: the writable roots (a worktree, a plain space folder, never a main checkout, never `hooks` or `config`) and that a turn carries them
 - `server/antigravityWorktree.test.ts`: "when Got6 can't make the worktree, Antigravity does not start in the main checkout"
 
 ## 8. Typed text is never lost or duplicated

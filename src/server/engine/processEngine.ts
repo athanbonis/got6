@@ -15,7 +15,7 @@ import { redactSecrets } from "../core/redactText.js"
 import { readableImagesFolder } from "../messages/images.js"
 import type { EngineCommandList } from "./engineCommandList.js"
 import { sleepStep } from "./hibernate.js"
-import { AGENT_TOOL_NAMES, AGENT_TOOL_TIMEOUT_SEC, heldLeadToolNames, HELD_LEAD_TOOL_TIMEOUT_SEC, PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL } from "./toolNames.js"
+import { AGENT_TOOL_NAMES, AGENT_TOOL_TIMEOUT_SEC, heldLeadToolNames, HELD_LEAD_TOOL_TIMEOUT_SEC, PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL, WORKTREE_MCP_TOOL } from "./toolNames.js"
 import { agentGuidance, ATTACH_TOOL, STEPS_TOOL, WAIT_TOOL } from "../../shared/agentGuidance.js"
 
 // Runs agents as processes Got6 owns, with no terminal. See docs/engines.md.
@@ -450,6 +450,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const folder = deps.folderSpaceOf?.(agent) ?? null
     const extraDirs = saved && headless.dirArgs ? (deps.extraDirsOf?.(agent) ?? []) : []
     const dirs = [...extraDirs, ...(folder?.dirs ?? [])]
+    const sessionDirs = [...new Set([...dirs, ...(headless.dirsIn?.(extra) ?? [])])]
     const dirArgs = dirs.length > 0 && headless.dirArgs ? headless.dirArgs(dirs) : []
     const hookArgs = headless.worktreeHookArgs && (folder !== null || deps.worktreeHooksFor?.(agent) === true) ? headless.worktreeHookArgs() : []
     // Every run of a kind with a compaction hook: a compaction saves the notebook.
@@ -466,7 +467,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const wantsMcp = (folder !== null && job?.readOnly !== true && !headless.permissions && headless.mcp !== undefined) || wantsAgentTools || wantsLeadTools
     // A run with a prompt tool loads a config file that names the token variable; the token itself is only in the environment.
     const mcpToken = (wantsMcp || (channel !== null && channel.configFile !== "")) && channel?.url && channel.token ? channel.token : null
-    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: heldLeadToolNames(mode ?? null), preApproved: heldLeadToolNames(mode ?? null), toolTimeoutSec: HELD_LEAD_TOOL_TIMEOUT_SEC } : wantsAgentTools ? (headless.savesNotebookBeforeCompaction === true ? { shown: [...AGENT_TOOL_NAMES, SAVE_NOTEBOOK_TOOL], preApproved: [...PRE_ALLOWED_AGENT_TOOLS, SAVE_NOTEBOOK_TOOL], toolTimeoutSec: AGENT_TOOL_TIMEOUT_SEC } : { shown: AGENT_TOOL_NAMES, preApproved: PRE_ALLOWED_AGENT_TOOLS, toolTimeoutSec: AGENT_TOOL_TIMEOUT_SEC }) : undefined) : []
+    // A folder agent also gets the worktree tool, pre-approved: it only makes the agent's own worktree in an attached repo.
+    const agentToolsOf = (notebook: boolean, worktree: boolean) => ({ shown: [...AGENT_TOOL_NAMES, ...(notebook ? [SAVE_NOTEBOOK_TOOL] : []), ...(worktree ? [WORKTREE_MCP_TOOL] : [])], preApproved: [...PRE_ALLOWED_AGENT_TOOLS, ...(notebook ? [SAVE_NOTEBOOK_TOOL] : []), ...(worktree ? [WORKTREE_MCP_TOOL] : [])], toolTimeoutSec: AGENT_TOOL_TIMEOUT_SEC })
+    const mcpArgs = mcpToken !== null && headless.mcp && channel?.url ? headless.mcp.args(channel.url, GOT6_MCP_TOKEN_ENV, wantsLeadTools ? { shown: heldLeadToolNames(mode ?? null), preApproved: heldLeadToolNames(mode ?? null), toolTimeoutSec: HELD_LEAD_TOOL_TIMEOUT_SEC } : wantsAgentTools ? agentToolsOf(headless.savesNotebookBeforeCompaction === true, folder !== null) : undefined) : []
     // A held lead without Got6's tools would have nothing to work with: it does not start.
     if (wantsLeadTools && mcpArgs.length === 0) {
       channel?.close()
@@ -525,7 +528,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: [...providerSecrets, ...(deps.outputSecrets?.() ?? [])], settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null, oneCall: false, rules: ruleArgs.join("\n") }
     if (headless.session) {
       try {
-        run.session = headless.session({ resumeId, cwd, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))
+        run.session = headless.session({ resumeId, cwd, name: session.name, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(sessionDirs.length > 0 ? { dirs: sessionDirs } : {}), ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))
       } catch (error) {
         run.settled = true
         runAll([() => channel?.close(), () => proc.closeInput(), () => proc.killNow()])

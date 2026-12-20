@@ -85,8 +85,8 @@ test("the claude adapter recognises its own reported ids by family and version; 
   expect(labelFor?.("invented-model")).toBeNull()
 })
 
-test("Codex, Kimi, Antigravity and Grok are marked beta; Claude is not", () => {
-  expect([...betaKinds()].sort()).toEqual(["antigravity", "codex", "grok", "kimi"])
+test("Kimi, Antigravity and Grok are marked beta; Claude and Codex are not", () => {
+  expect([...betaKinds()].sort()).toEqual(["antigravity", "grok", "kimi"])
 })
 
 test("reportedModelLabel maps through the adapter, else shows the id cut to 24 characters", () => {

@@ -205,6 +205,8 @@ export interface HeadlessSessionStart {
   // The session to continue; null starts a new one.
   resumeId: string | null
   cwd: string
+  // The agent's name, for a kind that scopes its writes by agent (Codex's branch folder).
+  name?: string
   // The permission mode this run starts with (a job's own, else the space's); null when none is set. The session may
   // send it in its protocol too, and must check the agent took it.
   mode: PermissionMode | null
@@ -217,6 +219,9 @@ export interface HeadlessSessionStart {
   lead?: boolean
   // The lead keeps the owner's MCP servers (Settings "Lead uses my connectors"); absent is on.
   leadConnectors?: boolean
+  // The agent's extra folders (the ones dirArgs would add): its worktrees in other repos, or in a plain space folder its repos'
+  // main checkouts. For a kind that limits its own writes (Codex's sandbox) to open the right ones.
+  dirs?: readonly string[]
 }
 
 // How to start a program without a shell: the file and the arguments before the agent's own.
@@ -253,6 +258,8 @@ export interface HeadlessAgent {
   untrustedArgs?(): string[]
   // Start arguments giving access to other folders (the agent's extra worktrees); absent means it cannot have them.
   dirArgs?(folders: readonly string[]): string[]
+  // The extra folders a list of start arguments names (the ones dirArgs made); for a kind whose own session needs them.
+  dirsIn?(args: readonly string[]): string[]
   // Start arguments adding the hooks that guard and set up a worktree the agent enters later; absent means it cannot start in the main checkout.
   worktreeHookArgs?(): string[]
   // Start arguments adding the hooks every run gets: the one that saves the agent's notebook when it compacts, and the

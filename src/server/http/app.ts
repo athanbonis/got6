@@ -1176,6 +1176,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     agents: folderAgents,
     repos: repoRecords,
     worktreeFolderOf: (kind) => adapterFor(kind)?.worktreeFolder ?? null,
+    branchPrefixOf: (kind, name) => adapterFor(kind)?.branchPrefix?.(name) ?? "",
     includeFileOf: (kind) => adapterFor(kind)?.worktreeIncludeFile ?? null,
     readOnly: readOnlyJob,
     ...(cloneFetcher ? { refresh: (repo) => cloneFetcher.refreshIfStale(repo) } : {}),

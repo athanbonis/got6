@@ -21,6 +21,10 @@
 - A plain space's Repos list (Settings, desktop and phone) has New repo: Got6 makes an empty git repo with one empty first commit in its repos folder and attaches it to the space. It needs git; without git it says so and nothing else changes. It never writes into an existing folder, and offers to attach one that is already a repo. The lead can do the same with attach_repo and new: true.
 - A repo space's Extra repos has the same New repo: the new repo is added to the list.
 
+### Changed
+
+- Codex is fully supported (tried with 0.179.0): commits work in a worktree with no Allow, repos work in a plain space folder, and a turn's usage counts every model call. Each Codex agent writes only its own branch folder (its branches are named `got6/<agent>/...`), never `main` or another agent's branches.
+
 ## v0.15.0
 
 ### Changed
