@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import { ProjectsDrawer } from "./ProjectsDrawer.js"
@@ -298,6 +299,13 @@ export function LeadHome(props: LeadHomeProps) {
     if (view.scroll) setNewScroll((count) => count + 1)
   })
   const stand = useStandAsk(props.onSendLead)
+  // The deck is mounted once, into this box. The box sits in the chat, or in the shell view while cards wait there: one deck, one set of answers.
+  const [deckBox] = useState(() => {
+    const box = document.createElement("div")
+    box.className = "deck-box"
+    return box
+  })
+  const [deckCount, setDeckCount] = useState(0)
   const decisions: readonly Decision[] = view?.decisions ?? []
   // Fixed once the lead's messages are in, so arriving messages do not move it.
   if (newId === null && props.chatReady && props.leadMessages.length > 0) setNewId({ id: leadNewId(props.leadMessages, seenAtOpen) })
@@ -318,7 +326,8 @@ export function LeadHome(props: LeadHomeProps) {
         </p>
       )}
       {view &&<HeldJobs view={view} lead={lead} engineUp={props.engineUp} starting={props.starting} onStart={props.onStartLead} onChanged={props.onChanged} />}
-      <DecisionDeck decisions={decisions} {...(view?.sets === undefined ? {} : { sets: view.sets })} asks={asks} {...(props.caps === undefined ? {} : { caps: props.caps })} onCap={answerCap} context={context} folded={props.typingLong} />
+      <div className="deck-anchor" />
+      {createPortal(<DecisionDeck decisions={decisions} {...(view?.sets === undefined ? {} : { sets: view.sets })} asks={asks} {...(props.caps === undefined ? {} : { caps: props.caps })} onCap={answerCap} context={context} folded={props.typingLong} onCount={setDeckCount} />, deckBox)}
     </>
   )
   const statusAside =
@@ -400,7 +409,7 @@ export function LeadHome(props: LeadHomeProps) {
             The engine is down. Decisions and history show as last seen.
           </p>
         )}
-          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length)} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore}>
+          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length, deckCount)} deckBox={deckBox} deckCount={deckCount} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore}>
             {chat}
           </LeadShellFrame>
       </div>

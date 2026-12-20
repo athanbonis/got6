@@ -1,4 +1,5 @@
-import { useContext, useEffect, useRef, useState, type FormEvent, type RefObject } from "react"
+import { useContext, useEffect, useRef, useState, type FormEvent, type RefObject, type TouchEvent } from "react"
+import { swipeStep } from "./leadShell/leadShellCards.js"
 import type { CapChoice } from "../../src/shared/spendCap.js"
 import { confirmText } from "../../src/shared/cardActions.js"
 import { MAX_ANSWER_TEXT, questionOf, type Decision } from "../../src/shared/leadDesk.js"
@@ -6,7 +7,7 @@ import type { SetView } from "../../src/shared/cardSets.js"
 import { answerPermission } from "./api.js"
 import { BugDraftPreview } from "./BugDraftPreview.js"
 import { AskCall } from "./AskCall.js"
-import { aboutText, askChoice, askOptions, canRetry, CAP_CHOICES, capLines, decisionLook, deckItems, deckKeyTarget, deckPlace, deliveryFailed, failureText, isTypingTarget, itemAbout, itemBlocking, itemFailed, MOTION, nextAfter, proofChecks, readDeckHidden, showAbout, type DeckAsk, type DeckItem, type SpendCap, writeDeckHidden } from "./deckCards.js"
+import { aboutText, askChoice, askOptions, canRetry, CAP_CHOICES, capLines, decisionLook, deckItems, deckKeyTarget, deckPlace, deliveryFailed, failureText, isTypingTarget, itemAbout, itemBlocking, itemFailed, MOTION, nextAfter, proofChecks, stepCard, readDeckHidden, showAbout, type DeckAsk, type DeckItem, type SpendCap, writeDeckHidden } from "./deckCards.js"
 import { cardBox, keepBox } from "./keptText.js"
 import { Menu } from "./Menu.js"
 import type { CardContext, ConversationTarget } from "./LeadCards.js"
@@ -64,9 +65,11 @@ interface DeckProps {
   caps?: readonly SpendCap[]
   // Raise, Allow once or Stop on a cap card; without it the buttons stay off.
   onCap?: (id: string, choice: CapChoice) => Promise<LeadDeskResult>
+  // Told how many cards wait (0 when the deck goes away); the shell view shows the deck by it.
+  onCount?: (count: number) => void
 }
 
-export function DecisionDeck({ decisions, sets, asks, context, folded, startId = null, caps, onCap }: DeckProps) {
+export function DecisionDeck({ decisions, sets, asks, context, folded, startId = null, caps, onCap, onCount }: DeckProps) {
   const [currentId, setCurrentId] = useState<string | null>(startId)
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => readDeckHidden(storage()))
@@ -81,6 +84,12 @@ export function DecisionDeck({ decisions, sets, asks, context, folded, startId =
   const card = cards[place]
   const failedIds = cards.filter(itemFailed).map((item) => item.id).join(",")
   const knownFailed = useRef(new Set<string>())
+  const count = useRef(onCount)
+  count.current = onCount
+  const total = cards.length
+  useEffect(() => count.current?.(total), [total])
+  useEffect(() => () => count.current?.(0), [])
+  const touch = useRef<{ x: number; y: number } | null>(null)
 
   // A failed answer comes back to the front.
   useEffect(() => {
@@ -197,8 +206,23 @@ export function DecisionDeck({ decisions, sets, asks, context, folded, startId =
   }
 
   const still = leaving?.still === true
+  // A swipe sideways pages the deck like ← and →; a touch that starts in a text field is left alone.
+  const swipeStart = (event: TouchEvent<HTMLElement>): void => {
+    const target = event.target instanceof HTMLElement ? event.target : null
+    const at = event.touches[0]
+    touch.current = at === undefined || isTypingTarget(target) ? null : { x: at.clientX, y: at.clientY }
+  }
+  const swipeEnd = (event: TouchEvent<HTMLElement>): void => {
+    const from = touch.current
+    const at = event.changedTouches[0]
+    touch.current = null
+    if (from === null || at === undefined || card === undefined || leaving !== null) return
+    const step = swipeStep(at.clientX - from.x, at.clientY - from.y)
+    const next = step === 0 ? null : stepCard(cards, card.id, step)
+    if (next !== null) setCurrentId(next)
+  }
   return (
-    <section className="deck" aria-label={card ? `Decisions, ${place + 1} of ${cards.length}` : "Decisions"}>
+    <section className="deck" onTouchStart={swipeStart} onTouchEnd={swipeEnd} onTouchCancel={() => (touch.current = null)} aria-label={card ? `Decisions, ${place + 1} of ${cards.length}` : "Decisions"}>
       {cards.length > 2 && <span className="deck-sheet s2" aria-hidden="true" />}
       {cards.length > 1 && <span className="deck-sheet s1" aria-hidden="true" />}
       {leaving !== null && !still && (
