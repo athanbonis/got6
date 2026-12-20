@@ -380,17 +380,17 @@ async function seedDecisions(dir: string, now: number): Promise<ReturnType<typeo
 }
 
 // --accounts: two Claude logins and some token use, to see the Usage tab name the account each agent runs on.
-// test-fixer started on the usual login before payments was set to orderify, so it shows the mismatch flag.
+// test-fixer started on the usual login before payments was set to acme, so it shows the mismatch flag.
 async function demoAccounts(dir: string, now: number): Promise<{ accounts: AccountsStore; activity: Pick<ActivityLog, "read" | "lines" | "summaries"> }> {
   const accounts = openAccountsStore({ dir, enabled: () => true })
-  const orderify = await accounts.add("claude", "orderify")
+  const acme = await accounts.add("claude", "acme")
   const space = (id: string, label: string) => ({ id, label })
   const pin = (paneId: string, name: string, spaceId: string, label: string, lead = false) => accounts.folderFor({ kind: "claude", agent: { paneId, name }, space: space(spaceId, label), lead, fresh: true })
   pin("w1:p2", "test-fixer", "w1", "payments")
   pin(LEAD_PANE, LEAD_DEFAULT_NAME, DESK_ID, LEAD_SPACE_LABEL, true)
   pin("w2:p1", "planner", "w2", "infra")
   await accounts.settled()
-  if (orderify) await accounts.setSpace(space("w1", "payments"), "claude", orderify.id)
+  if (acme) await accounts.setSpace(space("w1", "payments"), "claude", acme.id)
   pin("w1:p1", "api-refactor", "w1", "payments")
   pin("w1:p5", "db-migrator", "w1", "payments")
   await accounts.settled()
