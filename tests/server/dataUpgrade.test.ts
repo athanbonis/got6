@@ -129,23 +129,25 @@ describe.each(RELEASES)("upgrade from %s", (release) => {
     expect(await readdir(path.join(data, BACKUP_FOLDER))).toHaveLength(1)
   })
 
-  it("lead-desk.json with a sets list keeps it, and without one gets none", async () => {
+  it("lead-desk.json keeps a newer build's field, gets its own sets list, and gains no field it never had", async () => {
     await setUp(release)
     const file = path.join(data, "lead-desk.json")
-    const sets = [{ id: "set1", cardIds: ["c1"], note: "from a newer build" }]
-    await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, "utf8")), sets }))
+    const later = [{ id: "l1", note: "from a newer build" }]
+    await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, "utf8")), later }))
     await checkDataFolder(data)
     await (await openLeadDesk(data)).setPaused(true)
     const after = JSON.parse(await readFile(file, "utf8"))
-    expect(after.sets).toEqual(sets)
+    expect(after.later).toEqual(later)
+    expect(after.sets).toEqual([])
     expect(after.paused).toBe(true)
 
     await rm(data, { recursive: true, force: true })
     await setUp(release)
     await checkDataFolder(data)
     await (await openLeadDesk(data)).setPaused(true)
-    expect("sets" in JSON.parse(await readFile(file, "utf8"))).toBe(false)
+    expect("later" in JSON.parse(await readFile(file, "utf8"))).toBe(false)
   })
+
 })
 
 it("leaves the saved fixture folders themselves untouched", async () => {

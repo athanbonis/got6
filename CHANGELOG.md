@@ -1,29 +1,23 @@
 # Changelog
 
-## Unreleased
+## v0.16.0
 
-### Added
+### New
 
-- Data safety: the data folder has one `dataVersion` (`data-version.json`). At start, an older folder is copied to `backups/` (the last 3 stay) and upgraded; a failed upgrade puts your files back, says so and does not start. A folder from before 0.12 is refused with a start-fresh message and left as it is. Every state file now has a version, and a write keeps fields it does not know, so going back to an older Got6 loses nothing. Left-over `*.tmp` files and old `providers.json.before-list-*` copies are removed.
-- Card sets: the lead or an agent can ask related questions as one set. The deck shows it as one item with "4 of 11", Back and Next; answers are kept as drafts, a summary lists every answer (tap one to change it), and one Send sends them: each asking agent and the lead get one recap. Send now sends early. A question that repeats one in an open set is refused with the match shown; `distinct: true` asks it anyway. The phone page shows the lead's sets with the same summary and Send, a set can be started on one device and finished on another, and an open set counts as one in the Lead tab dot.
+- Data safety: the data folder has one data version (`data-version.json`). At start, an older folder is copied to `backups/` (the last 3 stay) and then upgraded. If the upgrade fails, Got6 puts your files back, says so and does not start. A folder from before 0.12 is left as it is, with a start-fresh message. Every state file now has a version, and a write keeps fields it does not know, so going back to an older Got6 loses nothing. Left-over `*.tmp` files and old `providers.json.before-list-*` copies are removed.
+- Card sets: the lead or an agent can ask related questions as one set. The deck shows it as one item with "4 of 11", Back and Next. Answers are kept as drafts, a summary lists them all (tap one to change it), and one Send sends them, so each asking agent and the lead get one recap. Send can also send early. A question that repeats one in an open set is refused and the match is shown; `distinct: true` asks it anyway. The phone shows the same sets, summary and Send; a set can be started on one device and finished on another, and an open set counts as one in the Lead dot.
+- New repo: a plain space's Repos list (Settings, desktop and phone) can make an empty git repo with one empty first commit in the space's repos folder and attach it. It needs git; without git it says so and changes nothing. It never writes into an existing folder, and offers to attach one that is already a repo. The lead can do the same with `attach_repo` and `new: true`. A repo space's Extra repos has the same button.
 
 ### Changed
 
-- git and the GitHub CLI (`gh`) are needed only for repo spaces. Setup no longer counts a missing git as a problem; its card says "For repo spaces"; a plain space works with no git installed.
-- CI: PRs into main run the tests on Linux, Windows and macOS.
+- Codex is fully supported (tried with 0.179.0): commits work in a worktree with no Allow, repos work in a plain space folder, and a turn's usage counts every model call. Each Codex agent writes only to its own branches (`got6/<agent>/...`), never to `main` or another agent's branches.
+- git and the GitHub CLI (`gh`) are needed only for repo spaces. A plain space works with no git installed, and Setup no longer counts a missing git as a problem; its card says "For repo spaces".
+- CI: every PR into main runs the tests on Linux, Windows and macOS.
+- README screenshots show the new lead shell and the desktop sidebar.
 
 ### Fixed
 
 - Windows: the visual page check no longer leaves its browser profile folder in the temp folder.
-
-### New
-
-- A plain space's Repos list (Settings, desktop and phone) has New repo: Got6 makes an empty git repo with one empty first commit in its repos folder and attaches it to the space. It needs git; without git it says so and nothing else changes. It never writes into an existing folder, and offers to attach one that is already a repo. The lead can do the same with attach_repo and new: true.
-- A repo space's Extra repos has the same New repo: the new repo is added to the list.
-
-### Changed
-
-- Codex is fully supported (tried with 0.179.0): commits work in a worktree with no Allow, repos work in a plain space folder, and a turn's usage counts every model call. Each Codex agent writes only its own branch folder (its branches are named `got6/<agent>/...`), never `main` or another agent's branches.
 
 ## v0.15.0
 

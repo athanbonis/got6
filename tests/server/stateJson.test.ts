@@ -17,15 +17,20 @@ describe("stateText", () => {
     expect(stateText(desk, "not json", null)).toBe("not json")
   })
 
-  it("keeps a key it does not know (lead-desk.json with sets) and uses the new value when the build writes it", () => {
-    const sets = [{ id: "s1", cardIds: ["a"] }]
-    const onDisk = JSON.stringify({ version: 1, workspaceId: "w", decisions: [], sets })
-    // A build without sets writes only what it knows.
-    expect(JSON.parse(stateText(desk, JSON.stringify({ workspaceId: "w", decisions: [{ id: "a" }] }), onDisk))).toEqual({ version: 1, workspaceId: "w", decisions: [{ id: "a" }], sets })
-    // A build with sets writes its own list.
-    expect(JSON.parse(stateText(desk, JSON.stringify({ workspaceId: "w", decisions: [], sets: [] }), onDisk)).sets).toEqual([])
-    // No sets on disk, none written: none appear.
-    expect("sets" in JSON.parse(stateText(desk, JSON.stringify({ workspaceId: "w" }), JSON.stringify({ workspaceId: "w" })))).toBe(false)
+  it("keeps a key it does not know (a newer build's field in lead-desk.json) and uses the new value when the build writes it", () => {
+    const later = [{ id: "l1" }]
+    const onDisk = JSON.stringify({ version: 1, workspaceId: "w", decisions: [], later })
+    // This build does not know `later`: the write keeps it.
+    expect(JSON.parse(stateText(desk, JSON.stringify({ workspaceId: "w", decisions: [{ id: "a" }] }), onDisk))).toEqual({ version: 1, workspaceId: "w", decisions: [{ id: "a" }], later })
+    // A key the build writes uses the new value.
+    expect(JSON.parse(stateText(desk, JSON.stringify({ workspaceId: "w", decisions: [], later: [] }), onDisk)).later).toEqual([])
+    // Not on disk, not written: it does not appear.
+    expect("later" in JSON.parse(stateText(desk, JSON.stringify({ workspaceId: "w" }), JSON.stringify({ workspaceId: "w" })))).toBe(false)
+  })
+
+  it("lead-desk.json knows sets: a write without them drops them", () => {
+    const onDisk = JSON.stringify({ version: 1, workspaceId: "w", sets: [{ id: "s1" }] })
+    expect("sets" in JSON.parse(stateText(desk, JSON.stringify({ workspaceId: "w" }), onDisk))).toBe(false)
   })
 
   it("never lowers a version a newer build wrote", () => {
