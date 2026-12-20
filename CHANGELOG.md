@@ -10,7 +10,7 @@
 
 ### Changed
 
-- The projects panel is back on the right of the Lead page on desktop windows (900 px and wider), open by default: one row per project with its state, an "Add a project" link and a button to fold it to a slim column of tiles. Each device remembers whether it is folded. The phone is unchanged.
+- The projects panel is back on desktop windows (900 px and wider) as a full-height sidebar flush to the right edge of the Lead page, open by default: one row per project with its state, an "Add a project" link and a Hide projects button next to the title. Folded, it leaves a slim edge strip with the same button (Show projects) to open it again; each device remembers the choice. On desktop the top bar spans the full width again and Ask / Auto sits beside attach in the message box. The phone is unchanged.
 - Desktop now has the phone's design: one structure at every width, with the same Lead page, sidebar drawer and controls, only centred on a wide screen. The list column, the Spaces toggle, the Progress strip, the top-bar usage rings and devices pill, the selection bar and the Alt+1/Alt+2 and Alt+Left/Right shortcuts are removed.
 - A restart in the middle of a handover no longer leaves the agent stuck: at start Got6 finishes a handover it was cut off in (the notebook came, the new session never began) and starts the fresh session from the saved notebook; a message to an agent that has no session yet now starts a fresh one instead of showing "Not sent".
 - The new lead shell is the only one. The old Lead/Spaces tabs, the Spaces page and the shell glide into a reply's avatar are removed.

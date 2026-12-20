@@ -23,6 +23,11 @@ export function writeRailFolded(store: RailStore | null, folded: boolean): void 
   }
 }
 
+// The fold button's label and tooltip; folded, the same button is the way back.
+export function railFoldLabel(folded: boolean): string {
+  return folded ? "Show projects" : "Hide projects"
+}
+
 // The rail shows on wide windows, and only when there is a project to list.
 export function railShown(wide: boolean, projects: number): boolean {
   return wide && projects > 0

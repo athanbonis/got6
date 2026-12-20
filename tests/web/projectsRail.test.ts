@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
-import { railShown, readRailFolded, WIDE_QUERY, writeRailFolded } from "../../web/src/railState.js"
+import { railFoldLabel, railShown, readRailFolded, WIDE_QUERY, writeRailFolded } from "../../web/src/railState.js"
 
 function store() {
   const map = new Map<string, string>()
@@ -36,4 +36,24 @@ test("the rail is wired in only on the Lead page, behind the wide check", () => 
   expect(pane).toContain("{rail && <ProjectsRail")
   // The phone's drawer stays as it is.
   expect(pane).toContain("<ProjectsDrawer lines={projects} slot={props.railSlot}>")
+})
+
+test("the fold button says what it does", () => {
+  expect(railFoldLabel(false)).toBe("Hide projects")
+  expect(railFoldLabel(true)).toBe("Show projects")
+})
+
+test("desktop: Ask / Auto sits in the composer row, the phone keeps it in the top bar", () => {
+  const pane = readFileSync("web/src/LeadHomePane.tsx", "utf8")
+  expect(pane).toContain("{wide && <LeadModeSwitch />}")
+  expect(pane).toContain("<LeadModeLabel slot={wide ? null : props.liveSlot} />")
+  const composer = readFileSync("web/src/Composer.tsx", "utf8")
+  expect(composer).toContain("const hasTools = !wide && props.formatAside !== undefined")
+  expect(composer).toContain("{wide && props.formatAside !== undefined && <span className=\"composer-aside-row\">")
+})
+
+test("the top bar is not inset to the centred column", () => {
+  const css = readFileSync("web/src/phoneLayout.css", "utf8")
+  const wide = css.slice(css.indexOf("@media (min-width: 960px)"))
+  expect(wide).not.toContain(".topbar")
 })

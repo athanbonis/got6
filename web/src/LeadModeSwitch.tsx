@@ -36,7 +36,23 @@ function NotSwitched() {
   )
 }
 
-// A small label in the top bar (slot); a tap opens the two choices. Nothing else on the page moves.
+// Desktop: Ask / Auto for the lead, in the composer's bottom row beside attach and "Where we stand?".
+export function LeadModeSwitch() {
+  const { now, busy, failed, pick } = useLeadMode()
+  if (now === null) return null
+  return (
+    <span className="lead-mode" role="group" aria-label="Lead permission mode">
+      {LEAD_MODE_BUTTONS.map((button) => (
+        <button key={button.mode} type="button" className="lead-mode-btn small" aria-pressed={now.mode === button.mode} title={now.locked ?? button.title} disabled={now.locked !== null || busy} onClick={() => void pick(button.mode)}>
+          {button.label}
+        </button>
+      ))}
+      {failed && <NotSwitched />}
+    </span>
+  )
+}
+
+// Phones: a small label in the top bar (slot); a tap opens the two choices. Nothing else on the page moves.
 export function LeadModeLabel({ slot }: { slot: HTMLElement | null }) {
   const { now, busy, failed, pick } = useLeadMode()
   const [open, setOpen] = useState(false)

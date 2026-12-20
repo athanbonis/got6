@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type F
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import { ProjectsDrawer } from "./ProjectsDrawer.js"
-import { ProjectsRail, useWide } from "./ProjectsRail.js"
+import { ProjectsRail } from "./ProjectsRail.js"
+import { useWide } from "./useWide.js"
 import { railShown } from "./railState.js"
 import type { BoardCard } from "./boardCards.js"
 import type { ExtraLine } from "./Channel.js"
@@ -28,7 +29,7 @@ import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
 import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { useAwayMs } from "./useAwayMs.js"
-import { LeadModeLabel } from "./LeadModeSwitch.js"
+import { LeadModeLabel, LeadModeSwitch } from "./LeadModeSwitch.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
 import "./chatBubbles.css"
@@ -273,6 +274,7 @@ function useLanding(awayMs: number) {
 
 export function LeadHome(props: LeadHomeProps) {
   const { view, lead, loaded } = props
+  const wide = useWide()
   const leadName = leadNameOf(lead)
   const [sent, setSent] = useState(false)
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null)
@@ -326,6 +328,7 @@ export function LeadHome(props: LeadHomeProps) {
   // Narrow boxes hide the text and keep the icon (chatBubbles.css, .stand-btn).
   const standButton = (
     <span className="lead-aside">
+      {wide && <LeadModeSwitch />}
       <button type="button" className="link small stand-btn" title="Where we stand?" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
         <path d="M2 13h12M4 13V8M8 13V3M12 13V6" />
@@ -338,7 +341,6 @@ export function LeadHome(props: LeadHomeProps) {
   const doneEntries = useDone()
   const chipSets = useMemo(() => messageSpaces(props.leadMessages, doneEntries, props.spaces, props.deskId), [props.leadMessages, doneEntries, props.spaces, props.deskId])
   const spaceChips = useMemo(() => ({ sets: chipSets, open: props.onOpenSpace }), [chipSets, props.onOpenSpace])
-  const wide = useWide()
   const projects = projectLines({ spaces: props.spaces, deskId: props.deskId, cards: props.cards, asks: props.asks, decisions })
   const hello = useOwnerGreeting(props.engineUp, props.leadMessages.length, sent)
   const greeting = hello.show ? <OwnerGreeting onSettings={props.onOpenSettings} onDismiss={hello.dismiss} /> : null
@@ -410,7 +412,7 @@ export function LeadHome(props: LeadHomeProps) {
       </div>
       {rail && <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} onAdd={addProject} />}
       {drawer}
-      <LeadModeLabel slot={props.liveSlot} />
+      <LeadModeLabel slot={wide ? null : props.liveSlot} />
     </main>
   )
 }

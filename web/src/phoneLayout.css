@@ -1272,13 +1272,12 @@ fieldset:has(> .emoji-grid) {
   }
 }
 
-/* A wide screen: the same page, centred on the Lead's column (leadHome.css --lead-col). */
+/* A wide screen: the same page, centred on the Lead's column (leadHome.css --lead-col). The top bar keeps the full width. */
 @media (min-width: 960px) {
   .app {
     --wide-pad: max(8px, calc((100% - max(min(1100px, 85%), 820px)) / 2));
   }
 
-  .app .topbar,
   .shell > .channel:not(.lead-home) {
     padding-inline: var(--wide-pad);
   }
