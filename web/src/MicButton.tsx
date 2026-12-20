@@ -1,5 +1,5 @@
 import type { Voice } from "./useVoice.js"
-import { voiceProblemText } from "./voiceText.js"
+import { voiceLoadingText, voiceProblemText } from "./voiceText.js"
 
 const LABEL = { off: "Voice input is off", ready: "Hold to talk, or click to start and stop", recording: "Recording. Release, or click, to stop", working: "Transcribing" } as const
 
@@ -51,10 +51,10 @@ export function VoiceNote({ voice }: { voice: Voice }) {
       </span>
     )
   }
-  if (voice.state === "working") {
+  if (voice.state === "working" || voice.downloading !== null) {
     return (
       <span className="muted small voice-note" role="status">
-        {voice.downloading === null ? "Transcribing on this computer" : `Getting the voice model: ${voice.downloading}%`}
+        {voice.downloading === null ? "Transcribing on this computer" : voiceLoadingText(voice.downloading)}
       </span>
     )
   }
