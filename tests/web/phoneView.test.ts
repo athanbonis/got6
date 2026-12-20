@@ -36,10 +36,10 @@ test("countdown and session times", () => {
 })
 
 test("a running lead gets a message; otherwise the job route", () => {
-  const view = (running: boolean): PhoneLeadView => ({ lead: { name: "Got6", paneId: "w9:p1", status: "idle", running }, paused: false, messages: [], decisions: [] })
+  const view = (running: boolean): PhoneLeadView => ({ lead: { name: "Got6", paneId: "w9:p1", status: "idle", running }, paused: false, messages: [], decisions: [], sets: [] })
   expect(sendRoute(view(true))).toEqual({ kind: "message", paneId: "w9:p1" })
   expect(sendRoute(view(false))).toEqual({ kind: "job" })
-  expect(sendRoute({ lead: null, paused: false, messages: [], decisions: [] })).toEqual({ kind: "job" })
+  expect(sendRoute({ lead: null, paused: false, messages: [], decisions: [], sets: [] })).toEqual({ kind: "job" })
   expect(sendRoute(null)).toEqual({ kind: "job" })
 })
 

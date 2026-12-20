@@ -276,9 +276,9 @@ test("start arguments: config overrides before app-server; every mode starts rea
   expect(codexModeArgs("auto")).toEqual(["-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="on-request"', ...own])
   expect(codexModeArgs("edits")).toEqual(["-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="on-request"', ...own])
   expect(codexModeArgs("ask")).toEqual(["-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="on-request"'])
-  // No way to add writable folders: the agent's folder is the only root.
-  expect((CODEX_HEADLESS as HeadlessAgent).dirArgs).toBeUndefined()
-  expect(adapterFor("codex")?.dirArgs).toBeUndefined()
+  // Extra folders never reach Codex as flags: Got6 keeps them for the turn's sandbox (codexFullSupport.test.ts).
+  expect(codexMergeArgs((CODEX_HEADLESS as HeadlessAgent).dirArgs?.(["/x"]) ?? [])).toEqual([])
+  expect(adapterFor("codex")?.dirArgs).toBeDefined()
   expect(codexMcpArgs("http://127.0.0.1:4517/api/engine/permission-mcp", "GOT6_MCP_TOKEN")).toEqual([
     "-c",
     'mcp_servers.got6.url="http://127.0.0.1:4517/api/engine/permission-mcp"',
@@ -491,7 +491,7 @@ test("Got6 makes a Codex agent's worktree, like Claude's place and branch", asyn
   const codex = adapterFor("codex")
   expect(codex?.got6MakesWorktree).toBe(true)
   expect(codex?.worktreeArgs?.("fix")).toEqual([])
-  expect(codex?.worktreeBranch?.("fix")).toBe("worktree-fix")
+  expect(codex?.worktreeBranch?.("fix")).toBe("got6/fix/worktree")
   expect(codex?.worktreeFolder?.("/repo", "fix")).toBe(path.join("/repo", ".claude", "worktrees", "fix"))
 })
 

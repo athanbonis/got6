@@ -20,7 +20,7 @@ export function switchTarget(current: string | null, order: readonly (string | n
   return { to: pick.id, until: Math.max(...full.map((w) => w.resetsAt)) }
 }
 
-// The quiet line in the agent's chat: "moved to orderify: Usual login full until 22:00".
+// The quiet line in the agent's chat: "moved to acme: Usual login full until 22:00".
 export function movedNote(to: string, from: string, until: number): string {
   const at = new Date(until)
   return `moved to ${to}: ${from} full until ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`

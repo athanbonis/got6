@@ -158,7 +158,7 @@ test("a protocol agent's session starts with the process, sends each message onc
   const [proc] = env.spawned
   expect(proc.command).toBe("echo-agent")
   expect(proc.args).toEqual(["serve"])
-  expect(log.starts).toEqual([{ resumeId: null, cwd: "C:/work/garden", mode: "edits", readOnly: false, instructions: agentGuidance({ lead: false, pack: false, tools: [], kitDir: kitTemplatesDir() }).base }])
+  expect(log.starts).toEqual([{ resumeId: null, cwd: "C:/work/garden", name: "fixer", mode: "edits", readOnly: false, instructions: agentGuidance({ lead: false, pack: false, tools: [], kitDir: kitTemplatesDir() }).base }])
   expect(await env.engine.prompt(paneId, "What grows?")).toMatchObject({ ok: true })
   expect(proc.written).toEqual(["hello\n", "send:What grows?\n"])
   proc.emit("done:Tomatoes.\n")

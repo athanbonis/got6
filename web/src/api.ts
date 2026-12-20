@@ -758,6 +758,15 @@ export function attachRepo(workspaceId: string, repo: string, confirm: boolean):
   return repoAction(`/api/spaces/${encodeURIComponent(workspaceId)}/repos`, "POST", { repo, ...(confirm ? { confirm: true } : {}) })
 }
 
+// A new local repo (git init and an empty first commit) in Got6's folder, attached to this plain-folder space.
+export function createSpaceRepo(workspaceId: string, name: string): Promise<AttachResult> {
+  return repoAction(`/api/spaces/${encodeURIComponent(workspaceId)}/repos/new`, "POST", { name })
+}
+
+export function createExtraRepo(workspaceId: string, name: string): Promise<AttachResult> {
+  return repoAction(`/api/spaces/${encodeURIComponent(workspaceId)}/extra-repos/new`, "POST", { name })
+}
+
 export function detachRepo(workspaceId: string, repoId: string, confirm: boolean): Promise<AttachResult> {
   return repoAction(`/api/spaces/${encodeURIComponent(workspaceId)}/repos/${encodeURIComponent(repoId)}`, "DELETE", confirm ? { confirm: true } : {})
 }

@@ -59,7 +59,7 @@ export function leadAgent(agents: readonly Agent[], view: LeadDeskView | undefin
 }
 
 export function openCount(view: LeadDeskView | undefined): number {
-  return view ? openDecisions(view.decisions) : 0
+  return view ? openDecisions(view.decisions) + (view.sets?.length ?? 0) : 0
 }
 
 // The action to confirm before this option is sent; null when it goes at once.
@@ -84,6 +84,10 @@ const ERRORS: Readonly<Record<string, string>> = {
   name_taken: "An agent in the desk already has the lead's name.",
   start_failed: "The lead did not start.",
   answered: "That card is already answered.",
+  submitted: "That set was already sent.",
+  unanswered: "Some questions have no answer yet.",
+  in_set: "That question is part of a set. Answer it in the set.",
+  not_in_set: "That question is not in this set.",
   closed: "That card is already closed.",
   changed: "That card changed. Look again and choose.",
   not_found: "That card is gone.",

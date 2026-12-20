@@ -1,0 +1,36 @@
+{
+  "workspaceId": "ws-repo",
+  "personId": "person-1",
+  "paneId": "pane-lead",
+  "paused": false,
+  "decisions": [
+    {
+      "title": "Fixture card?",
+      "options": [
+        "A",
+        "B"
+      ],
+      "pick": null,
+      "why": "",
+      "assumed": [],
+      "priority": "today",
+      "about": {
+        "workspaceId": "ws-repo",
+        "space": "Repo space",
+        "paneId": "pane-1",
+        "agent": "alpha",
+        "sessionId": "sess-alpha",
+        "pr": null
+      },
+      "raisedBy": {
+        "paneId": "pane-1",
+        "name": "alpha"
+      },
+      "id": "a4a02054c55b",
+      "at": "2026-12-20T15:06:23.165Z",
+      "answer": null
+    }
+  ],
+  "started": [],
+  "held": []
+}

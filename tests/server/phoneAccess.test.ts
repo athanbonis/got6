@@ -552,6 +552,63 @@ test("a phone answers only the lead's cards, and runs only the lead's own card a
   expect((await desktop("POST", `/api/lead-desk/decisions/${clone}/dismiss`)).statusCode).toBe(200)
 })
 
+test("a set begun on the desktop and one phone is finished and sent from another; the recap goes out once with every answer", async () => {
+  const lead = await startLead()
+  const mine = await pair("Pixel 8")
+  const other = await pair("iPhone")
+  const about = { workspaceId: "w1", space: "alpha", paneId: lead, agent: "Got6", sessionId: null, pr: null }
+  const raisedBy = { paneId: lead, name: "Got6" }
+  const ask = (title: string): NewDecision => card(title, ["Yes", "No"], { about, raisedBy })
+  const made = await leadDesk.addSet({ title: "1.0 plan", raisedBy, about, recipients: [{ about, name: "Got6" }] }, [ask("Freeze the API?"), ask("Ship a beta?"), ask("Keep v1 webhooks?")])
+  if (!made.ok) throw new Error(made.error)
+  const [one, two, three] = made.decisions.map((decision) => decision.id)
+  const draft = (headers: Record<string, string>, cardId: string | undefined, option: number) => phone("POST", `/api/lead-desk/sets/${made.set.id}/draft`, headers, { cardId, option, text: option === 0 ? "Yes" : "No" })
+  const read = async (token: string) => (await phone("GET", "/api/phone/lead", withDevice(token))).json()
+
+  // The phone sees the set as one item (its cards are not loose decisions).
+  const first = await read(mine)
+  expect(first.decisions).toEqual([])
+  expect(first.sets.map((one: { id: string }) => one.id)).toEqual([made.set.id])
+
+  // The desktop answers the first; one phone the second; each draft keeps its device.
+  expect((await desktop("POST", `/api/lead-desk/sets/${made.set.id}/draft`, { cardId: one, option: 0, text: "Yes" })).statusCode).toBe(200)
+  expect((await draft(withDevice(mine), two, 1)).status).toBe(200)
+  // The other phone reads those drafts from the server, answers the last and sends.
+  const seen = (await read(other)).sets[0].cards
+  expect(seen.map((one: { draft?: { option: number; device?: string } }) => [one.draft?.option ?? null, one.draft?.device ?? null])).toEqual([[0, "This PC"], [1, "Pixel 8"], [null, null]])
+  const before = engine.prompts.length
+  expect((await phone("POST", `/api/lead-desk/sets/${made.set.id}/send`, withDevice(other), {})).status).toBe(409)
+  expect((await draft(withDevice(other), three, 0)).status).toBe(200)
+  expect(engine.prompts.length).toBe(before)
+  const sent = await phone("POST", `/api/lead-desk/sets/${made.set.id}/send`, withDevice(other), {})
+  expect(sent.status).toBe(200)
+  const typed = engine.prompts.slice(before).filter(([pane]) => pane === lead)
+  expect(typed).toHaveLength(1)
+  const text = typed.map(([, said]) => said).join("\n")
+  expect(text).toContain('Answers to "1.0 plan" (3 of 3 answered):')
+  expect(text).toContain("Freeze the API? → Yes")
+  expect(text).toContain("Ship a beta? → No")
+  expect(text).toContain("Keep v1 webhooks? → Yes")
+  // Both phones now see no set, and a second send types nothing.
+  expect((await read(mine)).sets).toEqual([])
+  const count = engine.prompts.length
+  expect((await phone("POST", `/api/lead-desk/sets/${made.set.id}/send`, withDevice(mine), {})).status).toBe(409)
+  expect(engine.prompts.length).toBe(count)
+})
+
+test("a set with an agent's question stays off a Lead-only phone, and its routes refuse", async () => {
+  const lead = await startLead()
+  const token = await pair()
+  const alpha = { workspaceId: "w1", space: "alpha", paneId: "w1:p1", agent: "alpha", sessionId: "s-1", pr: null }
+  const made = await leadDesk.addSet({ title: "Alpha's", raisedBy: { paneId: "w1:p1", name: "alpha" }, about: alpha, recipients: [{ about: alpha, name: "alpha" }] }, [card("A?", ["Yes", "No"], { about: alpha, raisedBy: { paneId: "w1:p1", name: "alpha" } }), card("B?", ["Yes", "No"], { about: alpha, raisedBy: { paneId: "w1:p1", name: "alpha" } })])
+  if (!made.ok) throw new Error(made.error)
+  expect((await phone("GET", "/api/phone/lead", withDevice(token))).json().sets).toEqual([])
+  const id = made.decisions[0]?.id
+  expect((await phone("POST", `/api/lead-desk/sets/${made.set.id}/draft`, withDevice(token), { cardId: id, option: 0, text: "Yes" })).status).toBe(403)
+  expect((await phone("POST", `/api/lead-desk/sets/${made.set.id}/send`, withDevice(token), { early: true })).status).toBe(403)
+  expect(engine.prompts.filter(([pane]) => pane === lead)).toHaveLength(0)
+})
+
 test("a phone's job goes to the lead only, with no space of its choosing", async () => {
   await startLead()
   const token = await pair()

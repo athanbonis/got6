@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import { ASKS_PER_AGENT, checkAnnotateInput, checkAskOwnerInput, cleanAnswerText, MAX_ANSWER_TEXT, type Decision } from "../../src/shared/leadDesk.js"
 import type { Message } from "../../src/shared/types.js"
-import { agentCard, createAskLimiter, questionCardChanges } from "../../src/server/agentTools/agentCards.js"
+import { agentCard, askOwnerTool, createAskLimiter, questionCardChanges } from "../../src/server/agentTools/agentCards.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createMemoryLeadDesk, parseLeadDesk } from "../../src/server/lead/leadDesk.js"
 
@@ -118,4 +118,36 @@ test("a question card closes once the question settles or its agent is gone", ()
   expect(changes(messages, [card]).settle).toEqual([])
   expect(changes([...messages, prompt("w1:p1", "2026-12-01T10:05:00Z")], [card]).settle).toEqual([{ id: "d1", reason: "answered in the space" }])
   expect(changes(messages, [card], { ...SNAP, agents: [] }).settle).toEqual([{ id: "d1", reason: "the agent ended" }])
+})
+
+test("ask_owner with a set: one set on the list; a repeat from another agent is refused and that agent gets the recap", async () => {
+  let n = 0
+  const desk = createMemoryLeadDesk(async () => undefined, undefined, () => `d${++n}`)
+  const tool = (paneId: string) =>
+    askOwnerTool({
+      paneId,
+      snapshot: () => SNAP,
+      deskWorkspaceId: () => null,
+      limiter: createAskLimiter(() => 0),
+      addDecision: (card, perAgent) => desk.addDecision(card, perAgent),
+      addSet: (set, cards, perAgent) => desk.addSet(set, cards, perAgent),
+      refuseDuplicate: (questions, workspaceId, raiser) => desk.refuseDuplicate(questions, workspaceId, raiser),
+      handToLead: (card, perAgent) => desk.handToLead(card, perAgent),
+      added: async () => undefined,
+      handed: async () => undefined,
+    })
+  const noOptions = await tool("w1:p1").call({ title: "Which database for the api?", options: ["Postgres", "SQLite"], priority: "today", set: { title: "Storage", more: [{ title: "Keep backups?" }] } })
+  expect(noOptions).toMatchObject({ isError: true, text: "Every question in a set needs options." })
+  const made = await tool("w1:p1").call({ title: "Which database for the api service?", options: ["Postgres", "SQLite"], priority: "today", set: { title: "Storage", more: [{ title: "Keep nightly backups of the database?", options: ["Yes", "No"] }] } })
+  expect(made.isError).toBe(false)
+  expect(made.text).toMatch(/^Set \S+ with 2 questions is on the owner's Decisions list\./)
+  const [set] = desk.data().sets ?? []
+  expect(set?.recipients.map((one) => one.name)).toEqual(["alpha"])
+  const repeat = await tool("w1:p2").call({ title: "Which database for the api service?", options: ["Postgres", "MySQL"], priority: "today" })
+  expect(repeat.isError).toBe(true)
+  expect(repeat.text).toContain("You will get the recap")
+  expect(repeat.text).toContain("distinct: true")
+  expect(desk.data().sets?.[0]?.recipients.map((one) => one.name)).toEqual(["alpha", "beta"])
+  const distinct = await tool("w1:p2").call({ title: "Which database for the api service?", options: ["Postgres", "MySQL"], priority: "today", distinct: true })
+  expect(distinct.isError).toBe(false)
 })

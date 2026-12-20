@@ -1439,6 +1439,25 @@ test("a Codex agent's run reaches the agent tools with the token only in its env
   expect(agent?.args).not.toContain("--disable")
 })
 
+test("a Codex agent in a plain space folder is shown the worktree tool, pre-approved, and gets no folder flag", async () => {
+  const seen: (readonly string[])[] = []
+  const host: PermissionHost = { open: (paneId) => ({ configFile: "", url: "http://127.0.0.1:1/mcp", token: `tok-${paneId}`, close: () => undefined }) }
+  const engine = createProcessEngine({
+    sessions: createMemoryEngineSessions(async () => undefined, [{ ...SESSION, name: "folder", agentType: "codex" }]),
+    spaces: createMemoryEngineSpaces(),
+    events: createMemoryEngineEvents(),
+    spawn: (command, args, cwd) => (seen.push(args), new FakeProcess(command, args, cwd)),
+    headlessFor: () => ({ ...CODEX_HEADLESS, launch: () => ({ file: "codex", prefix: [] }) }),
+    permissions: host,
+    folderSpaceOf: () => ({ dirs: ["/repos/api"] }),
+  })
+  expect(await engine.prompt("m1", "hi")).toMatchObject({ ok: true })
+  expect(seen[0]).toContain('mcp_servers.got6.tools.worktree.approval_mode="approve"')
+  expect(seen[0]?.some((arg) => arg.startsWith("mcp_servers.got6.enabled_tools") && arg.includes('"worktree"'))).toBe(true)
+  expect(seen[0]?.join(" ")).not.toContain("--got6-dir")
+  expect(seen[0]?.join(" ")).not.toContain("/repos/api")
+})
+
 test("a push Claude Code blocked is named as the lead's, once, in the lead's chat", async () => {
   const env = setup([], fakePermissionHost().host, undefined, undefined, undefined, undefined, () => true)
   const { paneId } = await startOne(env)

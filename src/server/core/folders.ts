@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto"
 import { lstat, open, readFile, rename, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { cleanPastedPath } from "../../shared/pastedPath.js"
+import { stateFileNamed } from "./data/stateFiles.js"
+import { stateText } from "./data/stateJson.js"
 
 export interface FolderInfo {
   path: string
@@ -171,8 +173,11 @@ async function renameWithRetry(from: string, to: string, move: Rename): Promise<
 // mode: the file's permissions from its first byte (the temporary file too), for one that holds a secret.
 export async function writeAtomically(file: string, text: string, options: { rename?: Rename; mode?: number } = {}): Promise<void> {
   const tmp = `${file}.${randomUUID()}.tmp`
+  // A state file gets its version and keeps keys this build does not know (core/data/stateJson.ts).
+  const info = stateFileNamed(path.basename(file))
+  const body = info === undefined || info.where !== "field" ? text : stateText(info, text, await readOptional(file))
   try {
-    await writeFile(tmp, text, options.mode === undefined ? "utf8" : { encoding: "utf8", mode: options.mode })
+    await writeFile(tmp, body, options.mode === undefined ? "utf8" : { encoding: "utf8", mode: options.mode })
     await renameWithRetry(tmp, file, options.rename ?? rename)
   } catch (error) {
     await unlink(tmp).catch(() => undefined)

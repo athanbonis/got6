@@ -137,6 +137,41 @@ test("attach refuses for a repo space, a subfolder or no repo, and bad input", a
   expect((await attach({ repo: outside, confirm: true })).json()).toEqual({ error: "not_folder_space" })
 })
 
+const createRepo = (payload: Record<string, unknown>) => app.inject({ method: "POST", url: "/api/spaces/w1/repos/new", headers: COOKIE, payload })
+
+test("New repo: git init and an empty commit in Got6's folder, attached like any repo; a second time offers to attach", async () => {
+  const made = await createRepo({ name: "Billing API" })
+  expect(made.statusCode).toBe(201)
+  const target = path.join(root, "repos", "billing-api")
+  expect(made.json()).toMatchObject({ name: "billing-api", path: target })
+  expect((await git(target, "rev-list", "--count", "HEAD")).trim()).toBe("1")
+  const listed = (await app.inject({ method: "GET", url: "/api/spaces/w1/repos", headers: COOKIE })).json()
+  expect(listed.repos.map((repo: { path: string }) => repo.path)).toEqual([target])
+  const again = await createRepo({ name: "billing-api" })
+  expect(again.statusCode).toBe(409)
+  expect(again.json()).toEqual({ error: "exists_repo", path: target })
+  // The offered attach is the plain attach: inside Got6's folder, so no confirm.
+  expect((await attach({ repo: target })).statusCode).toBe(200)
+  await spaceHomes.set(SPACE, managedRepo)
+  expect((await createRepo({ name: "other" })).json()).toEqual({ error: "not_folder_space" })
+  expect(existsSync(path.join(root, "repos", "other"))).toBe(false)
+})
+
+test("New repo with git missing from PATH: a plain no_git, nothing made, the space's repos still work", async () => {
+  vi.stubEnv("PATH", path.join(dir, "empty-bin"))
+  try {
+    const made = await createRepo({ name: "web" })
+    expect(made.statusCode).toBe(400)
+    expect(made.json()).toEqual({ error: "no_git" })
+    expect(existsSync(path.join(root, "repos"))).toBe(false)
+    const listed = await app.inject({ method: "GET", url: "/api/spaces/w1/repos", headers: COOKIE })
+    expect(listed.statusCode).toBe(200)
+    expect(listed.json().repos).toEqual([])
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 test("an agent started in the folder space is recorded and its first message lists the repos and the tool", async () => {
   await attach({ repo: managedRepo })
   const res = await app.inject({ method: "POST", url: "/api/spaces/w1/agents", headers: COOKIE, payload: { name: "fixer", kind: "claude" } })

@@ -247,7 +247,7 @@ import { createPairing, type Pairing } from "../phone/pairing.js"
 import { registerPhoneRoutes } from "../phone/phoneRoutes.js"
 import type { PingFetch, TailscaleStatusRunner } from "../phone/tailscale.js"
 import type { HostSetup } from "../../shared/phoneServe.js"
-import { phoneDecisions, phoneMessages, type PhoneLeadView } from "../../shared/phone.js"
+import { phoneDecisions, phoneMessages, phoneSets, type PhoneLeadView } from "../../shared/phone.js"
 
 // How often the device listener is checked against codes and sessions that ended.
 const PHONE_SETTLE_MS = 30_000
@@ -1176,6 +1176,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     agents: folderAgents,
     repos: repoRecords,
     worktreeFolderOf: (kind) => adapterFor(kind)?.worktreeFolder ?? null,
+    branchPrefixOf: (kind, name) => adapterFor(kind)?.branchPrefix?.(name) ?? "",
     includeFileOf: (kind) => adapterFor(kind)?.worktreeIncludeFile ?? null,
     readOnly: readOnlyJob,
     ...(cloneFetcher ? { refresh: (repo) => cloneFetcher.refreshIfStale(repo) } : {}),
@@ -1295,7 +1296,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   if (deps.images) registerImageRoutes(app, deps.images)
   // The same cloner as the clone route, so one repo is never cloned twice at once.
-  registerExtraReposRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, clone, repoTrust, cloneSourceOf })
+  registerExtraReposRoutes(app, { poller, withFreshSnapshot, spaceHomes, homes, git, clone, repoTrust, cloneSourceOf, managedRoot: deps.managed?.root })
   const attachDeps: AttachDeps = { current: () => poller.current(), runFresh: runFreshUnderGuard(guard, poller), spaceHomes, homes, git, clone, ownerTrusted: (folder) => repoTrust.trusted(cloneSourceOf(folder)) }
   const extraAttacher = createExtraAttacher({
     extraCount: (id) => {
@@ -1473,7 +1474,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       const agent = paneId === null ? undefined : poller.current()?.agents.find((candidate) => candidate.paneId === paneId && candidate.workspaceId === workspaceId)
       const lead = paneId === null ? null : { name: agent?.name ?? "Got6", paneId, status: agent?.status ?? "gone", running: agent !== undefined }
       const lines = workspaceId === null ? [] : [...store.all(), ...store.notes()].filter((line) => line.workspaceId === workspaceId).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
-      return { lead, paused: data?.paused ?? false, messages: workspaceId === null ? [] : phoneMessages(lines, workspaceId), decisions: phoneDecisions(leadRuntime?.view().decisions ?? [], paneId) }
+      return { lead, paused: data?.paused ?? false, messages: workspaceId === null ? [] : phoneMessages(lines, workspaceId), decisions: phoneDecisions(leadRuntime?.view().decisions ?? [], paneId), sets: phoneSets(leadRuntime?.view().sets ?? [], paneId) }
     }
     const port = (): number | null => {
       const address = app.server.address()

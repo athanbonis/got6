@@ -474,3 +474,111 @@
   height: 100%;
   object-fit: cover;
 }
+
+/* A card set: title and progress, one question, Back / Next, then a summary of every answer. */
+.deck-set-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.deck-set-head b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deck-set-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.deck-set-opts .btn {
+  height: auto;
+  min-height: 44px;
+  padding-block: 8px;
+  text-align: left;
+}
+
+.deck-set-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.deck-set-row {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.deck-set-row:hover {
+  background: var(--hover);
+}
+
+.deck-set-n {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.deck-set-rq {
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.deck-set-ra {
+  grid-column: 2;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.deck-set-ra.none {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.deck-set-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.deck-set-foot .btn {
+  min-height: 44px;
+  min-width: 88px;
+}
+
+.deck-set-now {
+  margin-left: auto;
+  min-height: 44px;
+}
+
+/* A card set on the phone sits inside the phone Decision card's band: no second frame, no empty pager row. */
+.phone-set .deck-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.phone-set .deck-top:empty {
+  display: none;
+}

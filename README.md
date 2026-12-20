@@ -6,7 +6,7 @@
 
 Got6 is a chat-style desk for managing coding agents. It runs them itself. Website: [got6.dev](https://got6.dev).
 
-![Lead: your chat with the lead agent, with a permission card above the message box](docs/screenshots/lead-dark.png)
+![Lead: your chat with the lead agent, a card waiting in the deck above the message box, and your projects and scheduled jobs on the right](docs/screenshots/lead-dark.png)
 
 ## The idea
 
@@ -22,8 +22,8 @@ Desktop app coming soon.
 
 - Windows 11, Linux (tested on Omarchy) or macOS (beta).
 - Node 22 or later (and pnpm, to run from source)
-- git. The GitHub CLI (`gh`) is optional: it adds PR and CI status, the PR checks and bug reports.
-- One coding agent that works: Claude Code (`claude`), or, in beta, Antigravity (`agy`), Codex (`codex`) or Grok (`grok`), signed in with your own account. OpenRouter and your own API (beta) run the Claude Code program with your key. Setup can install some of them. The lead runs on Claude Code, one of those keys or, in beta, Codex, which as the lead asks you before most commands and can't edit files yet. See [docs/engines.md](docs/engines.md).
+- git and the GitHub CLI (`gh`): needed for repo spaces only. A plain space works without them. `gh` also adds PR and CI status, the PR checks and bug reports.
+- One coding agent that works: Claude Code (`claude`), Codex (`codex`) or, in beta, Antigravity (`agy`) or Grok (`grok`), signed in with your own account. OpenRouter and your own API (beta) run the Claude Code program with your key. Setup can install some of them. The lead runs on Claude Code, one of those keys or, in beta, Codex, which as the lead asks you before most commands and can't edit files yet. See [docs/engines.md](docs/engines.md).
 
 ## Getting started
 
@@ -84,9 +84,9 @@ The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Screenshots
 
-A space: its agents on the left, their messages, and a card when one needs you.
+A project (a space): its agents' messages, and a card when one needs you. On desktop your projects sit in a sidebar next to the Lead chat.
 
-![A space: agents on the left, messages and a permission card in the chat](docs/screenshots/space-dark.png)
+![A space: the agents' messages, with two permission cards waiting for Allow or Deny](docs/screenshots/space-dark.png)
 
 Lead character modes (Settings, Lead): they change only how the lead sounds. A new install starts with Straight shooter.
 
@@ -98,13 +98,13 @@ Themes (Settings, Appearance): built-in, a gallery, and your own.
 
 Voice input (Settings): off by default, runs on this computer.
 
-![Settings, Voice input](docs/screenshots/settings-light.png)
+![Settings, Voice: talk mode and voice input, both off by default](docs/screenshots/settings-light.png)
 
 Setup: your agents and your projects, on one page.
 
 ![Setup on one page](docs/screenshots/welcome-light.png)
 
-More, in light and dark, in [docs/screenshots](docs/screenshots): the / menu, making your own theme, What's new.
+All shots, in light and dark, are in [docs/screenshots](docs/screenshots).
 
 ## How agents run
 
@@ -131,7 +131,7 @@ To undo everything:
 ## Known limits
 
 - Antigravity (beta, untested with the real CLI): no Allow / Deny cards, no model choice or plan usage.
-- Codex (beta, untested with the real CLI): no cost and no repos in a plain-folder space.
+- Codex (fully supported, tried with 0.179.0): reports no cost, only tokens and your plan's usage bars; as the lead it is held (asks before most commands, no file edits).
 - No terminal view: you can't watch or take over an agent live. Interactive commands such as `/login` don't work.
 - One person, one machine: no accounts, nothing synced.
 - The browser shares the session cookie with every other port on 127.0.0.1.

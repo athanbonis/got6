@@ -137,7 +137,7 @@ test.skipIf(process.platform === "win32")("the sign-in is saved at mode 600, rel
   await store.set(INPUT)
   const file = path.join(dir, "connector-secrets.json")
   expect((await stat(file)).mode & 0o777).toBe(0o600)
-  expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ jira: creds })
+  expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ version: 1, jira: creds })
   expect(openJiraStore(dir).creds()).toEqual(creds)
   expect(store.status()).toEqual({ connected: true, site: "https://team.atlassian.net", email: "me@example.com", tokenEnding: "3456" })
   expect(JSON.stringify(store.status())).not.toContain(TOKEN)

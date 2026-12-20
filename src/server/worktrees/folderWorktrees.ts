@@ -45,6 +45,8 @@ export interface FolderWorktreeDeps {
   addNote: (source: { workspaceId: string; paneId: string; name: string }, text: string) => Promise<void>
   // Where the agent kind puts its worktree in a repo's main checkout, and the file listing ignored files to copy; null when it has none.
   worktreeFolderOf: (kind: string) => ((top: string, name: string) => string) | null
+  // A kind that keeps each agent's branches under its own folder (Codex's `got6/<agent>/`): every branch Got6 makes for it starts with this.
+  branchPrefixOf?: (kind: string, agentName: string) => string
   includeFileOf: (kind: string) => string | null
   // The read-only lead may not edit anywhere, so it gets no worktree; never when not given.
   readOnly?: (paneId: string) => boolean
@@ -190,6 +192,7 @@ export function createFolderWorktrees(deps: FolderWorktreeDeps): FolderWorktrees
     // Shared clone: bring it up to date for every space first (a failed fetch is only a skipped refresh).
     if (decided.prefix !== null) await deps.refresh?.(repo).catch(() => undefined)
     const owner = decided.prefix === null ? agent.name : prefixedFolderName(decided.prefix, agent.name)
+    const ownPrefix = deps.branchPrefixOf?.(agent.agentType, agent.name) ?? ""
     let wanted = decided.branch
     if (decided.prefix !== null) {
       // git cannot hold both "billing" and "billing/x".
@@ -211,7 +214,7 @@ export function createFolderWorktrees(deps: FolderWorktreeDeps): FolderWorktrees
     const base = head?.code === 0 && head.stdout.trim() !== "" ? head.stdout.trim() : null
     let made: FolderWorktree | null = null
     for (let attempt = 1; attempt <= MAX_TRIES && made === null; attempt++) {
-      const branch = branchCandidate(wanted, attempt)
+      const branch = `${ownPrefix}${branchCandidate(wanted, attempt)}`
       // 1 is "no such branch"; anything else means it exists or git could not tell.
       const exists = await deps.git(top, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).catch(() => null)
       if (exists?.code === 0) continue
