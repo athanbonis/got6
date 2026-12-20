@@ -784,6 +784,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     deckInSpace(openSpace?.leadDesk, leadDeskView !== undefined) ? (
       <DecisionDeck
         decisions={leadDeskView?.decisions ?? []}
+        {...(leadDeskView?.sets === undefined ? {} : { sets: leadDeskView.sets })}
         asks={deckAsks(sections.blocking)}
         {...(state?.spendCaps === undefined ? {} : { caps: state.spendCaps })}
         onCap={answerCap}
@@ -792,7 +793,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       />
     ) : null
   // On Lead itself no dot shows, in the app or on the favicon.
-  const leadDot = leadDotShown(leadTabBadge(sections), onLeadSide)
+  const leadDot = leadDotShown(leadTabBadge(sections, leadDeskView?.sets ?? []), onLeadSide)
   useTabBadge(leadDot !== null)
   const statuses = spaceStatuses(projectLines({ spaces, deskId: desk?.id ?? null, cards, asks: state?.permissions ?? NO_PERMISSIONS, decisions: leadDeskView?.decisions ?? NO_DECISIONS }), agents)
   // The space sidebar, in the Lead page's drawer.

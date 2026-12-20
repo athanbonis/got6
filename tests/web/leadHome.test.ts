@@ -45,6 +45,12 @@ describe("homeSections", () => {
     expect(leadTabBadge(sections)).toEqual({ needs: true, label: "decisions waiting" })
     expect(leadTabBadge({ blocking: [], today: [], whenever: sections.whenever })).toEqual({ needs: false, label: "decisions waiting" })
     expect(leadTabBadge({ blocking: [], today: [], whenever: [] })).toBeNull()
+    // An open set counts as one item: it shows the dot alone, red when a question in it blocks.
+    const none = { blocking: [], today: [], whenever: [] }
+    const inSet = (priority: "blocking" | "today") => ({ cards: [{ answer: null, priority } as never] })
+    expect(leadTabBadge(none, [inSet("today")])).toEqual({ needs: false, label: "decisions waiting" })
+    expect(leadTabBadge(none, [inSet("today"), inSet("blocking")])).toEqual({ needs: true, label: "decisions waiting" })
+    expect(leadTabBadge(none, [{ cards: [] }])).toBeNull()
     const first = sections.blocking[0]
     expect(first?.kind === "ask" && first.agent).toBe("eta")
   })

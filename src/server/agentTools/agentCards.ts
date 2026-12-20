@@ -1,4 +1,6 @@
+import { isRecord } from "../../shared/guards.js"
 import { ASK_WINDOW_MS, ASKS_PER_AGENT, checkAskOwnerInput, isOpenDecision, MAX_OPEN_PER_AGENT, MAX_OPTIONS, MAX_TITLE, MIN_OPTIONS, type Decision, type AddDecision, type NewDecision } from "../../shared/leadDesk.js"
+import { checkSetArg, duplicateText, MAX_SET_CARDS, MAX_SET_TITLE, type AddSet, type NewCardSet, type SetDuplicate, type SetRecipient } from "../../shared/cardSets.js"
 import { interimAsks, openQuestionOf } from "../../shared/openQuestion.js"
 import type { Message } from "../../shared/types.js"
 import type { EngineSnapshot } from "../engine/engine.js"
@@ -51,6 +53,10 @@ export interface AskOwnerDeps {
   addDecision: (card: NewDecision, perAgent: number) => Promise<AddDecision>
   // A question with no options: kept for the lead, never on the owner's list.
   handToLead: (card: NewDecision, perAgent: number) => Promise<AddDecision>
+  // A set of related questions as one card on the list; without it a set is refused.
+  addSet?: (set: NewCardSet, cards: NewDecision[], perAgent: number) => Promise<AddSet>
+  // A question that repeats one in an open set of the same space: the match; the asker joins its recipients.
+  refuseDuplicate?: (questions: readonly string[], workspaceId: string | null, raiser: SetRecipient) => Promise<SetDuplicate | null>
   // Told once a card is new, for the lead's notice and a note in the space.
   added: (decision: Decision) => Promise<void>
   // Told once a question for the lead is new, for a note in the space.
@@ -72,7 +78,7 @@ const WAIT_TEXT = "Carry on with other work meanwhile, or end your turn."
 export function askOwnerTool(deps: AskOwnerDeps): McpTool {
   return {
     name: ASK_OWNER_TOOL,
-    description: `Asks the owner to pick: puts a question on the owner's Decisions list. One-line title (up to ${MAX_TITLE} characters); ${MIN_OPTIONS} to ${MAX_OPTIONS} short options; why, optional; priority. With no options the question goes to the lead instead, which answers it or asks the owner. The answer comes to you as a message. Not for permission asks.`,
+    description: `Asks the owner to pick: puts a question on the owner's Decisions list. One-line title (up to ${MAX_TITLE} characters); ${MIN_OPTIONS} to ${MAX_OPTIONS} short options; why, optional; priority. With no options the question goes to the lead instead, which answers it or asks the owner. Several related questions go as one set (set.more); the owner answers all, then sends once, and you get one message. The answer comes to you as a message. Not for permission asks.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -80,6 +86,13 @@ export function askOwnerTool(deps: AskOwnerDeps): McpTool {
         options: { type: "array", items: { type: "string" }, maxItems: MAX_OPTIONS, description: "Leave out to ask the lead instead." },
         why: { type: "string", description: "One line of context, optional." },
         priority: { type: "string", enum: ["blocking", "today", "whenever"], description: "blocking: you wait for it." },
+        set: {
+          type: "object",
+          description: `Optional: more related questions asked together. This call's own title and options are question 1; more holds questions 2 to ${MAX_SET_CARDS}, each { title, options, why? } with options.`,
+          properties: { title: { type: "string", maxLength: MAX_SET_TITLE, description: "Names the set." }, more: { type: "array", maxItems: MAX_SET_CARDS - 1, items: { type: "object" } } },
+          required: ["title", "more"],
+        },
+        distinct: { type: "boolean", description: "Only after Got6 refused this as a repeat of an open question that yours really differs from." },
       },
       required: ["title", "priority"],
     },
@@ -92,6 +105,27 @@ export function askOwnerTool(deps: AskOwnerDeps): McpTool {
       if (!deps.limiter.check(agent.paneId)) return { text: `At most ${ASKS_PER_AGENT} asks per 10 minutes. Wait, or ask in your reply.`, isError: true }
       const space = snapshot.spaces.find((candidate) => candidate.id === agent.workspaceId)?.label ?? ""
       const card = agentCard(agent, space, checked.input)
+      const raw = isRecord(args) ? args : {}
+      const setArg = checkSetArg(raw, checkAskOwnerInput, { priority: raw.priority })
+      if (!setArg.ok) return { text: setArg.error, isError: true }
+      const inputs = [checked.input, ...(setArg.set?.more ?? [])]
+      if (setArg.set !== null && inputs.some((one) => one.options.length === 0)) return { text: "Every question in a set needs options.", isError: true }
+      const raiser: SetRecipient = { about: card.about, name: agent.name }
+      if (raw.distinct !== true && deps.refuseDuplicate && inputs.every((one) => one.options.length > 0)) {
+        const duplicate = await deps.refuseDuplicate(inputs.map((one) => one.title), card.about.workspaceId, raiser)
+        if (duplicate !== null) return { text: duplicateText(duplicate, "agent"), isError: true }
+      }
+      if (setArg.set !== null) {
+        if (!deps.addSet) return { text: "Sets are not available here. Ask each question on its own.", isError: true }
+        const cards = inputs.map((one) => agentCard(agent, space, one))
+        const set: NewCardSet = { title: setArg.set.title, raisedBy: { paneId: agent.paneId, name: agent.name }, about: card.about, recipients: [raiser] }
+        const made = await deps.addSet(set, cards, MAX_OPEN_PER_AGENT)
+        if (!made.ok) return { text: ADD_REFUSALS[made.error], isError: true }
+        deps.limiter.record(agent.paneId)
+        const [first] = made.decisions
+        if (first) await deps.added({ ...first, title: `${set.title} (${cards.length} questions)` }).catch(() => undefined)
+        return { text: `Set ${made.set.id} with ${cards.length} questions is on the owner's Decisions list. You get one message with every answer once the owner sends them. ${WAIT_TEXT}`, isError: false }
+      }
       if (checked.input.options.length === 0) {
         const handed = await deps.handToLead(card, MAX_OPEN_PER_AGENT)
         if (!handed.ok) return { text: LEAD_REFUSALS[handed.error], isError: true }

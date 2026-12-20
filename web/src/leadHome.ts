@@ -6,6 +6,8 @@ import { replyQuestion } from "../../src/shared/openQuestion.js"
 import type { BoardCard } from "./boardCards.js"
 import { durationWords } from "./format.js"
 import { heldAction } from "./leadDesk.js"
+import { setCards } from "./deckSets.js"
+import type { SetView } from "../../src/shared/cardSets.js"
 
 // Lead home: pure helpers for the sentence, counts and cards.
 
@@ -65,9 +67,11 @@ export interface LeadTabDot {
   label: string
 }
 
-export function leadTabBadge(sections: HomeSections): LeadTabDot | null {
-  if (homeCardCount(sections) === 0) return null
-  return { needs: sections.blocking.length > 0, label: "decisions waiting" }
+// Each open set counts as one item, red when any of its questions blocks.
+export function leadTabBadge(sections: HomeSections, sets: readonly Pick<SetView, "cards">[] = []): LeadTabDot | null {
+  const open = sets.filter((set) => setCards(set).length > 0)
+  if (homeCardCount(sections) + open.length === 0) return null
+  return { needs: sections.blocking.length > 0 || open.some((set) => setCards(set).some((card) => card.priority === "blocking")), label: "decisions waiting" }
 }
 
 export interface HomeCounts {

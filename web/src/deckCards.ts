@@ -1,6 +1,8 @@
 import { isOpenDecision, questionOf, type Decision, type DecisionPriority } from "../../src/shared/leadDesk.js"
 import type { PanelChip } from "../../src/shared/panelFields.js"
+import type { SetView } from "../../src/shared/cardSets.js"
 import { CAP_STEP, type SpendCapCard } from "../../src/shared/spendCap.js"
+import { setCards } from "./deckSets.js"
 import { compactTokens } from "./receiptText.js"
 import { cardTime, type HomeCard } from "./leadHome.js"
 
@@ -161,12 +163,14 @@ export function capLines(cap: Pick<SpendCap, "task" | "capTokens" | "note">): { 
 
 // One deck card: a permission ask, a decision or a spend cap. The id is the card's key.
 // advice: the lead's one line on an ask; null while nothing supplies one.
-export type DeckItem = { kind: "ask"; id: string; card: DeckAsk; advice: string | null } | { kind: "decision"; id: string; decision: Decision } | { kind: "cap"; id: string; cap: SpendCap }
+export type DeckItem = { kind: "ask"; id: string; card: DeckAsk; advice: string | null } | { kind: "decision"; id: string; decision: Decision } | { kind: "cap"; id: string; cap: SpendCap } | { kind: "set"; id: string; set: SetView }
 
 export interface DeckItemsInput extends DeckInput {
   asks: readonly DeckAsk[]
   // Tasks stopped at their cap.
   caps?: readonly SpendCap[]
+  // Open card sets; each is one item.
+  sets?: readonly SetView[]
   // The lead's line per ask id, when it gave one.
   advice?: Readonly<Record<string, string>>
 }
@@ -180,7 +184,12 @@ export function deckItems(input: DeckItemsInput): DeckItem[] {
     .sort((a, b) => a.at - b.at)
     .map((card): DeckItem => ({ kind: "ask", id: card.key, card, advice: input.advice?.[card.ask.id]?.trim() || null }))
   const caps = (input.caps ?? []).filter((cap) => !input.leaving.has(cap.id)).map((cap): DeckItem => ({ kind: "cap", id: cap.id, cap }))
-  return [...cards.filter(deliveryFailed).map(asDecision), ...caps, ...asks, ...cards.filter((decision) => !deliveryFailed(decision)).map(asDecision)]
+  // A set sits among the open decisions by its most urgent open question, oldest first.
+  const sets = (input.sets ?? []).filter((set) => !input.leaving.has(set.id) && setCards(set).length > 0)
+  const rank = (item: DeckItem): number => (item.kind === "set" ? Math.min(...setCards(item.set).map((card) => RANK[card.priority])) : item.kind === "decision" ? RANK[item.decision.priority] : 0)
+  const time = (item: DeckItem): number => (item.kind === "set" ? Date.parse(item.set.at) : item.kind === "decision" ? cardTime(item.decision) : 0)
+  const open = [...cards.filter((decision) => !deliveryFailed(decision)).map(asDecision), ...sets.map((set): DeckItem => ({ kind: "set", id: set.id, set }))].sort((a, b) => rank(a) - rank(b) || time(a) - time(b))
+  return [...cards.filter(deliveryFailed).map(asDecision), ...caps, ...asks, ...open]
 }
 
 // How a decision card is drawn: proof (a PR with its checks), decision (a pick with the rest as small links) or the plain one.
@@ -200,7 +209,7 @@ export function proofChecks(chips: readonly PanelChip[] | undefined): { text: st
 
 // What showAbout reads from each card: the space it is about.
 export function itemAbout(item: DeckItem): { about: { workspaceId: string | null } } {
-  return { about: { workspaceId: item.kind === "ask" ? item.card.workspaceId : item.kind === "cap" ? null : item.decision.about.workspaceId } }
+  return { about: { workspaceId: item.kind === "ask" ? item.card.workspaceId : item.kind === "cap" ? null : item.kind === "set" ? item.set.about.workspaceId : item.decision.about.workspaceId } }
 }
 
 // The asks among the home sections' blocking cards.
@@ -219,6 +228,7 @@ export function itemFailed(item: DeckItem): boolean {
 
 // Blocking: every ask, and a blocking decision whose answer hasn't failed.
 export function itemBlocking(item: DeckItem): boolean {
+  if (item.kind === "set") return setCards(item.set).some((card) => card.priority === "blocking")
   return item.kind === "ask" || item.kind === "cap" || (item.decision.priority === "blocking" && !deliveryFailed(item.decision))
 }
 

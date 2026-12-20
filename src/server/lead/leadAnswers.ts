@@ -1,4 +1,5 @@
 import { cardTargets, type NewDoneEntry } from "../../shared/leadDone.js"
+import type { CardSet, SetRecipient } from "../../shared/cardSets.js"
 import { agentDeliveryText, deliveryLine, type Decision, type DecisionAbout, type DecisionDelivery } from "../../shared/leadDesk.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
@@ -45,7 +46,7 @@ export function deliveryAfter(sent: SendOutcome, at: string): DecisionDelivery {
 }
 
 export interface AnswerDeliveryDeps {
-  desk: Pick<LeadDesk, "data" | "setDelivery">
+  desk: Pick<LeadDesk, "data" | "setDelivery" | "setSetDelivery">
   run: RunFresh
   takesMessage: (agent: SnapshotAgent) => boolean
   // The normal send path, as the owner's own message.
@@ -60,6 +61,8 @@ export interface AnswerDeliveryDeps {
 export interface AnswerDelivery {
   // Types a card's answer now, its delivery already saved as "sending"; saves what happened.
   send(decision: Decision, agent: SnapshotAgent): Promise<DecisionDelivery>
+  // Types a sent set's recap to one recipient now, its delivery already saved as "sending"; saves what happened.
+  sendSet(set: CardSet, recipient: SetRecipient, agent: SnapshotAgent): Promise<DecisionDelivery>
   // Each poll: sends waiting answers to agents now free, one per agent.
   deliver(snapshot: EngineSnapshot): Promise<void>
   // An answer waits for this agent, or just went: the lead's messages go after it.
@@ -73,6 +76,9 @@ export function createAnswerDelivery(deps: AnswerDeliveryDeps): AnswerDelivery {
   let sentNow = new Set<string>()
   const iso = (): string => new Date(deps.now()).toISOString()
   const queued = (): Decision[] => deps.desk.data().decisions.filter((decision) => decision.delivery?.state === "queued" && decision.about.paneId !== null)
+  // A recap waiting for an agent: one entry per set and recipient.
+  const queuedSets = (): { set: CardSet; recipient: SetRecipient }[] =>
+    deps.desk.data().sets.flatMap((set) => set.recipients.filter((recipient) => recipient.delivery?.state === "queued" && recipient.about.paneId !== null).map((recipient) => ({ set, recipient })))
 
   const logged = (decision: Decision, delivery: DecisionDelivery): Promise<void> =>
     deps.done?.({ tool: decision.answer === null ? "closing_delivery" : "answer_delivery", targets: cardTargets(decision), summary: `To ${decision.about.agent ?? "the agent"}: ${agentDeliveryText(decision)}`, result: delivery.state }) ?? Promise.resolve()
@@ -85,6 +91,41 @@ export function createAnswerDelivery(deps: AnswerDeliveryDeps): AnswerDelivery {
     await deps.desk.setDelivery(decision.id, after, ["sending"]).catch(() => false)
     if (after.state !== "queued") await logged(decision, after)
     return after
+  }
+
+  const loggedSet = (set: CardSet, recipient: SetRecipient, delivery: DecisionDelivery): Promise<void> =>
+    deps.done?.({ tool: "answer_delivery", targets: cardTargets({ id: set.id, title: set.title, about: recipient.about }), summary: `To ${recipient.name}: ${set.recap ?? set.title}`.split("\n")[0] ?? set.title, result: delivery.state }) ?? Promise.resolve()
+
+  const sendSet = async (set: CardSet, recipient: SetRecipient, agent: SnapshotAgent): Promise<DecisionDelivery> => {
+    sentNow.add(agent.paneId)
+    // A throw may have typed it too: never again.
+    const sent = await deps.send(agent, set.recap ?? "").catch((): SendOutcome => ({ ok: false, status: 502, error: "send_failed" }))
+    const after = deliveryAfter(sent, iso())
+    await deps.desk.setSetDelivery(set.id, agent.paneId, after, ["sending"]).catch(() => false)
+    if (after.state !== "queued") await loggedSet(set, recipient, after)
+    return after
+  }
+
+  const tellSet = (set: CardSet, recipient: SetRecipient, delivery: DecisionDelivery): void => {
+    if (delivery.state === "queued") return
+    deps.notice?.(`Answers to "${set.title}": ${deliveryLine(recipient.name, delivery)}`)
+  }
+
+  const deliverSet = async (fresh: EngineSnapshot, setId: string, paneId: string): Promise<void> => {
+    const set = deps.desk.data().sets.find((one) => one.id === setId)
+    const recipient = set?.recipients.find((one) => one.about.paneId === paneId)
+    if (!set || !recipient || recipient.delivery?.state !== "queued" || sentNow.has(paneId)) return
+    const agent = fresh.agents.find((candidate) => candidate.paneId === paneId)
+    const fate = answerFate(recipient.about, agent, agent !== undefined && deps.takesMessage(agent))
+    if (fate.act === "wait" || (fate.act === "send" && !agent)) return
+    const next = fateDelivery(fate, iso())
+    const saved = await deps.desk.setSetDelivery(setId, paneId, next, ["queued"]).catch(() => false)
+    if (!saved) return
+    if (fate.act === "drop" || !agent) {
+      await loggedSet(set, recipient, next)
+      return tellSet(set, recipient, next)
+    }
+    tellSet(set, recipient, await sendSet(set, recipient, agent))
   }
 
   const tell = (decision: Decision, delivery: DecisionDelivery): void => {
@@ -111,6 +152,7 @@ export function createAnswerDelivery(deps: AnswerDeliveryDeps): AnswerDelivery {
 
   return {
     send,
+    sendSet,
     deliver: async (snapshot) => {
       sentNow = new Set()
       for (const decision of queued()) {
@@ -119,8 +161,14 @@ export function createAnswerDelivery(deps: AnswerDeliveryDeps): AnswerDelivery {
         if (seen && seen.sessionId === (decision.about.sessionId ?? seen.sessionId) && !deps.takesMessage(seen)) continue
         await deps.run((fresh) => deliverOne(fresh, decision.id))
       }
+      for (const { set, recipient } of queuedSets()) {
+        const paneId = recipient.about.paneId ?? ""
+        const seen = snapshot.agents.find((candidate) => candidate.paneId === paneId)
+        if (seen && seen.sessionId === (recipient.about.sessionId ?? seen.sessionId) && !deps.takesMessage(seen)) continue
+        await deps.run((fresh) => deliverSet(fresh, set.id, paneId))
+      }
     },
-    waiting: (paneId) => sentNow.has(paneId) || queued().some((decision) => decision.about.paneId === paneId),
+    waiting: (paneId) => sentNow.has(paneId) || queued().some((decision) => decision.about.paneId === paneId) || queuedSets().some(({ recipient }) => recipient.about.paneId === paneId),
     fate: (about, agent) => answerFate(about, agent, agent !== undefined && deps.takesMessage(agent)),
   }
 }

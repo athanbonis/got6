@@ -3,6 +3,7 @@ import { isRecord } from "./guards.js"
 import { withoutHidden } from "./hiddenText.js"
 import { CHIP_TONES, isTone, MAX_CHIPS, type PanelChip } from "./panelFields.js"
 import { httpsLink } from "./panelText.js"
+import type { SetView } from "./cardSets.js"
 
 // Lead desk: a lead agent that coordinates and brings the owner Decision cards. Agent-neutral.
 
@@ -130,10 +131,14 @@ export interface Decision extends DecisionEvidence {
   applied?: ApplyResult
   // On a card sent to the lead: when Got6 typed it in. Set before typing, so it is never typed twice.
   leadTold?: string
+  // The set (an interview) this card belongs to: it is answered as a draft and sent with the others (see cardSets.ts).
+  setId?: string
+  // The owner's pick on an open set card, kept until the set is sent; the card stays open.
+  draft?: DecisionAnswer
 }
 
 // A card to add, without what the desk fills in itself; the desk's answer to adding one.
-export type NewDecision = Omit<Decision, "id" | "at" | "answer" | "bumpedAt" | "closed">
+export type NewDecision = Omit<Decision, "id" | "at" | "answer" | "bumpedAt" | "closed" | "setId" | "draft">
 export type AddDecision = { ok: true; decision: Decision; bumped: boolean } | { ok: false; error: "too_many" | "too_many_for_agent" }
 
 export function isOpenDecision(decision: Pick<Decision, "answer" | "closed">): boolean {
@@ -218,6 +223,8 @@ export interface LeadDeskView {
   paused: boolean
   decisions: Decision[]
   held: HeldJob[]
+  // Open sets with their cards; the set's cards are not in decisions.
+  sets?: SetView[]
 }
 
 // What the lead reads for a job the owner gave it.
@@ -227,7 +234,7 @@ export function leadJobText(job: Pick<HeldJob, "text" | "space">): string {
 
 export type DecisionCheck = { ok: true; input: DecisionInput } | { ok: false; error: string }
 
-function oneLine(value: unknown, max: number): string | null {
+export function oneLine(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null
   const text = value.replace(/\s+/g, " ").trim()
   return text === "" || text.length > max ? null : text

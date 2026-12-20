@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState, type FormEvent, type RefObject
 import type { CapChoice } from "../../src/shared/spendCap.js"
 import { confirmText } from "../../src/shared/cardActions.js"
 import { MAX_ANSWER_TEXT, questionOf, type Decision } from "../../src/shared/leadDesk.js"
+import type { SetView } from "../../src/shared/cardSets.js"
 import { answerPermission } from "./api.js"
 import { BugDraftPreview } from "./BugDraftPreview.js"
 import { AskCall } from "./AskCall.js"
@@ -10,9 +11,10 @@ import { cardBox, keepBox } from "./keptText.js"
 import { Menu } from "./Menu.js"
 import type { CardContext, ConversationTarget } from "./LeadCards.js"
 import { confirmFor, leadDeskErrorText } from "./leadDesk.js"
-import { answerDecision, answerToLead, answerTyped, dismissDecision, retryDelivery, type LeadDeskResult } from "./leadDeskApi.js"
+import { answerDecision, answerToLead, answerTyped, dismissDecision, retryDelivery, sendSet, type LeadDeskResult } from "./leadDeskApi.js"
 import { cardQuestion, optionButtons, whyLines } from "./leadHome.js"
 import { LeadIcon } from "./LeadIcon.js"
+import { SetCard } from "./SetCard.js"
 import { useReplyUsage } from "./ReplyTag.js"
 import { ProofThumbs } from "./ProofThumbs.js"
 import { proofParts } from "./proofText.js"
@@ -49,6 +51,8 @@ interface Leaving {
 
 interface DeckProps {
   decisions: readonly Decision[]
+  // Open card sets, one deck item each.
+  sets?: readonly SetView[]
   // Allow / Deny asks waiting for the owner.
   asks: readonly DeckAsk[]
   context: CardContext
@@ -62,7 +66,7 @@ interface DeckProps {
   onCap?: (id: string, choice: CapChoice) => Promise<LeadDeskResult>
 }
 
-export function DecisionDeck({ decisions, asks, context, folded, startId = null, caps, onCap }: DeckProps) {
+export function DecisionDeck({ decisions, sets, asks, context, folded, startId = null, caps, onCap }: DeckProps) {
   const [currentId, setCurrentId] = useState<string | null>(startId)
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => readDeckHidden(storage()))
@@ -72,7 +76,7 @@ export function DecisionDeck({ decisions, asks, context, folded, startId = null,
   const [rise, setRise] = useState<string | null>(null)
   // A card takes focus itself, never an answer button: one more Enter must not answer the next card unread.
   const askFocus = useRef<HTMLElement>(null)
-  const cards = deckItems({ decisions, asks, ...(caps === undefined ? {} : { caps }), leaving: gone, hidden })
+  const cards = deckItems({ decisions, asks, ...(sets === undefined ? {} : { sets }), ...(caps === undefined ? {} : { caps }), leaving: gone, hidden })
   const place = deckPlace(cards, currentId)
   const card = cards[place]
   const failedIds = cards.filter(itemFailed).map((item) => item.id).join(",")
@@ -177,7 +181,7 @@ export function DecisionDeck({ decisions, asks, context, folded, startId = null,
 
   if (folded && !shown && card) {
     const blocking = itemBlocking(card)
-    const line = card.kind === "ask" ? permissionAskText(card.card.agent, card.card.ask) : card.kind === "cap" ? capLines(card.cap).question : questionOf(card.decision)
+    const line = card.kind === "ask" ? permissionAskText(card.card.agent, card.card.ask) : card.kind === "cap" ? capLines(card.cap).question : card.kind === "set" ? card.set.title : questionOf(card.decision)
     return (
       <div className="deck deck-folded">
         <button type="button" className="deck-line" onClick={() => setShown(true)} aria-label={`${cards.length} ${cards.length === 1 ? "decision" : "decisions"}: show`}>
@@ -199,11 +203,11 @@ export function DecisionDeck({ decisions, asks, context, folded, startId = null,
       {cards.length > 1 && <span className="deck-sheet s1" aria-hidden="true" />}
       {leaving !== null && !still && (
         <div className="deck-leaving" aria-hidden="true">
-          <ItemCard item={leaving.item} cards={cards} index={0} total={0} context={context} picked={leaving.option} error={null} busy focusRef={null} rising={false} onStep={() => undefined} onAnswer={() => undefined} onTyped={() => undefined} onRetry={() => undefined} onToLead={() => undefined} onDismiss={() => undefined} onHide={() => undefined} />
+          <ItemCard item={leaving.item} cards={cards} index={0} total={0} context={context} picked={leaving.option} error={null} busy focusRef={null} rising={false} onStep={() => undefined} onAnswer={() => undefined} onSend={() => undefined} onTyped={() => undefined} onRetry={() => undefined} onToLead={() => undefined} onDismiss={() => undefined} onHide={() => undefined} />
         </div>
       )}
       {still && leaving !== null ? (
-        <ItemCard item={leaving.item} cards={cards} index={place} total={cards.length} context={context} picked={leaving.option} error={null} busy focusRef={null} rising={false} onStep={() => undefined} onAnswer={() => undefined} onTyped={() => undefined} onRetry={() => undefined} onToLead={() => undefined} onDismiss={() => undefined} onHide={() => undefined} />
+        <ItemCard item={leaving.item} cards={cards} index={place} total={cards.length} context={context} picked={leaving.option} error={null} busy focusRef={null} rising={false} onStep={() => undefined} onAnswer={() => undefined} onSend={() => undefined} onTyped={() => undefined} onRetry={() => undefined} onToLead={() => undefined} onDismiss={() => undefined} onHide={() => undefined} />
       ) : card ? (
         <ItemCard
           key={card.id}
@@ -223,8 +227,10 @@ export function DecisionDeck({ decisions, asks, context, folded, startId = null,
             // The same answer path as before: the server decides on its own fresh state.
             if (card.kind === "cap") return answer(card, option, async () => (onCap === undefined ? { ok: false, error: "ask_gone" } : onCap(card.id, CAP_CHOICES[option] ?? "stop")))
             if (card.kind === "ask") return answer(card, option, async () => ((await answerPermission(card.card.ask.id, askChoice(option))) ? { ok: true } : { ok: false, error: "ask_gone" }))
+            if (card.kind === "set") return
             answer(card, option, () => answerDecision(card.id, option, card.decision.options[option] ?? ""))
           }}
+          onSend={(early) => answer(card, null, () => sendSet(card.id, early))}
           onTyped={(text) => answer(card, null, () => answerTyped(card.id, text))}
           onRetry={() => void act(card, () => retryDelivery(card.id))}
           onToLead={() => void act(card, () => answerToLead(card.id))}
@@ -259,6 +265,7 @@ interface CardProps {
   onStep: (id: string) => void
   onAnswer: (option: number) => void
   onTyped: (text: string) => void
+  onSend: (early: boolean) => void
   onRetry: () => void
   onToLead: () => void
   onDismiss: () => void
@@ -272,6 +279,29 @@ interface ItemProps extends Omit<CardProps, "decision"> {
 }
 
 function ItemCard({ item, focusRef, ...rest }: ItemProps) {
+  if (item.kind === "set") {
+    const top = rest.total > 0 ? <Pager cards={rest.cards} index={rest.index} onStep={rest.onStep} /> : null
+    const paneId = item.set.about.paneId ?? item.set.raisedBy?.paneId ?? null
+    const target: ConversationTarget = { workspaceId: item.set.about.workspaceId, paneId, at: Date.parse(item.set.at) }
+    return (
+      <SetCard
+        item={item}
+        context={rest.context}
+        focusRef={focusRef ?? null}
+        rising={rest.rising}
+        busy={rest.busy}
+        error={rest.error}
+        onSend={rest.onSend}
+        top={
+          <>
+            {top}
+            <span className="deck-about">{item.set.about.space ?? ""}</span>
+            {rest.total > 0 && <CardMenu target={target} context={rest.context} leave={null} onLeave={() => undefined} />}
+          </>
+        }
+      />
+    )
+  }
   if (item.kind === "ask") return <AskCard item={item} focusRef={focusRef} {...rest} />
   if (item.kind === "cap") return <CapCard item={item} focusRef={focusRef} {...rest} />
   return <DeckCard decision={item.decision} focusRef={focusRef} {...rest} />

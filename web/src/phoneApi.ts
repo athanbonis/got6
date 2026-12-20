@@ -94,7 +94,7 @@ export const removeAllDevices = () => call("/api/phone/devices", "DELETE", undef
 export const pairPhone = (code: string, name: string) => call("/api/phone/pair", "POST", { code, name }, (body) => (isRecord(body) && typeof body.name === "string" ? { name: body.name } : null))
 export const fetchMe = () => call("/api/phone/me", "GET", undefined, readMe)
 export const fetchPhoneLead = () =>
-  call("/api/phone/lead", "GET", undefined, (body) => (isRecord(body) && Array.isArray(body.messages) && Array.isArray(body.decisions) ? (body as unknown as PhoneLeadView) : null))
+  call("/api/phone/lead", "GET", undefined, (body) => (isRecord(body) && Array.isArray(body.messages) && Array.isArray(body.decisions) ? ({ ...body, sets: Array.isArray(body.sets) ? body.sets : [] } as unknown as PhoneLeadView) : null))
 export const sendToLeadPane = (paneId: string, text: string) => call("/api/messages", "POST", { paneId, text }, nothing)
 export const sendLeadJob = (text: string) => call("/api/lead-desk/job", "POST", { text, workspaceId: null }, nothing)
 export const answerCard = (id: string, option: number, text: string) => call(`/api/lead-desk/decisions/${encodeURIComponent(id)}/answer`, "POST", { option, text }, nothing)
