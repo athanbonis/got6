@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "vitest"
 import { LEAD_HEADER } from "../../src/server/core/leadHeader.js"
 import { redactSecrets } from "../../src/server/core/redactText.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
-import type { ProbeFetch } from "../../src/server/settings/providerProbe.js"
+import { PROBE_MAX_BYTES, type ProbeFetch } from "../../src/server/settings/providerProbe.js"
 import { registerProviderRoutes } from "../../src/server/settings/providerRoutes.js"
 import { openProvidersStore, type ProvidersStore } from "../../src/server/settings/providersStore.js"
 import { oldProviders } from "./oldProviders.js"
@@ -309,7 +309,7 @@ test("Test: refused key, redirect, timeout, no answer, too large, not a list; th
     [reply(401, `bad key ${KEY}`), "refused_key"],
     [reply(302, `moved to http://evil.example/${KEY}`), "redirect"],
     [new Error(`connect failed ${KEY}`), "no_answer"],
-    [reply(200, "x".repeat(300 * 1024)), "too_large"],
+    [reply(200, "x".repeat(PROBE_MAX_BYTES + 1)), "too_large"],
     [reply(200, `<html>${KEY}</html>`), "not_a_list"],
     [reply(500, `oops ${KEY}`), "status"],
   ]
@@ -320,6 +320,15 @@ test("Test: refused key, redirect, timeout, no answer, too large, not a list; th
     expect(out.body).not.toContain(KEY)
     expect(out.body).not.toContain("evil.example")
   }
+})
+
+test("Test: a list the size of OpenRouter's (about 1 MB) is read", async () => {
+  await serve()
+  const id = (await call("POST", "/api/providers", { type: "local", label: "Ollama", key: KEY })).json().id
+  const data = Array.from({ length: 400 }, (_, i) => ({ id: `vendor/model-${i}`, description: "d".repeat(2400) }))
+  answers.value = reply(200, JSON.stringify({ data }))
+  const out = await call("POST", `/api/providers/${id}/test`)
+  expect(out.json()).toMatchObject({ ok: true, count: 400 })
 })
 
 test("Test: a fetch that never answers ends within the limit", async () => {
