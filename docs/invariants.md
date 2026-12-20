@@ -451,3 +451,11 @@ Ending an agent (the owner's dialog, the lead's `end_agent`, a space delete, a f
 - `server/unfinishedTasks.test.ts`: "an agent finished its task when a real task has a later final reply"
 - `server/leadFreeSlot.test.ts`: "the agent that replaces a freed one gets a pointer to its handoff notes in the first message"; "no notes, no pointer"; "the shown name follows the plan title unless named explicitly"
 - `web/worktreeCleanup.test.ts`: "a retired worktree is only told about: no box, never in the request, never ticked"
+
+## 39. An upgrade keeps the owner's data, or does not start
+
+Before any store opens, a data folder without the current `dataVersion` is copied to `backups/` (the last 3 stay) and then upgraded step by step. A step that fails puts back the files it touched, says so, and Got6 does not start: it never runs on empty data in place of data it could not read. Data older than 0.12 is refused with a start-fresh message and never changed or wiped. A write keeps any top-level field it does not know (a rollback, or a newer build's `sets` in `lead-desk.json`, loses nothing). Clean-up removes only `*.tmp` older than an hour and `providers.json.before-list-*` older than a week.
+
+- `server/dataUpgrade.test.ts`: "keeps every space, agent, worktree record, decision, setting and key" (saved folders from 0.12, 0.13, 0.14, 0.15, each with a repo space and a plain folder space); "keeps all of it after the stores write again, and a second start changes nothing"; "lead-desk.json with a sets list keeps it, and without one gets none"
+- `server/dataVersion.test.ts`: "a failed step puts the files back, says so and does not start"; "refuses a broken data-version.json instead of starting blank"; "keeps the last three backups"; "is told apart by shape and never changed"; "removes old tmp and before-list copies only, in the data folder only"
+- `server/stateJson.test.ts`: "keeps a key it does not know (lead-desk.json with sets) and uses the new value when the build writes it"; "never lowers a version a newer build wrote"

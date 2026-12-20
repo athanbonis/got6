@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Data safety: the data folder has one `dataVersion` (`data-version.json`). At start, an older folder is copied to `backups/` (the last 3 stay) and upgraded; a failed upgrade puts your files back, says so and does not start. A folder from before 0.12 is refused with a start-fresh message and left as it is. Every state file now has a version, and a write keeps fields it does not know, so going back to an older Got6 loses nothing. Left-over `*.tmp` files and old `providers.json.before-list-*` copies are removed.
+
 ## v0.15.0
 
 ### Changed
