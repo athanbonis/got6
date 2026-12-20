@@ -12,6 +12,8 @@ import { followAnswer, type FollowDeps } from "./talkAnswer.js"
 import { withSaid } from "./talkOverlayView.js"
 import { recordTalkTurn, turnTimes } from "./talkTimes.js"
 import { ensureVoiceModel, transcribe, voiceReady, voiceModelProblem } from "./voiceEngine.js"
+import { liveWords } from "./voiceLive.js"
+import { LIVE_DEPS } from "./useVoice.js"
 import { readVoicePrefs } from "./voicePrefs.js"
 import { RecordingError, startRecording, type Recorder } from "./voiceRecorder.js"
 import { voiceProblemText } from "./voiceText.js"
@@ -28,10 +30,6 @@ const FOLLOW: FollowDeps = {
     return () => window.clearTimeout(timer)
   },
 }
-
-// Live words while the owner speaks: a pass about this often, once there is half a second of audio.
-const LIVE_MS = 1000
-const LIVE_MIN_SAMPLES = 8000
 
 export interface Talk {
   shown: boolean
@@ -103,8 +101,6 @@ export function useTalk(options: TalkOptions): Talk {
   const listen = (): void => {
     let pause = PAUSE_START
     let ended = false
-    let peeking = false
-    let lastPeek = 0
     setPartial(null)
     const pending = startRecording({
       echoCancellation: true,
@@ -119,15 +115,11 @@ export function useTalk(options: TalkOptions): Talk {
           dispatch.current({ kind: "paused" })
           return
         }
-        // Live words: write down what was heard so far, one pass at a time, once speech started.
-        if (!pause.heard || peeking || at - lastPeek < LIVE_MS) return
-        peeking = true
-        lastPeek = at
-        void livePass(pending, () => !ended && mic.current === pending).finally(() => {
-          peeking = false
-        })
+        // Live words: write down what was heard so far, once speech started.
+        live.tick(at, pause.heard)
       },
     })
+    const live = liveWords(pending, { language: "english", still: () => !ended && mic.current === pending, onText: setPartial }, LIVE_DEPS)
     mic.current = pending
     pending.catch((error: unknown) => {
       if (mic.current !== pending) return
@@ -136,19 +128,6 @@ export function useTalk(options: TalkOptions): Talk {
     })
     // The model loads while the owner speaks.
     void ensureVoiceModel(readVoicePrefs())
-  }
-
-  // One live pass over the audio so far; skipped until the model is loaded, so the first words never wait on it.
-  const livePass = async (pending: Promise<Recorder>, still: () => boolean): Promise<void> => {
-    if (!voiceReady()) return
-    try {
-      const audio = (await pending).peek()
-      if (audio.length < LIVE_MIN_SAMPLES) return
-      const text = (await transcribe(audio, "english")).trim()
-      if (still() && text !== "") setPartial(text)
-    } catch {
-      // A live pass that fails only leaves the words for the final pass.
-    }
   }
 
   const stopListening = (): void => {

@@ -26,7 +26,8 @@ export function MicButton({ voice, disabled }: { voice: Voice; disabled?: boolea
 }
 
 // One short line: what the mic is doing, or what went wrong.
-export function VoiceNote({ voice }: { voice: Voice }) {
+// Live words show here when the box cannot draw them itself (inBox false).
+export function VoiceNote({ voice, inBox = false }: { voice: Voice; inBox?: boolean }) {
   if (!voice.enabled) return null
   if (voice.problem !== null) {
     return (
@@ -38,7 +39,15 @@ export function VoiceNote({ voice }: { voice: Voice }) {
       </span>
     )
   }
+  const live = !inBox && voice.live !== null ? <span className="voice-live">{voice.live}</span> : null
   if (voice.state === "recording") {
+    if (live !== null) {
+      return (
+        <span className="muted small voice-note" role="status">
+          {live}
+        </span>
+      )
+    }
     return (
       <span className="muted small voice-note" role="status">
         <span className="voice-level" aria-hidden="true">
@@ -54,7 +63,7 @@ export function VoiceNote({ voice }: { voice: Voice }) {
   if (voice.state === "working") {
     return (
       <span className="muted small voice-note" role="status">
-        {voice.downloading === null ? "Transcribing on this computer" : `Getting the voice model: ${voice.downloading}%`}
+        {live ?? (voice.downloading === null ? "Transcribing on this computer" : `Getting the voice model: ${voice.downloading}%`)}
       </span>
     )
   }

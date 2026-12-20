@@ -98,6 +98,7 @@ A message to an agent shows as a bubble the moment Send is pressed (`web/src/pen
 - `server/heldPrompts.test.ts`: "a held prompt keeps its pictures through the file and types them with the text"; `server/codexImagesSend.test.ts`: "a held prompt keeps its pictures"
 - `server/appUpdate.test.ts`: "held while waiting; after a failed update they are typed once and the error shows"
 - `server/hibernateApp.test.ts`: "a wake that cannot start answers an error and stores nothing, so the composer keeps the text; the retry delivers it once"
+- Voice: the mic's live words are drawn after the caret and are never in the box's text; the final pass inserts the words once, after what was typed. `web/voiceLive.test.ts`: "live words are marked at the caret and never put into what was typed"; "the final pass replaces the live words, with the typed text kept as it was"
 - `server/leadQueue.test.ts`: "at most 10 held per agent; more is refused and nothing is lost"
 - `server/leadQueue.test.ts`: "the queue is saved on each change and comes back in order"
 - `web/talkLoop.test.ts` (Talk mode): "words that come after a stop go into the box once, never sent"; "stop from each phase: everything stops, and only what runs there is stopped"

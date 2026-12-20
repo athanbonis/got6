@@ -40,6 +40,7 @@ import { tap } from "./haptics.js"
 import { HapticHit } from "./HapticHit.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useVoice } from "./useVoice.js"
+import { liveMark } from "./voiceInsert.js"
 import { appendTranscript } from "./voiceInsert.js"
 import { beginSend, endSend } from "./sendSlide.js"
 import type { OptimisticSend } from "./usePendingSends.js"
@@ -284,7 +285,6 @@ export function Composer(props: ComposerProps) {
   const wide = useWide()
   const hasTools = !wide && props.formatAside !== undefined
   const toolsOpen = hasTools && toolsWanted
-  useAutoHeight(input, mirror, text, props.room, rows)
 
   useLayoutEffect(() => {
     const element = input.current
@@ -337,6 +337,11 @@ export function Composer(props: ComposerProps) {
     apply: edit,
     maxLength: MAX_TEXT_LENGTH,
   })
+  // The live words sit at the caret, where the final ones will go.
+  const voiceMark = liveMark(text, selection.end, voice.live)
+  // The box grows for the live words too, so none of them are cut off.
+  const sized = voiceMark === null ? text : text.slice(0, voiceMark.at) + voiceMark.text
+  useAutoHeight(input, mirror, sized, props.room, rows)
 
   // Tab takes the grey text: the rest of the word, or the whole name in place of what was typed.
   const acceptGhost = (ghost: NonNullable<typeof ac.ghost>): void => {
@@ -938,8 +943,8 @@ export function Composer(props: ComposerProps) {
           </span>
         )}
         <div className="composer-field">
-          <textarea ref={mirror} className="composer-mirror" rows={rows} value={text} readOnly tabIndex={-1} aria-hidden="true" />
-          <ComposeHighlight input={input} text={text} names={names} ghost={ac.ghost === null || ac.picker !== null ? null : { at: ac.ghost.to, text: ac.ghost.text, replace: ac.ghost.replace }} />
+          <textarea ref={mirror} className="composer-mirror" rows={rows} value={sized} readOnly tabIndex={-1} aria-hidden="true" />
+          <ComposeHighlight input={input} text={text} names={names} ghost={voiceMark !== null ? { ...voiceMark, replace: false, voice: true } : ac.ghost === null || ac.picker !== null ? null : { at: ac.ghost.to, text: ac.ghost.text, replace: ac.ghost.replace }} />
           <textarea
             ref={input}
             id={`${id}-input`}
@@ -948,7 +953,7 @@ export function Composer(props: ComposerProps) {
             value={text}
             maxLength={MAX_TEXT_LENGTH}
             disabled={disabled}
-            placeholder={disabled ? ENGINE_DOWN_TEXT : (props.placeholder ?? composerHint(channelLabel, agents, true))}
+            placeholder={disabled ? ENGINE_DOWN_TEXT : voiceMark !== null ? "" : (props.placeholder ?? composerHint(channelLabel, agents, true))}
             role="combobox"
             aria-expanded={listOpen}
             aria-controls={listOpen ? openListId : undefined}
@@ -1014,9 +1019,9 @@ export function Composer(props: ComposerProps) {
         {/* Desktop: the Lead's Ask / Auto and "Where we stand?" sit beside attach. */}
         {wide && props.formatAside !== undefined && <span className="composer-aside-row">{props.formatAside}</span>}
         <MicButton voice={voice} disabled={disabled} />
-        <VoiceNote voice={voice} />
+        <VoiceNote voice={voice} inBox={voiceMark !== null} />
         {props.beside}
-        {ac.ghost !== null && ac.picker === null && (
+        {ac.ghost !== null && ac.picker === null && voiceMark === null && (
           <span className="muted small composer-hint" aria-live="polite">
             <kbd>Tab</kbd> {ac.ghost.replace ? "replace" : "accept"} <kbd>Esc</kbd> hide
             <span className="visually-hidden">. Suggestion {ac.ghost.name}</span>

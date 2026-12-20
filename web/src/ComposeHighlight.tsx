@@ -29,6 +29,8 @@ export interface GhostMark {
   text: string
   // A whole name that replaces the typed word, drawn as a pill.
   replace: boolean
+  // The mic's live words, not autocomplete.
+  voice?: boolean
 }
 
 export function ComposeHighlight({ input, text, names, ghost }: { input: RefObject<HTMLTextAreaElement | null>; text: string; names: readonly string[]; ghost?: GhostMark | null }) {
@@ -88,7 +90,7 @@ export function ComposeHighlight({ input, text, names, ghost }: { input: RefObje
       {ghost != null && (
         <div ref={ghostLayer} className="composer-highlight composer-ghost-layer" aria-hidden="true">
           <span className="ac-pad">{text.slice(0, ghost.at)}</span>
-          <span className={ghost.replace ? "ac-pill" : "ac-ghost"}>{ghost.text}</span>
+          <span className={ghost.voice === true ? "voice-live" : ghost.replace ? "ac-pill" : "ac-ghost"}>{ghost.text}</span>
         </div>
       )}
     </>

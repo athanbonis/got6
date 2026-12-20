@@ -3,7 +3,9 @@ import type { Selection, TextEdit } from "./composeFormat.js"
 import { insertTranscript } from "./voiceInsert.js"
 import { languageName, useVoicePrefs } from "./voicePrefs.js"
 import { IDLE_PRESS, pressStep, type PressAction, type PressEvent, type PressState } from "./voicePress.js"
-import { ensureVoiceModel, transcribe, useVoiceStatus, voiceModelProblem } from "./voiceEngine.js"
+import { pauseStep, PAUSE_START } from "./pauseDetect.js"
+import { ensureVoiceModel, transcribe, useVoiceStatus, voiceModelProblem, voiceReady } from "./voiceEngine.js"
+import { liveWords, type LiveDeps } from "./voiceLive.js"
 import { RecordingError, startRecording, type Recorder } from "./voiceRecorder.js"
 import { micState, type MicState, type VoicePhase, type VoiceProblem } from "./voiceText.js"
 
@@ -13,8 +15,13 @@ export interface VoiceField {
   end: number
 }
 
+// Live passes run on the device's own model, like the final one.
+export const LIVE_DEPS: LiveDeps = { ready: voiceReady, transcribe, now: () => performance.now() }
+
 export interface Voice {
   enabled: boolean
+  // While recording and transcribing: the words heard so far, not yet in the text. The final pass replaces them.
+  live: string | null
   state: MicState
   problem: VoiceProblem | null
   // 0 to 100 while the model downloads, else null.
@@ -37,6 +44,7 @@ export function useVoice(options: { getField: () => VoiceField | null; apply: (e
   const status = useVoiceStatus()
   const [phase, setPhase] = useState<VoicePhase>("idle")
   const [problem, setProblem] = useState<VoiceProblem | null>(null)
+  const [live, setLive] = useState<string | null>(null)
   const press = useRef<PressState>(IDLE_PRESS)
   const phaseRef = useRef<VoicePhase>("idle")
   const recorder = useRef<Promise<Recorder> | null>(null)
@@ -67,6 +75,8 @@ export function useVoice(options: { getField: () => VoiceField | null; apply: (e
     } catch (error) {
       setProblem(error instanceof RecordingError ? error.problem : "transcribe")
     } finally {
+      // The final words are in (or nothing was heard): the live ones go in the same render.
+      setLive(null)
       move("idle")
     }
   }
@@ -78,8 +88,19 @@ export function useVoice(options: { getField: () => VoiceField | null; apply: (e
         return
       }
       setProblem(null)
+      setLive(null)
       move("recording")
-      const pending = startRecording()
+      let pause = PAUSE_START
+      const pending = startRecording({
+        keepSamples: true,
+        onLevel: (rms, at) => {
+          if (recorder.current !== pending) return
+          // Only whether speech started counts here; the owner ends the recording, not a pause.
+          pause = pauseStep(pause, rms, at).state
+          words.tick(at, pause.heard)
+        },
+      })
+      const words = liveWords(pending, { language: languageName(latest.current.prefs.language), still: () => recorder.current === pending, onText: setLive }, LIVE_DEPS)
       recorder.current = pending
       // The model loads while you talk.
       void ensureVoiceModel(latest.current.prefs)
@@ -88,6 +109,7 @@ export function useVoice(options: { getField: () => VoiceField | null; apply: (e
         recorder.current = null
         press.current = IDLE_PRESS
         setProblem(error instanceof RecordingError ? error.problem : "unsupported")
+        setLive(null)
         move("idle")
       })
     } else if (action === "stop" && recorder.current !== null && phaseRef.current === "recording") {
@@ -116,6 +138,7 @@ export function useVoice(options: { getField: () => VoiceField | null; apply: (e
   const isKey = (event: KeyboardEvent): boolean => event.key === " " || event.key === "Enter"
   return {
     enabled: prefs.on,
+    live: phase === "idle" ? null : live,
     state: micState({ phase, problem }),
     problem,
     downloading: status.phase === "loading" ? status.percent : null,

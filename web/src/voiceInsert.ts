@@ -22,3 +22,14 @@ export function appendTranscript(value: string, transcript: string): string {
   const edit = insertTranscript(value, { start: value.length, end: value.length }, transcript, undefined)
   return edit === null ? value : value + edit.text
 }
+
+// The mic's live words, drawn after the caret as marked text that is not in the box's value, so typing goes on as it
+// is. Spaced as the final insert will be. Null when there are none, or when text follows the caret (the words would
+// cover it; the note under the box shows them then).
+export function liveMark(value: string, caret: number, live: string | null): { at: number; text: string } | null {
+  if (live === null || live.trim() === "") return null
+  const at = Math.min(Math.max(caret, 0), value.length)
+  if (value.slice(at).trim() !== "") return null
+  const edit = insertTranscript(value.slice(0, at), { start: at, end: at }, live, undefined)
+  return edit === null ? null : { at, text: edit.text }
+}
