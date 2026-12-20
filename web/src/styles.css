@@ -3170,6 +3170,8 @@ button.step-head:focus-visible {
 .msg-sending svg { display: inline-block; vertical-align: top }
 .msg-notsent { font-size: 12px; line-height: 1.2; color: var(--muted); margin-top: 3px }
 .msg-notsent .link { font-size: inherit }
+/* "Copied" or why a copy failed; empty, it takes no room but stays a live region. */
+.copy-status:empty { margin: 0 }
 
 .role-models {
   width: 100%;

@@ -1,9 +1,10 @@
 import type { Message, ReactionEmoji } from "../../src/shared/types.js"
 import type { ActionIconName } from "./actionIcons.js"
 import { MESSAGE_UNREAD_LABEL } from "./markUnread.js"
+import { toPlainText } from "./richText.js"
 
-export type ReplyActionId = "goAhead" | "gotIt" | "reply" | "speak" | "details" | "steps" | "screen"
-export type MessageActionId = ReplyActionId | "copy" | "markUnread"
+export type ReplyActionId = "goAhead" | "gotIt" | "reply" | "speak" | "copy" | "details" | "steps" | "screen"
+export type MessageActionId = ReplyActionId | "selectText" | "markUnread"
 
 export interface MessageAction<Id extends MessageActionId = MessageActionId> {
   id: Id
@@ -34,6 +35,7 @@ export function replyActions(state: ReplyState): MessageAction<ReplyActionId>[] 
   actions.push({ id: "gotIt", label: "Got it", icon: "check", emoji: "✅", disabled: state.reactions.includes("✅") })
   actions.push({ id: "reply", label: "Reply", icon: "reply", disabled: !state.usable })
   if (state.fromLead) actions.push({ id: "speak", label: state.speaking ? "Stop" : "Read aloud", icon: state.speaking ? "stopSpeaking" : "speak", disabled: false })
+  actions.push({ id: "copy", label: "Copy", icon: "copy", disabled: false })
   if (state.details) actions.push({ id: "details", label: "Details", icon: "details", disabled: false })
   if (state.activity) {
     actions.push({ id: "steps", label: "What it did", icon: "steps", disabled: false })
@@ -46,7 +48,14 @@ export function replyActions(state: ReplyState): MessageAction<ReplyActionId>[] 
 export function sheetActions(kind: Message["kind"], state: ReplyState): { reactions: MessageAction[]; rows: MessageAction[] } {
   const own = kind === "reply" ? replyActions(state) : []
   const rows: MessageAction[] = own.filter((action) => action.emoji === undefined)
-  if (kind !== "blocked") rows.push({ id: "copy", label: "Copy text", icon: "copy", disabled: false })
+  if (kind === "prompt") rows.push({ id: "copy", label: "Copy", icon: "copy", disabled: false })
+  // A long-press opens this sheet instead of the phone's selection; this item gives the selection back.
+  if (kind !== "blocked") rows.push({ id: "selectText", label: "Select text", icon: "selectText", disabled: false })
   rows.push({ id: "markUnread", label: MESSAGE_UNREAD_LABEL, icon: "markUnread", disabled: false })
   return { reactions: own.filter((action) => action.emoji !== undefined), rows }
+}
+
+// What Copy puts on the clipboard: a reply as it reads on screen, without the formatting marks; the owner's own text as typed.
+export function copyableText(kind: Message["kind"], text: string): string {
+  return kind === "reply" ? toPlainText(text) : text
 }

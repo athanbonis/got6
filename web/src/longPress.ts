@@ -9,6 +9,9 @@ export const SWALLOW_CLICK_MS = 700
 // Links, buttons, chips and fields keep their own press and long-press.
 export const OWN_PRESS_SELECTOR = "a, button, input, textarea, select, label, [contenteditable='true'], .path-link, .paste-chip"
 
+// Set on the message while a finger is down on it: CSS turns off the phone's text selection and callout for that time.
+export const PRESSING_ATTRIBUTE = "data-long-press"
+
 export function startsLongPress(pointerType: string, button: number, onOwnTarget: boolean): boolean {
   return pointerType === "touch" && button === 0 && !onOwnTarget
 }
