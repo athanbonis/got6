@@ -37,7 +37,7 @@ const TAGS: Record<Exclude<SetupCheck["state"], "ready">, string> = { "sign-in":
 // What does not work without it.
 const WITHOUT: Partial<Record<CheckId, string>> = {
   gh: "Adds PR and CI status.",
-  git: "Without it, Got6 can't clone repos or make spaces.",
+  git: "Needed for repo spaces. A plain space works without it.",
 }
 
 const NO_ANSWER = "Its sign-in could not be checked just now (no answer in time, or GitHub busy). See what it says in a terminal, then check again."
