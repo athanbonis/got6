@@ -95,6 +95,11 @@ export function saveDraft(setId: string, cardId: string, option: number | null, 
   return call(`/api/lead-desk/sets/${encodeURIComponent(setId)}/draft`, "POST", { cardId, ...(option === null ? {} : { option }), text }, nothing)
 }
 
+// The owner emptied the typed answer: the draft is taken off (the question counts as unanswered again).
+export function clearDraft(setId: string, cardId: string): Promise<LeadDeskResult> {
+  return call(`/api/lead-desk/sets/${encodeURIComponent(setId)}/draft`, "POST", { cardId, clear: true }, nothing)
+}
+
 // Sends the set: every draft becomes an answer; early: even with questions left (they go as unanswered).
 export function sendSet(setId: string, early: boolean): Promise<LeadDeskResult> {
   return call(`/api/lead-desk/sets/${encodeURIComponent(setId)}/send`, "POST", early ? { early: true } : {}, nothing)

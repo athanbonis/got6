@@ -442,6 +442,30 @@ test("a text-only draft is saved, survives a restart, and is what sending the se
   expect(again.data().sets[0]?.recap).toContain("Neither, use B")
 })
 
+test("clearing a typed answer takes the draft off: it stays off after a restart and the question is sent as unanswered", async () => {
+  const { desk, added, saved } = await setDesk()
+  if (!added.ok) throw new Error("no set")
+  const [first, second] = added.decisions
+  if (!first || !second) throw new Error("no cards")
+  await desk.setDraft(added.set.id, first.id, { option: null, shown: "Neither", at: "t1" })
+  await desk.setDraft(added.set.id, second.id, { option: 1, shown: "No", at: "t1" })
+  expect((await desk.setDraft(added.set.id, first.id, { option: null, shown: "", at: "t2", clear: true })).ok).toBe(true)
+  // Again: nothing there, still fine.
+  expect((await desk.setDraft(added.set.id, first.id, { option: null, shown: "", at: "t3", clear: true })).ok).toBe(true)
+  expect(desk.data().decisions.find((one) => one.id === first.id)?.draft).toBeUndefined()
+  expect(desk.data().decisions.find((one) => one.id === second.id)?.draft).toMatchObject({ option: 1 })
+  const again = createMemoryLeadDesk(async () => undefined, parseLeadDesk(saved()))
+  expect(again.data().decisions.find((one) => one.id === first.id)?.draft).toBeUndefined()
+  expect(await again.submitSet(added.set.id, { at: "t4", early: false, deliveries: {} })).toMatchObject({ ok: false, error: "unanswered" })
+  const sent = await again.submitSet(added.set.id, { at: "t4", early: true, deliveries: {} })
+  expect(sent.ok).toBe(true)
+  expect(again.data().decisions.find((one) => one.id === first.id)?.closed).toMatchObject({ reason: "unanswered" })
+  expect(again.data().decisions.find((one) => one.id === first.id)?.answer).toBeNull()
+  expect(again.data().sets[0]?.recap).toContain("→ unanswered")
+  // Refused once sent.
+  expect(await again.setDraft(added.set.id, first.id, { option: null, shown: "", at: "t5", clear: true })).toMatchObject({ ok: false, error: "submitted" })
+})
+
 test("a set card can't be answered on its own", async () => {
   const { desk, added } = await setDesk()
   if (!added.ok) throw new Error("no set")

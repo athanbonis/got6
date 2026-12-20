@@ -50,6 +50,8 @@ export interface DraftInput {
   shown: string
   at: string
   device?: string
+  // Takes the draft off (an answer the owner cleared); idempotent. option and shown are not looked at.
+  clear?: true
 }
 export type CloseDecision = { ok: true; decision: Decision } | { ok: false; error: "not_found" | "answered" | "closed" }
 export type AnnotateDecision = { ok: true; decision: Decision } | { ok: false; error: "not_found" | "answered" | "closed" | "not_agent_card" | "bad_pick" }
@@ -387,6 +389,11 @@ export function createMemoryLeadDesk(persist: (text: string) => Promise<void> = 
         if (set.submitted !== undefined) return { next: null, result: { ok: false, error: "submitted" } }
         if (found.answer !== null) return { next: null, result: { ok: false, error: "answered" } }
         if (found.closed !== undefined) return { next: null, result: { ok: false, error: "closed" } }
+        if (input.clear === true) {
+          if (found.draft === undefined) return { next: null, result: { ok: true, decision: found } }
+          const { draft: _gone, ...bare } = found
+          return { next: { ...current, decisions: current.decisions.map((old) => (old.id === cardId ? bare : old)) }, result: { ok: true, decision: bare } }
+        }
         const { option, shown } = input
         if (option !== null && (!validIndex(option, found.options.length))) return { next: null, result: { ok: false, error: "bad_option" } }
         if (option !== null && found.options[option] !== shown) return { next: null, result: { ok: false, error: "changed" } }

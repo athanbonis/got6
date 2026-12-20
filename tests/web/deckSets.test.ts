@@ -1,8 +1,8 @@
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import type { SetView } from "../../src/shared/cardSets.js"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import { deckItems, itemBlocking } from "../../web/src/deckCards.js"
-import { nextOpen, progressText, prunePicks, readPlaces, sendNowText, setProgress, startPlace, stepSet, SUMMARY, summaryRows, textToSave, withBase, writePlace } from "../../web/src/deckSets.js"
+import { nextOpen, progressText, prunePicks, readPlaces, sendNowText, setProgress, startPlace, stepSet, SUMMARY, summaryRows, textAction, afterPause, withBase, writePlace } from "../../web/src/deckSets.js"
 
 const about = { workspaceId: "w1", space: "api", paneId: null, agent: null, sessionId: null, pr: null }
 const card = (id: string, extra: Partial<Decision> = {}): Decision => ({ id, setId: "s1", title: `Question ${id}?`, options: ["Yes", "No"], pick: 0, why: "w", assumed: [], priority: "today", about, at: "2026-12-01T10:00:00.000Z", answer: null, ...extra })
@@ -86,11 +86,39 @@ test("the place to start and the next open question come from the server's draft
   expect(startPlace(finished, {}, null)).toBe(SUMMARY)
 })
 
-test("typed text is saved once, trimmed, and never empty", () => {
-  expect(textToSave(null, "  ")).toBeNull()
-  expect(textToSave(null, " B please ")).toBe("B please")
-  expect(textToSave({ option: null, text: "B please" }, "B please ")).toBeNull()
-  expect(textToSave({ option: 0 }, "B please")).toBe("B please")
+test("typed text is saved once and trimmed; an emptied typed answer is cleared; an option is never cleared", () => {
+  expect(textAction(null, "  ")).toBeNull()
+  expect(textAction(null, " B please ")).toEqual({ kind: "save", text: "B please" })
+  expect(textAction({ option: null, text: "B please" }, "B please ")).toBeNull()
+  expect(textAction({ option: 0 }, "B please")).toEqual({ kind: "save", text: "B please" })
+  expect(textAction({ option: null, text: "B please" }, "   ")).toEqual({ kind: "clear" })
+  expect(textAction({ option: 1 }, "")).toBeNull()
+})
+
+test("the save waits for a pause in typing: typing again starts over, and a cancel stops it", () => {
+  vi.useFakeTimers()
+  try {
+    const saved = vi.fn()
+    let cancel = afterPause(saved)
+    vi.advanceTimersByTime(699)
+    expect(saved).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(saved).toHaveBeenCalledTimes(1)
+    // Typing again at 500 ms cancels the first and restarts the wait.
+    cancel = afterPause(saved)
+    vi.advanceTimersByTime(500)
+    cancel()
+    cancel = afterPause(saved)
+    vi.advanceTimersByTime(699)
+    expect(saved).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1)
+    expect(saved).toHaveBeenCalledTimes(2)
+    afterPause(saved)()
+    vi.advanceTimersByTime(5000)
+    expect(saved).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("a local pick made over an older draft is dropped when another device has answered since", () => {

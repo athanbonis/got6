@@ -1457,6 +1457,15 @@ test("a card set: drafts keep it open, one send tells the agent and the lead onc
   expect((await call("POST", `/api/lead-desk/sets/${set.id}/draft`, { cardId: two, option: 0, text: "Yes" })).statusCode).toBe(200)
   expect(engine.prompts.length).toBe(before)
   expect(desk.data().decisions.find((card) => card.id === one)?.answer).toBeNull()
+  // Typed text, then emptied: the clear request takes the draft off (twice is fine); an option pick is not a clear.
+  expect((await call("POST", `/api/lead-desk/sets/${set.id}/draft`, { cardId: one, text: "Neither" })).statusCode).toBe(200)
+  expect(desk.data().decisions.find((card) => card.id === one)?.draft).toMatchObject({ option: null, text: "Neither" })
+  expect((await call("POST", `/api/lead-desk/sets/${set.id}/draft`, { cardId: one, text: "" })).statusCode).toBe(400)
+  expect((await call("POST", `/api/lead-desk/sets/${set.id}/draft`, { cardId: one, clear: true })).statusCode).toBe(200)
+  expect((await call("POST", `/api/lead-desk/sets/${set.id}/draft`, { cardId: one, clear: true })).statusCode).toBe(200)
+  expect(desk.data().decisions.find((card) => card.id === one)?.draft).toBeUndefined()
+  expect((await call("POST", `/api/lead-desk/sets/${set.id}/draft`, { cardId: one, option: 1, text: "6 months" })).statusCode).toBe(200)
+  expect(desk.data().decisions.find((card) => card.id === one)?.draft).toMatchObject({ option: 1 })
 
   // Not all answered: refused with the count, unless early.
   const refused = await call("POST", `/api/lead-desk/sets/${set.id}/send`, {})
@@ -1484,5 +1493,6 @@ test("a card set: drafts keep it open, one send tells the agent and the lead onc
   // Sent once: a second send is refused and types nothing.
   const count = engine.prompts.length
   expect((await call("POST", `/api/lead-desk/sets/${set.id}/send`, { early: true })).statusCode).toBe(409)
+  expect((await call("POST", `/api/lead-desk/sets/${set.id}/draft`, { cardId: one, clear: true })).statusCode).toBe(409)
   expect(engine.prompts.length).toBe(count)
 })

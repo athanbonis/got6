@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react"
 import { MAX_ANSWER_TEXT, questionOf } from "../../src/shared/leadDesk.js"
 import { cardQuestion } from "./leadHome.js"
-import { draftOf, nextOpen, textToSave, withBase, pickText, progressText, prunePicks, readPlaces, setCards, setProgress, startPlace, stepSet, SUMMARY, summaryRows, sendNowText, writePlace, type SetPick } from "./deckSets.js"
+import { draftOf, nextOpen, textAction, afterPause, withBase, pickText, progressText, prunePicks, readPlaces, setCards, setProgress, startPlace, stepSet, SUMMARY, summaryRows, sendNowText, writePlace, type SetPick } from "./deckSets.js"
 import { leadDeskErrorText } from "./leadDesk.js"
-import { saveDraft } from "./leadDeskApi.js"
+import { clearDraft, saveDraft } from "./leadDeskApi.js"
 import { HapticHit } from "./HapticHit.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { tap } from "./haptics.js"
@@ -85,6 +85,20 @@ export function SetCard({ item, context, focusRef, rising, busy, error, top, onS
     })
   }
 
+  // The typed answer was emptied: the local pick goes at once and the draft is taken off on the server.
+  const clearText = (id: string): void => {
+    setMine((current) => {
+      if (!(id in current)) return current
+      const { [id]: _gone, ...kept } = current
+      return kept
+    })
+    setProblem(null)
+    void clearDraft(set.id, id).then((result) => {
+      context.onChanged()
+      if (!result.ok) setProblem(leadDeskErrorText(result.error, result.device))
+    })
+  }
+
   const rows = summaryRows(set, mine)
   const label = card === undefined ? `${set.title}, summary` : questionOf(card)
   return (
@@ -97,7 +111,7 @@ export function SetCard({ item, context, focusRef, rising, busy, error, top, onS
         </span>
       </p>
       {card !== undefined ? (
-        <SetQuestion key={card.id} card={card} context={context} pick={draftOf(card, mine, card.id)} busy={busy} typing={typing} onTyping={setTyping} onChoose={(pick, shown, advance) => choose(card.id, pick, shown, advance)} />
+        <SetQuestion key={card.id} card={card} context={context} pick={draftOf(card, mine, card.id)} busy={busy} typing={typing} onTyping={setTyping} onChoose={(pick, shown, advance) => choose(card.id, pick, shown, advance)} onClear={() => clearText(card.id)} />
       ) : (
         <ol className="deck-set-rows" aria-label="Your answers">
           {rows.map((row) => (
@@ -152,7 +166,7 @@ export function SetCard({ item, context, focusRef, rising, busy, error, top, onS
   )
 }
 
-function SetQuestion({ card, context, pick, busy, typing, onTyping, onChoose }: { card: ReturnType<typeof setCards>[number]; context: CardContext; pick: SetPick | null; busy: boolean; typing: boolean; onTyping: (typing: boolean) => void; onChoose: (pick: SetPick, shown: string, advance?: boolean) => void }) {
+function SetQuestion({ card, context, pick, busy, typing, onTyping, onChoose, onClear }: { card: ReturnType<typeof setCards>[number]; context: CardContext; pick: SetPick | null; busy: boolean; typing: boolean; onTyping: (typing: boolean) => void; onChoose: (pick: SetPick, shown: string, advance?: boolean) => void; onClear: () => void }) {
   const { question, context: said } = cardQuestion(card, context.messages)
   const [text, setText] = useState(pick !== null && pick.option === null ? (pick.text ?? "") : "")
   const field = useRef<HTMLTextAreaElement>(null)
@@ -161,8 +175,9 @@ function SetQuestion({ card, context, pick, busy, typing, onTyping, onChoose }: 
   }, [typing])
   // Typed text is kept as a draft as it is typed (after a pause, and at once when the field is left), staying on the question.
   const keep = (): void => {
-    const clean = textToSave(pick, text)
-    if (clean !== null) onChoose({ option: null, text: clean }, clean, false)
+    const action = textAction(pick, text)
+    if (action?.kind === "save") onChoose({ option: null, text: action.text }, action.text, false)
+    else if (action?.kind === "clear") onClear()
   }
   // An answer that arrives from another device replaces what is in the field, unless the owner is typing in it.
   const seen = pick === null ? "" : pick.option === null ? (pick.text ?? "") : ""
@@ -172,8 +187,7 @@ function SetQuestion({ card, context, pick, busy, typing, onTyping, onChoose }: 
   const keepRef = useRef(keep)
   keepRef.current = keep
   useEffect(() => {
-    const timer = window.setTimeout(() => keepRef.current(), 700)
-    return () => window.clearTimeout(timer)
+    return afterPause(() => keepRef.current())
   }, [text])
   const submit = (event: FormEvent): void => {
     event.preventDefault()

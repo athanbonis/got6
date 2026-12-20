@@ -1152,16 +1152,17 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
   app.post("/api/lead-desk/sets/:id/draft", { bodyLimit: ANSWER_BODY }, async (request, reply) => {
     if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
     const body = isRecord(request.body) ? request.body : {}
+    const clear = body.clear === true
     const typed = body.option === undefined || body.option === null
-    const option = typed ? null : body.option
-    const shown = typed ? cleanAnswerText(body.text) : body.text
+    const option = clear || typed ? null : body.option
+    const shown = clear ? "" : typed ? cleanAnswerText(body.text) : body.text
     if (typeof body.cardId !== "string" || (option !== null && (typeof option !== "number" || !Number.isInteger(option))) || typeof shown !== "string") return reply.code(400).send({ error: "invalid_body" })
     const id = stringParam(request, "id")
     const set = desk.data().sets.find((one) => one.id === id)
     if (!set) return reply.code(404).send({ error: "not_found" })
     if (setDeviceRefused(request, desk.data().decisions.filter((card) => card.setId === id))) return reply.code(403).send({ error: "forbidden" })
     const device = deps.deviceName?.(request)
-    const saved = await desk.setDraft(id, body.cardId, { option, shown, at: new Date(deps.now()).toISOString(), ...(device === undefined ? {} : { device }) })
+    const saved = await desk.setDraft(id, body.cardId, { option, shown, at: new Date(deps.now()).toISOString(), ...(clear ? { clear: true as const } : {}), ...(device === undefined ? {} : { device }) })
     if (!saved.ok) return reply.code(refusedStatus(saved.error)).send({ error: saved.error })
     return reply.code(200).send({ decision: saved.decision })
   })

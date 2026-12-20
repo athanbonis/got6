@@ -19,11 +19,22 @@ export interface SetPick {
   base?: string | null
 }
 
-// What to save for text typed in "Other…": the trimmed text, or null when empty or already the pick (so it is never saved twice).
-export function textToSave(pick: SetPick | null, text: string): string | null {
+// What to do with text in "Other…" once the owner pauses: save the trimmed text, clear a typed answer the field no longer has,
+// or nothing (already saved, or an option pick, which an empty field never clears).
+export type TextAction = { kind: "save"; text: string } | { kind: "clear" } | null
+
+export function textAction(pick: SetPick | null, text: string): TextAction {
   const clean = text.trim()
-  if (clean === "") return null
-  return pick !== null && pick.option === null && pick.text === clean ? null : clean
+  const typed = pick !== null && pick.option === null
+  if (clean === "") return typed ? { kind: "clear" } : null
+  return typed && pick.text === clean ? null : { kind: "save", text: clean }
+}
+
+// Runs fn after the pause in typing; the returned function cancels it (typing again cancels and starts over).
+export const TYPING_PAUSE_MS = 700
+export function afterPause(fn: () => void, ms: number = TYPING_PAUSE_MS): () => void {
+  const timer = setTimeout(fn, ms)
+  return () => clearTimeout(timer)
 }
 
 // A local pick on top of the server's draft: marks which draft it was made over.
