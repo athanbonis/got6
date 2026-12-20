@@ -182,6 +182,95 @@
   font-size: 16px;
 }
 
+/* The small + and ⋯ beside a heading; quiet until hovered. */
+.icon-btn.lead-rail-plus {
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+.icon-btn.lead-rail-plus:hover {
+  color: var(--text);
+}
+
+/* Space groups: a quiet heading row with a chevron; its projects follow. */
+.lead-rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.lead-rail-grp {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lead-rail-grp-t {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lead-rail-grp-t:hover {
+  color: var(--text);
+}
+
+.lead-rail-grp-t .lead-pj-nm {
+  font-weight: 500;
+}
+
+.lead-rail-list.after-groups {
+  margin-top: 6px;
+}
+
+/* Scheduled, under the projects with air above it. */
+.lead-rail-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 22px;
+}
+
+.lead-job .lead-job-ic {
+  color: var(--muted);
+}
+
+.lead-job-nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lead-job.quiet {
+  color: var(--muted);
+}
+
+.lead-rail-sec .side-job-form {
+  padding: 4px 4px 0;
+}
+
+/* Folded: the clock sits apart from the projects, a dot when a missed or failed one waits. */
+.lead-rail.folded .lead-rail-jobs {
+  margin-top: 14px;
+}
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .lead-rail {
     background: var(--panel);

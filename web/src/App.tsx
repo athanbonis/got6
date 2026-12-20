@@ -866,6 +866,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               showRings={ringsWanted}
               onRingsShown={ringsShown}
               sidebar={sidebar}
+              railTools={{ spaces: spaceGroups.spaces, groups: spaceGroups.groups, groupActions: spaceGroups, unread, engineUp, onNewSpace: () => setManage({ kind: "space" }), onRenameSpace: renameSpaceFor, onCloseSpace: closeSpaceFor, onNewAgentIn: newAgentIn }}
               liveSlot={liveSlot}
               loaded={state !== null}
               engineUp={engineUp}

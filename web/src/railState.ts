@@ -28,7 +28,17 @@ export function railFoldLabel(folded: boolean): string {
   return folded ? "Show projects" : "Hide projects"
 }
 
-// The rail shows on wide windows, and only when there is a project to list.
-export function railShown(wide: boolean, projects: number): boolean {
-  return wide && projects > 0
+// The rail shows on every wide window, with no project too: wide windows have no menu button, so the rail holds New space and Scheduled.
+export function railShown(wide: boolean): boolean {
+  return wide
+}
+
+// The rail's projects under the owner's space groups, in group order; ungrouped ones follow with no heading.
+// Each part keeps the lines' own order (needs first). A collapsed group lists none.
+export function railSections<T extends { id: string }, G extends { spaceIds: readonly string[]; collapsed: boolean }>(lines: readonly T[], groups: readonly G[]): { groups: { group: G; lines: T[] }[]; ungrouped: T[] } {
+  const grouped = new Set(groups.flatMap((group) => group.spaceIds))
+  return {
+    groups: groups.map((group) => ({ group, lines: group.collapsed ? [] : lines.filter((line) => group.spaceIds.includes(line.id)) })),
+    ungrouped: lines.filter((line) => !grouped.has(line.id)),
+  }
 }

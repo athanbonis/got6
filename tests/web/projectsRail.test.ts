@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
-import { railFoldLabel, railShown, readRailFolded, WIDE_QUERY, writeRailFolded } from "../../web/src/railState.js"
+import { railFoldLabel, railSections, railShown, readRailFolded, WIDE_QUERY, writeRailFolded } from "../../web/src/railState.js"
+import { sideJobsNeedYou } from "../../web/src/sideJobs.js"
 
 function store() {
   const map = new Map<string, string>()
@@ -23,19 +24,37 @@ test("a blocked store neither throws nor folds", () => {
   expect(() => writeRailFolded(blocked, true)).not.toThrow()
 })
 
-test("the rail shows on wide windows with a project, never on phones", () => {
-  expect(railShown(true, 2)).toBe(true)
-  expect(railShown(true, 0)).toBe(false)
-  expect(railShown(false, 2)).toBe(false)
+test("the rail shows on every wide window, with no project too, never on phones", () => {
+  expect(railShown(true)).toBe(true)
+  expect(railShown(false)).toBe(false)
   expect(WIDE_QUERY).toBe("(min-width: 900px)")
 })
 
 test("the rail is wired in only on the Lead page, behind the wide check", () => {
   const pane = readFileSync("web/src/LeadHomePane.tsx", "utf8")
-  expect(pane).toContain("railShown(wide, projects.length)")
-  expect(pane).toContain("{rail && <ProjectsRail")
-  // The phone's drawer stays as it is.
+  expect(pane).toContain("railShown(wide)")
+  expect(pane).toContain("rail ? <ProjectsRail")
+  // Wide windows drop the menu button; the phone's drawer stays as it is.
+  expect(pane).toContain("const drawer = rail ? null : (")
   expect(pane).toContain("<ProjectsDrawer lines={projects} slot={props.railSlot}>")
+})
+
+test("the rail lists projects under their groups, ungrouped ones last, each part in its own order", () => {
+  const lines = [{ id: "c" }, { id: "a" }, { id: "b" }, { id: "d" }]
+  const groups = [
+    { id: "g1", spaceIds: ["a", "b"], collapsed: false },
+    { id: "g2", spaceIds: ["d"], collapsed: true },
+  ]
+  const sections = railSections(lines, groups)
+  expect(sections.groups.map((section) => section.lines.map((line) => line.id))).toEqual([["a", "b"], []])
+  expect(sections.ungrouped.map((line) => line.id)).toEqual(["c"])
+  expect(railSections(lines, []).ungrouped).toEqual(lines)
+})
+
+test("the folded clock gets a dot only when a missed or failed one waits", () => {
+  expect(sideJobsNeedYou([])).toBe(false)
+  expect(sideJobsNeedYou([{ needs: false }])).toBe(false)
+  expect(sideJobsNeedYou([{ needs: false }, { needs: true }])).toBe(true)
 })
 
 test("the fold button says what it does", () => {

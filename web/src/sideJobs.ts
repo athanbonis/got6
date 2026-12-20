@@ -70,3 +70,8 @@ export function sideJobRows(view: { jobs: readonly Job[]; missed: readonly Misse
   const jobs = view.jobs.filter((job) => job.finishedAt === undefined || jobFailed(job))
   return [...view.missed.map((missed) => missedRow(missed, names, now)), ...jobs.map((job) => jobRow(job, now)), ...view.followUps.filter(followUpShown).map(followUpRow)]
 }
+
+// The folded rail's clock gets a dot: a missed run or a failed job or follow-up waits for the owner.
+export function sideJobsNeedYou(rows: readonly Pick<SideJobRow, "needs">[]): boolean {
+  return rows.some((row) => row.needs)
+}

@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type F
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import { ProjectsDrawer } from "./ProjectsDrawer.js"
-import { ProjectsRail } from "./ProjectsRail.js"
+import { ProjectsRail, type RailTools } from "./ProjectsRail.js"
 import { useWide } from "./useWide.js"
 import { railShown } from "./railState.js"
 import type { BoardCard } from "./boardCards.js"
@@ -118,8 +118,10 @@ interface LeadHomeProps {
   // A link or Back asked for the shell's rings (desktop, new shell); onRingsShown clears the request.
   showRings?: boolean
   onRingsShown?: () => void
-  // The space sidebar, shown in the drawer that button opens.
+  // The space sidebar, shown in the drawer that button opens (phones and narrow windows).
   sidebar: ReactNode
+  // Wide windows: groups, New space and the space menus, in the projects rail.
+  railTools: RailTools
   // Where the Lead's Auto goes, in the top bar's right zone; null until it is mounted.
   liveSlot: HTMLElement | null
 }
@@ -359,17 +361,20 @@ export function LeadHome(props: LeadHomeProps) {
     if (text.trim() !== "") carried.current = text
     if (key !== null) window.setTimeout(() => document.getElementById(cardDomId(key))?.scrollIntoView({ block: "center" }), 120)
   }
-  const rail = railShown(wide, projects.length)
+  // Wide windows have no menu button: the rail holds what the drawer would.
+  const rail = railShown(wide)
   const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
-  const drawer = (
+  const drawer = rail ? null : (
     <ProjectsDrawer lines={projects} slot={props.railSlot}>
       {props.sidebar}
     </ProjectsDrawer>
   )
+  const railColumn = rail ? <ProjectsRail lines={projects} tools={props.railTools} onOpenSpace={props.onOpenSpace} onAdd={addProject} /> : null
   if (first)
     return (
-      <main className="channel lead-home first" aria-label="Lead">
+      <main className={`channel lead-home first${rail ? " with-rail" : ""}`} aria-label="Lead">
         <FirstRun props={props} onSent={() => setSent(true)} greeting={greeting} />
+        {railColumn}
         {drawer}
       </main>
     )
@@ -412,7 +417,7 @@ export function LeadHome(props: LeadHomeProps) {
           </LeadShellFrame>
         )}
       </div>
-      {rail && <ProjectsRail lines={projects} onOpenSpace={props.onOpenSpace} onAdd={addProject} />}
+      {railColumn}
       {drawer}
       <LeadModeLabel slot={wide ? null : props.liveSlot} />
     </main>
