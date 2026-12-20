@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { runService, type ServiceDeps } from "../../src/server/service/serviceCommand.js"
-import { buildUnit, unitPath, unitQuote } from "../../src/server/service/serviceUnit.js"
+import { buildUnit, unitHasNoOpen, unitPath, unitQuote } from "../../src/server/service/serviceUnit.js"
 
 const UNIT = { node: "/usr/bin/node", bin: "/opt/got6/dist/server/main.js", path: "/usr/bin:/bin", lang: "en_US.UTF-8" }
 
@@ -29,7 +29,7 @@ function fake(over: Partial<ServiceDeps> = {}, existing: string | null = null) {
 test("the unit has the service settings and quotes paths", () => {
   const text = buildUnit({ ...UNIT, node: "/my dir/node", path: "/a:/b%c" })
   for (const line of ["Type=simple", "WorkingDirectory=%h", "Restart=on-failure", "RestartSec=3", "KillMode=mixed", "TimeoutStopSec=20", "After=network-online.target", "WantedBy=default.target", 'Environment="PATH=/a:/b%%c"', 'Environment="LANG=en_US.UTF-8"']) expect(text).toContain(line)
-  expect(text).toContain('ExecStart="/my dir/node" "/opt/got6/dist/server/main.js"')
+  expect(text).toContain('ExecStart="/my dir/node" "/opt/got6/dist/server/main.js" --no-open')
   expect(unitQuote('a"b$c\\')).toBe('"a\\"b$$c\\\\"')
 })
 
@@ -106,4 +106,26 @@ test("macOS, Windows and Linux without systemd are not supported and run nothing
     }
     expect(calls).toEqual([])
   }
+})
+
+test("a service never opens a browser: the unit passes --no-open", () => {
+  expect(unitHasNoOpen(buildUnit(UNIT))).toBe(true)
+  expect(unitHasNoOpen(buildUnit(UNIT, true))).toBe(false)
+  expect(unitHasNoOpen("[Service]\nExecStart=/usr/bin/node /x/main.js --no-open-ish\n")).toBe(false)
+})
+
+test("on upgrades the unit an older Got6 wrote without --force, adding --no-open", async () => {
+  const { deps, calls } = fake({}, buildUnit(UNIT, true))
+  const result = await runService("on", false, deps)
+  expect(result.code).toBe(0)
+  expect(calls).toEqual(["write", "daemon-reload", "enable --now got6.service"])
+  expect(result.lines[0]).toContain("now passes --no-open")
+  expect(await deps.readUnit()).toBe(buildUnit(UNIT))
+})
+
+test("status says how to add --no-open to a unit without it", async () => {
+  const old = await runService("status", false, fake({}, buildUnit(UNIT, true)).deps)
+  expect(old.lines[3]).toContain("Run got6 service on to fix it.")
+  const custom = await runService("status", false, fake({}, "[Service]\nExecStart=/usr/bin/node /x/main.js\n").deps)
+  expect(custom.lines[3]).toContain("got6 service on --force")
 })
