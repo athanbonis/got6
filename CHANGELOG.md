@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.15.0
+
+### Changed
+
+- Desktop (900 px and wider): the projects panel is back as a full-height sidebar flush to the right edge of the Lead page. It has one row per project with its state, an "Add a project" link, the space groups (fold, menu), New space / New group, the space menus, and Scheduled with what agents left running. Hide projects folds it to a slim strip; there a clock opens it and shows a dot when a missed or failed job waits. Each device remembers the choice. The top-left menu button and its drawer are gone on desktop. The phone is unchanged.
+- Desktop: the top bar spans the full width again, and Ask / Auto sits beside attach in the message box, also on the empty and first-run pages.
+- Sidebar › Scheduled lists only what still matters: upcoming and paused jobs, missed runs, waiting follow-ups, and jobs or follow-ups whose message could not be handed over. Jobs that ran and follow-ups that were sent or dropped no longer show. With none, only "Scheduled +" stays.
+
+### Fixed
+
+- Haptics tick again on iPhone (iOS 26.5 and later): the tap now lands on an invisible switch inside each button, since iOS no longer ticks for a switch clicked from script.
+
 ## v0.14.0
 
 ### New

@@ -38,7 +38,7 @@ test("the ring and Auto share that one slot, ring first, whatever mounts first",
   // The ring is drawn by the app on every phone page; Auto by the Lead page into the same slot.
   expect(app).toContain("<ProgressRing ")
   expect(app).toContain("slot={liveSlot}")
-  expect(read("LeadHomePane.tsx")).toContain("<LeadModeLabel slot={props.liveSlot} />")
+  expect(read("LeadHomePane.tsx")).toContain("<LeadModeLabel slot={wide ? null : props.liveSlot} />")
   expect(read("LeadHomePane.tsx")).not.toContain("<ProgressRing")
   const css = read("phoneLayout.css")
   expect(rule(css, ".topbar-live .progress-ring")).toContain("order: 1;")

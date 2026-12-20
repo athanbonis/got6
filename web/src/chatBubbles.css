@@ -674,6 +674,45 @@
   gap: 10px;
 }
 
+.lead-mode {
+  display: inline-flex;
+  align-items: center;
+}
+
+.lead-mode .inline-error {
+  margin-left: 6px;
+}
+
+.lead-mode-btn {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.lead-mode-btn + .lead-mode-btn {
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.lead-mode-btn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.lead-mode-btn[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.lead-mode-btn:disabled {
+  cursor: default;
+}
+
 /* Jump to latest: a round glass button at the feed's bottom right, in the dock so it sits above the deck, asks and box. */
 .feed-jump {
   position: absolute;

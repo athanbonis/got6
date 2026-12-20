@@ -1,0 +1,25 @@
+/* The iPhone haptic label sits over its whole button so the real tap lands on it. */
+button:has(> .haptic-hit) {
+  position: relative;
+}
+
+.haptic-hit {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border-radius: inherit;
+  cursor: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Still in the layout tree (not display:none), but unseen and untouchable itself. */
+.haptic-hit input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}

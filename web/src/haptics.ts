@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react"
 
 // A light tap on a phone for a tap that matters: Allow/Deny, a card's button, Send.
-// Android: navigator.vibrate. iPhone (iOS 18+): Safari has no vibrate, but toggling a hidden switch checkbox through
-// its label, inside the tap, plays the system tick. Desktop: nothing. Never throws.
+// Android: navigator.vibrate from tap(). iPhone (iOS 18+): Safari has no vibrate; only the finger's own tap on a
+// switch checkbox's label ticks. Since iOS 26.5 a label.click() from script is untrusted and silent, so each button
+// carries an invisible switch label (HapticHit) that the real tap lands on. Desktop: nothing. Never throws.
 
 const KEY = "got6:haptics"
 const CHANGED = "got6:haptics-changed"
@@ -88,33 +89,30 @@ export function useHaptics(): boolean {
   return useSyncExternalStore(subscribe, () => readHaptics(), () => false)
 }
 
-function switchTick(): void {
-  const label = document.createElement("label")
-  label.hidden = true
-  label.setAttribute("aria-hidden", "true")
-  const input = document.createElement("input")
-  input.type = "checkbox"
-  input.setAttribute("switch", "")
-  label.appendChild(input)
-  document.head.appendChild(label)
+function deviceMethod(on: boolean): HapticMethod {
+  return hapticMethod({
+    on,
+    touch: isTouch(),
+    vibrate: typeof navigator.vibrate === "function",
+    ios: isIos(navigator.userAgent, navigator.maxTouchPoints ?? 0),
+  })
+}
+
+// True where buttons should carry the invisible switch label: iPhone with haptics on.
+export function useHapticSwitch(): boolean {
+  const on = useHaptics()
   try {
-    label.click()
-  } finally {
-    label.remove()
+    return typeof window !== "undefined" && deviceMethod(on) === "switch"
+  } catch {
+    return false
   }
 }
 
-// Call straight from a tap's handler, before any await: iOS only ticks inside the tap itself.
+// Call straight from a tap's handler, before any await. Android only; iPhone ticks through HapticHit.
 export function tap(): void {
   try {
-    const method = hapticMethod({
-      on: readHaptics(),
-      touch: isTouch(),
-      vibrate: typeof navigator.vibrate === "function",
-      ios: isIos(navigator.userAgent, navigator.maxTouchPoints ?? 0),
-    })
-    if (method === "vibrate") navigator.vibrate(TICK_MS)
-    else if (method === "switch") switchTick()
+    // The iPhone tick comes from the tap landing on HapticHit, not from here.
+    if (deviceMethod(readHaptics()) === "vibrate") navigator.vibrate(TICK_MS)
   } catch {
     // No tap; nothing else changes.
   }

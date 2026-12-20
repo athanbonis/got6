@@ -25,12 +25,16 @@ test("a job row: next run, run and pause", () => {
   expect(row.note).toContain(formatClock(at(20, 9)))
 })
 
-test("paused and finished jobs are quiet; a finished one can only be deleted", () => {
-  const rows = sideJobRows({ jobs: [job({ paused: true }), job({ id: "j2", finishedAt: at(18, 9), nextRun: null, schedule: { type: "once", at: "2026-12-18T09:00" } })], missed: [], followUps: [] }, now)
-  expect(rows.map((row) => [row.note, row.quiet, row.actions])).toEqual([
-    ["paused", true, ["run", "resume", "delete"]],
-    ["done", true, ["delete"]],
-  ])
+test("a paused job is quiet; a job that ran is left out", () => {
+  const ran = job({ id: "j2", finishedAt: at(18, 9), nextRun: null, schedule: { type: "once", at: "2026-12-18T09:00" }, history: [{ at: at(18, 9), result: "sent" }] })
+  const rows = sideJobRows({ jobs: [job({ paused: true }), ran], missed: [], followUps: [] }, now)
+  expect(rows.map((row) => [row.note, row.quiet, row.actions])).toEqual([["paused", true, ["run", "resume", "delete"]]])
+})
+
+test("a one-time job whose hand-over failed stays, marked failed, until deleted", () => {
+  const failed = job({ finishedAt: at(18, 9), nextRun: null, schedule: { type: "once", at: "2026-12-18T09:00" }, history: [{ at: at(18, 9), result: "failed", note: "lead_paused" }] })
+  const [row] = sideJobRows({ jobs: [failed], missed: [], followUps: [] }, now)
+  expect(row).toMatchObject({ note: "failed", needs: true, quiet: false, actions: ["delete"] })
 })
 
 test("missed runs come first and ask for run or skip", () => {
@@ -40,11 +44,13 @@ test("missed runs come first and ask for run or skip", () => {
   expect(rows).toHaveLength(2)
 })
 
-test("a lead follow-up: cancel while waiting, delete once done", () => {
+test("a lead follow-up: cancel while waiting; once finished only a failed one stays", () => {
   const follow = { id: "f1", after: { kind: "timer", minutes: 10 }, when: "any", to: { kind: "lead" }, message: "m", createdAt: at(19, 9) } as FollowUp
   const [waiting] = sideJobRows({ jobs: [], missed: [], followUps: [follow] }, now)
   expect(waiting).toMatchObject({ note: "waiting", quiet: false, actions: ["cancel"] })
   expect(waiting!.title).toContain("(by lead)")
-  const [done] = sideJobRows({ jobs: [], missed: [], followUps: [{ ...follow, finishedAt: at(19, 9, 30), result: "sent" } as FollowUp] }, now)
-  expect(done).toMatchObject({ quiet: true, actions: ["delete"] })
+  const finished = (result: string) => ({ ...follow, finishedAt: at(19, 9, 30), result }) as FollowUp
+  expect(sideJobRows({ jobs: [], missed: [], followUps: ["sent", "dropped", "expired"].map(finished) }, now)).toEqual([])
+  const [failed] = sideJobRows({ jobs: [], missed: [], followUps: [finished("failed")] }, now)
+  expect(failed).toMatchObject({ note: "not sent", needs: true, actions: ["delete"] })
 })

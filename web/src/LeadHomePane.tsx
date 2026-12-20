@@ -2,6 +2,9 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type F
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import { ProjectsDrawer } from "./ProjectsDrawer.js"
+import { ProjectsRail, type RailTools } from "./ProjectsRail.js"
+import { useWide } from "./useWide.js"
+import { railShown } from "./railState.js"
 import type { BoardCard } from "./boardCards.js"
 import type { ExtraLine } from "./Channel.js"
 import { HeldJobs } from "./HeldJobs.js"
@@ -26,7 +29,7 @@ import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
 import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { useAwayMs } from "./useAwayMs.js"
-import { LeadModeLabel } from "./LeadModeSwitch.js"
+import { LeadModeLabel, LeadModeSwitch } from "./LeadModeSwitch.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
 import "./chatBubbles.css"
@@ -115,8 +118,10 @@ interface LeadHomeProps {
   // A link or Back asked for the shell's rings (desktop, new shell); onRingsShown clears the request.
   showRings?: boolean
   onRingsShown?: () => void
-  // The space sidebar, shown in the drawer that button opens.
+  // The space sidebar, shown in the drawer that button opens (phones and narrow windows).
   sidebar: ReactNode
+  // Wide windows: groups, New space and the space menus, in the projects rail.
+  railTools: RailTools
   // Where the Lead's Auto goes, in the top bar's right zone; null until it is mounted.
   liveSlot: HTMLElement | null
 }
@@ -184,6 +189,7 @@ function AskNote({ note, id }: { note: { text: string; error: boolean } | null; 
 }
 
 export function FirstRun({ props, onSent, greeting }: { props: LeadHomeProps; onSent: () => void; greeting: ReactNode }) {
+  const wide = useWide()
   const { busy, note, submit } = useAsk(props, onSent)
   const input = useRef<HTMLInputElement>(null)
   const voice = useInputVoice(input, props.onText)
@@ -210,6 +216,7 @@ export function FirstRun({ props, onSent, greeting }: { props: LeadHomeProps; on
           readOnly={busy}
           onChange={(event) => props.onText(event.target.value)}
         />
+        {wide && <LeadModeSwitch />}
         <MicButton voice={voice} />
         {props.talkButton}
         {/* aria-disabled while sending: disabling the pressed button would drop focus. */}
@@ -271,6 +278,7 @@ function useLanding(awayMs: number) {
 
 export function LeadHome(props: LeadHomeProps) {
   const { view, lead, loaded } = props
+  const wide = useWide()
   const leadName = leadNameOf(lead)
   const [sent, setSent] = useState(false)
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null)
@@ -324,6 +332,7 @@ export function LeadHome(props: LeadHomeProps) {
   // Narrow boxes hide the text and keep the icon (chatBubbles.css, .stand-btn).
   const standButton = (
     <span className="lead-aside">
+      {wide && <LeadModeSwitch />}
       <button type="button" className="link small stand-btn" title="Where we stand?" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
         <path d="M2 13h12M4 13V8M8 13V3M12 13V6" />
@@ -352,15 +361,20 @@ export function LeadHome(props: LeadHomeProps) {
     if (text.trim() !== "") carried.current = text
     if (key !== null) window.setTimeout(() => document.getElementById(cardDomId(key))?.scrollIntoView({ block: "center" }), 120)
   }
-  const drawer = (
+  // Wide windows have no menu button: the rail holds what the drawer would.
+  const rail = railShown(wide)
+  const addProject = (): void => setPrefill((current) => ({ text: "Add a project: ", n: (current?.n ?? 0) + 1 }))
+  const drawer = rail ? null : (
     <ProjectsDrawer lines={projects} slot={props.railSlot}>
       {props.sidebar}
     </ProjectsDrawer>
   )
+  const railColumn = rail ? <ProjectsRail lines={projects} tools={props.railTools} onOpenSpace={props.onOpenSpace} onAdd={addProject} /> : null
   if (first)
     return (
-      <main className="channel lead-home first" aria-label="Lead">
+      <main className={`channel lead-home first${rail ? " with-rail" : ""}`} aria-label="Lead">
         <FirstRun props={props} onSent={() => setSent(true)} greeting={greeting} />
+        {railColumn}
         {drawer}
       </main>
     )
@@ -388,7 +402,7 @@ export function LeadHome(props: LeadHomeProps) {
         </div>
   )
   return (
-    <main className="channel lead-home" aria-label="Lead">
+    <main className={`channel lead-home${rail ? " with-rail" : ""}`} aria-label="Lead">
       <div className="lead-main">
         {!props.engineUp && (
           <p className="lead-down muted small" role="status">
@@ -403,8 +417,9 @@ export function LeadHome(props: LeadHomeProps) {
           </LeadShellFrame>
         )}
       </div>
+      {railColumn}
       {drawer}
-      <LeadModeLabel slot={props.liveSlot} />
+      <LeadModeLabel slot={wide ? null : props.liveSlot} />
     </main>
   )
 }

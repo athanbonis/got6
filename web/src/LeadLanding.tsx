@@ -7,6 +7,8 @@ import { MicButton, VoiceNote } from "./MicButton.js"
 import { useInputVoice } from "./useInputVoice.js"
 import { useKeptBox } from "./useKeptBox.js"
 import { formatClock } from "./format.js"
+import { LeadModeSwitch } from "./LeadModeSwitch.js"
+import { useWide } from "./useWide.js"
 
 // The calm view after time away: one small line back to the chat, the Shell, the question and state, a "Where we stand" button, the box and a few suggestions.
 
@@ -31,6 +33,7 @@ interface LandingProps {
 }
 
 export function LeadLanding({ cards, messages, state, context, onReveal: reveal, onSend, graph, onStand }: LandingProps) {
+  const wide = useWide()
   const [text, setText] = useKeptBox(LEAD_LANDING_BOX)
   // The text goes to the chat box with the view, so it is not kept here too.
   const onReveal = useCallback(
@@ -118,6 +121,8 @@ export function LeadLanding({ cards, messages, state, context, onReveal: reveal,
         )}
         <form className="lead-big" onSubmit={(event) => void submit(event)}>
           <input ref={input} value={text} placeholder="What do you want to do?" aria-label={`Message ${context.leadName}`} aria-describedby={note !== null ? `${id}-note` : undefined} autoComplete="off" readOnly={busy} onChange={(event) => setText(event.target.value)} />
+          {/* Desktop: Ask / Auto in the box's row, as in the chat's box. */}
+          {wide && <LeadModeSwitch />}
           <MicButton voice={voice} />
           {/* The same round paper plane as every message box. */}
           <button type="submit" className="send-round" aria-label={busy ? "Sending" : "Send"} title="Send (Enter)" disabled={!context.engineUp || busy || text.trim() === ""}>

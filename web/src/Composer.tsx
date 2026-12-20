@@ -5,6 +5,7 @@ import type { PastedRange } from "../../src/shared/pastedText.js"
 import type { AgentRenameResult, RenameResult, SendResult } from "./api.js"
 import { agentRenameErrorText } from "./agentRename.js"
 import { caretScrollTop, chatWindowRoom, composerHeight } from "./chatLayout.js"
+import { useWide } from "./useWide.js"
 import { shownHeight } from "./phoneScreen.js"
 import { briefDispatch, hintKeyAction, oldCommandNote, parseBriefCommand, parseCommand, parseStatusCommand, resolveEndTarget, resolveRenameTarget } from "./commands.js"
 import { commandWarning, got6Action, got6Entries, groupStarts, LEAD_OWN_COMMANDS, ownCommandOf, slashMenu, slashQuery, type SlashEntry } from "./slashMenu.js"
@@ -36,6 +37,7 @@ import { withPrefix } from "./leadChat.js"
 import { useChatAutocomplete, type AutocompleteSource } from "./useChatAutocomplete.js"
 import { useAutocomplete } from "./autocompletePref.js"
 import { tap } from "./haptics.js"
+import { HapticHit } from "./HapticHit.js"
 import { MicButton, VoiceNote } from "./MicButton.js"
 import { useVoice } from "./useVoice.js"
 import { appendTranscript } from "./voiceInsert.js"
@@ -279,7 +281,8 @@ export function Composer(props: ComposerProps) {
   // Formatting shows only over selected text. The box starts one line high; on the Lead, "+" holds images and the chart.
   const rows = 1
   const [toolsWanted, setToolsOpen] = useState(false)
-  const hasTools = props.formatAside !== undefined
+  const wide = useWide()
+  const hasTools = !wide && props.formatAside !== undefined
   const toolsOpen = hasTools && toolsWanted
   useAutoHeight(input, mirror, text, props.room, rows)
 
@@ -1008,6 +1011,8 @@ export function Composer(props: ComposerProps) {
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
           </svg>
         </button>}
+        {/* Desktop: the Lead's Ask / Auto and "Where we stand?" sit beside attach. */}
+        {wide && props.formatAside !== undefined && <span className="composer-aside-row">{props.formatAside}</span>}
         <MicButton voice={voice} disabled={disabled} />
         <VoiceNote voice={voice} />
         {props.beside}
@@ -1024,6 +1029,7 @@ export function Composer(props: ComposerProps) {
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7z" />
           </svg>
+          <HapticHit />
         </button>
       </div>
       {error && (
