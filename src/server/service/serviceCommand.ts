@@ -1,4 +1,4 @@
-import { UNIT_NAME, buildUnit, type UnitInput } from "./serviceUnit.js"
+import { UNIT_NAME, buildUnit, unitHasNoOpen, type UnitInput } from "./serviceUnit.js"
 
 export type ServiceAction = "on" | "off" | "status"
 
@@ -51,6 +51,10 @@ async function on(force: boolean, deps: ServiceDeps): Promise<ServiceResult> {
     lines.push(`Wrote ${deps.unitPath}.`)
   } else if (existing === wanted) {
     lines.push(`${deps.unitPath} is already up to date.`)
+  } else if (existing === buildUnit(deps.unit, true)) {
+    // The unit an older Got6 wrote: same, but without --no-open, so every restart opened a browser tab.
+    await deps.writeUnit(wanted)
+    lines.push(`Updated ${deps.unitPath}: it now passes --no-open.`)
   } else if (force) {
     await deps.writeUnit(wanted)
     lines.push(`Replaced ${deps.unitPath}.`)
@@ -71,8 +75,14 @@ async function off(deps: ServiceDeps): Promise<ServiceResult> {
 }
 
 async function status(deps: ServiceDeps): Promise<ServiceResult> {
-  const file = (await deps.readUnit()) !== null
+  const text = await deps.readUnit()
+  const file = text !== null
   const enabled = (await deps.systemctl(["is-enabled", UNIT_NAME])).out.trim() || "unknown"
   const active = (await deps.systemctl(["is-active", UNIT_NAME])).out.trim() || "unknown"
-  return { lines: [`Unit file: ${file ? deps.unitPath : "none"}`, `Enabled: ${enabled}`, `Active: ${active}`], code: 0 }
+  const lines = [`Unit file: ${file ? deps.unitPath : "none"}`, `Enabled: ${enabled}`, `Active: ${active}`]
+  if (text !== null && !unitHasNoOpen(text)) {
+    const fix = text === buildUnit(deps.unit, true) ? "got6 service on" : "got6 service on --force"
+    lines.push(`The unit does not pass --no-open, so each restart opens a browser tab. Run ${fix} to fix it.`)
+  }
+  return { lines, code: 0 }
 }

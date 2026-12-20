@@ -57,6 +57,7 @@ import { createEngineCommandList, type EngineCommandList } from "./engine/engine
 import { exitWhenClosed } from "./cli/stdinLifetime.js"
 import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "./cli/cli.js"
 import { runService } from "./service/serviceCommand.js"
+import { mayOpenBrowser } from "./cli/browserOpen.js"
 import { realServiceDeps } from "./service/serviceWiring.js"
 import { DEFAULT_HOOK_SCRIPTS, claudeSettingsPath, setupItemLabel, type SetupItem } from "./engine/claude/installHook.js"
 import { cookieNameFor } from "./http/sessionGate.js"
@@ -568,7 +569,8 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   const { url, line } = runningLine(HOST, port, openLinks)
   console.log(line)
   if (!webRoot) console.log("No web build found in dist/web; serving a placeholder page.")
-  if (open) openBrowser(url)
+  if (mayOpenBrowser(open, process.platform, process.env)) openBrowser(url)
+  else if (open) console.log("No desktop session; not opening a browser. Use the link above.")
   return 0
 }
 

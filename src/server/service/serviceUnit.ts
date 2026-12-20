@@ -10,12 +10,16 @@ export interface UnitInput {
   lang?: string
 }
 
+// A service never opens a browser tab; the sign-in link goes to the log.
+export const NO_OPEN = "--no-open"
+
 // A systemd word: double quotes, with the characters systemd itself expands doubled or escaped.
 export function unitQuote(text: string): string {
   return `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`
 }
 
-export function buildUnit(input: UnitInput): string {
+// legacy: the unit older versions wrote, without --no-open; only used to recognise it for an upgrade.
+export function buildUnit(input: UnitInput, legacy = false): string {
   const env = [`Environment=${unitQuote(`PATH=${input.path}`)}`]
   if (input.lang !== undefined && input.lang !== "") env.push(`Environment=${unitQuote(`LANG=${input.lang}`)}`)
   return [
@@ -27,7 +31,7 @@ export function buildUnit(input: UnitInput): string {
     "Type=simple",
     "WorkingDirectory=%h",
     ...env,
-    `ExecStart=${unitQuote(input.node)} ${unitQuote(input.bin)}`,
+    `ExecStart=${unitQuote(input.node)} ${unitQuote(input.bin)}${legacy ? "" : ` ${NO_OPEN}`}`,
     "Restart=on-failure",
     "RestartSec=3",
     "KillMode=mixed",
@@ -43,4 +47,9 @@ export function buildUnit(input: UnitInput): string {
 export function unitPath(env: NodeJS.ProcessEnv, home: string, join: (...parts: string[]) => string): string {
   const base = env.XDG_CONFIG_HOME !== undefined && env.XDG_CONFIG_HOME.startsWith("/") ? env.XDG_CONFIG_HOME : join(home, ".config")
   return join(base, "systemd", "user", UNIT_NAME)
+}
+
+// Whether a unit's ExecStart passes --no-open.
+export function unitHasNoOpen(text: string): boolean {
+  return text.split("\n").some((line) => line.startsWith("ExecStart=") && line.split(/\s+/).includes(NO_OPEN))
 }
