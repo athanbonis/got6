@@ -414,12 +414,29 @@ export function createLeadSpaces(deps: LeadSpacesDeps): LeadSpaces {
     bg.notice(note)
   }
 
+  // new: true. An empty local repo (git init and an empty first commit) in Got6's folder, attached through the owner's
+  // route. Nothing outside Got6's folder is touched and nothing is cloned, so no card; an existing repo goes on Decisions.
+  const createRepo = async (name: unknown, snapshot: EngineSnapshot, space: EngineSpace): Promise<ChangeResult> => {
+    if (typeof name !== "string" || name.trim() === "") return { ok: false, error: "repo: a short name for the new repo." }
+    if (deps.repoSpace !== undefined && (await deps.repoSpace(space).catch(() => false))) return { ok: false, error: `${space.label} is a repo space: a new repo goes only in a plain-folder space.` }
+    const refused = structural.limited()
+    if (refused !== null) return { ok: false, error: refused }
+    const done = await route("POST", `/api/spaces/${enc(space.id)}/repos/new`, { name: name.trim() })
+    if (done.status === 409 && isRecord(done.body) && done.body.error === "exists_repo") return { ok: false, error: `A repo is already at ${typeof done.body.path === "string" ? done.body.path : "that name"}. ${DECISIONS_LOCAL_REPO}` }
+    if (done.status !== 201 && done.status !== 200) return { ok: false, error: routeErrorText(done.status, done.body) }
+    const made = isRecord(done.body) && typeof done.body.name === "string" ? done.body.name : name.trim()
+    const path = isRecord(done.body) && typeof done.body.path === "string" ? done.body.path : ""
+    await structural.made(snapshot, { tool: "attach_repo", targets: [spaceTarget(space)], summary: `Created repo ${made} and attached it to ${space.label}`, result: "attached", undo: `detach_repo ${space.label} ${made}` }, { workspaceId: space.id, text: `created repo ${made}; new agents get a worktree in it.` })
+    return { ok: true, text: `Created repo ${made}${path === "" ? "" : ` at ${path}`} (empty first commit) and attached it to ${space.label}.` }
+  }
+
   // Only a GitHub org/repo, cloned into Got6's folder; a local path goes on Decisions.
   const attachRepo = async (args: unknown, snapshot: EngineSnapshot): Promise<ChangeResult> => {
     const input = isRecord(args) ? args : {}
     const found = findSpace(snapshot, desk(), input.space)
     if (!found.ok) return found
     const { space } = found
+    if (input.new === true) return createRepo(input.repo, snapshot, space)
     if (typeof input.repo !== "string" || input.repo.trim() === "") return { ok: false, error: "repo: a GitHub org/repo." }
     const spec = parseRepoSpec(input.repo)
     if (spec === null) return { ok: false, error: DECISIONS_LOCAL_REPO }

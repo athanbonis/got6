@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react"
-import { MAX_EXTRA_REPOS } from "../../src/shared/extraRepos.js"
-import { fetchExtraRepos, saveExtraRepos } from "./api.js"
+import { MAX_EXTRA_REPOS, appendExtraRepo } from "../../src/shared/extraRepos.js"
+import { createExtraRepo, fetchExtraRepos, saveExtraRepos } from "./api.js"
+import { NewRepoForm } from "./NewRepoForm.js"
+import { repoActionText } from "./spaceRepos.js"
 import { extraReposText, reposFromText } from "./extraRepos.js"
 import { useReportChanged } from "./advancedChanges.js"
 
@@ -18,6 +20,10 @@ export function ExtraReposSection({ spaceId, disabled }: ExtraReposSectionProps)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
+  // The "New repo" name field while it is open; null when closed.
+  const [newName, setNewName] = useState<string | null>(null)
+  // A repo already at the new repo's place, offered to add instead.
+  const [existing, setExisting] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     const next = await fetchExtraRepos(spaceId)
@@ -52,7 +58,54 @@ export function ExtraReposSection({ spaceId, disabled }: ExtraReposSectionProps)
     await load()
   }
 
+  // git init and an empty first commit in Got6's folder, then added to the saved list. Unsaved edits in the box stay.
+  const create = async (name: string): Promise<void> => {
+    setSaving(true)
+    setError(null)
+    const result = await createExtraRepo(spaceId, name)
+    setSaving(false)
+    if (result.ok) {
+      setNewName(null)
+      await reload()
+      return
+    }
+    if (result.error === "exists_repo" && result.path !== undefined) {
+      setExisting(result.path)
+      return
+    }
+    setError(result.error === "too_many" ? extraReposText("too_many") : repoActionText(result.error))
+  }
+
+  // The repo already there, added to the saved list as a path.
+  const addExisting = async (folder: string): Promise<void> => {
+    const next = appendExtraRepo(saved, folder)
+    if (!next.ok) {
+      setError(extraReposText("too_many"))
+      return
+    }
+    setSaving(true)
+    setError(null)
+    const result = await saveExtraRepos(spaceId, next.repos)
+    setSaving(false)
+    if (!result.ok) {
+      setError(extraReposText(result.error, folder))
+      return
+    }
+    setExisting(null)
+    setNewName(null)
+    await reload()
+  }
+
+  // Keeps a draft the owner was editing; takes the new list when the box still matched the old one.
+  const reload = async (): Promise<void> => {
+    const next = await fetchExtraRepos(spaceId)
+    if (next === null) return
+    if (!changed) setDraft(next.repos.join("\n"))
+    setSaved(next.repos)
+  }
+
   return (
+    <>
     <form className="worktree-setup-form" aria-labelledby={`${id}-title`} onSubmit={(event) => void submit(event)}>
       <h2 id={`${id}-title`} className="space-panel-title">
         Extra repos
@@ -89,5 +142,29 @@ export function ExtraReposSection({ spaceId, disabled }: ExtraReposSectionProps)
         {done && !changed && <span className="muted small">Saved.</span>}
       </div>
     </form>
+    {existing !== null && (
+      <div className="space-panel-actions" role="alertdialog" aria-label="Confirm">
+        <p className="small">{existing} is already a repo. Add it instead? Nothing in it changes.</p>
+        <button type="button" className="btn" disabled={saving} onClick={() => void addExisting(existing)}>
+          Add
+        </button>
+        <button type="button" className="btn" disabled={saving} onClick={() => setExisting(null)}>
+          Cancel
+        </button>
+      </div>
+    )}
+    <NewRepoForm
+      name={newName}
+      onName={(name) => {
+        setNewName(name)
+        setError(null)
+        setExisting(null)
+      }}
+      onCreate={(name) => void create(name)}
+      busy={saving}
+      disabled={disabled}
+      where="added to this list"
+    />
+    </>
   )
 }

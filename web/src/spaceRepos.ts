@@ -53,6 +53,16 @@ export function repoActionText(error: RepoActionError, agents: readonly string[]
       return "A prefix is 1 to 12 lowercase letters, digits or dashes."
     case "prefix_taken":
       return "Another space already uses that prefix."
+    case "no_git":
+      return "Creating a repo needs git. Install git (git-scm.com), then try again."
+    case "bad_name":
+      return "Give the repo a name, up to 80 characters."
+    case "exists":
+      return "A folder with that name is already in Got6's repos folder and is not a git repo. Pick another name."
+    case "exists_repo":
+      return "A repo with that name is already in Got6's folder."
+    case "init_failed":
+      return "git could not create the repo. Nothing was kept."
     case "network":
       return "Could not reach Got6. Try again."
     case "signed_out":
