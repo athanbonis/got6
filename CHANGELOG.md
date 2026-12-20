@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- Lead checks the record: before the lead says whether something shipped, how Got6 works or what was decided, it looks it up. A new `search_record` tool searches every space's decisions, notes and designs, its notebook and memory, and the repos at the latest release. When you ask a "didn't we...?" or "is it shipped?" question, Got6 also looks it up itself and gives the lead the top lines. A reply that checked shows a small line, such as "checked: decisions, notes, v0.16.0", or "not checked" if the search did not run.
+
 ## v0.16.0
 
 ### New

@@ -6,6 +6,7 @@ import type { PastedRange } from "../../src/shared/pastedText.js"
 import { avatarMenuItems } from "./agentMenu.js"
 import { BrandIcon } from "./BrandIcon.js"
 import { SpaceChips } from "./SpaceChips.js"
+import { checkedFooter } from "../../src/shared/recordCheck.js"
 import { LeadChatContext, LeadNameContext, withoutLeadMention } from "./leadMention.js"
 import { actionBarPlacement, bubbleLook } from "./bubbles.js"
 import { linkKind } from "./linkBrand.js"
@@ -581,6 +582,7 @@ function MessageRow(props: MessageItemProps) {
             <div className="msg-main msg-bubble">
               {content}
               {!mine && <SpaceChips messageId={message.id} />}
+              {message.kind === "reply" && message.checked !== undefined && <div className="checked-line muted small">{checkedFooter(message.checked)}</div>}
             </div>
             {!bubble.time && <Stamp at={message.at} visible={false} />}
             {pend === undefined && more}

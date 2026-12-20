@@ -1,5 +1,10 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { createTurnSpaces } from "./leadTurnSpaces.js"
+import { createTurnChecks } from "./turnChecks.js"
+import path from "node:path"
+import { failedCheck, type RecordCheck } from "../../shared/recordCheck.js"
+import { recordBlock, searchRecord, TOOL_MS, type RecordDeps } from "./recordSearch.js"
+import { notebookFileName } from "../handover/notebooks.js"
 import { checkAgentName } from "../../shared/agentName.js"
 import type { AvatarChoice } from "../../shared/avatars.js"
 import type { Got6Tag } from "../../shared/got6Notes.js"
@@ -63,7 +68,7 @@ import { createStructural, createStructuralLimiter } from "./leadStructural.js"
 import type { SpaceAbout } from "../../shared/spaceAbout.js"
 import type { SpaceGroup } from "../../shared/spaceGroups.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
-import { newLeadId } from "./leadMemory.js"
+import { leadNotesFolder, newLeadId } from "./leadMemory.js"
 import type { LeadResolved, ProviderId } from "../settings/leadEngine.js"
 import { stringParam } from "../core/requestParams.js"
 import type { SendOutcome, StartContext } from "../engine/sendPath.js"
@@ -158,6 +163,8 @@ export interface LeadDeskRuntimeDeps {
   ownerProfile?: OwnerProfileStore
   // The lead's write_note tool: the Settings switch and a space's plain folder; without it the tool is not offered.
   spaceNotes?: Pick<LeadNoteDeps, "on" | "plainHome">
+  // The lead's search_record tool and the automatic lookup: what to read. dataDir holds the lead's notebook and memory.
+  record?: Omit<RecordDeps, "notebookFile" | "memoryFile" | "deskId"> & { dataDir: string }
   // Agents whose runs have Got6's tools ask with ask_owner; for the rest an open question in a reply becomes a card.
   // Without it, no question cards are made.
   hasTools?: (agent: SnapshotAgent) => boolean
@@ -190,6 +197,11 @@ export interface LeadDeskRuntime {
   takeReminder(paneId: string): string | null
   // The spaces this pane's tool calls touched since its last reply; empties them. For the chips on the reply.
   takeSpaces(paneId: string): string[]
+  // The automatic lookup for an owner message to the lead: the Record: block (empty when none) and what ran. Never throws.
+  // null when there is no lookup here. addCheck keeps a check for the turn's reply; takeChecks gives them merged and empties them.
+  lookup(paneId: string, words: string): Promise<{ block: string; check: RecordCheck } | null>
+  addCheck(paneId: string, check: RecordCheck): void
+  takeChecks(paneId: string): RecordCheck | null
   giveBackReminder(paneId: string): void
   isLead(paneId: string): boolean
   // read_reply's digest reads and re-fetches so far.
@@ -235,6 +247,15 @@ export interface LeadDeskRuntime {
 export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntime {
   const { desk } = deps
   const turnSpaces = createTurnSpaces()
+  const turnChecks = createTurnChecks()
+  const recordDeps = (paneId: string): RecordDeps | null => {
+    const record = deps.record
+    if (!record) return null
+    const { dataDir, ...rest } = record
+    const personId = desk.data().personId
+    const notes = personId === null ? null : leadNotesFolder(dataDir, personId)
+    return { ...rest, notebookFile: () => path.join(dataDir, "notebooks", notebookFileName(paneId)), memoryFile: () => (notes === null ? null : path.join(notes, "memory.md")), deskId: () => desk.data().workspaceId }
+  }
   const leadNote = deps.leadNote ?? deps.addNote
   const record = async (entry: NewDoneEntry): Promise<void> => {
     await deps.done?.record(entry).catch(() => undefined)
@@ -551,6 +572,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       annotate: (id, note) => desk.annotate(id, note),
       done: record,
       touched: (workspaceId) => turnSpaces.touch(paneId, workspaceId),
+      searchRecord: deps.record ? (input) => searchForTool(paneId, input) : undefined,
       spaces: spacesFor(paneId),
       settings: settingsFor(paneId),
       spaceInfo: deps.status?.spaceInfo,
@@ -569,6 +591,18 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,
       react: deps.addLeadReaction ? (emoji, back) => reactFor(paneId, emoji, back) : undefined,
       writeNote: spaceNotes ? (input, snapshot) => leadWriteNote({ ...spaceNotes, deskWorkspaceId: () => desk.data().workspaceId, done: record }, input, snapshot) : undefined,
+    }
+  }
+  const searchForTool = async (paneId: string, input: { words: string[]; space: string | null; repo: string | null }): Promise<{ ok: true; text: string } | { ok: false; error: string }> => {
+    const record = recordDeps(paneId)
+    if (record === null) return { ok: false, error: "The record search is not available here." }
+    try {
+      const found = await searchRecord(record, { ...input, withRepo: true, signal: AbortSignal.timeout(TOOL_MS) })
+      turnChecks.add(paneId, found.ok ? found.check : failedCheck())
+      return found.ok ? { ok: true, text: found.text } : found
+    } catch {
+      turnChecks.add(paneId, failedCheck())
+      return { ok: false, error: "The record search failed. Say it was not checked." }
     }
   }
   const toolsFor = (paneId: string): McpTool[] => {
@@ -728,6 +762,12 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     profileForStart: () => (ownerProfile === undefined ? "" : ownerProfileLines(ownerProfile.read().profile)),
     styleNotesForStart: async () => (await deps.styleNotes?.read().catch(() => "")) ?? "",
     takeSpaces: (paneId) => turnSpaces.take(paneId),
+    lookup: async (paneId, words) => {
+      const record = isLead(paneId) ? recordDeps(paneId) : null
+      return record === null ? null : recordBlock(record, words)
+    },
+    addCheck: (paneId, check) => turnChecks.add(paneId, check),
+    takeChecks: (paneId) => turnChecks.take(paneId),
     takeReminder: (paneId) => {
       if (!isLead(paneId)) return null
       const text = reminder.take(paneId)

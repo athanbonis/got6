@@ -55,6 +55,8 @@ export const LEAD_TOOL_TIERS: Readonly<Record<string, LeadTier>> = {
   write_note: "just_do",
   // An emoji on the owner's own latest message; shown under it, changes nothing else.
   react: "just_do",
+  // Read only: the record's files and git at a release ref.
+  search_record: "read",
 }
 
 export const STRUCTURAL_PER_HOUR = 10
