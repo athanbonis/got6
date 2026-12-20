@@ -19,6 +19,7 @@
 - Search is gone: no search box in the top bar, no Ctrl+K, no search API.
 - Lead no longer dims the chat after 3 minutes without input.
 - Settings › Lead has a "Paused" switch to pause or resume the lead.
+- Sidebar › Scheduled lists only what still matters: upcoming and paused jobs, missed runs, waiting follow-ups, and jobs or follow-ups whose message could not be handed over. Jobs that ran and follow-ups that were sent or dropped no longer show. With none, only "Scheduled +" stays.
 - Desktop message box: no formatting bar at rest. A small bar (bold, italic, strikethrough, code, link) floats over selected text, like on the phone; Tab reaches it and Esc goes back to the box. The shortcuts work as before. On the Lead, Ask / Auto and "Where we stand?" sit beside the attach button.
 - A picture, video or page a reply names outside the space and agent folders (for example under ~/.cache) now shows a chip that says "Not in a space folder". Before, its chip showed "Checking…" and then vanished.
 - Attachments can be up to 25 MB each (images were 10 MB, HTML pages 5 MB). You can also attach PDF and text files (.txt, .md, .json, .csv); the type is checked by the file's content, and a tap on the file chip opens it in a new tab. A sent file shows as "name · size" on one line (long names cut in the middle). The file stays on disk and the agent gets its path. A file that is still too big says the limit in one line. The HTML preview opens pages up to 25 MB; a page over 5 MB asks "Open anyway" first so it cannot stall a phone.

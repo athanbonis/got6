@@ -54,7 +54,8 @@ function JobRow({ row, act }: { row: SideJobRow; act: (work: () => Promise<Sched
   )
 }
 
-// Scheduled jobs in the sidebar: a row each, its actions in the row's menu; + adds one. What agents left running follows.
+// Scheduled jobs in the sidebar: a row for each one that still matters (see sideJobs), its actions in the row's menu.
+// With none, only the heading and its + stay. What agents left running follows.
 export function SidebarJobs() {
   const visible = useVisible()
   const [view, setView] = useState<ScheduleView | null>(null)
@@ -96,7 +97,6 @@ export function SidebarJobs() {
           ))}
         </ul>
       )}
-      {rows.length === 0 && !adding && <p className="side-hint muted small">No scheduled jobs.</p>}
       {error !== "" && (
         <p className="inline-error side-hint" role="alert">
           {error}
