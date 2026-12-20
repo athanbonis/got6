@@ -1,0 +1,1 @@
+[{"workspaceId":"ws-repo","label":"Repo space","path":"/__fixture__/repo","emoji":"🛠","topicBy":{"by":"owner","at":"2026-12-20T15:06:22.399Z"},"topic":"Fixture topic","allowRules":["Bash(git status)"],"setup":"pnpm install"},{"workspaceId":"ws-plain","label":"Plain space","path":"/__fixture__/managed/spaces/plain-space","lead":true}]

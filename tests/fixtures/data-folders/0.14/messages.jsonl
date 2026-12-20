@@ -1,0 +1,2 @@
+{"kind":"prompt","text":"hello fixture","queued":false,"workspaceId":"ws-repo","paneId":"pane-1","agentName":"alpha","agentType":"claude","id":"503dfb74-5120-4c8a-9f67-7c882c069198","at":"2026-12-20T15:06:23.168Z"}
+{"kind":"reply","text":"reply fixture","transcriptPath":"","workspaceId":"ws-repo","paneId":"pane-1","agentName":"alpha","agentType":"claude","id":"b64fecbc-f6b9-4451-8719-b305397fe544","at":"2026-12-20T15:06:23.168Z"}

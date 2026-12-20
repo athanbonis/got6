@@ -1,0 +1,25 @@
+{
+  "on": false,
+  "mode": "address",
+  "address": null,
+  "adapter": null,
+  "hostName": null,
+  "port": null,
+  "devices": [
+    {
+      "id": "1c7aeb8b-5843-452c-87fa-0ef096e63d34",
+      "name": "Fixture phone",
+      "tokenHash": "904dbd241e1449f997f8e5fc0dc4e1e3143f0d3581cf9f4169b14609db129a0a",
+      "pairedAt": 1797779181770,
+      "lastSeen": 1797779181770,
+      "lastIp": "100.64.0.9",
+      "scope": "lead"
+    }
+  ],
+  "log": [
+    {
+      "at": 1797779181771,
+      "text": "\"Fixture phone\" joined with Lead only"
+    }
+  ]
+}
