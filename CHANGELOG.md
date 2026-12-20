@@ -22,6 +22,7 @@
 - Settings › Providers: Test works for OpenRouter. Types that need an address show a short hint instead of a greyed-out button, and long model lists (up to 2 MB) no longer fail as too large.
 - Got6 run as a service no longer opens a browser tab at start, and neither does a start with no screen. The sign-in link is still printed.
 - An agent resumed while Got6 starts now waits for Got6's tools to be ready, so the lead no longer starts without them.
+- A reply's Details show only your own words, not the instructions and space notes Got6 sends with an agent's first message.
 
 ## v0.16.0
 

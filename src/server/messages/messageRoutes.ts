@@ -21,6 +21,7 @@ import type { DoneEntry } from "../../shared/leadDone.js"
 import { doneSpaceIds } from "../../shared/leadSpaceTurn.js"
 import type { Store } from "./store.js"
 import { replyContext } from "./replyContext.js"
+import { ownerWordsOnly, promptsOf } from "./transcriptWords.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
@@ -235,6 +236,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     if (!isReply(message)) return reply.code(404).send({ error: "not_found" })
     if (!message.transcriptPath) return []
     const adapter = adapterFor(message.agentType)
-    return adapter ? adapter.readTranscript(message.transcriptPath) : []
+    if (!adapter) return []
+    return ownerWordsOnly(await adapter.readTranscript(message.transcriptPath), promptsOf(store.all(), message.paneId))
   })
 }
