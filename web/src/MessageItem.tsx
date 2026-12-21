@@ -26,7 +26,7 @@ import { standupLine, type StandupEntry } from "./standup.js"
 import { shownLeadName, shownLeadText } from "./leadDesk.js"
 import { useNoHover } from "./mediaMatch.js"
 import { useLongPress } from "./useLongPress.js"
-import { copyableText, toolbarActions, type MessageActionId, type ReplyActionId, type ReplyState } from "./messageActions.js"
+import { copyableText, replyActions, type MessageActionId, type ReplyActionId, type ReplyState } from "./messageActions.js"
 import { MessageSheet } from "./MessageSheet.js"
 import { ReplyTag } from "./ReplyTag.js"
 import { MoreIcon } from "./MoreIcon.js"
@@ -254,7 +254,7 @@ function ReplyToolbar({ message, agent, bar, iconsBelow, act, copy }: { message:
   return (
     <div className="msg-actions" role="group" aria-label={`Actions for ${shownAgentName(message, agent)}'s message`}>
       {/* The speak button knows by itself whether it is reading. */}
-      {toolbarActions({ ...bar, speaking: false }, iconsBelow).map(({ id, label, icon, emoji, disabled }) => {
+      {replyActions({ ...bar, speaking: false }, iconsBelow).map(({ id, label, icon, emoji, disabled }) => {
         if (id === "speak") return <SpeakButton key={id} id={message.id} text={shownReplyText(message.text)} />
         return (
           <button
@@ -536,19 +536,19 @@ function MessageRow(props: MessageItemProps) {
       document.removeEventListener("selectionchange", check)
     }
   }, [selecting])
+  const inNewShell = useLeadShellValue() !== null
+  // Under a reply in the lead shell: Read aloud and Copy, as icons.
+  const replyFooter = inNewShell && !mine && message.kind === "reply"
   const more = noHover && (
     <>
       <button ref={moreButton} type="button" className="visually-hidden" aria-haspopup="dialog" aria-expanded={sheetOpen} aria-label={`Actions for ${mine ? "your" : `${who}'s`} message`} onMouseDown={(event) => event.preventDefault()} onClick={() => setSheetOpen(true)}>
         <MoreIcon />
       </button>
-      {sheetOpen && <MessageSheet message={message} who={who} state={replyState} opener={moreButton} onAction={act} onClose={() => setSheetOpen(false)} />}
+      {sheetOpen && <MessageSheet message={message} who={who} state={replyState} iconsBelow={replyFooter} opener={moreButton} onAction={act} onClose={() => setSheetOpen(false)} />}
     </>
   )
   const myAvatar = useContext(MyAvatarContext)
   const inLeadChat = useContext(LeadChatContext)
-  const inNewShell = useLeadShellValue() !== null
-  // Under a reply in the lead shell: Read aloud and Copy, as icons.
-  const replyFooter = inNewShell && !mine && message.kind === "reply"
   const buildAvatarMenu = (): MenuItem[] =>
     mine ? [] : avatarMenuItems(agent, engineUp, props.switches, { mention: props.onMention, end: props.onEndAgent })
   const avatarMenu = useContextMenu(() => ({ label: `${agentName} menu`, items: buildAvatarMenu() }))

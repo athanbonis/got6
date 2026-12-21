@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Lead replies: the bar that shows when you point at a reply no longer repeats Read aloud and Copy when their icons already sit under it. Other replies keep both in the bar.
+- Lead replies: the bar that shows when you point at a reply, and the long-press menu on a phone, no longer repeat Read aloud and Copy when their icons already sit under it. Other replies keep both, and the phone menu keeps Select text.
 
 ## v0.17.0
 
