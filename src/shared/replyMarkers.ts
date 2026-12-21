@@ -1,4 +1,5 @@
 import { isRunningReply, RUNNING_MARKER } from "./agentGuidance.js"
+import { markerEmojis } from "./markerText.js"
 import { QUIET_MARKER } from "./quietReply.js"
 import type { Message } from "./types.js"
 
@@ -7,11 +8,16 @@ import type { Message } from "./types.js"
 
 const MARKERS = [RUNNING_MARKER, QUIET_MARKER]
 
-// The marker alone on the last line, or right after the last sentence. "The job is (running)" is the agent's own words.
+// The marker alone on the last line (reaction emojis beside it go too), or right after the last sentence. "The job is (running)" is the agent's own words.
 export function shownReplyText(text: string): string {
   let shown = text
   for (;;) {
     const end = shown.trimEnd()
+    const lineStart = end.lastIndexOf("\n") + 1
+    if (MARKERS.some((candidate) => markerEmojis(end.slice(lineStart), candidate) !== null)) {
+      shown = end.slice(0, lineStart).trimEnd()
+      continue
+    }
     const marker = MARKERS.find((candidate) => end.toLowerCase().endsWith(candidate))
     if (marker === undefined) return shown
     const before = end.slice(0, -marker.length)

@@ -10,6 +10,12 @@ test("a marker on its own last line is left out of the shown text", () => {
   expect(shownReplyText("Nothing new.\n(QUIET)\n")).toBe("Nothing new.")
 })
 
+test("reaction emojis on the marker's line go with it", () => {
+  expect(shownReplyText("✅ (quiet)")).toBe("")
+  expect(shownReplyText("CI is going.\n(running) 👀")).toBe("CI is going.")
+  expect(shownReplyText("The lead replied ✅ (quiet)")).toBe("The lead replied ✅ (quiet)")
+})
+
 test("a marker right after the last sentence goes too, and so do two in a row", () => {
   expect(shownReplyText("Tests started. (running)")).toBe("Tests started.")
   expect(shownReplyText("Done.\n(running)\n(quiet)")).toBe("Done.")

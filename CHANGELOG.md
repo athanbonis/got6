@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- When the lead has nothing to say but types 👍, 👀 or ✅ next to its hidden quiet mark, you no longer get an odd "✅ (quiet)" message. The emoji shows as a reaction on your message instead.
+
 ## v0.17.0
 
 ### New

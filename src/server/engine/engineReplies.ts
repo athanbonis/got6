@@ -1,7 +1,8 @@
 import type { RecordCheck } from "../../shared/recordCheck.js"
 import type { EngineSnapshot } from "./engine.js"
 import type { EngineEvents } from "./engineEvents.js"
-import type { Message } from "../../shared/types.js"
+import type { LeadReactionEmoji, Message } from "../../shared/types.js"
+import { quietReactions } from "../../shared/leadReact.js"
 import { isQuietText, promptsSinceReply, quietHeard } from "../../shared/quietReply.js"
 import { messageSource, type Store } from "../messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
@@ -19,6 +20,9 @@ export interface EngineReplyDeps {
   interim?: (agent: SnapshotAgent, sessionId: string | null) => boolean
   // The lead's notebook reply for a handover: kept, marked quiet, so it is never shown, chimed or unread. Never interim.
   keepQuiet?: (agent: SnapshotAgent, text: string) => boolean
+  // Emojis the lead typed beside the quiet marker go on the owner's message, as its react tool would put them.
+  isLead?: (agent: SnapshotAgent) => boolean
+  addLeadReaction?: (messageId: string, emoji: LeadReactionEmoji) => Promise<unknown>
   // What the reply keeps as its transcript path for this agent's session; absent or empty means none.
   transcriptRef?: (agentType: string, sessionId: string, agent: { paneId: string; name: string }) => string
   // The spaces the pane's tool calls touched this turn (the lead's); taken for every reply.
@@ -55,6 +59,7 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
     const answered = promptsSinceReply(all, agent.paneId)
     const marker = isQuietText(event.text)
     const quiet = marker || (!interim && deps.keepQuiet?.(agent, event.text) === true)
+    const reactions = marker && deps.isLead?.(agent) === true ? quietReactions(all, agent.paneId, event.text) : null
     const heard = marker ? quietHeard(answered) : ""
     const spaces = deps.turnSpaces?.(agent.paneId) ?? []
     const checked = deps.turnChecks?.(agent.paneId) ?? null
@@ -79,6 +84,7 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
     } finally {
       done?.()
     }
+    if (reactions) for (const emoji of reactions.emojis) await deps.addLeadReaction?.(reactions.messageId, emoji).catch(() => undefined)
     if (event.activity !== undefined) deps.linked?.(agent.paneId, event.activity, message.id)
     deps.stored?.(message)
   })

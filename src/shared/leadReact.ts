@@ -1,4 +1,5 @@
-import { isQuietReply } from "./quietReply.js"
+import { markerEmojis } from "./markerText.js"
+import { isQuietReply, promptsSinceReply, QUIET_MARKER } from "./quietReply.js"
 import type { LeadReaction, LeadReactionEmoji, Message } from "./types.js"
 
 // The lead's reaction on the owner's message: a 👍 or ✅ instead of a reply that only says "got it" or "done", or a 👀
@@ -43,6 +44,17 @@ export function leadReactTarget(messages: readonly Message[], leadPaneId: string
   return { ok: true, message }
 }
 
+// Emojis the lead typed beside the quiet marker instead of calling react: the same reaction, on the owner's message this
+// reply answers. Null when it answers none (only Got6's notes), or one the lead has not seen yet. messages: before the reply.
+export function quietReactions(messages: readonly Message[], leadPaneId: string, text: string): { messageId: string; emojis: LeadReactionEmoji[] } | null {
+  const emojis = markerEmojis(text, QUIET_MARKER)
+  if (emojis === null || emojis.length === 0) return null
+  const target = leadReactTarget(messages, leadPaneId)
+  if (!target.ok || isWaiting(target.message)) return null
+  if (!promptsSinceReply(messages, leadPaneId).some((prompt) => prompt.id === target.message.id)) return null
+  return { messageId: target.message.id, emojis }
+}
+
 // The owner's messages a reaction answered. 👀 only says the lead is on it, so that one still needs a reply.
 export function leadAnsweredIds(reactions: readonly LeadReaction[]): Set<string> {
   return new Set(reactions.filter((reaction) => reaction.emoji !== "👀").map((reaction) => reaction.messageId))
@@ -60,5 +72,5 @@ export const LEAD_REACTION_LABEL: Record<LeadReactionEmoji, string> = { "👍": 
 // What the lead is told about reacting: in its role text, and again in the reminder a resumed lead gets, as a lead
 // started before the tool existed never saw the role text line.
 export function leadReactGuidance(tool: string, quietMarker: string): string {
-  return `When the owner's message only needs acknowledging (thanks, an ok, a choice, an answer you simply act on), call ${tool} with 👍 (✅ when it is already done) and reply with just ${quietMarker}: the reaction is your answer, so no "Got it" message. When the work for a message takes more than a moment, call ${tool} with 👀 first, before any other tool call, so the owner sees you are on it; then do the work and reply as usual. A reaction is not an emoji in your text; style notes about emojis don't rule it out.`
+  return `When the owner's message only needs acknowledging (thanks, an ok, a choice, an answer you simply act on), call ${tool} with 👍 (✅ when it is already done) and reply with just ${quietMarker}: the reaction is your answer, so no "Got it" message. When the work for a message takes more than a moment, call ${tool} with 👀 first, before any other tool call, so the owner sees you are on it; then do the work and reply as usual. A reaction is not an emoji in your text; style notes about emojis don't rule it out. The emoji goes through ${tool}, never in the text next to ${quietMarker}.`
 }

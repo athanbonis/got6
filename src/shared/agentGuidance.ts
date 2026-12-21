@@ -1,4 +1,5 @@
 import { DIGEST_HEADER, DIGEST_STATUSES } from "./digest.js"
+import { markerEmojis } from "./markerText.js"
 import { QUIET_MARKER } from "./quietReply.js"
 
 // What Got6 tells an agent when its run starts: base rules for every agent, and the opt-in workflow pack (the
@@ -15,7 +16,7 @@ export const RUNNING_MARKER = "(running)"
 
 export function isRunningReply(text: string): boolean {
   const last = text.trimEnd().split("\n").at(-1) ?? ""
-  return last.trim().toLowerCase() === RUNNING_MARKER
+  return markerEmojis(last, RUNNING_MARKER) !== null
 }
 
 export interface GuidanceInput {
