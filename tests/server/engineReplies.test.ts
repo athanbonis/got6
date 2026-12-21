@@ -135,6 +135,36 @@ test("the marker alone is stored marked quiet whatever it answers, with whitespa
   expect(store.all()[5]).not.toHaveProperty("quiet")
 })
 
+test("an emoji beside the lead's quiet marker becomes a reaction on the owner's message it answers", async () => {
+  await store.setManaged("m1")
+  const from = { workspaceId: "w1", paneId: "m1", agentName: "fixer", agentType: "claude" }
+  const events = createMemoryEngineEvents()
+  let lead = true
+  const stored: string[] = []
+  storeEngineReplies(events, { store, findAgent: () => AGENT, isLead: () => lead, addLeadReaction: (id, emoji) => store.addLeadReaction(id, emoji), stored: (message) => stored.push(message.id) })
+  const say = async (text: string) => {
+    const count = stored.length
+    events.push({ kind: "reply", paneId: "m1", replyId: `r${count}`, text, sessionId: "s1" })
+    await vi.waitFor(() => expect(stored).toHaveLength(count + 1))
+    expect(store.all().at(-1)).toMatchObject({ kind: "reply", quiet: true })
+  }
+  const given = () => store.leadReactions().map(({ messageId, emoji }) => [messageId, emoji])
+  const asked = await store.add({ ...from, kind: "prompt", text: "Thanks", queued: false })
+  await store.addLeadReaction(asked.id, "👍")
+  await say("👍 ✅ (quiet)")
+  expect(given()).toEqual([[asked.id, "👍"], [asked.id, "✅"]])
+  // It answers only Got6's note, or a message the lead has not seen: no reaction.
+  await store.add({ ...from, kind: "prompt", text: "alpha replied", queued: false, source: "got6", noteKind: "wake" })
+  await say("👀 (quiet)")
+  await store.add({ ...from, kind: "prompt", text: "One more", queued: true, pickup: true })
+  await say("👀 (quiet)")
+  // Another agent is not the lead.
+  lead = false
+  await store.add({ ...from, kind: "prompt", text: "Ok", queued: false })
+  await say("✅ (quiet)")
+  expect(given()).toHaveLength(2)
+})
+
 test("the lead's notebook reply is stored quiet; an interim one is not", async () => {
   await store.setManaged("m1")
   const events = createMemoryEngineEvents()

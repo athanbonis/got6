@@ -1027,7 +1027,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       prAdded: (space) => spaceStatus.soon(space),
     })
     if (pickups) followPickups(deps.replies.events, pickups)
-    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, turnChecks: leadRuntime ? (paneId) => leadRuntime.takeChecks(paneId) : undefined, stored: (message) => {
+    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, isLead: isDeskLead, addLeadReaction: (messageId, emoji) => store.addLeadReaction(messageId, emoji), keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, turnChecks: leadRuntime ? (paneId) => leadRuntime.takeChecks(paneId) : undefined, stored: (message) => {
       void autoLinks.replyStored(message)
       void visualGate?.replyStored(message).catch(() => undefined)
     } })

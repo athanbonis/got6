@@ -71,6 +71,8 @@ test("the digest block it asks for is one parseDigest reads", () => {
 
 test("the running marker counts only alone on the last line", () => {
   expect(isRunningReply("Still going.\n\n(running)\n")).toBe(true)
+  expect(isRunningReply("Still going.\n👀 (running)")).toBe(true)
+  expect(isRunningReply("(running) 👍")).toBe(true)
   expect(isRunningReply("Still going. (Running)")).toBe(false)
   expect(isRunningReply("(running)\nThen it failed.")).toBe(false)
 })
