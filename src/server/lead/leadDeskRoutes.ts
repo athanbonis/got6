@@ -175,6 +175,8 @@ export interface LeadDeskRuntimeDeps {
   done?: LeadDone
   // The wake's held state kept on disk; without it a restart forgets it.
   wakeState?: { initial: WakeState | null; save: (state: WakeState) => void }
+  // Agents Got6 tells to continue after a stop (restart/cutOff.ts); the restart note leaves them out.
+  cutOff?: () => ReadonlySet<string>
   // Steps not done on an agent's own list, for the stall watchdog; without it (or sends) no agent is nudged.
   openSteps?: (agent: SnapshotAgent) => number | null
   // The agent waits on a background job it started itself; the stall watchdog leaves it alone then.
@@ -329,6 +331,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
             .map((decision) => ({ paneId: decision.about.paneId as string, at: decision.delivery?.at ?? "" }))
             .concat(desk.data().sets.flatMap((set) => set.recipients.flatMap((recipient) => (recipient.about.paneId !== null && (recipient.delivery?.state === "sent" || recipient.delivery?.state === "unsure") ? [{ paneId: recipient.about.paneId, at: recipient.delivery.at }] : [])))),
         ...(sends.background ? { background: sends.background } : {}),
+        ...(deps.cutOff ? { cutOff: deps.cutOff } : {}),
         questions: {
           waiting: () =>
             desk

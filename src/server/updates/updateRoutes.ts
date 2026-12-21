@@ -19,10 +19,11 @@ export function restartStatus(outcome: RestartOutcome): number {
   return outcome.ok ? 200 : outcome.error === "busy" ? 409 : outcome.error === "updating" ? 409 : 501
 }
 
-export function registerRestartRoute(app: FastifyInstance, updates: SelfUpdate, hookToken: string, waitMs = RESTART_WAIT_MS): void {
+// Always there, so the phone deny-list names a real route; without updates it answers not_supported.
+export function registerRestartRoute(app: FastifyInstance, updates: SelfUpdate | null, hookToken: string, waitMs = RESTART_WAIT_MS): void {
   app.post(RESTART_REQUEST_ROUTE, async (request, reply) => {
     if (!hasHookToken(request, hookToken)) return reply.code(403).send({ error: "forbidden" })
-    const outcome = await updates.restartWhenIdle(restartAskOf(request.body, waitMs))
+    const outcome: RestartOutcome = updates === null ? { ok: false, error: "not_supported" } : await updates.restartWhenIdle(restartAskOf(request.body, waitMs))
     return reply.code(restartStatus(outcome)).send(outcome)
   })
 }

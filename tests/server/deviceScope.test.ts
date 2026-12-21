@@ -7,7 +7,7 @@ import { isHostOnly } from "../../src/server/phone/hostOnly.js"
 import { fullRoutes, isFullRoute } from "../../src/server/phone/fullAccess.js"
 
 test("the Full access deny-list holds the hook routes and the desktop-only phone and setup calls", () => {
-  for (const route of ["/api/open-request", "/api/engine/permission-mcp", "/api/hook/guard", "/api/hook/worktree", "/api/hook/queue", "/api/hook/compact"]) {
+  for (const route of ["/api/open-request", "/api/restart-request", "/api/engine/permission-mcp", "/api/hook/guard", "/api/hook/worktree", "/api/hook/queue", "/api/hook/compact"]) {
     for (const method of ["GET", "HEAD", "POST", "PUT", "DELETE"]) expect(fullDenied(method, route), `${method} ${route}`).toBe(true)
   }
   expect(fullDenied("PUT", "/api/phone")).toBe(true)
@@ -18,7 +18,7 @@ test("the Full access deny-list holds the hook routes and the desktop-only phone
   expect(fullDenied("GET", "/api/phone/health")).toBe(true)
   expect(fullDenied("POST", "/api/setup/hooks")).toBe(true)
   expect(fullDenied("POST", "/api/hook/denied")).toBe(true)
-  expect(FULL_DENIED_ROUTES).toHaveLength(24)
+  expect(FULL_DENIED_ROUTES).toHaveLength(25)
   expect(fullDenied("PUT", "/api/lead-desk/engine")).toBe(true)
   expect(fullDenied("GET", "/api/lead-desk/engine")).toBe(false)
   // Listing and removing devices, and reading the setup state, are not on it.

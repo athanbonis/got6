@@ -121,6 +121,8 @@ import type { LeadEngineStore } from "../settings/leadEngineStore.js"
 import { registerProviderRoutes, startProvider } from "../settings/providerRoutes.js"
 import type { ProvidersStore } from "../settings/providersStore.js"
 import { deliverOneHeld, type HeldPrompts, type RefusedStarts } from "../updates/heldPrompts.js"
+import { settleOutbox, type Outbox } from "../restart/outbox.js"
+import { cutOffNotice, tellCutOff, type CutOff, type CutOffEntry } from "../restart/cutOff.js"
 import { createSelfUpdate, RESTART_WAIT_MS, type SelfUpdate, type SelfUpdateDeps } from "../updates/selfUpdate.js"
 import { registerRestartRoute, registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
@@ -431,6 +433,8 @@ export interface AppDeps {
   updates?: Omit<SelfUpdateDeps, "heldCount" | "allIdle" | "busy" | "deliver"> & { held: HeldPrompts; checkEveryMs?: number }
   // How long `got6 restart` and the lead's restart wait for the others to be free; RESTART_WAIT_MS when not given.
   restartWaitMs?: number
+  // What a stop cut off: prompts on their way (restart/outbox.ts) and agents that were working (restart/cutOff.ts).
+  restart?: { outbox: Outbox; cutOff: CutOff; log?: (line: string) => void }
   // Phone access (opt-in): a second listener on one private address, Lead only. Without it there is no such listener.
   // allowAddress and portFor are for tests: two listeners on loopback.
   // servePorts, portFree, tailscale and ping are for tests too: no real `tailscale` and no network.
@@ -637,6 +641,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     deps.leadDesk
       ? createLeadDeskRuntime({
           desk: deps.leadDesk,
+          ...(deps.restart ? { cutOff: deps.restart.cutOff.paneIds } : {}),
           fileReads: { roots: () => previewRoots(), held: leadIsHeld },
           ...(deps.commandRunner && deps.permissions
             ? (() => {
@@ -773,7 +778,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   let compactionSave: CompactionSave | undefined
   // The lead's status after the owner's New session, built when its first message goes.
   const freshStatus = createFreshStatus((paneId, from) => leadRuntime?.restartStatus(paneId, from) ?? Promise.resolve(null))
-  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, restore: { take: (agent) => compactionSave?.takeRestore(agent) ?? null, giveBack: (agent, text) => compactionSave?.giveBackRestore(agent, text) }, startStatus: freshStatus, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups, capPass: deps.spendCap ? (agent) => deps.spendCap?.pass(agent) ?? null : undefined })
+  const send = createSendPath({ engine, store, switching: (paneId) => switching.has(paneId), subagents, startContext, spaceContextOf, instructionOf, reminder: leadRuntime ? { take: (agent) => leadRuntime.takeReminder(agent.paneId), giveBack: (agent) => leadRuntime.giveBackReminder(agent.paneId) } : undefined, restore: { take: (agent) => compactionSave?.takeRestore(agent) ?? null, giveBack: (agent, text) => compactionSave?.giveBackRestore(agent, text) }, startStatus: freshStatus, images: deps.images, settingUp: setupGate.running, handingOver: (paneId) => handovers.blocks(paneId), hold, pickups, ...(deps.restart ? { outbox: deps.restart.outbox } : {}), capPass: deps.spendCap ? (agent) => deps.spendCap?.pass(agent) ?? null : undefined })
   const { sendPrompt, sendSystem, paneBusy } = send
   // The share of the window at which the agent hands over: its kind's compaction point (Claude) or the token mark.
   const handoverThresholdFor = (agent: SnapshotAgent, windowSize: number | null): number => {
@@ -981,6 +986,58 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // 👍 reactions the engine took but the store could not save; shown for this process.
   const unsavedReactions: Reaction[] = []
   let visualGate: VisualGate | null = null
+  // After a stop: prompts it cut off are settled once, and agents it left working are told once to continue.
+  if (deps.restart) {
+    const { outbox, cutOff } = deps.restart
+    const log = deps.restart.log ?? ((): void => undefined)
+    const runRestart = runFreshUnderGuard(guard, poller)
+    const startedAt = Date.now()
+    const takes = (agent: SnapshotAgent): boolean => !switching.has(agent.paneId) && send.takesMessage(agent) && !handovers.active(agent.paneId)
+    const flag = (text: string): void => {
+      log(text)
+      leadRuntime?.notice(text)
+    }
+    const left = cutOff.left()
+    let noticed = left.length === 0
+    let settling = false
+    poller.onTick?.(async (snapshot) => {
+      const at = Date.now()
+      const busy: CutOffEntry[] = snapshot.agents.filter((agent) => !send.isIdle(agent)).map((agent) => ({ paneId: agent.paneId, name: agent.name, helpers: subagents.running(agent.paneId, agent.sessionId, at).length }))
+      await cutOff.record(busy).catch(() => undefined)
+      if (settling) return
+      settling = true
+      try {
+        if (!noticed) {
+          noticed = true
+          flag(cutOffNotice(left))
+        }
+        await settleOutbox({
+          outbox,
+          run: runRestart,
+          takesMessage: takes,
+          prompt: async (paneId, text, images, beforeSend) => {
+            const done = paneBusy(paneId)
+            try {
+              return await engine.prompt(paneId, text, { ...(images === undefined ? {} : { images: [...images] }), beforeSend })
+            } finally {
+              done()
+            }
+          },
+          keep: async (message) => {
+            await store.setManaged(message.paneId)
+            await store.add(message)
+          },
+          flag,
+          log,
+          startedAt,
+          now: Date.now,
+        })
+        await tellCutOff({ cutOff, run: runRestart, takesMessage: takes, send: (agent, text) => sendSystem(agent, text, { restore: true }), startedAt, now: Date.now })
+      } finally {
+        settling = false
+      }
+    })
+  }
   // The busy guard: an owner message waits on a working lead (see engine/leadBusy.ts).
   const busyGuard = createBusyGuard()
   const leadBusyMs = (): number => {
@@ -1315,10 +1372,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: () => (deps.providers?.view() ?? []).map((view) => ({ id: view.id, label: view.shown, enabled: view.config.enabled, ready: deps.providers?.ready(view.id) === true })) } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
   if (deps.jira) registerJiraRoutes(app, deps.jira.store)
-  if (updates) {
-    registerUpdateRoutes(app, updates)
-    registerRestartRoute(app, updates, hookToken, deps.restartWaitMs)
-  }
+  if (updates) registerUpdateRoutes(app, updates)
+  registerRestartRoute(app, updates ?? null, hookToken, deps.restartWaitMs)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })
   registerRoleModelRoutes(app, { poller, withFreshSnapshot, spaceHomes })
 

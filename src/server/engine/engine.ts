@@ -19,7 +19,9 @@ export interface TurnSaid { draft: string | null; reply: string | null; done: bo
 // turn: which turn of which run answers it, where the engine can tell (Talk mode follows it).
 // pickup: set when the engine will report the agent taking this message in (a taken event with this id).
 // quietRefusal: a refused start writes no note in the chat (it already did for this message).
-export interface PromptOptions { images?: readonly string[]; quietRefusal?: true }
+// beforeSend: awaited once, right before the text is written to the agent, and never when it is refused before that; a throw
+// sends nothing. Got6's outbox marks the prompt typed there, so a stop knows whether it can have arrived.
+export interface PromptOptions { images?: readonly string[]; quietRefusal?: true; beforeSend?: () => Promise<void> }
 export type PromptResult = { ok: true; turn?: TurnTicket; pickup?: string } | { ok: false; error: "agent_blocked" | "not_found" | "failed"; detail: string; refused?: true }
 export type CreateTabResult = { ok: true; tabId: string; paneId: string } | { ok: false; detail: string }
 export type CreateWorkspaceResult = { ok: true; workspaceId: string } | { ok: false; detail: string }

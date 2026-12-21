@@ -94,3 +94,39 @@ test("what a compaction owes the agent goes once with its next own message, neve
   const stored = store.all().filter((message) => message.kind === "prompt").map((message) => (message.kind === "prompt" ? message.text : ""))
   expect(stored).not.toContain("Hello\n\nYour context was compacted.")
 })
+
+test("a prompt is in the outbox before the engine gets it, marked typed before it is written, and gone once stored", async () => {
+  const snap = sampleSnapshot()
+  const engine = fakeEngine(snap)
+  const steps: string[] = []
+  const outbox = {
+    put: async () => (steps.push("put"), "id-1"),
+    typed: async (id: string) => void steps.push(`typed ${id}`),
+    done: async (id: string) => void steps.push(`done ${id} stored=${store.all().some((m) => m.kind === "prompt" && m.text === "Hello")}`),
+  }
+  const original = engine.prompt.bind(engine)
+  engine.prompt = async (paneId, text, options) => {
+    steps.push("prompt")
+    return original(paneId, text, options)
+  }
+  const path_ = createSendPath({ engine, store, outbox, subagents: createSubagentTracker(), startContext: createStartContext(), spaceContextOf: () => null, instructionOf: () => null })
+  expect((await path_.sendPrompt(snap.agents[0], "Hello", undefined)).ok).toBe(true)
+  expect(steps).toEqual(["put", "prompt", "typed id-1", "done id-1 stored=true"])
+})
+
+test("a prompt the outbox can't save is not sent; a refused one leaves the outbox", async () => {
+  const snap = sampleSnapshot()
+  const engine = fakeEngine(snap)
+  let prompted = 0
+  engine.prompt = async () => (prompted++, { ok: false, error: "agent_blocked", detail: "busy" })
+  const done: string[] = []
+  const broken = { put: async () => Promise.reject(new Error("disk full")), typed: async () => undefined, done: async (id: string) => void done.push(id) }
+  const path_ = createSendPath({ engine, store, outbox: broken, subagents: createSubagentTracker(), startContext: createStartContext(), spaceContextOf: () => null, instructionOf: () => null })
+  expect(await path_.sendPrompt(snap.agents[0], "Hello", undefined)).toEqual({ ok: false, status: 503, error: "outbox_failed" })
+  expect(prompted).toBe(0)
+  const working = { ...broken, put: async () => "id-2" }
+  const path2 = createSendPath({ engine, store, outbox: working, subagents: createSubagentTracker(), startContext: createStartContext(), spaceContextOf: () => null, instructionOf: () => null })
+  expect(await path2.sendPrompt(snap.agents[0], "Hello", undefined)).toEqual({ ok: false, status: 409, error: "agent_blocked" })
+  expect(done).toEqual(["id-2"])
+  expect(store.all().filter((m) => m.kind === "prompt")).toHaveLength(0)
+})

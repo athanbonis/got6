@@ -24,6 +24,7 @@ const LAYERS: Record<string, number> = {
   previews: 4,
   extensions: 4,
   updates: 4,
+  restart: 4, // what a stop cut off: the outbox and the busy agents
   service: 4,
   install: 5,
   phone: 4,

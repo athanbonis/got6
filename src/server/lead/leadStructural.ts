@@ -28,6 +28,8 @@ export const LEAD_TOOL_TIERS: Readonly<Record<string, LeadTier>> = {
   end_agent: "just_do",
   // Drafts only; filing is its own card (file_bug).
   draft_bug_report: "just_do",
+  // Waits until every other agent is idle and never cuts one off unless forced; work cut off is told to continue.
+  restart_got6: "just_do",
   create_space: "just_do",
   rename: "just_do",
   set_space_about: "just_do",
