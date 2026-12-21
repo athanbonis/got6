@@ -51,6 +51,8 @@ import { ShellRunBlock } from "./ShellRunBlock.js"
 import { useShellRuns } from "./useShellRuns.js"
 import { startShellRun } from "./shellApi.js"
 import { shellErrorText } from "./shellCommand.js"
+import { SystemLineRow } from "./SystemLineRow.js"
+import { systemLineOf } from "../../src/shared/got6Notes.js"
 import { NoteLines } from "./NoteLines.js"
 import { withoutFinishedSetups } from "./noteFold.js"
 import { blockedOn, liveBlockedIds, type BlockedOn } from "./blockedOn.js"
@@ -643,7 +645,9 @@ export function Channel(props: ChannelProps) {
             <span>{props.newLabel ?? "New"}</span>
           </li>
         )
-      case "message":
+      case "message": {
+        const system = systemLineOf(row.message)
+        if (system !== null) return <SystemLineRow key={rowKey(row)} id={messageDomId(row.message.id)} line={system.line} full={system.full} at={row.message.at} />
         // Answered since: nothing to do, so one dim line.
         if (row.message.kind === "blocked" && !liveBlocked.has(row.message.id))
           return (
@@ -686,6 +690,7 @@ export function Channel(props: ChannelProps) {
             onBlocked={row.message.kind === "blocked" ? blockedJump(row.message.paneId) : null}
           />
         )
+      }
       default:
         row satisfies never
         return null

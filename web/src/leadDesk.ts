@@ -1,4 +1,5 @@
 import { needsConfirm, type CardAction } from "../../src/shared/cardActions.js"
+import { systemLineOf } from "../../src/shared/got6Notes.js"
 import { openDecisions, type Decision, type HeldJob, type LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, Space } from "../../src/shared/types.js"
 import type { DoneEntry } from "../../src/shared/leadDone.js"
@@ -27,7 +28,7 @@ export function shownLeadText(message: Message): string {
 
 // Who a prompt is from in a preview: the lead's name when it sent it, else the owner's label.
 export function promptAuthor(message: Message, owner: string): string {
-  return leadSender(message) ?? owner
+  return leadSender(message) ?? (systemLineOf(message) === null ? owner : "Got6")
 }
 
 const MAX_QUEUED_PREVIEW = 120
@@ -115,8 +116,8 @@ export function leadDeskErrorText(code: string, device?: string): string {
 const MAX_HELD_PREVIEW = 120
 
 // A job waiting for the lead, one line.
-export function heldJobText(job: Pick<HeldJob, "text" | "space">, leadName: string): string {
-  const first = job.text.split("\n")[0]?.trim() ?? ""
+export function heldJobText(job: Pick<HeldJob, "text" | "space" | "line">, leadName: string): string {
+  const first = (job.line ?? job.text).split("\n")[0]?.trim() ?? ""
   const shown = first.length > MAX_HELD_PREVIEW ? `${first.slice(0, MAX_HELD_PREVIEW - 1)}…` : first
   return `Held for ${leadName}${job.space === null ? "" : ` (${job.space})`}: "${shown}"`
 }

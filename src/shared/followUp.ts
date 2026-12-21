@@ -106,15 +106,27 @@ export function followUpState(f: Pick<FollowUp, "finishedAt" | "result" | "held"
   return RESULTS[f.result]
 }
 
-// What the lead is told when its follow-up fires (to the lead), or could not be kept.
-// `line`: for a PR, the coded line that ended the wait ("ci: green #212 (3/3 checks)").
-export function followUpLeadText(f: Pick<FollowUp, "after" | "to" | "message">, outcome: FollowOutcome, line?: string): string {
-  if (f.after.kind === "pr") return `[Follow-up: ${line ?? `PR #${f.after.pr} in ${f.after.repo}`}] ${f.message}`
-  if (f.after.kind === "timer") return `[Follow-up: ${f.after.minutes} min passed] ${f.message}`
-  const what = f.after.kind === "agent" ? `${f.after.name} finished` : `run ${f.after.runId} in ${f.after.repo} finished`
-  return `[Follow-up: ${what}, ${outcome}] ${f.message}`
+// Got6's message to the lead for a follow-up or a scheduled job. text: what the lead gets, whole; line: the short part
+// the owner's chat shows.
+export interface LeadNotice {
+  text: string
+  line: string
 }
 
-export function followUpNoticeText(f: Pick<FollowUp, "after" | "to">, why: string): string {
-  return `[Follow-up dropped: ${followUpLine({ ...f, when: "any" })}] ${why} Nothing was sent.`
+// The chat's line leaves out which checks fail; the whole text has them.
+export function leadNotice(head: string, message: string): LeadNotice {
+  return { text: `[${head}] ${message}`, line: head.replace(/; failing: .*\)$/s, ")") }
+}
+
+// What the lead is told when its follow-up fires (to the lead), or could not be kept.
+// `line`: for a PR, the coded line that ended the wait ("ci: green #212 (3/3 checks)").
+export function followUpNotice(f: Pick<FollowUp, "after" | "to" | "message">, outcome: FollowOutcome, line?: string): LeadNotice {
+  if (f.after.kind === "pr") return leadNotice(`Follow-up: ${line ?? `PR #${f.after.pr} in ${f.after.repo}`}`, f.message)
+  if (f.after.kind === "timer") return leadNotice(`Follow-up: ${f.after.minutes} min passed`, f.message)
+  const what = f.after.kind === "agent" ? `${f.after.name} finished` : `run ${f.after.runId} in ${f.after.repo} finished`
+  return leadNotice(`Follow-up: ${what}, ${outcome}`, f.message)
+}
+
+export function followUpDroppedNotice(f: Pick<FollowUp, "after" | "to">, why: string): LeadNotice {
+  return leadNotice(`Follow-up dropped: ${followUpLine({ ...f, when: "any" })}`, `${why} Nothing was sent.`)
 }

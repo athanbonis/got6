@@ -7,6 +7,7 @@ import { loadCustomThemes } from "./customThemesStore.js"
 import { afterScopeCheck, afterUnauthorized, type DeviceScope, type DeviceScreen, deviceScreen, pairCodeFromLocation, pairedText, scopeOf, SIGNED_OUT_NOTE, signedInText } from "./deviceView.js"
 import { codeFromInput, isStandalone } from "./homeScreen.js"
 import { copyText } from "./clipboard.js"
+import { SystemLineRow } from "./SystemLineRow.js"
 import { FormattedText } from "./FormattedText.js"
 import { cardBox, keepBox, type KeptText, keptText, PHONE_LEAD_BOX, unsentTexts } from "./keptText.js"
 import { LeadIcon } from "./LeadIcon.js"
@@ -258,6 +259,7 @@ function LeadScreen({ kept, onSignedOut }: { kept: KeptText; onSignedOut: () => 
       {failed && <p className="inline-error small">Can't reach Got6 right now. Still trying.</p>}
       <ol className="phone-chat" aria-live="polite">
         {view?.messages.map((message) => {
+          if (message.full !== undefined) return <SystemLineRow key={message.id} line={message.text} full={message.full} at={message.at} />
           if (message.from === "note")
             return (
               <li key={message.id} className="phone-note">

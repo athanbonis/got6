@@ -8,6 +8,7 @@
 - Desktop: dialogs such as What's new, How Got6 works and Report a bug are centred boxes again, not full-width sheets. Phones and touch screens keep the sheets.
 - Desktop: the projects sidebar has no box and no line at its edge; it is one surface with the chat.
 - When the lead has nothing to say but types 👍, 👀 or ✅ next to its hidden quiet mark, you no longer get an odd "✅ (quiet)" message. The emoji shows as a reaction on your message instead.
+- When a follow-up or scheduled job goes to the lead, the Lead chat shows a small grey line, such as "Follow-up: ci: red #212 (52/55 checks)", instead of a message that looks like you sent it. Tap the line to see the full text the lead got. Older ones in the chat stay as they were.
 
 ## v0.17.0
 

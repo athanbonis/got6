@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
-import { got6Fields, got6Notes, isGot6Note, noteLabel, ownerMessages } from "../../src/shared/got6Notes.js"
+import { got6Fields, got6Notes, isGot6Note, noteLabel, ownerMessages, systemLineOf } from "../../src/shared/got6Notes.js"
+import { phoneMessages } from "../../src/shared/phone.js"
 import { isMessage } from "../../src/shared/guards.js"
 import type { Message } from "../../src/shared/types.js"
 
@@ -49,4 +50,26 @@ test("a reply may carry spaces; older replies without them stay valid, a bad lis
   expect(isMessage(base)).toBe(true)
   expect(isMessage({ ...base, spaces: ["w1"] })).toBe(true)
   expect(isMessage({ ...base, spaces: [1] })).toBe(false)
+})
+
+const FOLLOW = "New job: [Follow-up: ci: red #212 (52/55 checks; failing: build)] If merged: tell the owner."
+const LINE = "Follow-up: ci: red #212 (52/55 checks)"
+
+test("a follow-up stays in the owner's view, marked, as a short system line with the whole text behind it", () => {
+  const follow = prompt("2", FOLLOW, got6Fields({ kind: "notice", line: LINE }))
+  expect(isMessage(follow)).toBe(true)
+  expect(isMessage({ ...follow, line: 3 })).toBe(false)
+  expect(ownerMessages([follow])).toEqual([follow])
+  expect(systemLineOf(follow)).toEqual({ line: LINE, full: "[Follow-up: ci: red #212 (52/55 checks; failing: build)] If merged: tell the owner." })
+})
+
+test("the same words typed by the owner stay the owner's message", () => {
+  const typed = prompt("2", FOLLOW)
+  expect(systemLineOf(typed)).toBeNull()
+  expect(phoneMessages([typed], "desk")[0]).toMatchObject({ from: "me", text: FOLLOW })
+})
+
+test("the phone shows a follow-up as a line too", () => {
+  const follow = prompt("2", FOLLOW, got6Fields({ kind: "notice", line: LINE }))
+  expect(phoneMessages([follow], "desk")).toEqual([{ id: "2", from: "note", name: "Got6", text: LINE, full: FOLLOW.slice("New job: ".length), at: follow.at }])
 })

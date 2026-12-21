@@ -175,7 +175,7 @@ import type { PrSnapshotStore } from "../prs/prSnapshotStore.js"
 import { leadQuietStart } from "../lead/leadRestart.js"
 import { agentOutcome, agentReportLine, parseRunView, runViewArgs } from "../lead/followUpWatch.js"
 import { createScheduler, type Scheduler } from "../lead/scheduler.js"
-import type { FollowAgent, FollowUpInput } from "../../shared/followUp.js"
+import type { FollowAgent, FollowUpInput, LeadNotice } from "../../shared/followUp.js"
 import { registerScheduleRoutes } from "../lead/scheduleRoutes.js"
 import type { ScheduleStore } from "../lead/scheduleStore.js"
 import type { CustomThemes } from "../settings/customThemes.js"
@@ -610,7 +610,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const openSteps = createOpenSteps(now, deps.stepStore && { initial: deps.stepStore.initial.progress, save: deps.stepStore.saveProgress })
   if (deps.replies) trackEngineTodos(deps.replies.events, openSteps)
   // Scheduler: a due job hands its message to the lead through the owner's job path (set once the Lead desk routes exist).
-  let scheduled: ((text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
+  let scheduled: ((notice: LeadNotice) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
   // Follow-ups: an agent's message goes through the lead's send path (set once the runtime exists).
   let followSend: ((to: FollowAgent, text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
   const ghForRuns = deps.prStatusGh
@@ -621,7 +621,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           initial: deps.schedule.initial,
           save: deps.schedule.save,
           now,
-          fire: async (text) => (scheduled ? scheduled(text) : { ok: false, reason: "not_ready" }),
+          fire: async (notice) => (scheduled ? scheduled(notice) : { ok: false, reason: "not_ready" }),
           followUps: {
             agentOutcome: (paneId, since) => agentOutcome(store.all(), paneId, since),
             ...(ghForRuns ? { runView: async (repo: string, runId: string) => { const answer = await ghForRuns(runViewArgs(repo, runId)); return answer.code === 0 ? parseRunView(answer.stdout) : null } } : {}),

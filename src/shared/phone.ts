@@ -1,3 +1,4 @@
+import { systemLineOf } from "./got6Notes.js"
 import { shownReplyText } from "./replyMarkers.js"
 import { foldedReplyIds, leadRestartText } from "./handoverLine.js"
 import { isQuietReply } from "./quietReply.js"
@@ -18,6 +19,8 @@ export interface PhoneMessage {
   name: string
   text: string
   at: string
+  // A system line's whole text, shown when it is opened.
+  full?: string
 }
 
 export interface PhoneDecision {
@@ -105,8 +108,10 @@ export function phoneMessages(all: readonly (Message | Note)[], workspaceId: str
     }
     else if (message.kind === "note") rows.push({ id: message.id, from: "note", name: message.agentName, text: message.text, at: message.at })
     else if (message.kind === "prompt" && message.source === "got6") {
-      // Got6's own words to the lead are not for reading; the owner's inside them are.
-      if (message.ownerText !== undefined) rows.push({ id: message.id, from: "note", name: "Got6", text: message.ownerText, at: message.at })
+      // Got6's own words to the lead are not for reading; the owner's inside them are, and a follow-up's short line.
+      const system = systemLineOf(message)
+      if (system !== null) rows.push({ id: message.id, from: "note", name: "Got6", text: system.line, full: system.full, at: message.at })
+      else if (message.ownerText !== undefined) rows.push({ id: message.id, from: "note", name: "Got6", text: message.ownerText, at: message.at })
     }
     else if (message.kind === "prompt" && message.lead === undefined) rows.push({ id: message.id, from: "me", name: "You", text: message.text, at: message.at })
   }

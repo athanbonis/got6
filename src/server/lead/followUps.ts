@@ -1,4 +1,4 @@
-import { FOLLOW_UP_KEEP_MS, LEAD_PAUSED_REASON, FOLLOW_UP_MAX_WAIT_MS, followUpLeadText, followUpNoticeText, outcomeMatches, type FollowAgent, type FollowOutcome, type FollowResult, type FollowUp } from "../../shared/followUp.js"
+import { FOLLOW_UP_KEEP_MS, LEAD_PAUSED_REASON, FOLLOW_UP_MAX_WAIT_MS, followUpDroppedNotice, followUpNotice, outcomeMatches, type FollowAgent, type LeadNotice, type FollowOutcome, type FollowResult, type FollowUp } from "../../shared/followUp.js"
 import { prVerdict, type PrBase, type PrEvent, type PrFacts, type PrRef } from "../../shared/prWatch.js"
 import { runOutcome, type RunView } from "./followUpWatch.js"
 import type { FireResult } from "./scheduler.js"
@@ -25,7 +25,7 @@ export interface FollowUpHost {
   list: () => FollowUp[]
   save: () => void
   now: () => number
-  fire: (text: string) => Promise<FireResult>
+  fire: (notice: LeadNotice) => Promise<FireResult>
   deps: FollowUpDeps
 }
 
@@ -60,7 +60,7 @@ async function fireOne(host: FollowUpHost, f: FollowUp, outcome: FollowOutcome, 
   host.save()
   const sent =
     f.to.kind === "lead"
-      ? await host.fire(followUpLeadText(f, outcome, line)).catch((): FireResult => ({ ok: false, reason: "failed" }))
+      ? await host.fire(followUpNotice(f, outcome, line)).catch((): FireResult => ({ ok: false, reason: "failed" }))
       : await host.deps.sendToAgent(f.to, f.message).catch((): FireResult => ({ ok: false, reason: "failed" }))
   if (sent.ok) return
   // Refused before anything went, only because the lead was paused meanwhile: back to waiting, held.
@@ -72,7 +72,7 @@ async function fireOne(host: FollowUpHost, f: FollowUp, outcome: FollowOutcome, 
   }
   settle(host, f, "failed", sent.reason)
   host.save()
-  if (f.to.kind === "agent") await host.fire(followUpNoticeText(f, `Could not send to ${f.to.name}: ${sent.reason}.`)).catch(() => undefined)
+  if (f.to.kind === "agent") await host.fire(followUpDroppedNotice(f, `Could not send to ${f.to.name}: ${sent.reason}.`)).catch(() => undefined)
 }
 
 // What a run's state means now: an outcome to act on, or null to keep waiting.
@@ -119,7 +119,7 @@ export async function checkFollowUps(host: FollowUpHost): Promise<void> {
       if (now - Date.parse(f.createdAt) > FOLLOW_UP_MAX_WAIT_MS) {
         settle(host, f, "expired")
         host.save()
-        await host.fire(followUpNoticeText(f, "It waited more than 7 days.")).catch(() => undefined)
+        await host.fire(followUpDroppedNotice(f, "It waited more than 7 days.")).catch(() => undefined)
         continue
       }
       let line: string | undefined

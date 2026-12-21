@@ -234,11 +234,12 @@ export type Message =
   // command: one of the agent's own commands, typed as written; it may not start a turn, so no reply is expected.
   // lead: sent by the Lead desk's lead (its name then), not typed by the owner.
   // pastes: where long pastes sit in the text; the chat shows them collapsed.
-  // source "got6": Got6 typed it into the lead itself (noteKind says what); ownerText: the owner's words in it.
+  // source "got6": Got6 typed it into the lead itself (noteKind says what); ownerText: the owner's words in it;
+  // line: the owner's chat shows it as this short system line (a follow-up or scheduled job).
   // talk: said to the lead in Talk mode (beta).
   // device: typed on a paired device (its name then), not on this computer.
   // pickup: the agent reports when it takes this prompt in; taken: it has. Without pickup the check marks go by status and replies.
-  | (MessageBase & { kind: "prompt"; text: string; queued: boolean; replyTo?: string; standup?: boolean; images?: string[]; files?: AttachedFile[]; command?: boolean; lead?: string; pastes?: PastedRange[]; watchdog?: boolean; system?: boolean; source?: "got6"; noteKind?: Got6NoteKind; ownerText?: string; talk?: boolean; device?: string; pickup?: boolean; taken?: boolean })
+  | (MessageBase & { kind: "prompt"; text: string; queued: boolean; replyTo?: string; standup?: boolean; images?: string[]; files?: AttachedFile[]; command?: boolean; lead?: string; pastes?: PastedRange[]; watchdog?: boolean; system?: boolean; source?: "got6"; noteKind?: Got6NoteKind; ownerText?: string; line?: string; talk?: boolean; device?: string; pickup?: boolean; taken?: boolean })
   // sessionId: the agent session that wrote it, when known; older lines have none.
   // interim: written while the agent still had helpers running.
   // activity: the turn id of its "What it did" log; only agents Got6 runs itself have one.
