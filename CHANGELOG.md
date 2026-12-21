@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Lead replies: the bar that shows when you point at a reply no longer repeats Read aloud and Copy when their icons already sit under it. Other replies keep both in the bar.
+
 ## v0.17.0
 
 ### New

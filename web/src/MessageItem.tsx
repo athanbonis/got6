@@ -26,7 +26,7 @@ import { standupLine, type StandupEntry } from "./standup.js"
 import { shownLeadName, shownLeadText } from "./leadDesk.js"
 import { useNoHover } from "./mediaMatch.js"
 import { useLongPress } from "./useLongPress.js"
-import { copyableText, replyActions, type MessageActionId, type ReplyActionId, type ReplyState } from "./messageActions.js"
+import { copyableText, toolbarActions, type MessageActionId, type ReplyActionId, type ReplyState } from "./messageActions.js"
 import { MessageSheet } from "./MessageSheet.js"
 import { ReplyTag } from "./ReplyTag.js"
 import { MoreIcon } from "./MoreIcon.js"
@@ -244,15 +244,17 @@ function LeadReactionChips({ reactions, leadName }: { reactions: readonly LeadRe
 interface ReplyTools {
   // null where there is no hover: the "..." button has them instead.
   bar: Omit<ReplyState, "speaking"> | null
+  // Read aloud and Copy already sit under the reply, as icons.
+  iconsBelow: boolean
   act: (id: MessageActionId) => void
   copy: CopyState
 }
 
-function ReplyToolbar({ message, agent, bar, act, copy }: { message: ReplyMessage; agent: Agent | undefined; bar: Omit<ReplyState, "speaking">; act: (id: ReplyActionId) => void; copy: CopyState }) {
+function ReplyToolbar({ message, agent, bar, iconsBelow, act, copy }: { message: ReplyMessage; agent: Agent | undefined; bar: Omit<ReplyState, "speaking">; iconsBelow: boolean; act: (id: ReplyActionId) => void; copy: CopyState }) {
   return (
     <div className="msg-actions" role="group" aria-label={`Actions for ${shownAgentName(message, agent)}'s message`}>
       {/* The speak button knows by itself whether it is reading. */}
-      {replyActions({ ...bar, speaking: false }).map(({ id, label, icon, emoji, disabled }) => {
+      {toolbarActions({ ...bar, speaking: false }, iconsBelow).map(({ id, label, icon, emoji, disabled }) => {
         if (id === "speak") return <SpeakButton key={id} id={message.id} text={shownReplyText(message.text)} />
         return (
           <button
@@ -302,7 +304,7 @@ function ReplyBody({ message, agent, myName, waiting, latest, reactions, reactEr
           {reactError}
         </p>
       )}
-      {tools.bar !== null && <ReplyToolbar message={message} agent={agent} bar={tools.bar} act={tools.act} copy={tools.copy} />}
+      {tools.bar !== null && <ReplyToolbar message={message} agent={agent} bar={tools.bar} iconsBelow={tools.iconsBelow} act={tools.act} copy={tools.copy} />}
     </>
   )
 }
@@ -581,7 +583,7 @@ function MessageRow(props: MessageItemProps) {
   const content = (
     <>
       <QuoteLine quote={quote} onQuote={onQuote} />
-      <Body {...props} tools={{ bar: noHover ? null : replyState, act, copy: copier.state }} pending={pend} />
+      <Body {...props} tools={{ bar: noHover ? null : replyState, iconsBelow: replyFooter, act, copy: copier.state }} pending={pend} />
       {/* Said here when nothing else shows it: the sheet has closed, or the clipboard refused. */}
       <p className="muted small copy-status" role="status">
         {copier.state === "failed" ? `Could not copy. ${noHover ? "Use Select text, then copy." : "Select the text and copy it instead."}` : copier.state === "copied" && noHover && !replyFooter ? "Copied" : ""}

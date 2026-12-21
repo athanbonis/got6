@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "vitest"
-import { copyableText, replyActions, sheetActions, type ReplyState } from "../../web/src/messageActions.js"
+import { copyableText, replyActions, sheetActions, toolbarActions, type ReplyState } from "../../web/src/messageActions.js"
 
 const state = (more: Partial<ReplyState> = {}): ReplyState => ({ latest: true, usable: true, reactions: [], fromLead: true, speaking: false, details: true, activity: true, ...more })
 const ids = (list: readonly { id: string }[]): string[] => list.map((item) => item.id)
@@ -32,9 +32,19 @@ test("without a hover pointer there is a button and a sheet, never the toolbar",
   expect(read("bottomSheet.css")).toMatch(/@media \(hover: none\), \(pointer: coarse\) \{\s*\.msg \.msg-actions/)
 })
 
-test("the hover toolbar has Copy next to Read aloud, for every reply", () => {
-  expect(ids(replyActions(state()))).toEqual(["goAhead", "gotIt", "reply", "speak", "copy", "details", "steps", "screen"])
-  expect(ids(replyActions(state({ fromLead: false, details: false, activity: false, latest: false })))).toEqual(["gotIt", "reply", "copy"])
+test("without icons under the reply, the hover toolbar has Copy next to Read aloud", () => {
+  expect(ids(toolbarActions(state(), false))).toEqual(["goAhead", "gotIt", "reply", "speak", "copy", "details", "steps", "screen"])
+  expect(ids(toolbarActions(state({ fromLead: false, details: false, activity: false, latest: false }), false))).toEqual(["gotIt", "reply", "copy"])
+})
+
+test("with the icons under the reply, the hover toolbar leaves out Read aloud and Copy; the touch sheet keeps them", () => {
+  expect(ids(toolbarActions(state(), true))).toEqual(["goAhead", "gotIt", "reply", "details", "steps", "screen"])
+  expect(ids(toolbarActions(state({ fromLead: false, details: false, activity: false, latest: false }), true))).toEqual(["gotIt", "reply"])
+  expect(ids(sheetActions("reply", state()).rows)).toEqual(expect.arrayContaining(["speak", "copy"]))
+  // The same condition draws the icons and trims the toolbar.
+  const item = read("MessageItem.tsx")
+  expect(item).toContain("iconsBelow: replyFooter")
+  expect(item).toContain("{replyFooter && (")
 })
 
 test("Copy gives a reply as it reads, without the formatting marks; the owner's own text as typed", () => {

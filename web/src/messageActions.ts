@@ -28,7 +28,7 @@ export interface ReplyState {
   activity: boolean
 }
 
-// What a reply offers, in order: the hover toolbar and the touch sheet both show this list.
+// What a reply offers, in order: the touch sheet shows this list, and so does the hover toolbar (see toolbarActions).
 export function replyActions(state: ReplyState): MessageAction<ReplyActionId>[] {
   const actions: MessageAction<ReplyActionId>[] = []
   if (state.latest) actions.push({ id: "goAhead", label: "Go ahead", icon: "thumbsUp", emoji: "👍", disabled: !state.usable || state.reactions.includes("👍") })
@@ -44,7 +44,13 @@ export function replyActions(state: ReplyState): MessageAction<ReplyActionId>[] 
   return actions
 }
 
-// The touch sheet: the toolbar's list, then what a right click adds on a desktop.
+// The hover toolbar: without Read aloud and Copy when their icons already sit under the reply.
+export function toolbarActions(state: ReplyState, iconsBelow: boolean): MessageAction<ReplyActionId>[] {
+  const actions = replyActions(state)
+  return iconsBelow ? actions.filter(({ id }) => id !== "speak" && id !== "copy") : actions
+}
+
+// The touch sheet: every reply action, then what a right click adds on a desktop.
 export function sheetActions(kind: Message["kind"], state: ReplyState): { reactions: MessageAction[]; rows: MessageAction[] } {
   const own = kind === "reply" ? replyActions(state) : []
   const rows: MessageAction[] = own.filter((action) => action.emoji === undefined)
