@@ -81,3 +81,8 @@ test("desktop: the chat and the first-run page keep Ask / Auto in their box", ()
   const pane = readFileSync("web/src/LeadHomePane.tsx", "utf8")
   expect(pane.match(/\{wide && <LeadModeSwitch \/>\}/g)?.length).toBe(2)
 })
+
+test("the rail has no box: the page shows through", () => {
+  const css = readFileSync("web/src/projectsRail.css", "utf8")
+  expect(/\.lead-rail \{([^}]*)\}/.exec(css)?.[1]).toMatch(/background: none/)
+})
