@@ -4,6 +4,7 @@
 
 ### New
 
+- The Claude model picker and the lead's model choices now come from Anthropic's published model list, checked once a day, so new models such as Opus 5.6 and Sonnet 5.6 show up without an update. "opus", "sonnet" and the other short names point at the newest of each. If the list can't be read, the built-in list is used. Agents saved with an older model start on the newest of the same family.
 - Spaces are now called projects everywhere you read them. New project, New group, Rename project, Move to group and Rename group now send a short line to the lead's chat and open Lead; the lead asks what it needs and does it. Change emoji and Delete group keep their own dialogs.
 - Delete project (was Close space) removes the project from Got6. Its folder and chat history stay on disk.
 - Got6 now watches the PRs an agent is tasked with or shows a chip for, not only the ones it opened, and sends their news to that agent as well as the lead. They sit in a watch list, up to 10 per space; merged or closed ones drop out first.

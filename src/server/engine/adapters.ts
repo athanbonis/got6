@@ -38,6 +38,8 @@ import { codexGot6Command, codexIsRawCommand, codexListSkills, codexSkillCommand
 import { CODEX_PLAN_USAGE } from "./codex/codexPlanUsage.js"
 import { KIMI_HEADLESS, kimiIntegrationArgs, kimiLaunch } from "./kimi/kimiAcp.js"
 import { GROK_HEADLESS, grokLaunch } from "./grok/grokAcp.js"
+import { createModelList, type ModelList } from "./modelList.js"
+import { claudeFamilyOf, loadClaudeModelIds, newestPerFamily } from "./claude/claudeModels.js"
 
 export interface AgentModels {
   options: readonly ModelOption[]
@@ -47,8 +49,12 @@ export interface AgentModels {
   labelFor: (reportedId: string) => string | null
   // The full name to show (family, version and any variant); labelFor is what a chosen option's label is compared with.
   displayFor?: (reportedId: string) => string | null
-  // Older ids saved agents may hold, each mapped to the id of the option that replaces it.
+  // Short names saved agents may hold ("opus"), each mapped to the id of the option it stands for.
   aliases?: Readonly<Record<string, string>>
+  // An older full id the list no longer has, as the id of the option that replaces it; null when none does.
+  replacementFor?: (id: string) => string | null
+  // A live list, when the kind has one: started once at server start.
+  list?: ModelList
 }
 
 export interface AgentEfforts {
@@ -234,16 +240,49 @@ function familyOf(reportedId: string): string | null {
 
 const CLAUDE_FAMILIES: Readonly<Record<string, string>> = { fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" }
 
-// https://code.claude.com/docs/en/model-config (read 2026-11-29): "To pin to a specific version, use the full model name, for
-// example claude-opus-5-5". The aliases point at these on the Anthropic API; agents saved with an alias keep working.
+// The fixed list, used until the live list loads and whenever it cannot: https://code.claude.com/docs/en/model-config (read
+// 2026-11-29), "To pin to a specific version, use the full model name, for example claude-opus-5-5".
+export const CLAUDE_FIXED_MODELS: readonly string[] = ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+
+// The live list (claude/claudeModels.ts), kept a day. Nothing is fetched until startModelLists().
+const CLAUDE_MODEL_LIST = createModelList({ fallback: CLAUDE_FIXED_MODELS, load: () => loadClaudeModelIds(process.env, fetch) })
+
+// The picker's options: the newest model of each family the label parser knows, in family order. The aliases point at
+// those; an older id a saved agent may hold (a family the list still has) gives that family's newest option.
+export function claudeModelsFrom(ids: readonly string[]): Pick<AgentModels, "options" | "aliases" | "replacementFor"> {
+  const newest = newestPerFamily(ids, Object.keys(CLAUDE_FAMILIES))
+  const options = newest.flatMap((id) => {
+    const label = claudeModelLabel(id)
+    return label === null ? [] : [{ id, label }]
+  })
+  const byFamily = new Map(options.map((option) => [claudeFamilyOf(option.id) ?? "", option.id]))
+  return {
+    options,
+    aliases: Object.fromEntries(byFamily),
+    replacementFor: (id) => {
+      const family = claudeFamilyOf(id)
+      return family === null ? null : (byFamily.get(family) ?? null)
+    },
+  }
+}
+
+// Worked out again only when the list changes.
+let claudeShown: { ids: readonly string[]; models: ReturnType<typeof claudeModelsFrom> } | null = null
+function claudeModelsNow(): ReturnType<typeof claudeModelsFrom> {
+  const ids = CLAUDE_MODEL_LIST.ids()
+  if (claudeShown?.ids !== ids) claudeShown = { ids, models: claudeModelsFrom(ids) }
+  return claudeShown.models
+}
+
 const CLAUDE_MODELS: AgentModels = {
-  options: [
-    { id: "claude-fable-5-2", label: "Fable 5.2" },
-    { id: "claude-opus-5-5", label: "Opus 5.5" },
-    { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
-    { id: "claude-haiku-5-5", label: "Haiku 5.5" },
-  ],
-  aliases: { fable: "claude-fable-5-2", opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" },
+  get options() {
+    return claudeModelsNow().options
+  },
+  get aliases() {
+    return claudeModelsNow().aliases
+  },
+  replacementFor: (id) => claudeModelsNow().replacementFor?.(id) ?? null,
+  list: CLAUDE_MODEL_LIST,
   startArgs: (id) => ["--model", id],
   labelFor: (reportedId) => claudeModelLabel(reportedId.replace(/\[1m\]$/i, "")),
   displayFor: (reportedId) => claudeModelLabel(reportedId),
@@ -649,13 +688,23 @@ export function planAccounts(): PlanAccount[] {
   })
 }
 
-// Only a declared model counts, so a client value never reaches the agent as free text. An old alias gives the option that
-// replaced it.
+// Only a declared model counts, so a client value never reaches the agent as free text. An alias, or an older id the list no
+// longer has, gives the option that stands for it now.
 export function modelOption(agentType: string, id: unknown): ModelOption | null {
   const models = adapterFor(agentType)?.models
   if (!models || typeof id !== "string") return null
-  const current = models.aliases && Object.hasOwn(models.aliases, id) ? models.aliases[id] : id
-  return models.options.find((option) => option.id === current) ?? null
+  const aliases = models.aliases
+  const current = aliases && Object.hasOwn(aliases, id) ? aliases[id] : id
+  const options = models.options
+  const found = options.find((option) => option.id === current)
+  if (found !== undefined) return found
+  const replacement = models.replacementFor?.(id) ?? null
+  return replacement === null ? null : (options.find((option) => option.id === replacement) ?? null)
+}
+
+// Starts each kind's live model list (server start only; tests never fetch).
+export function startModelLists(): void {
+  for (const kind of SUPPORTED_AGENT_TYPES) adapterFor(kind)?.models?.list?.start()
 }
 
 export function modelLists(): Record<string, ModelOption[]> {
