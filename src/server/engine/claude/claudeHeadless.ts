@@ -530,6 +530,37 @@ function rememberAgentCalls(line: Record<string, unknown>): void {
   }
 }
 
+// File-writing calls by tool use id, helpers' too, so a call that succeeds reports its file.
+const writeCalls = new Map<string, string>()
+
+function rememberWriteCalls(line: Record<string, unknown>): void {
+  if (line.type !== "assistant") return
+  for (const block of contentBlocks(line)) {
+    if (!isRecord(block) || block.type !== "tool_use" || typeof block.name !== "string" || !CLAUDE_WRITE_TOOLS.has(block.name) || !isRecord(block.input)) continue
+    const id = boundedId(block.id)
+    const file = block.input.file_path
+    if (id === null || typeof file !== "string" || file === "") continue
+    writeCalls.set(id, file)
+    for (const oldest of writeCalls.keys()) {
+      if (writeCalls.size <= MAX_AGENT_CALLS) break
+      writeCalls.delete(oldest)
+    }
+  }
+}
+
+// The files of write calls that came back without an error.
+function wroteEvents(line: Record<string, unknown>): HeadlessEvent[] {
+  if (line.type !== "user") return []
+  const paths = contentBlocks(line).flatMap((block) => {
+    if (!isRecord(block) || block.type !== "tool_result" || block.is_error === true) return []
+    const id = boundedId(block.tool_use_id)
+    const file = id === null ? undefined : writeCalls.get(id)
+    if (id !== null) writeCalls.delete(id)
+    return file === undefined ? [] : [file]
+  })
+  return paths.length > 0 ? [{ kind: "wrote", paths }] : []
+}
+
 // The call's short description and chosen model; never the prompt.
 const MAX_TASK = 80
 const MAX_TYPE = 30
@@ -831,7 +862,8 @@ export function readClaudeLine(raw: string): HeadlessLine {
   }
   if (!isRecord(line)) return { events: [], steps: [] }
   rememberAgentCalls(line)
-  return { events: withAutoAnswers(lineEvents(line)), steps: lineSteps(line) }
+  rememberWriteCalls(line)
+  return { events: [...withAutoAnswers(lineEvents(line)), ...wroteEvents(line)], steps: lineSteps(line) }
 }
 
 // Permission prompts go to an MCP tool on Got6's local endpoint: https://code.claude.com/docs/en/cli-reference (--permission-prompt-tool)

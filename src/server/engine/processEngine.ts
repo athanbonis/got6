@@ -251,7 +251,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         if (!run.trimmed) deps.commandList?.set(session.agentType, out.model, out.names)
         return
       case "reply":
-        events.push({ kind: "reply", paneId: run.paneId, replyId: out.replyId, text: out.text, sessionId: out.sessionId, ...(turnId === undefined ? {} : { activity: turnId }) })
+        events.push({ kind: "reply", paneId: run.paneId, replyId: out.replyId, text: out.text, sessionId: out.sessionId, ...(turnId === undefined ? {} : { activity: turnId }), ...(out.wrote === undefined ? {} : { wrote: out.wrote }) })
         return
       case "note":
         events.push({ kind: "note", paneId: run.paneId, workspaceId: session.workspaceId, agentName: session.name, text: out.text })

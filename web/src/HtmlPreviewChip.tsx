@@ -5,6 +5,7 @@ import { HtmlPreviewModal } from "./HtmlPreviewModal.js"
 import { useHtmlPreview } from "./useHtmlPreview.js"
 import { useVisualCheck } from "./useVisualCheck.js"
 import { visualChipOf } from "./visualChip.js"
+import { UPDATED_LINE, UpdatedTag } from "./UpdatedTag.js"
 import "./htmlPreview.css"
 
 const PAGE_ICON = (
@@ -30,7 +31,8 @@ function ChipIcon({ state }: { state: "page" | "checking" | "gone" | "large" }) 
 // One local page link under a message: checks it, then opens the sandboxed preview. Nothing when it may not be previewed.
 // label: a name the owner gave the page (a pinned link); it wins over the file name and page title.
 // fallback: shown instead of nothing when the page may not be previewed (a page line in the text).
-export function HtmlPreviewChip({ link, label, fallback = null }: { link: Pick<HtmlLink, "path" | "query" | "hash">; label?: string; fallback?: ReactNode }) {
+// updated: the reply's turn changed this page, which an earlier message showed.
+export function HtmlPreviewChip({ link, label, fallback = null, updated = false }: { link: Pick<HtmlLink, "path" | "query" | "hash">; label?: string; fallback?: ReactNode; updated?: boolean }) {
   const state = useHtmlPreview(link.path)
   const visual = visualChipOf(useVisualCheck(link.path))
   const [open, setOpen] = useState(false)
@@ -73,14 +75,18 @@ export function HtmlPreviewChip({ link, label, fallback = null }: { link: Pick<H
   const url = pageUrl(state.url, link.query, link.hash)
   return (
     <>
-      <button type="button" className="preview-chip" title={link.path} onClick={() => setOpen(true)}>
+      <button type="button" className={updated ? "preview-chip updated" : "preview-chip"} title={link.path} onClick={() => setOpen(true)}>
         <ChipIcon state="page" />
         <span className="preview-chip-text">
-          <b>{title}</b>
+          <b>
+            {title}
+            {updated && <UpdatedTag />}
+          </b>
           <small>
             {link.query !== "" && <span className="preview-chip-query">{link.query} · </span>}
             {/* The check state when there is one ("Checked · 0.6 min read"), else the size. */}
             {visual.kind === "badge" ? <span className="preview-chip-badge">{visual.line}</span> : sizeText(state.bytes)}
+            {updated && UPDATED_LINE}
           </small>
         </span>
       </button>
