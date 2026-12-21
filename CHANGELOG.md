@@ -4,7 +4,13 @@
 
 ### New
 
+- Got6 now watches the PRs an agent is tasked with or shows a chip for, not only the ones it opened, and sends their news to that agent as well as the lead. They sit in a watch list, up to 10 per space; merged or closed ones drop out first.
 - When an agent's turn changes a Markdown or HTML file that a chip showed earlier in the chat, its reply shows that chip again, marked Updated, even if the reply doesn't name the file. This works over the whole chat, also when the earlier chip is on an older page not loaded. Files with no earlier chip get none. Known gap: only the agents' own file tools count (Claude's Write and Edit, Codex's file changes), so a file changed by a shell command, such as sed or a script, is not marked.
+
+### Fixed
+
+- Your own replies on a PR are no longer dropped when you and the agents use the same GitHub login. Got6 now skips only bots and the comments its agents posted.
+- Desktop: the "Where we stand?" chip keeps a small gap from the Send button.
 
 ## v0.17.1
 
