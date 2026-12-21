@@ -640,11 +640,13 @@
   container: composer-box / inline-size;
 }
 
+/* The box has no gap and the label ends at the button's edge: keep the same 10px from Send as inside the group. */
 .composer-aside-row {
   display: inline-flex;
   flex: none;
   align-self: center;
   align-items: center;
+  margin-right: 10px;
 }
 
 .composer-aside-row .stand-btn {
