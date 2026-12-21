@@ -277,7 +277,7 @@ label:has(> input:is([type="checkbox"], [type="radio"])) {
 .shell > .channel > .channel-head,
 .shell > * > .channel > .channel-head {
   min-height: 52px;
-  padding-right: 152px;
+  padding-right: calc(152px + var(--usage-room, 0px));
 }
 
 /* The title gives way first: it is cut with an ellipsis before the ring, Auto or profile move. */
