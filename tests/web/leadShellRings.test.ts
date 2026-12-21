@@ -4,7 +4,7 @@ import { opensSpace, ringGap, ringRows, ROW_PX, sceneSize } from "../../web/src/
 import { leadStatusLine } from "../../web/src/leadShell/leadShellStatus.js"
 
 const layer = (id: string, label: string | null): ShellLayer => ({ id, label, sub: "quiet", busy: 0.2, hot: false, working: false, faint: false })
-const named = (n: number): ShellLayer[] => Array.from({ length: n }, (_, i) => layer(`s${i}`, `Space ${i}`))
+const named = (n: number): ShellLayer[] => Array.from({ length: n }, (_, i) => layer(`s${i}`, `Project ${i}`))
 
 test("lead shell rings: at 390 px every named ring's row stays inside the scene", () => {
   for (const n of [1, 3, 6, 9]) {
@@ -38,15 +38,15 @@ test("lead shell rings: the gap never drops below the floor and the scene never 
   expect(sceneSize({ w: 0, h: 0 }, 3)).toEqual({ w: 0, h: 0 })
 })
 
-test("lead shell rings: 'more' opens the Spaces list, others open the space", () => {
+test("lead shell rings: 'more' opens the Projects list, others open the project", () => {
   expect(opensSpace("more")).toBe("list")
   expect(opensSpace("s1")).toBe("space")
 })
 
 test("lead shell status line: needs first, then asks, then work, then quiet", () => {
   const space = (needs: boolean, working: number) => ({ id: "x", name: "X", agents: 1, working, needs })
-  expect(leadStatusLine([space(true, 1), space(true, 0)], 0)).toBe("2 spaces need you")
-  expect(leadStatusLine([space(true, 0)], 0)).toBe("1 space needs you")
+  expect(leadStatusLine([space(true, 1), space(true, 0)], 0)).toBe("2 projects need you")
+  expect(leadStatusLine([space(true, 0)], 0)).toBe("1 project needs you")
   expect(leadStatusLine([space(false, 0)], 3)).toBe("3 asks wait for you")
   expect(leadStatusLine([space(false, 2)], 0)).toBe("2 agents working")
   expect(leadStatusLine([], 0)).toBe("All quiet")

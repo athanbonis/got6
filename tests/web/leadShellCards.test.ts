@@ -39,11 +39,11 @@ test("the status line says how many decisions wait, first; without any it is as 
   const space = { needs: true, working: 0 } as never
   expect(leadStatusLine([space], 0, 3)).toBe("3 decisions waiting")
   expect(leadStatusLine([space], 0, 1)).toBe("1 decision waiting")
-  expect(leadStatusLine([space], 0, 0)).toBe("1 space needs you")
-  expect(leadStatusLine([space], 0)).toBe("1 space needs you")
+  expect(leadStatusLine([space], 0, 0)).toBe("1 project needs you")
+  expect(leadStatusLine([space], 0)).toBe("1 project needs you")
 })
 
-test("with cards the shell scales down into the room above the top card, with clear space; no cards, no change", () => {
+test("with cards the shell scales down into the room above the top card, with clear project; no cards, no change", () => {
   // Phone: 844 frame, 351 shell box, a 300 px card.
   const phone = shellFit(844, 351, 300, 8)
   expect(phone.scale).toBe(CARDS_SCALE)

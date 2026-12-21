@@ -84,6 +84,6 @@ test("a clone card may name its space; old saved cards without a name still pars
   expect(parseCardAction({ kind: "clone", repo: "acme/api" })).toEqual({ kind: "clone", repo: "acme/api" })
   const named: CardAction = { kind: "clone", repo: "acme/api", space: "api" }
   expect(parseCardAction(JSON.parse(JSON.stringify(named)))).toEqual(named)
-  expect(cardActionLabel(named)).toBe("Let the lead clone acme/api for a space named api")
+  expect(cardActionLabel(named)).toBe("Let the lead clone acme/api for a project named api")
   expect(cardActionLabel({ kind: "clone", repo: "acme/api" })).toBe("Let the lead clone acme/api")
 })

@@ -26,7 +26,7 @@ export function ringDetail(view: SpaceRows, id: string, ringIds: readonly string
   if (opensSpace(id) === "list") {
     const named = new Set(ringIds)
     const spaces = view.rows.filter((row) => !named.has(row.id)).map((row) => ({ id: row.id, name: row.name, text: row.text, needs: row.needs }))
-    return { kind: "more", title: label, spaces, empty: "No other spaces." }
+    return { kind: "more", title: label, spaces, empty: "No other projects." }
   }
   const row = view.rows.find((one) => one.id === id)
   const agents = (row?.agents ?? []).map((agent) => ({ paneId: agent.paneId, name: agent.name, line: agentLine(agent), state: agent.state }))

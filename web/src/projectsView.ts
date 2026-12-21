@@ -47,7 +47,7 @@ export function moreLabel(next: RowBatch): string {
 // looking: projects may still turn up, so it can't offer to finish without them yet.
 export function makeLabel(count: number, looking = false): string {
   if (count === 0 && looking) return "Looking…"
-  return count === 0 ? "Finish" : `Make ${plural(count, "space")}`
+  return count === 0 ? "Finish" : `Make ${plural(count, "project")}`
 }
 
 // Names every row whose session resumes in the owner's own folder, since a folded row would hide that approval.
@@ -87,13 +87,13 @@ export function rowFacts(project: FoundProject, outside: boolean, now: number): 
     fold: project.fold === null ? null : { label: project.fold.kind === "worktrees" ? "Worktrees" : "Other clones", count: project.fold.count },
     lastSession: project.seen.length === 0 ? null : project.seen.map((seen) => `${seen.agent}, ${agoText(seen.lastUsed, now)}`).join(" · "),
     resume: taken || project.session === undefined ? null : project.seen.length > 1 && agent !== undefined ? `Resume the ${agent} one` : "Resume it",
-    makes: taken || outside ? null : project.repo === null ? "An empty space. No GitHub repo to clone; your folder stays as it is." : project.state === "cloned" ? "A space on the clone Got6 already has." : null,
+    makes: taken || outside ? null : project.repo === null ? "An empty project. No GitHub repo to clone; your folder stays as it is." : project.state === "cloned" ? "A project on the clone Got6 already has." : null,
   }
 }
 
 // Under a resume box that is on: making the space is the approval.
 export function approvalText(project: FoundProject): string {
-  return `Making this space approves using ${project.folder} where it is. Agents get their own worktrees, never your checkout.`
+  return `Making this project approves using ${project.folder} where it is. Agents get their own worktrees, never your checkout.`
 }
 
 export const ADD_FOLDER_HELP = "A git folder on this computer."

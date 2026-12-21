@@ -27,12 +27,13 @@ function entry<Id extends string>(id: Id, label: string, icon: ActionIconName, d
   return { id, label, icon, danger }
 }
 
-// moves: where the space has room to move within its section.
+// moves: where the project has room to move within its section. Rename and Move to group go through the lead.
 export function spaceMenuItems(engineUp: boolean, moves: { up: boolean; down: boolean } = { up: false, down: false }): MenuEntry<SpaceItemId>[] {
   if (!engineUp) return []
-  const items = [entry<SpaceItemId>("rename", "Rename space", "rename"), entry("emoji", "Change emoji…", "emoji"), entry("close", "Close space", "close", true), entry("newAgent", "New agent", "newAgent"), entry("group", "Move to group…", "folder")]
+  const items = [entry<SpaceItemId>("rename", "Rename project", "rename"), entry("group", "Move to group", "folder"), entry("emoji", "Change emoji…", "emoji"), entry("newAgent", "New agent", "newAgent")]
   if (moves.up) items.push(entry("moveUp", "Move up", "moveUp"))
   if (moves.down) items.push(entry("moveDown", "Move down", "moveDown"))
+  items.push(entry("close", "Delete project", "trash", true))
   return items
 }
 

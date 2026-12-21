@@ -61,11 +61,11 @@ export function shellErrorText(error: ShellError): string {
     case "agent_gone":
       return "That agent's tab is closed."
     case "no_folder":
-      return "No folder to run it in: this space has none, or it is gone."
+      return "No folder to run it in: this project has none, or it is gone."
     case "too_many":
       return "Three commands are running here already. Wait for one or stop it."
     case "not_found":
-      return "That space or agent is gone."
+      return "That project or agent is gone."
     case "running":
       return "It is still running."
     case "already_sent":

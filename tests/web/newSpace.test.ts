@@ -4,12 +4,12 @@ import { checkNewSpace, createNewSpace, EMPTY_SPACE_TEXT, nameFromRepo, type New
 test("the form is checked like the server does, with plain text for each problem", () => {
   expect(checkNewSpace({ name: " shop ", emoji: "", repo: "" }, [])).toEqual({ ok: true, name: "shop", emoji: "", repo: null })
   expect(checkNewSpace({ name: "shop", emoji: "", repo: " acme/shop " }, [])).toEqual({ ok: true, name: "shop", emoji: "", repo: "acme/shop" })
-  expect(checkNewSpace({ name: "Shop", emoji: "", repo: "" }, ["shop"])).toEqual({ ok: false, error: "A space with that name already exists." })
+  expect(checkNewSpace({ name: "Shop", emoji: "", repo: "" }, ["shop"])).toEqual({ ok: false, error: "A project with that name already exists." })
   expect(checkNewSpace({ name: "", emoji: "", repo: "" }, [])).toMatchObject({ ok: false })
   expect(checkNewSpace({ name: "shop", emoji: "", repo: "not a repo" }, [])).toEqual({ ok: false, error: "Use org/repo or https://github.com/org/repo." })
 })
 
-test("a repo suggests the space's name", () => {
+test("a repo suggests the project's name", () => {
   expect(nameFromRepo("https://github.com/acme/shop.git")).toBe("shop")
   expect(nameFromRepo("nope")).toBe("")
 })
@@ -48,7 +48,7 @@ test("an empty project makes no clone, and the default mode is not saved", async
   expect(calls).toEqual(["create shop null"])
 })
 
-test("a failed clone stops before creating; a failed mode save keeps the space", async () => {
+test("a failed clone stops before creating; a failed mode save keeps the project", async () => {
   const calls: string[] = []
   const failedClone = await createNewSpace({ ok: true, name: "shop", emoji: "", repo: "acme/shop" }, "auto", deps(calls, { clone: async () => ({ ok: false, error: "auth" }) }))
   expect(failedClone).toEqual({ ok: false, error: "Could not reach that repo. Sign in with gh or git first." })
@@ -56,9 +56,9 @@ test("a failed clone stops before creating; a failed mode save keeps the space",
   const noMode = await createNewSpace({ ok: true, name: "shop", emoji: "", repo: null }, "edits", deps([], { setMode: async () => ({ ok: false }) }))
   expect(noMode).toEqual({ ok: true, workspaceId: "w1", modeSaved: false, resumed: null })
   const failedCreate = await createNewSpace({ ok: true, name: "shop", emoji: "", repo: null }, "auto", deps([], { create: async () => ({ ok: false, error: "name_taken" }) }))
-  expect(failedCreate).toEqual({ ok: false, error: "A space with that name already exists." })
+  expect(failedCreate).toEqual({ ok: false, error: "A project with that name already exists." })
 })
 
-test("a space without a repo is always a plain folder", () => {
+test("a project without a repo is always a plain folder", () => {
   expect(EMPTY_SPACE_TEXT).toEqual({ option: "A plain folder, no repo", hint: "Leave empty for a plain folder with SPACE.md. Attach repos later in Settings." })
 })

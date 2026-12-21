@@ -28,7 +28,7 @@ const GROUP_ERRORS: Record<GroupErrorCode, string> = {
   name_taken: "A group with that name already exists.",
   bad_emoji: "Pick one emoji, or None.",
   too_many: "30 groups is the most there can be.",
-  not_found: "That group or space is gone. Try again.",
+  not_found: "That group or project is gone. Try again.",
   busy: "Something else is in progress. Try again in a moment.",
   standup: STANDUP_BUSY_TEXT,
   save_failed: "Got6 could not save the groups.",
@@ -145,5 +145,5 @@ export function groupErrorText(error: GroupErrorCode): string {
 
 export function deleteGroupText(name: string, spaceCount: number): string {
   if (spaceCount === 0) return `Delete the group "${name}"? It has no spaces.`
-  return `Delete the group "${name}"? Its ${spaceCount === 1 ? "space moves" : `${spaceCount} spaces move`} to Spaces.`
+  return `Delete the group "${name}"? Its ${spaceCount === 1 ? "project moves" : `${spaceCount} projects move`} to Projects.`
 }

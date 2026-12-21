@@ -166,7 +166,7 @@ function AssignDialog({ space, groups, busy, onBusy, onDone, onClose }: Omit<Gro
         <h2 className="dialog-title">{title}</h2>
         <fieldset className="group-choices" disabled={busy}>
           <legend className="small">Group</legend>
-          {option("none", { kind: "group", id: null }, "No group (Spaces)")}
+          {option("none", { kind: "group", id: null }, "No group (Projects)")}
           {groups.map((group) => option(`g-${group.id}`, { kind: "group", id: group.id }, group.name))}
           {option("new", { kind: "new" }, "New group…")}
           {chosen.kind === "new" && (

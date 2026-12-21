@@ -167,7 +167,7 @@ export function NewAgentDialog({ space, initialName, members, messages, modelsFo
           <>
             <label htmlFor={`${id}-account`}>Account</label>
             <select id={`${id}-account`} className="field" value={chosenAccount ?? ""} disabled={starting} onChange={(event) => setAccount(event.target.value)}>
-              <option value="">Space default</option>
+              <option value="">Project default</option>
               {accounts.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.label}
@@ -180,7 +180,7 @@ export function NewAgentDialog({ space, initialName, members, messages, modelsFo
           <>
             <label htmlFor={`${id}-provider`}>API provider (beta)</label>
             <select id={`${id}-provider`} className="field" value={chosenProvider ?? ""} disabled={starting} onChange={(event) => setProvider(event.target.value)}>
-              <option value="">Space default</option>
+              <option value="">Project default</option>
               {providers.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.shown}

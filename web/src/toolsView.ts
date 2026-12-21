@@ -35,7 +35,7 @@ export const NEEDED_IDS: readonly CheckId[] = TOOL_IDS.filter((id) => !isOptiona
 const TAGS: Record<Exclude<SetupCheck["state"], "ready">, string> = { "sign-in": "Needs sign-in", missing: "Not installed", "no-answer": "Couldn't check", failed: "Can't run" }
 
 // The tag of an optional tool that is not installed; "Optional" unless named here.
-const OFFERED_TAGS: Partial<Record<CheckId, string>> = { git: "For repo spaces" }
+const OFFERED_TAGS: Partial<Record<CheckId, string>> = { git: "For repo projects" }
 
 // True for the tag of an optional tool that is offered, not missing.
 export function isOfferedTag(tag: string): boolean {
@@ -45,7 +45,7 @@ export function isOfferedTag(tag: string): boolean {
 // What does not work without it.
 const WITHOUT: Partial<Record<CheckId, string>> = {
   gh: "Adds PR and CI status.",
-  git: "Needed for repo spaces. A plain space works without it.",
+  git: "Needed for repo projects. A plain project works without it.",
 }
 
 const NO_ANSWER = "Its sign-in could not be checked just now (no answer in time, or GitHub busy). See what it says in a terminal, then check again."

@@ -9,7 +9,7 @@ import { spaceStatuses } from "../../web/src/spaceStatus.js"
 
 const read = (file: string): string => readFileSync(path.resolve("web/src", file), "utf8")
 
-test("on a phone every tab of a space is a page, the desk's too, with no Decisions or Log", () => {
+test("on a phone every tab of a project is a page, the desk's too, with no Decisions or Log", () => {
   const tabs = SPACE_TABS.map((tab) => tab.id).filter((id) => id !== "messages")
   expect(pagesOf({}).map((page) => page.id)).toEqual(tabs)
   expect(pagesOf({ leadDesk: true }).map((page) => page.id)).toEqual(tabs)
@@ -30,7 +30,7 @@ test("pages have addresses; an unknown one is the chat", () => {
 
 test("the phone's menu has everything the desktop head has", () => {
   const head = read("PhoneSpace.tsx")
-  for (const part of ["pagesOf(space)", 'label="Agents"', 'label="Rename space"', 'label="Close space"', "cloningLine(space)"]) expect(head).toContain(part)
+  for (const part of ["pagesOf(space)", 'label="Agents"', 'label="Rename project"', 'label="Delete project"', 'label="Move to group"', "cloningLine(space)"]) expect(head).toContain(part)
   const desktop = read("SpaceHeader.tsx")
   expect(desktop).toMatch(/about=\{[\s\S]*<SpaceAbout[\s\S]*<SpaceRepoChips/)
 })

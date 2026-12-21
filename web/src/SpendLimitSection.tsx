@@ -43,7 +43,7 @@ export function SpendLimitSection({ spaceId, disabled }: { spaceId: string; disa
       <fieldset className="worktree-files" disabled={disabled || saving} aria-describedby={shown !== null ? `${id}-error` : undefined}>
         <legend className="space-panel-title">Spending</legend>
         <label className="small" htmlFor={`${id}-field`}>
-          Daily token budget for this space (thousands)
+          Daily token budget for this project (thousands)
         </label>
         <input id={`${id}-field`} inputMode="decimal" value={draft} placeholder={spendPlaceholder(view.global)} aria-invalid={problem !== null} onChange={(event) => setDraft(event.target.value)} />
         <p className="muted small">For the spending warning; empty uses the budget in Settings.</p>

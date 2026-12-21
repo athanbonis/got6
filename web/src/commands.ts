@@ -25,8 +25,8 @@ const OLD_FORM = /^\/(new|end|rename|close|standup)(?:$|[ \t])/
 export const COMMAND_HINTS: readonly CommandHint[] = [
   { word: "$new", usage: "$new [name]", description: "Start an agent here" },
   { word: "$end", usage: "$end [@name]", description: "End an agent" },
-  { word: "$rename", usage: "$rename [@agent] <new name>", description: "Rename this space, or the agent named first with @" },
-  { word: "$close", usage: "$close", description: "Close this space" },
+  { word: "$rename", usage: "$rename [@agent] <new name>", description: "Rename this project, or the agent named first with @" },
+  { word: "$close", usage: "$close", description: "Close this project" },
   { word: "$standup", usage: "$standup [question]", description: "Ask every idle agent here for a status" },
 ]
 

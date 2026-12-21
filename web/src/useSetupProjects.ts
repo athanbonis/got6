@@ -191,7 +191,7 @@ export function useSetupProjects(enabled: boolean): SetupProjects {
         setTicked((current) => new Set([...current, ...were]))
         return setHandoff({ phase: "failed", note: leadDeskErrorText(result.error) })
       }
-      setHandoff({ phase: "sent", note: jobSentText(result, "The lead") ?? "Sent. The lead makes the spaces and asks you only about unclear ones." })
+      setHandoff({ phase: "sent", note: jobSentText(result, "The lead") ?? "Sent. The lead makes the projects and asks you only about unclear ones." })
     },
     plan: () => importRows(picked, choices),
     make: (plan) => {

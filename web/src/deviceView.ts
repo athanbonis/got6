@@ -20,7 +20,7 @@ export const SCOPE_LABEL: Record<DeviceScope, string> = { full: "Full access", l
 
 // One line under the scope switch in Add device.
 export function scopeText(scope: DeviceScope): string {
-  if (scope === "full") return "Full access: every space, agent and the Lead, including Allow and Deny. Stays signed in 7 days idle, 30 days at most."
+  if (scope === "full") return "Full access: every project, agent and the Lead, including Allow and Deny. Stays signed in 7 days idle, 30 days at most."
   return 'Lead only: the Lead\'s chat, its Decision cards and "Where we stand". Stays signed in 4 hours idle, 7 days at most.'
 }
 

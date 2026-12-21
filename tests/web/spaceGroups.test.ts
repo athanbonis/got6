@@ -27,14 +27,14 @@ function group(id: string, spaceIds: string[], collapsed = false): SpaceGroup {
 
 const SPACES = ["a", "b", "c", "d"].map(space)
 
-test("groups keep their order and their order inside; ungrouped spaces come last", () => {
+test("groups keep their order and their order inside; ungrouped projects come last", () => {
   const sections = sidebarSections(SPACES, [group("g2", ["d", "b"]), group("g1", ["c"])], new Map(), null)
   expect(sections.ungrouped.map((s) => s.id)).toEqual(["a"])
   expect(sections.groups.map((section) => [section.group.id, section.spaces.map((s) => s.id)])).toEqual([["g2", ["b", "d"]], ["g1", ["c"]]])
   expect(sidebarOrder(SPACES, [group("g2", ["d", "b"]), group("g1", ["c"])]).map((s) => s.id)).toEqual(["b", "d", "c", "a"])
 })
 
-test("a collapsed group sums its unread and still shows the open space", () => {
+test("a collapsed group sums its unread and still shows the open project", () => {
   const unread = new Map([["b", 2], ["d", 3], ["a", 9]])
   const [collapsed] = sidebarSections(SPACES, [group("g", ["b", "d"], true)], unread, "d").groups
   expect(collapsed.unread).toBe(5)
@@ -62,12 +62,12 @@ test("a pending collapse shows at once and is dropped once the server agrees", (
   expect(settledCollapses([], pending).size).toBe(0)
 })
 
-test("a space's group, the delete text and server errors", () => {
+test("a project's group, the delete text and server errors", () => {
   expect(groupOf("b", [group("g1", ["a"]), group("g2", ["b"])])?.id).toBe("g2")
   expect(groupOf("z", [group("g1", ["a"])])).toBeNull()
   expect(deleteGroupText("Reviews", 0)).toContain("no spaces")
-  expect(deleteGroupText("Reviews", 1)).toContain("Its space moves to Spaces")
-  expect(deleteGroupText("Reviews", 3)).toContain("Its 3 spaces move to Spaces")
+  expect(deleteGroupText("Reviews", 1)).toContain("Its project moves to Projects")
+  expect(deleteGroupText("Reviews", 3)).toContain("Its 3 projects move to Projects")
   expect(groupErrorFrom(409, { error: "too_many" })).toBe("too_many")
   expect(groupErrorFrom(409, { error: "busy", reason: "standup" })).toBe("standup")
   expect(groupErrorFrom(500, { error: "weird" })).toBe("unknown")
@@ -75,12 +75,12 @@ test("a space's group, the delete text and server errors", () => {
 
 const ids = (spaces: readonly { id: string }[]): string[] => spaces.map((s) => s.id)
 
-test("spaces follow a pending order; any it does not name keep their place after", () => {
+test("projects follow a pending order; any it does not name keep their place after", () => {
   expect(ids(arrangeSpaces(SPACES, ["c", "a"]))).toEqual(["c", "a", "b", "d"])
   expect(ids(arrangeSpaces(SPACES, null))).toEqual(["a", "b", "c", "d"])
 })
 
-test("a drop shows at once: the space moves in the order and between groups", () => {
+test("a drop shows at once: the project moves in the order and between groups", () => {
   const layout = { order: ["a", "b", "c", "d"], groups: [group("g1", ["c", "d"]), group("g2", [])] }
   const intoGroup = placeSpaceLocally(layout, "a", "g1", "d")
   expect(intoGroup.order).toEqual(["b", "c", "a", "d"])
@@ -95,7 +95,7 @@ test("a drop shows at once: the space moves in the order and between groups", ()
   expect(placeGroupLocally(layout.groups, "g1", "nope").map((g) => g.id)).toEqual(["g1", "g2"])
 })
 
-test("move up and down for a space name the space it goes in front of", () => {
+test("move up and down for a project name the project it goes in front of", () => {
   const section = ["a", "b", "c"]
   expect(spaceStepBefore(section, "b", "up")).toBe("a")
   expect(spaceStepBefore(section, "a", "up")).toBeUndefined()

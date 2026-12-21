@@ -117,7 +117,7 @@ function SpaceBlock({ group, range }: { group: SpaceUsage; range: UsageRange }) 
                 </span>
                 {accountWarning(agent) !== null && (
                   <span className="readout-account-warn" role="note" title={accountWarning(agent) ?? undefined}>
-                    ⚠ not its space's account
+                    ⚠ not its project's account
                   </span>
                 )}
               </span>
@@ -223,8 +223,8 @@ export function UsagePage({ accounts, spaces, agents, onBack }: UsagePageProps) 
           )}
         </section>
         {groups.length > 0 && (
-          <section className="usage-section" aria-label="Spaces">
-            <h2 className="side-heading">Spaces</h2>
+          <section className="usage-section" aria-label="Projects">
+            <h2 className="side-heading">Projects</h2>
             {groups.map((group) => (
               <SpaceBlock key={group.spaceId ?? "closed"} group={group} range={range} />
             ))}

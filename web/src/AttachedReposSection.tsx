@@ -23,7 +23,7 @@ function repoSource(repo: AttachedRepo): SetupSource {
     load: () => fetchRepoSettings(repo.id),
     save: (setup) => saveRepoSettings(repo.id, setup),
     title: `New worktree in ${repo.name}`,
-    hint: ["For each worktree an agent asks for in this repo, in any space it is attached to.", setupSharedNote(repo.sharedWith ?? 0)].filter((part) => part !== null).join(" "),
+    hint: ["For each worktree an agent asks for in this repo, in any project it is attached to.", setupSharedNote(repo.sharedWith ?? 0)].filter((part) => part !== null).join(" "),
     filesLegend: "Files to copy from the repo's main checkout",
   }
 }
@@ -204,7 +204,7 @@ export function AttachedReposSection({ spaceId, disabled, onChanged }: AttachedR
       {confirm !== null && (
         <div className="space-panel-actions" role="alertdialog" aria-label="Confirm">
           <p className="small">
-            {confirm.kind === "outside" ? `Attach ${confirm.path}? It is outside Got6's folder.` : confirm.kind === "existing" ? `${confirm.path} is already a repo. Attach it instead? Nothing in it changes.` : confirm.kind === "first_time" ? `${confirm.repo} is not in Got6 yet. It will be cloned once into Got6's folder, and other spaces can then share that clone.` : `${repoActionText("in_use", confirm.agents)} Detach ${confirm.repo.name} anyway?`}
+            {confirm.kind === "outside" ? `Attach ${confirm.path}? It is outside Got6's folder.` : confirm.kind === "existing" ? `${confirm.path} is already a repo. Attach it instead? Nothing in it changes.` : confirm.kind === "first_time" ? `${confirm.repo} is not in Got6 yet. It will be cloned once into Got6's folder, and other projects can then share that clone.` : `${repoActionText("in_use", confirm.agents)} Detach ${confirm.repo.name} anyway?`}
           </p>
           <button type="button" className="btn" disabled={busy} onClick={() => void (confirm.kind === "outside" ? attach(confirm.repo, true) : confirm.kind === "existing" ? attach(confirm.path, false, true).then(() => setNewName(null)) : confirm.kind === "first_time" ? attach(confirm.repo, false, true) : detach(confirm.repo, true))}>
             {confirm.kind === "outside" || confirm.kind === "existing" ? "Attach" : confirm.kind === "first_time" ? "Clone and attach" : "Detach"}
@@ -255,11 +255,11 @@ export function AttachedReposSection({ spaceId, disabled, onChanged }: AttachedR
           <label className="small" htmlFor={`${id}-prefix`}>
             Branch prefix for shared repos
           </label>
-          <input id={`${id}-prefix`} className="field" value={prefix} maxLength={12} disabled={disabled} readOnly={busy} spellCheck={false} placeholder="auto from the space name" onChange={(event) => setPrefix(event.target.value)} />
+          <input id={`${id}-prefix`} className="field" value={prefix} maxLength={12} disabled={disabled} readOnly={busy} spellCheck={false} placeholder="auto from the project name" onChange={(event) => setPrefix(event.target.value)} />
           <button type="submit" className="btn" disabled={disabled || busy || prefix.trim() === "" || prefix.trim() === prefixSaved}>
             Save
           </button>
-          <p className="muted small">Agents here name branches prefix/type/name in repos other spaces use too. Existing branches keep their names.</p>
+          <p className="muted small">Agents here name branches prefix/type/name in repos other projects use too. Existing branches keep their names.</p>
         </form>
       )}
       <DuplicatesBanner disabled={disabled || busy} onChanged={done} />

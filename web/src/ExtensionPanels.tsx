@@ -61,7 +61,7 @@ function ActionButton({ extension, action, title, run, engineUp, onOpenSpace }: 
   }
   return (
     <>
-      <button type="button" className={action.primary === true ? "btn small ext-primary" : "btn small"} disabled={!engineUp} aria-disabled={busy || undefined} title={`${action.label}: ${title}, in its own space`} onClick={() => !busy && void start()}>
+      <button type="button" className={action.primary === true ? "btn small ext-primary" : "btn small"} disabled={!engineUp} aria-disabled={busy || undefined} title={`${action.label}: ${title}, in its own project`} onClick={() => !busy && void start()}>
         {busy ? state.text : action.label}
       </button>
       {state !== null && !state.busy && (

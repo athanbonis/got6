@@ -119,9 +119,9 @@ export async function importAll(rows: readonly ImportRow[], deps: ImportDeps, re
 
 // The line above the rows: only what is made counts as on the Lead page.
 export function importLine(rows: readonly ImportRow[]): string {
-  if (rows.some((row) => row.status !== "done" && row.status !== "failed")) return "You can go on. Each space shows on the Lead page when it is made."
+  if (rows.some((row) => row.status !== "done" && row.status !== "failed")) return "You can go on. Each project shows on the Lead page when it is made."
   const failed = rows.filter((row) => row.status === "failed").length
-  if (failed === 0) return rows.length === 1 ? "Your space is on the Lead page." : "Your spaces are on the Lead page."
+  if (failed === 0) return rows.length === 1 ? "Your project is on the Lead page." : "Your projects are on the Lead page."
   if (failed === rows.length) return failed === 1 ? "It failed. Retry it here." : "All of them failed. Retry them here."
   return `${rows.length - failed} of ${rows.length} made, on the Lead page. ${failed} failed: retry ${failed === 1 ? "it" : "them"} here.`
 }
@@ -133,11 +133,11 @@ export function importText(row: ImportRow): string {
     case "cloning":
       return "cloning…"
     case "creating":
-      return "making the space…"
+      return "making the project…"
     case "done":
       if (row.resumed === "started") return "made, session resumed"
       if (row.resumed !== null) return `made, session not resumed: ${row.resumed.failed}`
-      return row.outside !== null ? "made on your folder" : row.repo === null ? "empty space made" : "made"
+      return row.outside !== null ? "made on your folder" : row.repo === null ? "empty project made" : "made"
     case "failed":
       return row.error ?? "failed"
   }

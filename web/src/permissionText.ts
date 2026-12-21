@@ -22,7 +22,7 @@ export function permissionDetails(ask: Pick<PendingPermission, "toolName" | "des
 
 // Shown on the card once answered, until the ask leaves on the next poll.
 export function permissionAnsweredText(decision: PermissionDecision): string {
-  return decision === "allow" ? "Allowed" : decision === "always" ? "Allowed, and saved for this space" : "Denied"
+  return decision === "allow" ? "Allowed" : decision === "always" ? "Allowed, and saved for this project" : "Denied"
 }
 
 // The asks a chat lists under its messages. A chat with the decisions deck (Lead tab, Lead desk) lists none: the deck shows each one.

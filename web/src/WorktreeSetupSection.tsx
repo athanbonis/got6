@@ -27,7 +27,7 @@ function spaceSource(spaceId: string): SetupSource {
     save: (setup) => saveWorktreeSetup(spaceId, setup),
     title: "New worktree",
     hint: "For agents that start in their own worktree. Off until you set it.",
-    filesLegend: "Files to copy from this space's folder",
+    filesLegend: "Files to copy from this project's folder",
   }
 }
 
@@ -121,7 +121,7 @@ function SetupForm({ source, disabled }: { source: SetupSource; disabled: boolea
           )}
         </fieldset>
       ) : (
-        <p className="muted small">Files can be copied only when this space's folder is the top of a git repository.</p>
+        <p className="muted small">Files can be copied only when this project's folder is the top of a git repository.</p>
       )}
       <label className="small" htmlFor={`${id}-command`}>
         Setup command, run once in each new worktree

@@ -20,7 +20,7 @@ export function repoActionText(error: RepoActionError, agents: readonly string[]
     case "bad_repo":
       return "Use a GitHub org/repo, or the full path of a local clone."
     case "not_folder_space":
-      return "Only a plain-folder space can have repos attached."
+      return "Only a plain-folder project can have repos attached."
     case "missing":
       return "That folder does not exist."
     case "not_repo_top":
@@ -30,7 +30,7 @@ export function repoActionText(error: RepoActionError, agents: readonly string[]
     case "confirm_outside":
       return "That clone is outside Got6's folder."
     case "too_many":
-      return "This space has as many repos as it can hold."
+      return "This project has as many repos as it can hold."
     case "no_managed":
       return "GitHub repos need Got6's workspace folder. Use a local path instead."
     case "other_remote":
@@ -46,13 +46,13 @@ export function repoActionText(error: RepoActionError, agents: readonly string[]
     case "not_attached":
       return "That repo is no longer attached."
     case "not_found":
-      return "This space is gone."
+      return "This project is gone."
     case "busy":
       return "Got6 is busy. Try again in a moment."
     case "bad_prefix":
       return "A prefix is 1 to 12 lowercase letters, digits or dashes."
     case "prefix_taken":
-      return "Another space already uses that prefix."
+      return "Another project already uses that prefix."
     case "no_git":
       return "Creating a repo needs git. Install git (git-scm.com), then try again."
     case "bad_name":

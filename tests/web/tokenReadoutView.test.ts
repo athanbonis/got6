@@ -38,9 +38,9 @@ test("the account line names the account and the default, not its folder; nothin
   expect(accountText({ ...base, account: { ...acct, label: "Usual login", folder: "~/.claude", isDefault: true } })).toBe("Usual login (default)")
 })
 
-test("a mismatch with the space's setting warns and names the expected account", () => {
+test("a mismatch with the project's setting warns and names the expected account", () => {
   expect(accountWarning({ ...base, account: acct })).toBeNull()
-  expect(accountWarning({ ...base, account: { ...acct, differs: true, expected: "Usual login" } })).toBe("Running on orderify, but its space is set to Usual login.")
+  expect(accountWarning({ ...base, account: { ...acct, differs: true, expected: "Usual login" } })).toBe("Running on orderify, but its project is set to Usual login.")
 })
 
 test("a broken account makes the reading null", () => {

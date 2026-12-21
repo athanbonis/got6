@@ -27,17 +27,17 @@ export function setupSaveErrorFrom(status: number, body: unknown): SetupSaveErro
 export function setupSaveText(error: SetupSaveError): string {
   switch (error) {
     case "bad_file":
-      return "A ticked file is no longer an ignored file in this space's folder."
+      return "A ticked file is no longer an ignored file in this project's folder."
     case "bad_command":
       return `Use one line of at most ${MAX_SETUP_COMMAND} characters.`
     case "too_many_files":
       return "Too many files ticked."
     case "no_repo":
-      return "This space's folder is not the top of a git repository."
+      return "This project's folder is not the top of a git repository."
     case "busy":
       return "Got6 is busy. Try again in a moment."
     case "not_found":
-      return "This space is gone."
+      return "This project is gone."
     case "network":
       return "Could not reach Got6. Try again."
     case "signed_out":

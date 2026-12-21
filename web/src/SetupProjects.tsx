@@ -30,7 +30,7 @@ function ProjectRow({ project, projects, dark }: { project: FoundProject; projec
           <input type="checkbox" checked={ticked} disabled={taken} onChange={() => projects.toggle(key)} />
           <b>{shownName}</b>
         </label>
-        <span className="muted small setup-where">{taken ? "has a space" : (project.repo ?? project.folder)}</span>
+        <span className="muted small setup-where">{taken ? "has a project" : (project.repo ?? project.folder)}</span>
         <button type="button" className="setup-open" aria-expanded={open} aria-controls={`${id}-d`} aria-label={`Details of ${shownName}`} onClick={() => projects.setOpen([key], !open)}>
           <SetupIcon name="chevron" className="setup-chev" />
         </button>
@@ -40,7 +40,7 @@ function ProjectRow({ project, projects, dark }: { project: FoundProject; projec
         {!taken && (
           <div className="setup-fact">
             <label className="setup-key" htmlFor={`${id}-n`}>
-              Space name
+              Project name
             </label>
             <div>
               <input className="field setup-name" id={`${id}-n`} value={name} aria-invalid={problem !== null} aria-describedby={problem === null ? undefined : `${id}-e`} onChange={(event) => projects.rename(key, event.target.value)} />
@@ -182,7 +182,7 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
   const herdr = shown.some((project) => project.source === "herdr" && project.state !== "has_space")
   const offerLead = herdr && (projects.expanded || next === null)
   const line =
-    phase === "looking" ? "Looking…" : phase === "making" ? importLine(projects.rows) : listed ? "Each ticked one becomes a space. Got6 clones it unless it resumes in your own folder." : null
+    phase === "looking" ? "Looking…" : phase === "making" ? importLine(projects.rows) : listed ? "Each ticked one becomes a project. Got6 clones it unless it resumes in your own folder." : null
   const add =
     phase === "device" ? null : adding ? (
       <AddFolder
@@ -276,7 +276,7 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
           <p>
             <b>Only on the PC</b>
           </p>
-          <p className="muted small">Got6 looks for your projects only there. Make spaces any time from the Lead page.</p>
+          <p className="muted small">Got6 looks for your projects only there. Make projects any time from the Lead page.</p>
         </div>
       )}
       {phase !== "device" && phase !== "making" && (
@@ -288,7 +288,7 @@ export function SetupProjects({ projects, dark, focusRow }: { projects: Projects
                   <b>{noneTitle}</b>
                 </p>
               )}
-              <p className="muted small">Make spaces any time from the Lead page.</p>
+              <p className="muted small">Make projects any time from the Lead page.</p>
             </div>
           )}
           {listed && (

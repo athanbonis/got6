@@ -10,7 +10,7 @@ function Preview({ tokens }: { tokens: ThemeTokens }) {
   return (
     <div className="tm-preview" style={themeVars(tokens)} aria-label="Preview">
       <div className="tm-side">
-        <b>Spaces</b>
+        <b>Projects</b>
         <span className="tm-active">Got6</span>
         <span>Docs</span>
       </div>

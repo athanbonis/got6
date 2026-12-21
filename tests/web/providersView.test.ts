@@ -76,10 +76,10 @@ test("the key line says what is set, and shows at most the last 4", () => {
 
 test("removing asks first and says who uses it", () => {
   expect(removeQuestion(item("openrouter"))).toBe("Remove Mine? Its saved key is deleted too.")
-  expect(usedByText({ spaces: 2, agents: 1, lead: false })).toBe("2 spaces and 1 agent use it")
-  expect(usedByText({ spaces: 1, agents: 0, lead: false })).toBe("1 space uses it")
+  expect(usedByText({ spaces: 2, agents: 1, lead: false })).toBe("2 projects and 1 agent use it")
+  expect(usedByText({ spaces: 1, agents: 0, lead: false })).toBe("1 project uses it")
   expect(usedByText({ spaces: 0, agents: 0, lead: true })).toBe("the lead uses it")
-  expect(removeQuestion(item("openrouter", {}, { usedBy: { spaces: 1, agents: 0, lead: false } }))).toContain("1 space uses it, and will refuse to start")
+  expect(removeQuestion(item("openrouter", {}, { usedBy: { spaces: 1, agents: 0, lead: false } }))).toContain("1 project uses it, and will refuse to start")
 })
 
 test("the picker shows the shown name, which tells two of one label apart", () => {

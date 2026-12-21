@@ -92,9 +92,9 @@ export function checkCardActionInput(value: unknown): CardActionInput | null {
 export function cardActionLabel(action: { kind: "lead_messages"; space: string; on: boolean } | { kind: "mine"; agent: string } | { kind: "resume_lead" } | { kind: "clone"; repo: string; space?: string | null } | { kind: "file_bug"; draft: string } | { kind: "delete_space"; space: string } | { kind: "attach_repo"; space: string; repo: string }): string {
   if (action.kind === "mine") return `Mark ${action.agent} as mine`
   if (action.kind === "resume_lead") return "Resume the lead"
-  if (action.kind === "clone") return `Let the lead clone ${action.repo}${action.space ? ` for a space named ${action.space}` : ""}`
+  if (action.kind === "clone") return `Let the lead clone ${action.repo}${action.space ? ` for a project named ${action.space}` : ""}`
   if (action.kind === "file_bug") return `File bug report ${action.draft}`
-  if (action.kind === "delete_space") return `Let the lead delete space ${action.space}`
+  if (action.kind === "delete_space") return `Let the lead delete project ${action.space}`
   if (action.kind === "attach_repo") return `Add ${action.repo} to ${action.space}'s Extra repos`
   return action.on ? `Let the lead message agents in ${action.space}` : `Stop the lead messaging agents in ${action.space}`
 }

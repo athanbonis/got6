@@ -181,7 +181,7 @@ export const KEY_RULE = "A key you paste is used first; the variable name is onl
 
 // "2 spaces and 1 agent use it" for the remove question; empty when nothing does.
 export function usedByText(used: ProviderItem["usedBy"]): string {
-  const parts = [used.spaces > 0 ? `${used.spaces} ${used.spaces === 1 ? "space" : "spaces"}` : null, used.agents > 0 ? `${used.agents} ${used.agents === 1 ? "agent" : "agents"}` : null, used.lead ? "the lead" : null].filter((part) => part !== null)
+  const parts = [used.spaces > 0 ? `${used.spaces} ${used.spaces === 1 ? "project" : "projects"}` : null, used.agents > 0 ? `${used.agents} ${used.agents === 1 ? "agent" : "agents"}` : null, used.lead ? "the lead" : null].filter((part) => part !== null)
   if (parts.length === 0) return ""
   return `${parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`} ${parts.length === 1 && parts[0] !== "the lead" && !parts[0]?.startsWith("1 ") ? "use" : parts.length === 1 && parts[0] === "the lead" ? "uses" : parts.length === 1 && parts[0]?.startsWith("1 ") ? "uses" : "use"} it`
 }

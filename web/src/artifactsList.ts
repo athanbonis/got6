@@ -18,6 +18,6 @@ export type ArtifactsState = { kind: "loading" } | { kind: "failed" } | { kind: 
 export function artifactsHeading(state: ArtifactsState): string {
   if (state.kind === "loading") return "Looking for design pages…"
   if (state.kind === "failed") return "Could not read the design pages. Try again."
-  if (state.pages.length === 0) return "No design pages in this space yet."
-  return state.pages.length === 1 ? "Design pages in this space (1):" : `Design pages in this space (${state.pages.length} newest):`
+  if (state.pages.length === 0) return "No design pages in this project yet."
+  return state.pages.length === 1 ? "Design pages in this project (1):" : `Design pages in this project (${state.pages.length} newest):`
 }

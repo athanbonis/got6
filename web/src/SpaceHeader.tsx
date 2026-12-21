@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { Space } from "../../src/shared/types.js"
 import type { RenameResult } from "./api.js"
+import { AskLeadContext, moveToGroupAsk, renameProjectAsk } from "./askLead.js"
 import { LinkMark } from "./BrandIcon.js"
 import { cloningLine } from "./connectedRepos.js"
 import { SpaceRepoChips } from "./RepoViews.js"
@@ -57,6 +58,11 @@ export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameD
     setFieldKey((key) => key + 1)
   }, [space.label])
 
+  // The menus ask the lead to rename or regroup; the name field stays for a rename asked from elsewhere.
+  const askLead = useContext(AskLeadContext)
+  const renameFromMenu = askLead === null ? startRename : () => askLead(renameProjectAsk(space.label))
+  const moveToGroup = askLead === null ? null : () => askLead(moveToGroupAsk(space.label))
+
   useEffect(() => {
     if (renameAsk === 0) return
     startRename()
@@ -71,7 +77,7 @@ export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameD
   const renameField = draft === null ? null : (
     <InlineNameField
       key={fieldKey}
-      label="Space name"
+      label="Project name"
       className="space-rename"
       saved={space.label}
       draft={draft}
@@ -96,7 +102,8 @@ export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameD
             <SpaceRepoChips space={space} />
           </>
         )}
-        onRename={startRename}
+        onRename={renameFromMenu}
+        onMoveToGroup={moveToGroup}
         onClose={onClose}
         moreButton={button}
       />
@@ -120,7 +127,7 @@ export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameD
           ref={button}
           type="button"
           className="icon-btn space-menu-btn"
-          aria-label={`Space options for ${space.label}`}
+          aria-label={`Project options for ${space.label}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           disabled={disabled}
@@ -133,8 +140,9 @@ export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameD
             label={`${space.label}`}
             className="space-menu"
             items={[
-              { label: "Rename space", icon: "rename", onSelect: startRename },
-              { label: "Close space", icon: "close", danger: true, onSelect: onClose },
+              { label: "Rename project", icon: "rename", onSelect: renameFromMenu },
+              ...(moveToGroup === null ? [] : [{ label: "Move to group", icon: "folder" as const, onSelect: moveToGroup }]),
+              { label: "Delete project", icon: "trash", danger: true, onSelect: onClose },
             ]}
             onClose={closeMenu}
             anchor={button}

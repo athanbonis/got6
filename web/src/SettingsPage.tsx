@@ -195,7 +195,7 @@ function LinkRowView({ row, onOpenSpaces }: { row: LinkRow; onOpenSpaces: () => 
       </div>
       <div className="ctl">
         <button type="button" className="reset" onClick={onOpenSpaces}>
-          Open spaces
+          Open projects
         </button>
       </div>
       <div className="desc">{row.note}</div>

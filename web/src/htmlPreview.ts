@@ -50,7 +50,7 @@ export function isPreviewEsc(event: { data: unknown; source: unknown }, frame: u
 }
 
 // The line an off chip shows for a path Got6 will not preview.
-export const NOT_ALLOWED_LINE = "Not in a space folder"
+export const NOT_ALLOWED_LINE = "Not in a project folder"
 
 export function fileNameOf(path: string): string {
   const parts = path.split(/[\\/]/)

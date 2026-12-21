@@ -77,7 +77,7 @@ export function SpaceAboutPanel({ space, disabled, onSaved }: SpaceAboutPanelPro
             value={draft}
             autoFocus
             maxLength={MAX_TOPIC}
-            placeholder="What this space is for"
+            placeholder="What this project is for"
             readOnly={saving}
             aria-describedby={shown !== null ? `${id}-error` : undefined}
             onChange={(event) => {

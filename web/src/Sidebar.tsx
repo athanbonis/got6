@@ -443,7 +443,7 @@ export function Sidebar(props: SidebarProps) {
   const addMenu = useContextMenu(() => ({
     label: "Add",
     items: [
-      { label: "New space", icon: "space", disabled: !engineUp, hint: engineUp ? null : `${ENGINE_DOWN_TEXT}.`, onSelect: onNewSpace },
+      { label: "New project", icon: "space", disabled: !engineUp, hint: engineUp ? null : `${ENGINE_DOWN_TEXT}.`, onSelect: onNewSpace },
       { label: "New group", icon: "folderPlus", onSelect: () => props.groupActions.open({ kind: "create" }) },
     ],
   }))
@@ -453,8 +453,8 @@ export function Sidebar(props: SidebarProps) {
       <div className="side-scroll">
         {/* One heading for spaces and groups; its + adds either. */}
         <div className="group-head side-top">
-          <h2 className="side-heading">Spaces</h2>
-          <button type="button" className="icon-btn group-menu-btn" aria-haspopup="menu" aria-label="New space or group" title="New space or group" onClick={addMenu.onOpenClick}>
+          <h2 className="side-heading">Projects</h2>
+          <button type="button" className="icon-btn group-menu-btn" aria-haspopup="menu" aria-label="New project or group" title="New project or group" onClick={addMenu.onOpenClick}>
             +
           </button>
         </div>
@@ -466,8 +466,8 @@ export function Sidebar(props: SidebarProps) {
           {sections.groups.length > 0 && <div className={`group-head drop-row ungrouped-drop${dropClass(markEdge(drag.mark, headerKey(null)))}`} data-drop-kind="header" data-drop-group="" aria-hidden="true" />}
           <SpaceList {...list} spaces={sections.ungrouped} groupId={null} sectionIds={ungroupedIds} />
           <div className="new-agent">
-            <button type="button" className="link small" aria-haspopup="dialog" disabled={!engineUp} onClick={onNewSpace}>
-              + New space
+            <button type="button" className="link small" disabled={!engineUp} onClick={onNewSpace}>
+              + Add a project
             </button>
           </div>
         </div>

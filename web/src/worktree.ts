@@ -22,7 +22,7 @@ export function worktreeMode(space: Pick<Space, "managed" | "folderSpace">, kind
 
 // home is the space's folder label, or null when the space's agents decide.
 export function startsInText(home: string | null, mode: WorktreeMode): string {
-  if (home === null) return "Starts where this space's agents work."
+  if (home === null) return "Starts where this project's agents work."
   return mode === "always" ? `Starts in its own worktree of ${home}.` : `Starts in ${home}.`
 }
 

@@ -34,7 +34,7 @@ export function accountText(agent: ReadoutAgent): string | null {
 export function accountWarning(agent: ReadoutAgent): string | null {
   const account = agent.account
   if (account === undefined || !account.differs) return null
-  return `Running on ${account.label}, but its space is set to ${account.expected ?? "another account"}.`
+  return `Running on ${account.label}, but its project is set to ${account.expected ?? "another account"}.`
 }
 
 export const tokens = (n: number): string => n.toLocaleString("en-US")

@@ -197,7 +197,7 @@ export function overviewRing(chips: readonly OverviewChip[]): OverviewRing | nul
     const text = chipText(chip.progress)
     return { fill, text, label: `Progress: ${chip.name}, ${finished ? "finished" : text}`, spaceId: chip.spaceId }
   }
-  return { fill, text: String(chips.length), label: `Progress: ${chips.length} spaces, ${finished ? "all finished" : `${Math.min(99, average)}% on average`}`, spaceId: null }
+  return { fill, text: String(chips.length), label: `Progress: ${chips.length} projects, ${finished ? "all finished" : `${Math.min(99, average)}% on average`}`, spaceId: null }
 }
 
 // An agent card's progress bar: only a working agent (or one with running helpers) with a step list.

@@ -57,7 +57,7 @@ export function agentBarPercent(group: Pick<SpaceUsage, "agents">, tokens: numbe
   return max === 0 ? 0 : Math.round((tokens / max) * 100)
 }
 
-export const NOT_KNOWN_NOTE = "space not known"
+export const NOT_KNOWN_NOTE = "project not known"
 
 export interface ResourceRow extends UsageRow {
   key: string

@@ -82,10 +82,10 @@ export async function runExtensionAction(input: ExtensionActionInput, deps: Exte
   let spaceId = space?.id ?? null
   let spaceName = space?.label ?? prepared.space
   if (spaceId === null) {
-    deps.progress?.("Opening a space…")
+    deps.progress?.("Opening a project…")
     spaceName = freeSpaceName(input.spaces, prepared.space)
     const created = await deps.createSpace(spaceName, prepared.folder, prepared.grant)
-    if (!created.ok) return { ok: false, text: created.error === "name_taken" ? `A space called ${spaceName} already exists.` : `Could not open a space for it (${created.error}).` }
+    if (!created.ok) return { ok: false, text: created.error === "name_taken" ? `A project called ${spaceName} already exists.` : `Could not open a project for it (${created.error}).` }
     spaceId = created.workspaceId
   }
 
