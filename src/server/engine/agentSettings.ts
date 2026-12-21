@@ -15,7 +15,8 @@ export interface AgentSettings {
   setDelegate(agent: AgentKey, on: boolean): Promise<void>
   // The model id chosen at start, or last confirmed after a switch.
   model(agent: AgentKey): string | null
-  setModel(agent: AgentKey, model: string): Promise<void>
+  // null: back to the kind's own default (a switch to another kind or a provider).
+  setModel(agent: AgentKey, model: string | null): Promise<void>
   // The effort level chosen at start or switched to; null means the agent's own default.
   effort(agent: AgentKey): string | null
   setEffort(agent: AgentKey, effort: string | null): Promise<void>
@@ -97,7 +98,11 @@ export function createMemoryAgentSettings(persist: (text: string) => Promise<voi
     delegate: (agent) => find(agent)?.delegate ?? false,
     setDelegate: (agent, on) => patch(agent, (entry) => ({ ...entry, delegate: on })),
     model: (agent) => find(agent)?.model ?? null,
-    setModel: (agent, model) => patch(agent, (entry) => ({ ...entry, model })),
+    setModel: (agent, model) =>
+      patch(agent, (entry) => {
+        const { model: _old, ...rest } = entry
+        return model === null ? rest : { ...rest, model }
+      }),
     effort: (agent) => find(agent)?.effort ?? null,
     setEffort: (agent, effort) =>
       patch(agent, (entry) => {

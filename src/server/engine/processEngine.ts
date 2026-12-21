@@ -747,22 +747,29 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     stopRun: endRun,
     hibernate,
     // The old session stays on disk; Got6 only stops resuming it.
-    async startFresh(paneId, cwd) {
+    async startFresh(paneId, cwd, to = {}) {
       const session = sessionOf(paneId)
       if (!session) return { ok: false, error: "not_found", detail: "No such agent." }
-      const headless = deps.headlessFor(session.agentType)
-      if (!headless) return { ok: false, error: "failed", detail: `${session.agentType} cannot run in this engine.` }
+      const kind = to.kind ?? session.agentType
+      const headless = deps.headlessFor(kind)
+      if (!headless) return { ok: false, error: "failed", detail: `${kind} cannot run in this engine.` }
+      const resumeId = to.resumeId ?? null
+      if (resumeId !== null && (!headless.resumes || !(session.shifts ?? []).some((shift) => shift.sessionId === resumeId))) return { ok: false, error: "failed", detail: `${kind} cannot go back to that session.` }
       await endRun(paneId)
       await channelReady(headless)
-      const fresh = freshSession(session, Date.now())
+      const fresh = freshSession(session, Date.now(), to)
+      // A switch of place that fails to start leaves the agent where it was: its session, kind and shifts as before.
+      const switching = to.kind !== undefined || resumeId !== null
       await sessions.add(fresh)
       try {
-        startRun(fresh, headless, null, [], true, cwd ?? session.cwd)
+        startRun(fresh, headless, resumeId, [], true, cwd ?? session.cwd)
       } catch (error) {
+        if (switching) await sessions.add(session)
         return { ok: false, error: "failed", detail: error instanceof Error ? error.message : String(error) }
       }
       return { ok: true }
     },
+    shiftsOf: (paneId) => sessionOf(paneId)?.shifts ?? [],
     async createWorkspace(label) {
       const workspaceId = `pw-${newId()}`
       await spaces.add({ id: workspaceId, label })

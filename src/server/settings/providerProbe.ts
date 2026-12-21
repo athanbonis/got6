@@ -33,7 +33,7 @@ export function probeText(result: ProbeResult): string {
   }
 }
 
-async function readCapped(body: ReadableStream<Uint8Array> | null): Promise<string | null> {
+export async function readCapped(body: ReadableStream<Uint8Array> | null, max: number = PROBE_MAX_BYTES): Promise<string | null> {
   if (body === null) return ""
   const reader = body.getReader()
   const chunks: Uint8Array[] = []
@@ -43,7 +43,7 @@ async function readCapped(body: ReadableStream<Uint8Array> | null): Promise<stri
       const next = await reader.read()
       if (next.done) break
       size += next.value.length
-      if (size > PROBE_MAX_BYTES) return null
+      if (size > max) return null
       chunks.push(next.value)
     }
   } finally {

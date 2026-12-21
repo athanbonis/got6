@@ -9,7 +9,8 @@ import { fitNotebook } from "./notebookFit.js"
 
 // What the agent waits for, from Got6's own state: "running" (its last reply says a CI run or job still runs), "owner"
 // (a card, an Allow / Deny or a question it asked is open).
-export type WaitReason = "running" | "owner"
+// "switch": the owner moved it to another place to run (engine, provider or login); the note carries its state over.
+export type WaitReason = "running" | "owner" | "switch"
 
 export interface WaitInput {
   // The pane's messages, oldest first.
@@ -34,6 +35,7 @@ export function waitReason(input: WaitInput): WaitReason | null {
 export const WAIT_REASON_TEXT: Record<WaitReason, string> = {
   running: "a CI run or job it started (its last reply says it still runs)",
   owner: "the owner or the lead (a card, an Allow / Deny or a question it asked is open)",
+  switch: "nothing: the owner switched where you run, so carry on where the old session left off",
 }
 
 export interface GitFacts {
@@ -134,7 +136,7 @@ const MARK: Record<StepItem["state"], string> = { done: "[x]", now: "[>]", open:
 export function buildWaitNote(input: WaitNoteInput): string {
   const steps = input.steps === null || input.steps.length === 0 ? ["- No step list."] : input.steps.slice(0, 30).map((step) => `- ${MARK[step.state]} ${step.text}`)
   const sections = [
-    `## Goal\nGot6 wrote this note from your plan, git and PR state while you were waiting; it has none of your reasoning.${input.lastAsk === null ? "" : `\nThe last message from the lead or the owner:\n${quoted(input.lastAsk)}`}`,
+    `## Goal\nGot6 wrote this note from your plan, git and PR state ${input.reason === "switch" ? "when the owner switched where you run" : "while you were waiting"}; it has none of your reasoning.${input.lastAsk === null ? "" : `\nThe last message from the lead or the owner:\n${quoted(input.lastAsk)}`}`,
     `## Current state\nWaiting for ${WAIT_REASON_TEXT[input.reason]}.${input.lastReply === null ? "" : `\nYour last reply before the handover:\n${quoted(input.lastReply)}`}\nPlan ([x] done, [>] in progress):\n${steps.join("\n")}\n${gitLines(input.git).join("\n")}`,
     `## Links (PRs)\n${input.prs.length === 0 ? "- No PR found for this branch." : input.prs.flatMap((pr) => prLines(pr, input.posted)).join("\n")}\nA comment marked "already replied" has your reply: never post it again.`,
   ]
@@ -142,6 +144,7 @@ export function buildWaitNote(input: WaitNoteInput): string {
 }
 
 export function builtNoteText(name: string, reason: WaitReason, autoReason: string | null): string {
+  if (reason === "switch") return `${autoReason === null ? "" : `${autoReason} `}Got6 writes ${name}'s notebook from its plan, git and PR state for the switch.`
   const why = reason === "running" ? "waiting on a run it started" : "waiting on an answer"
   return `${autoReason === null ? "" : `${autoReason} `}${name} is ${why}, so Got6 writes its notebook from its plan, git and PR state instead of asking it.`
 }

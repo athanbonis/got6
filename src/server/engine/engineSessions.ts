@@ -17,16 +17,19 @@ export interface EngineSession {
   shifts?: Shift[]
 }
 
-// endedAt: epoch ms.
+// endedAt: epoch ms. kind and provider: where it ran (a provider id, or null for the kind's own login); left out by older
+// versions, which then count as the session's own kind on its own login.
 export interface Shift {
   sessionId: string
   endedAt: number
+  kind?: string
+  provider?: string | null
 }
 
 export const MAX_SHIFTS = 20
 
 function isShift(value: unknown): value is Shift {
-  return isRecord(value) && typeof value.sessionId === "string" && typeof value.endedAt === "number"
+  return isRecord(value) && typeof value.sessionId === "string" && typeof value.endedAt === "number" && (value.kind === undefined || typeof value.kind === "string") && (value.provider === undefined || value.provider === null || typeof value.provider === "string")
 }
 
 // A hand-edited shift list that does not parse is dropped, the session kept.
@@ -35,10 +38,22 @@ function withValidShifts(session: EngineSession): EngineSession {
   return Array.isArray(shifts) && shifts.every(isShift) && shifts.length > 0 ? { ...rest, shifts: shifts.slice(-MAX_SHIFTS) } : rest
 }
 
-// The session a fresh start leaves: no session yet, the ended one kept as a shift.
-export function freshSession(session: EngineSession, endedAt: number): EngineSession {
-  if (session.sessionId === null) return { ...session, sessionId: null }
-  return { ...session, sessionId: null, shifts: [...(session.shifts ?? []), { sessionId: session.sessionId, endedAt }].slice(-MAX_SHIFTS) }
+// Where a fresh start goes: another kind, and an earlier session of it to resume (taken out of the shifts) instead of none.
+// provider: where the ended session ran, kept on its shift.
+export interface FreshTo {
+  kind?: string
+  resumeId?: string | null
+  provider?: string | null
+}
+
+// The session a fresh start leaves: no session yet (or the one resumed), the ended one kept as a shift with where it ran.
+export function freshSession(session: EngineSession, endedAt: number, to: FreshTo = {}): EngineSession {
+  const resumeId = to.resumeId ?? null
+  const kept = (session.shifts ?? []).filter((shift) => shift.sessionId !== resumeId)
+  const ended: Shift[] = session.sessionId === null ? [] : [{ sessionId: session.sessionId, endedAt, ...(to.kind === undefined && to.provider === undefined ? {} : { kind: session.agentType, provider: to.provider ?? null }) }]
+  const shifts = [...kept, ...ended].slice(-MAX_SHIFTS)
+  const { shifts: _old, ...rest } = session
+  return { ...rest, agentType: to.kind ?? session.agentType, sessionId: resumeId, ...(shifts.length === 0 ? {} : { shifts }) }
 }
 
 export interface EngineSessions {

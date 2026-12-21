@@ -1,3 +1,4 @@
+import type { FreshTo, Shift } from "./engineSessions.js"
 import type { Agent, Space } from "../../shared/types.js"
 import type { DeniedBy } from "./deniedNote.js"
 import type { PermissionAsk } from "./headless.js"
@@ -63,7 +64,10 @@ export interface Engine {
   // kind gives its reply at turn end only), then its reply. Never an earlier turn's. Absent when the engine cannot tell.
   turnSaid?(paneId: string, ticket: TurnTicket): TurnSaid
   // Ends the agent's session and starts a new one for it, with no resume, in cwd when given; absent when the engine cannot.
-  startFresh?(paneId: string, cwd: string | null): Promise<ChangeResult>
+  // to: a switch of place: another kind, or an earlier session of the agent to resume (the ended one is kept as a shift).
+  startFresh?(paneId: string, cwd: string | null, to?: FreshTo): Promise<ChangeResult>
+  // The agent's earlier sessions, oldest first; absent when the engine keeps none.
+  shiftsOf?(paneId: string): readonly Shift[]
   createTab(workspaceId: string, cwd: string, label: string): Promise<CreateTabResult>
   createWorkspace(label: string, cwd: string): Promise<CreateWorkspaceResult>
   // Starts an agent of this kind in an empty pane; agentArgs go to the agent's own command line.

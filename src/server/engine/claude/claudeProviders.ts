@@ -195,3 +195,11 @@ export function providerStartEnv(entry: Pick<ProviderEntry, "label" | "type" | "
   if (key === null) return refuse(named ? keyMissing : `${label} needs a key. Paste one in Settings, or name the environment variable that holds it.`)
   return { ok: true, env: { ...base, ANTHROPIC_AUTH_TOKEN: key, ...modelEnv(config.model) }, secret: key }
 }
+
+// How each type reads in the model picker's "where it runs": its name, the chip's first word and who pays.
+export const PROVIDER_PLACE: Readonly<Record<ProviderType, { label: string; chip: string; bill: string }>> = {
+  openrouter: { label: "OpenRouter", chip: "OpenRouter", bill: "billed to your OpenRouter key, per token" },
+  "anthropic-compatible": { label: "Own API key", chip: "Own API", bill: "billed to your API key, per token" },
+  local: { label: "Local", chip: "Local", bill: "on this computer, no bill" },
+  bedrock: { label: "Bedrock", chip: "Bedrock", bill: "billed to your cloud account" },
+}
