@@ -9,15 +9,17 @@ interface MessageSheetProps {
   message: Message
   who: string
   state: Omit<ReplyState, "speaking">
+  // Read aloud and Copy already sit under the reply, as icons.
+  iconsBelow: boolean
   opener: RefObject<HTMLElement | null>
   onAction: (id: MessageActionId) => void
   onClose: () => void
 }
 
 // A message's actions where there is no hover: reactions on top, then one per line.
-export function MessageSheet({ message, who, state, opener, onAction, onClose }: MessageSheetProps) {
+export function MessageSheet({ message, who, state, iconsBelow, opener, onAction, onClose }: MessageSheetProps) {
   const speech = useSpeechStatus()
-  const { reactions, rows } = sheetActions(message.kind, { ...state, speaking: speech.speakingId === message.id })
+  const { reactions, rows } = sheetActions(message.kind, { ...state, speaking: speech.speakingId === message.id }, iconsBelow)
   const pick = (id: MessageActionId): void => {
     onClose()
     onAction(id)
