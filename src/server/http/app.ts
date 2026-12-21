@@ -122,7 +122,7 @@ import { registerProviderRoutes, startProvider } from "../settings/providerRoute
 import type { ProvidersStore } from "../settings/providersStore.js"
 import { deliverOneHeld, type HeldPrompts, type RefusedStarts } from "../updates/heldPrompts.js"
 import { createSelfUpdate, type SelfUpdate, type SelfUpdateDeps } from "../updates/selfUpdate.js"
-import { registerUpdateRoutes } from "../updates/updateRoutes.js"
+import { registerRestartRoute, registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
 import { registerSpaceLimitsRoutes } from "../spaces/spaceLimitsRoutes.js"
 import { registerRoleModelRoutes } from "../spaces/roleModelRoutes.js"
@@ -428,7 +428,9 @@ export interface AppDeps {
   devicePreviews?: () => DevicePreviewConfig
   // Update when idle and the update notice; without it, those routes do not exist and nothing is held.
   // checkEveryMs: check now and then this often; no checks by themselves when not given.
-  updates?: Omit<SelfUpdateDeps, "heldCount" | "allIdle" | "deliver"> & { held: HeldPrompts; checkEveryMs?: number }
+  updates?: Omit<SelfUpdateDeps, "heldCount" | "allIdle" | "busy" | "deliver"> & { held: HeldPrompts; checkEveryMs?: number }
+  // How long `got6 restart` and the lead's restart wait for the others to be free; RESTART_WAIT_MS when not given.
+  restartWaitMs?: number
   // Phone access (opt-in): a second listener on one private address, Lead only. Without it there is no such listener.
   // allowAddress and portFor are for tests: two listeners on loopback.
   // servePorts, portFree, tailscale and ping are for tests too: no real `tailscale` and no network.
@@ -948,6 +950,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       heldCount: () => held.count(),
       // No agent and no helper runs, and nothing is being typed or switched.
       allIdle: (snapshot) => snapshot.agents.every((agent) => !switching.has(agent.paneId) && idleForOthers(agent)),
+      busy: (snapshot) => snapshot.agents.filter((agent) => switching.has(agent.paneId) || !idleForOthers(agent)).map(({ paneId, name }) => ({ paneId, name })),
       deliver: () =>
         deliverOneHeld({
           held,
@@ -1311,7 +1314,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: () => (deps.providers?.view() ?? []).map((view) => ({ id: view.id, label: view.shown, enabled: view.config.enabled, ready: deps.providers?.ready(view.id) === true })) } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
   if (deps.jira) registerJiraRoutes(app, deps.jira.store)
-  if (updates) registerUpdateRoutes(app, updates)
+  if (updates) {
+    registerUpdateRoutes(app, updates)
+    registerRestartRoute(app, updates, hookToken, deps.restartWaitMs)
+  }
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })
   registerRoleModelRoutes(app, { poller, withFreshSnapshot, spaceHomes })
 

@@ -55,7 +55,7 @@ import { createProcessEngine } from "./engine/processEngine.js"
 import { createConnectionsStore, type ConnectionsStore } from "./settings/connectionsStore.js"
 import { createEngineCommandList, type EngineCommandList } from "./engine/engineCommandList.js"
 import { exitWhenClosed } from "./cli/stdinLifetime.js"
-import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "./cli/cli.js"
+import { parseCommand, requestOpen, requestRestart, restartLines, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "./cli/cli.js"
 import { runService } from "./service/serviceCommand.js"
 import { mayOpenBrowser } from "./cli/browserOpen.js"
 import { realServiceDeps } from "./service/serviceWiring.js"
@@ -614,6 +614,18 @@ async function openRunning(): Promise<number> {
   return 0
 }
 
+async function restartRunning(force: boolean): Promise<number> {
+  const serverFile = path.join(resolveDataDir(), "server.json")
+  if ((await runningPort(serverFile)) === null) {
+    console.error("Got6 is not running. Run got6 to start it.")
+    return 1
+  }
+  if (!force) console.log("Waiting until every other agent and helper is idle (up to 10 minutes); new messages wait meanwhile.")
+  const { code, lines } = restartLines(await requestRestart(serverFile, force, readEnv(process.env, "GOT6_PANE_ID") ?? null))
+  for (const line of lines) (code === 0 ? console.log : console.error)(line)
+  return code
+}
+
 function anyRunningPort(): Promise<number | null> {
   return runningPort(path.join(resolveDataDir(), "server.json"))
 }
@@ -731,6 +743,7 @@ async function updateWiring(dir: string, supervised: boolean, settings: Settings
     },
     // The exit handlers stop the agents; the supervisor starts the new version, and the agents resume their sessions.
     restart: () => process.exit(RESTART_EXIT_CODE),
+    restartable: supervised,
     held: await openHeldPrompts(dir),
     log,
     checkEveryMs: UPDATE_CHECK_EVERY_MS,
@@ -754,6 +767,7 @@ async function main(argv: string[]): Promise<number> {
     return superviseStart(argv)
   }
   if (command.kind === "open") return openRunning()
+  if (command.kind === "restart") return restartRunning(command.force)
   if (command.kind === "update") return update()
   if (command.kind === "service") {
     const result = await runService(command.action, command.force, await realServiceDeps(process.env, process.argv[1] ?? ""))
