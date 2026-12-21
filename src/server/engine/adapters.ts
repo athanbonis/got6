@@ -51,8 +51,9 @@ export interface AgentModels {
   displayFor?: (reportedId: string) => string | null
   // Short names saved agents may hold ("opus"), each mapped to the id of the option it stands for.
   aliases?: Readonly<Record<string, string>>
-  // An older full id the list no longer has, as the id of the option that replaces it; null when none does.
-  replacementFor?: (id: string) => string | null
+  // A full id the list does not have (an older model a saved agent pinned), kept as it is; null when it is not one of the
+  // kind's ids. The agent itself decides whether it still takes it.
+  pinned?: (id: string) => ModelOption | null
   // A live list, when the kind has one: started once at server start.
   list?: ModelList
 }
@@ -247,23 +248,22 @@ export const CLAUDE_FIXED_MODELS: readonly string[] = ["claude-fable-5-2", "clau
 // The live list (claude/claudeModels.ts), kept a day. Nothing is fetched until startModelLists().
 const CLAUDE_MODEL_LIST = createModelList({ fallback: CLAUDE_FIXED_MODELS, load: () => loadClaudeModelIds(process.env, fetch) })
 
-// The picker's options: the newest model of each family the label parser knows, in family order. The aliases point at
-// those; an older id a saved agent may hold (a family the list still has) gives that family's newest option.
-export function claudeModelsFrom(ids: readonly string[]): Pick<AgentModels, "options" | "aliases" | "replacementFor"> {
+// The picker's options: the newest model of each family the label parser knows, in family order. Only the aliases point at
+// those; an exact id stays pinned (claudePinned).
+export function claudeModelsFrom(ids: readonly string[]): Pick<AgentModels, "options" | "aliases"> {
   const newest = newestPerFamily(ids, Object.keys(CLAUDE_FAMILIES))
   const options = newest.flatMap((id) => {
     const label = claudeModelLabel(id)
     return label === null ? [] : [{ id, label }]
   })
-  const byFamily = new Map(options.map((option) => [claudeFamilyOf(option.id) ?? "", option.id]))
-  return {
-    options,
-    aliases: Object.fromEntries(byFamily),
-    replacementFor: (id) => {
-      const family = claudeFamilyOf(id)
-      return family === null ? null : (byFamily.get(family) ?? null)
-    },
-  }
+  return { options, aliases: Object.fromEntries(options.map((option) => [claudeFamilyOf(option.id) ?? "", option.id])) }
+}
+
+// A full Claude id of a known family ("claude-opus-5-5"), passed through unchanged even when the live list no longer has it.
+export function claudePinned(id: string): ModelOption | null {
+  const family = claudeFamilyOf(id)
+  const label = family === null || !Object.hasOwn(CLAUDE_FAMILIES, family) ? null : claudeModelLabel(id)
+  return label === null ? null : { id, label }
 }
 
 // Worked out again only when the list changes.
@@ -281,7 +281,7 @@ const CLAUDE_MODELS: AgentModels = {
   get aliases() {
     return claudeModelsNow().aliases
   },
-  replacementFor: (id) => claudeModelsNow().replacementFor?.(id) ?? null,
+  pinned: claudePinned,
   list: CLAUDE_MODEL_LIST,
   startArgs: (id) => ["--model", id],
   labelFor: (reportedId) => claudeModelLabel(reportedId.replace(/\[1m\]$/i, "")),
@@ -688,8 +688,8 @@ export function planAccounts(): PlanAccount[] {
   })
 }
 
-// Only a declared model counts, so a client value never reaches the agent as free text. An alias, or an older id the list no
-// longer has, gives the option that stands for it now.
+// Only a declared model counts, so a client value never reaches the agent as free text. An alias gives the option it stands
+// for now; an exact id of the kind stays pinned, even when the list no longer has it.
 export function modelOption(agentType: string, id: unknown): ModelOption | null {
   const models = adapterFor(agentType)?.models
   if (!models || typeof id !== "string") return null
@@ -698,8 +698,7 @@ export function modelOption(agentType: string, id: unknown): ModelOption | null 
   const options = models.options
   const found = options.find((option) => option.id === current)
   if (found !== undefined) return found
-  const replacement = models.replacementFor?.(id) ?? null
-  return replacement === null ? null : (options.find((option) => option.id === replacement) ?? null)
+  return models.pinned?.(id) ?? null
 }
 
 // Starts each kind's live model list (server start only; tests never fetch).

@@ -10,6 +10,8 @@ test("prices: ids and labels of a known model match; unknown or versionless ones
   expect(priceOf("claude-opus-5-5")).toMatchObject({ input: 4, output: 20, cacheRead: 0.2 })
   expect(priceOf("Opus 5.5")).toEqual(priceOf("claude-opus-5-5[1m]"))
   expect(priceOf("claude-sonnet-5-5")).toMatchObject({ input: 2, output: 10 })
+  expect(priceOf("claude-opus-5-6")).toMatchObject({ input: 4, write5m: 5, write1h: 8, cacheRead: 0.2, output: 20 })
+  expect(priceOf("claude-sonnet-5-6[1m]")).toMatchObject({ input: 2, write5m: 2.5, write1h: 4, cacheRead: 0.1, output: 10 })
   expect(priceOf("claude-sonnet-5")).toMatchObject({ cacheRead: 0.2 })
   expect(priceOf("claude-haiku-4-5-20251001")).toMatchObject({ input: 1 })
   expect(priceOf("opus")).toBeNull()

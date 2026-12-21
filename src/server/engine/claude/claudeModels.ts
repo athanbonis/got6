@@ -58,7 +58,7 @@ export function newestPerFamily(ids: readonly string[], families: readonly strin
   })
 }
 
-// The family of a Claude id ("claude-opus-5-5" → "opus"), for an older id the list no longer has.
+// The family of a Claude id ("claude-opus-5-5" → "opus"), for aliases and pinned ids.
 export function claudeFamilyOf(id: string): string | null {
   return ID.exec(id)?.[1] ?? null
 }

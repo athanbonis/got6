@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest"
 import { createModelList } from "../../src/server/engine/modelList.js"
 import { CLAUDE_MODELS_API, CLAUDE_MODELS_PAGE, idsFromModelsApi, idsFromModelsPage, loadClaudeModelIds, newestPerFamily, type ModelsFetch } from "../../src/server/engine/claude/claudeModels.js"
-import { CLAUDE_FIXED_MODELS, claudeModelsFrom, modelLists, modelOption, savedRunArgs } from "../../src/server/engine/adapters.js"
+import { CLAUDE_FIXED_MODELS, claudeModelsFrom, claudePinned, modelLists, modelOption, savedRunArgs } from "../../src/server/engine/adapters.js"
 
 const PAGE = [
   "| Feature | Claude Fable 5.2 | Claude Opus 5.6 | Claude Sonnet 5.6 | Claude Haiku 5.5 |",
@@ -120,7 +120,7 @@ test("the cache keeps the last good list when a load fails, and waits before try
   expect(empty.ids()).toEqual(["claude-opus-5-5"])
 })
 
-test("aliases point at the newest of each family; older ids give the option that replaces them", () => {
+test("only the aliases point at the newest of each family; an exact id stays pinned", () => {
   const models = claudeModelsFrom(["claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-mythos-5-2"])
   expect(models.options).toEqual([
     { id: "claude-fable-5-2", label: "Fable 5.2" },
@@ -129,19 +129,22 @@ test("aliases point at the newest of each family; older ids give the option that
     { id: "claude-haiku-5-5", label: "Haiku 5.5" },
   ])
   expect(models.aliases).toEqual({ fable: "claude-fable-5-2", opus: "claude-opus-5-6", sonnet: "claude-sonnet-5-6", haiku: "claude-haiku-5-5" })
-  expect(models.replacementFor?.("claude-opus-5-5")).toBe("claude-opus-5-6")
-  expect(models.replacementFor?.("claude-sonnet-5-5[1m]")).toBeNull()
-  expect(models.replacementFor?.("claude-mythos-5-2")).toBeNull()
-  expect(models.replacementFor?.("gpt-6")).toBeNull()
+  expect(claudePinned("claude-opus-5-5")).toEqual({ id: "claude-opus-5-5", label: "Opus 5.5" })
+  expect(claudePinned("claude-sonnet-4-5-20250929")).toEqual({ id: "claude-sonnet-4-5-20250929", label: "Sonnet 4.5" })
+  expect(claudePinned("claude-sonnet-5-5[1m]")).toBeNull()
+  expect(claudePinned("claude-mythos-5-2")).toBeNull()
+  expect(claudePinned("gpt-6")).toBeNull()
 })
 
-test("without a start the adapter offers the fixed list and fetches nothing; saved ids keep working", () => {
+test("without a start the adapter offers the fixed list and fetches nothing; saved exact ids pass through unchanged", () => {
   const spy = vi.spyOn(globalThis, "fetch")
   expect(modelLists().claude?.map((option) => option.id)).toEqual([...CLAUDE_FIXED_MODELS])
   expect(modelOption("claude", "opus")?.id).toBe("claude-opus-5-5")
-  expect(modelOption("claude", "claude-opus-5-6")?.id).toBe("claude-opus-5-5")
-  expect(modelOption("claude", "claude-opus-4-8")?.id).toBe("claude-opus-5-5")
+  expect(modelOption("claude", "claude-opus-5-6")).toEqual({ id: "claude-opus-5-6", label: "Opus 5.6" })
+  expect(modelOption("claude", "claude-opus-4-8")).toEqual({ id: "claude-opus-4-8", label: "Opus 4.8" })
+  expect(savedRunArgs("claude", "claude-opus-4-8", null)).toEqual(["--model", "claude-opus-4-8"])
   expect(modelOption("claude", "claude-mythos-5-2")).toBeNull()
+  expect(modelOption("claude", "anything --dangerous")).toBeNull()
   // An older full id is not an alias: on a provider it is still left out.
   expect(savedRunArgs("claude", "claude-opus-4-8", null, { id: "openrouter", modelSet: false })).toEqual([])
   expect(savedRunArgs("claude", "opus", null, { id: "openrouter", modelSet: false })).toEqual(["--model", "opus"])
