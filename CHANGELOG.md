@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- Desktop: the mouse shows the normal arrow, and the hand only on things you can press, also on the round shell button at the top left.
+- Desktop: dialogs such as What's new, How Got6 works and Report a bug are centred boxes again, not full-width sheets. Phones and touch screens keep the sheets.
+- Desktop: the projects sidebar has no box and no line at its edge; it is one surface with the chat.
+
 ## v0.17.0
 
 ### New
