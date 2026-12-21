@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- When a follow-up or scheduled job goes to the lead, the Lead chat shows a small grey line, such as "Follow-up: ci: red #212 (52/55 checks)", instead of a message that looks like you sent it. Tap the line to see the full text the lead got. Older ones in the chat stay as they were.
+
 ## v0.17.0
 
 ### New

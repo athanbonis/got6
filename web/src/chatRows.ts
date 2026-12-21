@@ -1,3 +1,4 @@
+import { systemLineOf } from "../../src/shared/got6Notes.js"
 import { shownReplyText } from "../../src/shared/replyMarkers.js"
 import type { Message } from "../../src/shared/types.js"
 
@@ -21,6 +22,7 @@ export interface ChatRowOptions {
 }
 
 function author(message: Message): string {
+  if (systemLineOf(message) !== null) return "got6"
   if (message.kind === "prompt") return message.lead === undefined ? "me" : `lead:${message.lead}`
   return `pane:${message.paneId}`
 }

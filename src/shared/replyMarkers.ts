@@ -22,7 +22,7 @@ export function shownReplyText(text: string): string {
 
 // What the owner reads of a message; "" for a blocked notice.
 export function shownMessageText(message: Message): string {
-  return message.kind === "blocked" ? "" : message.kind === "reply" ? shownReplyText(message.text) : message.text
+  return message.kind === "blocked" ? "" : message.kind === "reply" ? shownReplyText(message.text) : (message.line ?? message.text)
 }
 
 // The agent's newest word is that its work still runs, so it counts as working though its turn ended.

@@ -210,6 +210,8 @@ export interface HeldJob {
   workspaceId: string | null
   space: string | null
   at: string
+  // Not the owner's words: a scheduled job or follow-up, with the short line the chat shows for it.
+  line?: string
 }
 
 // The longest job the owner can give the lead.

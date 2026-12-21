@@ -161,3 +161,9 @@ test("chatRows: the Lead chat skips blocked notices and keeps grouping the rest"
   ]
   expect(shape(chatRows(messages, { dayOf: utcDay, newId: null, skipBlocked: true }))).toEqual(["day 2026-11-25", "first a", "more c"])
 })
+
+test("a system line never groups with the owner's messages around it", () => {
+  const line = { ...prompt("2", "w1:p1", "2026-07-01T10:00:10.000Z"), source: "got6", noteKind: "notice", line: "Follow-up: ci" } as Message
+  const rows = chatRows([prompt("1", "w1:p1", "2026-07-01T10:00:00.000Z"), line, prompt("3", "w1:p1", "2026-07-01T10:00:20.000Z")], { newId: null, dayOf: utcDay })
+  expect(rows.filter((row) => row.kind === "message").map((row) => row.kind === "message" && row.first)).toEqual([true, true, true])
+})

@@ -1,4 +1,4 @@
-import { MAX_FOLLOW_UPS, type FollowUp, type FollowUpInput } from "../../shared/followUp.js"
+import { MAX_FOLLOW_UPS, leadNotice, type FollowUp, type FollowUpInput, type LeadNotice } from "../../shared/followUp.js"
 import { checkFollowUps, type FollowUpDeps, type FollowUpHost } from "./followUps.js"
 import { firstRun, checkJobInput, GRACE_MS, KEEP_FINISHED_MS, MAX_HISTORY, MAX_JOBS, MAX_LEAD_JOBS, MISSED_LIMIT_MS, nextRunAfter, type Job, type JobBy, type MissedRun, type RunRecord, type RunResult, type ScheduleView } from "../../shared/schedule.js"
 
@@ -22,8 +22,8 @@ export interface SchedulerDeps {
   // Saved after each change; never throws.
   save: (data: ScheduleData) => void
   now: () => number
-  // Hands the lead the text; says whether it was kept for sending.
-  fire: (text: string) => Promise<FireResult>
+  // Hands the lead the notice; says whether it was kept for sending.
+  fire: (notice: LeadNotice) => Promise<FireResult>
   newId?: () => string
   followUps?: FollowUpDeps
 }
@@ -47,8 +47,8 @@ export interface Scheduler {
   activeByLead(): number
 }
 
-export function jobText(job: Pick<Job, "name" | "message">): string {
-  return `[Scheduled: ${job.name}] ${job.message}`
+export function jobNotice(job: Pick<Job, "name" | "message">): LeadNotice {
+  return leadNotice(`Scheduled: ${job.name}`, job.message)
 }
 
 const live = (job: Job): boolean => job.finishedAt === undefined
@@ -91,7 +91,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     if (job.schedule.type === "once") finish(job)
     else if (due) setNext(job)
     save()
-    const result = await deps.fire(jobText(job)).catch((): FireResult => ({ ok: false, reason: "failed" }))
+    const result = await deps.fire(jobNotice(job)).catch((): FireResult => ({ ok: false, reason: "failed" }))
     if (!result.ok) failed(id, result.reason)
     return result
   }

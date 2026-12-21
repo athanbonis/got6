@@ -13,6 +13,7 @@ test("the Activity page lists what the lead did newest first, bad times last", (
 test("a held job shows its first line and space; the action resumes a paused lead or starts a missing one", () => {
   expect(heldJobText({ text: "Fix login.\nDetails.", space: "payments" }, "Got6")).toBe('Held for Got6 (payments): "Fix login."')
   expect(heldJobText({ text: "x".repeat(300), space: null }, "Got6").length).toBeLessThan(200)
+  expect(heldJobText({ text: "[Follow-up: ci; failing: a] Look.", space: null, line: "Follow-up: ci" }, "Got6")).toBe('Held for Got6: "Follow-up: ci"')
   const lead = agent("lead", "idle")
   expect(heldAction({ paused: true }, lead)).toBe("resume")
   expect(heldAction({ paused: false }, undefined)).toBe("start")
@@ -102,6 +103,7 @@ test("promptAuthor is the lead on a prompt it sent, else the owner's label", () 
   const owner: Message = { ...base, kind: "prompt", text: "go", queued: false }
   expect(promptAuthor({ ...owner, lead: "Got6" }, "You")).toBe("Got6")
   expect(promptAuthor(owner, "You")).toBe("You")
+  expect(promptAuthor({ ...owner, source: "got6", noteKind: "notice", line: "Follow-up: ci" } as Message, "You")).toBe("Got6")
 })
 
 test("a lead's prompt shows the current lead name and no baked-in '(lead):' prefix", () => {

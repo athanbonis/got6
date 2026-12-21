@@ -191,6 +191,13 @@ test("held jobs are saved first, taken once, put back first in line, and read ba
   expect(await desk.holdJob({ text: "one more", workspaceId: null, space: null })).toEqual({ ok: false, error: "too_many" })
 })
 
+test("a held follow-up keeps its chat line over a restart", async () => {
+  let saved = ""
+  const desk = createMemoryLeadDesk(async (text) => void (saved = text))
+  await desk.holdJob({ text: "[Follow-up: ci] Look.", workspaceId: null, space: null, line: "Follow-up: ci" })
+  expect(parseLeadDesk(saved).held[0]).toMatchObject({ text: "[Follow-up: ci] Look.", line: "Follow-up: ci" })
+})
+
 test("open cards are capped", async () => {
   const desk = createMemoryLeadDesk()
   for (let index = 0; index < MAX_OPEN_DECISIONS; index++) await desk.addDecision({ ...NEW, title: `q${index}` })

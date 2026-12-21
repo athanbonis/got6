@@ -33,15 +33,16 @@ export interface NewBelow {
 
 export const NO_NEW_BELOW: NewBelow = { firstId: null, count: 0 }
 
-// A message as the pill sees it; lead is set on prompts the lead sent.
+// A message as the pill sees it; lead is set on prompts the lead sent, source on Got6's own.
 export interface ArrivedMessage {
   id: string
   kind: Message["kind"]
   lead?: unknown
+  source?: unknown
 }
 
 function ownMessage(message: ArrivedMessage): boolean {
-  return message.kind === "prompt" && message.lead === undefined
+  return message.kind === "prompt" && message.lead === undefined && message.source === undefined
 }
 
 // New messages came in: follow them when near the bottom or when the owner sent one; else count them for the pill.

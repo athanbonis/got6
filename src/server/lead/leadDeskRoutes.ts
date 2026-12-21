@@ -46,7 +46,7 @@ import { statusMemories, type StatusMemory } from "./statusDigest.js"
 import { findAgent, leadIntroText, leadMcpTools, leadStatusText, PAUSED_TEXT, type AgentInfo, type LeadToolDeps, type SpaceInfo } from "./leadTools.js"
 import { LEAD_FOLLOW_UP_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SCHEDULED_JOBS_TOOL } from "../engine/toolNames.js"
 import { scheduledJobs, type ScheduledJobsApi } from "./leadScheduledJobs.js"
-import { followUpLine, LEAD_PAUSED_REASON, type FollowAgent, type FollowUp, type FollowUpInput } from "../../shared/followUp.js"
+import { followUpLine, LEAD_PAUSED_REASON, type FollowAgent, type FollowUp, type FollowUpInput, type LeadNotice } from "../../shared/followUp.js"
 import { describeSchedule, type Job } from "../../shared/schedule.js"
 import type { CustomThemes } from "../settings/customThemes.js"
 import { createNoteLimiter, noteStyle, type StyleNotes } from "../settings/styleNotes.js"
@@ -919,7 +919,7 @@ function readBoolean(body: unknown, key: string): boolean | null {
 
 export interface LeadDeskRoutes {
   // Hands the lead a scheduled job's message through the owner's job path.
-  scheduled: (text: string) => Promise<{ ok: true } | { ok: false; reason: string }>
+  scheduled: (notice: LeadNotice) => Promise<{ ok: true } | { ok: false; reason: string }>
 }
 
 export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRouteDeps): LeadDeskRoutes {
@@ -1041,10 +1041,10 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
 
   // Saves the job as held first, so it is never lost; with no lead yet, the lead is made and started as opening the desk
   // does (not while paused); then it goes to the lead once, when it is idle and not paused.
-  const giveJob = async (text: string, wanted: string | null): Promise<GiveJob> => {
+  const giveJob = async (text: string, wanted: string | null, line?: string): Promise<GiveJob> => {
     const deskId = desk.data().workspaceId
     const space = wanted === null || wanted === deskId ? undefined : deps.current()?.spaces.find((candidate) => candidate.id === wanted)
-    const held = await desk.holdJob({ text, workspaceId: space?.id ?? null, space: space?.label ?? null }).catch(() => null)
+    const held = await desk.holdJob({ text, workspaceId: space?.id ?? null, space: space?.label ?? null, ...(line === undefined ? {} : { line }) }).catch(() => null)
     if (held === null) return { ok: false, error: "save_failed" }
     if (!held.ok) return { ok: false, error: "too_many_held" }
     let startError: string | null = null
@@ -1075,9 +1075,9 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     return reply.code(200).send({ held: given.held, paused: given.paused, ...(given.startError === null ? {} : { startError: given.startError }) })
   })
 
-  // A scheduled job's message: kept as held, so it is sent once; a failure to keep it is the only refusal.
-  const scheduled = async (text: string): Promise<{ ok: true } | { ok: false; reason: string }> => {
-    const given = await giveJob(text, null)
+  // A scheduled job's or follow-up's message, marked as Got6's: kept as held, so it is sent once; a failure to keep it is the only refusal.
+  const scheduled = async (notice: LeadNotice): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    const given = await giveJob(notice.text, null, notice.line)
     return given.ok ? { ok: true } : { ok: false, reason: given.error }
   }
 

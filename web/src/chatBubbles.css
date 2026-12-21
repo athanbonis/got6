@@ -341,6 +341,11 @@
   overflow-wrap: anywhere;
 }
 
+.quiet-full {
+  max-width: 60ch;
+  white-space: pre-wrap;
+}
+
 @media (hover: hover) {
   .quiet-open:hover {
     color: var(--text);

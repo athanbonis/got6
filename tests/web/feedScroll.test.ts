@@ -39,6 +39,8 @@ describe("a new message while scrolled up", () => {
   })
   test("the owner's own message always follows", () => {
     expect(onArrived({ firstId: "e", count: 1 }, [mine("f")], false)).toEqual({ follow: true, state: NO_NEW_BELOW })
+    // Got6's own line does not pull the owner down.
+    expect(onArrived(NO_NEW_BELOW, [{ ...mine("f"), source: "got6" }], false).follow).toBe(false)
   })
   test("reaching the bottom clears the pill; scrolling elsewhere keeps it", () => {
     const state = { firstId: "e", count: 2 }

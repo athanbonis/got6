@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { createScheduler, jobText, type FireResult, type ScheduleData, type SchedulerDeps } from "../../src/server/lead/scheduler.js"
+import { createScheduler, jobNotice, type FireResult, type ScheduleData, type SchedulerDeps } from "../../src/server/lead/scheduler.js"
 import { parseScheduleFile } from "../../src/server/lead/scheduleStore.js"
 import { checkJobInput, describeSchedule, MAX_JOBS, MAX_LEAD_JOBS } from "../../src/shared/schedule.js"
 
@@ -20,7 +20,7 @@ function setup(start = local(2026, 12, 4, 7, 0), initial: ScheduleData | null = 
     initial,
     save: (data) => saved.push(data),
     now: () => clock.now,
-    fire: async (text) => {
+    fire: async ({ text }) => {
       fired.push(text)
       return result
     },
@@ -256,5 +256,5 @@ test("a damaged file reads as no file; bad entries are dropped", () => {
 })
 
 test("the message the lead gets names the job", () => {
-  expect(jobText({ name: "Brief", message: "Go." })).toBe("[Scheduled: Brief] Go.")
+  expect(jobNotice({ name: "Brief", message: "Go." })).toEqual({ text: "[Scheduled: Brief] Go.", line: "Scheduled: Brief" })
 })
