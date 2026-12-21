@@ -82,7 +82,10 @@ test("desktop: the chat and the first-run page keep Ask / Auto in their box", ()
   expect(pane.match(/\{wide && <LeadModeSwitch \/>\}/g)?.length).toBe(2)
 })
 
-test("the rail has no box: the page shows through", () => {
+test("the rail has no box and no line: one surface with the chat", () => {
   const css = readFileSync("web/src/projectsRail.css", "utf8")
-  expect(/\.lead-rail \{([^}]*)\}/.exec(css)?.[1]).toMatch(/background: none/)
+  const rail = /\.lead-rail \{([^}]*)\}/.exec(css)?.[1]
+  expect(rail).toMatch(/background: none/)
+  expect(rail).toMatch(/border: 0;/)
+  expect(rail).not.toMatch(/border-left/)
 })
