@@ -121,7 +121,7 @@ import type { LeadEngineStore } from "../settings/leadEngineStore.js"
 import { registerProviderRoutes, startProvider } from "../settings/providerRoutes.js"
 import type { ProvidersStore } from "../settings/providersStore.js"
 import { deliverOneHeld, type HeldPrompts, type RefusedStarts } from "../updates/heldPrompts.js"
-import { createSelfUpdate, type SelfUpdate, type SelfUpdateDeps } from "../updates/selfUpdate.js"
+import { createSelfUpdate, RESTART_WAIT_MS, type SelfUpdate, type SelfUpdateDeps } from "../updates/selfUpdate.js"
 import { registerRestartRoute, registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
 import { registerSpaceLimitsRoutes } from "../spaces/spaceLimitsRoutes.js"
@@ -718,6 +718,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ...(deps.leadQueue ? { queueStore: deps.leadQueue } : {}),
           plans: leadPlans,
           atLimit: (paneId: string) => limitWaits.has(paneId),
+          ...(deps.updates ? { restart: (paneId: string, force: boolean) => updates?.restartWhenIdle({ except: paneId, force, waitMs: deps.restartWaitMs ?? RESTART_WAIT_MS }) ?? Promise.resolve({ ok: false, error: "not_supported" } as const) } : {}),
           ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead"), jobs: () => scheduler.view().jobs, manage: { view: () => scheduler.view(), setPaused: (id: string, paused: boolean) => scheduler.setPaused(id, paused), remove: (id: string) => scheduler.remove(id) } }, followUp: { create: (input: FollowUpInput) => scheduler.createFollowUp(input) } } : {}),
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
           ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
