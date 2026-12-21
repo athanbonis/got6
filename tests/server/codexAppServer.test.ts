@@ -721,3 +721,13 @@ test("a new mode takes effect from the next turn: its sandbox, then read-only ag
   // No start mode: nothing to change from.
   expect(session(null, null).codex.setMode?.("auto")).toBe(false)
 })
+
+test("a completed file change reports the files it left, as full paths; a deleted or failed one does not", () => {
+  const env = session()
+  ready(env)
+  env.codex.send("fix the plan")
+  env.read({ id: 3, result: { turn: { id: "turn_1" } } })
+  const change = (id: string, status: string, changes: unknown[]) => env.read({ method: "item/completed", params: { threadId: "thr_123", turnId: "turn_1", item: { type: "fileChange", id, status, changes } } }).events
+  expect(change("p1", "completed", [{ path: "docs/plan.md", kind: { type: "update" }, diff: "" }, { path: "/work/garden/old.md", kind: { type: "delete" }, diff: "" }])).toEqual([{ kind: "wrote", paths: [path.resolve("/work/garden", "docs/plan.md")] }])
+  expect(change("p2", "failed", [{ path: "docs/plan.md", kind: { type: "update" }, diff: "" }])).toEqual([])
+})

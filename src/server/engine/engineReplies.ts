@@ -75,6 +75,7 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
         ...(replyTo === undefined ? {} : { replyTo }),
         ...(sessionId === null ? {} : { sessionId }),
         ...(event.activity === undefined ? {} : { activity: event.activity }),
+        ...(event.wrote === undefined || event.wrote.length === 0 ? {} : { wrote: event.wrote }),
         ...(interim ? { interim } : {}),
         ...(quiet ? { quiet } : {}),
         ...(heard === "" ? {} : { heard }),

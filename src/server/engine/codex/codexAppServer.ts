@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto"
 import os from "node:os"
+import path from "node:path"
 import { redactKeyShapes } from "../../core/keyShapes.js"
 import { boundedText, type ActivityStep, type ToolCategory } from "../../../shared/activity.js"
 import { isRecord } from "../../../shared/guards.js"
@@ -282,6 +283,16 @@ function changedFiles(item: Record<string, unknown>): string[] {
     if (!isRecord(change) || typeof change.path !== "string") return []
     const kind = isRecord(change.kind) && typeof change.kind.type === "string" ? change.kind.type : "change"
     return [`${kind} ${change.path}`]
+  })
+}
+
+// The files a completed change left in place (not deleted), as full paths.
+export function writtenFiles(item: Record<string, unknown>, cwd: string): string[] {
+  if (!Array.isArray(item.changes)) return []
+  return item.changes.flatMap((change) => {
+    if (!isRecord(change) || typeof change.path !== "string" || change.path === "") return []
+    if (isRecord(change.kind) && change.kind.type === "delete") return []
+    return [path.resolve(cwd, change.path)]
   })
 }
 
@@ -897,7 +908,8 @@ export function createCodexSession(start: HeadlessSessionStart, io: HeadlessIo):
     }
     const result = resultOf(item)
     if (result === null || id === null) return EMPTY
-    return { events: [], steps: [{ kind: "result", toolUseId: id, output: boundedText(result.output), error: result.error, helper }] }
+    const written = item.type === "fileChange" && item.status === "completed" ? writtenFiles(item, start.cwd) : []
+    return { events: written.length > 0 ? [{ kind: "wrote", paths: written }] : [], steps: [{ kind: "result", toolUseId: id, output: boundedText(result.output), error: result.error, helper }] }
   }
 
   const spentOf = (input: number, figures: Record<string, unknown>): number => Math.max(0, input - (count(figures.cachedInputTokens) ?? 0)) + (count(figures.outputTokens) ?? 0)

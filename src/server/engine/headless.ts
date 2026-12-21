@@ -5,6 +5,7 @@ import type { AgentStatus, BlockedBy, StepItem } from "../../shared/types.js"
 import type { Found } from "../../shared/connections.js"
 import type { AccountStatus } from "../../shared/accounts.js"
 import { TOOL_CALLS_BEFORE_NUDGE } from "./stepNudge.js"
+import { addTurnWrites } from "../../shared/turnWrites.js"
 
 // What an agent run without a terminal reports, read from its own output. Agent-neutral; each agent's adapter maps its stream to this.
 export type HeadlessEvent =
@@ -36,6 +37,8 @@ export type HeadlessEvent =
   | { kind: "helperUpdate"; helperId: string; background: boolean | null; ended: boolean }
   // Results of the main conversation's tool calls came back.
   | { kind: "toolResults"; toolUseIds: string[] }
+  // A file tool call (the agent's or a helper's) wrote these files and succeeded; full paths.
+  | { kind: "wrote"; paths: string[] }
   // The agent's own step list (such as a todo list) now has this many steps not done.
   | { kind: "todos"; open: number; done: number; total: number; now?: string; items?: StepItem[] }
   // The plan's usage limit: fine, close to it, or reached.
@@ -413,7 +416,8 @@ export type RunOutput =
   | { kind: "session"; sessionId: string }
   | { kind: "commands"; model: string | null; names: string[] }
   | { kind: "connectors"; all: Found[]; own: Found[] }
-  | { kind: "reply"; replyId: string; text: string; sessionId: string | null }
+  // wrote: the previewable files the turn wrote (shared/turnWrites.ts), when any.
+  | { kind: "reply"; replyId: string; text: string; sessionId: string | null; wrote?: string[] }
   | { kind: "note"; text: string }
   // The turn ended because the plan's usage limit is reached; resetsAt in epoch ms, null when not told.
   | { kind: "limit"; sessionId: string | null; resetsAt: number | null; window: LimitWindow | null }
@@ -437,6 +441,8 @@ export interface RunState {
   sessionId: string | null
   model: string | null
   lastText: string | null
+  // The previewable files this turn wrote so far; the reply takes them.
+  wrote: string[]
   context: { inputTokens: number; outputTokens: number } | null
   denied: ReadonlyMap<string, DeniedCall>
   // This turn's refused calls by tool use id; read only at the turn's end.
@@ -558,7 +564,7 @@ export type RunInput = HeadlessEvent | { kind: "sent"; id?: string } | { kind: "
 export const MAX_HELPERS = 50
 
 export function newRunState(sessionId: string | null = null, askHost = false, who: DeniedWho = { lead: false }): RunState {
-  return { sessionId, model: null, lastText: null, context: null, denied: new Map(), refusals: new Map(), who, turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", rejected: null, limits: null, draft: null, update: null, open: false, sends: 0, settledSends: 0, settledTurns: 0, waiting: 0, byId: "unknown", pickupSeen: false, answering: [], unanswered: [], ended: [] }
+  return { sessionId, model: null, lastText: null, wrote: [], context: null, denied: new Map(), refusals: new Map(), who, turns: 0, askHost, helpers: new Map(), toolCalls: 0, rateLimit: "allowed", rejected: null, limits: null, draft: null, update: null, open: false, sends: 0, settledSends: 0, settledTurns: 0, waiting: 0, byId: "unknown", pickupSeen: false, answering: [], unanswered: [], ended: [] }
 }
 
 // A draft longer than this stops growing; Talk mode only needs its first sentences.
@@ -690,6 +696,8 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       return startHelper(state, input)
     case "helperUpdate":
       return updateHelper(state, input)
+    case "wrote":
+      return { state: { ...state, wrote: addTurnWrites(state.wrote, input.paths) }, out: [] }
     case "toolResults": {
       // A helper in the foreground is done when the call that started it has its result.
       const done = [...state.helpers].filter(([, helper]) => !helper.background && helper.toolUseId !== null && input.toolUseIds.includes(helper.toolUseId)).map(([id]) => id)
@@ -729,7 +737,7 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       const text = (input.text?.trim() ? input.text : state.lastText) ?? ""
       const answered = (input.answered ?? []).filter((id) => !state.answering.includes(id))
       if (answered.length > 0) out.push({ kind: "taken", ids: answered })
-      if (text.trim()) out.push({ kind: "reply", replyId: input.replyId ?? `${sessionId ?? "run"}:${turns}`, text, sessionId })
+      if (text.trim()) out.push({ kind: "reply", replyId: input.replyId ?? `${sessionId ?? "run"}:${turns}`, text, sessionId, ...(state.wrote.length > 0 ? { wrote: state.wrote } : {}) })
       const limited = !input.ok && state.rateLimit === "rejected"
       if (!input.ok && !limited) out.push({ kind: "note", text: "The agent's turn ended with an error." })
       if (denied.size > 0) out.push({ kind: "note", text: state.askHost ? deniedNote(calls, state.who) : blockedNote(calls) })
@@ -756,7 +764,7 @@ export function stepRun(state: RunState, input: RunInput): { state: RunState; ou
       const unanswered = state.unanswered.filter((id) => !ids.includes(id) && !dropped.includes(id))
       const byId = ids.length > 0 ? "yes" : state.byId === "unknown" && unanswered.length > 0 ? "no" : state.byId
       const ended = [...state.ended, { turn: turns, ids, reply: text.trim() ? text : null }].slice(-KEPT_TURNS)
-      return { state: { ...left.state, ...(input.ok ? { rateLimit: state.rateLimit === "rejected" ? ("allowed" as const) : state.rateLimit, rejected: null } : {}), sessionId, lastText: null, denied: new Map(), refusals: new Map(), turns, draft: null, update: null, open: false, waiting: Math.max(0, state.waiting - 1), byId, answering: [], unanswered, ended }, out }
+      return { state: { ...left.state, ...(input.ok ? { rateLimit: state.rateLimit === "rejected" ? ("allowed" as const) : state.rateLimit, rejected: null } : {}), sessionId, lastText: null, wrote: [], denied: new Map(), refusals: new Map(), turns, draft: null, update: null, open: false, waiting: Math.max(0, state.waiting - 1), byId, answering: [], unanswered, ended }, out }
     }
   }
 }

@@ -2,6 +2,7 @@ import { useState } from "react"
 import { fileNameOf, sizeText } from "./htmlPreview.js"
 import { MdPreviewModal } from "./MdPreviewModal.js"
 import { useMdPreview } from "./useMdPreview.js"
+import { UPDATED_LINE, UpdatedTag } from "./UpdatedTag.js"
 import "./htmlPreview.css"
 
 function ChipIcon({ off }: { off: boolean }) {
@@ -15,7 +16,8 @@ function ChipIcon({ off }: { off: boolean }) {
 }
 
 // One local Markdown file under a message: checks it, then opens it read-only. Nothing when it may not be previewed.
-export function MdPreviewChip({ path }: { path: string }) {
+// updated: the reply's turn changed this file, which an earlier message showed.
+export function MdPreviewChip({ path, updated = false }: { path: string; updated?: boolean }) {
   const state = useMdPreview(path)
   const [open, setOpen] = useState(false)
   const name = fileNameOf(path)
@@ -34,11 +36,17 @@ export function MdPreviewChip({ path }: { path: string }) {
   }
   return (
     <>
-      <button type="button" className="preview-chip" title={`Read ${name}`} onClick={() => setOpen(true)}>
+      <button type="button" className={updated ? "preview-chip updated" : "preview-chip"} title={`Read ${name}`} onClick={() => setOpen(true)}>
         <ChipIcon off={false} />
         <span className="preview-chip-text">
-          <b>{name}</b>
-          <small>Markdown · {sizeText(state.bytes)}</small>
+          <b>
+            {name}
+            {updated && <UpdatedTag />}
+          </b>
+          <small>
+            Markdown · {sizeText(state.bytes)}
+            {updated && UPDATED_LINE}
+          </small>
         </span>
       </button>
       {open && <MdPreviewModal path={path} onClose={() => setOpen(false)} />}

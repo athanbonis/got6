@@ -205,3 +205,15 @@ test("a reply keeps the record check its turn ran; none, or a quiet reply, has n
   expect(store.all()[0]).toMatchObject({ checked: { searched: ["decisions"], found: true, failed: false } })
   expect("checked" in store.all()[1]).toBe(false)
 })
+
+test("a reply keeps the files its turn wrote, also after the store is opened again", async () => {
+  await store.setManaged("m1")
+  const events = connect()
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "Done.", sessionId: "s1", wrote: ["/work/docs/plan.md"] })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r2", text: "Nothing changed.", sessionId: "s1", wrote: [] })
+  await vi.waitFor(() => expect(store.all()).toHaveLength(2))
+  expect(store.all()[0]).toMatchObject({ wrote: ["/work/docs/plan.md"] })
+  expect(store.all()[1]).not.toHaveProperty("wrote")
+  const reopened = await openStore(dir)
+  expect(reopened.all().map((message) => (message.kind === "reply" ? message.wrote : undefined))).toEqual([["/work/docs/plan.md"], undefined])
+})

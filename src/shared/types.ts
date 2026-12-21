@@ -244,8 +244,9 @@ export type Message =
   // interim: written while the agent still had helpers running.
   // activity: the turn id of its "What it did" log; only agents Got6 runs itself have one.
   // spaces: ids of the spaces the lead's tool calls touched in the turn this reply ends, reads included; older replies have none (the chat then falls back to the Done feed).
+  // wrote: the .md/.html files its turn wrote with the agent's file tools (shared/turnWrites.ts); the chat shows earlier chips of those again as updated.
   // quiet: the lead's marker alone, answering only Got6's notes (src/shared/quietReply.ts): kept, never shown in chat. heard: what those notes said (quietHeard).
-  | (MessageBase & { kind: "reply"; text: string; transcriptPath: string; replyTo?: string; sessionId?: string; interim?: boolean; activity?: string; quiet?: boolean; heard?: string; spaces?: string[]; checked?: RecordCheck })
+  | (MessageBase & { kind: "reply"; text: string; transcriptPath: string; replyTo?: string; sessionId?: string; interim?: boolean; activity?: string; quiet?: boolean; heard?: string; spaces?: string[]; checked?: RecordCheck; wrote?: string[] })
   | (MessageBase & { kind: "blocked" })
 
 export type ReactionEmoji = "👍" | "✅"

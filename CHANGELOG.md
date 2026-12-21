@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- When an agent's turn changes a Markdown or HTML file that a chip showed earlier in the chat, its reply shows that chip again, marked Updated, even if the reply doesn't name the file. Files with no earlier chip get none. Known gap: only the agents' own file tools count (Claude's Write and Edit, Codex's file changes), so a file changed by a shell command, such as sed or a script, is not marked.
+
 ## v0.17.1
 
 ### New
