@@ -23,6 +23,7 @@ import type { WorktreeInfo } from "../../shared/types.js"
 import { extraChoice, extraRecords } from "../worktrees/extraWorktrees.js"
 import { cleanupRecords, type FolderAgents } from "../worktrees/folderAgents.js"
 import type { RepoRecords } from "../repos/repoRecords.js"
+import type { PrWatchList } from "./prWatchList.js"
 import type { AccountsStore } from "../usage/accountsStore.js"
 
 type EndedAgent = { paneId: string; workspaceId: string; name: string }
@@ -57,6 +58,7 @@ export interface ManageDeps {
   // Spaces as folders (beta): agents in plain space folders with the worktrees made for them, and the spaces' attached repos.
   folderAgents?: FolderAgents
   repoRecords?: Pick<RepoRecords, "forgetSpace">
+  prWatch?: Pick<PrWatchList, "forget">
   // The lead's delete refuses a space with an agent that is not idle; without it, any agent there refuses it.
   isIdle?: (agent: SnapshotAgent) => boolean
   // Multiple accounts: the space's home accounts follow a rename.
@@ -239,6 +241,7 @@ export function registerManageRoutes(app: FastifyInstance, deps: ManageDeps): Ma
       if (!result.ok) return reply.code(result.error === "not_found" ? 404 : 502).send({ error: result.error === "not_found" ? "not_found" : "close_failed" })
       await updateHome(() => spaceHomes.remove(space.id))
       await updateHome(async () => deps.repoRecords?.forgetSpace(space.id))
+      deps.prWatch?.forget(space.id)
       await updateHome(() => groups.prune(fresh.spaces.filter((other) => other.id !== space.id)))
       const ended = fresh.agents.filter((agent) => agent.workspaceId === space.id)
       // Decided before the settings are forgotten: "mine" is read from them.
