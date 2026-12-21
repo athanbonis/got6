@@ -81,7 +81,7 @@ import { registerActivityRoutes } from "../messages/activityRoutes.js"
 import { cachedMergeCheck } from "../usage/costReadout.js"
 import type { EngineEvents } from "../engine/engineEvents.js"
 import { storeEngineReplies } from "../engine/engineReplies.js"
-import { createOpenSteps, trackEngineTodos } from "../agentTools/stallWatch.js"
+import { agentAsks, createOpenSteps, trackEngineTodos } from "../agentTools/stallWatch.js"
 import { createStepNudger, STEPS_NUDGE_TEXT } from "../engine/stepNudge.js"
 import { createBusyCheck, createBusyGuard } from "../engine/leadBusy.js"
 import type { StepStore } from "../agentTools/stepStore.js"
@@ -199,6 +199,9 @@ import { leadAgentCap, type ManageApi, type RouteCall } from "../lead/leadAgents
 import { accountDefaultFolder, accountNote, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools } from "../engine/adapters.js"
 import { acknowledgedIds } from "../../shared/needsYou.js"
 import { createHandovers } from "../handover/handover.js"
+import { buildWaitNote, lastAskOf, lastReplyOf, waitReason } from "../handover/waitNote.js"
+import { readGitFacts, readPrFacts } from "../handover/waitNoteRead.js"
+import { prUrlsIn } from "../../shared/prWatch.js"
 import { createHibernator, hibernateDelay, HIBERNATE_DEFAULT_MINUTES } from "../engine/hibernate.js"
 import { hibernatedTotal } from "./appState.js"
 import { autoHandoverPercent, HANDOVER_MARK_PERCENT, shouldAutoHandover } from "../handover/autoHandover.js"
@@ -226,7 +229,7 @@ import { createRecordLimiter, recordDecisionTool, type RecordedEntry } from "../
 import type { PrRef } from "../../shared/prWatch.js"
 import { parsePrFacts, prInlineArgs, prViewArgs } from "../prs/prFacts.js"
 import { createSeenBook } from "../prs/prSeen.js"
-import { prTools } from "../agentTools/prTools.js"
+import { prTools, readPrWith } from "../agentTools/prTools.js"
 import { registerJiraRoutes } from "../connectors/jira/jiraRoutes.js"
 import { jiraToolsNow, type JiraFetch, type JiraStore } from "../connectors/jira/index.js"
 import { createStepBook, reportStepsTool } from "../agentTools/stepTools.js"
@@ -842,6 +845,25 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     moveTo: (agent, id) => deps.accounts?.moveTo({ paneId: agent.paneId, name: agent.name }, agent.agentType, id),
     clearMove: (agent) => deps.accounts?.clearMove({ paneId: agent.paneId, name: agent.name }),
     recentChat: (agent) => recentChatText(store.all(), agent.paneId),
+    // Waiting, from Got6's own state: the turn ended saying it still runs, or something it asked is open, and nothing
+    // waits to go to it. The lead is never asked here.
+    waitReason: (agent) => {
+      const messages = store.all()
+      const asks = agentAsks(agent, messages, acknowledgedIds(store.reactions()), deps.leadDesk?.data().decisions ?? [], deps.permissions?.requests.pending() ?? [], null)
+      const incoming = (leadRuntime?.queuedFor(agent.paneId) ?? null) !== null || limitWaits.has(agent.paneId)
+      return waitReason({ messages, paneId: agent.paneId, asks, incoming })
+    },
+    buildWaitNote: async (agent, reason) => {
+      const messages = store.all()
+      const lastAsk = lastAskOf(messages, agent.paneId)
+      const lastReply = lastReplyOf(messages, agent.paneId)
+      const branchPr = agentPrs.get(agent.cwd)?.url
+      const urls = [...new Set([...(branchPr === undefined ? [] : [branchPr]), ...prUrlsIn(lastReply ?? ""), ...prUrlsIn(lastAsk ?? "")])].slice(0, 3)
+      const [gitFacts, prs] = await Promise.all([readGitFacts(git, agent.cwd), deps.prStatusGh ? readPrFacts(urls, readPrWith(deps.prStatusGh)) : Promise.resolve(urls.map((url) => ({ url, facts: null })))])
+      // Unread git or PR state would leave out which comments got a reply: the agent writes its own notebook then.
+      if (gitFacts === null || prs.some((pr) => pr.facts === null)) return null
+      return buildWaitNote({ reason, steps: openSteps.progress(agent)?.items ?? null, git: gitFacts, prs, posted: (ref) => deps.prPosted?.has(ref) === true, lastAsk, lastReply })
+    },
     autoPercent: (agent, snapshot) => {
       const reading = usage.usage(agent.paneId, agent.sessionId)
       const thrashing = compactThrashing?.(agent.paneId, agent.sessionId) ?? false

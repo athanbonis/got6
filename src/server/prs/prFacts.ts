@@ -16,13 +16,21 @@ const login = (value: unknown): string => (isRecord(value) && typeof value.login
 const time = (value: unknown): number => (typeof value === "string" && Number.isFinite(Date.parse(value)) ? Date.parse(value) : 0)
 const text = (value: unknown): string => (typeof value === "string" ? value : "")
 
+// "issuecomment-1" from a comment's url; undefined when it has none.
+const issueRef = (value: unknown): string | undefined => (typeof value === "string" ? /#(issuecomment-\d{1,20})$/.exec(value)?.[1] : undefined)
+const inlineRef = (value: unknown): string | undefined => (typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? `discussion_r${value}` : undefined)
+
 const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : [])
 
 // Inline comments from `gh api`; [] when it isn't a list.
 export function parseInline(stdout: string | null): PrNote[] {
   if (stdout === null) return []
   try {
-    return list(JSON.parse(stdout) as unknown).map((one) => ({ who: login(one.user), text: text(one.body), at: time(one.created_at) }))
+    return list(JSON.parse(stdout) as unknown).map((one) => {
+      const ref = inlineRef(one.id)
+      const replyTo = inlineRef(one.in_reply_to_id)
+      return { who: login(one.user), text: text(one.body), at: time(one.created_at), ...(ref === undefined ? {} : { ref }), ...(replyTo === undefined ? {} : { replyTo }) }
+    })
   } catch {
     return []
   }
@@ -45,7 +53,10 @@ export function parsePrFacts(stdout: string, inline: string | null = null): PrFa
       review: typeof value.reviewDecision === "string" ? value.reviewDecision.toLowerCase() : "",
       checks,
       notes: [
-        ...list(value.comments).map((one) => ({ who: login(one.author), text: text(one.body), at: time(one.createdAt) })),
+        ...list(value.comments).map((one) => {
+          const ref = issueRef(one.url)
+          return { who: login(one.author), text: text(one.body), at: time(one.createdAt), ...(ref === undefined ? {} : { ref }) }
+        }),
         ...list(value.reviews)
           .filter((one) => text(one.body).trim() !== "")
           .map((one) => ({ who: login(one.author), text: text(one.body), at: time(one.submittedAt) })),
