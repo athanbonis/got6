@@ -20,6 +20,11 @@ test("the marker is matched trimmed and in any case, alone", () => {
   expect(isQuietText("(quiet) all good")).toBe(false)
 })
 
+test("reaction emojis beside the marker keep it quiet, in any order and spacing; real words do not", () => {
+  for (const text of ["✅ (quiet)", "(quiet) 👍", "✅(quiet)", "(quiet)", "👀\n\n(Quiet)✅", "✅\u{FE0F} (quiet)", "👍🏽 (quiet)"]) expect(isQuietText(text), text).toBe(true)
+  for (const text of ["I reply with (quiet) when there is nothing new.", "✅ Done (quiet)", "🎉 (quiet)", "✅", "", "(quiet) (quiet)"]) expect(isQuietText(text), text).toBe(false)
+})
+
 test("the prompts a reply answers are those since the pane's previous reply", () => {
   const messages: Message[] = [prompt("a"), reply("r1", "ok"), wake("bb"), prompt("ccc", { paneId: "other" }), wake("dddd")]
   expect(promptsSinceReply(messages, "lead").map((one) => one.id)).toEqual(["bb", "dddd"])

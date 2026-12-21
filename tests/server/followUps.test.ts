@@ -1,7 +1,7 @@
 import { readFile, rm } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, expect, test } from "vitest"
-import { checkRun, FOLLOW_UP_MAX_WAIT_MS, LEAD_PAUSED_REASON, followUpLine, followUpState, MAX_FOLLOW_UPS, type FollowAgent, type FollowUpInput } from "../../src/shared/followUp.js"
+import { checkRun, followUpDroppedNotice, followUpNotice, FOLLOW_UP_MAX_WAIT_MS, LEAD_PAUSED_REASON, followUpLine, followUpState, MAX_FOLLOW_UPS, type FollowAgent, type FollowUpInput } from "../../src/shared/followUp.js"
 import type { Message } from "../../src/shared/types.js"
 import { ghReadsOnly } from "../../src/server/lead/ghReads.js"
 import type { GhRunner } from "../../src/server/core/gh.js"
@@ -41,7 +41,7 @@ function setup(initial: ScheduleData | null = null, options: { run?: RunView | n
       events.push(`save:${data.followUps.map((one) => one.result ?? "waiting").join(",")}`)
     },
     now: () => clock.now,
-    fire: async (text) => {
+    fire: async ({ text }) => {
       events.push("lead")
       toLead.push(text)
       return { ok: true }
@@ -232,7 +232,7 @@ async function runCase(views: (RunView | null)[], when: FollowUpInput["when"] = 
     initial: null,
     save: () => undefined,
     now: () => t.clock.now,
-    fire: async (text) => {
+    fire: async ({ text }) => {
       t.toLead.push(text)
       return { ok: true }
     },
@@ -343,7 +343,7 @@ test("cancelling while gh is answering sends nothing", async () => {
     initial: null,
     save: () => undefined,
     now: () => t.clock.now,
-    fire: async (text) => {
+    fire: async ({ text }) => {
       t.toLead.push(text)
       return { ok: true }
     },
@@ -571,4 +571,17 @@ test("PR and timer follow-ups are saved and read back; a damaged one is dropped"
   const parsed = parseScheduleFile(JSON.stringify({ version: 1, jobs: [], missed: [], followUps: [good, { ...good, id: "b", after: { kind: "timer", minutes: 9 } }, { ...good, id: "c", after: { kind: "pr", repo: "bad", pr: 5, events: ["review"] } }, { ...good, id: "d", after: { kind: "timer", minutes: 0 } }, { ...good, id: "e", after: { kind: "pr", repo: "own/repo", pr: 5, events: ["nope"] } }] }))
   expect(parsed?.followUps.map((one) => one.id)).toEqual(["a", "b"])
   expect(parsed?.followUps[0]?.requested).toEqual(["bob"])
+})
+
+test("the chat's line is the short part; the lead's text keeps everything", () => {
+  const pr = { after: { kind: "pr" as const, repo: "own/repo", pr: 212, events: ["red" as const] }, to: { kind: "lead" as const }, message: "If merged: tell the owner." }
+  expect(followUpNotice(pr, "failure", "ci: red #212 (52/55 checks; failing: Review (a), build)")).toEqual({
+    text: "[Follow-up: ci: red #212 (52/55 checks; failing: Review (a), build)] If merged: tell the owner.",
+    line: "Follow-up: ci: red #212 (52/55 checks)",
+  })
+  expect(followUpNotice({ ...pr, after: { kind: "timer", minutes: 20 } }, "success").line).toBe("Follow-up: 20 min passed")
+  expect(followUpNotice({ ...pr, after: { kind: "run", repo: "own/repo", runId: "123" } }, "success").line).toBe("Follow-up: run 123 in own/repo finished, success")
+  const dropped = followUpDroppedNotice(pr, "It waited more than 7 days.")
+  expect(dropped.line).toMatch(/^Follow-up dropped: When PR #212/)
+  expect(dropped.text).toBe(`[${dropped.line}] It waited more than 7 days. Nothing was sent.`)
 })

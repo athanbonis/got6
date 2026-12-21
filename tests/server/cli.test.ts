@@ -3,7 +3,7 @@ import { readFile, rm, writeFile } from "node:fs/promises"
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http"
 import path from "node:path"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "../../src/server/cli/cli.js"
+import { parseCommand, requestOpen, requestRestart, restartLines, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "../../src/server/cli/cli.js"
 import { isRecord } from "../../src/shared/guards.js"
 import type { SetupItem, SetupScripts } from "../../src/server/engine/claude/installHook.js"
 import { tempDir } from "./tempDir.js"
@@ -67,6 +67,9 @@ test("parses the commands, with start as the default and the old names as aliase
   expect(parseCommand(["status"])).toEqual({ kind: "status", settingsPath: null })
   expect(parseCommand(["open"])).toEqual({ kind: "open" })
   expect(parseCommand(["update"])).toEqual({ kind: "update" })
+  expect(parseCommand(["restart"])).toEqual({ kind: "restart", force: false })
+  expect(parseCommand(["restart", "--force"])).toEqual({ kind: "restart", force: true })
+  expect(parseCommand(["restart", "--now"])).toEqual({ kind: "usage" })
   for (const bad of [["start", "--nope"], ["--nope"], ["setup", "a", "b"], ["setup", "--no"], ["setup", "x.json", "--yes"], ["status", "a", "b"], ["open", "x"], ["open", "--no-open"], ["update", "x"], ["frobnicate"]]) expect(parseCommand(bad)).toEqual({ kind: "usage" })
 })
 
@@ -238,4 +241,25 @@ test("service parses its action and --force only with on", () => {
   expect(parseCommand(["service", "on", "--force"])).toEqual({ kind: "service", action: "on", force: true })
   expect(parseCommand(["service", "status"])).toEqual({ kind: "service", action: "status", force: false })
   for (const argv of [["service"], ["service", "bogus"], ["service", "off", "--force"], ["service", "on", "--x"], ["service", "on", "--force", "--force"]]) expect(parseCommand(argv)).toEqual({ kind: "usage" })
+})
+
+test("got6 restart posts force and the caller's pane with the hook token, and waits as long as the server takes", async () => {
+  const seen: IncomingHttpHeaders[] = []
+  const bodies: string[] = []
+  const port = await serve(JSON.stringify({ ok: true, forced: false }), seen, 200, bodies)
+  const serverFile = path.join(dir, "server.json")
+  await writeFile(serverFile, JSON.stringify({ port, hookToken: "tok-1" }))
+  const answer = await requestRestart(serverFile, false, "w1:p2")
+  expect(answer).toEqual({ status: 200, body: { ok: true, forced: false } })
+  expect(seen[0]["x-hook-token"]).toBe("tok-1")
+  expect(seen[0]["x-url"]).toBe("/api/restart-request")
+  expect(JSON.parse(bodies[0] ?? "")).toEqual({ force: false, except: "w1:p2" })
+  expect(restartLines(answer).code).toBe(0)
+  expect(await requestRestart(path.join(dir, "missing.json"), true, null)).toBeNull()
+})
+
+test("got6 restart names who is busy after the wait and points at --force", () => {
+  expect(restartLines({ status: 409, body: { ok: false, error: "busy", busy: ["alpha", "beta"] } })).toEqual({ code: 1, lines: ["Not restarted: still busy after 10 minutes: alpha, beta.", "Run got6 restart --force to restart anyway; they are told to continue after."] })
+  expect(restartLines({ status: 501, body: { ok: false, error: "not_supported" } }).code).toBe(1)
+  expect(restartLines(null)).toEqual({ code: 1, lines: ["The running Got6 did not answer. Try got6 status."] })
 })

@@ -112,7 +112,7 @@ function parseHeld(value: unknown): HeldJob | null {
   if (!isRecord(value)) return null
   const { id, text, at } = value
   if (typeof id !== "string" || typeof text !== "string" || typeof at !== "string") return null
-  return { id, text, at, workspaceId: stringOrNull(value.workspaceId), space: stringOrNull(value.space) }
+  return { id, text, at, workspaceId: stringOrNull(value.workspaceId), space: stringOrNull(value.space), ...(typeof value.line === "string" ? { line: value.line } : {}) }
 }
 
 function parseStarted(value: unknown): LeadStarted | null {

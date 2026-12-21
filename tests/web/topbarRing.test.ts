@@ -53,5 +53,5 @@ test("long titles are cut with an ellipsis and leave room for the right zone", (
   const css = read("phoneLayout.css")
   expect(css).toMatch(/> h1 \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/)
   expect(css).not.toContain("padding-right: 104px")
-  expect(css).toContain("padding-right: 152px;")
+  expect(css).toContain("padding-right: calc(152px + var(--usage-room, 0px));")
 })

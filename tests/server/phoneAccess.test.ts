@@ -685,7 +685,7 @@ test("every deny-list route is 403 for a Full access device, and hook routes nev
   // Every entry is a real route, so the list can't drift from the app.
   for (const rule of FULL_DENIED_ROUTES) expect(routes.some((route) => route.url === rule.route && (rule.method === "*" || route.method === rule.method)), `${rule.method} ${rule.route}`).toBe(true)
   expect(denied.length).toBeGreaterThanOrEqual(FULL_DENIED_ROUTES.length)
-  const hookOnes = ["/api/open-request", "/api/engine/permission-mcp", "/api/hook/guard", "/api/hook/worktree", "/api/hook/queue", "/api/hook/compact"]
+  const hookOnes = ["/api/open-request", "/api/restart-request", "/api/engine/permission-mcp", "/api/hook/guard", "/api/hook/worktree", "/api/hook/queue", "/api/hook/compact"]
   for (const url of hookOnes) expect(routes.some((route) => route.url === url && fullDenied(route.method, route.url)), url).toBe(true)
   for (const route of denied) {
     const url = route.url.replace(/:[A-Za-z]+/g, "x")

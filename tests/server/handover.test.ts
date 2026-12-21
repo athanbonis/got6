@@ -384,3 +384,24 @@ test("an agent with no session id takes the owner's New session and a message; n
   expect((await send("hello")).statusCode).toBe(200)
   expect(sentTexts()).toEqual(["hello"].map((text) => expect.stringContaining(text)))
 })
+
+test("start does not wait on a poll: a tick listener that hangs leaves onReady quick, and the cut-off handover is still claimed", async () => {
+  expect((await handover()).statusCode).toBe(202)
+  await pushReply(events, "w1:p1", NOTEBOOK, "s-1")
+  await app.close()
+  const snap = sampleSnapshot()
+  snap.agents[0] = { ...snap.agents[0], sessionId: null }
+  engine = fakeEngine(snap)
+  // As at boot: no poll yet, and a listener that would wait for the MCP address, which comes only after start.
+  poller = createPoller(engine, store)
+  poller.onTick(() => new Promise<void>(() => undefined))
+  const profile = await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" })
+  app = buildApp({ engine, store, poller, spaceHomes: await openSpaceHomes(dir), profile, sessionKey: KEY, hookToken: "t", webRoot: null, replies: { events }, notebooks, usage })
+  const ready = await Promise.race([app.ready().then(() => "ready"), new Promise((resolve) => setTimeout(() => resolve("stuck"), 1000))])
+  expect(ready).toBe("ready")
+  // The poll loop starts once Got6 listens; its snapshot is there even while the listener hangs.
+  void poller.tick()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  const held = await send("Also check the docs.")
+  expect([held.statusCode, held.json()]).toEqual([202, { held: true }])
+})

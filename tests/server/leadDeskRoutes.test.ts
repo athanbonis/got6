@@ -1195,6 +1195,10 @@ test("scheduler: run now with no lead starts it and sends the message once", asy
   expect(engine.starts).toHaveLength(1)
   expect(engine.prompts).toHaveLength(1)
   expect(engine.prompts[0]?.[1]).toContain("[Scheduled: Brief] Give me the brief.")
+  // Stored as Got6's, with the chat's short line, never as the owner's words.
+  const sent = store.all().find((message) => message.kind === "prompt" && message.text.includes("[Scheduled: Brief]"))
+  expect(sent).toMatchObject({ source: "got6", noteKind: "notice", line: "Scheduled: Brief" })
+  expect(sent).not.toHaveProperty("ownerText")
   // The one-time job is done; pressing again sends nothing.
   expect((await call("POST", `/api/schedule/jobs/${id}/run`)).statusCode).toBe(404)
   await poller.tick()

@@ -172,6 +172,20 @@ test("a prompt is written once as a user line; the recorded stream becomes statu
   expect(env.pushed.filter((event) => event.kind === "reply")).toHaveLength(1)
 })
 
+test("beforeSend runs right before the text is written; a throw sends nothing", async () => {
+  const env = setup()
+  const { paneId } = await startOne(env)
+  const [proc] = env.spawned
+  const seen: number[] = []
+  expect(await env.engine.prompt(paneId, "one", { beforeSend: async () => void seen.push(proc.written.length) })).toMatchObject({ ok: true })
+  expect(seen).toEqual([0])
+  expect(proc.written).toHaveLength(1)
+  proc.emit(FIXTURE)
+  const failed = await env.engine.prompt(paneId, "two", { beforeSend: async () => Promise.reject(new Error("disk full")) })
+  expect(failed).toMatchObject({ ok: false, error: "agent_blocked" })
+  expect(proc.written).toHaveLength(1)
+})
+
 test("a run's start-up command list is kept for its kind and model, and a later run replaces it", async () => {
   commandList = createEngineCommandList()
   try {

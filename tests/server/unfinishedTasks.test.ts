@@ -50,18 +50,19 @@ const SNAP: EngineSnapshot = {
   ],
 }
 
-function wakeWith(messages: Message[], leadPane: string | null, initial: WakeState | null = null) {
+function wakeWith(messages: Message[], leadPane: string | null, initial: WakeState | null = null, options: { paused?: () => boolean; cutOff?: ReadonlySet<string>; fail?: () => boolean } = {}) {
   const sends: string[] = []
   const saved: WakeState[] = []
   const run: RunFresh = async <T,>(work: (fresh: EngineSnapshot) => Promise<T>): Promise<Guarded<T>> => ({ ok: true, value: await work(structuredClone(SNAP)) })
   const wake = createLeadWake({
     state: { initial, save: (state) => saved.push(state) },
     run,
-    lead: () => ({ paneId: leadPane, workspaceId: "desk", paused: false }),
+    lead: () => ({ paneId: leadPane, workspaceId: "desk", paused: options.paused?.() ?? false }),
     isIdle: (agent) => agent.status === "idle",
     messages: () => messages,
-    send: async (lead, text) => (sends.push(text), { ok: true, message: reply("x", lead.paneId, "x") }),
+    send: async (lead, text) => (options.fail?.() === true ? { ok: false, status: 409, error: "agent_blocked" } : (sends.push(text), { ok: true, message: reply("x", lead.paneId, "x") })),
     now: () => 0,
+    ...(options.cutOff ? { cutOff: () => options.cutOff ?? new Set<string>() } : {}),
   })
   return { wake, sends, saved }
 }
@@ -76,6 +77,35 @@ test("after a restart the lead gets one note per unfinished task, never repeated
   const second = wakeWith(messages, "lead", first.saved.at(-1) ?? null)
   await second.wake.check(SNAP)
   expect(second.sends).toEqual([])
+})
+
+test("a restart note waits out a pause and a refused send, and goes once", async () => {
+  const messages = [prompt("a", "p1", new Date(2026, 11, 1, 12, 58).toISOString(), { lead: "Boss" })]
+  let paused = true
+  let fail = false
+  const first = wakeWith(messages, "lead", null, { paused: () => paused, fail: () => fail })
+  await first.wake.check(SNAP)
+  expect(first.sends).toEqual([])
+  // Got6 restarts again while paused: the note is still kept.
+  const second = wakeWith(messages, "lead", first.saved.at(-1) ?? null, { paused: () => paused, fail: () => fail })
+  await second.wake.check(SNAP)
+  paused = false
+  fail = true
+  await second.wake.check(SNAP)
+  expect(second.sends).toEqual([])
+  fail = false
+  await second.wake.check(SNAP)
+  await second.wake.check(SNAP)
+  expect(second.sends).toEqual([`@prism had an unfinished task from the lead (12:58) when the app restarted.\n${QUIET_LINE}`])
+})
+
+test("an agent Got6 tells to continue gets no restart note", async () => {
+  const messages = [prompt("a", "p1", "2026-12-01T10:00:00Z", { lead: "Boss" })]
+  const { wake, sends, saved } = wakeWith(messages, "lead", null, { cutOff: new Set(["p1"]) })
+  await wake.check(SNAP)
+  expect(sends).toEqual([])
+  // Noted all the same, so a later restart doesn't bring it up.
+  expect(saved.at(-1)?.noted).toEqual(["a"])
 })
 
 test("no lead, no note", async () => {

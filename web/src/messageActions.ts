@@ -29,13 +29,14 @@ export interface ReplyState {
 }
 
 // What a reply offers, in order: the hover toolbar and the touch sheet both show this list.
-export function replyActions(state: ReplyState): MessageAction<ReplyActionId>[] {
+// iconsBelow: Read aloud and Copy already sit under the reply as icons, so they are left out here.
+export function replyActions(state: ReplyState, iconsBelow: boolean): MessageAction<ReplyActionId>[] {
   const actions: MessageAction<ReplyActionId>[] = []
   if (state.latest) actions.push({ id: "goAhead", label: "Go ahead", icon: "thumbsUp", emoji: "👍", disabled: !state.usable || state.reactions.includes("👍") })
   actions.push({ id: "gotIt", label: "Got it", icon: "check", emoji: "✅", disabled: state.reactions.includes("✅") })
   actions.push({ id: "reply", label: "Reply", icon: "reply", disabled: !state.usable })
-  if (state.fromLead) actions.push({ id: "speak", label: state.speaking ? "Stop" : "Read aloud", icon: state.speaking ? "stopSpeaking" : "speak", disabled: false })
-  actions.push({ id: "copy", label: "Copy", icon: "copy", disabled: false })
+  if (state.fromLead && !iconsBelow) actions.push({ id: "speak", label: state.speaking ? "Stop" : "Read aloud", icon: state.speaking ? "stopSpeaking" : "speak", disabled: false })
+  if (!iconsBelow) actions.push({ id: "copy", label: "Copy", icon: "copy", disabled: false })
   if (state.details) actions.push({ id: "details", label: "Details", icon: "details", disabled: false })
   if (state.activity) {
     actions.push({ id: "steps", label: "What it did", icon: "steps", disabled: false })
@@ -45,8 +46,8 @@ export function replyActions(state: ReplyState): MessageAction<ReplyActionId>[] 
 }
 
 // The touch sheet: the toolbar's list, then what a right click adds on a desktop.
-export function sheetActions(kind: Message["kind"], state: ReplyState): { reactions: MessageAction[]; rows: MessageAction[] } {
-  const own = kind === "reply" ? replyActions(state) : []
+export function sheetActions(kind: Message["kind"], state: ReplyState, iconsBelow: boolean): { reactions: MessageAction[]; rows: MessageAction[] } {
+  const own = kind === "reply" ? replyActions(state, iconsBelow) : []
   const rows: MessageAction[] = own.filter((action) => action.emoji === undefined)
   if (kind === "prompt") rows.push({ id: "copy", label: "Copy", icon: "copy", disabled: false })
   // A long-press opens this sheet instead of the phone's selection; this item gives the selection back.

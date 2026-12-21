@@ -54,6 +54,8 @@ import { activityTarget } from "./layout.js"
 import { ManageDialogs } from "./ManageDialogs.js"
 import { anyMenuOpen } from "./Menu.js"
 import { ProfileBar } from "./ProfileBar.js"
+import { TopBarUsage } from "./TopBarUsage.js"
+import { useWide } from "./useWide.js"
 import type { ProfileItemId } from "./profileMenu.js"
 import { acknowledgedIds, foldedIds, heldPanes, latestPerPane, reactionChips, replyStripText } from "./replies.js"
 import { leadReactionChips } from "../../src/shared/leadReact.js"
@@ -136,6 +138,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   }, [routeKey(route)])
   const visible = useVisible()
   // There is no Spaces view: a link or Back onto it lands on Lead with the rings open.
+  const wide = useWide()
   const [ringsWanted, setRingsWanted] = useState(false)
   const ringsShown = useCallback(() => setRingsWanted(false), [])
   useEffect(() => {
@@ -838,6 +841,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           end={
             <>
               {panelsShown(panels.view) && <PanelsButton view={panels.view} open={panelsOpen} onToggle={() => setPanelsOpen(!panelsOpen)} />}
+              {wide && <TopBarUsage accounts={state?.accounts ?? NO_ACCOUNTS} onOpen={() => navigateTo({ view: "usage" })} />}
               <div className="topbar-profile">{profile}</div>
             </>
           }

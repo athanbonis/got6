@@ -5,11 +5,11 @@ import type { PastedRange } from "../../shared/pastedText.js"
 import { TALK_NOTE } from "../../shared/talk.js"
 import type { Message } from "../../shared/types.js"
 import { adapterFor } from "./adapters.js"
-import type { Engine, EngineSnapshot, TurnTicket } from "./engine.js"
+import type { Engine, EngineSnapshot, PromptResult, TurnTicket } from "./engine.js"
 import type { Pickups } from "./pickups.js"
 import { isFileId } from "../../shared/imageId.js"
 import type { ImageStore } from "../messages/images.js"
-import { messageSource, type Store } from "../messages/store.js"
+import { messageSource, type NewMessage, type Store } from "../messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
 
 // Every file is there to be read.
@@ -89,6 +89,16 @@ export interface SendPathDeps {
   hold?: PromptHold
   // Told which stored prompt an engine's pickup id stands for.
   pickups?: Pick<Pickups, "link">
+  // Every prompt saved before the engine gets it, so a stop mid-send is not lost or typed twice (restart/outbox.ts).
+  outbox?: SendOutbox
+}
+
+// Where each prompt waits while it goes (restart/outbox.ts): put before the engine gets it, typed right before it is
+// written, done once stored or refused.
+export interface SendOutbox {
+  put(entry: { paneId: string; name: string; text: string; images?: string[]; message: NewMessage; at: string }): Promise<string>
+  typed(id: string): Promise<void>
+  done(id: string): Promise<void>
 }
 
 export interface PromptHold {
@@ -210,38 +220,23 @@ export function createSendPath(deps: SendPathDeps): SendPath {
     const promptText = command ? text : toPromptText(context === undefined ? typed : `${context}\n\n${typed}`, extra.length > 0 ? extra.join("\n\n") : null)
     const storedFiles = images.flatMap((image) => (image.name !== undefined && image.size !== undefined ? [{ id: image.id, name: image.name, size: image.size }] : []))
     const held = deps.hold?.on() === true
+    const giveBack = (): void => {
+      if (firstPrompt) {
+        startContext.giveBack(agent)
+        deps.startStatus?.giveBack(agent)
+      }
+      if (reminded !== null) deps.reminder?.giveBack(agent)
+      if (restored !== null) deps.restore?.giveBack(agent, restored)
+    }
     if (held) {
       try {
         await deps.hold?.put({ paneId: agent.paneId, name: agent.name, text: promptText, ...(apartPaths.length > 0 ? { images: apartPaths } : {}) })
       } catch {
-        if (firstPrompt) {
-          startContext.giveBack(agent)
-          deps.startStatus?.giveBack(agent)
-        }
-        if (reminded !== null) deps.reminder?.giveBack(agent)
-        if (restored !== null) deps.restore?.giveBack(agent, restored)
+        giveBack()
         return { ok: false, status: 503, error: "hold_failed" }
       }
     }
-    const result = held ? ({ ok: true } as const) : await engine.prompt(agent.paneId, promptText, apartPaths.length > 0 ? { images: apartPaths } : undefined)
-    if (!result.ok) {
-      // A plain failure may come after the engine took the text, so only a definite refusal forgets it.
-      if (result.error !== "failed") {
-        if (firstPrompt) {
-          startContext.giveBack(agent)
-          deps.startStatus?.giveBack(agent)
-        }
-        if (reminded !== null) deps.reminder?.giveBack(agent)
-        if (restored !== null) deps.restore?.giveBack(agent, restored)
-      }
-      if (result.error === "agent_blocked") return { ok: false, status: 409, error: "agent_blocked" }
-      if (result.error === "not_found") return result.refused ? { ok: false, status: 404, error: "start_refused", note: result.detail } : { ok: false, status: 404, error: "not_found" }
-      return { ok: false, status: 502, error: "engine_failed" }
-    }
-    const pickup = "pickup" in result ? result.pickup : undefined
-    onAccepted()
-    await store.setManaged(agent.paneId)
-    const message = await store.add({
+    const fields: NewMessage = {
       kind: "prompt",
       ...messageSource(agent),
       text,
@@ -256,9 +251,45 @@ export function createSendPath(deps: SendPathDeps): SendPath {
       ...(system ? { system } : {}),
       ...(talking ? { talk: true } : {}),
       ...(device === undefined ? {} : { device }),
-      ...(pickup === undefined || !deps.pickups ? {} : { pickup: true }),
       ...got6Fields(note),
-    })
+    }
+    // Saved before the engine gets it, so a stop mid-send is known at the next start (restart/outbox.ts).
+    const outbox = held ? undefined : deps.outbox
+    let outboxId: string | null = null
+    if (outbox !== undefined) {
+      try {
+        outboxId = await outbox.put({ paneId: agent.paneId, name: agent.name, text: promptText, ...(apartPaths.length > 0 ? { images: apartPaths } : {}), message: fields, at: new Date().toISOString() })
+      } catch {
+        giveBack()
+        return { ok: false, status: 503, error: "outbox_failed" }
+      }
+    }
+    const sentId = outboxId
+    const options = { ...(apartPaths.length > 0 ? { images: apartPaths } : {}), ...(outbox !== undefined && sentId !== null ? { beforeSend: () => outbox.typed(sentId) } : {}) }
+    let result: PromptResult
+    try {
+      result = held ? ({ ok: true } as const) : await engine.prompt(agent.paneId, promptText, Object.keys(options).length > 0 ? options : undefined)
+    } catch (error) {
+      if (sentId !== null) await outbox?.done(sentId).catch(() => undefined)
+      throw error
+    }
+    if (!result.ok) {
+      if (sentId !== null) await outbox?.done(sentId).catch(() => undefined)
+      // A plain failure may come after the engine took the text, so only a definite refusal forgets it.
+      if (result.error !== "failed") giveBack()
+      if (result.error === "agent_blocked") return { ok: false, status: 409, error: "agent_blocked" }
+      if (result.error === "not_found") return result.refused ? { ok: false, status: 404, error: "start_refused", note: result.detail } : { ok: false, status: 404, error: "not_found" }
+      return { ok: false, status: 502, error: "engine_failed" }
+    }
+    const pickup = "pickup" in result ? result.pickup : undefined
+    onAccepted()
+    let message: Message
+    try {
+      await store.setManaged(agent.paneId)
+      message = await store.add({ ...fields, ...(pickup === undefined || !deps.pickups ? {} : { pickup: true }) } as NewMessage)
+    } finally {
+      if (sentId !== null) await outbox?.done(sentId).catch(() => undefined)
+    }
     if (pickup !== undefined) deps.pickups?.link(pickup, message.id)
     return { ok: true, message, ...(!held && "turn" in result && result.turn !== undefined ? { turn: result.turn } : {}) }
   }

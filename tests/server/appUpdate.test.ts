@@ -47,7 +47,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-async function start(autoUpdate = false): Promise<FastifyInstance> {
+async function start(autoUpdate = false, restartWaitMs?: number): Promise<FastifyInstance> {
   const built = buildApp({
     engine,
     spaceHomes: await openSpaceHomes(dir),
@@ -65,10 +65,12 @@ async function start(autoUpdate = false): Promise<FastifyInstance> {
       check: async () => ({ ok: true, found: { channel: "stable", available: true, current: "v1.0.0", next: "v1.1.0" } }),
       apply: async () => applyResult,
       restart: () => void restarts++,
+      restartable: true,
       held,
       log: () => undefined,
       checkEveryMs: 60 * 60 * 1000,
     },
+    ...(restartWaitMs === undefined ? {} : { restartWaitMs }),
   })
   app = built
   await built.ready()
@@ -132,4 +134,36 @@ test("without update wiring the state has no update and prompts go straight thro
   await a.ready()
   expect((await a.inject({ method: "GET", url: "/api/state", headers: COOKIE })).json().update).toBeUndefined()
   expect((await a.inject({ method: "POST", url: "/api/update", headers: COOKIE })).statusCode).toBe(404)
+})
+
+test("got6 restart: hook token only; the caller's own turn is not waited for, messages are held meanwhile", async () => {
+  const a = await start()
+  const restart = (body: object, token = "hook-token") => a.inject({ method: "POST", url: "/api/restart-request", headers: { "x-hook-token": token }, payload: body })
+  expect((await a.inject({ method: "POST", url: "/api/restart-request", headers: COOKIE, payload: {} })).statusCode).toBe(403)
+  expect((await restart({}, "wrong")).statusCode).toBe(403)
+  // beta works, and it is the one asking.
+  const asked = restart({ except: "w1:p2" })
+  await settle()
+  expect((await a.inject({ method: "POST", url: "/api/messages", headers: COOKIE, payload: { paneId: "w1:p1", text: "wait for me" } })).statusCode).toBe(200)
+  expect(engine.prompts).toEqual([])
+  expect(held.count()).toBe(1)
+  await poll()
+  const answer = await asked
+  expect([answer.statusCode, answer.json()]).toEqual([200, { ok: true, forced: false }])
+  await new Promise((resolve) => setTimeout(resolve, 350))
+  expect(restarts).toBe(1)
+})
+
+test("got6 restart: after the wait nothing restarts and the busy agents are named; --force restarts anyway", async () => {
+  const a = await start(false, 30)
+  const restart = (body: object) => a.inject({ method: "POST", url: "/api/restart-request", headers: { "x-hook-token": "hook-token" }, payload: body })
+  const asked = restart({})
+  await poll()
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  await poll()
+  const answer = await asked
+  expect([answer.statusCode, answer.json()]).toEqual([409, { ok: false, error: "busy", busy: ["beta"] }])
+  expect((await restart({ force: true })).json()).toEqual({ ok: true, forced: true })
+  await new Promise((resolve) => setTimeout(resolve, 350))
+  expect(restarts).toBe(1)
 })

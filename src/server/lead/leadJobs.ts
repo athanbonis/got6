@@ -16,7 +16,7 @@ export interface LeadJobDeps {
   putBack: (job: HeldJob) => Promise<void>
   lead: () => { paneId: string | null; workspaceId: string | null; paused: boolean }
   isIdle: (agent: SnapshotAgent) => boolean
-  // The normal send path to the lead; stored as Got6's note with the owner's own text.
+  // The normal send path to the lead; stored as Got6's note with the owner's own text, or a scheduled one's short line.
   send: (lead: SnapshotAgent, text: string, tag: Got6Tag) => Promise<SendOutcome>
   // Told which job is being sent now, and null once done.
   delivering?: (id: string | null) => void
@@ -57,7 +57,7 @@ export async function deliverHeldJob(deps: LeadJobDeps, seen?: EngineSnapshot): 
     try {
       const job = await deps.take(first.id)
       if (job === null) return "none"
-      const sent = await deps.send(lead, leadJobText(job), { kind: "held_job", ownerText: job.text })
+      const sent = await deps.send(lead, leadJobText(job), job.line === undefined ? { kind: "held_job", ownerText: job.text } : { kind: "notice", line: job.line })
       // A plain failure may still have reached the lead, so it is never typed again.
       if (!sent.ok && sent.status !== 502) {
         await deps.putBack(job)

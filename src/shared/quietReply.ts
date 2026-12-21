@@ -1,7 +1,8 @@
 import type { Got6NoteKind } from "./got6Notes.js"
+import { markerEmojis } from "./markerText.js"
 import type { Message } from "./types.js"
 
-// The lead's quiet turns: a reply that is the marker alone, whatever it answers, has nothing for the owner. It is
+// The lead's quiet turns: a reply that is the marker alone (or with reaction emojis beside it), whatever it answers, has nothing for the owner. It is
 // stored marked quiet and kept out of the owner's chat, unread, notifications, Talk, search, the phone and badges;
 // the Activity page shows it muted. When it answers the owner's message the lead reacts to it first
 // (src/shared/leadReact.ts), so that message does not look unanswered. Agent-neutral.
@@ -12,7 +13,7 @@ export const QUIET_MARKER = "(quiet)"
 const QUIET_NOTES: readonly Got6NoteKind[] = ["wake", "notice", "question"]
 
 export function isQuietText(text: string): boolean {
-  return text.trim().toLowerCase() === QUIET_MARKER
+  return markerEmojis(text, QUIET_MARKER) !== null
 }
 
 // The prompts a new reply from this pane answers: every one since the pane's previous reply, oldest first.

@@ -72,7 +72,9 @@ export function fakeEngine(snap: EngineSnapshot | null = sampleSnapshot()): Fake
     async snapshot() {
       return structuredClone(fake.snap)
     },
-    async prompt(paneId, text) {
+    async prompt(paneId, text, options) {
+      // As the process engine: marked typed right before it goes, never when refused first.
+      if (fake.promptResult.ok || fake.promptResult.error === "failed") await options?.beforeSend?.()
       fake.prompts.push([paneId, text])
       if (fake.promptGate) await fake.promptGate
       return fake.promptResult

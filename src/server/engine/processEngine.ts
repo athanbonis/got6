@@ -683,6 +683,15 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     // An id, where the agent reports which ids each turn answers (so Talk follows the right turn) or when it takes a
     // message in (for the chat's check marks).
     const messageId = run.headless.answersById || run.headless.reportsPickup ? randomUUID() : undefined
+    if (options?.beforeSend !== undefined) {
+      try {
+        await options.beforeSend()
+      } catch (error) {
+        return { ok: false, error: "agent_blocked", detail: `Not sent: ${error instanceof Error ? error.message : String(error)}` }
+      }
+      // The run may have ended while the mark was saved.
+      if (runs.get(paneId) !== run || run.settled) return { ok: false, error: "agent_blocked", detail: "The agent's run ended before the message went." }
+    }
     if (!run.session.send(text, messageId, options?.images)) return { ok: false, error: "not_found", detail: "The agent's input is closed." }
     const id = run.headless.answersById ? messageId : undefined
     step(run, { kind: "sent", ...(id === undefined ? {} : { id }) })

@@ -93,6 +93,21 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 14px/1.45 var(--font-ui);
+  cursor: default;
+}
+
+/* The hand on everything that can be pressed, the arrow elsewhere (body). No weight, so any rule can change it. */
+:where(
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):not(:disabled),
+  label:has(input:is([type="checkbox"], [type="radio"], [type="file"]):not(:disabled)),
+  [role="button"],
+  [role="option"]
+) {
+  cursor: pointer;
 }
 
 h1,
@@ -196,7 +211,7 @@ textarea {
   overflow: hidden;
 }
 
-/* Spaces button, progress ring, Auto, profile. Above the shell so its menus cover it. */
+/* Spaces button, progress ring, Auto, usage rings (wide windows), profile. Above the shell so its menus cover it. */
 .topbar {
   position: relative;
   z-index: 8;
@@ -398,6 +413,8 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* A click anywhere on the row opens the agent. */
+  cursor: pointer;
 }
 
 /* Lines up with the name: the small avatar plus the row gap. */

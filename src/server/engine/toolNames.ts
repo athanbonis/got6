@@ -83,6 +83,8 @@ export const LEAD_WRITE_NOTE_TOOL = "write_note"
 export const LEAD_REACT_TOOL = "react"
 // Plain-word search of the record: decisions, notes, notebook, memory and repos at a release (lead/recordSearch.ts). Every lead has it.
 export const LEAD_SEARCH_RECORD_TOOL = "search_record"
+// Restarts Got6 once every other agent and helper is idle (updates/selfUpdate.ts); force restarts at once.
+export const LEAD_RESTART_TOOL = "restart_got6"
 // The lead's read tool (lead/leadReadFile.ts), only for a lead whose kind has no file tool of its own (a held lead).
 export const LEAD_READ_FILE_TOOL = "read_file"
 // How such a lead finds files (lead/leadFindFiles.ts).
@@ -98,7 +100,7 @@ export const LEAD_SEARCH_RUN_MS = 2 * 60_000
 // call must be longer than both (HELD_LEAD_TOOL_TIMEOUT_SEC), or Codex would give up on a call still waiting for an Allow.
 export const LEAD_COMMAND_ASK_MS = 10 * 60_000
 export const LEAD_COMMAND_RUN_MS = 2 * 60_000
-export const LEAD_TOOL_NAMES: readonly string[] = [LEAD_STATUS_TOOL, LEAD_READ_REPLY_TOOL, LEAD_DECIDE_TOOL, LEAD_WITHDRAW_TOOL, LEAD_ANNOTATE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_START_AGENT_TOOL, LEAD_END_AGENT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_RENAME_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_GROUP_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ACKNOWLEDGE_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_SCHEDULE_TOOL, LEAD_FOLLOW_UP_TOOL, LEAD_SET_PLAN_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_SET_OWNER_PROFILE_TOOL, LEAD_WRITE_NOTE_TOOL, LEAD_REACT_TOOL, LEAD_SEARCH_RECORD_TOOL]
+export const LEAD_TOOL_NAMES: readonly string[] = [LEAD_STATUS_TOOL, LEAD_READ_REPLY_TOOL, LEAD_DECIDE_TOOL, LEAD_WITHDRAW_TOOL, LEAD_ANNOTATE_TOOL, LEAD_SEND_TASK_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_START_AGENT_TOOL, LEAD_END_AGENT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_RENAME_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_GROUP_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ACKNOWLEDGE_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_SCHEDULE_TOOL, LEAD_FOLLOW_UP_TOOL, LEAD_SET_PLAN_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_SET_OWNER_PROFILE_TOOL, LEAD_WRITE_NOTE_TOOL, LEAD_REACT_TOOL, LEAD_SEARCH_RECORD_TOOL, LEAD_RESTART_TOOL]
 
 // What a held lead is shown on Got6's server, all pre-approved: the lead's tools, the file
 // tools, run_command, and record_decision and save_notebook (agent tools the lead has too).

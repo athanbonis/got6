@@ -17,6 +17,7 @@ import { isPublicRoute, registerPublicFiles } from "../core/publicFiles.js"
 import { isSameOrigin } from "../core/sameOrigin.js"
 import { EVENTS_ROUTE } from "./stateEvents.js"
 import { hasHookToken, safeEqual } from "../core/tokens.js"
+import { RESTART_REQUEST_ROUTE } from "../updates/updateRoutes.js"
 
 export const COOKIE_NAME = "hc_key"
 const APP_HEADER = "x-standup"
@@ -26,7 +27,7 @@ const LOCAL_HOST = /^(127\.0\.0\.1|localhost)(:\d+)?$/
 // It never returns or prints a key: the hook token sits in server.json, which agents can read.
 export const OPEN_REQUEST_ROUTE = "/api/open-request"
 // Routes that check their own token (the hook token, or a run's permission token) instead of the session.
-export const TOKEN_ROUTES: readonly string[] = [OPEN_REQUEST_ROUTE, PERMISSION_MCP_ROUTE, GUARD_HOOK_ROUTE, WORKTREE_HOOK_ROUTE, QUEUE_HOOK_ROUTE, COMPACT_HOOK_ROUTE, DENIED_HOOK_ROUTE]
+export const TOKEN_ROUTES: readonly string[] = [OPEN_REQUEST_ROUTE, RESTART_REQUEST_ROUTE, PERMISSION_MCP_ROUTE, GUARD_HOOK_ROUTE, WORKTREE_HOOK_ROUTE, QUEUE_HOOK_ROUTE, COMPACT_HOOK_ROUTE, DENIED_HOOK_ROUTE]
 // The Setup page's removal of old entries from the Claude Code settings.
 export const SETUP_HOOKS_ROUTE = "/api/setup/hooks"
 // What a Full access device may never reach: the token routes (for agents on this machine), the desktop-only

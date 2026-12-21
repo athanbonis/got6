@@ -177,3 +177,70 @@ test("the view says how Got6 was installed, and only when known", () => {
   expect(harness({ source: "npm", mode: "manual" }).updates.view()).toMatchObject({ source: "npm", mode: "manual" })
   expect(harness().updates.view()).not.toHaveProperty("source")
 })
+
+function restartHarness(busyNow: { paneId: string; name: string }[]) {
+  let busy = busyNow
+  let at = 0
+  let restarts = 0
+  const updates = createSelfUpdate({
+    mode: "app",
+    buildId: "b",
+    channel: () => "stable",
+    autoUpdate: () => false,
+    check: async () => FOUND,
+    apply: async () => ({ ok: true, changed: true }),
+    restart: () => void restarts++,
+    restartable: true,
+    heldCount: () => 0,
+    allIdle: () => busy.length === 0,
+    busy: () => busy,
+    deliver: async () => undefined,
+    log: () => undefined,
+    now: () => at,
+  })
+  return { updates, setBusy: (next: typeof busy) => (busy = next), setNow: (ms: number) => (at = ms), restarts: () => restarts }
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+test("restart when idle: holds prompts, does not wait for the caller's own turn, restarts once the others are free", async () => {
+  const h = restartHarness([{ paneId: "lead", name: "lead" }, { paneId: "w1:p1", name: "alpha" }])
+  const outcome = h.updates.restartWhenIdle({ except: "lead", force: false, waitMs: 600_000 })
+  expect(h.updates.holding()).toBe(true)
+  h.updates.tick(sampleSnapshot())
+  expect(h.restarts()).toBe(0)
+  h.setBusy([{ paneId: "lead", name: "lead" }])
+  h.updates.tick(sampleSnapshot())
+  expect(await outcome).toEqual({ ok: true, forced: false })
+  await wait(350)
+  expect(h.restarts()).toBe(1)
+  expect(h.updates.holding()).toBe(true)
+  expect(await h.updates.restartWhenIdle({ except: null, force: true, waitMs: 1 })).toEqual({ ok: false, error: "updating" })
+})
+
+test("restart when idle: after the wait it restarts nothing, names who is busy and lets prompts go again", async () => {
+  const h = restartHarness([{ paneId: "w1:p1", name: "alpha" }])
+  const outcome = h.updates.restartWhenIdle({ except: null, force: false, waitMs: 600_000 })
+  h.updates.tick(sampleSnapshot())
+  h.setNow(600_000)
+  h.updates.tick(sampleSnapshot())
+  expect(await outcome).toEqual({ ok: false, error: "busy", busy: ["alpha"] })
+  expect(h.updates.holding()).toBe(false)
+  await wait(350)
+  expect(h.restarts()).toBe(0)
+})
+
+test("restart when idle: force restarts at once, and answers a caller still waiting", async () => {
+  const h = restartHarness([{ paneId: "w1:p1", name: "alpha" }])
+  const waiting = h.updates.restartWhenIdle({ except: null, force: false, waitMs: 600_000 })
+  expect(await h.updates.restartWhenIdle({ except: null, force: true, waitMs: 600_000 })).toEqual({ ok: true, forced: true })
+  expect(await waiting).toEqual({ ok: true, forced: true })
+  await wait(350)
+  expect(h.restarts()).toBe(1)
+})
+
+test("restart when idle is not offered without a supervisor to start Got6 again", async () => {
+  const h = harness()
+  expect(await h.updates.restartWhenIdle({ except: null, force: true, waitMs: 1 })).toEqual({ ok: false, error: "not_supported" })
+  expect(h.updates.holding()).toBe(false)
+})
