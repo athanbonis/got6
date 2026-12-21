@@ -4,6 +4,7 @@ import type { EngineEvents } from "./engineEvents.js"
 import type { LeadReactionEmoji, Message } from "../../shared/types.js"
 import { quietReactions } from "../../shared/leadReact.js"
 import { isQuietText, promptsSinceReply, quietHeard } from "../../shared/quietReply.js"
+import { createPreviewedFiles } from "../messages/previewedFiles.js"
 import { messageSource, type Store } from "../messages/store.js"
 import type { SubagentTracker } from "./subagents.js"
 
@@ -46,6 +47,7 @@ export function answeredPrompt(messages: readonly Message[], paneId: string): st
 
 // Stores the replies an engine pushes: managed agents only, same session only. Returns unsubscribe.
 export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps: EngineReplyDeps): () => void {
+  const previewed = createPreviewedFiles()
   return events.subscribe(async (event) => {
     if (event.kind !== "reply" || !event.text.trim()) return
     const agent = deps.findAgent(event.paneId)
@@ -63,6 +65,8 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
     const heard = marker ? quietHeard(answered) : ""
     const spaces = deps.turnSpaces?.(agent.paneId) ?? []
     const checked = deps.turnChecks?.(agent.paneId) ?? null
+    // Files this turn wrote that the chat already showed as chips, anywhere in its history.
+    const updated = quiet ? [] : previewed.updatedFor(all, agent.paneId, event.text, event.wrote ?? [])
     // While it is stored, a 👍 on the pane's older reply must not slip in.
     const done = deps.paneBusy?.(agent.paneId)
     let message: Message
@@ -75,7 +79,7 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
         ...(replyTo === undefined ? {} : { replyTo }),
         ...(sessionId === null ? {} : { sessionId }),
         ...(event.activity === undefined ? {} : { activity: event.activity }),
-        ...(event.wrote === undefined || event.wrote.length === 0 ? {} : { wrote: event.wrote }),
+        ...(updated.length === 0 ? {} : { updated }),
         ...(interim ? { interim } : {}),
         ...(quiet ? { quiet } : {}),
         ...(heard === "" ? {} : { heard }),
