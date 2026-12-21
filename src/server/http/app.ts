@@ -1534,9 +1534,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   }
 
   // Before the first request: a handover the last run was cut off in is claimed again, so no message slips in before its
-  // notebook and the new session's first message go.
+  // notebook and the new session's first message go. It reads the engine, not a poll: a poll runs the tick listeners, and one
+  // that sends waits for the MCP address, which comes only after this hook, so Got6 stopped at Fastify's 10 s limit.
   app.addHook("onReady", async () => {
-    const snapshot = poller.current() ?? (await poller.tick().catch(() => null))
+    const snapshot = poller.current() ?? (await engine.snapshot().catch(() => null))
     if (snapshot) handovers.adopt(snapshot)
   })
 
