@@ -4,7 +4,7 @@
 
 ### New
 
-- `got6 restart` and the lead's `restart_got6` tool restart Got6 once every other agent and helper is idle, holding new messages meanwhile. After 10 minutes they name who is still busy and don't restart; `got6 restart --force` restarts anyway.
+- `got6 restart` and the lead's `restart_got6` tool restart Got6 once every other agent and helper is idle, holding new messages meanwhile. After 10 minutes they name who is still busy and don't restart; `got6 restart --force` restarts anyway; the lead can't force, it asks you on Decisions.
 - After any stop, crashes included, agents that were working are told once to check and continue, and the lead tells you who was cut off. A message on its way is sent again only if it surely never arrived; if unsure, the lead is told instead, so nothing runs twice.
 
 ### Changed

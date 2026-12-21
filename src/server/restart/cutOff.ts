@@ -88,9 +88,16 @@ export function continueText(helpers: number): string {
   return `Got6 restarted while you were working, so your last turn was cut off.${lost} Check where your work stands and continue.`
 }
 
-export function cutOffNotice(entries: readonly CutOffEntry[]): string {
+export interface NotTold {
+  name: string
+  reason: string
+}
+
+// The lead's one line, once every cut-off agent was told or could not be.
+export function cutOffNotice(entries: readonly CutOffEntry[], notTold: readonly NotTold[] = []): string {
   const names = entries.map((entry) => (entry.helpers > 0 ? `@${entry.name} (${entry.helpers} ${entry.helpers === 1 ? "helper" : "helpers"})` : `@${entry.name}`))
-  return `Got6 restarted while these were working: ${names.join(", ")}. Each is told once to check and continue.`
+  const missed = notTold.length > 0 ? ` not told: ${notTold.map((one) => `${one.name} (${one.reason})`).join(", ")}.` : ""
+  return `Got6 restarted while these were working: ${names.join(", ")}. Each is told once to check and continue.${missed}`
 }
 
 // An entry whose agent is not seen this long after start is dropped: it ended while Got6 was down.
@@ -100,34 +107,39 @@ export interface TellDeps {
   cutOff: CutOff
   run: RunFresh
   takesMessage: (agent: SnapshotAgent) => boolean
-  send: (agent: SnapshotAgent, text: string) => Promise<{ ok: boolean }>
+  // status 502 or a throw: it may have arrived, so it counts as told.
+  send: (agent: SnapshotAgent, text: string) => Promise<{ ok: true } | { ok: false; status?: number; error: string }>
   startedAt: number
   now: () => number
 }
 
 // On a fresh snapshot under the shared guard: tells each cut-off agent that takes messages now, once. Taken off the
-// list before typing, so it is never told twice; a stop mid-send is the outbox's to settle.
-export async function tellCutOff(deps: TellDeps): Promise<number> {
-  if (deps.cutOff.left().length === 0) return 0
+// list before typing, so it is never told twice; a stop mid-send is the outbox's to settle. Those that can't be told
+// come back with the reason, for the lead's line.
+export async function tellCutOff(deps: TellDeps): Promise<{ told: number; notTold: NotTold[] }> {
+  const none = { told: 0, notTold: [] }
+  if (deps.cutOff.left().length === 0) return none
   const outcome = await deps.run(async (fresh) => {
     let told = 0
+    const notTold: NotTold[] = []
     for (const entry of deps.cutOff.left()) {
       const agent = fresh.agents.find((candidate) => candidate.paneId === entry.paneId)
       if (agent === undefined) {
-        if (deps.now() - deps.startedAt >= CUT_OFF_GONE_MS) await deps.cutOff.take(entry.paneId)
+        if (deps.now() - deps.startedAt >= CUT_OFF_GONE_MS && (await deps.cutOff.take(entry.paneId))) notTold.push({ name: entry.name, reason: "ended" })
         continue
       }
       // Another agent on that pane now: not the one that was cut off.
       if (agent.name !== entry.name) {
-        await deps.cutOff.take(entry.paneId)
+        if (await deps.cutOff.take(entry.paneId)) notTold.push({ name: entry.name, reason: "ended" })
         continue
       }
       if (!deps.takesMessage(agent)) continue
       if (!(await deps.cutOff.take(entry.paneId))) continue
-      await deps.send(agent, continueText(entry.helpers)).catch(() => undefined)
-      told++
+      const sent = await deps.send(agent, continueText(entry.helpers)).catch(() => ({ ok: false as const, status: 502, error: "thrown" }))
+      if (sent.ok || sent.status === 502) told++
+      else notTold.push({ name: entry.name, reason: sent.error })
     }
-    return told
+    return { told, notTold }
   })
-  return outcome.ok ? outcome.value : 0
+  return outcome.ok ? outcome.value : none
 }

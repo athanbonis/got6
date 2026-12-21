@@ -122,7 +122,7 @@ import { registerProviderRoutes, startProvider } from "../settings/providerRoute
 import type { ProvidersStore } from "../settings/providersStore.js"
 import { deliverOneHeld, type HeldPrompts, type RefusedStarts } from "../updates/heldPrompts.js"
 import { settleOutbox, type Outbox } from "../restart/outbox.js"
-import { cutOffNotice, tellCutOff, type CutOff, type CutOffEntry } from "../restart/cutOff.js"
+import { cutOffNotice, tellCutOff, type CutOff, type CutOffEntry, type NotTold } from "../restart/cutOff.js"
 import { createSelfUpdate, RESTART_WAIT_MS, type SelfUpdate, type SelfUpdateDeps } from "../updates/selfUpdate.js"
 import { registerRestartRoute, registerUpdateRoutes } from "../updates/updateRoutes.js"
 import type { SettingsService } from "../settings/settingsService.js"
@@ -999,6 +999,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
     const left = cutOff.left()
     let noticed = left.length === 0
+    const notTold: NotTold[] = []
     let settling = false
     poller.onTick?.(async (snapshot) => {
       const at = Date.now()
@@ -1007,10 +1008,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       if (settling) return
       settling = true
       try {
-        if (!noticed) {
-          noticed = true
-          flag(cutOffNotice(left))
-        }
         await settleOutbox({
           outbox,
           run: runRestart,
@@ -1032,7 +1029,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           startedAt,
           now: Date.now,
         })
-        await tellCutOff({ cutOff, run: runRestart, takesMessage: takes, send: (agent, text) => sendSystem(agent, text, { restore: true }), startedAt, now: Date.now })
+        const told = await tellCutOff({ cutOff, run: runRestart, takesMessage: takes, send: (agent, text) => sendSystem(agent, text, { restore: true }), startedAt, now: Date.now })
+        notTold.push(...told.notTold)
+        // One line, once each was told or could not be.
+        if (!noticed && cutOff.left().length === 0) {
+          noticed = true
+          flag(cutOffNotice(left, notTold))
+        }
       } finally {
         settling = false
       }

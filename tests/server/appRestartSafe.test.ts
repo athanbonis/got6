@@ -33,6 +33,7 @@ afterEach(async () => {
 })
 
 test("after a stop: a prompt never typed goes once, a cut-off agent is told once, and the busy set is saved", async () => {
+  const logs: string[] = []
   const outboxSaved: string[] = []
   const cutOffSaved: string[] = []
   const at = "2026-12-21T10:00:00.000Z"
@@ -47,7 +48,7 @@ test("after a stop: a prompt never typed goes once, a cut-off agent is told once
     sessionKey: "k",
     hookToken: "hook-token",
     webRoot: null,
-    restart: { outbox, cutOff },
+    restart: { outbox, cutOff, log: (line) => void logs.push(line) },
   })
   await app.ready()
   await poller.tick()
@@ -59,4 +60,28 @@ test("after a stop: a prompt never typed goes once, a cut-off agent is told once
   expect(parseOutbox(outboxSaved.at(-1) ?? null)).toEqual([])
   // beta works (sample snapshot): it is what a stop now would cut off; gamma was told.
   expect(parseCutOff(cutOffSaved.at(-1) ?? null).map((one) => one.name)).toEqual(["beta"])
+  expect(logs.filter((line) => line.startsWith("Got6 restarted while"))).toEqual(["Got6 restarted while these were working: @gamma (1 helper). Each is told once to check and continue."])
+})
+
+test("a cut-off agent that can't be told is named in the lead's one line", async () => {
+  engine = fakeEngine(sampleSnapshot()) // gamma is a kind Got6 doesn't send to
+  poller = createPoller(engine, store)
+  const logs: string[] = []
+  const cutOff = createCutOff(async () => undefined, [{ paneId: "w1:p3", name: "gamma", helpers: 0 }])
+  app = await buildApp({
+    engine,
+    spaceHomes: await openSpaceHomes(dir),
+    profile: await openProfile(dir, { readGitConfig: async () => "", userName: () => "ada" }),
+    store,
+    poller,
+    sessionKey: "k",
+    hookToken: "hook-token",
+    webRoot: null,
+    restart: { outbox: createOutbox(async () => undefined), cutOff, log: (line) => void logs.push(line) },
+  })
+  await app.ready()
+  await poller.tick()
+  await poller.tick()
+  expect(engine.prompts).toEqual([])
+  expect(logs).toEqual(["Got6 restarted while these were working: @gamma. Each is told once to check and continue. not told: gamma (unsupported_agent)."])
 })

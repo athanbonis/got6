@@ -401,7 +401,7 @@ export interface LeadToolDeps {
   scheduleJob?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // follow_up_job: checked input, agents resolved; saves it and tells the owner. Without it the tool is not offered.
   followUpJob?: (input: FollowUpInput) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
-  // restart_got6: restarts Got6 once every other agent and helper is idle, or at once with force. Without it the tool is not offered.
+  // restart_got6: restarts Got6 once every other agent and helper is idle; the tool never forces. Without it the tool is not offered.
   restartGot6?: (force: boolean) => Promise<RestartOutcome>
   // scheduled_jobs: lists, pauses, resumes or deletes the lead's own jobs and follow-ups. Without it the tool is not offered.
   scheduledJobs?: (action: unknown, id: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
@@ -1163,10 +1163,13 @@ function scheduledJobsTools(deps: LeadToolDeps, guarded: (run: (args: unknown, s
 // What restart_got6 answers the lead.
 export function restartToolText(outcome: RestartOutcome): ToolOut {
   if (outcome.ok) return { text: outcome.forced ? "Got6 is restarting now. Busy agents are told to check and continue once it is back, and so are you." : "Everyone else is idle: Got6 is restarting now. You are told to continue once it is back.", isError: false }
-  if (outcome.error === "busy") return refuse(`Not restarted: still busy after 10 minutes: ${outcome.busy.length > 0 ? outcome.busy.join(", ") : "unknown"}. Tell the owner; restart with force only if they say so.`)
+  if (outcome.error === "busy") return refuse(`Not restarted: still busy after 10 minutes: ${outcome.busy.length > 0 ? outcome.busy.join(", ") : "unknown"}. Tell the owner; a forced restart is theirs to approve on Decisions.`)
   if (outcome.error === "updating") return refuse("Got6 is already updating and restarts by itself.")
   return refuse("This Got6 has no supervisor to start it again, so it can't restart itself. The owner has to stop it and run got6.")
 }
+
+// A forced restart cuts busy agents off, so it is the owner's call, never the lead's alone.
+export const RESTART_FORCE_REFUSED = `A forced restart cuts busy agents off, so it needs the owner's yes: put it on Decisions (${LEAD_DECIDE_TOOL}). If they agree, they run got6 restart --force. Without force, ${LEAD_RESTART_TOOL} waits for everyone and cuts nobody off.`
 
 // restart_got6: waits (up to 10 minutes) for every other agent and helper; the lead's own turn does not count.
 function restartTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: EngineSnapshot) => Promise<ToolOut>) => (args: unknown) => Promise<ToolOut>): McpTool[] {
@@ -1175,9 +1178,9 @@ function restartTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapsho
   return [
     {
       name: LEAD_RESTART_TOOL,
-      description: "Restarts Got6 once every other agent and helper is idle (your own turn doesn't count); new messages wait meanwhile, and anyone cut off is told to continue after. Waits up to 10 minutes, then restarts nothing and names who is busy. Only when the owner asks. force: restart now, busy or not; only when the owner says so.",
+      description: "Restarts Got6 once every other agent and helper is idle (your own turn doesn't count); new messages wait meanwhile, and anyone cut off is told to continue after. Waits up to 10 minutes, then restarts nothing and names who is busy. Only when the owner asks. force: refused; a restart that cuts agents off needs the owner's yes: put that on Decisions.",
       inputSchema: { type: "object", properties: { force: { type: "boolean" } } },
-      call: guarded(async (args) => restartToolText(await restart(isRecord(args) && args.force === true))),
+      call: guarded(async (args) => (isRecord(args) && args.force === true ? refuse(RESTART_FORCE_REFUSED) : restartToolText(await restart(false)))),
     },
   ]
 }
