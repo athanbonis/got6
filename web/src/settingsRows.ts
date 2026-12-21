@@ -66,7 +66,6 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
       { id: "autocomplete", name: "Autocomplete", note: "Suggest the rest of your message as you type.", kind: "switch" },
       { id: "leadSound", name: "Lead message sound", note: "A soft chime when the lead writes and Got6 is in the background.", kind: "switch" },
       { id: "haptics", name: "Haptics", note: "A light tap on your phone when you allow, deny, answer a card or send.", kind: "switch" },
-      { id: "awayMinutes", name: "After I've been away", note: "How long before Lead opens on the calm view.", kind: "segment" },
     ],
   },
   {

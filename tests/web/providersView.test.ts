@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { pickerOptions, LOCAL_HINTS, LOCAL_URL, changedFields, draftOf, fieldsFor, isProvidersList, keyLine, mergeDraft, needsSetup, newDraft, pickableProviders, providerErrorText, providerPatch, removeQuestion, takesKey, testAnswerOf, usedByText, type ProviderItem, type ProviderType, plainHttpWarning } from "../../web/src/providersView.js"
+import { pickerOptions, LOCAL_HINTS, LOCAL_URL, changedFields, draftOf, fieldsFor, isProvidersList, keyLine, mergeDraft, needsSetup, newDraft, pickableProviders, providerErrorText, providerPatch, removeQuestion, takesKey, testAnswerOf, testBlocked, usedByText, type ProviderItem, type ProviderType, plainHttpWarning } from "../../web/src/providersView.js"
 
 const config = { enabled: true, keyEnv: "K", baseUrl: "", region: "", profile: "", model: "" }
 const used = { spaces: 0, agents: 0, lead: false }
@@ -107,4 +107,12 @@ test("plain http warning: only with a key, only to another machine", () => {
   expect(plainHttpWarning("http://192.168.1.5:11434", false)).toBeNull()
   expect(plainHttpWarning("http://127.0.0.1:11434", true)).toBeNull()
   expect(plainHttpWarning("https://gw.example.com", true)).toBeNull()
+})
+
+test("Test needs an address only for types that take one", () => {
+  expect(testBlocked(item("openrouter"))).toBeNull()
+  expect(testBlocked(item("anthropic-compatible"))).toBe("Add an address to test.")
+  expect(testBlocked(item("anthropic-compatible", { baseUrl: "https://api.example.com" }))).toBeNull()
+  expect(testBlocked(item("local"))).toBe("Add an address to test.")
+  expect(testBlocked(item("local", { baseUrl: "http://localhost:11434" }))).toBeNull()
 })

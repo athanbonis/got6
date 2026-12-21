@@ -582,3 +582,8 @@
 .phone-set .deck-top:empty {
   display: none;
 }
+
+/* Horizontal swipes page the deck; vertical moves still scroll. */
+.deck {
+  touch-action: pan-y;
+}

@@ -15,7 +15,8 @@ export type ProbeError = "no_answer" | "timeout" | "redirect" | "refused_key" | 
 export type ProbeResult = { ok: true; count: number; models: string[] } | { ok: false; error: ProbeError; status?: number; keySent?: boolean }
 
 export const PROBE_TIMEOUT_MS = 5000
-export const PROBE_MAX_BYTES = 256 * 1024
+// OpenRouter's full list is near 1 MB.
+export const PROBE_MAX_BYTES = 2 * 1024 * 1024
 const MAX_MODELS = 100
 
 // One short line for the page. No part of the answer is in it.

@@ -2,10 +2,10 @@ import { aboutCardPrefix, type Decision } from "../../src/shared/leadDesk.js"
 import type { DoneEntry } from "../../src/shared/leadDone.js"
 import type { Message, Note, NoteHandover, PendingPermission, Space } from "../../src/shared/types.js"
 import { isGoodRestart } from "../../src/shared/handoverLine.js"
-import { inputFromDescription, toolLabel } from "../../src/shared/toolLabel.js"
 import type { BoardCard } from "./boardCards.js"
 import { doneNewestFirst } from "./leadDesk.js"
 import { cardTime, isOwnerCard, type HomeCard, type HomeSections } from "./leadHome.js"
+import { formatClock } from "./format.js"
 import { monogram, tileHue } from "./projectTile.js"
 
 // The Lead tab as a chat with the lead: pure helpers for the stream, the cards in it, the projects rail and the first run.
@@ -131,35 +131,6 @@ export function isBlockingCard(card: ChatCard): boolean {
   return card.kind === "decision" && card.decision.priority === "blocking"
 }
 
-export interface DockLine {
-  key: string
-  kind: "Permission" | "Decision"
-  blocking: boolean
-  title: string
-}
-
-export const DOCK_SHOWN = 3
-
-// The dock over the box: open items, blocking first, newest first; three, then "N more".
-export function dockLines(cards: readonly ChatCard[], open: boolean, max = DOCK_SHOWN): { lines: DockLine[]; more: number } {
-  const items = cards
-    .filter((card) => card.kind !== "answered")
-    .map((card) => ({ card, blocking: isBlockingCard(card) }))
-    .sort((a, b) => Number(b.blocking) - Number(a.blocking) || b.card.at - a.card.at)
-    .map(({ card, blocking }): DockLine => ({ key: card.key, kind: card.kind === "ask" ? "Permission" : "Decision", blocking, title: dockTitle(card) }))
-  const lines = open ? items : items.slice(0, max)
-  return { lines, more: items.length - lines.length }
-}
-
-function dockTitle(card: ChatCard): string {
-  switch (card.kind) {
-    case "ask":
-      return `${card.agent} wants to ${toolLabel(card.ask.toolName, inputFromDescription(card.ask.description))}`
-    default:
-      return card.decision.title
-  }
-}
-
 // Where a card sits in the stream, for the dock to scroll to.
 export function cardDomId(key: string): string {
   return `lead-${key}`
@@ -232,18 +203,6 @@ export const FIRST_RUN_EXAMPLES: readonly string[] = [
   "Bump dependencies in org/web, one PR",
 ]
 
-// Landing: back on Lead after this long away, the calm view opens at the bottom of the chat.
-export const LANDING_AWAY_MS = 30 * 60_000
-
-export function landingDue(lastSeen: number | null, now: number, awayMs = LANDING_AWAY_MS): boolean {
-  return lastSeen === null || now - lastSeen >= awayMs
-}
-
-// The permission the calm view gives way to: the oldest waiting ask, so its Allow / Deny shows (#82).
-export function landingAskKey(cards: readonly ChatCard[]): string | null {
-  return cards.filter((card) => card.kind === "ask").sort((a, b) => a.at - b.at)[0]?.key ?? null
-}
-
 const SEEN_KEY = "got6:leadSeen"
 
 export function readLeadSeen(store: Pick<Storage, "getItem" | "setItem"> | null): number | null {
@@ -270,13 +229,33 @@ export function writeLeadSeen(store: Pick<Storage, "getItem" | "setItem"> | null
   }
 }
 
-// "Earlier · 3 open · last at 11:48"; with nothing open, "nothing open".
-// The landing's line back to the chat: "Chat", the open count when there is one, the last message's time.
-export function backParts(open: number, lastAt: string | null): string[] {
-  return ["Chat", ...(open > 0 ? [`${open} open`] : []), ...(lastAt === null ? [] : [lastAt])]
+// Away this long, coming back re-reads what is new since the last look; shorter hops change nothing.
+export const NEW_AWAY_MS = 60_000
+
+// "New since 11:48": the divider's text, in the chat's own short local time.
+export function newSinceLabel(seenAt: number): string {
+  return `New since ${formatClock(new Date(seenAt).toISOString())}`
 }
 
-export const LANDING_SUGGESTIONS: readonly string[] = ["Review my open PRs and tell me what's ready", "What happened overnight?"]
+export interface ReturnView {
+  newId: string | null
+  label: string | null
+  // Scroll the chat to the divider; false when nothing is new.
+  scroll: boolean
+}
+
+// The tab came back at `now`; `seenAt` is the last look kept before it went away.
+// null: not away long enough (or never seen), leave the chat as it is.
+export function returnView(messages: readonly Pick<Message, "id" | "kind" | "at">[], seenAt: number | null, now: number): ReturnView | null {
+  if (seenAt === null || now - seenAt < NEW_AWAY_MS) return null
+  const newId = leadNewId(messages, seenAt)
+  return newId === null ? { newId: null, label: null, scroll: false } : { newId, label: newSinceLabel(seenAt), scroll: true }
+}
+
+// The look time to keep: the tab on screen or just leaving, now; a hidden tab keeps the last look.
+export function seenToKeep(visible: boolean, leaving: boolean, now: number, kept: number | null): number | null {
+  return visible || leaving ? now : kept
+}
 
 // Notes from before lead actions were marked: the lines its send path, start and end wrote into the desk.
 const OLD_LEAD_ACTION = /^(Sent to .+ in .+: "|Queued for .+ in .+ \(#\d+\)\.$|Started .+ in .+\.$|Ended .+ in .+\.$|Sent the plan to )/

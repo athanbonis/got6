@@ -77,9 +77,7 @@ test("the top bar is not inset to the centred column", () => {
   expect(wide).not.toContain(".topbar")
 })
 
-test("desktop: the empty page and the first-run page keep Ask / Auto in their box", () => {
-  const landing = readFileSync("web/src/LeadLanding.tsx", "utf8")
-  expect(landing).toContain("{wide && <LeadModeSwitch />}")
+test("desktop: the chat and the first-run page keep Ask / Auto in their box", () => {
   const pane = readFileSync("web/src/LeadHomePane.tsx", "utf8")
   expect(pane.match(/\{wide && <LeadModeSwitch \/>\}/g)?.length).toBe(2)
 })

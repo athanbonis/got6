@@ -753,3 +753,8 @@
   background: var(--focus);
   border: 1.5px solid var(--panel);
 }
+
+/* The line under a lead reply that checked the record. */
+.checked-line {
+  margin-top: 4px;
+}

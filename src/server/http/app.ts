@@ -1,3 +1,4 @@
+import path from "node:path"
 import os from "node:os"
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify"
 import { SUPPORTED_AGENT_TYPES, type AccountUsage, type NoteHandover, type NoteJob, type Reaction } from "../../shared/types.js"
@@ -33,7 +34,7 @@ import type { Store } from "../messages/store.js"
 import { createMemoryReadState, type ReadStateStore } from "../messages/readState.js"
 import { createSubagentTracker, type SubagentTracker } from "../engine/subagents.js"
 import { createUsageTracker, type UsageTracker } from "../usage/usage.js"
-import { runGit, runGitClone } from "../core/git.js"
+import { runGit, runGitBounded, runGitClone, type BoundedGitRunner } from "../core/git.js"
 import { createWorktreeCleaner, type WorktreeCleaner } from "../worktrees/worktreeCleanup.js"
 import { createMemoryWorktreeRecords, type WorktreeRecords } from "../worktrees/worktreeRecords.js"
 import { createOpenLinks, type OpenLinks } from "../core/openLinks.js"
@@ -186,6 +187,7 @@ import type { OwnerProfileStore } from "../settings/ownerProfileStore.js"
 import { registerStyleNotesRoutes } from "../settings/styleNotesRoutes.js"
 import type { StyleNotes } from "../settings/styleNotes.js"
 import { inGot6Turn, takesLeadMessage } from "../../shared/agentIdle.js"
+import type { RecordSpace } from "../lead/recordSearch.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
 import { registerProofRoute } from "../lead/proofRoute.js"
 import { leadAgentCap, type ManageApi, type RouteCall } from "../lead/leadAgents.js"
@@ -386,6 +388,8 @@ export interface AppDeps {
   // GitHub orgs whose repos start trusted in a new space; without it, only the owner's own login counts.
   trustedOrgs?: TrustedOrgs
   // Folders outside the managed root the owner approved, and the data folder (never approved itself); without it, such a folder is refused.
+  // The data folder, for the lead's record search (decisions, notebook, memory); git is only given in tests. Without it the lead has no search_record.
+  record?: { dataDir: string; git?: BoundedGitRunner }
   approvedFolders?: { store: ApprovedFolders; dataDir: string; keep?: readonly string[] }
   // The heavy-command queue; one is made when not given.
   commandQueue?: CommandQueue
@@ -716,6 +720,23 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ...(deps.customThemes ? { themes: deps.customThemes } : {}),
           ...(deps.styleNotes ? { styleNotes: deps.styleNotes } : {}),
           ...(deps.ownerProfile ? { ownerProfile: deps.ownerProfile } : {}),
+          ...(deps.record
+            ? {
+                record: {
+                  dataDir: deps.record.dataDir,
+                  decisionsFolder: path.join(deps.record.dataDir, "decisions"),
+                  git: deps.record.git ?? runGitBounded,
+                  spaces: async (): Promise<RecordSpace[]> =>
+                    Promise.all(
+                      (poller.current()?.spaces ?? []).map(async (space) => {
+                        const home = await homes.currentHomeFolder(space, poller.current()?.agents ?? [])
+                        const plain = home !== null && (await isPlainSpaceFolder(deps.managed?.root, home))
+                        return { id: space.id, label: space.label, decisionsFile: decisions.fileFor(space.id, spaceHomes.get(space)), plainHome: plain ? home : null, repos: repoRecords.attached(space.id).map((repo) => ({ name: repoLabel(repo), path: repo.path, ...(repo.github === undefined ? {} : { github: repo.github }) })) }
+                      }),
+                    ),
+                },
+              }
+            : {}),
           // write_note: only a plain space folder, checked now; `homes` is built further down and used at call time.
           spaceNotes: {
             on: () => deps.got6Settings?.value("leadNotesWithoutAsking") === true,
@@ -1006,7 +1027,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       prAdded: (space) => spaceStatus.soon(space),
     })
     if (pickups) followPickups(deps.replies.events, pickups)
-    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, stored: (message) => {
+    storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, turnChecks: leadRuntime ? (paneId) => leadRuntime.takeChecks(paneId) : undefined, stored: (message) => {
       void autoLinks.replyStored(message)
       void visualGate?.replyStored(message).catch(() => undefined)
     } })
@@ -1080,7 +1101,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerChangelogRoutes(app, { read: deps.changelog ?? readOwnChangelog })
   registerConnectionsRoutes(app, { store: deps.connections ?? createConnectionsStore(), gh: deps.prStatusGh ?? null, adapters: connectionAdapters })
   const talkWaits = createTalkWaits()
-  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, handoverUnderway: handovers.underway, isLead: isDeskLead, doneEntries: leadRuntime ? () => leadRuntime.done() : undefined, leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined, talkOn, talkSent: talkWaits.add, leadSent: leadRuntime ? (text) => leadRuntime.discussed(text) : undefined, deviceName: deviceGate ? (request) => deviceGate.deviceOf(request)?.name : undefined })
+  registerMessageRoutes(app, { store, poller, findAgent, formerNames, send, unsavedReactions, holdForHandover: handovers.hold, handoverUnderway: handovers.underway, isLead: isDeskLead, doneEntries: leadRuntime ? () => leadRuntime.done() : undefined, leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined, talkOn, talkSent: talkWaits.add, leadSent: leadRuntime ? (text) => leadRuntime.discussed(text) : undefined, leadRecord: leadRuntime && deps.record ? (paneId, words) => leadRuntime.lookup(paneId, words) : undefined, leadChecked: leadRuntime ? (paneId, check) => leadRuntime.addCheck(paneId, check) : undefined, deviceName: deviceGate ? (request) => deviceGate.deviceOf(request)?.name : undefined })
   const setup = {
     gate: setupGate,
     run: deps.runSetup ?? createSetupRunner(),

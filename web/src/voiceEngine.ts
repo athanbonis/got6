@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react"
 import { chooseModel, deleteVoiceCache, type VoiceModel } from "./voiceModel.js"
 import { VOICE_MODELS } from "../../src/shared/voiceManifest.js"
 import { deleteDownload, fetchDownloadStatus } from "./voiceDownload.js"
+import { deleteKeptVoiceFiles } from "./voiceFileCache.js"
 import { parseReply, type WorkerRequest } from "./voiceProtocol.js"
 import { TOUCH_QUERY } from "./phoneScreen.js"
 import type { VoicePrefs } from "./voicePrefs.js"
@@ -38,6 +39,11 @@ export function useVoiceStatus(): VoiceStatus {
     () => status,
     () => IDLE,
   )
+}
+
+// The status outside React (Talk and tests).
+export function voiceStatusNow(): VoiceStatus {
+  return status
 }
 
 export async function hasWebGpu(): Promise<boolean> {
@@ -90,27 +96,49 @@ function request(build: (id: number) => WorkerRequest, transfer: Transferable[],
   })
 }
 
-// A load that has not answered by then failed: the runtime can hang instead of failing (a refused file, a browser that
-// cannot start it), and the page must not stay on "Getting the voice model: 100%".
+// A load with no news for this long failed: the runtime can hang instead of failing (a refused file, a browser that
+// cannot start it), and the page must not stay on "Getting the voice model". Each progress report restarts the wait,
+// so a slow but moving download (a phone over a relayed link) is not cut off.
 export const LOAD_TIMEOUT_MS = 60_000
 
-export function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
+export interface IdleTimed<T> {
+  done: Promise<T>
+  // Something happened: the wait starts again.
+  touch: () => void
+}
+
+export function withIdleTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => void): IdleTimed<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let settled = false
+  let fail: (error: Error) => void = () => undefined
+  const arm = (): void => {
+    if (settled) return
+    if (timer !== null) clearTimeout(timer)
+    timer = setTimeout(() => {
+      settled = true
       onTimeout()
-      reject(new Error("timed out"))
+      fail(new Error("timed out"))
     }, ms)
+  }
+  const done = new Promise<T>((resolve, reject) => {
+    fail = reject
+    arm()
     work.then(
       (value) => {
-        clearTimeout(timer)
+        if (settled) return
+        settled = true
+        if (timer !== null) clearTimeout(timer)
         resolve(value)
       },
       (error: unknown) => {
-        clearTimeout(timer)
+        if (settled) return
+        settled = true
+        if (timer !== null) clearTimeout(timer)
         reject(error instanceof Error ? error : new Error("failed"))
       },
     )
   })
+  return { done, touch: arm }
 }
 
 // Why ensureVoiceModel said no: the files are not downloaded, or they are and the model would not start here.
@@ -140,9 +168,18 @@ export function ensureVoiceModel(prefs: VoicePrefs): Promise<boolean> {
     if (status.phase === "ready" && status.model?.id === model.id && status.model.device === model.device) return true
     if ((await fetchDownloadStatus(model.manifestId))?.phase !== "ready") return false
     if (mine !== epoch) return false
-    setStatus({ phase: "loading", percent: 100, model })
+    setStatus({ phase: "loading", percent: 0, model })
+    // A phone keeps the files, so the next load (after a Got6 restart or update too) does not fetch them again.
+    const keep = onPhone() ? model.manifestId : null
+    let touch = (): void => undefined
+    const onProgress = (percent: number): void => {
+      touch()
+      if (mine === epoch && status.phase === "loading" && status.percent !== percent) setStatus({ phase: "loading", percent, model })
+    }
     try {
-      await withTimeout(request((id) => ({ type: "load", id, model: model.id, device: model.device }), []), LOAD_TIMEOUT_MS, dropWorker)
+      const timed = withIdleTimeout(request((id) => ({ type: "load", id, model: model.id, device: model.device, keep }), [], onProgress), LOAD_TIMEOUT_MS, dropWorker)
+      touch = timed.touch
+      await timed.done
       if (mine !== epoch) return false
       setStatus({ phase: "ready", percent: 100, model })
       return true
@@ -172,9 +209,10 @@ export function stopVoice(): void {
 }
 
 // Voice off and the user said yes: delete the speech model files Got6 downloaded (not the Kokoro voice for reading
-// replies), and any older copy in this browser.
+// replies), the copy this browser keeps, and any older copy.
 export async function removeVoiceModel(): Promise<boolean> {
   stopVoice()
   void deleteVoiceCache(typeof caches === "undefined" ? undefined : caches)
+  void deleteKeptVoiceFiles(typeof caches === "undefined" ? undefined : caches)
   return (await Promise.all(VOICE_MODELS.map((model) => deleteDownload(model.id)))).every(Boolean)
 }

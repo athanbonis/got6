@@ -24,7 +24,6 @@ const LABELS: Readonly<Record<SettingId, string>> = {
   leadMessagesAutoAgents: "lead messages auto agents",
   repoTrustDefault: "trust all repos by default",
   autocomplete: "autocomplete",
-  awayMinutes: "away time",
   leadSound: "lead message sound",
   haptics: "haptics",
   leadMode: "lead character mode",

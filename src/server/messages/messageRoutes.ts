@@ -1,4 +1,6 @@
 import { stat } from "node:fs/promises"
+import type { RecordCheck } from "../../shared/recordCheck.js"
+import { recordQuestion } from "../../shared/recordQuestion.js"
 import type { FastifyInstance, FastifyRequest } from "fastify"
 import { latestForOwner } from "../../shared/quietReply.js"
 import { isReactionEmoji, isRecord } from "../../shared/guards.js"
@@ -19,6 +21,7 @@ import type { DoneEntry } from "../../shared/leadDone.js"
 import { doneSpaceIds } from "../../shared/leadSpaceTurn.js"
 import type { Store } from "./store.js"
 import { replyContext } from "./replyContext.js"
+import { ownerWordsOnly, promptsOf } from "./transcriptWords.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
 
@@ -82,6 +85,10 @@ export interface MessageRouteDeps {
   talkSent?: (messageId: string, paneId: string, turn: TurnTicket | null) => void
   // The owner's message to the lead went, or waits for a handover: a card it is about ("Other…") closes.
   leadSent?: (text: string) => Promise<void>
+  // The automatic record lookup for the lead (words from recordQuestion): the Record: block and what ran; never throws.
+  leadRecord?: (paneId: string, words: string) => Promise<{ block: string; check: RecordCheck } | null>
+  // A check ran for the turn the message starts: kept for the reply's footer.
+  leadChecked?: (paneId: string, check: RecordCheck) => void
   // The paired device a request came from: its name, kept on the message; undefined on this computer.
   deviceName?: (request: FastifyRequest) => string | undefined
 }
@@ -134,8 +141,19 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
         context = replyContext(original, spaces, savedSpaces(original, spaces))
       }
     }
-    // Typed during a handover: it waits and goes to the new session after the first message.
     const lead = deps.isLead?.(agent) === true
+    // A question about how things work, what shipped or what was decided: Got6 looks it up first and puts the top lines
+    // before the message on the wire only. The stored text stays as typed; a slow or failed lookup sends without it.
+    let check: RecordCheck | null = null
+    const words = lead && deps.leadRecord !== undefined ? recordQuestion(text) : null
+    if (words !== null) {
+      const found = await deps.leadRecord?.(agent.paneId, words).catch(() => null)
+      if (found) {
+        check = found.check
+        if (found.block !== "") context = context === undefined ? found.block : `${found.block}\n\n${context}`
+      }
+    }
+    // Typed during a handover: it waits and goes to the new session after the first message.
     if (await deps.holdForHandover?.(agent, { text, replyTo, ...(context === undefined ? {} : { context }), images, pastes })) {
       if (lead) await deps.leadSent?.(text).catch(() => undefined)
       return reply.code(202).send({ held: true })
@@ -144,6 +162,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     const talk = body.talk && deps.isLead?.(agent) === true && deps.talkOn?.() === true
     const sent = await sendPrompt(agent, text, replyTo, undefined, false, images, false, undefined, pastes, undefined, false, talk, context, deps.deviceName?.(request))
     if (sent.ok && talk) deps.talkSent?.(sent.message.id, agent.paneId, sent.turn ?? null)
+    if (sent.ok && check !== null) deps.leadChecked?.(agent.paneId, check)
     if (sent.ok && lead) await deps.leadSent?.(text).catch(() => undefined)
     return sent.ok ? sent.message : reply.code(sent.status).send({ error: sent.error })
   })
@@ -217,6 +236,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: MessageRouteDe
     if (!isReply(message)) return reply.code(404).send({ error: "not_found" })
     if (!message.transcriptPath) return []
     const adapter = adapterFor(message.agentType)
-    return adapter ? adapter.readTranscript(message.transcriptPath) : []
+    if (!adapter) return []
+    return ownerWordsOnly(await adapter.readTranscript(message.transcriptPath), promptsOf(store.all(), message.paneId))
   })
 }

@@ -1155,61 +1155,6 @@ fieldset:has(> .emoji-grid) {
 
 /* A phone either way up (LIST_QUERY). */
 @media (max-width: 559px), (pointer: coarse) and (max-height: 559px) {
-  /* The start page: the box is on the first screen, also under a banner, on a short screen or above the keyboard. */
-  .lead-land {
-    padding-bottom: 16px;
-  }
-
-  .lead-land-body {
-    gap: 12px;
-    margin-top: clamp(12px, 5dvh, 48px);
-  }
-
-  .lead-land-state {
-    margin-top: -4px;
-  }
-
-  .lead-stand-btn {
-    margin: 0;
-  }
-
-  /* Whatever is above it (large text, a long banner), the box stays in view. */
-  .lead-land .lead-big {
-    position: sticky;
-    z-index: 1;
-    bottom: 8px;
-    flex: none;
-  }
-
-  .lead-land-body > .shell-land {
-    height: clamp(180px, 34dvh, 320px);
-  }
-
-  /* Keyboard up: the Shell steps aside so the box and the question stay in view. */
-  :root[data-keyboard] .lead-land-body > .shell-land {
-    display: none;
-  }
-
-  :root[data-keyboard] .lead-land-body {
-    margin-top: 12px;
-  }
-
-  /* On its side: the same, with no keyboard up. */
-  @media (max-height: 480px) {
-    .lead-land-body > .shell-land {
-      display: none;
-    }
-
-    .lead-land-body {
-      margin-top: 12px;
-    }
-  }
-
-  /* No keyboard to press PgUp on; the line back is right there. */
-  .lead-land-keys {
-    display: none;
-  }
-
   /* Notes: the whole text, then the buttons on a row of their own. */
   .bubble-chat .usage-alert {
     display: block;

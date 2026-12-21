@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+## v0.17.0
+
+### New
+
+- Lead checks the record: before the lead says whether something shipped, how Got6 works or what was decided, it looks it up. A new `search_record` tool searches every space's decisions, notes and designs, its notebook and memory, and the repos at the latest release. When you ask a "didn't we...?" or "is it shipped?" question, Got6 also looks it up itself and gives the lead the top lines. A reply that checked shows a small line, such as "checked: decisions, notes, v0.16.0", or "not checked" if the search did not run.
+- Live words while you speak: with the mic button, the words heard so far show in the message box, underlined, as you talk. When you stop, the final words replace them.
+- Waiting decision cards show in the full-screen shell view: the top card sits under a smaller drawing, with the deck's "1 of N" pager. Swipe on a phone to page. After the last answer, "All answered" fades after a few seconds.
+- Under a lead reply: a speaker icon reads it aloud and a Copy icon copies it as plain text. On a phone, a long press opens a clean menu with Copy and Select text.
+
+### Changed
+
+- After time away, the Lead chat shows a "New since 14:05" line above the first message you have not seen, and scrolls to it. The calm view after idle time and its away-time setting are gone.
+- Progress tab: running jobs and steps that need you open by themselves; done and later steps stay one line. Agents with no step list yet start folded. A row you open or close stays that way while the tab is open.
+
+### Fixed
+
+- Voice on iPhone no longer sits at 100%. The phone downloads the voice model once and keeps it, so a restart or update does not download it again. The note shows the real progress, and a failed load shows Try again.
+- Settings › Providers: Test works for OpenRouter. Types that need an address show a short hint instead of a greyed-out button, and long model lists (up to 2 MB) no longer fail as too large.
+- Got6 run as a service no longer opens a browser tab at start, and neither does a start with no screen. The sign-in link is still printed.
+- An agent resumed while Got6 starts now waits for Got6's tools to be ready, so the lead no longer starts without them.
+- A reply's Details show only your own words, not the instructions and space notes Got6 sends with an agent's first message.
+
 ## v0.16.0
 
 ### New

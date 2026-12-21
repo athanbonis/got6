@@ -12,7 +12,9 @@ test("replies are checked", () => {
 })
 
 test("requests are checked", () => {
-  expect(parseRequest({ type: "load", id: 1, model: "m", device: "wasm" })).toEqual({ type: "load", id: 1, model: "m", device: "wasm" })
+  expect(parseRequest({ type: "load", id: 1, model: "m", device: "wasm", keep: null })).toEqual({ type: "load", id: 1, model: "m", device: "wasm", keep: null })
+  expect(parseRequest({ type: "load", id: 1, model: "m", device: "wasm", keep: "abc" })).toEqual({ type: "load", id: 1, model: "m", device: "wasm", keep: "abc" })
+  expect(parseRequest({ type: "load", id: 1, model: "m", device: "wasm", keep: 3 })).toBeNull()
   expect(parseRequest({ type: "load", id: 1, model: "m", device: "cuda" })).toBeNull()
   const audio = new Float32Array(2)
   expect(parseRequest({ type: "transcribe", id: 2, audio, language: null })?.type).toBe("transcribe")

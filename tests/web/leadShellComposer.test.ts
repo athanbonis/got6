@@ -21,7 +21,8 @@ test("lead shell on: the composer parts stay in Composer (attach, mic, Talk besi
 })
 
 test("lead shell on: Read aloud is the existing button, under a lead reply, at a full tap size", () => {
-  expect(read("MessageItem.tsx")).toMatch(/inNewShell && !mine && message\.kind === "reply" && \(\s*<div className="ls-speak">\s*<SpeakButton/)
+  expect(read("MessageItem.tsx")).toMatch(/const replyFooter = inNewShell && !mine && message\.kind === "reply"/)
+  expect(read("MessageItem.tsx")).toMatch(/\{replyFooter && \(\s*<div className="ls-speak">\s*<SpeakButton/)
   expect(read("leadShell/leadShell.css")).toMatch(/\.ls-speak \.act \{[^}]*min-height: 44px/)
 })
 

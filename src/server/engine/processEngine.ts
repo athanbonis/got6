@@ -48,6 +48,10 @@ export interface ProcessEngineDeps {
   connections?: { set(paneId: string, kind: string, viaProvider: boolean, report: ConnectorReport): void; setLeadOff?(off: boolean): void }
   // Where agents ask for permission; without it, a call that needs approval is denied.
   permissions?: PermissionHost
+  // Settles once Got6 listens and its MCP URL is known; a run that needs a channel waits for it. Without it, no wait.
+  permissionsReady?: () => Promise<void>
+  // How long a start waits for that before it is refused; CHANNEL_WAIT_MS when left out.
+  channelWaitMs?: number
   // The "What it did" log; without it, nothing is logged.
   activity?: ActivityRecorder
   // The clock, for the sleep log; Date.now when left out.
@@ -206,6 +210,8 @@ export interface ProcessEngine extends Engine {
 class StartRefused extends Error {}
 const ACCOUNT_GONE_NOTE = "This agent's account login was deleted, so it cannot resume. Start a fresh session instead."
 const ACCOUNT_OFF_NOTE = "This agent runs on an added account, and Multiple accounts is off. Turn it on to resume, or start a fresh session."
+export const NO_CHANNEL_NOTE = "Got6's tools were not reachable yet, so this agent did not start. It is tried again in a moment."
+const CHANNEL_WAIT_MS = 30_000
 
 export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const { sessions, spaces, events } = deps
@@ -364,9 +370,20 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   }
 
   // A prompt tool, Got6's other MCP tools or a protocol that asks in its own way: each needs a channel.
+  const wantsChannel = (headless: HeadlessAgent): boolean => deps.permissions !== undefined && (headless.permissions !== undefined || headless.mcp !== undefined || headless.session !== undefined)
   const openChannel = (paneId: string, headless: HeadlessAgent): PermissionChannel | null => {
-    if (!deps.permissions || (!headless.permissions && !headless.mcp && !headless.session)) return null
+    if (!deps.permissions || !wantsChannel(headless)) return null
     return deps.permissions.open(paneId, headless.permissions ?? null, (waiting) => permissionChanged(paneId, waiting))
+  }
+  // At boot a run can be asked for before Got6 listens (onReady hooks, held prompts): it waits for the MCP URL.
+  // A wait that runs out goes on, and startRun refuses rather than start without a channel.
+  const channelReady = async (headless: HeadlessAgent): Promise<void> => {
+    const ready = deps.permissionsReady
+    if (ready === undefined || !wantsChannel(headless)) return
+    let timer: NodeJS.Timeout | undefined
+    const waitMs = deps.channelWaitMs ?? CHANNEL_WAIT_MS
+    await Promise.race([ready().catch(() => undefined), new Promise<void>((resolve) => (timer = setTimeout(resolve, waitMs)))])
+    clearTimeout(timer)
   }
 
   // Ends what the run left behind: its helpers and any permission request still waiting (denied).
@@ -439,6 +456,11 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     // A read-only job never runs on a kind that cannot be held to it; the lead of a held kind is the one exception.
     if (job?.readOnly === true && !headless.readOnlyArgs && !heldLead) throw new Error(READ_ONLY_REFUSED)
     const channel = openChannel(session.paneId, headless)
+    // Never a run without its channel: it would have no prompt tool and none of Got6's tools.
+    if (channel === null && wantsChannel(headless)) {
+      console.error(`Got6: ${session.name} (${session.paneId}) did not start: Got6's MCP channel is not open yet.`)
+      throw new StartRefused(NO_CHANNEL_NOTE)
+    }
     const permissionArgs = channel !== null && headless.permissions ? headless.permissions.args(channel.configFile) : []
     if (isLead) headless.prepareLeadFolder?.(cwd)
     const mode = modeFor(session)
@@ -635,6 +657,14 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       if (!session) return { ok: false, error: "not_found", detail: "No such agent." }
       const headless = deps.headlessFor(session.agentType)
       if (!headless) return { ok: false, error: "not_found", detail: "Nothing to resume." }
+      await channelReady(headless)
+      // Another message may have started it while this one waited.
+      run = runs.get(paneId)
+    }
+    if (!run) {
+      const session = sessionOf(paneId)
+      const headless = session === undefined ? null : deps.headlessFor(session.agentType)
+      if (!session || !headless) return { ok: false, error: "not_found", detail: "No such agent." }
       if (runs.size >= maxRunning) {
         events.push({ kind: "note", paneId, workspaceId: session.workspaceId, agentName: session.name, text: tooMany })
         return { ok: false, error: "agent_blocked", detail: tooMany }
@@ -714,6 +744,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       const headless = deps.headlessFor(session.agentType)
       if (!headless) return { ok: false, error: "failed", detail: `${session.agentType} cannot run in this engine.` }
       await endRun(paneId)
+      await channelReady(headless)
       const fresh = freshSession(session, Date.now())
       await sessions.add(fresh)
       try {
@@ -743,6 +774,9 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       if (!headless) return { ok: false, detail: `${kind} cannot run in this engine.` }
       if (runs.size >= maxRunning) return { ok: false, detail: tooMany }
       if (resumeId !== undefined && !headless.resumes) return { ok: false, detail: `${kind} cannot start on a session.` }
+      await channelReady(headless)
+      if (!slots.has(paneId)) return { ok: false, detail: "No such slot." }
+      if (runs.size >= maxRunning) return { ok: false, detail: tooMany }
       const session: EngineSession = { ...slot, name, agentType: kind, sessionId: resumeId ?? null }
       try {
         // saved stays off: the start arguments already carry what a first start needs, as for a fresh one.

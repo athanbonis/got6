@@ -6,6 +6,7 @@ import type { PastedRange } from "../../src/shared/pastedText.js"
 import { avatarMenuItems } from "./agentMenu.js"
 import { BrandIcon } from "./BrandIcon.js"
 import { SpaceChips } from "./SpaceChips.js"
+import { checkedFooter } from "../../src/shared/recordCheck.js"
 import { LeadChatContext, LeadNameContext, withoutLeadMention } from "./leadMention.js"
 import { actionBarPlacement, bubbleLook } from "./bubbles.js"
 import { linkKind } from "./linkBrand.js"
@@ -13,7 +14,8 @@ import { shownAgentName } from "./agentRename.js"
 import type { AgentSwitches, MenuItem } from "./menuTypes.js"
 import { ActionIcon } from "./ActionIcon.js"
 import { Avatar } from "./Avatar.js"
-import { copyText } from "./clipboard.js"
+import { CopyButton, useCopy } from "./CopyButton.js"
+import type { CopyState } from "./copyCode.js"
 import { SpeakButton } from "./SpeakButton.js"
 import { useLeadShellValue } from "./leadShell/leadShellContext.js"
 import { speakReply, speakingNow, stopSpeech } from "./speech.js"
@@ -24,7 +26,7 @@ import { standupLine, type StandupEntry } from "./standup.js"
 import { shownLeadName, shownLeadText } from "./leadDesk.js"
 import { useNoHover } from "./mediaMatch.js"
 import { useLongPress } from "./useLongPress.js"
-import { replyActions, type MessageActionId, type ReplyActionId, type ReplyState } from "./messageActions.js"
+import { copyableText, replyActions, type MessageActionId, type ReplyActionId, type ReplyState } from "./messageActions.js"
 import { MessageSheet } from "./MessageSheet.js"
 import { ReplyTag } from "./ReplyTag.js"
 import { MoreIcon } from "./MoreIcon.js"
@@ -243,9 +245,10 @@ interface ReplyTools {
   // null where there is no hover: the "..." button has them instead.
   bar: Omit<ReplyState, "speaking"> | null
   act: (id: MessageActionId) => void
+  copy: CopyState
 }
 
-function ReplyToolbar({ message, agent, bar, act }: { message: ReplyMessage; agent: Agent | undefined; bar: Omit<ReplyState, "speaking">; act: (id: ReplyActionId) => void }) {
+function ReplyToolbar({ message, agent, bar, act, copy }: { message: ReplyMessage; agent: Agent | undefined; bar: Omit<ReplyState, "speaking">; act: (id: ReplyActionId) => void; copy: CopyState }) {
   return (
     <div className="msg-actions" role="group" aria-label={`Actions for ${shownAgentName(message, agent)}'s message`}>
       {/* The speak button knows by itself whether it is reading. */}
@@ -261,12 +264,18 @@ function ReplyToolbar({ message, agent, bar, act }: { message: ReplyMessage; age
             {...(emoji !== undefined ? { title: label, "aria-label": label } : {})}
             {...(id === "screen" ? { "aria-haspopup": "dialog" as const } : {})}
           >
-            {emoji ?? (
-              <>
-                <ActionIcon name={icon} />
-                {label}
-              </>
-            )}
+            {emoji ??
+              (id === "copy" && copy === "copied" ? (
+                <>
+                  <ActionIcon name="check" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <ActionIcon name={icon} />
+                  {label}
+                </>
+              ))}
           </button>
         )
       })}
@@ -293,7 +302,7 @@ function ReplyBody({ message, agent, myName, waiting, latest, reactions, reactEr
           {reactError}
         </p>
       )}
-      {tools.bar !== null && <ReplyToolbar message={message} agent={agent} bar={tools.bar} act={tools.act} />}
+      {tools.bar !== null && <ReplyToolbar message={message} agent={agent} bar={tools.bar} act={tools.act} copy={tools.copy} />}
     </>
   )
 }
@@ -414,6 +423,19 @@ export function messageDomId(id: string): string {
   return `msg-${id}`
 }
 
+function selectContents(element: Element): void {
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  const selection = window.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+}
+
+function selectionInside(selection: Selection | null, element: Element | null): boolean {
+  if (selection === null || element === null || selection.isCollapsed || selection.rangeCount === 0) return false
+  return element.contains(selection.getRangeAt(0).commonAncestorContainer)
+}
+
 function textOf(message: Message): string {
   return message.kind === "prompt" ? shownLeadText(message) : shownMessageText(message)
 }
@@ -444,7 +466,9 @@ function MessageRow(props: MessageItemProps) {
   const leadNameNow = useContext(LeadNameContext)
   const fromLead = shownLeadName(message, leadNameNow)
   const who = fromLead ?? (mine ? myName : agentName)
-  const [copyFailed, setCopyFailed] = useState(false)
+  const copier = useCopy()
+  // After "Select text" the phone's own long-press selection works on this message until the selection leaves it.
+  const [selecting, setSelecting] = useState(false)
   const [barAt, setBarAt] = useState<"above" | "inside">("above")
   const markUnread = useContext(MarkUnreadContext)
   const peekLimit = useContextLimit(agent)
@@ -460,8 +484,14 @@ function MessageRow(props: MessageItemProps) {
     activity: message.kind === "reply" && message.activity !== undefined,
   }
   const act = (id: MessageActionId): void => {
-    if (id === "copy") {
-      void copyText(textOf(message)).then((copied) => setCopyFailed(!copied))
+    if (id === "copy") return copier.copy(copyableText(message.kind, textOf(message)))
+    if (id === "selectText") {
+      setSelecting(true)
+      // After the sheet has closed and given focus back, so nothing clears the selection.
+      window.setTimeout(() => {
+        const text = ref.current?.querySelector(".msg-bubble, .msg.wide > .msg-main")
+        if (text) selectContents(text)
+      }, 0)
       return
     }
     if (id === "markUnread") return markUnread(message.workspaceId, message.id)
@@ -491,7 +521,19 @@ function MessageRow(props: MessageItemProps) {
     return { label: `Message from ${who}`, items }
   })
   // On a phone a long-press opens the actions, like a messenger; the button stays for screen readers only.
-  const longPress = useLongPress(noHover && pend === undefined, () => setSheetOpen(true))
+  const longPress = useLongPress(noHover && pend === undefined && !selecting, () => setSheetOpen(true))
+  useEffect(() => {
+    if (!selecting) return
+    const check = (): void => {
+      if (!selectionInside(window.getSelection(), ref.current)) setSelecting(false)
+    }
+    // Checked once the new selection is in place, then whenever it changes.
+    const first = window.setTimeout(() => document.addEventListener("selectionchange", check), 50)
+    return () => {
+      window.clearTimeout(first)
+      document.removeEventListener("selectionchange", check)
+    }
+  }, [selecting])
   const more = noHover && (
     <>
       <button ref={moreButton} type="button" className="visually-hidden" aria-haspopup="dialog" aria-expanded={sheetOpen} aria-label={`Actions for ${mine ? "your" : `${who}'s`} message`} onMouseDown={(event) => event.preventDefault()} onClick={() => setSheetOpen(true)}>
@@ -503,6 +545,8 @@ function MessageRow(props: MessageItemProps) {
   const myAvatar = useContext(MyAvatarContext)
   const inLeadChat = useContext(LeadChatContext)
   const inNewShell = useLeadShellValue() !== null
+  // Under a reply in the lead shell: Read aloud and Copy, as icons.
+  const replyFooter = inNewShell && !mine && message.kind === "reply"
   const buildAvatarMenu = (): MenuItem[] =>
     mine ? [] : avatarMenuItems(agent, engineUp, props.switches, { mention: props.onMention, end: props.onEndAgent })
   const avatarMenu = useContextMenu(() => ({ label: `${agentName} menu`, items: buildAvatarMenu() }))
@@ -537,12 +581,11 @@ function MessageRow(props: MessageItemProps) {
   const content = (
     <>
       <QuoteLine quote={quote} onQuote={onQuote} />
-      <Body {...props} tools={{ bar: noHover ? null : replyState, act }} pending={pend} />
-      {copyFailed && (
-        <p className="muted small" role="status">
-          Could not copy. Select the text and copy it instead.
-        </p>
-      )}
+      <Body {...props} tools={{ bar: noHover ? null : replyState, act, copy: copier.state }} pending={pend} />
+      {/* Said here when nothing else shows it: the sheet has closed, or the clipboard refused. */}
+      <p className="muted small copy-status" role="status">
+        {copier.state === "failed" ? `Could not copy. ${noHover ? "Use Select text, then copy." : "Select the text and copy it instead."}` : copier.state === "copied" && noHover && !replyFooter ? "Copied" : ""}
+      </p>
     </>
   )
   const className = `msg${first ? " first" : ""}${mine ? "" : " agent"}${props.waiting ? " waiting" : ""}${selected ? " selected" : ""}${highlighted ? " highlighted" : ""}`
@@ -581,13 +624,15 @@ function MessageRow(props: MessageItemProps) {
             <div className="msg-main msg-bubble">
               {content}
               {!mine && <SpaceChips messageId={message.id} />}
+              {message.kind === "reply" && message.checked !== undefined && <div className="checked-line muted small">{checkedFooter(message.checked)}</div>}
             </div>
             {!bubble.time && <Stamp at={message.at} visible={false} />}
             {pend === undefined && more}
           </div>
-          {inNewShell && !mine && message.kind === "reply" && (
+          {replyFooter && (
             <div className="ls-speak">
-              <SpeakButton id={message.id} text={shownReplyText(message.text)} />
+              <SpeakButton id={message.id} text={shownReplyText(message.text)} iconOnly />
+              <CopyButton state={copier.state} onCopy={() => act("copy")} />
             </div>
           )}
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}

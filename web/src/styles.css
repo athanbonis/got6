@@ -3170,6 +3170,8 @@ button.step-head:focus-visible {
 .msg-sending svg { display: inline-block; vertical-align: top }
 .msg-notsent { font-size: 12px; line-height: 1.2; color: var(--muted); margin-top: 3px }
 .msg-notsent .link { font-size: inherit }
+/* "Copied" or why a copy failed; empty, it takes no room but stays a live region. */
+.copy-status:empty { margin: 0 }
 
 .role-models {
   width: 100%;
@@ -3191,4 +3193,12 @@ button.step-head:focus-visible {
 .role-model-row .field {
   padding-inline: 8px;
   text-overflow: ellipsis;
+}
+
+/* The mic's live words: not in the text yet, so grey and underlined; the final pass puts the words in. */
+.composer-ghost-layer .voice-live,
+.voice-note .voice-live {
+  color: var(--muted);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
 }

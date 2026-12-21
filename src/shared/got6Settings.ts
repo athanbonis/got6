@@ -31,7 +31,6 @@ export type SettingId =
   | "leadMessagesAutoAgents"
   | "repoTrustDefault"
   | "autocomplete"
-  | "awayMinutes"
   | "leadSound"
   | "haptics"
   | "leadMode"
@@ -101,7 +100,6 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   // "Trust all repos by default": off, new clones are trusted only for your own login or a trusted org (owner, 8 Dec).
   repoTrustDefault: false,
   autocomplete: true,
-  awayMinutes: "30",
   leadSound: true,
   // A light tap on a phone for Allow/Deny, a card's button and Send. Read per browser; off where there is no touch.
   haptics: true,
@@ -130,7 +128,6 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
 export const SETTING_CHOICES: Readonly<Partial<Record<SettingId, readonly string[]>>> = {
   subagentModel: ["haiku", "sonnet", "opus", "inherit"],
   cacheTtl: ["5m", "1h"],
-  awayMinutes: ["15", "30", "60", "120"],
   leadPermissionMode: ["ask", "auto"],
   theme: ["system", ...ALL_THEME_IDS],
   leadMode: LEAD_MODE_IDS,
