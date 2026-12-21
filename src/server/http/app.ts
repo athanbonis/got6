@@ -87,6 +87,8 @@ import { createBusyCheck, createBusyGuard } from "../engine/leadBusy.js"
 import type { StepStore } from "../agentTools/stepStore.js"
 import { createSpaceAutoLinks } from "../spaces/spaceAutoLinks.js"
 import { createReposOf } from "../repos/spaceRepos.js"
+import { createPrClaims, type PrClaims } from "../spaces/prClaims.js"
+import type { PostedBook } from "../prs/postedComments.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
 import { redactSecrets } from "../messages/activityLog.js"
@@ -305,6 +307,8 @@ export interface AppDeps {
   prStatusGh?: GhRunner
   // The last look at each PR, kept across a restart; in memory only when not given.
   prSnapshots?: PrSnapshotStore
+  // The GitHub comments Got6's agents posted (postedComments.ts); the PR watch keeps those quiet.
+  prPosted?: Pick<PostedBook, "has">
   // Epoch ms; for note times.
   now?: () => number
   // Finds a skill an extension action names, for an agent kind; that kind's adapter when not given.
@@ -619,6 +623,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   let scheduled: ((notice: LeadNotice) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
   // Follow-ups: an agent's message goes through the lead's send path (set once the runtime exists).
   let followSend: ((to: FollowAgent, text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | null = null
+  // Set once spaceStatus exists (below); the lead's sends use it at call time.
+  let prClaims: PrClaims | null = null
   const ghForRuns = deps.prStatusGh
   const leadPlans = createLeadPlans(deps.leadPlans, now)
   const scheduler: Scheduler | null =
@@ -680,7 +686,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             background: (agent) => subagents.running(agent.paneId, agent.sessionId, Date.now()).length > 0 || subagents.shells(agent.paneId, agent.sessionId, Date.now()) > 0,
             permissionModeOf: (agent, space) => leadLimits(agent.paneId)?.mode ?? spaceHomes.permissionMode(space),
             leadMessagesIn: (space) => spaceHomes.leadMessages(space),
-            send: (agent, text, leadName) => send.sendPrompt(agent, text, undefined, undefined, false, [], false, leadName),
+            send: async (agent, text, leadName) => {
+              const sent = await send.sendPrompt(agent, text, undefined, undefined, false, [], false, leadName)
+              // The PRs a task names become this agent's: watched, and their events told to it too.
+              if (sent.ok) void prClaims?.taskSent(agent, text, sent.message.id)
+              return sent
+            },
             workFolder: async (agent) => (await freshFolderOf(agent)) ?? onlyWorktree(folderAgents.find(agent)) ?? agent.cwd,
             wake: (lead, text, tag) => send.sendPrompt(lead, text, undefined, undefined, false, [], false, undefined, [], tag),
             owner: (agent, text) => send.sendPrompt(agent, text, undefined),
@@ -905,8 +916,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   })
   poller.onTick?.((snapshot) => hibernator.check(snapshot))
   const isLeadDesk = (workspaceId: string): boolean => deps.leadDesk?.data().workspaceId === workspaceId
-  const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), onMerged: (merged) => leadPlans.tick(merged, () => null), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
-  poller.onTick?.(async (snapshot) => spaceStatus.check(snapshot.spaces))
+  // A PR's events go to the lead, and through the lead's send path (guard, fresh snapshot, same agent, held when busy) to its agent.
+  const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), tellAgent: (agent, text) => void followSend?.(agent, text).catch(() => undefined), onMerged: (merged) => leadPlans.tick(merged, () => null), ...(deps.prPosted ? { posted: (ref: string) => deps.prPosted?.has(ref) === true } : {}), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
+  prClaims = createPrClaims({ spaceHomes, spaceOf: (workspaceId) => poller.current()?.spaces.find((space) => space.id === workspaceId), isLeadDesk, live: (paneId) => findAgent(paneId) !== undefined, reposOf: createReposOf(spaceHomes, gitRemoteOf(git)), addNote, prAdded: (space) => spaceStatus.soon(space), now })
+  poller.onTick?.(async (snapshot) => {
+    // An agent's PR chip (the PR of the branch it pushed) is its PR.
+    for (const agent of snapshot.agents) {
+      const pr = agentPrs.get(agent.cwd)
+      if (pr) await prClaims?.pushed(agent, pr.url)
+    }
+    spaceStatus.check(snapshot.spaces)
+  })
   // A step tied to an agent ticks when that agent finishes a job.
   poller.onTick?.(async () => leadPlans.tick(new Set(), (paneId, since) => agentOutcome(store.all(), paneId, since), (paneId, since) => agentReportLine(store.all(), paneId, since)))
   if (leadRuntime) poller.onTick?.((snapshot) => leadRuntime.check(snapshot))

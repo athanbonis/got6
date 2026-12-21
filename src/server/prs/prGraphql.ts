@@ -22,8 +22,8 @@ const MAX_NAME = 60
 const FIELDS = `fragment F on PullRequest {
   state merged isDraft mergeStateStatus reviewDecision headRefOid
   latestReviews(first: 20) { nodes { author { login } state submittedAt commit { oid } } }
-  comments(last: 50) { totalCount nodes { author { __typename login } } }
-  reviewThreads(first: 100) { nodes { comments(first: 20) { totalCount nodes { author { __typename login } } } } }
+  comments(last: 50) { totalCount nodes { databaseId author { __typename login } } }
+  reviewThreads(first: 100) { nodes { comments(first: 20) { totalCount nodes { databaseId pullRequestReview { databaseId } author { __typename login } } } } }
   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } }
 }`
 
@@ -79,15 +79,30 @@ export function loginOfOutput(stdout: string): string | null {
 // A bot account: type Bot, or a login ending in [bot].
 const isBot = (author: Record<string, unknown>): boolean => author.__typename === "Bot" || (typeof author.login === "string" && author.login.endsWith("[bot]"))
 
-// How many of a comment list are not told: the owner's and bots'. Undefined when the list is cut short.
-function quietIn(list: unknown, me: string | null): number | undefined {
-  const nodes = nodesOf(list)
-  if (nodes.length < countOf(list)) return undefined
-  const mine = (login: unknown): boolean => me !== null && typeof login === "string" && login.toLowerCase() === me.toLowerCase()
-  return nodes.filter((node) => isRecord(node) && isRecord(node.author) && (isBot(node.author) || mine(node.author.login))).length
+// Which comments Got6's own agents posted, by "issuecomment-N", "discussion_rN" or "pullrequestreview-N".
+export type PostedCheck = (ref: string) => boolean
+
+const idOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null)
+
+// A comment Got6 posted: its own id, or (inline) the review it came in.
+function postedByGot6(node: Record<string, unknown>, inline: boolean, posted: PostedCheck): boolean {
+  const id = idOf(node.databaseId)
+  if (id !== null && posted(`${inline ? "discussion_r" : "issuecomment-"}${id}`)) return true
+  const review = inline && isRecord(node.pullRequestReview) ? idOf(node.pullRequestReview.databaseId) : null
+  return review !== null && posted(`pullrequestreview-${review}`)
 }
 
-export function snapshotOf(pr: unknown, me: string | null = null): PrSnapshot | null {
+// How many of a comment list are not told: bots' and the ones Got6's agents posted. The owner posts from the same login
+// as the agents, so the author alone never makes a comment quiet. Undefined when the list is cut short.
+function quietIn(list: unknown, inline: boolean, posted: PostedCheck): number | undefined {
+  const nodes = nodesOf(list)
+  if (nodes.length < countOf(list)) return undefined
+  return nodes.filter((node) => isRecord(node) && ((isRecord(node.author) && isBot(node.author)) || postedByGot6(node, inline, posted))).length
+}
+
+const NONE_POSTED: PostedCheck = () => false
+
+export function snapshotOf(pr: unknown, posted: PostedCheck = NONE_POSTED): PrSnapshot | null {
   if (!isRecord(pr)) return null
   const state: PrState | null = pr.state === "OPEN" ? "open" : pr.state === "MERGED" ? "merged" : pr.state === "CLOSED" ? "closed" : null
   if (state === null) return null
@@ -95,9 +110,9 @@ export function snapshotOf(pr: unknown, me: string | null = null): PrSnapshot | 
   const head = text(pr.headRefOid)
   const commit = nodesOf(pr.commits)[0]
   const contexts = isRecord(commit) && isRecord(commit.commit) && isRecord(commit.commit.statusCheckRollup) ? nodesOf(commit.commit.statusCheckRollup.contexts) : []
-  const threads = nodesOf(pr.reviewThreads).map((thread) => (isRecord(thread) ? quietIn(thread.comments, me) : 0))
+  const threads = nodesOf(pr.reviewThreads).map((thread) => (isRecord(thread) ? quietIn(thread.comments, true, posted) : 0))
   const quietInline = threads.some((count) => count === undefined) ? undefined : threads.reduce<number>((sum, count) => sum + (count ?? 0), 0)
-  const quietComments = quietIn(pr.comments, me)
+  const quietComments = quietIn(pr.comments, false, posted)
   return {
     state,
     draft: pr.isDraft === true,
@@ -114,7 +129,7 @@ export function snapshotOf(pr: unknown, me: string | null = null): PrSnapshot | 
 }
 
 // One entry per asked PR, null for one GitHub could not give (a partial error keeps the rest); null when nothing usable came back.
-export function parsePrsResponse(stdout: string, count: number, me: string | null = null): (PrSnapshot | null)[] | null {
+export function parsePrsResponse(stdout: string, count: number, posted: PostedCheck = NONE_POSTED): (PrSnapshot | null)[] | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(stdout)
@@ -125,6 +140,6 @@ export function parsePrsResponse(stdout: string, count: number, me: string | nul
   const data = parsed.data
   return Array.from({ length: count }, (_, n) => {
     const repo = data[`p${n}`]
-    return isRecord(repo) ? snapshotOf(repo.pullRequest, me) : null
+    return isRecord(repo) ? snapshotOf(repo.pullRequest, posted) : null
   })
 }
