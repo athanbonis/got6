@@ -204,27 +204,3 @@ export interface AutoLinkView extends SpaceLink {
 export function autoLinkView(link: AutoLink): AutoLinkView {
   return { id: keyOf(link), label: link.label, url: link.url, by: link.auto.agentName, paneId: link.auto.paneId, messageId: link.auto.messageId, at: link.auto.at }
 }
-
-export interface ClaimResult {
-  state: AutoLinkState
-  added: AutoLink[]
-  // Links already there that now belong to this agent.
-  moved: AutoLink[]
-}
-
-// PR links an agent was tasked with or pushed: a new one is added like a made link; one already among the auto links
-// moves to this agent when `move` says so. The owner's own links and removed keys stay as they are. Null: no change.
-export function claimPrLinks(state: AutoLinkState, owner: readonly SpaceLink[], made: readonly MadeLink[], source: AutoSource, move: (link: AutoLink) => boolean): ClaimResult | null {
-  const prs = made.filter((link) => link.kind === "pr")
-  const keys = new Set(prs.map((link) => link.key))
-  const moved: AutoLink[] = []
-  const claim = (link: AutoLink): AutoLink => {
-    if (!keys.has(keyOf(link)) || link.auto.paneId === source.paneId || !move(link)) return link
-    const next = { ...link, auto: source }
-    moved.push(next)
-    return next
-  }
-  const claimed: AutoLinkState = { ...state, shown: state.shown.map(claim), more: state.more.map(claim) }
-  const { state: after, added } = addMadeLinks(claimed, owner, prs, source)
-  return added.length === 0 && moved.length === 0 ? null : { state: after, added, moved }
-}

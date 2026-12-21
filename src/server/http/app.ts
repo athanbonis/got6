@@ -88,6 +88,7 @@ import type { StepStore } from "../agentTools/stepStore.js"
 import { createSpaceAutoLinks } from "../spaces/spaceAutoLinks.js"
 import { createReposOf } from "../repos/spaceRepos.js"
 import { createPrClaims, type PrClaims } from "../spaces/prClaims.js"
+import { createPrWatchList, type PrWatchList } from "../spaces/prWatchList.js"
 import type { PostedBook } from "../prs/postedComments.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
@@ -309,6 +310,8 @@ export interface AppDeps {
   prSnapshots?: PrSnapshotStore
   // The GitHub comments Got6's agents posted (postedComments.ts); the PR watch keeps those quiet.
   prPosted?: Pick<PostedBook, "has">
+  // The PRs agents were tasked with or pushed, kept apart from the space's Links.
+  prWatch?: PrWatchList
   // Epoch ms; for note times.
   now?: () => number
   // Finds a skill an extension action names, for an agent kind; that kind's adapter when not given.
@@ -917,8 +920,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   poller.onTick?.((snapshot) => hibernator.check(snapshot))
   const isLeadDesk = (workspaceId: string): boolean => deps.leadDesk?.data().workspaceId === workspaceId
   // A PR's events go to the lead, and through the lead's send path (guard, fresh snapshot, same agent, held when busy) to its agent.
-  const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), tellAgent: (agent, text) => void followSend?.(agent, text).catch(() => undefined), onMerged: (merged) => leadPlans.tick(merged, () => null), ...(deps.prPosted ? { posted: (ref: string) => deps.prPosted?.has(ref) === true } : {}), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
-  prClaims = createPrClaims({ spaceHomes, spaceOf: (workspaceId) => poller.current()?.spaces.find((space) => space.id === workspaceId), isLeadDesk, live: (paneId) => findAgent(paneId) !== undefined, reposOf: createReposOf(spaceHomes, gitRemoteOf(git)), addNote, prAdded: (space) => spaceStatus.soon(space), now })
+  const prWatch = deps.prWatch ?? createPrWatchList()
+  const spaceStatus = deps.prStatusGh ? createSpaceStatus({ run: deps.prStatusGh, spaceHomes, watch: prWatch, isLeadDesk, now, notify: (text) => leadRuntime?.notice(text), tellAgent: (agent, text) => void followSend?.(agent, text).catch(() => undefined), onMerged: (merged) => leadPlans.tick(merged, () => null), ...(deps.prPosted ? { posted: (ref: string) => deps.prPosted?.has(ref) === true } : {}), ...(deps.prSnapshots ? { snapshots: deps.prSnapshots } : {}) }) : noSpaceStatus
+  prClaims = createPrClaims({ watch: prWatch, spaceOf: (workspaceId) => poller.current()?.spaces.find((space) => space.id === workspaceId), isLeadDesk, live: (paneId) => findAgent(paneId) !== undefined, reposOf: createReposOf(spaceHomes, gitRemoteOf(git)), prAdded: (space) => spaceStatus.soon(space), now })
   poller.onTick?.(async (snapshot) => {
     // An agent's PR chip (the PR of the branch it pushed) is its PR.
     for (const agent of snapshot.agents) {
@@ -1443,7 +1447,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     registerVisualRoutes(app, { gate: visualGate })
   }
   registerMdPreviewRoute(app, { roots: previewRoots })
-  manage = registerManageRoutes(app, { engine, poller, previewRoots, spaceHomes, groups, formerNames, withFreshSnapshot, refreshSnapshot, settings, worktrees, worktreeCleaner, addNote, folderAgents, repoRecords, isIdle, ...(deps.accounts ? { accounts: deps.accounts } : {}) })
+  manage = registerManageRoutes(app, { prWatch, engine, poller, previewRoots, spaceHomes, groups, formerNames, withFreshSnapshot, refreshSnapshot, settings, worktrees, worktreeCleaner, addNote, folderAgents, repoRecords, isIdle, ...(deps.accounts ? { accounts: deps.accounts } : {}) })
   registerGroupRoutes(app, { groups, poller, withFreshSnapshot })
   registerCommandRoute(app, { poller, engineCommands: deps.engineCommands, modelOf: (agent) => settings.model(agent) })
   registerChangesRoutes(app, { findAgent, worktrees, reader: changesReader })

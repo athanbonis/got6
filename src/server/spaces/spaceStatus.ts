@@ -11,6 +11,7 @@ import { announcers } from "../prs/prRound.js"
 import { loginOfOutput, parsePrsResponse, prRefOf, prsGraphqlArgs, type PostedCheck } from "../prs/prGraphql.js"
 import { canonicalPrUrl, prWords, statusLine, viewOf, type PrView } from "../prs/prStatus.js"
 import type { SpaceHomes } from "./spaceHomes.js"
+import type { PrWatchList, WatchEntry } from "./prWatchList.js"
 
 export interface SpaceStatus {
   // Starts the refreshes that are due in the background; never waits, never throws.
@@ -41,6 +42,8 @@ export interface SpaceStatusOptions {
   posted?: PostedCheck
   // The same events, for the agent a PR belongs to (the one that made it, pushed it or was tasked with it).
   tellAgent?: (agent: PrAgent, text: string) => void
+  // The PRs agents were tasked with or pushed (not in Links); watched too, and their agent is told.
+  watch?: Pick<PrWatchList, "of" | "mark">
 }
 
 export interface PrAgent {
@@ -64,12 +67,13 @@ export type PrLink = { key: string; url: string; label: string; done: string | n
 
 export const noSpaceStatus: SpaceStatus = { check: () => undefined, soon: () => undefined, idle: () => Promise.resolve(), known: () => [] }
 
-// Newest auto PRs first (shown, then More), then the owner's; each PR once, at most 10. Past the cap the oldest merged or
+// The watch list's PRs first (newest first), then the newest auto PRs (shown, then More), then the owner's; each PR once,
+// so the watch list's agent wins; at most 10. Past the cap the oldest merged or
 // closed PRs drop out first. A merged or closed PR already folded into More is not watched. stateOf: the last look.
-export function prLinksOf(owner: readonly SpaceLink[], shown: readonly AutoLink[], more: readonly AutoLink[] = [], stateOf: (key: string) => PrState | undefined = () => undefined): PrLink[] {
+export function prLinksOf(owner: readonly SpaceLink[], shown: readonly AutoLink[], more: readonly AutoLink[] = [], stateOf: (key: string) => PrState | undefined = () => undefined, watched: readonly WatchEntry[] = []): PrLink[] {
   const found: PrLink[] = []
   const auto = [...[...shown].reverse(), ...[...more].reverse().filter((link) => link.doneAt === undefined)]
-  const all: { url: string; source: AutoLink["auto"] | null; doneAt: string | undefined }[] = [...auto.map((link) => ({ url: link.url, source: link.auto, doneAt: link.doneAt })), ...owner.map((link) => ({ url: link.url, source: null, doneAt: undefined }))]
+  const all: { url: string; source: { paneId: string; agentName: string } | null; doneAt: string | undefined }[] = [...[...watched].reverse().map((entry) => ({ url: entry.url, source: entry, doneAt: entry.doneAt })), ...auto.map((link) => ({ url: link.url, source: link.auto, doneAt: link.doneAt })), ...owner.map((link) => ({ url: link.url, source: null, doneAt: undefined }))]
   for (const { url: raw, source, doneAt } of all) {
     const url = canonicalPrUrl(raw)
     const info = url === null ? null : linkInfo(url)
@@ -139,7 +143,7 @@ export function createSpaceStatus(options: SpaceStatusOptions): SpaceStatus {
 
   const prsOf = (space: EngineSpace): PrLink[] => {
     const auto = spaceHomes.autoLinks(space)
-    return prLinksOf(spaceHomes.about(space).links, auto.shown, auto.more, (key) => snapshots.get(key)?.state)
+    return prLinksOf(spaceHomes.about(space).links, auto.shown, auto.more, (key) => snapshots.get(key)?.state, options.watch?.of(space.id))
   }
 
   // tells: the PR keys this space may announce this round; the rest are saved silently (another space tells them).
@@ -177,6 +181,7 @@ export function createSpaceStatus(options: SpaceStatusOptions): SpaceStatus {
     )
     if (merged.size > 0) options.onMerged?.(merged)
     const states = new Map<string, PrState>(known.map((item) => [item.pr.key, item.view.state]))
+    options.watch?.mark(space.id, new Map(known.map((item) => [item.pr.key, item.view.state === "open" ? "open" : "done"] as const)), new Date(now()).toISOString())
     await spaceHomes.editAutoLinks(space, (cur) => {
       const auto = foldOld(markPrStates(cur.auto, states, now()), now())
       // Nothing known: the topic stays as it is.
@@ -190,7 +195,7 @@ export function createSpaceStatus(options: SpaceStatusOptions): SpaceStatus {
     if (!isStale(lastRefresh.get(key), now(), everyMs)) return false
     const auto = spaceHomes.autoLinks(space)
     const owner = spaceHomes.about(space).links
-    if (auto.shown.length === 0 && auto.more.length === 0 && !owner.some((link) => linkInfo(link.url)?.kind === "pr")) return false
+    if (auto.shown.length === 0 && auto.more.length === 0 && (options.watch?.of(space.id).length ?? 0) === 0 && !owner.some((link) => linkInfo(link.url)?.kind === "pr")) return false
     lastRefresh.set(key, now())
     return true
   }
