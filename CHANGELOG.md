@@ -10,6 +10,7 @@
 ### Fixed
 
 - Desktop: the mouse shows the normal arrow, and the hand only on things you can press.
+- Desktop: the message box and other fields are back to their normal text size. Phones and touch screens keep the larger text, so iOS does not zoom in.
 - Desktop: dialogs such as What's new, How Got6 works and Report a bug are centred boxes again, not full-width sheets. Phones and touch screens keep the sheets.
 - Desktop: the projects sidebar has no tint and no line at its edge; it is one surface with the chat.
 - When the lead has nothing to say but types 👍, 👀 or ✅ next to its hidden quiet mark, you no longer get an odd "✅ (quiet)" message. The emoji shows as a reaction on your message instead.

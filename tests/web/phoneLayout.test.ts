@@ -114,6 +114,11 @@ test("the hand cursor for iOS taps is touch only; with a mouse the page is an ar
   expect(styles.find(({ head }) => head.startsWith(":where(") && head.includes("button:not(:disabled)"))?.body).toContain("cursor: pointer")
 })
 
+test("the 16px fields that stop the iOS zoom are touch only; with a mouse fields keep their own size", () => {
+  for (const { head, body } of blocks(css)) if (head !== touch) expect(body).not.toContain("font-size: 16px !important")
+  expect(blocks(css).find(({ head }) => head === touch)?.body).toMatch(/textarea,\s*\.composer-field \{\s*font-size: 16px !important/)
+})
+
 test("dialogs are full-width sheets only on a phone or touch screen", () => {
   for (const { head } of blocks(css)) expect(head).not.toMatch(/\.dialog\b/)
   expect(blocks(css).find(({ head }) => head === sheets)?.body).toMatch(/\.overlay > \.dialog:has\(\.guide\) \{\s*width: 100%/)

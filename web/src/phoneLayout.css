@@ -60,6 +60,14 @@
     background: var(--bg);
   }
 
+  /* iOS zooms in on a field with smaller text. Touch only: with a mouse, fields keep the size of the text around them. */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea,
+  .composer-field {
+    font-size: 16px !important;
+  }
+
   /* The Lead only page. */
   .phone {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
@@ -121,14 +129,6 @@ html:has(.app) body {
   position: relative;
   top: var(--screen-top, 0);
   height: var(--screen-h, 100dvh);
-}
-
-/* iOS zooms in on a field with smaller text. */
-input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
-select,
-textarea,
-.composer-field {
-  font-size: 16px !important;
 }
 
 button,
